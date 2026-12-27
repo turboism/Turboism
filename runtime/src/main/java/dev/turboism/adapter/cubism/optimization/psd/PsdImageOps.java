@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -41,16 +41,16 @@ public final class PsdImageOps {
     private static final String WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-psd-worker";
 
     private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
-    private static final String COLOR_TYPE_ENUM = OptimizationHostNames.COLOR_TYPE_ENUM;
-    private static final String EDGE_CLEAN_HOST_CLASS = OptimizationHostNames.EDGE_CLEAN_HOST_CLASS;
+    private static final String COLOR_TYPE_ENUM = OptimizationAtlasHostNames.COLOR_TYPE_ENUM;
+    private static final String EDGE_CLEAN_HOST_CLASS = OptimizationAtlasHostNames.EDGE_CLEAN_HOST_CLASS;
     private static final String METHOD_CREATE_REDUCED = "createReduced";
     private static final String METHOD_GET_INT_BUFFER = "getIntBuffer";
     private static final String METHOD_GET_BYTE_BUFFER = "getByteBuffer";
     private static final String METHOD_GET_WIDTH = "getWidth";
     private static final String METHOD_GET_HEIGHT = "getHeight";
     private static final String METHOD_GET_TYPE = "getType";
-    private static final String FIELD_ARGB_TYPE = OptimizationHostNames.FIELD_ARGB_TYPE2;
-    private static final String FIELD_GRAY_TYPE = OptimizationHostNames.FIELD_GRAY_TYPE;
+    private static final String FIELD_ARGB_TYPE = OptimizationAtlasHostNames.FIELD_ARGB_TYPE2;
+    private static final String FIELD_GRAY_TYPE = OptimizationAtlasHostNames.FIELD_GRAY_TYPE;
 
     private static final Object EDGE_CLEAN_FALLBACK_LOCK = new Object();
     private static final Object HANDLES_LOCK = new Object();
@@ -612,7 +612,7 @@ public final class PsdImageOps {
                     final Class<?> hostEdgeClass = Class.forName(EDGE_CLEAN_HOST_CLASS, false, loader);
                     hostEdgeClean = lookup.findStatic(
                             hostEdgeClass,
-                            OptimizationHostNames.HOST_EDGE_CLEAN,
+                            OptimizationAtlasHostNames.HOST_EDGE_CLEAN,
                             MethodType.methodType(BufferedImage.class, BufferedImage.class, int.class, boolean.class));
                 } catch (final Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);

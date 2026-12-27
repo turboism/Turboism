@@ -125,8 +125,12 @@ private val runtimeFeatureImpls =
         "psd",
     )
 // Bottom-most packages: the JDK, the SDK and their leaf siblings only — every layer above
-// them is forbidden, which is what keeps runtime.log off the framework core.
-private val runtimeLeafPackages = setOf("runtime", "internal")
+// them is forbidden. Leaf utility sub-packages under `runtime` (`exec`, `log`, `env`, `json`)
+// carry the same isolation via sub-package rules so `runtime.ingress` can act as a composition
+// seam without weakening leaf isolation.
+private val runtimeLeafPackages = setOf("internal")
+private val runtimeClassifiedRuntimeSubPackages = setOf("env", "exec", "ingress", "json", "log")
+private val runtimeLeafSubPackages = setOf("env", "exec", "json", "log")
 private val runtimeInfra =
     setOf(
         "permissions",
@@ -198,7 +202,7 @@ private val runtimePackageRules =
  */
 private val runtimeClassifiedTopPackages =
     runtimeCompositionLayers +
-        setOf("core", "adapter", "mapping", "ui", "bootstrap") +
+        setOf("core", "adapter", "mapping", "ui", "runtime") +
         runtimeFeatureImpls +
         runtimeInfra
 
@@ -326,6 +330,148 @@ private val runtimeOptimizationSubPackageRules: List<RuntimeSubPackageRule> =
         )
     }
 
+/**
+ * Exhaustive classification and allowed downward targets for every non-optimization sub-package
+ * under {@code dev.turboism.adapter.cubism}. Adding a new sub-package fails closed in
+ * [checkRuntimeCubismSubPackageClassification] until classified here with explicit direction rules.
+ */
+private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
+    mapOf(
+        "backup" to emptySet(),
+        "bytecode/automesh" to setOf("optimization"),
+        "bytecode/export" to setOf("optimization", "profile"),
+        "bytecode/ui" to setOf("optimization"),
+        "command" to
+            setOf("editor", "editor/transaction", "lifecycle", "optimization/interpolation"),
+        "core" to emptySet(),
+        "deformer" to setOf("optimization"),
+        "edit" to setOf("editor/history", "editor/transaction"),
+        "editor" to
+            setOf(
+                "core",
+                "edit",
+                "editor/deformer",
+                "editor/history",
+                "editor/history/decoder",
+                "editor/host",
+                "editor/model",
+                "editor/ow",
+                "editor/physics",
+                "editor/transaction",
+                "lifecycle",
+                "mesh",
+                "model",
+                "optimization",
+                "textureatlas",
+                "warp",
+                "warpalt",
+            ),
+        "editor/deformer" to setOf("editor/transaction"),
+        "editor/history" to
+            setOf("editor/history/decoder", "editor/transaction", "lifecycle", "optimization"),
+        "editor/history/decoder" to emptySet(),
+        "editor/host" to emptySet(),
+        "editor/model" to setOf("editor/transaction"),
+        "editor/ow" to
+            setOf(
+                "editor",
+                "editor/host",
+                "editor/physics",
+                "editor/transaction",
+                "optimization/baking",
+            ),
+        "editor/physics" to
+            setOf("editor", "editor/host", "editor/transaction", "optimization/baking"),
+        "editor/transaction" to setOf("editor/host"),
+        "externalapp" to emptySet(),
+        "filechooser" to setOf("optimization"),
+        "guide" to setOf("optimization"),
+        "integration" to setOf("optimization"),
+        "lifecycle" to setOf("editor/history"),
+        "mesh" to setOf("modeling", "optimization"),
+        "mirror" to setOf("editor/transaction", "mesh", "optimization"),
+        "model" to emptySet(),
+        "modeling" to setOf("mesh", "optimization"),
+        "partstree" to setOf("optimization"),
+        "performance" to setOf("optimization"),
+        "physics" to setOf("editor", "optimization", "preview"),
+        "preview" to emptySet(),
+        "profile" to setOf("optimization"),
+        "service/clipmask" to emptySet(),
+        "service/log" to emptySet(),
+        "service/query" to emptySet(),
+        "service/read" to emptySet(),
+        "temporarydeform" to setOf("optimization"),
+        "textureatlas" to setOf("editor/transaction", "lifecycle", "optimization"),
+        "warp" to emptySet(),
+        "warpalt" to setOf("mesh", "optimization"),
+    )
+
+private val runtimeClassifiedCubismSubPackages: Set<String> =
+    runtimeCubismSubPackageAllowedTargets.keys
+
+private val runtimeCubismSubPackageRules: List<RuntimeSubPackageRule> = run {
+    val allCubismSubPrefixes =
+        (runtimeClassifiedCubismSubPackages + setOf("optimization"))
+            .map { "adapter/cubism/$it/" }
+            .toSet()
+    runtimeCubismSubPackageAllowedTargets.entries
+        .sortedBy { it.key }
+        .map { (pkg, allowed) ->
+            val sourcePrefix = "adapter/cubism/$pkg/"
+            val descendants =
+                runtimeClassifiedCubismSubPackages
+                    .filter { it != pkg && it.startsWith("$pkg/") }
+                    .map { "adapter/cubism/$it/" }
+                    .toSet()
+            val allowedPrefixes = (allowed.map { "adapter/cubism/$it/" } + sourcePrefix).toSet()
+            RuntimeSubPackageRule(
+                sourcePrefix = sourcePrefix,
+                forbiddenPrefixes = allCubismSubPrefixes - sourcePrefix,
+                message =
+                    "adapter.cubism.$pkg must respect its declared sub-package dependency boundaries",
+                excludedSourcePrefixes = descendants,
+                allowedTargetPrefixes = allowedPrefixes,
+            )
+        }
+}
+
+private val runtimeLeafSubPackageRules: List<RuntimeSubPackageRule> = run {
+    val forbiddenForLeaf =
+        (setOf("adapter", "ui", "hook", "mapping", "core", "bootstrap") +
+                runtimeCompositionLayers +
+                runtimeFeatureImpls +
+                (runtimeInfra - runtimeLeafPackages))
+            .map { "$it/" }
+            .toSet() + setOf("runtime/ingress/")
+    runtimeLeafSubPackages.sorted().map { leaf ->
+        RuntimeSubPackageRule(
+            sourcePrefix = "runtime/$leaf/",
+            forbiddenPrefixes = forbiddenForLeaf,
+            message =
+                "leaf runtime.$leaf package must not reach into core, feature, surface, or ingress composition layers",
+        )
+    }
+}
+
+private val runtimeIngressBoundaryRules: List<RuntimeSubPackageRule> =
+    listOf(
+        RuntimeSubPackageRule(
+            sourcePrefix = "runtime/ingress/",
+            forbiddenPrefixes = setOf("shell/", "distribution/", "pluginmanagement/", "bootstrap/"),
+            message =
+                "runtime.ingress composition seam must not reach into shell, distribution, pluginmanagement, or bootstrap",
+        ),
+        RuntimeSubPackageRule(
+            sourcePrefix = "",
+            forbiddenPrefixes = setOf("runtime/ingress/"),
+            message =
+                "only composition layers (kernel, shell, distribution, pluginmanagement) may reference runtime.ingress",
+            excludedSourcePrefixes =
+                runtimeCompositionLayers.map { "$it/" }.toSet() + setOf("runtime/ingress/"),
+        ),
+    )
+
 private val runtimeSubPackageRules: List<RuntimeSubPackageRule> =
     listOf(
         RuntimeSubPackageRule(
@@ -396,7 +542,11 @@ private val runtimeSubPackageRules: List<RuntimeSubPackageRule> =
             "adapter.bytecode must stay a leaf package without importing adapter.cubism or adapter.jdk",
         ),
         runtimeOptimizationRootRule,
-    ) + runtimeOptimizationSubPackageRules
+    ) +
+        runtimeOptimizationSubPackageRules +
+        runtimeCubismSubPackageRules +
+        runtimeLeafSubPackageRules +
+        runtimeIngressBoundaryRules
 
 /**
  * Accepted sub-package layering debt, one entry per file. Each waiver names the file relative to
@@ -416,7 +566,10 @@ private fun checkModuleBoundaries(project: Project) {
         scanProductionSources(project, subproject, state)
     }
     checkRuntimeTopPackageClassification(project, state)
+    checkRuntimeRuntimeSubPackageClassification(project, state)
     checkRuntimeOptimizationSubPackageClassification(project, state)
+    checkRuntimeCubismSubPackageClassification(project, state)
+    checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
     checkOpaqueUserFileSdk(project, state)
@@ -987,6 +1140,137 @@ private fun checkRuntimeSubPackageWaivers(root: Project, state: BoundaryState) {
                 )
             }
     }
+}
+
+private fun checkRuntimeRuntimeSubPackageClassification(root: Project, state: BoundaryState) {
+    val runtimeRoot = root.file("runtime/src/main/java/dev/turboism/runtime")
+    if (!runtimeRoot.isDirectory) {
+        return
+    }
+    val subPackages =
+        runtimeRoot.listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty().sorted()
+    subPackages
+        .filterNot { it in runtimeClassifiedRuntimeSubPackages }
+        .forEach { pkg ->
+            state.reject(
+                "Unclassified :runtime sub-package dev.turboism.runtime.$pkg: " +
+                    "classify it in gradle/module-boundaries.gradle.kts"
+            )
+        }
+}
+
+private fun checkRuntimeCubismSubPackageClassification(root: Project, state: BoundaryState) {
+    val cubismRoots =
+        listOf(
+            root.file("runtime/src/main/java/dev/turboism/adapter/cubism"),
+            root.file("runtime/src/tooling/java/dev/turboism/adapter/cubism"),
+        )
+    val subPackages = sortedSetOf<String>()
+    cubismRoots
+        .filter { it.isDirectory }
+        .forEach { baseDir ->
+            baseDir
+                .walkTopDown()
+                .filter { it.isDirectory && it != baseDir }
+                .forEach { dir ->
+                    val rel = dir.relativeTo(baseDir).invariantSeparatorsPath
+                    if (rel == "optimization" || rel.startsWith("optimization/")) {
+                        return@forEach
+                    }
+                    val children = dir.listFiles().orEmpty()
+                    val hasJava = children.any { it.isFile && it.extension == "java" }
+                    val hasSubdirs = children.any { it.isDirectory }
+                    if (hasJava || !hasSubdirs) {
+                        subPackages.add(rel)
+                    }
+                }
+        }
+    subPackages
+        .filterNot { it in runtimeClassifiedCubismSubPackages }
+        .forEach { pkg ->
+            state.reject(
+                "Unclassified :runtime adapter.cubism sub-package " +
+                    "dev.turboism.adapter.cubism.${pkg.replace('/', '.')}: " +
+                    "classify it in gradle/module-boundaries.gradle.kts"
+            )
+        }
+}
+
+private val bootstrapClassifiedSubPackages = setOf("carrier", "contributor", "startup")
+
+private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundaryState) {
+    val bootstrapRoot = root.file("bootstrap/src/main/java/dev/turboism/bootstrap")
+    if (!bootstrapRoot.isDirectory) return
+    val subPackages =
+        bootstrapRoot
+            .listFiles()
+            ?.filter { it.isDirectory }
+            ?.map { it.name }
+            ?.toSortedSet()
+            .orEmpty()
+    subPackages
+        .filterNot { it in bootstrapClassifiedSubPackages }
+        .forEach { pkg ->
+            state.reject(
+                "Unclassified :bootstrap sub-package dev.turboism.bootstrap.$pkg: " +
+                    "classify it in gradle/module-boundaries.gradle.kts"
+            )
+        }
+    val importRegex =
+        Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.bootstrap\.([A-Za-z0-9_$.]+)\s*;""")
+    bootstrapRoot
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "java" }
+        .forEach { file ->
+            val rel = file.relativeTo(bootstrapRoot).invariantSeparatorsPath
+            val ownerSubPkg = if ('/' in rel) rel.substringBefore('/') else null
+            file.readLines().forEachIndexed { idx, line ->
+                val match = importRegex.find(line) ?: return@forEachIndexed
+                val imported = match.groupValues[1]
+                val targetSubPkg =
+                    if (
+                        '.' in imported &&
+                            imported.substringBefore('.') in bootstrapClassifiedSubPackages
+                    ) {
+                        imported.substringBefore('.')
+                    } else {
+                        null
+                    }
+                val violation =
+                    when (ownerSubPkg) {
+                        "carrier" ->
+                            if (targetSubPkg != "carrier") {
+                                ":bootstrap carrier sub-package is a pure leaf and must not import dev.turboism.bootstrap.$imported"
+                            } else {
+                                null
+                            }
+                        "startup" ->
+                            if (targetSubPkg != "startup") {
+                                ":bootstrap startup sub-package is a pure leaf and must not import dev.turboism.bootstrap.$imported"
+                            } else {
+                                null
+                            }
+                        "contributor" ->
+                            if (targetSubPkg == "startup" || targetSubPkg == "carrier") {
+                                ":bootstrap contributor sub-package must not import dev.turboism.bootstrap.$imported"
+                            } else {
+                                null
+                            }
+                        null ->
+                            if (targetSubPkg == "contributor") {
+                                ":bootstrap root must discover contributors via META-INF/turboism/hooks and must not import dev.turboism.bootstrap.$imported"
+                            } else {
+                                null
+                            }
+                        else -> null
+                    }
+                if (violation != null) {
+                    state.reject(
+                        "bootstrap/src/main/java/dev/turboism/bootstrap/$rel:${idx + 1}: $violation"
+                    )
+                }
+            }
+        }
 }
 
 private fun checkRuntimeOptimizationSubPackageClassification(root: Project, state: BoundaryState) {

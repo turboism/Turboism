@@ -150,6 +150,16 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
     }
 
     /**
+     * Attempts to capture the host's native off-canvas background within {@code timeoutMillis}.
+     *
+     * @param timeoutMillis maximum wait time in milliseconds
+     * @return {@code true} when the native off-canvas background was captured (or already present)
+     */
+    static boolean tryCaptureNativeOffCanvasBackground(final long timeoutMillis) {
+        return captureNativeOffCanvasBackground(true, timeoutMillis);
+    }
+
+    /**
      * One-shot capture for the runtime provider path, where Cubism has settled:
      * exactly one source read (unless the native value is already captured),
      * stored as a {@code ColorUIResource} without overwriting an existing value.
@@ -158,10 +168,10 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
         captureNativeOffCanvasBackground(false, 0L);
     }
 
-    private static void captureNativeOffCanvasBackground(final boolean awaitReady, final long timeoutMillis) {
+    private static boolean captureNativeOffCanvasBackground(final boolean awaitReady, final long timeoutMillis) {
         // Never overwrite a native value the early-theme bootstrap already captured.
         if (onEdt(() -> UIManager.get(NATIVE_OFF_CANVAS_BACKGROUND) != null)) {
-            return;
+            return true;
         }
         final java.util.function.Supplier<Boolean> readOnce = () -> onEdt(() -> {
             final Object value = UIManager.get(OFF_CANVAS_BACKGROUND);
@@ -173,8 +183,7 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
         });
         if (!awaitReady) {
             // One-shot capture: exactly one source read, no waiting.
-            final var unused = readOnce.get();
-            return;
+            return readOnce.get();
         }
         final AtomicReference<UIDefaults> watchedDefaults = new AtomicReference<>();
         final PropertyChangeListener defaultsListener = event -> notifyHostDefaultsReady();
@@ -206,10 +215,10 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
             for (; ; ) {
                 final long seen = hostDefaultsSignalCount();
                 if (readOnce.get()) {
-                    return;
+                    return true;
                 }
                 if (!awaitHostDefaultsSignal(seen, deadlineNanos)) {
-                    return;
+                    return readOnce.get();
                 }
             }
         } finally {
@@ -245,14 +254,12 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
         onEdt(() -> {
             removeOwnedKeys();
             defaults.forEach((key, value) -> UIManager.put(key, uiValue(value)));
-            try {
-                if (persist) {
-                    ThemeRuntimeProperties.write(defaults);
-                } else {
-                    ThemeRuntimeProperties.delete();
-                }
-            } catch (java.io.IOException exception) {
-                throw new IllegalStateException("Could not update FlatLaf custom defaults source", exception);
+            // Update authoritative in-memory publication state on the EDT alongside UIManager
+            // and enqueue the file mutation onto the serialized off-EDT writer.
+            if (persist) {
+                ThemeRuntimeProperties.enqueueWrite(defaults);
+            } else {
+                ThemeRuntimeProperties.enqueueDelete();
             }
             return null;
         });
@@ -260,15 +267,15 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
 
     /**
      * Restores the native look: drops owned overrides, reinstates Cubism's
-     * captured derived GL background, deletes the shared custom-defaults file,
-     * and refreshes Swing components.
+     * captured derived GL background, enqueues off-EDT deletion of the shared
+     * custom-defaults file, and refreshes Swing components.
      */
     @Override
     public void restoreNative() {
         onEdt(() -> {
             removeOwnedKeys();
             restoreNativeOffCanvasBackground();
-            ThemeRuntimeProperties.delete();
+            ThemeRuntimeProperties.enqueueDelete();
             refresh();
             return null;
         });
@@ -306,13 +313,12 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
     public void refresh() {
         onEdt(() -> {
             try {
-                final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
                 // Keep the fixed file registered for look-and-feel reinstalls.
                 // Runtime apply/restore update UIManager directly; FlatLaf.updateUI()
                 // only refreshes component trees and does not rebuild UIDefaults.
-                flatLaf.getMethod("registerCustomDefaultsSource", java.io.File.class)
-                        .invoke(null, ThemeRuntimeProperties.path().toFile());
-                flatLaf.getMethod("updateUI").invoke(null);
+                invokeFlatLafRegisterCustomDefaultsSource(
+                        hostClassLoader, ThemeRuntimeProperties.path().toFile());
+                invokeFlatLafUpdateUi(hostClassLoader);
                 final Color background = UIManager.getColor(OFF_CANVAS_BACKGROUND);
                 if (background != null) {
                     refreshOffCanvasBackground.accept(background);
@@ -322,6 +328,17 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
                 throw new IllegalStateException("FlatLaf updateUI is unavailable", exception);
             }
         });
+    }
+
+    static void invokeFlatLafRegisterCustomDefaultsSource(final ClassLoader hostClassLoader, final java.io.File source)
+            throws ReflectiveOperationException {
+        final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
+        flatLaf.getMethod("registerCustomDefaultsSource", java.io.File.class).invoke(null, source);
+    }
+
+    static void invokeFlatLafUpdateUi(final ClassLoader hostClassLoader) throws ReflectiveOperationException {
+        final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
+        flatLaf.getMethod("updateUI").invoke(null);
     }
 
     private static Object uiValue(final String value) {

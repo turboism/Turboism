@@ -74,6 +74,7 @@ No capabilities are declared in the plugin manifest.
 | `turboism.config.plugin.read` | `application` | Registers read scope for `demo/config.json`. |
 | `turboism.event.subscribe` | `application` | Subscribes to `DemoEvent`. |
 | `turboism.event.publish` | `application` | Publishes the enable-time `DemoEvent`. |
+| `turboism.cubism.export.observe` | `application` | Observes `ExportLifecycleEvent` lifecycle notifications. |
 
 ## Privacy and data
 

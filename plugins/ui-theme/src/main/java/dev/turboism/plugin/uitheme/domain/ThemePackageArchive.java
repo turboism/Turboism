@@ -107,11 +107,11 @@ public final class ThemePackageArchive {
     }
 
     /**
-     * The outcome of decoding one archive: exactly one of a theme or an issue code.
+     * The outcome of decoding one archive: exactly one of a theme or an issue code. Construction
+     * throws {@link IllegalArgumentException} if both or neither are present.
      *
      * @param theme the decoded theme, present only on success; must not be null
      * @param issueCode the reason decoding failed, present only on failure; must not be null
-     * @throws IllegalArgumentException if both or neither are present
      */
     public record DecodeResult(Optional<ThemePackageData> theme, Optional<String> issueCode) {
         public DecodeResult {

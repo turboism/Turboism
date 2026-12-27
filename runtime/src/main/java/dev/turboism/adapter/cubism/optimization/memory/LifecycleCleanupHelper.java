@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -154,14 +154,16 @@ final class LifecycleCleanupHelper {
         staticHolders = List.copyOf(resolvedHolders);
 
         final Class<?> inspectorCtrlClass = HostHandles.load(loader, MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER);
-        inspectorClassField = HostHandles.field(inspectorCtrlClass, OptimizationHostNames.INSPECTOR_CLASS_FIELD);
-        inspectorListField = HostHandles.field(inspectorCtrlClass, OptimizationHostNames.INSPECTOR_LIST_FIELD);
-        inspectorMapField = HostHandles.field(inspectorCtrlClass, OptimizationHostNames.INSPECTOR_MAP_FIELD);
+        inspectorClassField =
+                HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_CLASS_FIELD);
+        inspectorListField =
+                HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_LIST_FIELD);
+        inspectorMapField = HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_MAP_FIELD);
         final Class<?> icInspectorClass = HostHandles.load(loader, INSPECTOR_INTERFACE);
         inspectorSetValues = HostHandles.virtual(
                 icInspectorClass,
                 "setValueList",
-                OptimizationHostNames.INSPECTOR_SET_VALUES,
+                OptimizationPersistenceHostNames.INSPECTOR_SET_VALUES,
                 MethodType.methodType(
                         void.class, Object.class, List.class, Object.class, boolean.class, boolean.class));
         editModeInterface = HostHandles.load(loader, EDIT_MODE_INTERFACE);

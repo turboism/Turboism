@@ -41,9 +41,9 @@ final class BaselineValueOverrideGuardTest {
      */
     private static final Set<String> ALLOWLIST = Set.of(
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/deferred/DeferredGlErrorCheckTarget.java"
-                    + "|optimization-host-names#errorOwner",
+                    + "|optimization-render-host-names#errorOwner",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgePreparation.java"
-                    + "|optimization-host-names#math");
+                    + "|optimization-mesh-host-names#math");
 
     private static final Pattern STRING_CONST_PATTERN =
             Pattern.compile("\\bstatic\\s+final\\s+String\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*\"([^\"]*)\"\\s*;");

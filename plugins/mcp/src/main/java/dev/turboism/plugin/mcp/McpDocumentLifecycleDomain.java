@@ -43,11 +43,23 @@ final class McpDocumentLifecycleDomain {
     }
 
     McpToolCatalog tools() {
+        final String capabilityId = "cubism.project.read";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpDocumentLifecycleSchemas.definition(READ),
                 McpOperationEffect.READ,
                 McpExecutionAffinity.UI_THREAD,
                 true,
+                McpVersionSupport.exact(
+                        capabilityId,
+                        versions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                "read",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                versions,
+                                "Reads active project, document inventory, and authoring binding"))),
                 execution,
                 this::read)));
     }

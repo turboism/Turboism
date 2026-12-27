@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /** Verified Editor-native four-corner parameter pairing operations. */
-final class EditorParameterCombinedAccess {
+public final class EditorParameterCombinedAccess {
 
     private static final String OPERATION_ID = "cubism.parameter.combine-edit";
     private static final String ACTION_NAME = "Turboism: Edit Combined Parameters";
@@ -281,8 +281,15 @@ final class EditorParameterCombinedAccess {
         return new IllegalStateException(message);
     }
 
+    /** Guard verifying that an authoring mutation still targets the currently active model. */
     @FunctionalInterface
-    interface ModelGuard {
+    public interface ModelGuard {
+        /**
+         * Asserts that {@code expectedModel} is still the active model for {@code expectedIdentity}.
+         *
+         * @param expectedIdentity expected model identity
+         * @param expectedModel expected native model instance
+         */
         void requireCurrent(String expectedIdentity, Object expectedModel);
     }
 

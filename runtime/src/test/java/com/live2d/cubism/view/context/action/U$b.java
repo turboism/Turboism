@@ -18,6 +18,10 @@ public final class U$b {
         }
     }
 
+    public static boolean skipArtMeshWrite(final Object ref, final Object target, final float weight) {
+        return dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge.move(ref, target, weight);
+    }
+
     public static void writePoint(final Object ref, final Object target, final float blendWeight) {
         NativeWarpAltMirrorBridge.mirrorPointMove(ref, target, blendWeight);
     }

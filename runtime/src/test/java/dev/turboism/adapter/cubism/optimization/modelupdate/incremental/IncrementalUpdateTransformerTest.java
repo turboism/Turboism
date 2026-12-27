@@ -369,9 +369,10 @@ public class IncrementalUpdateTransformerTest {
     };
 
     /**
-     * Registers every dependency stub before transformation: frame computation at the
-     * deform site loads {@code CArtMeshForm} to merge the callback result with the
-     * native result, so the mesh form resolves to its reference stub during transform.
+     * Registers dependency stubs needed to link and execute the synthetic host classes.
+     * Because default frame computation resolves supertypes from resources without calling
+     * {@code Class.forName}, transforming the updater does not prematurely define
+     * {@code CArtMeshForm} before its rewritten bytes are installed.
      */
     private static void registerStubs(final Loader loader, final IncrementalUpdateTarget t) {
         for (String dep :
@@ -491,8 +492,10 @@ public class IncrementalUpdateTransformerTest {
             assertEquals(2, forms.size());
             Method meshInterpolate = host.meshForm.getMethod(
                     "interpolate__testImpl", host.loader.of(AX), host.loader.of(KGS), host.loader.of(PSET));
-            meshInterpolate.invoke(host.meshForm.getDeclaredConstructor().newInstance(), null, null, null);
-            assertEquals(2, forms.size());
+            Object mesh = host.meshForm.getDeclaredConstructor().newInstance();
+            meshInterpolate.invoke(mesh, null, null, null);
+            assertEquals(3, forms.size());
+            assertSame(mesh, forms.get(2));
         } finally {
             for (String key : SLOTS) put(key, null);
         }

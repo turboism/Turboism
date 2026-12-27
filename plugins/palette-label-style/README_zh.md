@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.palette-label-style
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.5` |
+| 版本 | `0.68.6` |
 | 插件 ID | `dev.turboism.plugin.palette-label-style` |
 | 类别 | `appearance` |
 | 标签 | palette, labels, typography |
@@ -37,7 +37,7 @@ interface: embedded
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.70.19,)`。
-- **Cubism：** 需要 Cubism。Turboism 当前仅接受经过审查的精确 Editor 构件 `5.0.00` 至 `5.3.04`；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
+- **Cubism：** 需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
 - **接口模式：** `embedded`。
 - **插件依赖项：** 未声明。
 
@@ -116,6 +116,10 @@ interface: embedded
 | 自定义颜色被拒绝 | 通过提供的对话框输入有效的六位 RGB 颜色。 |
 
 ## 更新日志
+
+### 0.68.6
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

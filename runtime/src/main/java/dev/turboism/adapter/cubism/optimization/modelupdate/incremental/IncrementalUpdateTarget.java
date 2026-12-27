@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
 import dev.turboism.adapter.cubism.optimization.EquivalentContract;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
@@ -77,7 +77,7 @@ public record IncrementalUpdateTarget(
     private static final String PP = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathPoint";
     private static final String SP = "com.live2d.graphics.splineCurve.CSplineCurvePoint";
     private static final String GV = "com.live2d.graphics3d.type.GVector2";
-    private static final String TR = OptimizationHostNames.INCREMENTAL_UPDATE_TR;
+    private static final String TR = OptimizationModelHostNames.INCREMENTAL_UPDATE_TR;
 
     /** Concrete {@code ACDeformerForm} subclass owning rotation interpolation. */
     public static final String ROTATION_FORM = "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerForm";
@@ -189,8 +189,8 @@ public record IncrementalUpdateTarget(
     public List<Dep> dependencies() {
         final String up = updater().replace('/', '.');
         final List<Dep> deps = new ArrayList<>(48);
-        deps.add(new Dep(up, OptimizationHostNames.UP_METHOD_B, "()Z"));
-        deps.add(new Dep(up, OptimizationHostNames.UP_METHOD_B2, "(Z)V"));
+        deps.add(new Dep(up, OptimizationModelHostNames.UP_METHOD_B, "()Z"));
+        deps.add(new Dep(up, OptimizationModelHostNames.UP_METHOD_B2, "(Z)V"));
         deps.add(new Dep(CM, "getSource", "()Lcom/live2d/cubism/doc/model/CModelSource;"));
         deps.add(new Dep("com.live2d.cubism.doc.model.CModelSource", "isModelEditing", "()Z"));
         deps.add(new Dep(CM, "getAllDeformers", "()Ljava/util/List;"));
@@ -215,13 +215,13 @@ public record IncrementalUpdateTarget(
         deps.add(new Dep(ACD, "getLocalAnimatedForm", "()Lcom/live2d/cubism/doc/model/deformer/ACDeformerForm;"));
         deps.add(new Dep(ACD, "getTargetDeformerGuid", "()Lcom/live2d/type/CDeformerGuid;"));
         deps.add(new Dep(ACD, "getGuid", "()Lcom/live2d/type/CDeformerGuid;"));
-        deps.add(new Dep(ACD, "getCreateLocalToCanvasTransform", OptimizationHostNames.ACD_HOST_DESCRIPTOR));
+        deps.add(new Dep(ACD, "getCreateLocalToCanvasTransform", OptimizationModelHostNames.ACD_HOST_DESCRIPTOR));
         deps.add(new Dep(CAM, "getInterpolatedForm", "()Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;"));
         deps.add(new Dep(CAM, "getLocalAnimatedForm", "()Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;"));
         deps.add(new Dep(
                 MF,
                 "transform",
-                OptimizationHostNames.MF_HOST_DESCRIPTOR
+                OptimizationModelHostNames.MF_HOST_DESCRIPTOR
                         + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;"));
         deps.add(new Dep(DR, "getDeformedForm", "()Lcom/live2d/cubism/doc/model/drawable/ACDrawableForm;"));
         deps.add(new Dep(DR, "getAffectedForm", "()Lcom/live2d/cubism/doc/model/drawable/ACDrawableForm;"));

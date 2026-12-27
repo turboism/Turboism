@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 
 /**
  * Reviewed host class the invocation-local matrix scratch weave depends on.
@@ -12,10 +12,10 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 public final class MatrixScratchTarget {
 
     /** Matrix product helper the rewritten traversal calls instead of allocating. */
-    public static final String PRODUCT_OWNER = OptimizationHostNames.PRODUCT_OWNER;
+    public static final String PRODUCT_OWNER = OptimizationMeshHostNames.PRODUCT_OWNER;
 
     /** Product helper method name. */
-    public static final String PRODUCT_METHOD = OptimizationHostNames.PRODUCT_METHOD;
+    public static final String PRODUCT_METHOD = OptimizationMeshHostNames.PRODUCT_METHOD;
 
     private MatrixScratchTarget() {}
 }

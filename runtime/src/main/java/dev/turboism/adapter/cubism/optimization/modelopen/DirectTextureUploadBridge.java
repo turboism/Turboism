@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -1968,7 +1968,7 @@ public final class DirectTextureUploadBridge {
             final MethodHandles.Lookup lookup, final Class<?> shaderClass, final Class<?> glClass) {
         try {
             final Method m = ReflectAccess.publicMethod(
-                    shaderClass, OptimizationHostNames.SHADER_METHOD_A, glClass, String.class, boolean.class);
+                    shaderClass, OptimizationModelHostNames.SHADER_METHOD_A, glClass, String.class, boolean.class);
             if (m.getReturnType() == int.class) {
                 return lookup.unreflect(m);
             }

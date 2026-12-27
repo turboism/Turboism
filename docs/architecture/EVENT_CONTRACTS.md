@@ -12,13 +12,13 @@ Lifecycle and state-mutation events that bracket an operation or state transitio
 
 - **`Before`**: Always dispatched **synchronously on the triggering thread** before the target operation or host state transition runs.
   - **Cancellable / transformable `Before`** (e.g., `PluginConfigChangedEvent.Before`, `ParameterValueEvent.Before`, `PartOpacityEvent.Before`, `PartNameEvent.Before`, `DrawableVisibilityEvent.Before`, `DrawableLockEvent.Before`, `DrawableOpacityEvent.Before`, `DrawableGeometryEvent.Before`, `DeformerVisibilityEvent.Before`, `DeformerLockEvent.Before`, `DeformerOpacityEvent.Before`, `RotationDeformerBaseAngleEvent.Before`, `RotationDeformerFormEvent.Before`, `WarpDeformerGridEvent.Before`): dispatched via `RuntimeEventBroker.publishRuntimeCancelable` or `RuntimeEventBroker.publishRuntimeTransform`, requiring the corresponding intercept/write permission.
-  - **Observational `Before`** (e.g., `ActionInvocationEvent.Before`, `AppearanceChangedEvent.Before`, `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`, `EditorExitEvent.Before`, `EditorStartupEvent.Before`, `HistoryLifecycleEvent.Before`, `ModelUpdateEvent.Before`, `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`, `ProjectFileLifecycleEvent.Before`, `TextureAtlasLifecycleEvent.Before`): dispatched via `RuntimeEventBroker.publishRuntimeSync`, requiring only the corresponding read/observe permission (never an intercept permission).
+  - **Observational `Before`** (e.g., `ActionInvocationEvent.Before`, `AppearanceChangedEvent.Before`, `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`, `EditorExitEvent.Before`, `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`, `ModelUpdateEvent.Before`, `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`, `ProjectFileLifecycleEvent.Before`, `TextureAtlasLifecycleEvent.Before`): dispatched via `RuntimeEventBroker.publishRuntimeSync`, requiring only the corresponding read/observe permission (never an intercept permission).
 - **`On`**: Dispatched when the operation is underway / applied.
 - **`After`**: Dispatched once the operation has settled (carrying final outcome or error metadata).
 
 #### Synchronous veto short-circuit
 
-Every `CancellableEvent` `Before` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all seventeen synchronous veto paths: the thirteen Layer 1 object transform `Before` states, the two project/exit pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`), and the action/backup pre-veto states (`ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`).
+Every `CancellableEvent` `Before` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all twenty-one synchronous veto paths: the thirteen Layer 1 object transform `Before` states, the two project/exit pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`), the three action/backup/export pre-veto states (`ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`), and the three hook-family pre-veto states (`HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`).
 
 An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false`, and that outcome means the document surface did not change.
 
@@ -34,7 +34,7 @@ Some producers only witness a transition the host has already performed. They ha
 
 This boundary is an exception, not a gap. Every event family that brackets a controllable operation — `AppearanceChangedEvent`, `CubismOperationLifecycleEvent` for runtime-owned document and model operations, `EditorClipboardLifecycleEvent`, `ProjectDocumentLifecycleEvent`, `ProjectFileLifecycleEvent`, and `TextureAtlasLifecycleEvent` — publishes a synchronous `Before` before the runtime-owned operation runs, while a post-hoc observation cannot precede or veto the host transition it reports. `sdk/event-coverage.md` documents the same split for native origins.
 
-#### Complete Tier 1 Inventory (27 families)
+#### Complete Tier 1 Inventory (28 families)
 
 | Event Family | Package | `Before` Dispatch Mode |
 | --- | --- | --- |
@@ -42,6 +42,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `AppearanceChangedEvent` | `dev.turboism.sdk.appearance` | Synchronous observation (`publishRuntimeSync`) |
 | `PluginConfigChangedEvent` | `dev.turboism.sdk.config` | Synchronous cancellable (`publishRuntimeCancelable`) |
 | `BackupLifecycleEvent` | `dev.turboism.sdk.cubism.backup` | Synchronous observation (`publishRuntimeSync`) |
+| `ExportLifecycleEvent` | `dev.turboism.sdk.cubism.export` | Synchronous observation (`publishRuntimeSync`) |
 | `CubismOperationLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
 | `DeformerLockEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
 | `DeformerOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |

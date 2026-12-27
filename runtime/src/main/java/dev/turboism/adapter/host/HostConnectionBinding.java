@@ -153,12 +153,12 @@ final class HostConnectionBinding {
     private void bindExpressionPose(final HostAdapterConnection candidate) {
         try {
             final var resolver = candidate.editorModelResolver();
-            dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.configureHost(
+            dev.turboism.adapter.cubism.editor.ow.NativeExpressionPoseBridge.configureHost(
                     resolver.admittedCubismVersion(), resolver.hostClassLoader());
-            dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.configureHost(
+            dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncServiceBridge.configureHost(
                     resolver.admittedCubismVersion(), resolver.hostClassLoader());
-            dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.configureResolver(resolver);
-            dev.turboism.adapter.cubism.editor.OwViewerSessionKernel.configureHost(
+            dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncServiceBridge.configureResolver(resolver);
+            dev.turboism.adapter.cubism.editor.ow.OwViewerSessionKernel.configureHost(
                     resolver.admittedCubismVersion(), resolver.hostClassLoader());
         } catch (IllegalStateException unavailable) {
             // Editor model resolver is optional on minimal or synthetic host connections.
@@ -223,11 +223,11 @@ final class HostConnectionBinding {
                             dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
                             subjectId,
                             label));
-            dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
         } else {
-            dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
             coordinators.mirrorRelations().disconnectAuthoringWriter();
         }
     }
@@ -314,7 +314,7 @@ final class HostConnectionBinding {
      * @return the first failure of the pass, or a successful outcome
      */
     HostSessionCoordinators.Outcome release() {
-        dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+        dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
         HostSessionCoordinators.Outcome swingOutcome = detachSwingUndoIngress();
         final HostSessionCoordinators.Outcome detached = swingOutcome.combine(coordinators.detachHostSurfaces());
         final HostAdapterConnection connection;
@@ -558,6 +558,7 @@ final class HostConnectionBinding {
             this.historySnapshotProvider = provider;
         }
         coordinators.nativeEditIngress().setStandaloneManagerObserver(provider::observeStandaloneNative);
+        coordinators.nativeEditIngress().setPrimaryHistoryChangeObserver(provider::markPrimaryDirty);
     }
 
     Optional<VerifiedMemberResolver> optionalSwingHistoryResolver() {
@@ -788,7 +789,7 @@ final class HostConnectionBinding {
      * falling back to the record's declared capabilities for contractless (legacy exact) slices.
      * Emptiness fails API availability closed.
      */
-    private static Set<String> admittedCapabilities(final HostVerificationEvidence evidence) {
+    static Set<String> admittedCapabilities(final HostVerificationEvidence evidence) {
         final Set<String> capabilities = new LinkedHashSet<>();
         Stream.of(
                         Optional.of(evidence.projectWorkspace()),
@@ -804,7 +805,11 @@ final class HostConnectionBinding {
                         evidence.boundingBoxOverlayButton(),
                         evidence.workspaceControl(),
                         evidence.statusBar(),
-                        evidence.autoBackup())
+                        evidence.autoBackup(),
+                        evidence.editorCommandModeling(),
+                        evidence.editorCommandAnimation(),
+                        evidence.editorCommandExport(),
+                        evidence.editorCommandExtended())
                 .forEach(slice -> slice.ifPresent(s -> capabilities.addAll(s.capabilities())));
         return Set.copyOf(capabilities);
     }

@@ -8,6 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportSettingsContribution;
 import dev.turboism.sdk.cubism.export.ExportSettingsDecision;
 import dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback;
@@ -16,6 +20,7 @@ import dev.turboism.sdk.cubism.export.ProtectedExportPlanResult;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlanner;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
@@ -25,6 +30,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
@@ -734,6 +742,76 @@ class RuntimeExportSettingsAuthorityTest {
                 2,
                 optionsOf(container).getComponentCount(),
                 "cancel must remove both checkbox and settings button cleanly");
+    }
+
+    @Test
+    void exportLifecycleBeforeVetoCancelsUncheckedNativeConfirmAndTombstonesOwner() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final var vetoOwner = broker.pluginOwner("test.veto");
+            final var obsOwner = broker.pluginOwner("test.observe");
+            broker.subscribe(vetoOwner, ExportLifecycleEvent.BeforeVeto.class, e -> {
+                phases.add("BeforeVeto:" + e.descriptor().origin() + ":"
+                        + e.descriptor().kind());
+                e.cancel("export-blocked-by-policy");
+            });
+            broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> phases.add("After"));
+
+            final TestContext context = new TestContext();
+            final RuntimeExportSettingsAuthority authority = context.authority();
+            authority.exportLifecycleCoordinator(coordinator);
+            authority.hostGeneration(7L);
+
+            final JPanel container = dialogContent();
+            final Object owner = new Object();
+            assertNullResult(authority.attach(owner, container));
+
+            assertSame(Boolean.FALSE, authority.decide(owner), "BeforeVeto cancel must veto native confirm");
+            assertSame(Boolean.FALSE, authority.decide(owner), "vetoed owner must remain tombstoned");
+            assertEquals(0, context.callbackCalls.size(), "unchecked veto must not invoke checkbox callbacks");
+            assertEquals(List.of("BeforeVeto:NATIVE_EMBEDDED_DIALOG:EMBEDDED_MODEL"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void exportLifecyclePublishesFourPhasesForPermittedNativeConfirmEvenWithoutContributions() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final CountDownLatch settled = new CountDownLatch(1);
+            final var vetoOwner = broker.pluginOwner("test.veto");
+            final var obsOwner = broker.pluginOwner("test.observe");
+            broker.subscribe(vetoOwner, ExportLifecycleEvent.BeforeVeto.class, e -> phases.add("BeforeVeto"));
+            broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded() + ":"
+                        + e.descriptor().documentId().orElse(""));
+                settled.countDown();
+            });
+
+            final RuntimeExportSettingsAuthority authority = new RuntimeExportSettingsAuthority(
+                    () -> Optional.of(new ExportSettingsIdentity(DOCUMENT_ID, new ModelId(MODEL_ID))));
+            authority.exportLifecycleCoordinator(coordinator);
+            authority.hostGeneration(7L);
+
+            final Object owner = new Object();
+            assertNullResult(authority.attach(owner, new JPanel()));
+            assertSame(Boolean.TRUE, authority.decide(owner));
+            assertTrue(settled.await(2, TimeUnit.SECONDS));
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true:" + DOCUMENT_ID), phases);
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     private static JButton findButtonByName(final Container container, final String name) {

@@ -10,10 +10,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.bytecode.ui.BoundingBoxOverlayButtonUpdateTransformer;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
@@ -1290,12 +1294,24 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
     }
 
     private static final class FixtureLoader extends ClassLoader {
+        private final Map<String, byte[]> classResources = new ConcurrentHashMap<>();
+
         private FixtureLoader() {
             super(BoundingBoxOverlayButtonUpdateTransformerTest.class.getClassLoader());
         }
 
         private Class<?> define(final String name, final byte[] bytes) {
+            classResources.put(name.replace('.', '/') + ".class", bytes.clone());
             return defineClass(name, bytes, 0, bytes.length);
+        }
+
+        @Override
+        public InputStream getResourceAsStream(final String name) {
+            final byte[] bytes = classResources.get(name);
+            if (bytes != null) {
+                return new ByteArrayInputStream(bytes);
+            }
+            return super.getResourceAsStream(name);
         }
     }
 }

@@ -76,6 +76,126 @@ _RESERVED_WIRE_TAGS = frozenset(
         "$p",
     }
 )
+_MAX_CUSTOM_EVENT_PAYLOAD_DEPTH = 16
+
+
+class _WireClassRef:
+    """Internal wire marker wrapping a JVM binary class name for ``{"$cls": ...}`` encoding."""
+
+    __slots__ = ("class_name",)
+
+    def __init__(self, class_name: str) -> None:
+        self.class_name = class_name
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _WireClassRef) and self.class_name == other.class_name
+
+    def __repr__(self) -> str:
+        return f"_WireClassRef({self.class_name!r})"
+
+
+class _WireValue:
+    """Internal wire marker carrying a value already encoded into Bridge Protocol v2 wire format."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _WireValue) and self.value == other.value
+
+    def __repr__(self) -> str:
+        return f"_WireValue({self.value!r})"
+
+
+def _encode_custom_event_map(source: dict[Any, Any], depth: int, path: str) -> dict[str, Any]:
+    if depth > _MAX_CUSTOM_EVENT_PAYLOAD_DEPTH:
+        raise ValueError(
+            f"PluginCustomEvent payload nesting depth exceeds maximum of "
+            f"{_MAX_CUSTOM_EVENT_PAYLOAD_DEPTH} at {path}"
+        )
+    has_reserved_key = False
+    for key in source:
+        if not isinstance(key, str) or isinstance(key, _HostPathStr):
+            raise TypeError(
+                f"PluginCustomEvent payload map keys must be plain str "
+                f"(got {type(key).__name__} at {path})"
+            )
+        if key in _RESERVED_WIRE_TAGS:
+            has_reserved_key = True
+    if not has_reserved_key:
+        return {
+            key: _encode_custom_event_value(val, depth + 1, f"{path}.{key}")
+            for key, val in source.items()
+        }
+    return {
+        "$map": [
+            [key, _encode_custom_event_value(val, depth + 1, f"{path}.{key}")]
+            for key, val in source.items()
+        ]
+    }
+
+
+def _encode_custom_event_list(source: list[Any], depth: int, path: str) -> list[Any]:
+    if depth > _MAX_CUSTOM_EVENT_PAYLOAD_DEPTH:
+        raise ValueError(
+            f"PluginCustomEvent payload nesting depth exceeds maximum of "
+            f"{_MAX_CUSTOM_EVENT_PAYLOAD_DEPTH} at {path}"
+        )
+    return [
+        _encode_custom_event_value(item, depth + 1, f"{path}[{idx}]")
+        for idx, item in enumerate(source)
+    ]
+
+
+def _encode_custom_event_value(value: Any, depth: int, path: str) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, _HostPathStr):
+        raise TypeError(
+            f"Unsupported PluginCustomEvent payload value type at {path}: "
+            f"_HostPathStr (host paths are forbidden)"
+        )
+    if isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, bytes):
+        return value
+    if isinstance(value, bytearray):
+        return bytes(value)
+    if isinstance(value, list):
+        return _encode_custom_event_list(value, depth, path)
+    if isinstance(value, dict):
+        return _encode_custom_event_map(value, depth, path)
+    raise TypeError(
+        f"Unsupported PluginCustomEvent payload value type at {path}: {type(value).__name__}"
+    )
+
+
+def _encode_custom_event_payload(payload: Any) -> dict[str, Any] | None:
+    """Validate and encode a pure-data ``PluginCustomEvent`` payload for Bridge Protocol v2.
+
+    Mirrors ``dev.turboism.sdk.event.PluginCustomEvent`` pure-data rules: only ``None``,
+    ``bool``, ``int``, ``float``, plain ``str`` (excluding ``_HostPathStr``), ``bytes``,
+    ``bytearray`` (coerced to ``bytes``), ``list``, and plain-``str``-keyed ``dict`` are
+    accepted up to ``_MAX_CUSTOM_EVENT_PAYLOAD_DEPTH``. Dictionaries containing any
+    ``_RESERVED_WIRE_TAGS`` key are escaped with ``{"$map": [[k, v], ...]}``.
+    """
+    if payload is None:
+        return None
+    if not isinstance(payload, dict):
+        raise TypeError(
+            f"PluginCustomEvent payload must be a dict[str, Any] or None, "
+            f"got {type(payload).__name__}"
+        )
+    return _encode_custom_event_map(payload, 1, "payload")
+
+
+def _wrap_custom_event_payload(payload: Any) -> _WireValue:
+    """Validate and wrap a custom event payload as a pre-encoded wire value."""
+    return _WireValue(_encode_custom_event_payload(payload))
+
+
 DEFAULT_STREAM_CHUNK_BYTES = 256 * 1024
 MAX_STREAM_CHUNK_BYTES = 4 * 1024 * 1024
 ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE"
@@ -1979,6 +2099,92 @@ def _warn_deprecated(
     warnings.warn(message, DeprecationWarning, stacklevel=stacklevel)
 
 
+class _SdkDeprecatedConstant:
+    """Class-level descriptor for a deprecated compile-time literal or enum constant."""
+
+    __slots__ = ("_for_removal", "_replacement", "_since", "_symbol", "_value")
+
+    def __init__(
+        self,
+        value: Any,
+        *,
+        deprecated_symbol: str,
+        deprecated_since: str = "",
+        deprecated_replacement: str = "",
+        deprecated_for_removal: bool = False,
+    ) -> None:
+        self._value = value
+        self._symbol = deprecated_symbol
+        self._since = deprecated_since
+        self._replacement = deprecated_replacement
+        self._for_removal = deprecated_for_removal
+
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        _warn_deprecated(
+            self._symbol,
+            self._since,
+            self._replacement,
+            for_removal=self._for_removal,
+            stacklevel=3,
+        )
+        return self._value
+
+
+def _arg_matches_overload_type(arg: Any, spec: str | None) -> bool:
+    if spec is None:
+        return True
+    if spec == "bool":
+        return isinstance(arg, bool)
+    if spec == "int":
+        return isinstance(arg, int) and not isinstance(arg, bool)
+    if spec == "float":
+        return isinstance(arg, (int, float)) and not isinstance(arg, bool)
+    if arg is None:
+        return True
+    if spec == "str":
+        return isinstance(arg, str)
+    if spec == "bytes":
+        return isinstance(arg, (bytes, bytearray, memoryview))
+    if spec == "seq":
+        return isinstance(arg, (list, tuple, set, frozenset))
+    if spec == "map":
+        return isinstance(arg, dict)
+    sdk_type = getattr(arg, "__turboism_type__", None)
+    if sdk_type == spec:
+        return True
+    enum_type = getattr(arg, "enum_type", None)
+    return enum_type == spec
+
+
+def _args_match_overload_spec(args: tuple[Any, ...], specs: tuple[str | None, ...]) -> bool:
+    if len(args) != len(specs):
+        return False
+    return all(_arg_matches_overload_type(arg, spec) for arg, spec in zip(args, specs))
+
+
+def _warn_deprecated_overload(
+    args: tuple[Any, ...],
+    deprecated_rules: tuple[tuple[tuple[str | None, ...], str, str, str, bool], ...],
+    active_specs: tuple[tuple[str | None, ...], ...] = (),
+    *,
+    stacklevel: int = 3,
+) -> None:
+    """Emit DeprecationWarning when ``args`` matches a deprecated overload branch."""
+    for active in active_specs:
+        if _args_match_overload_spec(args, active):
+            return
+    for specs, symbol, since, replacement, for_removal in deprecated_rules:
+        if _args_match_overload_spec(args, specs):
+            _warn_deprecated(
+                symbol,
+                since,
+                replacement,
+                for_removal=for_removal,
+                stacklevel=stacklevel,
+            )
+            return
+
+
 class _SdkStaticField:
     """Class-level descriptor that reads a runtime-initialized public static final SDK field."""
 
@@ -2574,10 +2780,10 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
                     "dev.turboism.sdk.event.EventBus",
                     "subscribe",
                     bus._handle_id,
-                    ({"$cls": event_type_name}, priority, member),
+                    (_WireClassRef(event_type_name), priority, member),
                 )
             else:
-                reg = bus.subscribe({"$cls": event_type_name}, priority, member)
+                reg = bus.subscribe(_WireClassRef(event_type_name), priority, member)
             registrations.append(reg)
     except BaseException:
         for reg in reversed(registrations):
@@ -2909,6 +3115,10 @@ class BridgeConnection:
 
     def to_wire(self, val: Any) -> Any:
         """Convert a Python SDK value into its Bridge Protocol v2 wire representation."""
+        if isinstance(val, _WireValue):
+            return val.value
+        if isinstance(val, _WireClassRef):
+            return {"$cls": val.class_name}
         if isinstance(val, _HostPathStr):
             owner_conn = val._host_path_conn_ref()
             if owner_conn is self and not getattr(self, "_closed", False):
@@ -2984,25 +3194,6 @@ class BridgeConnection:
         if isinstance(val, (list, tuple, set)):
             return [self.to_wire(x) for x in val]
         if isinstance(val, dict):
-            if any(
-                tag in val
-                for tag in (
-                    "$cls",
-                    "$h",
-                    "$r",
-                    "$e",
-                    "$err",
-                    "$map",
-                    "$tx_ref",
-                    "$fut",
-                    "$stream",
-                    "$shm",
-                    "$arr",
-                    "$cb",
-                    "$cbm",
-                )
-            ):
-                return val
             all_plain_str_keys = all(
                 isinstance(k, str) and k not in _RESERVED_WIRE_TAGS for k in val
             )
@@ -3066,9 +3257,23 @@ class BridgeConnection:
                 ename = str(raw["v"])
                 ecls = _GENERATED_CLASSES.get(etype)
                 if ecls is not None:
+                    raw_attr = ecls.__dict__.get(ename)
+                    if raw_attr is not None:
+                        return (
+                            raw_attr._value
+                            if isinstance(raw_attr, _SdkDeprecatedConstant)
+                            else raw_attr
+                        )
+                    safe_ename = ename + "_"
+                    raw_safe = ecls.__dict__.get(safe_ename)
+                    if raw_safe is not None:
+                        return (
+                            raw_safe._value
+                            if isinstance(raw_safe, _SdkDeprecatedConstant)
+                            else raw_safe
+                        )
                     if hasattr(ecls, ename):
                         return getattr(ecls, ename)
-                    safe_ename = ename + "_"
                     if hasattr(ecls, safe_ename):
                         return getattr(ecls, safe_ename)
                     if isinstance(ecls, type) and issubclass(ecls, SdkEnum):

@@ -5,7 +5,9 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -35,6 +37,9 @@ import org.objectweb.asm.Opcodes;
 public final class AdapterBytecode {
 
     private static final String JAVA_OBJECT_INTERNAL_NAME = "java/lang/Object";
+    private static final String JAVA_CLONEABLE_INTERNAL_NAME = "java/lang/Cloneable";
+    private static final String JAVA_SERIALIZABLE_INTERNAL_NAME = "java/io/Serializable";
+    private static final String[] EMPTY_INTERFACES = new String[0];
 
     /** Frame and stack recomputation, required after any instruction insertion. */
     private static final int FRAME_COMPUTING_FLAGS = ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS;
@@ -60,14 +65,18 @@ public final class AdapterBytecode {
     private static final int JDK_25_MAJOR_VERSION = 69;
     private static final int ASM_READER_MAX_MAJOR_VERSION = 68;
 
-    /** Sentinel stored in {@link #SUPER_NAME_CACHE} when a resource is missing or has no superclass. */
-    private static final String NO_SUPER_NAME = "";
+    /** Cached header for {@code java/lang/Object}, avoiding resource lookups for the hierarchy root. */
+    private static final TypeHeader OBJECT_TYPE_HEADER = new TypeHeader(false, null, EMPTY_INTERFACES, false);
+
+    /** Negative-cache sentinel stored in {@link #TYPE_HEADER_CACHE} when a resource is missing or unreadable. */
+    private static final TypeHeader MISSING_TYPE_HEADER = new TypeHeader(false, null, EMPTY_INTERFACES, true);
 
     /**
-     * Weak-keyed per-loader cache of declared supertype internal names so unloaded host and plugin
-     * class loaders can be garbage collected while repeated frame merges avoid re-reading resources.
+     * Weak-keyed per-loader cache of lightweight classfile headers so unloaded host and plugin
+     * class loaders can be garbage collected while repeated frame merges avoid re-reading resources
+     * and never trigger {@link Class#forName}.
      */
-    private static final Map<ClassLoader, ConcurrentHashMap<String, String>> SUPER_NAME_CACHE =
+    private static final Map<ClassLoader, ConcurrentHashMap<String, TypeHeader>> TYPE_HEADER_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private AdapterBytecode() {}
@@ -174,14 +183,15 @@ public final class AdapterBytecode {
     }
 
     /**
-     * Returns a writer that recomputes frames and maximums, resolving supertypes on {@code loader}.
+     * Returns a writer that recomputes frames and maximums, resolving supertypes from classfile
+     * resources on {@code loader} without loading or linking classes.
      *
-     * <p>Supertype resolution uses the conservative {@code java/lang/Object} fallback for missing
-     * optional metadata instead of throwing; see {@link #commonSuperClass(ClassLoader, String,
-     * String)} for why, and for why that fallback does not guarantee verifier acceptance.</p>
+     * <p>Supertype resolution uses a per-loader {@link TypeHeader} cache and falls back to
+     * {@code java/lang/Object} for missing optional metadata instead of throwing; see
+     * {@link #commonSuperClass(ClassLoader, String, String)} for details.</p>
      *
      * @param reader reader whose constant pool the writer reuses
-     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param loader loader that supplies hierarchy resources, or {@code null} for the runtime loader
      * @return a frame-computing writer bound to {@code loader}
      */
     public static ClassWriter newFrameWriter(final ClassReader reader, final ClassLoader loader) {
@@ -189,9 +199,10 @@ public final class AdapterBytecode {
     }
 
     /**
-     * Returns a writer that recomputes frames and maximums without a reader to copy from.
+     * Returns a writer that recomputes frames and maximums without a reader to copy from, resolving
+     * supertypes from classfile resources on {@code loader} without loading or linking classes.
      *
-     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param loader loader that supplies hierarchy resources, or {@code null} for the runtime loader
      * @return a frame-computing writer bound to {@code loader}
      */
     public static ClassWriter newFrameWriter(final ClassLoader loader) {
@@ -202,28 +213,16 @@ public final class AdapterBytecode {
      * Returns a writer that recomputes frames and maximums, resolving supertypes from classfile
      * resources instead of loaded classes.
      *
-     * <p>A load-time {@link java.lang.instrument.ClassFileTransformer} runs before the class it
-     * transforms is defined, so resolving a supertype with {@link Class#forName} can trigger a
-     * premature definition or a {@link LinkageError}. Reading {@code <name>.class} from the host
-     * loader inspects the same hierarchy without loading anything.</p>
+     * <p>Equivalent to {@link #newFrameWriter(ClassReader, ClassLoader)}, which now uses the
+     * upgraded {@link TypeHeader} resource resolver by default so load-time transformers never
+     * trigger premature class definition or {@link LinkageError}.</p>
      *
      * @param reader reader whose constant pool the writer reuses
      * @param loader loader that supplies the classfile resources, or {@code null} for the runtime loader
      * @return a frame-computing writer bound to {@code loader}
      */
     public static ClassWriter newResourceFrameWriter(final ClassReader reader, final ClassLoader loader) {
-        final ClassLoader effectiveLoader = loader != null ? loader : AdapterBytecode.class.getClassLoader();
-        return new ClassWriter(reader, FRAME_COMPUTING_FLAGS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return effectiveLoader;
-            }
-
-            @Override
-            protected String getCommonSuperClass(final String left, final String right) {
-                return resolveResourceCommonSuperClass(effectiveLoader, left, right);
-            }
-        };
+        return newFrameWriter(loader, reader);
     }
 
     /**
@@ -576,150 +575,250 @@ public final class AdapterBytecode {
 
     /**
      * Resolves the internal binary name of the lowest common supertype of {@code left} and
-     * {@code right} on {@code loader}, falling back to {@code java/lang/Object} when optional host
-     * types are absent.
+     * {@code right} from classfile resources on {@code loader} without loading or linking classes,
+     * falling back to {@code java/lang/Object} when optional host types are absent.
      *
-     * <p>This deliberately diverges from ASM's default {@code getCommonSuperClass}, which throws
-     * {@link TypeNotPresentException} for a type the loader cannot resolve. A weave hook runs
-     * against a partially admitted host: the class being transformed is reachable, but optional
-     * siblings it references may not be. Throwing there would abort the whole transform and leave
-     * the host unpatched, so an unresolvable pair uses the conservative {@code java/lang/Object}
-     * fallback instead.</p>
+     * <p>This deliberately diverges from ASM's default {@code getCommonSuperClass}, which calls
+     * {@link Class#forName} and throws {@link TypeNotPresentException} for a type the loader cannot
+     * resolve. A weave hook runs against a partially admitted host before target classes are
+     * defined: reading {@code <name>.class} headers from {@code loader} avoids premature class
+     * loading, nested transformer re-entry, and {@link LinkageError}, while conservatively falling
+     * back to {@code java/lang/Object} for absent optional siblings.</p>
      *
      * <p>That fallback is not a validity guarantee. Merging to {@code java/lang/Object} discards
      * the type precision a later invocation or field instruction may require, which surfaces as a
      * {@link VerifyError} at class definition. A method-shape gate proves the reviewed body, not
      * verifier acceptance. Downstream JVM verification remains the authoritative check.</p>
      *
-     * @param loader class loader inspected for hierarchy metadata, or {@code null} for the runtime loader
+     * @param loader class loader inspected for classfile resources, or {@code null} for the runtime loader
      * @param left internal name of the first merged type
      * @param right internal name of the second merged type
      * @return internal binary name of the common supertype
      */
     public static String commonSuperClass(final ClassLoader loader, final String left, final String right) {
         final ClassLoader effectiveLoader = loader != null ? loader : AdapterBytecode.class.getClassLoader();
-        try {
-            Class<?> leftType = Class.forName(left.replace('/', '.'), false, effectiveLoader);
-            final Class<?> rightType = Class.forName(right.replace('/', '.'), false, effectiveLoader);
-            if (leftType.isAssignableFrom(rightType)) {
-                return left;
-            }
-            if (rightType.isAssignableFrom(leftType)) {
-                return right;
-            }
-            if (leftType.isInterface() || rightType.isInterface()) {
-                return JAVA_OBJECT_INTERNAL_NAME;
-            }
-            do {
-                leftType = leftType.getSuperclass();
-            } while (leftType != null && !leftType.isAssignableFrom(rightType));
-            return leftType == null
-                    ? JAVA_OBJECT_INTERNAL_NAME
-                    : leftType.getName().replace('.', '/');
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return JAVA_OBJECT_INTERNAL_NAME;
-        }
+        return resolveResourceCommonSuperClass(effectiveLoader, left, right);
     }
 
     /**
-     * Builds the frame-computing writer that defers supertype resolution to
-     * {@link #commonSuperClass(ClassLoader, String, String)}.
+     * Builds the default resource-backed frame-computing writer.
      *
-     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param loader loader that supplies hierarchy resources, or {@code null} for the runtime loader
      * @param reader reader whose constant pool the writer reuses, or {@code null}
      * @return a frame-computing writer bound to {@code loader}
      */
     private static ClassWriter newFrameWriter(final ClassLoader loader, final ClassReader reader) {
+        final ClassLoader effectiveLoader = loader != null ? loader : AdapterBytecode.class.getClassLoader();
         return new ClassWriter(reader, FRAME_COMPUTING_FLAGS) {
             @Override
             protected ClassLoader getClassLoader() {
-                return loader != null ? loader : super.getClassLoader();
+                return effectiveLoader;
             }
 
             @Override
             protected String getCommonSuperClass(final String left, final String right) {
-                return commonSuperClass(loader, left, right);
+                return resolveResourceCommonSuperClass(effectiveLoader, left, right);
             }
         };
     }
 
     /**
-     * Resolves the lowest common supertype of two types from classfile resources, walking the
-     * superclass chain only.
+     * Resolves the lowest common supertype of two types from cached classfile headers, supporting
+     * class inheritance, multi-level interface implementation, {@code ACC_INTERFACE} checks, array
+     * types, and negative caching of missing resources.
      *
      * @param loader loader that supplies the classfile resources
      * @param left internal name of the first merged type
      * @param right internal name of the second merged type
-     * @return internal binary name of the common supertype, or {@code java/lang/Object} when the
-     *     chain finds none
+     * @return internal binary name of the common supertype, or {@code java/lang/Object} when none
+     *     is found
      */
     private static String resolveResourceCommonSuperClass(
             final ClassLoader loader, final String left, final String right) {
-        if (JAVA_OBJECT_INTERNAL_NAME.equals(left) || JAVA_OBJECT_INTERNAL_NAME.equals(right)) {
+        if (left == null || right == null) {
             return JAVA_OBJECT_INTERNAL_NAME;
         }
         if (left.equals(right)) {
             return left;
         }
+        if (JAVA_OBJECT_INTERNAL_NAME.equals(left) || JAVA_OBJECT_INTERNAL_NAME.equals(right)) {
+            return JAVA_OBJECT_INTERNAL_NAME;
+        }
         try {
+            final boolean leftIsArray = left.startsWith("[");
+            final boolean rightIsArray = right.startsWith("[");
+            if (leftIsArray || rightIsArray) {
+                return resolveArrayCommonSuperClass(loader, left, right, leftIsArray, rightIsArray);
+            }
+            if (isAssignableFrom(loader, left, right)) {
+                return left;
+            }
+            if (isAssignableFrom(loader, right, left)) {
+                return right;
+            }
+            final TypeHeader leftHeader = readTypeHeader(loader, left);
+            final TypeHeader rightHeader = readTypeHeader(loader, right);
+            if (leftHeader.missing || rightHeader.missing || leftHeader.isInterface || rightHeader.isInterface) {
+                return JAVA_OBJECT_INTERNAL_NAME;
+            }
             final Set<String> leftAncestors = new HashSet<>();
-            String cursor = left;
-            while (cursor != null) {
+            String cursor = leftHeader.superName;
+            while (cursor != null && leftAncestors.add(cursor)) {
                 if (cursor.equals(right)) {
                     return right;
                 }
-                leftAncestors.add(cursor);
-                cursor = readSuperName(loader, cursor);
+                if (JAVA_OBJECT_INTERNAL_NAME.equals(cursor)) {
+                    break;
+                }
+                cursor = readTypeHeader(loader, cursor).superName;
             }
-            cursor = right;
-            while (cursor != null) {
+            cursor = rightHeader.superName;
+            final Set<String> visitedRight = new HashSet<>();
+            while (cursor != null && visitedRight.add(cursor)) {
                 if (leftAncestors.contains(cursor)) {
                     return cursor;
                 }
-                cursor = readSuperName(loader, cursor);
+                if (JAVA_OBJECT_INTERNAL_NAME.equals(cursor)) {
+                    break;
+                }
+                cursor = readTypeHeader(loader, cursor).superName;
             }
             return JAVA_OBJECT_INTERNAL_NAME;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return JAVA_OBJECT_INTERNAL_NAME;
         }
+    }
+
+    private static String resolveArrayCommonSuperClass(
+            final ClassLoader loader,
+            final String left,
+            final String right,
+            final boolean leftIsArray,
+            final boolean rightIsArray) {
+        if (!leftIsArray || !rightIsArray) {
+            final String nonArray = leftIsArray ? right : left;
+            if (JAVA_CLONEABLE_INTERNAL_NAME.equals(nonArray) || JAVA_SERIALIZABLE_INTERNAL_NAME.equals(nonArray)) {
+                return nonArray;
+            }
+            return JAVA_OBJECT_INTERNAL_NAME;
+        }
+        final String leftComponent = unwrapArrayComponent(left);
+        final String rightComponent = unwrapArrayComponent(right);
+        if (leftComponent == null || rightComponent == null) {
+            return JAVA_OBJECT_INTERNAL_NAME;
+        }
+        final String commonComponent = resolveResourceCommonSuperClass(loader, leftComponent, rightComponent);
+        return commonComponent.startsWith("[") ? "[" + commonComponent : "[L" + commonComponent + ";";
+    }
+
+    private static String unwrapArrayComponent(final String arrayDescriptor) {
+        if (arrayDescriptor.length() < 2 || arrayDescriptor.charAt(0) != '[') {
+            return null;
+        }
+        final String component = arrayDescriptor.substring(1);
+        if (component.startsWith("[")) {
+            return component;
+        }
+        if (component.length() > 2 && component.charAt(0) == 'L' && component.charAt(component.length() - 1) == ';') {
+            return component.substring(1, component.length() - 1);
+        }
+        return null;
+    }
+
+    private static boolean isAssignableFrom(final ClassLoader loader, final String target, final String candidate) {
+        if (target.equals(candidate) || JAVA_OBJECT_INTERNAL_NAME.equals(target)) {
+            return true;
+        }
+        if (JAVA_OBJECT_INTERNAL_NAME.equals(candidate)) {
+            return false;
+        }
+        final Set<String> visited = new HashSet<>();
+        final Deque<String> worklist = new ArrayDeque<>();
+        worklist.push(candidate);
+        visited.add(candidate);
+        while (!worklist.isEmpty()) {
+            final String current = worklist.pop();
+            final TypeHeader header = readTypeHeader(loader, current);
+            if (header.missing) {
+                continue;
+            }
+            final String superName = header.superName;
+            if (superName != null) {
+                if (target.equals(superName)) {
+                    return true;
+                }
+                if (!JAVA_OBJECT_INTERNAL_NAME.equals(superName) && visited.add(superName)) {
+                    worklist.push(superName);
+                }
+            }
+            for (final String iface : header.interfaces) {
+                if (target.equals(iface)) {
+                    return true;
+                }
+                if (visited.add(iface)) {
+                    worklist.push(iface);
+                }
+            }
+        }
+        return false;
     }
 
     /**
-     * Reads the declared superclass of one type from its classfile resource, caching the result per
-     * {@link ClassLoader} so each {@code (loader, internalName)} resource is read at most once per
-     * loader lifetime.
+     * Reads the lightweight classfile header of one type from its {@code .class} resource, caching
+     * the result per {@link ClassLoader} so each {@code (loader, internalName)} resource is read at
+     * most once per loader lifetime.
      *
      * @param loader loader that supplies the classfile resources
      * @param internalName JVM internal name to read
-     * @return the superclass internal name, or {@code null} at {@code java/lang/Object} or when the
-     *     resource is absent
+     * @return the cached {@link TypeHeader}, or {@link #MISSING_TYPE_HEADER} when absent
      */
-    private static String readSuperName(final ClassLoader loader, final String internalName) {
-        if (loader == null || internalName == null || JAVA_OBJECT_INTERNAL_NAME.equals(internalName)) {
-            return null;
+    private static TypeHeader readTypeHeader(final ClassLoader loader, final String internalName) {
+        if (loader == null || internalName == null) {
+            return MISSING_TYPE_HEADER;
         }
-        final ConcurrentHashMap<String, String> byType;
-        synchronized (SUPER_NAME_CACHE) {
-            byType = SUPER_NAME_CACHE.computeIfAbsent(loader, ignored -> new ConcurrentHashMap<>());
+        if (JAVA_OBJECT_INTERNAL_NAME.equals(internalName)) {
+            return OBJECT_TYPE_HEADER;
         }
-        final String cached = byType.computeIfAbsent(internalName, name -> loadSuperNameOrSentinel(loader, name));
-        return NO_SUPER_NAME.equals(cached) ? null : cached;
+        final ConcurrentHashMap<String, TypeHeader> byType;
+        synchronized (TYPE_HEADER_CACHE) {
+            byType = TYPE_HEADER_CACHE.computeIfAbsent(loader, ignored -> new ConcurrentHashMap<>());
+        }
+        return byType.computeIfAbsent(internalName, name -> loadTypeHeader(loader, name));
     }
 
-    private static String loadSuperNameOrSentinel(final ClassLoader loader, final String internalName) {
+    private static TypeHeader loadTypeHeader(final ClassLoader loader, final String internalName) {
         try (InputStream stream = loader.getResourceAsStream(internalName + CLASS_RESOURCE_SUFFIX)) {
             if (stream == null) {
-                return NO_SUPER_NAME;
+                return MISSING_TYPE_HEADER;
             }
-            final String superName = newClassReader(stream.readAllBytes()).getSuperName();
-            return superName != null ? superName : NO_SUPER_NAME;
+            final ClassReader reader = newClassReader(stream.readAllBytes());
+            final boolean isInterface = (reader.getAccess() & Opcodes.ACC_INTERFACE) != 0;
+            final String superName = reader.getSuperName();
+            final String[] rawInterfaces = reader.getInterfaces();
+            final String[] interfaces =
+                    rawInterfaces != null && rawInterfaces.length > 0 ? rawInterfaces : EMPTY_INTERFACES;
+            return new TypeHeader(isInterface, superName, interfaces, false);
         } catch (final IOException missing) {
-            return NO_SUPER_NAME;
+            return MISSING_TYPE_HEADER;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            return NO_SUPER_NAME;
+            return MISSING_TYPE_HEADER;
+        }
+    }
+
+    private static final class TypeHeader {
+        private final boolean isInterface;
+        private final String superName;
+        private final String[] interfaces;
+        private final boolean missing;
+
+        private TypeHeader(
+                final boolean isInterface, final String superName, final String[] interfaces, final boolean missing) {
+            this.isInterface = isInterface;
+            this.superName = superName;
+            this.interfaces = interfaces;
+            this.missing = missing;
         }
     }
 

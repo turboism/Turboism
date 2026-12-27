@@ -10,7 +10,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -29,10 +32,42 @@ final class NativeHistoryClosureRuleCatalog {
 
     private final boolean loaded;
     private final List<ClosureRule> rules;
+    private final EnumMap<EntryKind, Map<String, List<IndexedVariant>>> ruleIndex;
+    private volatile CachedHostVersion cachedHostVersion;
 
     NativeHistoryClosureRuleCatalog(final boolean loaded, final List<ClosureRule> rules) {
         this.loaded = loaded;
         this.rules = List.copyOf(rules);
+        this.ruleIndex = buildRuleIndex(this.rules);
+    }
+
+    private static EnumMap<EntryKind, Map<String, List<IndexedVariant>>> buildRuleIndex(final List<ClosureRule> rules) {
+        final EnumMap<EntryKind, Map<String, List<IndexedVariant>>> mutableByKind = new EnumMap<>(EntryKind.class);
+        for (final ClosureRule rule : rules) {
+            if (rule.entryKind() == null) {
+                continue;
+            }
+            final Map<String, List<IndexedVariant>> byClass =
+                    mutableByKind.computeIfAbsent(rule.entryKind(), ignored -> new HashMap<>());
+            for (final VersionVariant variant : rule.variants()) {
+                final IndexedVariant indexed = new IndexedVariant(variant.versions(), rule);
+                for (final String closureClass : variant.closureClasses()) {
+                    byClass.computeIfAbsent(closureClass, ignored -> new ArrayList<>())
+                            .add(indexed);
+                }
+            }
+        }
+        final EnumMap<EntryKind, Map<String, List<IndexedVariant>>> frozen = new EnumMap<>(EntryKind.class);
+        for (final Map.Entry<EntryKind, Map<String, List<IndexedVariant>>> kindEntry : mutableByKind.entrySet()) {
+            final Map<String, List<IndexedVariant>> frozenByClass =
+                    new HashMap<>(kindEntry.getValue().size());
+            for (final Map.Entry<String, List<IndexedVariant>> classEntry :
+                    kindEntry.getValue().entrySet()) {
+                frozenByClass.put(classEntry.getKey(), List.copyOf(classEntry.getValue()));
+            }
+            frozen.put(kindEntry.getKey(), Map.copyOf(frozenByClass));
+        }
+        return frozen;
     }
 
     static NativeHistoryClosureRuleCatalog instance() {
@@ -97,37 +132,65 @@ final class NativeHistoryClosureRuleCatalog {
         if (!loaded || entryKind == null || resolver == null) {
             return Optional.empty();
         }
-        final Optional<VersionTuple> hostVersion = VersionTuple.tryParse(resolver.admittedCubismVersion());
+        final Optional<VersionTuple> hostVersion = parseHostVersion(resolver.admittedCubismVersion());
         if (hostVersion.isEmpty()) {
             return Optional.empty();
         }
-        final Object[] candidates = {primaryClosure, secondaryClosure};
-        for (final Object candidate : candidates) {
-            if (candidate == null) {
-                continue;
-            }
-            final String className = candidate.getClass().getName();
-            final Optional<ClosureRule> matched = matchRule(entryKind, hostVersion.orElseThrow(), className);
-            if (matched.isPresent()) {
-                final ClosureRule rule = matched.orElseThrow();
-                final HistoryTarget target = resolveCapturedOrFallbackTarget(resolver, candidate, rule);
-                return Optional.of(new ClosureClassification(rule.id(), target, rule.property()));
-            }
+        final VersionTuple version = hostVersion.orElseThrow();
+        final Optional<ClosureClassification> primary = classifyCandidate(entryKind, resolver, version, primaryClosure);
+        if (primary.isPresent()) {
+            return primary;
         }
-        return Optional.empty();
+        return classifyCandidate(entryKind, resolver, version, secondaryClosure);
+    }
+
+    private Optional<ClosureClassification> classifyCandidate(
+            final EntryKind entryKind,
+            final VerifiedMemberResolver resolver,
+            final VersionTuple hostVersion,
+            final Object candidate) {
+        if (candidate == null) {
+            return Optional.empty();
+        }
+        final Optional<ClosureRule> matched =
+                matchRule(entryKind, hostVersion, candidate.getClass().getName());
+        if (matched.isEmpty()) {
+            return Optional.empty();
+        }
+        final ClosureRule rule = matched.orElseThrow();
+        final HistoryTarget target = resolveCapturedOrFallbackTarget(resolver, candidate, rule);
+        return Optional.of(new ClosureClassification(rule.id(), target, rule.property()));
+    }
+
+    private Optional<VersionTuple> parseHostVersion(final String rawVersion) {
+        if (rawVersion == null) {
+            return Optional.empty();
+        }
+        final CachedHostVersion cached = this.cachedHostVersion;
+        if (cached != null && rawVersion.equals(cached.rawVersion())) {
+            return cached.parsed();
+        }
+        final Optional<VersionTuple> parsed = VersionTuple.tryParse(rawVersion);
+        this.cachedHostVersion = new CachedHostVersion(rawVersion, parsed);
+        return parsed;
     }
 
     Optional<ClosureRule> matchRule(
             final EntryKind entryKind, final VersionTuple hostVersion, final String closureClassName) {
-        for (final ClosureRule rule : rules) {
-            if (rule.entryKind() != entryKind) {
-                continue;
-            }
-            for (final VersionVariant variant : rule.variants()) {
-                if (variant.versions().contains(hostVersion)
-                        && variant.closureClasses().contains(closureClassName)) {
-                    return Optional.of(rule);
-                }
+        if (entryKind == null || hostVersion == null || closureClassName == null) {
+            return Optional.empty();
+        }
+        final Map<String, List<IndexedVariant>> byClass = ruleIndex.get(entryKind);
+        if (byClass == null) {
+            return Optional.empty();
+        }
+        final List<IndexedVariant> candidates = byClass.get(closureClassName);
+        if (candidates == null) {
+            return Optional.empty();
+        }
+        for (final IndexedVariant candidate : candidates) {
+            if (candidate.versions().contains(hostVersion)) {
+                return Optional.of(candidate.rule());
             }
         }
         return Optional.empty();
@@ -241,16 +304,29 @@ final class NativeHistoryClosureRuleCatalog {
         }
 
         static Optional<VersionTuple> tryParse(final String raw) {
-            if (raw == null || raw.isBlank()) {
+            if (raw == null) {
                 return Optional.empty();
             }
-            final String[] parts = raw.strip().split("\\.");
-            if (parts.length != 3) {
+            final String stripped = raw.strip();
+            if (stripped.isEmpty()) {
+                return Optional.empty();
+            }
+            final int dot1 = stripped.indexOf('.');
+            if (dot1 <= 0) {
+                return Optional.empty();
+            }
+            final int dot2 = stripped.indexOf('.', dot1 + 1);
+            if (dot2 <= dot1 + 1 || dot2 >= stripped.length() - 1) {
+                return Optional.empty();
+            }
+            if (stripped.indexOf('.', dot2 + 1) >= 0) {
                 return Optional.empty();
             }
             try {
                 return Optional.of(new VersionTuple(
-                        Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2])));
+                        Integer.parseInt(stripped, 0, dot1, 10),
+                        Integer.parseInt(stripped, dot1 + 1, dot2, 10),
+                        Integer.parseInt(stripped, dot2 + 1, stripped.length(), 10)));
             } catch (NumberFormatException ignored) {
                 return Optional.empty();
             }
@@ -269,4 +345,8 @@ final class NativeHistoryClosureRuleCatalog {
             return Integer.compare(this.patch, other.patch);
         }
     }
+
+    private record IndexedVariant(VersionRange versions, ClosureRule rule) {}
+
+    private record CachedHostVersion(String rawVersion, Optional<VersionTuple> parsed) {}
 }

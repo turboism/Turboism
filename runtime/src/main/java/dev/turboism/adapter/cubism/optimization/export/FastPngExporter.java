@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.PreparedPngExportHook;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -459,18 +459,62 @@ public final class FastPngExporter {
                 return FastPngEncoder.encodeArgbToBytes(inputPixels, dstW, dstH, allowInnerParallel, checkInterrupt);
             }
 
-            final int[] cleaned = new int[dstW * dstH];
-            EdgeCleanFastOp.cleanPixels(
-                    inputPixels, dstW, dstH, EDGE_CLEAN_RADIUS, false, cleaned, allowInnerParallel, checkInterrupt);
-            if (checkInterrupt && Thread.currentThread().isInterrupted()) {
-                return null;
-            }
-            return FastPngEncoder.encodeArgbToBytes(cleaned, dstW, dstH, allowInnerParallel, checkInterrupt);
+            return encodeCleanedWhitePage(inputPixels, dstW, dstH, allowInnerParallel, checkInterrupt);
         } finally {
             if (permit != null) {
                 permit.release();
             }
         }
+    }
+
+    private static byte[] encodeCleanedWhitePage(
+            final int[] inputPixels,
+            final int width,
+            final int height,
+            final boolean allowInnerParallel,
+            final boolean checkInterrupt)
+            throws IOException {
+        final EdgeCleanFastOp.WhiteBandPlan plan =
+                EdgeCleanFastOp.prepareWhiteBandPlan(inputPixels, width, height, EDGE_CLEAN_RADIUS);
+        final int[] parallelStripBounds =
+                allowInnerParallel ? plan.computeAlignedStripBounds(FastPngEncoder.targetStripCount()) : null;
+        return FastPngEncoder.encodeRgbaToBytes(
+                width,
+                height,
+                (yStart, yEnd) -> createWhiteBandRowEncoder(plan, width, yStart, yEnd, checkInterrupt),
+                parallelStripBounds,
+                allowInnerParallel,
+                checkInterrupt);
+    }
+
+    private static FastPngEncoder.RowEncoder createWhiteBandRowEncoder(
+            final EdgeCleanFastOp.WhiteBandPlan plan,
+            final int width,
+            final int yStart,
+            final int yEnd,
+            final boolean checkInterrupt) {
+        final int maxBandRows = plan.maxBandRowsInRange(yStart, yEnd);
+        final EdgeCleanFastOp.WhiteBandScratch scratch = plan.createScratch(maxBandRows);
+        final int[] bandOut = new int[maxBandRows * width];
+        final boolean resetTailScratch = plan.usesBandedMedianReset();
+        return new FastPngEncoder.RowEncoder() {
+            private int bandStart = -1;
+            private int bandEnd = -1;
+
+            @Override
+            public void encodeRow(final int y, final byte[] row) {
+                if (y >= bandEnd || y < bandStart) {
+                    bandStart = y;
+                    bandEnd = plan.nextBandEnd(y, yEnd);
+                    final Thread interruptTarget = checkInterrupt ? Thread.currentThread() : null;
+                    plan.cleanBand(bandStart, bandEnd, bandOut, scratch, resetTailScratch, interruptTarget);
+                    if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                        return;
+                    }
+                }
+                FastPngEncoder.encodeArgbSubFilteredRow(bandOut, (y - bandStart) * width, width, row);
+            }
+        };
     }
 
     private static BufferedImage[] tryMatchSpeculative(
@@ -931,8 +975,8 @@ public final class FastPngExporter {
             this.bundleClass = bundleClass;
             final ClassLoader loader = bundleClass.getClassLoader();
             this.getTextureResources =
-                    ReflectAccess.publicMethod(bundleClass, OptimizationHostNames.GET_TEXTURE_RESOURCES);
-            this.getSetting = ReflectAccess.publicMethod(bundleClass, OptimizationHostNames.GET_SETTING);
+                    ReflectAccess.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES);
+            this.getSetting = ReflectAccess.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_SETTING);
             this.getEnableExtendEdgeColor =
                     ReflectAccess.publicMethod(this.getSetting.getReturnType(), EXTEND_EDGE_METHOD);
 

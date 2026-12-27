@@ -4,9 +4,10 @@
 Validates every JSON table under
 ``runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/`` plus
 ``runtime/src/main/resources/dev/turboism/mapping/host-symbols.json`` against
-``turboism.host-table/v2`` (``schemaVersion: 2``), and generates
-``dev.turboism.adapter.cubism.optimization.OptimizationHostNames`` from
-``optimization-host-names.json``.
+``turboism.host-table/v2`` (``schemaVersion: 2``), and generates per-domain
+``dev.turboism.adapter.cubism.optimization.Optimization*HostNames`` classes from the
+configured ``optimization-*-host-names.json`` tables plus
+``dev.turboism.internal.HostTableVersions``.
 """
 
 from __future__ import annotations
@@ -27,8 +28,18 @@ from turboism_dev.json_io import read_json
 
 TARGET_CLASSES_REL = Path("runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes")
 HOST_SYMBOLS_REL = Path("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json")
-OPTIMIZATION_HOST_NAMES_REL = TARGET_CLASSES_REL / "optimization-host-names.json"
-GENERATED_CLASS_REL = Path("dev/turboism/adapter/cubism/optimization/OptimizationHostNames.java")
+OPTIMIZATION_BINDINGS_PACKAGE = "dev.turboism.adapter.cubism.optimization"
+OPTIMIZATION_BINDINGS_PACKAGE_REL = Path("dev/turboism/adapter/cubism/optimization")
+OPTIMIZATION_HOST_TABLE_BINDINGS: tuple[tuple[str, str], ...] = (
+    ("optimization-animation-host-names", "OptimizationAnimationHostNames"),
+    ("optimization-atlas-host-names", "OptimizationAtlasHostNames"),
+    ("optimization-common-host-names", "OptimizationCommonHostNames"),
+    ("optimization-deform-host-names", "OptimizationDeformHostNames"),
+    ("optimization-mesh-host-names", "OptimizationMeshHostNames"),
+    ("optimization-model-host-names", "OptimizationModelHostNames"),
+    ("optimization-persistence-host-names", "OptimizationPersistenceHostNames"),
+    ("optimization-render-host-names", "OptimizationRenderHostNames"),
+)
 GENERATED_VERSIONS_CLASS_REL = Path("dev/turboism/internal/HostTableVersions.java")
 
 
@@ -97,10 +108,13 @@ def is_valid_java_identifier(name: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name))
 
 
-def render_optimization_host_names(repo_root: Path) -> str:
-    """Render ``OptimizationHostNames.java`` from ``optimization-host-names.json``."""
+def render_host_name_binding(repo_root: Path, table_name: str, class_name: str) -> str:
+    """Render a strongly-typed ``<class_name>.java`` from ``target-classes/<table_name>.json``."""
     versions = reviewed_versions(repo_root)
-    table_path = repo_root / OPTIMIZATION_HOST_NAMES_REL
+    table_rel = TARGET_CLASSES_REL / f"{table_name}.json"
+    table_path = repo_root / table_rel
+    if not table_path.is_file():
+        raise HostTableSchemaError(f"missing configured host-name table: {table_rel}")
     doc = read_json(table_path, object_pairs_hook=_reject_duplicate_keys)
     expanded_values = class_pins.expand_values(doc, versions)
     defaults = doc[class_pins.VALUES_KEY][class_pins.DEFAULT_KEY]
@@ -113,7 +127,7 @@ def render_optimization_host_names(repo_root: Path) -> str:
             varying_keys.add(key)
 
     lines: list[str] = [
-        "package dev.turboism.adapter.cubism.optimization;",
+        f"package {OPTIMIZATION_BINDINGS_PACKAGE};",
         "",
         "import java.util.ArrayList;",
         "import java.util.Collections;",
@@ -122,16 +136,16 @@ def render_optimization_host_names(repo_root: Path) -> str:
         "import java.util.Set;",
         "",
         "/**",
-        " * Generated typed host-name bindings for the Cubism optimization subtree.",
+        f" * Generated typed host-name bindings from {{@code target-classes/{table_name}.json}}.",
         " *",
-        " * <p>Generated at build time from {@code target-classes/optimization-host-names.json} (schema v2).",
+        f" * <p>Generated at build time from {{@code target-classes/{table_name}.json}} (schema v2).",
         " * Invariant keys bind once at class initialization; version-varying keys resolve through",
         " * {@link TargetClassTable#value(String, String, String)} against the cached immutable table.</p>",
         " */",
-        "public final class OptimizationHostNames {",
+        f"public final class {class_name} {{",
         "",
-        "    /** Resource base name of the optimization host-name table. */",
-        '    private static final String TABLE = "optimization-host-names";',
+        f"    /** Resource base name of the {{@code {table_name}}} host-name table. */",
+        f'    private static final String TABLE = "{table_name}";',
         "",
     ]
 
@@ -144,10 +158,10 @@ def render_optimization_host_names(repo_root: Path) -> str:
         if key in varying_keys:
             if not is_valid_java_identifier(key):
                 raise HostTableSchemaError(
-                    f"{OPTIMIZATION_HOST_NAMES_REL}: varying key '{key}' is not a valid Java method identifier"
+                    f"{table_rel}: varying key '{key}' is not a valid Java method identifier"
                 )
             if key in seen_methods:
-                raise HostTableSchemaError(f"duplicate generated method '{key}'")
+                raise HostTableSchemaError(f"duplicate generated method '{key}' in {class_name}")
             seen_methods.add(key)
             lines.append(f"    public static String {key}(final String version) {{")
             lines.append(f'        return TargetClassTable.value(TABLE, version, "{key}");')
@@ -165,11 +179,11 @@ def render_optimization_host_names(repo_root: Path) -> str:
             const_name = to_constant_name(key)
             if not is_valid_java_identifier(const_name):
                 raise HostTableSchemaError(
-                    f"{OPTIMIZATION_HOST_NAMES_REL}: constant '{const_name}' for key '{key}' is invalid"
+                    f"{table_rel}: constant '{const_name}' for key '{key}' is invalid"
                 )
             if const_name in seen_constants:
                 raise HostTableSchemaError(
-                    f"duplicate generated constant '{const_name}' for key '{key}'"
+                    f"duplicate generated constant '{const_name}' for key '{key}' in {class_name}"
                 )
             seen_constants.add(const_name)
             lines.append(
@@ -192,12 +206,21 @@ def render_optimization_host_names(repo_root: Path) -> str:
             "        return Collections.unmodifiableSet(ordered);",
             "    }",
             "",
-            "    private OptimizationHostNames() {}",
+            f"    private {class_name}() {{}}",
             "}",
             "",
         ]
     )
     return "\n".join(lines)
+
+
+def render_optimization_host_name_bindings(repo_root: Path) -> dict[Path, str]:
+    """Render every configured domain optimization host-name binding class."""
+    rendered: dict[Path, str] = {}
+    for table_name, class_name in OPTIMIZATION_HOST_TABLE_BINDINGS:
+        rel_path = OPTIMIZATION_BINDINGS_PACKAGE_REL / f"{class_name}.java"
+        rendered[rel_path] = render_host_name_binding(repo_root, table_name, class_name)
+    return rendered
 
 
 def _java_string_literal(value: str) -> str:
@@ -317,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
 
     render_parser = subparsers.add_parser(
         "render",
-        help="Validate all host mapping JSON tables and generate OptimizationHostNames.java and HostTableVersions.java",
+        help="Validate all host mapping JSON tables and generate domain Optimization*HostNames.java classes and HostTableVersions.java",
     )
     render_parser.add_argument(
         "--out", type=Path, required=True, help="Generated Java source root directory"
@@ -328,9 +351,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         paths = validate_all_tables(repo_root)
         if args.command == "render":
-            _write_if_changed(
-                args.out / GENERATED_CLASS_REL, render_optimization_host_names(repo_root)
-            )
+            rendered_bindings = render_optimization_host_name_bindings(repo_root)
+            expected_opt_files = {args.out / rel for rel in rendered_bindings}
+            opt_out_dir = args.out / OPTIMIZATION_BINDINGS_PACKAGE_REL
+            if opt_out_dir.is_dir():
+                for existing in opt_out_dir.glob("*.java"):
+                    if existing not in expected_opt_files:
+                        existing.unlink()
+            for rel_path, content in rendered_bindings.items():
+                _write_if_changed(args.out / rel_path, content)
             _write_if_changed(
                 args.out / GENERATED_VERSIONS_CLASS_REL, render_host_table_versions(repo_root)
             )

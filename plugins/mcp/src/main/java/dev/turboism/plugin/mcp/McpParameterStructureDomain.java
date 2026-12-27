@@ -32,11 +32,23 @@ final class McpParameterStructureDomain {
     }
 
     McpToolCatalog tools() {
+        final String capabilityId = "cubism.editor-model.edit.parameter-structure.get-parameter-structure";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpParameterStructureSchemas.definition(READ),
                 McpOperationEffect.READ,
                 McpExecutionAffinity.UI_THREAD,
                 true,
+                McpVersionSupport.exact(
+                        capabilityId,
+                        versions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                "read",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                versions,
+                                "Reads active model parameter and parameter-group structure"))),
                 execution,
                 this::read)));
     }

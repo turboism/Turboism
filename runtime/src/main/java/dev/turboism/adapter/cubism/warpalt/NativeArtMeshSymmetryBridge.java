@@ -127,6 +127,11 @@ public final class NativeArtMeshSymmetryBridge {
     private static final Color LABEL_OUTLINE_COLOR = MirrorAxisColors.OUTLINE_DARK_AWT_COLOR;
     private static final Color LABEL_FILL_COLOR = MirrorAxisColors.LIGHT_AWT_COLOR;
     private static final StackWalker STACK_WALKER = createStackWalker();
+    private static final int DRAG_CALLER_UNKNOWN = 0;
+    private static final int DRAG_CALLER_ALLOWED = 1;
+    private static final int DRAG_CALLER_DENIED = 2;
+    private static final java.util.concurrent.atomic.AtomicLong DRAG_CALLER_WALKS =
+            new java.util.concurrent.atomic.AtomicLong();
     private static final Map<Object, State> STATES = Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<State> CURRENT = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> APPLYING = ThreadLocal.withInitial(() -> false);
@@ -172,6 +177,7 @@ public final class NativeArtMeshSymmetryBridge {
                 state.drag = 0;
                 state.vertexGesture = false;
                 state.consumedGesture = false;
+                state.dragCallerState = DRAG_CALLER_UNKNOWN;
                 state.pairs.clear();
                 state.written.clear();
                 state.writtenBits.clear();
@@ -215,6 +221,8 @@ public final class NativeArtMeshSymmetryBridge {
          */
         boolean consumedGesture;
 
+        int dragCallerState;
+
         NativeWarpPointGesture.Gesture movement;
         ArtMeshMirrorAxis.Point last;
         final Map<float[], Pairing> pairs = new IdentityHashMap<>();
@@ -241,6 +249,7 @@ public final class NativeArtMeshSymmetryBridge {
                 state.drag = 0;
                 state.vertexGesture = false;
                 state.consumedGesture = false;
+                state.dragCallerState = DRAG_CALLER_UNKNOWN;
                 state.pairs.clear();
                 state.written.clear();
                 state.writtenBits.clear();
@@ -320,6 +329,7 @@ public final class NativeArtMeshSymmetryBridge {
                     && !state.consumedGesture
                     && state.axis != null
                     && !state.selectedMeshes.isEmpty()) {
+                state.dragCallerState = DRAG_CALLER_UNKNOWN;
                 CURRENT.set(state);
                 return false;
             }
@@ -338,6 +348,7 @@ public final class NativeArtMeshSymmetryBridge {
                 state.vertexGesture = mouse.getButton() == MouseEvent.BUTTON1;
                 state.drag = 0;
                 state.consumedGesture = false;
+                state.dragCallerState = DRAG_CALLER_UNKNOWN;
                 state.pairs.clear();
                 state.written.clear();
                 clearWrittenBits(state);
@@ -359,6 +370,7 @@ public final class NativeArtMeshSymmetryBridge {
                     }
                     state.drag = 0;
                     state.consumedGesture = false;
+                    state.dragCallerState = DRAG_CALLER_UNKNOWN;
                     state.pairs.clear();
                     state.written.clear();
                     clearWrittenBits(state);
@@ -450,6 +462,7 @@ public final class NativeArtMeshSymmetryBridge {
         try {
             State state = state(NativeWarpAltMirrorBridge.actionView(manager));
             if (state != null) {
+                state.dragCallerState = DRAG_CALLER_UNKNOWN;
                 if (!state.written.isEmpty()) state.written.clear();
                 clearWrittenBits(state);
                 CURRENT.set(state);
@@ -526,6 +539,7 @@ public final class NativeArtMeshSymmetryBridge {
         state.drag = 0;
         state.vertexGesture = false;
         state.consumedGesture = false;
+        state.dragCallerState = DRAG_CALLER_UNKNOWN;
         state.pairs.clear();
         state.written.clear();
         state.writtenBits.clear();
@@ -773,8 +787,11 @@ public final class NativeArtMeshSymmetryBridge {
     public static boolean move(Object ref, Object target, float weight) {
         if (!enabled() || APPLYING.get() || !Float.isFinite(weight) || weight <= 0) return false;
         State state = CURRENT.get();
-        if (state == null || !state.vertexGesture || state.axis == null || state.movement == null || !dragCaller())
-            return false;
+        if (state == null
+                || !state.vertexGesture
+                || state.axis == null
+                || state.movement == null
+                || !isDragCallerAuthorized(state)) return false;
         try {
             CounterpartHandles handles = COUNTERPARTS.get(ref.getClass());
             if (!handles.isMeshPointRef(ref)) return false;
@@ -998,7 +1015,26 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
+    static long dragCallerWalkCountForTesting() {
+        return DRAG_CALLER_WALKS.get();
+    }
+
+    static void resetDragCallerWalkCountForTesting() {
+        DRAG_CALLER_WALKS.set(0);
+    }
+
+    private static boolean isDragCallerAuthorized(State state) {
+        int cached = state.dragCallerState;
+        if (cached != DRAG_CALLER_UNKNOWN) {
+            return cached == DRAG_CALLER_ALLOWED;
+        }
+        boolean allowed = dragCaller();
+        state.dragCallerState = allowed ? DRAG_CALLER_ALLOWED : DRAG_CALLER_DENIED;
+        return allowed;
+    }
+
     private static boolean dragCaller() {
+        DRAG_CALLER_WALKS.incrementAndGet();
         return STACK_WALKER.walk(frames -> frames.map(NativeArtMeshSymmetryBridge::classifyCallerFrame)
                         .filter(kind -> kind != CallerKind.SKIP)
                         .findFirst()

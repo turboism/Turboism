@@ -1,0 +1,305 @@
+{
+  "description": "Per-plugin Javadoc depth and package-info ratchet ceilings for all first-party plugins and shared plugin libraries. Lower ceilings whenever historical Javadoc debt is burned down; once a plugin's constructors, members, and tags all reach 0, turboism.java-conventions automatically locks it to -Xdoclint:all -Xwerror.",
+  "plugins": {
+    "acp": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "artmesh-mirror": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "atlas-bitmask-nesting": {
+      "constructors": 2,
+      "members": 0,
+      "tags": 3,
+      "packages": 2
+    },
+    "atlas-dalsoo-polygon": {
+      "constructors": 6,
+      "members": 8,
+      "tags": 85,
+      "packages": 3
+    },
+    "atlas-folder-layout": {
+      "constructors": 3,
+      "members": 0,
+      "tags": 8,
+      "packages": 2
+    },
+    "atlas-maxrects-bssf": {
+      "constructors": 2,
+      "members": 2,
+      "tags": 4,
+      "packages": 2
+    },
+    "boundingbox-warp-mirror": {
+      "constructors": 5,
+      "members": 0,
+      "tags": 1,
+      "packages": 3
+    },
+    "clipmask-viewer": {
+      "constructors": 5,
+      "members": 0,
+      "tags": 26,
+      "packages": 3
+    },
+    "command-palette": {
+      "constructors": 2,
+      "members": 0,
+      "tags": 25,
+      "packages": 1
+    },
+    "cubism-tab-filter": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "deformer-batch-rename": {
+      "constructors": 0,
+      "members": 1,
+      "tags": 0,
+      "packages": 1
+    },
+    "demo": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 1,
+      "packages": 1
+    },
+    "external-psd-edit": {
+      "constructors": 1,
+      "members": 1,
+      "tags": 0,
+      "packages": 1
+    },
+    "frame-animation-import": {
+      "constructors": 15,
+      "members": 17,
+      "tags": 54,
+      "packages": 5
+    },
+    "geometric-mesh-layout": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "history-panel": {
+      "constructors": 1,
+      "members": 5,
+      "tags": 12,
+      "packages": 2
+    },
+    "main-view-ime-lock": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "mcp": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "mesh-edit-mirror-axis-enhance": {
+      "constructors": 1,
+      "members": 3,
+      "tags": 1,
+      "packages": 2
+    },
+    "mirror-relation": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 1,
+      "packages": 1
+    },
+    "model-import-3d": {
+      "constructors": 19,
+      "members": 10,
+      "tags": 129,
+      "packages": 2
+    },
+    "modeling-guide": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "palette-flyout": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 3,
+      "packages": 1
+    },
+    "palette-label-style": {
+      "constructors": 1,
+      "members": 8,
+      "tags": 36,
+      "packages": 1
+    },
+    "parameter": {
+      "constructors": 4,
+      "members": 10,
+      "tags": 0,
+      "packages": 2
+    },
+    "parameter-batch-transfer": {
+      "constructors": 8,
+      "members": 4,
+      "tags": 60,
+      "packages": 4
+    },
+    "parameter-lock": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "parameter-sync": {
+      "constructors": 13,
+      "members": 8,
+      "tags": 138,
+      "packages": 4
+    },
+    "paste-in-place": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "perf-stats": {
+      "constructors": 1,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "physics-editor-group-batch": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "physics-gif-recorder": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "physics-runtime-parameter-monitor": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "project-inspector": {
+      "constructors": 1,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "project-work-time": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "protected-export": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "psd-clip-mask-import": {
+      "constructors": 6,
+      "members": 9,
+      "tags": 1,
+      "packages": 1
+    },
+    "recent-preview": {
+      "constructors": 4,
+      "members": 5,
+      "tags": 28,
+      "packages": 2
+    },
+    "recent-project-board": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 3,
+      "packages": 1
+    },
+    "scene-palette-enhancer": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 3,
+      "packages": 1
+    },
+    "selection-brush": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "shared/declarative-mesh": {
+      "constructors": 0,
+      "members": 4,
+      "tags": 107,
+      "packages": 1
+    },
+    "shared/psd": {
+      "constructors": 1,
+      "members": 2,
+      "tags": 7,
+      "packages": 1
+    },
+    "shared/settings-binding": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "texture-atlas-stats": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 1,
+      "packages": 1
+    },
+    "turbo-mesh": {
+      "constructors": 6,
+      "members": 3,
+      "tags": 237,
+      "packages": 7
+    },
+    "ui-theme": {
+      "constructors": 25,
+      "members": 76,
+      "tags": 82,
+      "packages": 4
+    },
+    "warp-deformer-alt-symmetry": {
+      "constructors": 0,
+      "members": 2,
+      "tags": 0,
+      "packages": 2
+    },
+    "warp-row-column-deform": {
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 1
+    },
+    "webdav-backup": {
+      "constructors": 9,
+      "members": 31,
+      "tags": 84,
+      "packages": 4
+    }
+  }
+}

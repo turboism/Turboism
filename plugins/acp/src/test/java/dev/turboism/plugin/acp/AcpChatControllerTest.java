@@ -1789,6 +1789,7 @@ final class AcpChatControllerTest {
         final Fixture fixture = new Fixture();
         fixture.config.values.put("agentId", "custom");
         fixture.config.values.put("customCommand", temporaryExecutable().toString());
+        fixture.view.customCommandApproved = true;
         final java.util.concurrent.CountDownLatch detectionBlocked = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.CountDownLatch releaseDetection = new java.util.concurrent.CountDownLatch(1);
         try (AcpChatController controller = fixture.controller((configuration, listener) -> {
@@ -1807,6 +1808,39 @@ final class AcpChatControllerTest {
             assertEquals(1L, releaseDetection.getCount());
         } finally {
             releaseDetection.countDown();
+        }
+    }
+
+    @Test
+    void unapprovedExternallyPersistedCustomCommandRequiresConfirmationBeforeLaunch() throws Exception {
+        final Fixture fixture = new Fixture();
+        final String executable = temporaryExecutable().toString();
+        fixture.config.values.put("agentId", "custom");
+        fixture.config.values.put("customCommand", executable);
+        fixture.view.customCommandApproved = false;
+        final java.util.concurrent.atomic.AtomicInteger startCount = new java.util.concurrent.atomic.AtomicInteger();
+        try (AcpChatController controller = fixture.controller((configuration, listener) -> {
+            startCount.incrementAndGet();
+            throw new java.io.IOException("no agent in test");
+        })) {
+            controller.connect();
+            fixture.view.awaitFailure("status.agent-custom-unconfirmed");
+            assertEquals(0, startCount.get(), "Unapproved customCommand must never launch subprocess");
+            assertEquals(List.of(executable), fixture.view.customCommandRequests);
+
+            // Once the user confirms, launch proceeds and subsequent connect does not re-prompt.
+            fixture.view.customCommandApproved = true;
+            controller.connect();
+            fixture.view.awaitFailure("status.executable-start-failed");
+            assertEquals(1, startCount.get());
+            assertEquals(2, fixture.view.customCommandRequests.size());
+
+            controller.connect();
+            for (int i = 0; i < 2000 && startCount.get() < 2; i++) {
+                Thread.sleep(1L);
+            }
+            assertEquals(2, startCount.get());
+            assertEquals(2, fixture.view.customCommandRequests.size(), "Approved customCommand should not re-prompt");
         }
     }
 

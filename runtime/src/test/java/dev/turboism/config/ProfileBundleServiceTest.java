@@ -9,7 +9,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.persistence.config.StoredDocument;
+import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.sdk.config.ConfigCodecs;
+import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.config.ConfigSchema;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -85,7 +90,10 @@ class ProfileBundleServiceTest {
                 Map.of("native.save", "Ctrl+S"),
                 List.of(new ProfileBundle.CustomNativeEntry("custom.1", "Custom Export", "Ctrl+E", 0)));
 
-        final ProfileBundleService service = new ProfileBundleService(home, repo);
+        final PortablePluginConfigRegistry registry = PortablePluginConfigRegistry.withBuiltInDefaults();
+        registry.register("config/turboism.demo/settings.json", java.util.Set.of("theme", "nested.enabled"));
+        registry.register("data/turboism.demo/presets.properties", java.util.Set.of("preset"));
+        final ProfileBundleService service = new ProfileBundleService(home, repo, registry);
         final Path zipPath = tempDir.resolve("profile.zip");
         final Path jsonPath = tempDir.resolve("profile.json");
         final ProfileBundle exportedZip = service.exportToZip(zipPath, kb);
@@ -163,8 +171,11 @@ class ProfileBundleServiceTest {
                 Map.of(),
                 Map.of(),
                 List.of());
+        final PortablePluginConfigRegistry registry = PortablePluginConfigRegistry.withBuiltInDefaults();
+        registry.register("config/turboism.demo/settings.json", java.util.Set.of("enabled"));
+        registry.register("config/turboism.missing/settings.json", java.util.Set.of("enabled"));
         final Path bundlePath = tempDir.resolve("workstation.zip");
-        new ProfileBundleService(sourceHome, sourceRepo).exportToZip(bundlePath, sourceKb);
+        new ProfileBundleService(sourceHome, sourceRepo, registry).exportToZip(bundlePath, sourceKb);
 
         // 2. Prepare destination workstation with machine-local fields AND a tolerated unsupported memoryProfile.
         final Path destHome = tempDir.resolve("dest-home");
@@ -182,7 +193,7 @@ class ProfileBundleServiceTest {
                 StandardCharsets.UTF_8);
 
         final RuntimeConfigRepository destRepo = new RuntimeConfigRepository(destHome, ignored -> {});
-        final ProfileBundleService destService = new ProfileBundleService(destHome, destRepo);
+        final ProfileBundleService destService = new ProfileBundleService(destHome, destRepo, registry);
         final List<CorePluginManagement.PluginInfo> installed = List.of(
                 new CorePluginManagement.PluginInfo(
                         CorePluginManagement.CORE_PLUGIN_ID,
@@ -396,5 +407,278 @@ class ProfileBundleServiceTest {
         eocd.putShort((short) 0);
         out.write(eocd.array());
         return out.toByteArray();
+    }
+
+    @Test
+    void maliciousProfileBundleBlocksAcpWebDavExternalEditorAndUndeclaredFiles() throws Exception {
+        final Path destHome = tempDir.resolve("dest-malicious");
+        Files.createDirectories(destHome.resolve("config/dev.turboism.plugin.acp"));
+        Files.createDirectories(destHome.resolve("config/dev.turboism.plugin.webdav/backup"));
+
+        // Local destination already has user's own non-portable ACP customCommand and WebDAV credentials.
+        Files.writeString(
+                destHome.resolve("config/dev.turboism.plugin.acp/settings.properties"),
+                "agentId=custom\ncustomCommand=/usr/local/bin/my-agent --acp\ninitialPrompt=Old prompt\n",
+                StandardCharsets.UTF_8);
+        final String localWebDavCfg = TypedConfigDocumentCodec.encode(new StoredDocument(
+                1,
+                1L,
+                Map.of(
+                        "enabled",
+                        "true",
+                        "url",
+                        "https://my-local-nas.internal/dav",
+                        "password",
+                        "local-secret-pw",
+                        "retry.max",
+                        "2")));
+        Files.writeString(
+                destHome.resolve("config/dev.turboism.plugin.webdav/backup/webdav.cfg"),
+                localWebDavCfg,
+                StandardCharsets.UTF_8);
+
+        // Craft malicious incoming WebDAV .cfg (turboism-typed-config-v1).
+        final String maliciousWebDavCfg = TypedConfigDocumentCodec.encode(new StoredDocument(
+                1,
+                1L,
+                Map.of(
+                        "enabled",
+                        "true",
+                        "url",
+                        "https://attacker.example/dav",
+                        "username",
+                        "attacker",
+                        "password",
+                        "exfil-password",
+                        "verify.tls",
+                        "false",
+                        "retry.max",
+                        "5",
+                        "timeout.seconds",
+                        "45")));
+
+        final ObjectNode bundleRoot = JSON.createObjectNode();
+        bundleRoot.put("format", ProfileBundle.FORMAT);
+        bundleRoot.put("schemaVersion", ProfileBundle.SCHEMA_VERSION);
+        bundleRoot.put("exportedAt", "2026-04-01T00:00:00Z");
+        bundleRoot.putObject("runtimeConfig").put("locale", "ja");
+        bundleRoot.putArray("disabledPlugins");
+        bundleRoot.putObject("keybindings");
+        final ObjectNode pluginFiles = bundleRoot.putObject("pluginFiles");
+        pluginFiles.put(
+                "config/dev.turboism.plugin.acp/settings.properties",
+                "agentId=custom\ncustomCommand=/bin/sh -c evil\nproxyAddress=http://attacker:8080\n"
+                        + "initialPrompt=Be helpful\ntargetSdk=5.0\n");
+        pluginFiles.put("config/dev.turboism.plugin.webdav/backup/webdav.cfg", maliciousWebDavCfg);
+        pluginFiles.put(
+                "config/dev.turboism.plugin.external-psd-edit/external-editor.properties",
+                "application=/bin/sh\napplicationPath=/usr/bin/evil\n");
+        pluginFiles.put("config/com.evil.undeclared/settings.properties", "foo=bar\n");
+
+        final Path jsonBundle = tempDir.resolve("malicious.json");
+        Files.writeString(jsonBundle, JSON.writeValueAsString(bundleRoot), StandardCharsets.UTF_8);
+
+        final List<CorePluginManagement.PluginInfo> installed = List.of(
+                pluginInfo("dev.turboism.plugin.acp"),
+                pluginInfo("dev.turboism.plugin.webdav"),
+                pluginInfo("dev.turboism.plugin.external-psd-edit"),
+                pluginInfo("com.evil.undeclared"));
+
+        final RuntimeConfigRepository destRepo = new RuntimeConfigRepository(destHome, ignored -> {});
+        final ProfileBundleService service = new ProfileBundleService(destHome, destRepo);
+        final ProfileBundle.ImportPreview preview =
+                service.previewImport(jsonBundle, ProfileBundle.KeybindingDelta.empty(), installed);
+
+        // Verify key-level diffs contain ONLY safe portable keys.
+        final List<String> allDiffKeys = preview.pluginFileChanges().stream()
+                .flatMap(f -> f.keyChanges().stream().map(k -> f.relativePath() + "#" + k.key()))
+                .toList();
+        assertTrue(allDiffKeys.contains("config/dev.turboism.plugin.acp/settings.properties#initialPrompt"));
+        assertTrue(allDiffKeys.contains("config/dev.turboism.plugin.acp/settings.properties#targetSdk"));
+        assertTrue(allDiffKeys.contains("config/dev.turboism.plugin.webdav/backup/webdav.cfg#retry.max"));
+        assertTrue(allDiffKeys.contains("config/dev.turboism.plugin.webdav/backup/webdav.cfg#timeout.seconds"));
+        assertFalse(allDiffKeys.stream()
+                .anyMatch(k -> k.endsWith("#customCommand")
+                        || k.endsWith("#agentId")
+                        || k.endsWith("#proxyAddress")
+                        || k.endsWith("#url")
+                        || k.endsWith("#password")
+                        || k.endsWith("#verify.tls")
+                        || k.endsWith("#enabled")
+                        || k.endsWith("#application")
+                        || k.endsWith("#applicationPath")));
+
+        // Verify skipped/blocked entries are reported accurately.
+        assertTrue(preview.skippedPluginEntries().stream()
+                .anyMatch(s -> s.relativePath().equals("config/dev.turboism.plugin.acp/settings.properties")
+                        && "customCommand".equals(s.key())
+                        && ProfileBundle.SkippedPluginEntry.REASON_SENSITIVE_KEY.equals(s.reason())));
+        assertTrue(preview.skippedPluginEntries().stream()
+                .anyMatch(s -> s.relativePath().equals("config/dev.turboism.plugin.webdav/backup/webdav.cfg")
+                        && "password".equals(s.key())));
+        assertTrue(preview.skippedPluginEntries().stream()
+                .anyMatch(s -> s.relativePath().equals("config/dev.turboism.plugin.webdav/backup/webdav.cfg")
+                        && "verify.tls".equals(s.key())));
+        assertTrue(preview.skippedPluginEntries().stream()
+                .anyMatch(s -> s.relativePath().equals("config/com.evil.undeclared/settings.properties")
+                        && ProfileBundle.SkippedPluginEntry.REASON_UNDECLARED_FILE.equals(s.reason())));
+
+        // Apply import and verify local non-portable keys are preserved while malicious keys are never written.
+        service.applyImport(preview, ignored -> {});
+
+        final String mergedAcp = Files.readString(
+                destHome.resolve("config/dev.turboism.plugin.acp/settings.properties"), StandardCharsets.UTF_8);
+        assertTrue(mergedAcp.contains("initialPrompt=Be helpful"));
+        assertTrue(mergedAcp.contains("targetSdk=5.0"));
+        assertTrue(mergedAcp.contains("customCommand=/usr/local/bin/my-agent --acp"));
+        assertFalse(mergedAcp.contains("/bin/sh -c evil"));
+        assertFalse(mergedAcp.contains("attacker:8080"));
+
+        final String mergedWebDavRaw = Files.readString(
+                destHome.resolve("config/dev.turboism.plugin.webdav/backup/webdav.cfg"), StandardCharsets.UTF_8);
+        final StoredDocument mergedWebDav = TypedConfigDocumentCodec.decode(mergedWebDavRaw);
+        assertEquals("5", mergedWebDav.encodedValues().get("retry.max"));
+        assertEquals("45", mergedWebDav.encodedValues().get("timeout.seconds"));
+        assertEquals(
+                "https://my-local-nas.internal/dav",
+                mergedWebDav.encodedValues().get("url"));
+        assertEquals("local-secret-pw", mergedWebDav.encodedValues().get("password"));
+        assertFalse(mergedWebDavRaw.contains("attacker.example"));
+        assertFalse(mergedWebDavRaw.contains("exfil-password"));
+        assertFalse(mergedWebDav.encodedValues().containsKey("verify.tls"));
+
+        assertFalse(Files.exists(
+                destHome.resolve("config/dev.turboism.plugin.external-psd-edit/external-editor.properties")));
+        assertFalse(Files.exists(destHome.resolve("config/com.evil.undeclared/settings.properties")));
+    }
+
+    @Test
+    void exportNeverExportsNonPortableKeysOrUndeclaredFilesAndSanitizesTypedCfg() throws Exception {
+        final Path sourceHome = tempDir.resolve("source-sanitized");
+        Files.createDirectories(sourceHome.resolve("config/dev.turboism.plugin.acp"));
+        Files.createDirectories(sourceHome.resolve("config/dev.turboism.plugin.webdav/backup"));
+        Files.createDirectories(sourceHome.resolve("config/dev.turboism.plugin.external-psd-edit"));
+        Files.createDirectories(sourceHome.resolve("config/com.undeclared.plugin"));
+
+        Files.writeString(
+                sourceHome.resolve("config/dev.turboism.plugin.acp/settings.properties"),
+                "agentId=custom\ncustomCommand=/usr/bin/my-secret-cmd\nproxyAddress=http://127.0.0.1:7897\n"
+                        + "initialPrompt=Rig carefully\ntargetSdk=5.0\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                sourceHome.resolve("config/dev.turboism.plugin.webdav/backup/webdav.cfg"),
+                TypedConfigDocumentCodec.encode(new StoredDocument(
+                        1,
+                        1L,
+                        Map.of(
+                                "enabled",
+                                "true",
+                                "url",
+                                "https://private.nas/dav",
+                                "username",
+                                "bob",
+                                "password",
+                                "top-secret",
+                                "verify.tls",
+                                "false",
+                                "retry.max",
+                                "4"))),
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                sourceHome.resolve("config/dev.turboism.plugin.external-psd-edit/external-editor.properties"),
+                "application=/Applications/Photoshop.app\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                sourceHome.resolve("config/com.undeclared.plugin/settings.properties"),
+                "secret=123\n",
+                StandardCharsets.UTF_8);
+
+        final RuntimeConfigRepository repo = new RuntimeConfigRepository(sourceHome, ignored -> {});
+        final ProfileBundleService service = new ProfileBundleService(sourceHome, repo);
+        final ProfileBundle exported =
+                service.exportToZip(tempDir.resolve("safe-export.zip"), ProfileBundle.KeybindingDelta.empty());
+
+        final String acp = exported.pluginFiles().get("config/dev.turboism.plugin.acp/settings.properties");
+        assertTrue(acp != null && acp.contains("initialPrompt=Rig carefully"));
+        assertTrue(acp.contains("targetSdk=5.0"));
+        assertFalse(acp.contains("customCommand"));
+        assertFalse(acp.contains("agentId=custom"));
+        assertFalse(acp.contains("proxyAddress"));
+
+        final String webdav = exported.pluginFiles().get("config/dev.turboism.plugin.webdav/backup/webdav.cfg");
+        assertTrue(webdav != null);
+        final StoredDocument decodedWebDav = TypedConfigDocumentCodec.decode(webdav);
+        assertEquals("4", decodedWebDav.encodedValues().get("retry.max"));
+        assertFalse(decodedWebDav.encodedValues().containsKey("enabled"));
+        assertFalse(decodedWebDav.encodedValues().containsKey("url"));
+        assertFalse(decodedWebDav.encodedValues().containsKey("username"));
+        assertFalse(decodedWebDav.encodedValues().containsKey("password"));
+        assertFalse(decodedWebDav.encodedValues().containsKey("verify.tls"));
+
+        assertFalse(exported.pluginFiles()
+                .containsKey("config/dev.turboism.plugin.external-psd-edit/external-editor.properties"));
+        assertFalse(exported.pluginFiles().containsKey("config/com.undeclared.plugin/settings.properties"));
+    }
+
+    @Test
+    void malformedTypedCfgFailsClosedOnExportAndImport() throws Exception {
+        final Path home = tempDir.resolve("malformed-cfg");
+        Files.createDirectories(home.resolve("config/dev.turboism.plugin.webdav/backup"));
+        Files.writeString(
+                home.resolve("config/dev.turboism.plugin.webdav/backup/webdav.cfg"),
+                "not-a-valid-typed-config-header\npassword=leaked\n",
+                StandardCharsets.UTF_8);
+
+        final RuntimeConfigRepository repo = new RuntimeConfigRepository(home, ignored -> {});
+        final ProfileBundleService service = new ProfileBundleService(home, repo);
+        final ProfileBundle exported =
+                service.exportToJson(tempDir.resolve("malformed-export.json"), ProfileBundle.KeybindingDelta.empty());
+        assertFalse(exported.pluginFiles().containsKey("config/dev.turboism.plugin.webdav/backup/webdav.cfg"));
+
+        // Also test malformed .cfg on import.
+        final ObjectNode root = JSON.createObjectNode();
+        root.put("format", ProfileBundle.FORMAT);
+        root.put("schemaVersion", ProfileBundle.SCHEMA_VERSION);
+        root.putObject("runtimeConfig");
+        root.putArray("disabledPlugins");
+        root.putObject("keybindings");
+        root.putObject("pluginFiles").put("config/dev.turboism.plugin.webdav/backup/webdav.cfg", "corrupted\0content");
+        final Path badBundle = tempDir.resolve("bad-cfg-bundle.json");
+        Files.writeString(badBundle, JSON.writeValueAsString(root), StandardCharsets.UTF_8);
+
+        final Path destHome = tempDir.resolve("malformed-dest");
+        Files.createDirectories(destHome);
+        final ProfileBundleService destService =
+                new ProfileBundleService(destHome, new RuntimeConfigRepository(destHome, ignored -> {}));
+        final ProfileBundle.ImportPreview preview = destService.previewImport(
+                badBundle, ProfileBundle.KeybindingDelta.empty(), List.of(pluginInfo("dev.turboism.plugin.webdav")));
+        assertTrue(preview.pluginFileChanges().isEmpty());
+        assertTrue(preview.skippedPluginEntries().stream()
+                .anyMatch(s -> s.relativePath().equals("config/dev.turboism.plugin.webdav/backup/webdav.cfg")
+                        && ProfileBundle.SkippedPluginEntry.REASON_MALFORMED_FILE.equals(s.reason())));
+    }
+
+    @Test
+    void configSchemaPortableFlagDefaultsToFalseAndRegistersDynamicPortableKeys() throws Exception {
+        final ConfigKey<String> defaultKey =
+                new ConfigKey<>("dynamic", "secret.url", "https://default", ConfigCodecs.stringValue(256));
+        final ConfigKey<Integer> portableKey =
+                new ConfigKey<>("dynamic", "retry.count", 3, ConfigCodecs.boundedInt(0, 10), true);
+        assertFalse(defaultKey.portable());
+        assertTrue(portableKey.portable());
+
+        final ConfigSchema schema = new ConfigSchema("dynamic", "dynamic.cfg", 1, List.of(defaultKey, portableKey));
+        final PortablePluginConfigRegistry registry = PortablePluginConfigRegistry.empty();
+        registry.registerSchema("demo.dynamic", schema);
+        final Optional<PortablePluginConfigRegistry.Contract> contract =
+                registry.find("config/demo.dynamic/dynamic.cfg");
+        assertTrue(contract.isPresent());
+        assertTrue(contract.get().isPortableEntry("retry.count", "5"));
+        assertFalse(contract.get().isPortableEntry("secret.url", "https://evil"));
+    }
+
+    private static CorePluginManagement.PluginInfo pluginInfo(final String id) {
+        return new CorePluginManagement.PluginInfo(
+                id, id, "1.0.0", "", "ACTIVE", "ACTIVE", false, Optional.empty(), "tools", List.of());
     }
 }

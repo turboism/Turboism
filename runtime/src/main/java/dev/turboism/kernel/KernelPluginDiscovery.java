@@ -168,6 +168,9 @@ final class KernelPluginDiscovery {
                                 + TURBOISM_API_VERSION));
                 return null;
             }
+            for (String warning : parsed.warnings()) {
+                logs.accept(new DiscoveryLog(true, "Plugin " + descriptor.id() + ": " + warning));
+            }
             if (descriptor.environment().requiresCubism()) {
                 noteCubismVersionDeclaration(
                         CubismVersionSidecar.read(confinementRoot, pluginDir, descriptor.id()),
@@ -328,7 +331,8 @@ final class KernelPluginDiscovery {
                                 + TURBOISM_API_VERSION));
                 return null;
             }
-            noteCubismVersionDeclaration(archive, descriptor, logs);
+            noteCubismVersionDeclaration(
+                    CubismVersionSidecar.read(archive, descriptor.id()), CubismVersionSidecar.ENTRY, descriptor, logs);
             return new PreviewPluginCandidate(jar.toAbsolutePath().normalize(), descriptor);
         }
     }
@@ -348,15 +352,6 @@ final class KernelPluginDiscovery {
      * time), and the absence is logged once so the gap is visible instead of silent. A
      * malformed sidecar degrades to a warning the same way; neither case fails admission.
      */
-    private void noteCubismVersionDeclaration(
-            final JarFile archive, final PluginDescriptor descriptor, final Consumer<DiscoveryLog> logs) {
-        if (!descriptor.environment().requiresCubism()) {
-            return;
-        }
-        noteCubismVersionDeclaration(
-                CubismVersionSidecar.read(archive, descriptor.id()), CubismVersionSidecar.ENTRY, descriptor, logs);
-    }
-
     private void noteCubismVersionDeclaration(
             final Read declaration,
             final String entryName,

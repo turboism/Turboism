@@ -63,6 +63,15 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private long revisionGeneration = -1;
     private long revision;
     private HistorySnapshot lastSnapshot;
+    private volatile boolean primaryDirty = true;
+    private long primaryMetadataEpoch = -1;
+    private WeakReference<VerifiedMemberResolver> primaryResolver = new WeakReference<>(null);
+    private WeakReference<Object> primaryDocument = new WeakReference<>(null);
+    private WeakReference<Object> primaryManager = new WeakReference<>(null);
+    private WeakReference<Object> primaryTip = new WeakReference<>(null);
+    private String primaryTipLabel;
+    private OptionalInt primaryTipGroupCount = OptionalInt.empty();
+    private List<WeakReference<Object>> primaryNativeEntries = List.of();
 
     public EditorHistorySnapshotProvider(
             final Supplier<Optional<VerifiedMemberResolver>> resolver, final LongSupplier generation) {
@@ -161,6 +170,14 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     /** Attaches the session broker used for runtime-owned history observations. */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
+    }
+
+    /**
+     * Marks the primary native history cache dirty so the next {@link #snapshot()} re-projects
+     * instead of returning the cached snapshot via the O(1) fast path.
+     */
+    public void markPrimaryDirty() {
+        primaryDirty = true;
     }
 
     /**
@@ -1176,6 +1193,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         try {
             resolver.invoke("cubism.editor-history.manager.move-to", manager, target);
         } catch (RuntimeException failure) {
+            markPrimaryDirty();
             final HistorySnapshot afterFailure = project(resolver, currentGeneration);
             if (afterFailure.availability() == HistorySnapshot.Availability.AVAILABLE) {
                 return new HistoryMoveResult(
@@ -1186,6 +1204,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     afterFailure,
                     Optional.of("history.move.failed-unknown-position"));
         }
+        markPrimaryDirty();
         final HistorySnapshot after = project(resolver, currentGeneration);
         if (after.availability() != HistorySnapshot.Availability.AVAILABLE) {
             return new HistoryMoveResult(
@@ -1217,7 +1236,6 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     }
 
     private HistorySnapshot project(final VerifiedMemberResolver resolver, final long expectedGeneration) {
-        nativeProjectCount.incrementAndGet();
         if (generation.getAsLong() != expectedGeneration) return HistorySnapshot.unavailable();
         final Binding binding;
         try {
@@ -1231,10 +1249,56 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         if (!(rawEntries instanceof List<?> values)) return HistorySnapshot.unavailable();
         final int position = number(resolver.invoke("cubism.editor-history.manager.position", manager));
         if (position < 0 || position > values.size()) return HistorySnapshot.unavailable();
+        final boolean canUndo = flag(resolver.invoke("cubism.editor-history.manager.can-undo", manager));
+        final boolean canRedo = flag(resolver.invoke("cubism.editor-history.manager.can-redo", manager));
+        final Object tip = position > 0 ? values.get(position - 1) : null;
+        final long currentMetadataEpoch = EditorHistoryMetadataRegistry.metadataEpoch();
+        final HistorySnapshot cleanCached = cleanPrimarySnapshotIfUnchanged(
+                expectedGeneration,
+                currentMetadataEpoch,
+                resolver,
+                document,
+                manager,
+                values.size(),
+                position,
+                canUndo,
+                canRedo,
+                tip);
+        if (cleanCached != null) {
+            return cleanCached;
+        }
+        nativeProjectCount.incrementAndGet();
+        final HistorySnapshot previousSnapshot;
+        final List<WeakReference<Object>> previousNativeEntries;
+        final boolean canReuseSettledPrefix;
+        synchronized (revisionLock) {
+            previousSnapshot = lastSnapshot;
+            previousNativeEntries = primaryNativeEntries;
+            canReuseSettledPrefix = previousSnapshot != null
+                    && revisionGeneration == expectedGeneration
+                    && primaryMetadataEpoch == currentMetadataEpoch
+                    && primaryResolver.get() == resolver
+                    && primaryDocument.get() == document
+                    && primaryManager.get() == manager;
+        }
+        final int settledPrefixLimit = canReuseSettledPrefix
+                ? Math.max(
+                        0,
+                        Math.min(
+                                Math.min(previousSnapshot.position() - 1, position - 1),
+                                Math.min(previousSnapshot.entries().size(), previousNativeEntries.size())))
+                : 0;
         decodedDetails.enterHistory(expectedGeneration, resolver, document, manager);
         final ArrayList<HistoryEntry> entries = new ArrayList<>(values.size());
+        final ArrayList<WeakReference<Object>> nativeEntryRefs = new ArrayList<>(values.size());
         for (int index = 0; index < values.size(); index++) {
             final Object entry = values.get(index);
+            if (index < settledPrefixLimit && previousNativeEntries.get(index).get() == entry) {
+                entries.add(previousSnapshot.entries().get(index));
+                nativeEntryRefs.add(previousNativeEntries.get(index));
+                decodedDetails.touch(entry);
+                continue;
+            }
             if (!resolver.isInstance("cubism.editor-history.entry.class", entry)) {
                 return HistorySnapshot.unavailable();
             }
@@ -1257,19 +1321,110 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     Optional.of(metadata.entryId()),
                     metadata.transactionId(),
                     detail));
+            nativeEntryRefs.add(new WeakReference<>(entry));
         }
         decodedDetails.finishProjection();
-        final boolean canUndo = flag(resolver.invoke("cubism.editor-history.manager.can-undo", manager));
-        final boolean canRedo = flag(resolver.invoke("cubism.editor-history.manager.can-redo", manager));
         if (generation.getAsLong() != expectedGeneration) return HistorySnapshot.unavailable();
+        final String tipLabel = tip != null ? entries.get(position - 1).label() : null;
+        final OptionalInt tipGroupCount = tip != null
+                ? readGroupCountIfGroup(resolver, tip, entries.get(position - 1).detail())
+                : OptionalInt.empty();
         return snapshotFor(
                 expectedGeneration,
+                currentMetadataEpoch,
+                resolver,
+                document,
+                manager,
+                tip,
+                tipLabel,
+                tipGroupCount,
+                List.copyOf(nativeEntryRefs),
                 position,
                 entries,
                 canUndo,
                 canRedo,
                 documentBindingId(document),
                 managerBindingId(manager));
+    }
+
+    private HistorySnapshot cleanPrimarySnapshotIfUnchanged(
+            final long currentGeneration,
+            final long currentMetadataEpoch,
+            final VerifiedMemberResolver currentResolver,
+            final Object document,
+            final Object manager,
+            final int entryCount,
+            final int position,
+            final boolean canUndo,
+            final boolean canRedo,
+            final Object tip) {
+        if (primaryDirty) {
+            return null;
+        }
+        final HistorySnapshot candidate;
+        final String cachedTipLabel;
+        final OptionalInt cachedTipGroupCount;
+        synchronized (revisionLock) {
+            candidate = lastSnapshot;
+            if (primaryDirty
+                    || candidate == null
+                    || revisionGeneration != currentGeneration
+                    || primaryMetadataEpoch != currentMetadataEpoch
+                    || primaryResolver.get() != currentResolver
+                    || primaryDocument.get() != document
+                    || primaryManager.get() != manager
+                    || candidate.entries().size() != entryCount
+                    || candidate.position() != position
+                    || candidate.canUndo() != canUndo
+                    || candidate.canRedo() != canRedo
+                    || primaryTip.get() != tip) {
+                return null;
+            }
+            cachedTipLabel = primaryTipLabel;
+            cachedTipGroupCount = primaryTipGroupCount;
+        }
+        if (tip != null) {
+            final Object rawLabel = currentResolver.invoke("cubism.editor-history.entry.presentation-name", tip);
+            if (!(rawLabel instanceof String text) || !Objects.equals(text, cachedTipLabel)) {
+                return null;
+            }
+            final HistoryEntry cachedTipEntry = candidate.entries().get(position - 1);
+            if (cachedTipEntry.detail().group().isPresent()) {
+                if (cachedTipEntry.detail().group().orElseThrow().truncated()) {
+                    return null;
+                }
+                final OptionalInt liveCount = readGroupCount(currentResolver, tip);
+                if (liveCount.isPresent()
+                        && cachedTipGroupCount.isPresent()
+                        && liveCount.getAsInt() != cachedTipGroupCount.getAsInt()) {
+                    return null;
+                }
+            }
+        }
+        if (generation.getAsLong() != currentGeneration) {
+            return null;
+        }
+        return candidate;
+    }
+
+    private static OptionalInt readGroupCountIfGroup(
+            final VerifiedMemberResolver resolver, final Object entry, final HistoryEntryDetail detail) {
+        if (detail == null || detail.group().isEmpty()) {
+            return OptionalInt.empty();
+        }
+        return readGroupCount(resolver, entry);
+    }
+
+    private static OptionalInt readGroupCount(final VerifiedMemberResolver resolver, final Object entry) {
+        try {
+            final Object rawCount = resolver.invoke("cubism.editor-history.semantic.group.count", entry);
+            if (rawCount instanceof Number count) {
+                return OptionalInt.of(count.intValue());
+            }
+        } catch (RuntimeException unavailable) {
+            // Fall through to empty when the group count selector is unavailable.
+        }
+        return OptionalInt.empty();
     }
 
     /**
@@ -1296,7 +1451,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return HistoryEntryDetail.fromAction(
                     label, metadata.action().orElseThrow(), HistoryOrigin.hostUnattributed());
         }
-        if (observedUsable(resolver, entry, metadata.observedDetail(), metadata.observedNativeGroupCount())) {
+        if (observedUsable(resolver, entry, metadata.observedDetail(), metadata.observedNativeGroupCount(), settled)) {
             // The commit-time decode is the only read that could still prove this entry's own
             // post state; a fresh decode here could not read it, so the observed projection is
             // reused instead of recomputing a poorer one.
@@ -1306,7 +1461,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final MemoizedDetail memoized = memo.detailFor(entry, label, significant, metadata);
             if (memoized != null
                     && observedUsable(
-                            resolver, entry, Optional.of(memoized.detail()), memoized.observedNativeGroupCount())) {
+                            resolver,
+                            entry,
+                            Optional.of(memoized.detail()),
+                            memoized.observedNativeGroupCount(),
+                            true)) {
                 return memoized.detail();
             }
         }
@@ -1338,7 +1497,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final VerifiedMemberResolver resolver,
             final Object entry,
             final Optional<HistoryEntryDetail> observed,
-            final OptionalInt observedNativeGroupCount) {
+            final OptionalInt observedNativeGroupCount,
+            final boolean settled) {
         if (observed.isEmpty()) return false;
         if (observed.orElseThrow()
                 .degradationCode()
@@ -1349,6 +1509,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         final Optional<HistoryGroup> group = observed.orElseThrow().group();
         if (group.isEmpty()) return true;
         if (group.orElseThrow().truncated()) return false;
+        if (settled) return true;
         try {
             final Object rawCount = resolver.invoke("cubism.editor-history.semantic.group.count", entry);
             if (!(rawCount instanceof Number count)) return true;
@@ -1465,6 +1626,14 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
 
     private HistorySnapshot snapshotFor(
             final long currentGeneration,
+            final long currentMetadataEpoch,
+            final VerifiedMemberResolver currentResolver,
+            final Object document,
+            final Object manager,
+            final Object tip,
+            final String tipLabel,
+            final OptionalInt tipGroupCount,
+            final List<WeakReference<Object>> nativeEntryRefs,
             final int position,
             final List<HistoryEntry> entries,
             final boolean canUndo,
@@ -1484,7 +1653,16 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     && previous.canRedo() == canRedo
                     && previous.documentBindingId().equals(documentId)
                     && previous.managerBindingId().equals(managerId)
-                    && previous.entries().equals(entries)) {
+                    && entriesEqual(previous.entries(), entries)) {
+                recordPrimaryCacheLocked(
+                        currentMetadataEpoch,
+                        currentResolver,
+                        document,
+                        manager,
+                        tip,
+                        tipLabel,
+                        tipGroupCount,
+                        nativeEntryRefs);
                 return previous;
             }
             // Compare immutable values, not their formatted representation. Native objects are
@@ -1499,8 +1677,53 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     canRedo,
                     documentId,
                     managerId);
+            recordPrimaryCacheLocked(
+                    currentMetadataEpoch,
+                    currentResolver,
+                    document,
+                    manager,
+                    tip,
+                    tipLabel,
+                    tipGroupCount,
+                    nativeEntryRefs);
             return lastSnapshot;
         }
+    }
+
+    private void recordPrimaryCacheLocked(
+            final long metadataEpoch,
+            final VerifiedMemberResolver currentResolver,
+            final Object document,
+            final Object manager,
+            final Object tip,
+            final String tipLabel,
+            final OptionalInt tipGroupCount,
+            final List<WeakReference<Object>> nativeEntryRefs) {
+        this.primaryMetadataEpoch = metadataEpoch;
+        this.primaryResolver = new WeakReference<>(currentResolver);
+        this.primaryDocument = new WeakReference<>(document);
+        this.primaryManager = new WeakReference<>(manager);
+        this.primaryTip = new WeakReference<>(tip);
+        this.primaryTipLabel = tipLabel;
+        this.primaryTipGroupCount = tipGroupCount;
+        this.primaryNativeEntries = nativeEntryRefs;
+        this.primaryDirty = false;
+    }
+
+    private static boolean entriesEqual(final List<HistoryEntry> left, final List<HistoryEntry> right) {
+        if (left == right) {
+            return true;
+        }
+        final int size = left.size();
+        if (size != right.size()) {
+            return false;
+        }
+        for (int index = 0; index < size; index++) {
+            if (!Objects.equals(left.get(index), right.get(index))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -1592,6 +1815,13 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             details.put(
                     new EntryKey(entry, collected),
                     new MemoizedDetail(label, significant, metadata, detail, observedNativeGroupCount, projection));
+        }
+
+        void touch(final Object entry) {
+            final MemoizedDetail memo = details.get(new EntryKey(entry, null));
+            if (memo != null) {
+                memo.seen = projection;
+            }
         }
 
         /** Drops every memo this projection did not read, including a truncated redo tail. */

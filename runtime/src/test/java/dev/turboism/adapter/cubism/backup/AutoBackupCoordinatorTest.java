@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.backup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -1197,13 +1199,328 @@ class AutoBackupCoordinatorTest {
         }
     }
 
+    @Test
+    void saveDocumentForResolvesOnEdtAndCopiesOnCallerBackgroundThread() throws Exception {
+        final Path sourceFile = Files.writeString(temporary.resolve("model.cmo3"), "background-copy-content");
+        final AtomicBoolean resolveOnEdt = new AtomicBoolean(false);
+        final AtomicBoolean copyOnEdt = new AtomicBoolean(true);
+        final java.util.concurrent.atomic.AtomicReference<Thread> copyThread =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final AutoBackupAdapter.HostOperations hostOps = new AutoBackupAdapter.HostOperations() {
+            @Override
+            public AutoBackupAdapter.Snapshot settings() {
+                return new AutoBackupAdapter.Snapshot(true, 5, 50, temporary.toFile());
+            }
+
+            @Override
+            public AutoBackupAdapter.Snapshot applySettings(final AutoBackupAdapter.Snapshot target) {
+                return target;
+            }
+
+            @Override
+            public List<AutoBackupAdapter.Document> documents() {
+                return List.of();
+            }
+
+            @Override
+            public void triggerBackupNow() {}
+
+            @Override
+            public File resolveDocumentFile(final File matchFile, final List<String> documentUids) {
+                resolveOnEdt.set(SwingUtilities.isEventDispatchThread());
+                return sourceFile.toFile();
+            }
+        };
+        final VerifiedDispatchAutoBackupAdapter adapter =
+                new VerifiedDispatchAutoBackupAdapter(hostOps, (source, timestampMillis) -> {
+                    copyOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    copyThread.set(Thread.currentThread());
+                    return VerifiedAutoBackupHostOperations.copyBackupFile(source, timestampMillis);
+                });
+
+        final File artifact = adapter.saveDocumentFor(sourceFile.toFile(), List.of(), 1_700_000_000_000L);
+        assertNotNull(artifact);
+        try {
+            assertTrue(resolveOnEdt.get(), "resolveDocumentFile must run on the Swing EDT");
+            assertFalse(copyOnEdt.get(), "copyBackupFile must run off the Swing EDT");
+            assertSame(Thread.currentThread(), copyThread.get(), "copyBackupFile must run on the caller thread");
+            assertTrue(artifact.getName().startsWith("model_backup"));
+            assertTrue(artifact.getName().endsWith(".cmo3"));
+            assertEquals("background-copy-content", Files.readString(artifact.toPath()));
+        } finally {
+            Files.deleteIfExists(artifact.toPath());
+            Files.deleteIfExists(artifact.toPath().getParent());
+        }
+    }
+
+    @Test
+    void saveDocumentForReturnsNullWithoutCopyingWhenUnmatched() {
+        final AtomicInteger copyCalls = new AtomicInteger();
+        final AutoBackupAdapter.HostOperations hostOps = new AutoBackupAdapter.HostOperations() {
+            @Override
+            public AutoBackupAdapter.Snapshot settings() {
+                return new AutoBackupAdapter.Snapshot(true, 5, 50, temporary.toFile());
+            }
+
+            @Override
+            public AutoBackupAdapter.Snapshot applySettings(final AutoBackupAdapter.Snapshot target) {
+                return target;
+            }
+
+            @Override
+            public List<AutoBackupAdapter.Document> documents() {
+                return List.of();
+            }
+
+            @Override
+            public void triggerBackupNow() {}
+
+            @Override
+            public File resolveDocumentFile(final File matchFile, final List<String> documentUids) {
+                return null;
+            }
+        };
+        final VerifiedDispatchAutoBackupAdapter adapter = new VerifiedDispatchAutoBackupAdapter(hostOps, (src, ts) -> {
+            copyCalls.incrementAndGet();
+            return VerifiedAutoBackupHostOperations.copyBackupFile(src, ts);
+        });
+
+        assertNull(adapter.saveDocumentFor(new File("missing.cmo3"), List.of("uid-missing"), 1_700_000_000_000L));
+        assertEquals(0, copyCalls.get(), "unmatched document must not invoke background copy");
+    }
+
+    @Test
+    void resolveDocumentFileThrowsImmediatelyWhenMatchedContentHasNullFile() {
+        final FakeHost host = new FakeHost();
+        final FakeHost.FakeModelingDocument nullFileModel =
+                new FakeHost.FakeModelingDocument(host, "nullfile.cmo3", 0L, 0L, false);
+        nullFileModel.uid = "uid-null-file";
+        nullFileModel.returnNullFile = true;
+        host.pack.fileContents = List.of(nullFileModel);
+        final AutoBackupAdapter adapter = AutoBackupAdapter.connected(host.operations());
+
+        final IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> adapter.saveDocumentFor(new File("nullfile.cmo3"), List.of("uid-null-file"), 1_700_000_000_000L));
+        assertTrue(failure.getMessage().contains("source file is unavailable"));
+    }
+
+    @Test
+    void copyBackupFileRejectsEdtAndMissingSourceFile() throws Exception {
+        final Path sourceFile = Files.writeString(temporary.resolve("edt-guard.cmo3"), "payload");
+        final java.util.concurrent.atomic.AtomicReference<Throwable> edtFailure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                VerifiedAutoBackupHostOperations.copyBackupFile(sourceFile.toFile(), 1_700_000_000_000L);
+            } catch (Throwable thrown) {
+                edtFailure.set(thrown);
+            }
+        });
+        assertTrue(
+                edtFailure.get() instanceof IllegalStateException,
+                "copyBackupFile must fail closed when invoked on the EDT");
+
+        final File missingFile =
+                temporary.resolve("deleted-between-phases.cmo3").toFile();
+        assertThrows(
+                IllegalStateException.class,
+                () -> VerifiedAutoBackupHostOperations.copyBackupFile(missingFile, 1_700_000_000_000L));
+    }
+
+    @Test
+    void copyBackupFileRetriesViaWatchServiceEventWhenSourceIsReleased() throws Exception {
+        final Path sourceFile = Files.writeString(temporary.resolve("locked.cmo3"), "initial-locked");
+        final Path stagedFile = Files.writeString(temporary.resolve("locked.cmo3.staged"), "released-final-content");
+        final AtomicBoolean released = new AtomicBoolean(false);
+        final AtomicInteger copyAttempts = new AtomicInteger();
+        final AtomicInteger watchCloses = new AtomicInteger();
+        final CountDownLatch pollEntered = new CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicReference<Throwable> releaserFailure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final Thread releaser = new Thread(
+                () -> {
+                    try {
+                        if (pollEntered.await(5, TimeUnit.SECONDS)) {
+                            released.set(true);
+                            Files.move(stagedFile, sourceFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    } catch (Throwable failure) {
+                        releaserFailure.set(failure);
+                    }
+                },
+                "test-source-releaser");
+        releaser.setDaemon(true);
+        releaser.start();
+
+        final File artifact = VerifiedAutoBackupHostOperations.copyBackupFile(
+                sourceFile.toFile(),
+                1_700_000_000_000L,
+                5_000L,
+                (source, target) -> {
+                    copyAttempts.incrementAndGet();
+                    if (!released.get()) {
+                        throw new IOException("simulated transient file lock");
+                    }
+                    Files.copy(
+                            source,
+                            target,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+                },
+                directory -> {
+                    final WatchService delegate = directory.getFileSystem().newWatchService();
+                    directory.register(
+                            delegate,
+                            StandardWatchEventKinds.ENTRY_CREATE,
+                            StandardWatchEventKinds.ENTRY_MODIFY,
+                            StandardWatchEventKinds.OVERFLOW);
+                    return new TrackingWatchService(delegate, watchCloses, pollEntered::countDown);
+                });
+        try {
+            releaser.join(5_000L);
+            assertNull(releaserFailure.get(), "releaser thread must not fail");
+            assertEquals("released-final-content", Files.readString(artifact.toPath()));
+            assertTrue(copyAttempts.get() >= 3, "copy must retry after WatchService event");
+            assertEquals(1, watchCloses.get(), "WatchService must be closed after retry succeeds");
+        } finally {
+            releaser.join(5_000L);
+            Files.deleteIfExists(artifact.toPath());
+            Files.deleteIfExists(artifact.toPath().getParent());
+        }
+    }
+
+    @Test
+    void copyBackupFileRetriesOnWatchOverflowEvent() throws Exception {
+        final Path sourceFile = Files.writeString(temporary.resolve("overflow.cmo3"), "overflow-content");
+        final AtomicBoolean released = new AtomicBoolean(false);
+        final AtomicInteger watchCloses = new AtomicInteger();
+
+        final File artifact = VerifiedAutoBackupHostOperations.copyBackupFile(
+                sourceFile.toFile(),
+                1_700_000_000_000L,
+                5_000L,
+                (source, target) -> {
+                    if (!released.get()) {
+                        throw new IOException("simulated lock before overflow");
+                    }
+                    Files.copy(
+                            source,
+                            target,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+                },
+                directory -> new OverflowWatchService(() -> released.set(true), watchCloses));
+        try {
+            assertEquals("overflow-content", Files.readString(artifact.toPath()));
+            assertEquals(1, watchCloses.get(), "WatchService must be closed after overflow retry succeeds");
+        } finally {
+            Files.deleteIfExists(artifact.toPath());
+            Files.deleteIfExists(artifact.toPath().getParent());
+        }
+    }
+
+    @Test
+    void copyBackupFileTimeoutFailsClosedClosesWatchServiceAndCleansTempDir() throws Exception {
+        final Path sourceFile = Files.writeString(temporary.resolve("timeout.cmo3"), "always-locked");
+        final AtomicInteger watchCloses = new AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<Path> createdTempDir =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> VerifiedAutoBackupHostOperations.copyBackupFile(
+                        sourceFile.toFile(),
+                        1_700_000_000_000L,
+                        80L,
+                        (source, target) -> {
+                            createdTempDir.set(target.getParent());
+                            Files.writeString(target, "partial");
+                            throw new IOException("simulated persistent lock");
+                        },
+                        directory -> {
+                            final WatchService delegate =
+                                    directory.getFileSystem().newWatchService();
+                            directory.register(
+                                    delegate,
+                                    StandardWatchEventKinds.ENTRY_CREATE,
+                                    StandardWatchEventKinds.ENTRY_MODIFY,
+                                    StandardWatchEventKinds.OVERFLOW);
+                            return new TrackingWatchService(delegate, watchCloses);
+                        }));
+        assertEquals(1, watchCloses.get(), "WatchService must be closed on timeout");
+        assertNotNull(createdTempDir.get());
+        assertFalse(Files.exists(createdTempDir.get()), "temp directory must be cleaned up on timeout failure");
+    }
+
+    @Test
+    void copyBackupFileFailsClosedAndCleansTempDirWhenWatchRegistrationFails() throws Exception {
+        final Path sourceFile = Files.writeString(temporary.resolve("no-watch.cmo3"), "unsupported-watch");
+        final AtomicInteger copyAttempts = new AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<Path> createdTempDir =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> VerifiedAutoBackupHostOperations.copyBackupFile(
+                        sourceFile.toFile(),
+                        1_700_000_000_000L,
+                        400L,
+                        (source, target) -> {
+                            copyAttempts.incrementAndGet();
+                            createdTempDir.set(target.getParent());
+                            throw new IOException("simulated initial lock");
+                        },
+                        directory -> {
+                            throw new UnsupportedOperationException("WatchService unsupported");
+                        }));
+        assertEquals(1, copyAttempts.get(), "must fail closed after single attempt without sleep fallback");
+        assertNotNull(createdTempDir.get());
+        assertFalse(Files.exists(createdTempDir.get()), "temp directory must be cleaned up when watch fails");
+    }
+
+    @Test
+    void copyBackupFileInterruptRestoresFlagClosesWatchServiceAndCleansTempDir() throws Exception {
+        final Path sourceFile = Files.writeString(temporary.resolve("interrupted.cmo3"), "interrupted-copy");
+        final AtomicInteger watchCloses = new AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<Path> createdTempDir =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        try {
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> VerifiedAutoBackupHostOperations.copyBackupFile(
+                            sourceFile.toFile(),
+                            1_700_000_000_000L,
+                            5_000L,
+                            (source, target) -> {
+                                createdTempDir.set(target.getParent());
+                                throw new IOException("simulated lock before interrupt");
+                            },
+                            directory -> new InterruptingWatchService(watchCloses)));
+            assertTrue(Thread.currentThread().isInterrupted(), "interrupt status must be restored");
+            assertEquals(1, watchCloses.get(), "WatchService must be closed on interrupt");
+            assertNotNull(createdTempDir.get());
+            assertFalse(Files.exists(createdTempDir.get()), "temp directory must be cleaned up on interrupt");
+        } finally {
+            // Clear interrupt status so JUnit teardown on this thread is unaffected.
+            Thread.interrupted();
+        }
+    }
+
     private static final class TrackingWatchService implements WatchService {
         private final WatchService delegate;
         private final AtomicInteger closes;
+        private final Runnable onPoll;
 
         private TrackingWatchService(final WatchService delegate, final AtomicInteger closes) {
+            this(delegate, closes, () -> {});
+        }
+
+        private TrackingWatchService(final WatchService delegate, final AtomicInteger closes, final Runnable onPoll) {
             this.delegate = delegate;
             this.closes = closes;
+            this.onPoll = onPoll;
         }
 
         @Override
@@ -1219,6 +1536,7 @@ class AutoBackupCoordinatorTest {
 
         @Override
         public WatchKey poll(final long timeout, final TimeUnit unit) throws InterruptedException {
+            onPoll.run();
             return delegate.poll(timeout, unit);
         }
 
@@ -1792,6 +2110,7 @@ class AutoBackupCoordinatorTest {
             final long lastSavedTime;
             final boolean modified;
             String uid;
+            boolean returnNullFile;
             List<FakeSceneDocument> scenes = List.of();
 
             FakeFileContent(FakeHost host, String name, long lastAutoBackupTime, long lastSavedTime, boolean modified) {
@@ -1832,6 +2151,9 @@ class AutoBackupCoordinatorTest {
 
             public File getFile() {
                 onEdt();
+                if (returnNullFile) {
+                    return null;
+                }
                 // The host already wrote the document to its original file by
                 // the time the save hook fires; materialize it for the copy.
                 final File file = new File(host.backupDir.getParent().toFile(), name);

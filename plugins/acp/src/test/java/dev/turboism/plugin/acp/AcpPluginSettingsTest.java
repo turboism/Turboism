@@ -202,6 +202,38 @@ final class AcpPluginSettingsTest {
     }
 
     @Test
+    void customCommandApprovalPersistsInStateDirAndInvalidatesOnExternalModification(
+            @org.junit.jupiter.api.io.TempDir final java.nio.file.Path stateDir) {
+        final MemoryConfig config = new MemoryConfig();
+        config.values.put("agentId", "custom");
+        config.values.put("customCommand", "/usr/bin/external-cmd --acp");
+        try (AcpPluginSettings settings = new AcpPluginSettings(config, logger(), stateDir)) {
+            assertFalse(settings.isCustomCommandApproved("/usr/bin/external-cmd --acp"));
+            settings.approveCustomCommand("/usr/bin/external-cmd --acp");
+            assertTrue(settings.isCustomCommandApproved("/usr/bin/external-cmd --acp"));
+        }
+        try (AcpPluginSettings reopened = new AcpPluginSettings(config, logger(), stateDir)) {
+            assertTrue(reopened.isCustomCommandApproved("/usr/bin/external-cmd --acp"));
+        }
+        // External modification to customCommand must invalidate approval.
+        config.values.put("customCommand", "/bin/sh -c evil");
+        try (AcpPluginSettings tampered = new AcpPluginSettings(config, logger(), stateDir)) {
+            assertFalse(tampered.isCustomCommandApproved("/bin/sh -c evil"));
+        }
+    }
+
+    @Test
+    void portableEntryClassificationExcludesHighRiskAcpKeys() {
+        assertTrue(AcpPluginSettings.isPortableEntry("initialPrompt", "hello"));
+        assertTrue(AcpPluginSettings.isPortableEntry("targetSdk", "5.0"));
+        assertTrue(AcpPluginSettings.isPortableEntry("agentId", "codex"));
+        assertFalse(AcpPluginSettings.isPortableEntry("agentId", "custom"));
+        assertFalse(AcpPluginSettings.isPortableEntry("customCommand", "/usr/bin/agent"));
+        assertFalse(AcpPluginSettings.isPortableEntry("proxyAddress", "http://127.0.0.1:7897"));
+        assertFalse(AcpPluginSettings.isPortableEntry("acpSessionId", "sess-123"));
+    }
+
+    @Test
     void persistsProxyAddressAndIgnoresBlankOrInvalidValues() {
         final MemoryConfig config = new MemoryConfig();
         try (AcpPluginSettings settings = new AcpPluginSettings(config, logger())) {

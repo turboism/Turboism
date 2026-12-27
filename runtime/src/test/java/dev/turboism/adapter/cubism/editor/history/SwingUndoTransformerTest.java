@@ -9,7 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import java.awt.Button;
+import java.awt.event.KeyEvent;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Field;
@@ -18,7 +22,10 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -340,6 +347,495 @@ final class SwingUndoTransformerTest {
         assertEquals(SwingUndoBridge.OP_REDO, calls.get(3)[1]);
         assertThrows(CannotRedoException.class, manager::redo);
         assertEquals(4, calls.size());
+    }
+
+    @Test
+    void verifiedInstallerVersionGatingHooksCheckboxEditorOn5203AndBatchHandlersOn5305() throws Exception {
+        // 1. Cubism 5.2.03: checkbox editor uses stopCellEditing()Z; param-dialog batch handlers are NOT authorized
+        final ByteArrayClassLoader loader5203 = new ByteArrayClassLoader();
+        final VerifiedMemberResolver resolver5203 = EditorSwingHistorySliceLoader.loadForVersion("5.2.03", loader5203)
+                .orElseThrow();
+        assertTrue(resolver5203.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.TABLE_HOOK_ALIASES));
+        assertFalse(resolver5203.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_HOOK_ALIASES));
+
+        final StaticSelector checkbox5203 =
+                resolver5203.verifiedSelector(EditorSwingHistorySliceLoader.TABLE_CHECKBOX_EDITOR_COMMIT_EDIT_ALIAS);
+        assertEquals("stopCellEditing", checkbox5203.memberName());
+        assertEquals("()Z", checkbox5203.descriptor());
+
+        final String primary5203Owner = resolver5203
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Map<String, byte[]> originals5203 = new LinkedHashMap<>();
+        originals5203.put(primary5203Owner, generateSwingUndoManagerClass(primary5203Owner));
+        originals5203.put(
+                checkbox5203.ownerInternalName(),
+                generateAddEditCallerClass(
+                        checkbox5203.ownerInternalName(), checkbox5203.memberName(), checkbox5203.descriptor()));
+        for (final Map.Entry<String, byte[]> entry : originals5203.entrySet()) {
+            loader5203.define(entry.getKey().replace('/', '.'), entry.getValue());
+        }
+
+        final Map<String, byte[]> transformed5203 = new LinkedHashMap<>();
+        final Instrumentation inst5203 = createMultiClassInstrumentation(loader5203, originals5203, transformed5203);
+        final VerifiedSwingUndoHookInstaller installer5203 =
+                VerifiedSwingUndoHookInstaller.fromVerifiedResolver(inst5203, resolver5203, loader5203);
+
+        final List<Object[]> calls5203 = new ArrayList<>();
+        installer5203.install((mgr, payload) -> calls5203.add(new Object[] {mgr, payload}));
+        try {
+            assertEquals(2, installer5203.retransformedClassNames().size());
+            assertTrue(transformed5203.containsKey(checkbox5203.ownerInternalName()));
+
+            // Execute transformed checkbox editor bytecode in an isolated loader
+            final ByteArrayClassLoader execLoader = new ByteArrayClassLoader();
+            final Class<?> patchedCheckbox = execLoader.define(
+                    checkbox5203.ownerInternalName().replace('/', '.'),
+                    transformed5203.get(checkbox5203.ownerInternalName()));
+            final UndoManager manager = new UndoManager();
+            final UndoableEdit edit = new AbstractUndoableEdit() {};
+            final Object editor = patchedCheckbox
+                    .getDeclaredConstructor(UndoManager.class, UndoableEdit.class)
+                    .newInstance(manager, edit);
+            assertEquals(
+                    Boolean.TRUE,
+                    patchedCheckbox.getMethod(checkbox5203.memberName()).invoke(editor));
+            assertEquals(1, calls5203.size());
+            assertSame(manager, calls5203.get(0)[0]);
+            assertSame(edit, calls5203.get(0)[1]);
+        } finally {
+            installer5203.close();
+        }
+
+        // 2. Cubism 5.3.05: checkbox editor uses a(Z)Z; param-dialog batch check/uncheck handlers ARE authorized
+        final ByteArrayClassLoader loader5305 = new ByteArrayClassLoader();
+        final VerifiedMemberResolver resolver5305 = EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader5305)
+                .orElseThrow();
+        assertTrue(resolver5305.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.TABLE_HOOK_ALIASES));
+        assertTrue(resolver5305.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_HOOK_ALIASES));
+
+        final StaticSelector checkbox5305 =
+                resolver5305.verifiedSelector(EditorSwingHistorySliceLoader.TABLE_CHECKBOX_EDITOR_COMMIT_EDIT_ALIAS);
+        assertEquals("a", checkbox5305.memberName());
+        assertEquals("(Z)Z", checkbox5305.descriptor());
+        final StaticSelector batchCheck = resolver5305.verifiedSelector(
+                EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_CHECK_INVOKE_ALIAS);
+        final StaticSelector batchUncheck = resolver5305.verifiedSelector(
+                EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_UNCHECK_INVOKE_ALIAS);
+
+        final String eventInternal = extractSingleObjectArgInternalName(batchCheck.descriptor());
+        assertEquals(eventInternal, extractSingleObjectArgInternalName(batchUncheck.descriptor()));
+        final byte[] eventBytes = generateMarkerClass(eventInternal);
+        loader5305.define(eventInternal.replace('/', '.'), eventBytes);
+
+        final String primary5305Owner = resolver5305
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Map<String, byte[]> originals5305 = new LinkedHashMap<>();
+        originals5305.put(primary5305Owner, generateSwingUndoManagerClass(primary5305Owner));
+        originals5305.put(
+                checkbox5305.ownerInternalName(),
+                generateAddEditCallerClass(
+                        checkbox5305.ownerInternalName(), checkbox5305.memberName(), checkbox5305.descriptor()));
+        originals5305.put(
+                batchCheck.ownerInternalName(),
+                generateAddEditCallerClass(
+                        batchCheck.ownerInternalName(), batchCheck.memberName(), batchCheck.descriptor()));
+        originals5305.put(
+                batchUncheck.ownerInternalName(),
+                generateAddEditCallerClass(
+                        batchUncheck.ownerInternalName(), batchUncheck.memberName(), batchUncheck.descriptor()));
+        for (final Map.Entry<String, byte[]> entry : originals5305.entrySet()) {
+            loader5305.define(entry.getKey().replace('/', '.'), entry.getValue());
+        }
+
+        final Map<String, byte[]> transformed5305 = new LinkedHashMap<>();
+        final Instrumentation inst5305 = createMultiClassInstrumentation(loader5305, originals5305, transformed5305);
+        final VerifiedSwingUndoHookInstaller installer5305 =
+                VerifiedSwingUndoHookInstaller.fromVerifiedResolver(inst5305, resolver5305, loader5305);
+
+        final List<Object[]> calls5305 = new ArrayList<>();
+        installer5305.install((mgr, payload) -> calls5305.add(new Object[] {mgr, payload}));
+        try {
+            assertEquals(4, installer5305.retransformedClassNames().size());
+            assertTrue(transformed5305.containsKey(checkbox5305.ownerInternalName()));
+            assertTrue(transformed5305.containsKey(batchCheck.ownerInternalName()));
+            assertTrue(transformed5305.containsKey(batchUncheck.ownerInternalName()));
+
+            final ByteArrayClassLoader execLoader = new ByteArrayClassLoader();
+            final Class<?> eventClass = execLoader.define(eventInternal.replace('/', '.'), eventBytes);
+            final Object eventObj = eventClass.getDeclaredConstructor().newInstance();
+
+            final Class<?> patchedCheckbox = execLoader.define(
+                    checkbox5305.ownerInternalName().replace('/', '.'),
+                    transformed5305.get(checkbox5305.ownerInternalName()));
+            final Class<?> patchedBatchCheck = execLoader.define(
+                    batchCheck.ownerInternalName().replace('/', '.'),
+                    transformed5305.get(batchCheck.ownerInternalName()));
+            final Class<?> patchedBatchUncheck = execLoader.define(
+                    batchUncheck.ownerInternalName().replace('/', '.'),
+                    transformed5305.get(batchUncheck.ownerInternalName()));
+
+            final UndoManager manager = new UndoManager();
+            final UndoableEdit checkboxEdit = new AbstractUndoableEdit() {};
+            final UndoableEdit batchCheckEdit = new AbstractUndoableEdit() {};
+            final UndoableEdit batchUncheckEdit = new AbstractUndoableEdit() {};
+
+            final Object checkboxInst = patchedCheckbox
+                    .getDeclaredConstructor(UndoManager.class, UndoableEdit.class)
+                    .newInstance(manager, checkboxEdit);
+            assertEquals(
+                    Boolean.TRUE,
+                    patchedCheckbox
+                            .getMethod(checkbox5305.memberName(), boolean.class)
+                            .invoke(checkboxInst, true));
+
+            final Object batchCheckInst = patchedBatchCheck
+                    .getDeclaredConstructor(UndoManager.class, UndoableEdit.class)
+                    .newInstance(manager, batchCheckEdit);
+            patchedBatchCheck.getMethod(batchCheck.memberName(), eventClass).invoke(batchCheckInst, eventObj);
+
+            final Object batchUncheckInst = patchedBatchUncheck
+                    .getDeclaredConstructor(UndoManager.class, UndoableEdit.class)
+                    .newInstance(manager, batchUncheckEdit);
+            patchedBatchUncheck.getMethod(batchUncheck.memberName(), eventClass).invoke(batchUncheckInst, eventObj);
+
+            assertEquals(3, calls5305.size());
+            assertSame(manager, calls5305.get(0)[0]);
+            assertSame(checkboxEdit, calls5305.get(0)[1]);
+            assertSame(manager, calls5305.get(1)[0]);
+            assertSame(batchCheckEdit, calls5305.get(1)[1]);
+            assertSame(manager, calls5305.get(2)[0]);
+            assertSame(batchUncheckEdit, calls5305.get(2)[1]);
+        } finally {
+            installer5305.close();
+        }
+    }
+
+    @Test
+    void checkboxAndBatchAddEditHooksKeepShadowUndoStackCursorInSyncWithUndoRedo() throws Exception {
+        final String tableOwner = "dev/turboism/test/SyntheticTableKeyHandler";
+        final String checkboxOwner = "dev/turboism/test/SyntheticCheckboxEditor";
+        final String batchCheckOwner = "dev/turboism/test/SyntheticParamBatchCheck";
+        final String batchUncheckOwner = "dev/turboism/test/SyntheticParamBatchUncheck";
+        final String eventOwner = "dev/turboism/test/SyntheticParamUiEvent";
+        final String eventDesc = "(L" + eventOwner + ";)V";
+
+        final ByteArrayClassLoader loader = new ByteArrayClassLoader();
+        final Class<?> eventClass = loader.define(eventOwner.replace('/', '.'), generateMarkerClass(eventOwner));
+        final Object eventObj = eventClass.getDeclaredConstructor().newInstance();
+
+        final SwingUndoTransformer transformer = new SwingUndoTransformer(
+                List.of(
+                        new SwingUndoTransformer.ClassTarget(
+                                tableOwner,
+                                List.of(),
+                                List.of(
+                                        new SwingUndoTransformer.CallSiteTarget(
+                                                "processKeyEvent",
+                                                "(Ljava/awt/event/KeyEvent;)V",
+                                                "javax/swing/undo/UndoManager",
+                                                "undo",
+                                                "()V",
+                                                SwingUndoBridge.OP_UNDO,
+                                                false),
+                                        new SwingUndoTransformer.CallSiteTarget(
+                                                "processKeyEvent",
+                                                "(Ljava/awt/event/KeyEvent;)V",
+                                                "javax/swing/undo/UndoManager",
+                                                "redo",
+                                                "()V",
+                                                SwingUndoBridge.OP_REDO,
+                                                false))),
+                        new SwingUndoTransformer.ClassTarget(
+                                checkboxOwner,
+                                List.of(),
+                                List.of(new SwingUndoTransformer.CallSiteTarget(
+                                        "a",
+                                        "(Z)Z",
+                                        "javax/swing/undo/UndoManager",
+                                        "addEdit",
+                                        "(Ljavax/swing/undo/UndoableEdit;)Z",
+                                        SwingUndoBridge.OP_ADD_EDIT,
+                                        true))),
+                        new SwingUndoTransformer.ClassTarget(
+                                batchCheckOwner,
+                                List.of(),
+                                List.of(new SwingUndoTransformer.CallSiteTarget(
+                                        "a",
+                                        eventDesc,
+                                        "javax/swing/undo/UndoManager",
+                                        "addEdit",
+                                        "(Ljavax/swing/undo/UndoableEdit;)Z",
+                                        SwingUndoBridge.OP_ADD_EDIT,
+                                        true))),
+                        new SwingUndoTransformer.ClassTarget(
+                                batchUncheckOwner,
+                                List.of(),
+                                List.of(new SwingUndoTransformer.CallSiteTarget(
+                                        "a",
+                                        eventDesc,
+                                        "javax/swing/undo/UndoManager",
+                                        "addEdit",
+                                        "(Ljavax/swing/undo/UndoableEdit;)Z",
+                                        SwingUndoBridge.OP_ADD_EDIT,
+                                        true)))),
+                loader,
+                TEST_CALLBACK_KEY);
+
+        final byte[] patchedTable =
+                transformer.transform(null, loader, tableOwner, null, null, generateTableKeyHandlerClass(tableOwner));
+        final byte[] patchedCheckbox = transformer.transform(
+                null, loader, checkboxOwner, null, null, generateAddEditCallerClass(checkboxOwner, "a", "(Z)Z"));
+        final byte[] patchedBatchCheck = transformer.transform(
+                null, loader, batchCheckOwner, null, null, generateAddEditCallerClass(batchCheckOwner, "a", eventDesc));
+        final byte[] patchedBatchUncheck = transformer.transform(
+                null,
+                loader,
+                batchUncheckOwner,
+                null,
+                null,
+                generateAddEditCallerClass(batchUncheckOwner, "a", eventDesc));
+        assertNotNull(patchedTable);
+        assertNotNull(patchedCheckbox);
+        assertNotNull(patchedBatchCheck);
+        assertNotNull(patchedBatchUncheck);
+        assertEquals(4L, transformer.successfulTransformationCount());
+
+        final Class<?> tableClass = loader.define(tableOwner.replace('/', '.'), patchedTable);
+        final Class<?> checkboxClass = loader.define(checkboxOwner.replace('/', '.'), patchedCheckbox);
+        final Class<?> batchCheckClass = loader.define(batchCheckOwner.replace('/', '.'), patchedBatchCheck);
+        final Class<?> batchUncheckClass = loader.define(batchUncheckOwner.replace('/', '.'), patchedBatchUncheck);
+
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final String primaryOwner = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        loader.define(primaryOwner.replace('/', '.'), generateSwingUndoManagerClass(primaryOwner));
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(Optional::empty, () -> 10L, () -> Optional.of(swingResolver));
+
+        try (SwingUndoIngress ingress =
+                new SwingUndoIngress(swingResolver, provider, (op, origin, subject, label) -> {}, Runnable::run)) {
+            ingress.attach();
+            System.getProperties().put(TEST_CALLBACK_KEY, SwingUndoBridge.ingress());
+
+            final UndoManager standardManager = new UndoManager();
+            final UndoableEdit checkboxEdit = new AbstractUndoableEdit() {};
+            final UndoableEdit batchCheckEdit = new AbstractUndoableEdit() {};
+            final UndoableEdit batchUncheckEdit = new AbstractUndoableEdit() {};
+
+            final Object table =
+                    tableClass.getDeclaredConstructor(UndoManager.class).newInstance(standardManager);
+            final Object checkbox = checkboxClass
+                    .getDeclaredConstructor(UndoManager.class, UndoableEdit.class)
+                    .newInstance(standardManager, checkboxEdit);
+            final Object batchCheck = batchCheckClass
+                    .getDeclaredConstructor(UndoManager.class, UndoableEdit.class)
+                    .newInstance(standardManager, batchCheckEdit);
+            final Object batchUncheck = batchUncheckClass
+                    .getDeclaredConstructor(UndoManager.class, UndoableEdit.class)
+                    .newInstance(standardManager, batchUncheckEdit);
+
+            final Method processKeyEvent = tableClass.getMethod("processKeyEvent", KeyEvent.class);
+
+            // 1. Checkbox edit + batch check + batch uncheck -> 3 edits, cursor at 3
+            assertEquals(
+                    Boolean.TRUE, checkboxClass.getMethod("a", boolean.class).invoke(checkbox, true));
+            batchCheckClass.getMethod("a", eventClass).invoke(batchCheck, eventObj);
+            batchUncheckClass.getMethod("a", eventClass).invoke(batchUncheck, eventObj);
+
+            HistorySnapshot snap = provider.swingSnapshot(standardManager, swingResolver);
+            assertEquals(HistorySnapshot.Availability.AVAILABLE, snap.availability());
+            assertEquals(3, snap.entries().size());
+            assertEquals(3, snap.position());
+            assertTrue(snap.canUndo());
+            assertFalse(snap.canRedo());
+
+            // 2. Undo twice via E.processKeyEvent (null event = undo) -> cursor at 1
+            processKeyEvent.invoke(table, new Object[] {null});
+            snap = provider.swingSnapshot(standardManager, swingResolver);
+            assertEquals(3, snap.entries().size());
+            assertEquals(2, snap.position());
+            assertTrue(snap.canUndo());
+            assertTrue(snap.canRedo());
+
+            processKeyEvent.invoke(table, new Object[] {null});
+            snap = provider.swingSnapshot(standardManager, swingResolver);
+            assertEquals(3, snap.entries().size());
+            assertEquals(1, snap.position());
+            assertTrue(snap.canUndo());
+            assertTrue(snap.canRedo());
+
+            // 3. Redo once via E.processKeyEvent (non-null event = redo) -> cursor at 2
+            final KeyEvent redoKey = new KeyEvent(new Button(), KeyEvent.KEY_PRESSED, 0L, 0, KeyEvent.VK_Y, 'y');
+            processKeyEvent.invoke(table, redoKey);
+            snap = provider.swingSnapshot(standardManager, swingResolver);
+            assertEquals(3, snap.entries().size());
+            assertEquals(2, snap.position());
+            assertTrue(snap.canUndo());
+            assertTrue(snap.canRedo());
+        }
+    }
+
+    private static Instrumentation createMultiClassInstrumentation(
+            final ClassLoader loader,
+            final Map<String, byte[]> originalsByInternalName,
+            final Map<String, byte[]> transformedByInternalName) {
+        final AtomicReference<ClassFileTransformer> activeTransformer = new AtomicReference<>();
+        return (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported", "isModifiableClass" -> Boolean.TRUE;
+                    case "addTransformer" -> {
+                        activeTransformer.set((ClassFileTransformer) args[0]);
+                        yield null;
+                    }
+                    case "removeTransformer" -> activeTransformer.compareAndSet((ClassFileTransformer) args[0], null);
+                    case "retransformClasses" -> {
+                        final ClassFileTransformer transformer = activeTransformer.get();
+                        final Class<?>[] classes = (Class<?>[]) args[0];
+                        for (final Class<?> clazz : classes) {
+                            final String internal = clazz.getName().replace('.', '/');
+                            final byte[] original = originalsByInternalName.get(internal);
+                            if (transformer != null) {
+                                final byte[] transformed =
+                                        transformer.transform(null, loader, internal, clazz, null, original);
+                                transformedByInternalName.put(internal, transformed != null ? transformed : original);
+                            } else {
+                                transformedByInternalName.put(internal, original);
+                            }
+                        }
+                        yield null;
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static String extractSingleObjectArgInternalName(final String descriptor) {
+        assertTrue(descriptor.startsWith("(L") && descriptor.endsWith(";)V"), "unexpected descriptor: " + descriptor);
+        return descriptor.substring(2, descriptor.length() - 3);
+    }
+
+    private static byte[] generateMarkerClass(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] generateTableKeyHandlerClass(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "mgr", "Ljavax/swing/undo/UndoManager;", null, null)
+                .visitEnd();
+
+        MethodVisitor mv =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljavax/swing/undo/UndoManager;)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitFieldInsn(Opcodes.PUTFIELD, internalName, "mgr", "Ljavax/swing/undo/UndoManager;");
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(2, 2);
+        mv.visitEnd();
+
+        // processKeyEvent(KeyEvent e): if (e == null) mgr.undo(); else mgr.redo();
+        mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "processKeyEvent", "(Ljava/awt/event/KeyEvent;)V", null, null);
+        mv.visitCode();
+        final Label doRedo = new Label();
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitJumpInsn(Opcodes.IFNONNULL, doRedo);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "mgr", "Ljavax/swing/undo/UndoManager;");
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "javax/swing/undo/UndoManager", "undo", "()V", false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitLabel(doRedo);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "mgr", "Ljavax/swing/undo/UndoManager;");
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "javax/swing/undo/UndoManager", "redo", "()V", false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(2, 2);
+        mv.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] generateAddEditCallerClass(
+            final String internalName, final String methodName, final String methodDescriptor) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "mgr", "Ljavax/swing/undo/UndoManager;", null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "edit", "Ljavax/swing/undo/UndoableEdit;", null, null)
+                .visitEnd();
+
+        MethodVisitor mv = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "<init>",
+                "(Ljavax/swing/undo/UndoManager;Ljavax/swing/undo/UndoableEdit;)V",
+                null,
+                null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitFieldInsn(Opcodes.PUTFIELD, internalName, "mgr", "Ljavax/swing/undo/UndoManager;");
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitFieldInsn(Opcodes.PUTFIELD, internalName, "edit", "Ljavax/swing/undo/UndoableEdit;");
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(2, 3);
+        mv.visitEnd();
+
+        mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, methodDescriptor, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "mgr", "Ljavax/swing/undo/UndoManager;");
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "edit", "Ljavax/swing/undo/UndoableEdit;");
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "javax/swing/undo/UndoManager",
+                "addEdit",
+                "(Ljavax/swing/undo/UndoableEdit;)Z",
+                false);
+        if (methodDescriptor.endsWith(")V")) {
+            mv.visitInsn(Opcodes.POP);
+            mv.visitInsn(Opcodes.RETURN);
+        } else {
+            mv.visitInsn(Opcodes.IRETURN);
+        }
+        mv.visitMaxs(2, 2);
+        mv.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     static byte[] generateSwingUndoManagerClass(final String internalName) {

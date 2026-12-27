@@ -9,7 +9,7 @@ package dev.turboism.bootstrap;
  * other: a contributing hook that reports under a protocol the table does not
  * know is a review decision, not an accident.</p>
  */
-interface ReportedHookContributor extends HookContributor {
+public interface ReportedHookContributor extends HookContributor {
 
     /**
      * @return protocol id this contributor's installation outcome is recorded under

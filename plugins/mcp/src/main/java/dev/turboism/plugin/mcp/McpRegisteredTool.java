@@ -74,23 +74,6 @@ final class McpRegisteredTool {
             final McpOperationEffect effect,
             final McpExecutionAffinity affinity,
             final boolean transactionEligible,
-            final McpExecutionBridge execution,
-            final Handler rawHandler) {
-        return typed(
-                publicDefinition,
-                effect,
-                affinity,
-                transactionEligible,
-                McpVersionSupport.unscoped(),
-                execution,
-                rawHandler);
-    }
-
-    static McpRegisteredTool typed(
-            final Map<String, Object> publicDefinition,
-            final McpOperationEffect effect,
-            final McpExecutionAffinity affinity,
-            final boolean transactionEligible,
             final McpVersionSupport versionSupport,
             final McpExecutionBridge execution,
             final Handler rawHandler) {

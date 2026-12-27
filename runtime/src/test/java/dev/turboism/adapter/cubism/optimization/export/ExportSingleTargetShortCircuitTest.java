@@ -15,7 +15,7 @@ import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import java.net.URL;
 import java.net.URLClassLoader;
 import org.junit.jupiter.api.Test;
@@ -70,8 +70,8 @@ final class ExportSingleTargetShortCircuitTest {
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         cw.visit(V17, ACC_PUBLIC | ACC_SUPER, internalName, null, "java/lang/Object", null);
 
-        final MethodVisitor downscale =
-                cw.visitMethod(ACC_PUBLIC, OptimizationHostNames.DOWNSCALE_METHOD, "(I[III[IIII)V", null, null);
+        final MethodVisitor downscale = cw.visitMethod(
+                ACC_PUBLIC, OptimizationPersistenceHostNames.DOWNSCALE_METHOD, "(I[III[IIII)V", null, null);
         downscale.visitCode();
         downscale.visitInsn(RETURN);
         downscale.visitMaxs(0, 9);
@@ -94,8 +94,8 @@ final class ExportSingleTargetShortCircuitTest {
 
         final MethodVisitor mv = cw.visitMethod(
                 ACC_PUBLIC,
-                OptimizationHostNames.EXPORT_METHOD_NAME,
-                OptimizationHostNames.EXPORT_METHOD_DESC,
+                OptimizationPersistenceHostNames.EXPORT_METHOD_NAME,
+                OptimizationPersistenceHostNames.EXPORT_METHOD_DESC,
                 null,
                 null);
         mv.visitCode();
@@ -108,7 +108,11 @@ final class ExportSingleTargetShortCircuitTest {
         mv.visitInsn(ACONST_NULL);
         mv.visitInsn(ACONST_NULL);
         mv.visitMethodInsn(
-                INVOKEVIRTUAL, internalName, OptimizationHostNames.BYTE_SINK_NAME, "(Ljava/io/File;[B)V", false);
+                INVOKEVIRTUAL,
+                internalName,
+                OptimizationPersistenceHostNames.BYTE_SINK_NAME,
+                "(Ljava/io/File;[B)V",
+                false);
         mv.visitLabel(exit);
         mv.visitInsn(RETURN);
         mv.visitMaxs(4, 6);

@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -1413,7 +1413,11 @@ final class ExportPipelineOverlapAndZeroCopyTest {
             init.visitEnd();
 
             final MethodVisitor getRes = cw.visitMethod(
-                    Opcodes.ACC_PUBLIC, OptimizationHostNames.GET_TEXTURE_RESOURCES, "()Ljava/util/List;", null, null);
+                    Opcodes.ACC_PUBLIC,
+                    OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES,
+                    "()Ljava/util/List;",
+                    null,
+                    null);
             getRes.visitCode();
             getRes.visitVarInsn(Opcodes.ALOAD, 0);
             getRes.visitFieldInsn(Opcodes.GETFIELD, EXPORT_PACK_INTERNAL, "resources", "Ljava/util/List;");
@@ -1423,7 +1427,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
 
             final MethodVisitor getSetting = cw.visitMethod(
                     Opcodes.ACC_PUBLIC,
-                    OptimizationHostNames.GET_SETTING,
+                    OptimizationPersistenceHostNames.GET_SETTING,
                     "()L" + MOC_SETTING_INTERNAL + ";",
                     null,
                     null);

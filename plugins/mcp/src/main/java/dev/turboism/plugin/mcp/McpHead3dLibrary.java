@@ -57,11 +57,23 @@ final class McpHead3dLibrary {
         if (execution == null) {
             return McpToolCatalog.empty();
         }
+        final String capabilityId = "cubism.editor-ui.file-commands";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 loadDefinition(),
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        capabilityId,
+                        versions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                "load",
+                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                false,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                versions,
+                                "Loads a user-authorized 3D head reference mesh into the MCP session"))),
                 execution,
                 this::load)));
     }

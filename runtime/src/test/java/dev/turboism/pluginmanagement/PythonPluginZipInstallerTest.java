@@ -190,6 +190,7 @@ final class PythonPluginZipInstallerTest {
                       "version": "2.1.0",
                       "language": "py",
                       "entry": "main.py",
+                      "turboismApi": "[0.70.0,1.0.0)",
                       "category": "tools",
                       "tags": ["mesh", "tools"],
                       "resources": ["assets/"],

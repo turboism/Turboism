@@ -129,6 +129,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final BooleanSupplier legacyHookDemand;
     private final NativeHistoryDecoderRegistry standaloneDecoders = new NativeHistoryDecoderRegistry();
     private volatile StandaloneManagerObserver standaloneManagerObserver = (manager, resolver, kind) -> {};
+    private volatile Runnable primaryHistoryChangeObserver = () -> {};
     private volatile RuntimeEventBroker eventBroker;
     private volatile boolean commitCaptureDemand = true;
     private volatile boolean eventPublicationDemand = true;
@@ -580,6 +581,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             if (previous != null) {
                 previous.close();
             }
+            notifyPrimaryHistoryChanged();
             RuntimeDiagnostics.info(
                     COMPONENT,
                     "Native edit ingress listening on " + resolved.getClass().getName() + " for editor-UI generation "
@@ -599,6 +601,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             clearPendingRebindLocked();
             closeLocked();
         }
+        notifyPrimaryHistoryChanged();
     }
 
     /** Detaches the native listener permanently; later {@link #bind} calls are refused. */
@@ -615,6 +618,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             clearPendingRebindLocked();
             closeLocked();
         }
+        notifyPrimaryHistoryChanged();
         if (fileSubscription != null) {
             fileSubscription.close();
         }
@@ -917,8 +921,27 @@ public final class NativeEditIngressSession implements AutoCloseable {
         return NativeEditBeginBridge.drainedCount();
     }
 
+    /**
+     * Registers a lightweight observer invoked whenever the primary native undo manager notifies a
+     * change or rebinds, allowing snapshot caches to invalidate without polling.
+     *
+     * @param observer non-throwing, non-blocking invalidation callback
+     */
+    public void setPrimaryHistoryChangeObserver(final Runnable observer) {
+        this.primaryHistoryChangeObserver = Objects.requireNonNull(observer, "observer");
+    }
+
+    private void notifyPrimaryHistoryChanged() {
+        try {
+            primaryHistoryChangeObserver.run();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
     private void requestDrain() {
         if (closed.get()) return;
+        notifyPrimaryHistoryChanged();
         if (!drainScheduled.compareAndSet(false, true)) return;
         synchronized (bindLock) {
             drainRequestCount++;

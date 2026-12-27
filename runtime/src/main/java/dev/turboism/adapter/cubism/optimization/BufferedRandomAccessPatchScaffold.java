@@ -35,10 +35,10 @@ import org.objectweb.asm.MethodVisitor;
 /**
  * Declarative bytecode patching scaffold shared by buffered random-access read and save patchers.
  *
- * <p>Callers describe the host target class, structural shape invariants, frame writer strategy,
- * synthetic delegate field, and delegated methods using pure-Java immutable records and enums.
- * All ASM {@link ClassVisitor} and {@link MethodVisitor} weaving stays strictly private to this
- * class so the public API exposes zero {@code org.objectweb.asm} types.</p>
+ * <p>Callers describe the host target class, structural shape invariants, synthetic delegate field,
+ * and delegated methods using pure-Java immutable records and enums. All ASM {@link ClassVisitor}
+ * and {@link MethodVisitor} weaving stays strictly private to this class so the public API exposes
+ * zero {@code org.objectweb.asm} types.</p>
  */
 public final class BufferedRandomAccessPatchScaffold {
 
@@ -48,16 +48,6 @@ public final class BufferedRandomAccessPatchScaffold {
     private static final String DELEGATE_INIT_DESC = "(Ljava/io/RandomAccessFile;)V";
 
     private BufferedRandomAccessPatchScaffold() {}
-
-    /**
-     * Frame-computation writer strategy selected for the target class rewrite.
-     */
-    public enum FrameWriterMode {
-        /** Resolves supertypes from classfile resources via {@link HostClassWriters#newResourceFrameWriter}. */
-        RESOURCE,
-        /** Resolves supertypes via loaded classes through {@link HostClassWriters#newFrameWriter}. */
-        CLASSLOADER
-    }
 
     /**
      * Local-variable load instruction category for forwarding a host method parameter to a delegate.
@@ -184,7 +174,6 @@ public final class BufferedRandomAccessPatchScaffold {
      * @param rafFieldName name of the existing {@code java/io/RandomAccessFile} field on the host class
      * @param bufferedFieldName name of the synthetic delegate field injected into the host class
      * @param requiredMethods set of {@code name + descriptor} method signatures required for shape match
-     * @param frameWriterMode frame-computation writer mode for the rewritten class
      * @param delegatedMethods ordered list of host methods rewritten to delegate to {@code bufferedFieldName}
      */
     public record PatchSpec(
@@ -194,7 +183,6 @@ public final class BufferedRandomAccessPatchScaffold {
             String rafFieldName,
             String bufferedFieldName,
             Set<String> requiredMethods,
-            FrameWriterMode frameWriterMode,
             List<DelegatedMethod> delegatedMethods) {
 
         /**
@@ -206,7 +194,6 @@ public final class BufferedRandomAccessPatchScaffold {
          * @param rafFieldName name of the existing {@code java/io/RandomAccessFile} field on the host class
          * @param bufferedFieldName name of the synthetic delegate field injected into the host class
          * @param requiredMethods set of {@code name + descriptor} method signatures required for shape match
-         * @param frameWriterMode frame-computation writer mode for the rewritten class
          * @param delegatedMethods ordered list of host methods rewritten to delegate to {@code bufferedFieldName}
          */
         public PatchSpec {
@@ -218,7 +205,6 @@ public final class BufferedRandomAccessPatchScaffold {
             rafFieldName = Requirements.text(rafFieldName, "rafFieldName");
             bufferedFieldName = Requirements.text(bufferedFieldName, "bufferedFieldName");
             requiredMethods = Set.copyOf(Objects.requireNonNull(requiredMethods, "requiredMethods"));
-            Objects.requireNonNull(frameWriterMode, "frameWriterMode");
             delegatedMethods = List.copyOf(Objects.requireNonNull(delegatedMethods, "delegatedMethods"));
             final Set<String> seenKeys = new HashSet<>(delegatedMethods.size());
             for (final DelegatedMethod method : delegatedMethods) {
@@ -260,9 +246,7 @@ public final class BufferedRandomAccessPatchScaffold {
         }
 
         final Map<String, DelegatedMethod> delegatedByKey = indexDelegatedMethods(spec.delegatedMethods());
-        final ClassWriter writer = spec.frameWriterMode() == FrameWriterMode.RESOURCE
-                ? HostClassWriters.newResourceFrameWriter(reader, loader)
-                : HostClassWriters.newFrameWriter(reader, loader);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(new PatchClassVisitor(writer, spec, delegatedByKey), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }

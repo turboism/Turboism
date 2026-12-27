@@ -303,7 +303,23 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.deformer-source.guid",
             "cubism.editor-command.modeling.model.get-rotation-deformer",
             "cubism.editor-command.modeling.drawable-source.class",
-            "cubism.editor-command.modeling.art-path-source.class");
+            "cubism.editor-command.modeling.art-path-source.class",
+            "cubism.editor-command.modeling.model-source.update-instances",
+            "cubism.editor-command.modeling.art-mesh.class",
+            "cubism.editor-command.modeling.art-mesh-form.get-positions",
+            "cubism.editor-command.modeling.art-mesh-form.set-positions",
+            "cubism.editor-command.modeling.model-source.all-art-meshes",
+            "cubism.editor-command.modeling.controllable.get-extensions",
+            "cubism.editor-command.modeling.controllable.add-extension",
+            "cubism.editor-command.modeling.mesh-generator.class",
+            "cubism.editor-command.modeling.mesh-generator.ctor",
+            "cubism.editor-command.modeling.ui-event.updated-directly",
+            "cubism.editor-command.modeling.edit-mode.mesh-editor.class",
+            "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-list",
+            "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-art-mesh",
+            "cubism.editor-command.modeling.edit-mode.mesh-editor.undo-manager",
+            "cubism.editor-command.modeling.edit-mode.base.begin-edit",
+            "cubism.editor-command.modeling.edit-mode.base.end-edit");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",
@@ -313,8 +329,7 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.controllable.set-target-deformer-guid",
             "cubism.editor-command.modeling.controllable.get-target-deformer-guid",
             "cubism.editor-command.modeling.model-source.add-controllable",
-            "cubism.editor-command.modeling.model-source.all-deformers",
-            "cubism.editor-command.modeling.model-source.update-instances");
+            "cubism.editor-command.modeling.model-source.all-deformers");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =

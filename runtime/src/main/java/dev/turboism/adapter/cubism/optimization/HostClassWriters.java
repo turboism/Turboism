@@ -44,10 +44,11 @@ public final class HostClassWriters {
     }
 
     /**
-     * Returns a writer that recomputes frames and maximums, resolving supertypes on {@code loader}.
+     * Returns a writer that recomputes frames and maximums, resolving supertypes from classfile
+     * resources on {@code loader} without loading or linking classes.
      *
      * @param reader reader whose constant pool the writer reuses
-     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param loader loader that supplies hierarchy resources, or {@code null} for the runtime loader
      * @return a frame-computing writer bound to {@code loader}
      */
     public static ClassWriter newFrameWriter(final ClassReader reader, final ClassLoader loader) {
@@ -55,9 +56,10 @@ public final class HostClassWriters {
     }
 
     /**
-     * Returns a writer that recomputes frames and maximums without a reader to copy from.
+     * Returns a writer that recomputes frames and maximums without a reader to copy from, resolving
+     * supertypes from classfile resources on {@code loader} without loading or linking classes.
      *
-     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param loader loader that supplies hierarchy resources, or {@code null} for the runtime loader
      * @return a frame-computing writer bound to {@code loader}
      */
     public static ClassWriter newFrameWriter(final ClassLoader loader) {
@@ -66,7 +68,7 @@ public final class HostClassWriters {
 
     /**
      * Returns a writer that recomputes frames and maximums, resolving supertypes from classfile
-     * resources instead of loaded classes.
+     * resources instead of loaded classes (equivalent to {@link #newFrameWriter(ClassReader, ClassLoader)}).
      *
      * @param reader reader whose constant pool the writer reuses
      * @param loader loader that supplies the classfile resources, or {@code null} for the runtime loader
@@ -303,10 +305,10 @@ public final class HostClassWriters {
 
     /**
      * Resolves the internal binary name of the lowest common supertype of {@code left} and
-     * {@code right} on {@code loader}, falling back to {@code java/lang/Object} when optional host
-     * types are absent.
+     * {@code right} from classfile resources on {@code loader} without loading classes, falling
+     * back to {@code java/lang/Object} when optional host types are absent.
      *
-     * @param loader class loader inspected for hierarchy metadata, or {@code null} for the runtime loader
+     * @param loader class loader inspected for classfile resources, or {@code null} for the runtime loader
      * @param left internal name of the first merged type
      * @param right internal name of the second merged type
      * @return internal binary name of the common supertype

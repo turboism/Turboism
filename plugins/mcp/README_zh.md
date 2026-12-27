@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.39
+version: 0.68.40
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.39` |
+| 版本 | `0.68.40` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 207 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -37,14 +37,14 @@ interface: swing
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.70.20,)`。
-- **Cubism：** Turboism 当前仅接受经过审查的精确 Editor 构件 `5.0.00` 至 `5.3.04`。面向宿主的资源在其公开 SDK 能力不可用时会以关闭状态失败；它绝不会伪造空的成功结果。
+- **Cubism：** Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件。面向宿主的资源在其公开 SDK 能力不可用时会以关闭状态失败；它绝不会伪造空的成功结果。
 - **传输：** 使用协议 `2025-11-25` 的 MCP Streamable HTTP，并为受支持的较早协议版本进行兼容性协商。
 - **接口模式：** `swing`，提供本地 MCP 连接信息窗口。
 - **插件依赖项：** 未声明。
 
 <!-- compatibility:begin -->
 **Cubism Editor 版本支持（自动生成）：** 全部审核版本（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05，共 21 个精确版本）.
-完整功能（审核版本）：5.3.00–5.3.05。
+完整功能（审核版本）：5.3.05。
 - Alpha 合成（混合模式） 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增混合模式（RGB 与 Alpha 独立合成）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 可绘制对象 Alpha 合成写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增混合模式（RGB 与 Alpha 独立合成）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 部件剪贴蒙版 ID 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
@@ -55,8 +55,6 @@ interface: swing
 - 自动摇动绑定 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自动摇动配置 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 摇动变形配置 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
-- MCP 编辑器命令执行 不适用于 5.0.00–5.0.06
-- MCP 编辑器命令清单 不适用于 5.0.00–5.0.06
 完整矩阵: [compatibility matrix](../../compatibility/cubism/plugins_zh.md)
 <!-- compatibility:end -->
 
@@ -119,7 +117,7 @@ claude mcp add --transport http turboism \
 url = "http://127.0.0.1:43123/mcp"
 ```
 
-### 公开 MCP 目录
+## 公开 MCP 目录
 
 #### 工具
 
@@ -209,6 +207,23 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect_result` | 不等待 I/O，查询保留的文件观察结果。 |
 | `turboism.capabilities.read` | 读取操作效果、版本支持、事务资格和 SDK 覆盖账本。 |
 | `turboism.editor_commands.execute` | 执行可发现的直接 Editor 命令和类型化的非文件 Editor 命令。 |
+| `turboism.templates.list` | 列出宿主库中可用的本地与官方 Cubism 模型模板（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.create` | 无弹窗将当前建模文档保存为本地 Cubism 模型模板（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.import` | 通过用户授权的 `.cmo3` 文件句柄导入到本地模型模板库（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.delete` | 按 `templateId` 删除本地用户模型模板；官方模板只读（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.preview` | 预览模板的 ArtMesh、变形器与参数并计算与当前模型的原生自动配对，不修改模型（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.apply` | 在独立原生 Undo 组中将 Cubism 模型模板应用到当前建模文档（需 Cubism `5.1.00+`）。 |
+| `turboism.export.preflight` | 执行零副作用的多阶段 Cubism 运行时导出预检（覆盖 `moc3`、纹理、`motion3`、`exp3`、`pose3`、`userdata3`、`fade`、`cdi3`、`model3` 与 `physics3`）。 |
+| `turboism.external_app.read` | 读取 Cubism `5.1.00+` 外部应用 WebSocket 服务器状态、活动会话与已授权客户端摘要（令牌脱敏）。 |
+| `turboism.external_app.write` | 启停或重启 Cubism `5.1.00+` 外部应用 WebSocket 服务器并管理客户端授权条目。 |
+| `turboism.ow.hit_areas` | 在 OWViewer 中列出、检查、创建、重命名、重绑与删除原生 HitArea 条目。 |
+| `turboism.ow.motions` | 在 OWViewer 中管理、导入（经文件授权）、分组、配置与预览 `.motion3.json` 动作与 UserData 事件。 |
+| `turboism.ow.user_data` | 在 OWViewer 中列出、经授权导入或卸载 `.userdata3.json` 用户数据。 |
+| `turboism.ow.model_settings` | 在 OWViewer 中读写模型/部件与纹理设置并单步评估实时物理。 |
+| `turboism.ow.preview` | 控制 OWViewer 相机缩放、取景、居中、背景色、半透明模式与目标 FPS。 |
+| `turboism.ow.project` | 查询与更新 `OWData_Project` 状态，并执行无弹窗保存或经授权另存为。 |
+| `turboism.ow.diagnostics` | 从 OWViewer 读取模型统计信息与 Cubism `5.3.00+` 渲染顺序快照。 |
+| `turboism.animation.keyframe.batch_write` | 在单次原生 Undo 中批量写入动画关键帧、曲线类型与属性设置。 |
 
 整个批次会在首次写入前完成输入 Schema 检查。后面的条目存在格式错误时，前面的条目也不会执行。格式正确的批次仍可能因运行时失败而部分成功；已完成结果会保留，`stopOnError` 决定是否继续执行。单个原生子操作的原子性不代表整个 MCP 批次具有事务性。
 
@@ -236,7 +251,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 先调用 `turboism.textures.read`，参数为 `{"operation":"list"}`，再把返回的 **`state` 对象** 原样放入写入请求的 `expectedState`。另一个 `stateToken` 字符串仅用于关联本次读取，不是写入前置条件或授权令牌。写入或撤销／重做后应重新读取状态；原生历史不可用时拒绝写入。
 
-适配范围为精确版本 `5.2.03 / 5.3.00–5.3.04`，操作包括 `add_model_image_group`（`name`）、`remove_model_image`（`id`）、`add_texture_atlas`（`name`、`widthPixels`、`heightPixels`）、`remove_texture_atlas`（`id`）和 `remove_raw_image`（`id`）。所有删除都必须显式传入 `confirmDelete: true`。模型图像组使用名称，不伪造 GUID；重名创建会在修改前拒绝。
+适配范围见下方兼容性说明中列出的对应已审核版本，操作包括 `add_model_image_group`（`name`）、`remove_model_image`（`id`）、`add_texture_atlas`（`name`、`widthPixels`、`heightPixels`）、`remove_texture_atlas`（`id`）和 `remove_raw_image`（`id`）。所有删除都必须显式传入 `confirmDelete: true`。模型图像组使用名称，不伪造 GUID；重名创建会在修改前拒绝。
 
 名称和 ID 上限为 256 个 Unicode 码点，图集每边尺寸为 1–16384 像素。读取时，每个顶层集合最多 1024 项，嵌套模型图像总数最多 1024；超限返回错误而非静默截断。成功写入后的回读失败保留结果标识，返回 `APPLIED_WITH_READBACK_WARNING` 和 `postState: null`。无法证明结果的原生异常返回 `OUTCOME_UNKNOWN`，不会误称 `NOT_APPLIED`，也不会建议自动重试或泄露宿主异常中的路径。
 
@@ -264,6 +279,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/diagnostics` | 有界且路径已脱敏的 Turboism 启动诊断问题。 |
 | `turboism://environment/runtime-diagnostics` | 最近的、有界且已净化的 MCP 运行时结果。 |
 | `turboism://host/editor-commands` | 当前可用的受支持 Editor 命令和类型化请求架构。 |
+| `turboism://external-app/status` | Cubism 5.1.00+ 外部应用程序 WebSocket 服务器实时状态、活动会话与已授权客户端摘要（令牌已脱敏）。 |
 | `turboism://guides/modeling-reference` | 内置 Live2D Cubism 建模层级、命名规范、五官/头体绑定、物理模拟与 MCP 执行指南（`text/markdown`）。 |
 | `turboism://guides/advanced-rigging-reference` | 内置 Live2D 进阶绑定指南，涵盖变形器规划、反转蒙版、头部精修、胸部与衣物物理、胶水辅助、面部微动与验证（`text/markdown`）。 |
 | `turboism://guides/face-head-refinement-reference` | 内置面部与头部精修指南，涵盖原画图层栈、下巴线反转蒙版、姿态阴影交接、鼻梁对齐、四角纠偏、闭眼检查、高密度口型网格与眼部件镜像（`text/markdown`）。 |
@@ -304,7 +320,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 136 个类型化工具工作流。 |
+| `mcp.tools` | 发布 207 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -377,6 +393,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.40
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.68.39
 

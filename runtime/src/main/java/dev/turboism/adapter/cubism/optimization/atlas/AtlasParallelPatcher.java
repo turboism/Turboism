@@ -4,7 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -22,7 +22,7 @@ public final class AtlasParallelPatcher {
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /** Internal name of the atlas batch rebuild target class. */
-    public static final String TARGET = OptimizationHostNames.ATLAS_PARALLEL_TARGET;
+    public static final String TARGET = OptimizationAtlasHostNames.ATLAS_PARALLEL_TARGET;
     /** Internal name of the Cubism texture manager target class. */
     public static final String TEXTURE_MANAGER_TARGET = "com/live2d/cubism/doc/model/texture/CTextureManager";
 

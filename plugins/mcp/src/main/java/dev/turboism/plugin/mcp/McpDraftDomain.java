@@ -88,12 +88,16 @@ final class McpDraftDomain {
 
     McpToolCatalog tools(final McpExecutionBridge execution) {
         final McpExecutionBridge checked = Objects.requireNonNull(execution, "execution");
+        final String capabilityId = "cubism.editor-model.write";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         createDefinition(),
                         McpOperationEffect.TRANSACTION_CONTROL,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        draftVersionSupport(
+                                capabilityId, versions, "create", "Creates a session-owned authoring draft"),
                         checked,
                         this::create),
                 McpRegisteredTool.typed(
@@ -101,6 +105,8 @@ final class McpDraftDomain {
                         McpOperationEffect.TRANSACTION_CONTROL,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        draftVersionSupport(
+                                capabilityId, versions, "stage", "Stages transaction-eligible steps into a draft"),
                         checked,
                         this::stage),
                 McpRegisteredTool.typed(
@@ -108,6 +114,11 @@ final class McpDraftDomain {
                         McpOperationEffect.TRANSACTION_CONTROL,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        draftVersionSupport(
+                                capabilityId,
+                                versions,
+                                "reset_from_baseline",
+                                "Replaces staged draft steps from the captured baseline"),
                         checked,
                         this::resetFromBaseline),
                 McpRegisteredTool.typed(
@@ -115,6 +126,11 @@ final class McpDraftDomain {
                         McpOperationEffect.TRANSACTION_CONTROL,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        draftVersionSupport(
+                                capabilityId,
+                                versions,
+                                "preview",
+                                "Previews staged draft mutations without committing"),
                         checked,
                         this::preview),
                 McpRegisteredTool.typed(
@@ -122,6 +138,8 @@ final class McpDraftDomain {
                         McpOperationEffect.TRANSACTION_CONTROL,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        draftVersionSupport(
+                                capabilityId, versions, "publish", "Publishes staged draft steps in one Undo step"),
                         checked,
                         this::publish),
                 McpRegisteredTool.typed(
@@ -129,8 +147,24 @@ final class McpDraftDomain {
                         McpOperationEffect.TRANSACTION_CONTROL,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        draftVersionSupport(
+                                capabilityId, versions, "cancel", "Discards a session-owned authoring draft"),
                         checked,
                         this::cancel)));
+    }
+
+    private static McpVersionSupport draftVersionSupport(
+            final String capabilityId, final List<String> versions, final String operation, final String reason) {
+        return McpVersionSupport.exact(
+                capabilityId,
+                versions,
+                List.of(McpVersionSupport.OperationSupport.available(
+                        operation,
+                        McpOperationEffect.TRANSACTION_CONTROL,
+                        false,
+                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                        versions,
+                        reason)));
     }
 
     Map<String, Object> call(final String name, final Map<String, Object> arguments) {

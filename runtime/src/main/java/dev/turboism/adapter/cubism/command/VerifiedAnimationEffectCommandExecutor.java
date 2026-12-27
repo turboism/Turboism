@@ -100,6 +100,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 throw new IllegalStateException("Fade readback mismatch: in=" + actualIn + " out=" + actualOut);
             }
             animationCommandResolver.invoke(Aliases.ANIMATION_SCENE_EDIT_MODE_END_EDIT, scene.editMode(), false, null);
+            markSceneDirtyAndRepaint(scene.sceneDoc());
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and cleanup merge with fatal prioritized before rethrow
@@ -414,20 +415,21 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
     }
 
     private void requireCommonAnimationSelectors() {
+        support.sceneContext().requireSceneDocumentSelectors();
         support.requireResolvable(
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                Aliases.FILE_SCENE_CONTENT,
-                Aliases.FILE_SCENE_DOCUMENT,
                 Aliases.CANVAS_UNDO_MANAGER,
                 Aliases.CANVAS_UNDO_POS,
                 Aliases.CANVAS_UNDO,
                 Aliases.CANVAS_END_EDIT_DEFAULT,
                 Aliases.CANVAS_IS_EDITING,
-                support.appInstanceAlias());
+                Aliases.CANVAS_COMPLETE_PACK,
+                Aliases.GRID_UPDATE_MANAGER,
+                Aliases.GRID_REPAINT_DEFAULT);
         VerifiedCommandSupport.requireResolvable(
                 animationCommandResolver,
                 Aliases.ANIMATION_SCENE_DOC_EDIT_MODE,
                 Aliases.ANIMATION_SCENE_DOC_SCENE_SOURCE,
+                Aliases.ANIMATION_SCENE_DOC_MARK_DIRTY,
                 Aliases.ANIMATION_SCENE_SOURCE_MOVIE_INFO,
                 Aliases.ANIMATION_SCENE_EDIT_MODE_IS_EDITING,
                 Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT,
@@ -435,12 +437,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
     }
 
     private SceneContext openSceneContext() {
-        final Object viewContext =
-                support.resolver().invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
-        if (viewContext == null || !support.resolver().isInstance(Aliases.FILE_SCENE_CONTENT, viewContext)) {
-            return null;
-        }
-        final Object sceneDoc = support.resolver().invoke(Aliases.FILE_SCENE_DOCUMENT, viewContext);
+        final Object sceneDoc = support.sceneContext().activeSceneDocument();
         if (sceneDoc == null) {
             return null;
         }

@@ -822,6 +822,12 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
         shared_exact,
         shared_prefixes,
     )
+    publish_runs = "\n".join(job_runs(job) for job in publish_workflow["jobs"].values())
+    assert (
+        "validatePluginMeta verifyFirstPartyPluginMetadata checkOfficialPluginReadmes"
+        in publish_runs
+    ), "publish-selected-plugins.yml must run checkOfficialPluginReadmes before staging plugin JARs"
+
     _check_shared_inputs_covered(
         "publish-selected-plugins.yml",
         "on.push.paths",
@@ -1265,6 +1271,15 @@ def check_gates(
     assert "@all-module-tests" in covered, "all module tests must run on completed commits"
     assert "@all-module-spotless" in dev_check, (
         "spotless formatting must run in devCheck on every pull request"
+    )
+    assert "@shared-plugin-javadoc" in dev_check, (
+        "shared plugin library javadoc must run in devCheck on every pull request"
+    )
+    assert "@all-plugin-javadoc" not in dev_check, (
+        "all-plugin javadoc belongs in checkCompletedCommit, not the fast devCheck gate"
+    )
+    assert "@all-plugin-javadoc" in covered, (
+        "all plugin subproject javadoc tasks must run on completed commits"
     )
     assert "checkPythonLint" in dev_check, (
         "Python lint and formatting must run in devCheck on every pull request"

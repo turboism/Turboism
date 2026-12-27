@@ -37,7 +37,7 @@ import static org.objectweb.asm.Opcodes.T_INT;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
@@ -53,10 +53,10 @@ import org.objectweb.asm.MethodVisitor;
 final class DirectTextureUploadPatcher {
 
     static final String SHADER_PACKAGE_PREFIX = "com/live2d/graphics3d/shader/";
-    static final String FLAGGED_METHOD_NAME = OptimizationHostNames.FLAGGED_METHOD_NAME;
-    static final String FLAGGED_METHOD_DESC = OptimizationHostNames.FLAGGED_METHOD_DESC;
-    static final String MIPMAP_METHOD_NAME = OptimizationHostNames.MIPMAP_METHOD_NAME;
-    static final String MIPMAP_METHOD_DESC = OptimizationHostNames.MIPMAP_METHOD_DESC;
+    static final String FLAGGED_METHOD_NAME = OptimizationModelHostNames.FLAGGED_METHOD_NAME;
+    static final String FLAGGED_METHOD_DESC = OptimizationModelHostNames.FLAGGED_METHOD_DESC;
+    static final String MIPMAP_METHOD_NAME = OptimizationModelHostNames.MIPMAP_METHOD_NAME;
+    static final String MIPMAP_METHOD_DESC = OptimizationModelHostNames.MIPMAP_METHOD_DESC;
 
     static final String NATIVE_FLAGGED_NAME = "turboism$nativeUploadFlagged";
     static final String NATIVE_MIPMAP_NAME = "turboism$nativeUploadMipmap";
@@ -67,13 +67,13 @@ final class DirectTextureUploadPatcher {
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/awt/image/BufferedImage;ZZ)J";
     private static final String TRY_UPLOAD_MIPMAP_DESC =
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/awt/image/BufferedImage;II[I)Z";
-    private static final String GRAPHICS_ENV_OWNER = OptimizationHostNames.GRAPHICS_ENV_OWNER;
+    private static final String GRAPHICS_ENV_OWNER = OptimizationModelHostNames.GRAPHICS_ENV_OWNER;
     private static final String GET_GL3_DESC = "()Lcom/jogamp/opengl/GL3;";
     private static final String GL3_OWNER = "com/jogamp/opengl/GL3";
     private static final String WRITABLE_IMAGE_OWNER = "com/live2d/graphics/CWritableImage";
     private static final String GET_BUFFERED_IMAGE_DESC = "()Ljava/awt/image/BufferedImage;";
-    private static final String GET_TYPE_DESC = OptimizationHostNames.GET_TYPE_DESC;
-    private static final String COLOR_TYPE_OWNER = OptimizationHostNames.COLOR_TYPE_OWNER;
+    private static final String GET_TYPE_DESC = OptimizationModelHostNames.GET_TYPE_DESC;
+    private static final String COLOR_TYPE_OWNER = OptimizationModelHostNames.COLOR_TYPE_OWNER;
     private static final String COLOR_TYPE_CODE_DESC = "()I";
     private static final String CSIZE_OWNER = "com/live2d/type/CSize";
     private static final String CSIZE_CTOR_DESC = "(II)V";
@@ -159,7 +159,7 @@ final class DirectTextureUploadPatcher {
         mv.visitMethodInsn(
                 INVOKEVIRTUAL,
                 GRAPHICS_ENV_OWNER,
-                OptimizationHostNames.GRAPHICS_ENV_GET_GL3_DESC_METHOD_A,
+                OptimizationModelHostNames.GRAPHICS_ENV_GET_GL3_DESC_METHOD_A,
                 GET_GL3_DESC,
                 false);
         mv.visitMethodInsn(INVOKEINTERFACE, GL3_OWNER, "getGL3", GET_GL3_DESC, true);
@@ -221,7 +221,7 @@ final class DirectTextureUploadPatcher {
         mv.visitMethodInsn(
                 INVOKEVIRTUAL,
                 GRAPHICS_ENV_OWNER,
-                OptimizationHostNames.GRAPHICS_ENV_GET_GL3_DESC_METHOD_A,
+                OptimizationModelHostNames.GRAPHICS_ENV_GET_GL3_DESC_METHOD_A,
                 GET_GL3_DESC,
                 false);
         mv.visitMethodInsn(INVOKEINTERFACE, GL3_OWNER, "getGL3", GET_GL3_DESC, true);
@@ -232,7 +232,7 @@ final class DirectTextureUploadPatcher {
         mv.visitMethodInsn(
                 INVOKEVIRTUAL,
                 COLOR_TYPE_OWNER,
-                OptimizationHostNames.COLOR_COLOR_TYPE_CODE_DESC_METHOD_A,
+                OptimizationModelHostNames.COLOR_COLOR_TYPE_CODE_DESC_METHOD_A,
                 COLOR_TYPE_CODE_DESC,
                 false);
         mv.visitVarInsn(ILOAD, 3);
