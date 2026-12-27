@@ -12,6 +12,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryRelationChange;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -64,9 +65,12 @@ class ArtPathHistoryDecoderTest {
         assertEquals(HistoryChange.Operation.SET, defDetail.changes().get(0).operation());
         assertEquals(
                 Optional.of("controlPointPositions"), defDetail.changes().get(0).property());
-        assertEquals(Optional.of("points=2"), defDetail.changes().get(0).before());
         assertEquals(
-                Optional.of("points=2;changed=1"), defDetail.changes().get(0).after());
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_COUNT", "2")),
+                defDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "2", "1")),
+                defDetail.changes().get(0).after());
 
         // Uniform translation of all control points -> MOVE translation
         final ArtPathForm moveAfter = new ArtPathForm(source, "f-def", 1.0f, 500, List.of(pt(4, -2), pt(14, -2)));

@@ -142,7 +142,7 @@ final class PythonAsyncCallbackTelemetryIntegrationTest {
             final AtomicReference<Throwable> edtErr = new AtomicReference<>();
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    broker.publishRuntime(new CubismOperationLifecycleEvent.Before(op));
+                    broker.publishRuntimeSync(new CubismOperationLifecycleEvent.Before(op));
                 } catch (Throwable failure) {
                     edtErr.set(failure);
                 }
@@ -151,7 +151,7 @@ final class PythonAsyncCallbackTelemetryIntegrationTest {
 
             // 2. Async Python subscriber throwing an exception must report SUBSCRIBER_FAILED with exact owner & event
             // type.
-            broker.publishRuntime(new BackupLifecycleEvent.Before("manual-trigger"));
+            broker.publishRuntimeSync(new BackupLifecycleEvent.Before("manual-trigger"));
             assertTrue(
                     failedDiagLatch.await(5, TimeUnit.SECONDS),
                     () -> "Expected SUBSCRIBER_FAILED diagnostic, got: " + receivedDiagnostics);
@@ -163,13 +163,15 @@ final class PythonAsyncCallbackTelemetryIntegrationTest {
                     () -> "Missing expected SUBSCRIBER_FAILED diagnostic in " + receivedDiagnostics);
 
             // 3. Slow async Python subscriber must report SUBSCRIBER_SLOW once per (owner, eventType) route.
-            broker.publishRuntime(new PluginLifecycleEvent.Before("slow.p1", 1L, PluginLifecycleEvent.Phase.ENABLE));
+            broker.publishRuntimeSync(
+                    new PluginLifecycleEvent.Before("slow.p1", 1L, PluginLifecycleEvent.Phase.ENABLE));
             assertTrue(
                     slowDiagLatch.await(5, TimeUnit.SECONDS),
                     () -> "Expected SUBSCRIBER_SLOW diagnostic, got: " + receivedDiagnostics);
 
             // Trigger a second slow delivery on the exact same route and wait briefly to confirm deduplication.
-            broker.publishRuntime(new PluginLifecycleEvent.Before("slow.p2", 2L, PluginLifecycleEvent.Phase.ENABLE));
+            broker.publishRuntimeSync(
+                    new PluginLifecycleEvent.Before("slow.p2", 2L, PluginLifecycleEvent.Phase.ENABLE));
             Thread.sleep(250L);
 
             final long slowCount = receivedDiagnostics.stream()

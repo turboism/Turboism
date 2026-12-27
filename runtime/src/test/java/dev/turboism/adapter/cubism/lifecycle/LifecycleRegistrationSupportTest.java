@@ -11,8 +11,11 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.Stubs;
 import java.time.Clock;
 import java.time.Instant;
@@ -251,6 +254,211 @@ class LifecycleRegistrationSupportTest {
         support.close();
     }
 
+    @Test
+    void isObservedReflectsBrokerAttachmentAndActiveSubscriptions() {
+        final RuntimeScheduler scheduler = scheduler();
+        final LifecycleRegistrationSupport<TestHooks> support =
+                newSupport(LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
+        try {
+            assertFalse(support.isObserved(DrawableOpacityEvent.Before.class));
+            assertFalse(LifecycleRegistrationSupport.isObserved(null, DrawableOpacityEvent.Before.class));
+            assertThrows(NullPointerException.class, () -> support.isObserved(null));
+
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            support.attachEventBroker(broker);
+            assertFalse(support.isObserved(DrawableOpacityEvent.Before.class));
+            assertFalse(LifecycleRegistrationSupport.isObserved(broker, DrawableOpacityEvent.Before.class));
+
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin-a");
+            final Registration subscription =
+                    broker.subscribe(owner.key(), DrawableOpacityEvent.Before.class, ignored -> {});
+            owner.activate();
+
+            assertTrue(support.isObserved(DrawableOpacityEvent.Before.class));
+            assertTrue(LifecycleRegistrationSupport.isObserved(broker, DrawableOpacityEvent.Before.class));
+            assertFalse(support.isObserved(DrawableOpacityEvent.After.class));
+
+            subscription.close();
+            assertFalse(support.isObserved(DrawableOpacityEvent.Before.class));
+        } finally {
+            support.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void transformCallbackEvaluatesEventLazilyAndDelegatesClose() {
+        final EventBus.TurboismEvent event = new EventBus.TurboismEvent() {};
+        final AtomicInteger eventCalls = new AtomicInteger();
+        final AtomicBoolean closed = new AtomicBoolean(false);
+
+        final RuntimeEventBroker.TransformCallback callback = LifecycleRegistrationSupport.transformCallback(
+                () -> {
+                    eventCalls.incrementAndGet();
+                    if (closed.get()) {
+                        throw new IllegalStateException("scope closed");
+                    }
+                    return event;
+                },
+                () -> closed.set(true));
+
+        assertEquals(0, eventCalls.get());
+        assertSame(event, callback.event());
+        assertEquals(1, eventCalls.get());
+
+        callback.close();
+        assertTrue(closed.get());
+        assertThrows(IllegalStateException.class, callback::event);
+
+        assertThrows(NullPointerException.class, () -> LifecycleRegistrationSupport.transformCallback(null, () -> {}));
+        assertThrows(
+                NullPointerException.class, () -> LifecycleRegistrationSupport.transformCallback(() -> event, null));
+    }
+
+    @Test
+    void publishAsyncFiltersByObservePermissionAndIsolatesFailures() {
+        final List<String> logged = new CopyOnWriteArrayList<>();
+        final PluginLogger recordingLogger = recordingLogger(logged);
+        final List<String> calls = new CopyOnWriteArrayList<>();
+
+        final LifecycleRegistrationSupport<TestHooks> support =
+                newSupport(LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
+        try {
+            support.register(new TestHooks(
+                    Stubs.pluginDescriptor("plugin-disabled"),
+                    recordingLogger,
+                    "disabled",
+                    false,
+                    List.of("disabled-hook")));
+            support.register(new TestHooks(
+                    Stubs.pluginDescriptor("plugin-enabled"), recordingLogger, "enabled", true, List.of("fail", "ok")));
+
+            support.publishAsync("test.single", TestHooks::observeAllowed, TestHooks::entrypoints, hook -> {
+                calls.add("single:" + hook);
+                if ("fail".equals(hook)) {
+                    throw new IllegalStateException("single boom");
+                }
+            });
+            support.awaitIdle();
+
+            assertEquals(List.of("single:fail", "single:ok"), calls);
+            assertEquals(List.of("Cubism test lifecycle hook failed safely: test.single:single boom"), logged);
+
+            calls.clear();
+            logged.clear();
+
+            // Two-phase dispatch: when changed == true, an exception in onCall is logged under onPhase
+            // and afterCall still runs for the same hook.
+            support.publishAsync(
+                    "test.two-phase",
+                    TestHooks::observeAllowed,
+                    TestHooks::entrypoints,
+                    true,
+                    "onPhase",
+                    hook -> {
+                        calls.add("on:" + hook);
+                        if ("fail".equals(hook)) {
+                            throw new IllegalStateException("on boom");
+                        }
+                    },
+                    "afterPhase",
+                    hook -> calls.add("after:" + hook));
+            support.awaitIdle();
+
+            assertEquals(List.of("on:fail", "after:fail", "on:ok", "after:ok"), calls);
+            assertEquals(List.of("Cubism test lifecycle hook failed safely: onPhase:on boom"), logged);
+
+            calls.clear();
+            logged.clear();
+
+            // Two-phase dispatch: when changed == false, onCall is skipped and only afterCall runs.
+            support.publishAsync(
+                    "test.unchanged",
+                    TestHooks::observeAllowed,
+                    TestHooks::entrypoints,
+                    false,
+                    "onPhase",
+                    hook -> calls.add("on:" + hook),
+                    "afterPhase",
+                    hook -> calls.add("after:" + hook));
+            support.awaitIdle();
+
+            assertEquals(List.of("after:fail", "after:ok"), calls);
+            assertTrue(logged.isEmpty());
+        } finally {
+            support.close();
+        }
+    }
+
+    @Test
+    void reentrancyGuardRejectsRecursiveCallsCleansUpAfterFailureAndIsolatesChannels() {
+        final LifecycleReentrancyGuard primary = new LifecycleReentrancyGuard("Recursive primary: ");
+        final LifecycleReentrancyGuard secondary = new LifecycleReentrancyGuard("Recursive secondary.");
+
+        assertFalse(primary.isActive());
+        assertFalse(secondary.isActive());
+
+        primary.runGuarded("op.a", () -> {
+            assertTrue(primary.isActive());
+            assertFalse(secondary.isActive());
+
+            final IllegalStateException nested =
+                    assertThrows(IllegalStateException.class, () -> primary.runGuarded("op.b", () -> {}));
+            assertEquals("Recursive primary: op.b", nested.getMessage());
+
+            // A separate guard channel can run concurrently on the same thread.
+            secondary.runGuarded(() -> {
+                assertTrue(secondary.isActive());
+                final IllegalStateException nestedSecondary =
+                        assertThrows(IllegalStateException.class, () -> secondary.runGuarded(() -> {}));
+                assertEquals("Recursive secondary.", nestedSecondary.getMessage());
+            });
+            assertFalse(secondary.isActive());
+        });
+        assertFalse(primary.isActive());
+
+        // Failure inside the guarded block still removes ThreadLocal state.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> primary.runGuarded("op.fail", () -> {
+                    assertTrue(primary.isActive());
+                    throw new IllegalArgumentException("boom");
+                }));
+        assertFalse(primary.isActive());
+
+        final AtomicBoolean ranAfterFailure = new AtomicBoolean(false);
+        primary.runGuarded("op.recover", () -> ranAfterFailure.set(true));
+        assertTrue(ranAfterFailure.get());
+
+        assertThrows(NullPointerException.class, () -> new LifecycleReentrancyGuard(null));
+        assertThrows(IllegalArgumentException.class, () -> new LifecycleReentrancyGuard("   "));
+        assertThrows(NullPointerException.class, () -> primary.runGuarded(null));
+        assertThrows(NullPointerException.class, () -> primary.runGuarded(null, () -> {}));
+    }
+
+    private static PluginLogger recordingLogger(final List<String> loggedMessages) {
+        return new PluginLogger() {
+            @Override
+            public void debug(final String message) {}
+
+            @Override
+            public void info(final String message) {}
+
+            @Override
+            public void warn(final String message) {}
+
+            @Override
+            public void error(final String message) {
+                loggedMessages.add(message);
+            }
+
+            @Override
+            public void error(final String message, final Throwable throwable) {
+                loggedMessages.add(message + ":" + throwable.getMessage());
+            }
+        };
+    }
+
     private static LifecycleRegistrationSupport<TestHooks> newSupport(final UnaryOperator<String> pluginIdValidator) {
         return new LifecycleRegistrationSupport<>(
                 "Test",
@@ -270,5 +478,14 @@ class LifecycleRegistrationSupportTest {
                 ignored -> {});
     }
 
-    private record TestHooks(PluginDescriptor descriptor, PluginLogger logger, String tag) {}
+    private record TestHooks(
+            PluginDescriptor descriptor,
+            PluginLogger logger,
+            String tag,
+            boolean observeAllowed,
+            List<String> entrypoints) {
+        private TestHooks(final PluginDescriptor descriptor, final PluginLogger logger, final String tag) {
+            this(descriptor, logger, tag, true, List.of());
+        }
+    }
 }

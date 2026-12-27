@@ -800,18 +800,11 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * Records the output a build produced, retaining the {@code CWritableImage} so a
-     * later instance with the same signature can be supplied a copy. Retained bytes are
-     * bounded by {@link #retainedBudget()}; an image that alone exceeds the budget is
-     * not retained (its digest still is).
+     * Records the output a build produced while holding the {@link #OUTPUTS} monitor, retaining
+     * the {@code CWritableImage} so a later instance with the same signature can be supplied a
+     * copy. Retained bytes are bounded by {@link #retainedBudget()} ({@code MAX_RETAINED_BYTES});
+     * an image that alone exceeds the budget is not retained (its digest still is).
      */
-    private static void recordOutput(
-            final Object signature, final String digest, final Object image, final long bytes) {
-        synchronized (OUTPUTS) {
-            recordOutputLocked(signature, digest, image, bytes);
-        }
-    }
-
     private static void recordOutputLocked(
             final Object signature, final String digest, final Object image, final long bytes) {
         final Output previous = OUTPUTS.remove(signature);

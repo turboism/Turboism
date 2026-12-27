@@ -195,7 +195,7 @@ def synthetic_test() -> None:
         (stage / "graal/lib").mkdir(parents=True)
         names = (
             "turboism-agent.jar bootstrap-receipt.ps1 install-jar-payload.ps1 launch-cubism-turboism.bat "
-            "launch-cubism-turboism.ps1 configure_turboism.ps1 cubism-launch-common.ps1 "
+            "launch-cubism-turboism.ps1 open-turboism-protocol.ps1 configure_turboism.ps1 cubism-launch-common.ps1 "
             "install-managed-graal.ps1 turboism.ico turboism.png "
             "retired-plugins.txt managed-graal.json "
             "README.txt README.zh.txt README.ja.txt README.ko.txt LICENSE.txt "
@@ -328,6 +328,7 @@ def repack(source: Path, output: Path, version: str) -> None:
         "install-jar-payload.ps1",
         "install-managed-graal.ps1",
         "launch-cubism-turboism.ps1",
+        "open-turboism-protocol.ps1",
         "launch-cubism-turboism.bat",
     ):
         shutil.copy2(PACKAGE / name, stage / name)
@@ -409,12 +410,19 @@ def protocol_registration_test() -> None:
         'WriteRegStr HKCU "Software\\Classes\\turboism" "" "URL:Turboism Protocol"',
         'WriteRegStr HKCU "Software\\Classes\\turboism" "URL Protocol" ""',
         'WriteRegStr HKCU "Software\\Classes\\turboism\\DefaultIcon" "" "$\\"$INSTDIR\\turboism.ico$\\",0"',
-        'WriteRegStr HKCU "Software\\Classes\\turboism\\shell\\open\\command" "" "$\\"$WINDIR\\System32\\WindowsPowerShell\\v1.0\\powershell.exe$\\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\\"$INSTDIR\\launch-cubism-turboism.ps1$\\" -Gui -ProtocolUri $\\"%1$\\""',
+        'WriteRegStr HKCU "Software\\Classes\\turboism\\shell\\open\\command" "" "$\\"$WINDIR\\System32\\WindowsPowerShell\\v1.0\\powershell.exe$\\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\\"$INSTDIR\\open-turboism-protocol.ps1$\\" $\\"%1$\\""',
     )
     for line in expected_writes:
         assert line in start_menu_section, f"missing HKCU protocol registration line: {line}"
+    assert (
+        'Software\\Classes\\turboism\\shell\\open\\command" "" "$\\"$WINDIR\\System32\\WindowsPowerShell\\v1.0\\powershell.exe$\\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\\"$INSTDIR\\launch-cubism-turboism.ps1$\\"'
+        not in start_menu_section
+    ), "protocol registration must not directly expose launch-cubism-turboism.ps1"
     assert 'DeleteRegKey HKCU "Software\\Classes\\turboism"' in uninstall_section, (
         "uninstaller must remove HKCU\\Software\\Classes\\turboism"
+    )
+    assert 'Delete "$INSTDIR\\open-turboism-protocol.ps1"' in uninstall_section, (
+        "uninstaller must remove open-turboism-protocol.ps1"
     )
     assert "HKLM" not in start_menu_section, "protocol registration must not write to HKLM"
     print(

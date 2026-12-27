@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: recent-files, preview, viewport, navigation
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -42,7 +42,7 @@ interface: swing
 
 ## 요구 사항 및 호환성
 
-- **SDK API 범위:** `[0.70.7,)`.
+- **SDK API 범위:** `[0.70.20,)`.
 - **Cubism:** Cubism이 필요합니다. 지원되는 검토 완료 Editor 아티팩트는 아래 호환성 블록을 참조하세요. 각 호스트 기능은 선언된 서비스 및 기능이 사용 가능할 때만 노출됩니다.
 - **인터페이스 모드:** `swing`.
 - **플러그인 의존성:** `dev.turboism.plugin.recent-preview` (필수, 공급자 이후 로드).
@@ -170,7 +170,7 @@ interface: swing
 
 ### 0.68.2
 
-- `RecentPreviewCacheService.requestReplay()` 사용을 위해 최소 Turboism API를 `[0.70.7,)`로 상향.
+- `RecentPreviewCacheService.requestReplay()` 사용을 위해 최소 Turboism API를 `[0.70.20,)`로 상향.
 
 ### 0.68.1
 

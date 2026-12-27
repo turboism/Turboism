@@ -619,7 +619,7 @@ public class NativeEditIngressSessionTest {
                         Optional.empty(),
                         "DocB",
                         Optional.empty());
-                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                broker.publishRuntimeSync(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
                         new dev.turboism.sdk.cubism.ProjectFileOperationResult(
                                 closeRequest, Optional.empty(), true, Optional.empty())));
                 final Runnable closeRebind = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -756,7 +756,7 @@ public class NativeEditIngressSessionTest {
                             Optional.empty(),
                             "File-" + fileCase.getValue().name(),
                             Optional.empty());
-                    broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                    broker.publishRuntimeSync(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
                             new dev.turboism.sdk.cubism.ProjectFileOperationResult(
                                     request, Optional.empty(), true, Optional.empty())));
                     final Runnable rebind = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -790,7 +790,7 @@ public class NativeEditIngressSessionTest {
                         Optional.empty(),
                         "AnimSave",
                         Optional.empty());
-                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                broker.publishRuntimeSync(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
                         new dev.turboism.sdk.cubism.ProjectFileOperationResult(
                                 saveFileReq, Optional.empty(), true, Optional.empty())));
                 final var failedFileReq = new dev.turboism.sdk.cubism.ProjectFileOperation(
@@ -799,7 +799,7 @@ public class NativeEditIngressSessionTest {
                         Optional.empty(),
                         "AnimFailed",
                         Optional.empty());
-                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                broker.publishRuntimeSync(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
                         new dev.turboism.sdk.cubism.ProjectFileOperationResult(
                                 failedFileReq, Optional.empty(), false, Optional.of("failed"))));
                 assertTrue(latch.await(5, java.util.concurrent.TimeUnit.SECONDS));
