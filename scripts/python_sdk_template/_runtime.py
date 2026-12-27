@@ -3082,14 +3082,13 @@ class BridgeConnection:
                         self._owner_phase_callbacks.pop(phase_key, None)
         return removed
 
-    def release_callback(
+    def _release_callback(
         self,
         callback_id: int,
         *,
         expected_owner: str | None = None,
         enforce_owner: bool = False,
     ) -> bool:
-        """Idempotently unregister a single callback ID and prune its owner/phase index entries."""
         cid = int(callback_id)
         empty_owner: str | None = None
         with self._cb_lock:
@@ -3103,14 +3102,17 @@ class BridgeConnection:
             self._prune_idle_owner_mailbox(empty_owner)
         return removed
 
-    def release_callbacks(
+    def release_callback(self, callback_id: int) -> bool:
+        """Idempotently unregister a single callback ID and prune its owner/phase index entries."""
+        return self._release_callback(callback_id)
+
+    def _release_callbacks(
         self,
         callback_ids: Iterable[int],
         *,
         expected_owner: str | None = None,
         enforce_owner: bool = False,
     ) -> int:
-        """Idempotently unregister multiple callback IDs and return the number removed."""
         removed = 0
         candidate_owners: set[str] = set()
         empty_owners: list[str] = []
@@ -3130,6 +3132,10 @@ class BridgeConnection:
         for owner_id in empty_owners:
             self._prune_idle_owner_mailbox(owner_id)
         return removed
+
+    def release_callbacks(self, callback_ids: Iterable[int]) -> int:
+        """Idempotently unregister multiple callback IDs and return the number removed."""
+        return self._release_callbacks(callback_ids)
 
     def release_owner_phase_callbacks(self, owner_id: str | None, phase: str | None) -> int:
         """Unregister all callbacks owned by ``(owner_id, phase)`` and return the number removed."""
@@ -3268,7 +3274,7 @@ class BridgeConnection:
         resp = box[0]
         raw_rel_cbs = resp.get("relCbs")
         if isinstance(raw_rel_cbs, list) and raw_rel_cbs:
-            self.release_callbacks(raw_rel_cbs, expected_owner=request_owner, enforce_owner=True)
+            self._release_callbacks(raw_rel_cbs, expected_owner=request_owner, enforce_owner=True)
         if resp.get("ok"):
             decoded = self.from_wire(resp.get("v"))
             with self._shm_ack_lock:
@@ -3972,10 +3978,10 @@ class BridgeConnection:
         frame_owner = raw_owner if isinstance(raw_owner, str) and raw_owner else None
         raw_cbs = frame.get("cbs")
         if isinstance(raw_cbs, list):
-            self.release_callbacks(raw_cbs, expected_owner=frame_owner, enforce_owner=True)
+            self._release_callbacks(raw_cbs, expected_owner=frame_owner, enforce_owner=True)
         raw_cb = frame.get("cb")
         if isinstance(raw_cb, int) and not isinstance(raw_cb, bool):
-            self.release_callback(raw_cb, expected_owner=frame_owner, enforce_owner=True)
+            self._release_callback(raw_cb, expected_owner=frame_owner, enforce_owner=True)
         raw_phase = frame.get("phase")
         if isinstance(raw_phase, str) and raw_phase and frame_owner is not None:
             self.release_owner_phase_callbacks(frame_owner, raw_phase)
