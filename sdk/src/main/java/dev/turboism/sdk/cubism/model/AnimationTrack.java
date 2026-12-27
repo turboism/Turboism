@@ -648,12 +648,20 @@ public interface AnimationTrack {
      * Scene-level temporary MotionSync state ({@code CTemporaryMotionSyncSettingMap}) for
      * {@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3} tracks.
      *
-     * @return immutable MotionSync state projection when this is a Live2D model or MOC3 track with
-     *     exact verified host evidence, or empty otherwise
+     * @return immutable MotionSync state projection for Live2D model or MOC3 tracks, or empty for
+     *     non-model track kinds
+     * @throws UnsupportedOperationException when this is a {@link AnimationTrackKind#LIVE2D_MODEL}
+     *     or {@link AnimationTrackKind#MOC3} track and temporary MotionSync reads lack exact
+     *     verified host evidence
      */
     @CubismEditor(from = "5.0.00")
     default Optional<AnimationTrackMotionSyncState> motionSyncState() {
-        return Optional.empty();
+        final AnimationTrackKind trackKind = kind();
+        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
+            return Optional.empty();
+        }
+        throw new UnsupportedOperationException(
+                "Animation track temporary MotionSync reads are unavailable without exact verified host evidence.");
     }
 
     /**

@@ -1168,6 +1168,8 @@ class McpAnimationDomainTest {
         assertEquals(100.0, settings.get("timeRemapRangeMax"));
         assertEquals(Map.of("width", 1920, "height", 1080), settings.get("resourceSceneSize"));
         assertEquals("sceneFrameNo", settings.get("timeRemapAttributeId"));
+        assertTrue(tracks.get(0).containsKey("motionSyncState"));
+        assertNull(tracks.get(0).get("motionSyncState"));
     }
 
     @Test

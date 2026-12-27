@@ -229,6 +229,13 @@ final class EditorTimelineAccessCore {
                         EditorMotionSyncReadSelectorContract.REQUIRED_ALIASES);
     }
 
+    void requireTemporaryMotionSyncReadAuthorization() {
+        if (!temporaryMotionSyncReadAuthorized()) {
+            throw new UnsupportedOperationException(
+                    "Animation track temporary MotionSync reads are unavailable without exact verified host evidence.");
+        }
+    }
+
     void requireTemporaryMotionSyncWriteAuthorization() {
         if (!writeAuthorized()
                 || !temporaryMotionSyncReadAuthorized()

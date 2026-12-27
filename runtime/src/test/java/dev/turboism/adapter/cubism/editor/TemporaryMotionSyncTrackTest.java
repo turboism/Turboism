@@ -283,6 +283,113 @@ final class TemporaryMotionSyncTrackTest {
     }
 
     @Test
+    void modelSeededTrackFiltersTemporarySettingsAndVerifiesLoadResetClearPostconditions() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host, true, true, true);
+        final FakeTrack modelTrack = new FakeTrack("track-model-seeded");
+        final FakeSettingSource cmo3Base = host.newNativeSetting("ModelBase", "Model Base", true);
+        host.tempMap.seedReferred(modelTrack.guid, List.of(cmo3Base));
+
+        final AnimationTrack projectedModel = projectedTrack(core, host, modelTrack, AnimationTrackKind.LIVE2D_MODEL);
+
+        // 1. Model-seeded .cmo3 setting is in getCurrentTemporarySetting(), but isTemporary == false.
+        final AnimationTrackMotionSyncState initial =
+                projectedModel.motionSyncState().orElseThrow();
+        assertEquals("ModelBase", initial.accessibleSetting().orElseThrow().id());
+        assertFalse(initial.accessibleSettingTemporary());
+        assertEquals(1, initial.referredSettings().size());
+        assertFalse(initial.hasTemporarySettings());
+        assertTrue(initial.temporarySettings().isEmpty());
+
+        // 2. No-op load on a model-seeded track MUST fail postcondition and roll back (no false pass).
+        host.tempMap.dropLoad = true;
+        assertThrows(
+                IllegalStateException.class,
+                () -> projectedModel.loadTemporaryMotionSyncSettings(List.of(sdkSetting("TempA", "Temp A"))));
+        assertTrue(host.events.contains("groupUndo.undo"));
+        assertFalse(projectedModel.motionSyncState().orElseThrow().hasTemporarySettings());
+        host.tempMap.dropLoad = false;
+
+        // 3. Real load adds TempA marked temporary while preserving ModelBase as non-temporary.
+        final AnimationTrackMotionSyncState afterLoad =
+                projectedModel.loadTemporaryMotionSyncSettings(List.of(sdkSetting("TempA", "Temp A")));
+        assertTrue(afterLoad.hasTemporarySettings());
+        assertEquals(
+                List.of("TempA"),
+                afterLoad.temporarySettings().stream()
+                        .map(MotionSyncSettings.Setting::id)
+                        .toList());
+        assertEquals(
+                List.of("ModelBase", "TempA"),
+                afterLoad.referredSettings().stream()
+                        .map(MotionSyncSettings.Setting::id)
+                        .toList());
+        assertEquals("ModelBase", afterLoad.accessibleSetting().orElseThrow().id());
+        assertFalse(afterLoad.accessibleSettingTemporary());
+
+        // 4. No-op reset MUST fail readback postcondition and roll back.
+        host.tempMap.dropReset = true;
+        assertThrows(IllegalStateException.class, () -> projectedModel.resetTemporaryMotionSyncTarget("TempA"));
+        assertEquals(
+                "ModelBase",
+                projectedModel
+                        .motionSyncState()
+                        .orElseThrow()
+                        .accessibleSetting()
+                        .orElseThrow()
+                        .id());
+        host.tempMap.dropReset = false;
+
+        // 5. Real reset updates accessible setting to TempA and passes readback postcondition.
+        assertEquals(Optional.of("TempA"), projectedModel.resetTemporaryMotionSyncTarget("TempA"));
+        final AnimationTrackMotionSyncState afterReset =
+                projectedModel.motionSyncState().orElseThrow();
+        assertEquals("TempA", afterReset.accessibleSetting().orElseThrow().id());
+        assertTrue(afterReset.accessibleSettingTemporary());
+
+        // 6. Clear removes ONLY temporary entries; ModelBase remains intact and postcondition passes!
+        projectedModel.clearTemporaryMotionSyncSettings();
+        final AnimationTrackMotionSyncState afterClear =
+                projectedModel.motionSyncState().orElseThrow();
+        assertFalse(afterClear.hasTemporarySettings());
+        assertTrue(afterClear.temporarySettings().isEmpty());
+        assertEquals(
+                List.of("ModelBase"),
+                afterClear.referredSettings().stream()
+                        .map(MotionSyncSettings.Setting::id)
+                        .toList());
+        assertEquals("ModelBase", afterClear.accessibleSetting().orElseThrow().id());
+        assertFalse(afterClear.accessibleSettingTemporary());
+    }
+
+    @Test
+    void motionSyncStateFailsClosedWhenReadUnverifiedOrAccessibleSourceTypeUnexpected() {
+        final FakeHost host = new FakeHost();
+        final FakeTrack modelTrack = new FakeTrack("track-model");
+        final FakeTrack moc3Track = new FakeTrack("track-moc3");
+        final FakeTrack soundTrack = new FakeTrack("track-sound");
+
+        // Missing temporary read verification authorization -> fail closed on model/MOC3, empty on non-model.
+        final EditorTimelineAccessCore unverifiedCore = core(host, false, false, false);
+        final AnimationTrack unverifiedModel =
+                projectedTrack(unverifiedCore, host, modelTrack, AnimationTrackKind.LIVE2D_MODEL);
+        final AnimationTrack unverifiedMoc3 = projectedTrack(unverifiedCore, host, moc3Track, AnimationTrackKind.MOC3);
+        final AnimationTrack unverifiedSound =
+                projectedTrack(unverifiedCore, host, soundTrack, AnimationTrackKind.SOUND);
+
+        assertThrows(UnsupportedOperationException.class, unverifiedModel::motionSyncState);
+        assertThrows(UnsupportedOperationException.class, unverifiedMoc3::motionSyncState);
+        assertEquals(Optional.empty(), unverifiedSound.motionSyncState());
+
+        // Unexpected accessible source type -> reject with IllegalStateException instead of Optional.empty().
+        final EditorTimelineAccessCore verifiedCore = core(host, true, true, true);
+        final AnimationTrack verifiedModel =
+                projectedTrack(verifiedCore, host, modelTrack, AnimationTrackKind.LIVE2D_MODEL);
+        host.tempMap.corruptAccessibleSource = "not-a-CMotionSyncSettingSource";
+        assertThrows(IllegalStateException.class, verifiedModel::motionSyncState);
+    }
+
+    @Test
     void bakeMotionSyncAsyncWorksForLive2dModelAndMoc3WithoutMutatingCmo3Settings() throws Exception {
         final Path wav = Files.write(tempDir.resolve("track-bake.wav"), new byte[] {1, 2, 3, 4});
         final FakeHost host = new FakeHost();
@@ -1275,16 +1382,22 @@ final class TemporaryMotionSyncTrackTest {
     public static final class FakeTempMap {
         final List<String> events;
         final Map<FakeTrackGuid, FakeSettingSet> temporaryMap = new LinkedHashMap<>();
-        final Map<FakeTrackGuid, List<FakeSettingSource>> referredMap = new LinkedHashMap<>();
         final List<TempInfo> infoList = new ArrayList<>();
+        boolean dropLoad;
+        boolean dropReset;
         boolean dropRemoveAll;
+        Object corruptAccessibleSource;
 
         FakeTempMap(final List<String> events) {
             this.events = events;
         }
 
         void seedReferred(final FakeTrackGuid guid, final List<FakeSettingSource> sources) {
-            referredMap.put(guid, new ArrayList<>(sources));
+            final FakeSettingSet set = temporaryMap.computeIfAbsent(guid, ignored -> new FakeSettingSet());
+            for (final FakeSettingSource src : sources) {
+                set.sources.add(src);
+                infoList.add(new TempInfo(guid, src.id.value, false));
+            }
         }
 
         Map<FakeTrackGuid, List<FakeSettingSource>> snapshotMap() {
@@ -1305,27 +1418,18 @@ final class TemporaryMotionSyncTrackTest {
         }
 
         public Object getAccessibleSource(final Object rawGuid) {
+            if (corruptAccessibleSource != null) {
+                return corruptAccessibleSource;
+            }
             final FakeTrackGuid guid = (FakeTrackGuid) rawGuid;
             final FakeSettingSet set = temporaryMap.get(guid);
-            if (set != null && !set.sources.isEmpty()) {
-                return set.sources.get(0);
-            }
-            final List<FakeSettingSource> ref = referredMap.get(guid);
-            return ref != null && !ref.isEmpty() ? ref.get(0) : null;
+            return set != null && !set.sources.isEmpty() ? set.sources.get(0) : null;
         }
 
         public List<Object> getReferredSources(final Object rawGuid) {
             final FakeTrackGuid guid = (FakeTrackGuid) rawGuid;
-            final List<Object> out = new ArrayList<>();
             final FakeSettingSet set = temporaryMap.get(guid);
-            if (set != null) {
-                out.addAll(set.sources);
-            }
-            final List<FakeSettingSource> ref = referredMap.get(guid);
-            if (ref != null) {
-                out.addAll(ref);
-            }
-            return out;
+            return set != null ? new ArrayList<>(set.sources) : List.of();
         }
 
         public Object getCurrentTemporarySetting(final Object rawGuid) {
@@ -1339,6 +1443,9 @@ final class TemporaryMotionSyncTrackTest {
         }
 
         public boolean loadSourcesToTemporarySetting(final Object rawGuid, final List<?> sources) {
+            if (dropLoad) {
+                return false;
+            }
             final FakeTrackGuid guid = (FakeTrackGuid) rawGuid;
             final FakeSettingSet set = temporaryMap.computeIfAbsent(guid, ignored -> new FakeSettingSet());
             for (final Object o : sources) {
@@ -1352,6 +1459,9 @@ final class TemporaryMotionSyncTrackTest {
         public String resetSourceListAndUpdateTargetId(final Object rawGuid, final Object rawSource) {
             final FakeTrackGuid guid = (FakeTrackGuid) rawGuid;
             final FakeSettingSource src = (FakeSettingSource) rawSource;
+            if (dropReset) {
+                return src.id.value;
+            }
             final FakeSettingSet set = temporaryMap.computeIfAbsent(guid, ignored -> new FakeSettingSet());
             set.sources.remove(src);
             set.sources.add(0, src);
@@ -1363,7 +1473,17 @@ final class TemporaryMotionSyncTrackTest {
                 return;
             }
             final FakeTrackGuid guid = (FakeTrackGuid) rawGuid;
-            temporaryMap.remove(guid);
+            final List<String> tempIds = infoList.stream()
+                    .filter(i -> i.guid == guid && i.temporary)
+                    .map(TempInfo::settingId)
+                    .toList();
+            if (tempIds.isEmpty()) {
+                return;
+            }
+            final FakeSettingSet set = temporaryMap.get(guid);
+            if (set != null) {
+                set.sources.removeIf(src -> tempIds.contains(src.id.value));
+            }
             infoList.removeIf(i -> i.guid == guid && i.temporary);
         }
 

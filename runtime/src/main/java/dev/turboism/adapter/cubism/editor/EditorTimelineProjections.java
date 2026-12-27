@@ -2765,9 +2765,7 @@ final class EditorTimelineProjections {
             if (kind != AnimationTrackKind.LIVE2D_MODEL && kind != AnimationTrackKind.MOC3) {
                 return Optional.empty();
             }
-            if (!core.temporaryMotionSyncReadAuthorized()) {
-                return Optional.empty();
-            }
+            core.requireTemporaryMotionSyncReadAuthorization();
             return EditorHostThread.dispatch("Read track MotionSync state", () -> {
                 core.requireCurrent();
                 return Optional.of(
@@ -2791,6 +2789,19 @@ final class EditorTimelineProjections {
                 final Object trackGuid = trackGuidObject();
                 final Object temporaryMap =
                         NativeMotionSyncBridge.resolveTemporaryMotionSyncMap(core.resolver, sceneSource);
+                final AnimationTrackMotionSyncState before =
+                        NativeMotionSyncBridge.readTrackMotionSyncState(core.resolver, sceneSource, trackGuid);
+                final Set<String> existingIds = new HashSet<>();
+                for (final MotionSyncSettings.Setting existing : before.referredSettings()) {
+                    existingIds.add(existing.id());
+                }
+                final Set<String> expectedUncollidedIds = new HashSet<>();
+                for (final MotionSyncSettings.Setting requested : settings) {
+                    if (!existingIds.contains(requested.id())) {
+                        expectedUncollidedIds.add(requested.id());
+                    }
+                }
+                final int expectedMinTemporaryCount = before.temporarySettings().size() + settings.size();
                 final List<Object> nativeSettings = NativeMotionSyncBridge.toNativeSettings(core.resolver, settings);
                 final String label = "Turboism: Load Temporary MotionSync Settings";
                 core.writeWithUndos(
@@ -2806,8 +2817,19 @@ final class EditorTimelineProjections {
                                 temporaryMap,
                                 trackGuid,
                                 nativeSettings),
-                        () -> NativeMotionSyncBridge.readTrackMotionSyncState(core.resolver, sceneSource, trackGuid)
-                                .hasTemporarySettings());
+                        () -> {
+                            final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
+                                    core.resolver, sceneSource, trackGuid);
+                            if (!after.hasTemporarySettings()
+                                    || after.temporarySettings().size() < expectedMinTemporaryCount) {
+                                return false;
+                            }
+                            final Set<String> afterTempIds = new HashSet<>();
+                            for (final MotionSyncSettings.Setting temp : after.temporarySettings()) {
+                                afterTempIds.add(temp.id());
+                            }
+                            return afterTempIds.containsAll(expectedUncollidedIds);
+                        });
                 return NativeMotionSyncBridge.readTrackMotionSyncState(core.resolver, sceneSource, trackGuid);
             });
         }
@@ -2848,7 +2870,21 @@ final class EditorTimelineProjections {
                                     nativeSource);
                             updatedId.set(raw instanceof String s && !s.isBlank() ? s : null);
                         },
-                        () -> true);
+                        () -> {
+                            final String targetId = updatedId.get();
+                            if (targetId == null) {
+                                return false;
+                            }
+                            final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
+                                    core.resolver, sceneSource, trackGuid);
+                            final boolean accessibleMatches = after.accessibleSetting()
+                                    .map(MotionSyncSettings.Setting::id)
+                                    .filter(targetId::equals)
+                                    .isPresent();
+                            final boolean createdNewTempTarget = !targetId.equals(settingId)
+                                    && after.temporarySettings().stream().anyMatch(s -> targetId.equals(s.id()));
+                            return accessibleMatches || createdNewTempTarget;
+                        });
                 return Optional.ofNullable(updatedId.get());
             });
         }
@@ -2876,8 +2912,11 @@ final class EditorTimelineProjections {
                                 "cubism.editor-model.temp-motion-sync-map.remove-all-temporary-sources",
                                 temporaryMap,
                                 trackGuid),
-                        () -> !NativeMotionSyncBridge.readTrackMotionSyncState(core.resolver, sceneSource, trackGuid)
-                                .hasTemporarySettings());
+                        () -> {
+                            final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
+                                    core.resolver, sceneSource, trackGuid);
+                            return !after.hasTemporarySettings() && !after.accessibleSettingTemporary();
+                        });
                 return null;
             });
         }

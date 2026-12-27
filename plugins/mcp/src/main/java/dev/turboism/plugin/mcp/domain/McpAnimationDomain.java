@@ -1899,9 +1899,15 @@ public final class McpAnimationDomain {
                 track.sceneTrackSettings()
                         .map(McpAnimationDomain::projectSceneTrackSettings)
                         .orElse(null));
-        track.motionSyncState()
-                .map(McpAnimationDomain::projectMotionSyncState)
-                .ifPresent(state -> out.put("motionSyncState", state));
+        Map<String, Object> motionSyncState;
+        try {
+            motionSyncState = track.motionSyncState()
+                    .map(McpAnimationDomain::projectMotionSyncState)
+                    .orElse(null);
+        } catch (final UnsupportedOperationException unavailable) {
+            motionSyncState = null;
+        }
+        out.put("motionSyncState", motionSyncState);
         if (includeFormAnimation) {
             out.put(
                     "formAnimation",

@@ -486,20 +486,40 @@ public final class NativeMotionSyncBridge {
         final Object accessibleRaw = resolver.invoke(ALIAS_TEMP_MAP_ACCESSIBLE_SOURCE, temporaryMap, trackGuid);
         final Optional<MotionSyncSettings.Setting> accessible;
         final boolean accessibleTemporary;
-        if (accessibleRaw != null && resolver.isInstance(ALIAS_SOURCE_CLASS, accessibleRaw)) {
+        if (accessibleRaw == null) {
+            accessible = Optional.empty();
+            accessibleTemporary = false;
+        } else if (resolver.isInstance(ALIAS_SOURCE_CLASS, accessibleRaw)) {
             accessible = Optional.of(readSetting(resolver, accessibleRaw));
             accessibleTemporary = Boolean.TRUE.equals(
                     resolver.invoke(ALIAS_TEMP_MAP_IS_TEMPORARY, temporaryMap, trackGuid, accessibleRaw));
         } else {
-            accessible = Optional.empty();
-            accessibleTemporary = false;
+            throw new IllegalStateException("Unexpected accessible MotionSync source type: "
+                    + accessibleRaw.getClass().getName());
         }
         final List<MotionSyncSettings.Setting> referred =
                 readSettingList(resolver, resolver.invoke(ALIAS_TEMP_MAP_REFERRED_SOURCES, temporaryMap, trackGuid));
         final Object currentTempSet = resolver.invoke(ALIAS_TEMP_MAP_CURRENT_TEMP_SETTING, temporaryMap, trackGuid);
-        final List<MotionSyncSettings.Setting> temporary = currentTempSet == null
-                ? List.of()
-                : readSettingList(resolver, resolver.invoke(ALIAS_SET_SOURCES, currentTempSet));
+        final List<MotionSyncSettings.Setting> temporary;
+        if (currentTempSet == null) {
+            temporary = List.of();
+        } else {
+            final Object rawSources = resolver.invoke(ALIAS_SET_SOURCES, currentTempSet);
+            if (rawSources instanceof List<?> sources && !sources.isEmpty()) {
+                final List<MotionSyncSettings.Setting> filtered = new ArrayList<>();
+                for (final Object source : sources) {
+                    if (source != null
+                            && resolver.isInstance(ALIAS_SOURCE_CLASS, source)
+                            && Boolean.TRUE.equals(
+                                    resolver.invoke(ALIAS_TEMP_MAP_IS_TEMPORARY, temporaryMap, trackGuid, source))) {
+                        filtered.add(readSetting(resolver, source));
+                    }
+                }
+                temporary = List.copyOf(filtered);
+            } else {
+                temporary = List.of();
+            }
+        }
         return new AnimationTrackMotionSyncState(accessible, accessibleTemporary, referred, temporary);
     }
 

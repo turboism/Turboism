@@ -286,7 +286,8 @@ final class EffectParameterGroupsAndMotionSyncTest {
         final AnimationTrack moc3Track = stubTrack(AnimationTrackKind.MOC3);
 
         assertEquals(Optional.empty(), soundTrack.motionSyncState());
-        assertEquals(Optional.empty(), modelTrack.motionSyncState());
+        assertThrows(UnsupportedOperationException.class, modelTrack::motionSyncState);
+        assertThrows(UnsupportedOperationException.class, moc3Track::motionSyncState);
         assertThrows(
                 IllegalArgumentException.class, () -> soundTrack.loadTemporaryMotionSyncSettings(List.of(setting)));
         assertThrows(IllegalArgumentException.class, () -> soundTrack.resetTemporaryMotionSyncTarget("Temp1"));

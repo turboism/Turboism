@@ -5699,8 +5699,8 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack not directly exposed as an MCP tool because it accepts a raw java.nio.file.Path in TrackBakeRequest and runs an asynchronous off-EDT CRI audio analysis pipeline returning CompletionStage<BakeResult>. Runtime invocation requires the model.animationTrack.bakeMotionSyncAsync permission check (MODEL_WRITE) and verified cubism.editor-model.temp-motion-sync.read plus cubism.editor-model.motion-sync.bake selectors across Cubism 5.0.00-5.3.05; no MCP tool-level Undo envelope is claimed."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeMotionSyncAsync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileTrackBakeRequest;)Ljava/util/concurrent/CompletionStage;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -5709,8 +5709,8 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack not directly exposed as an MCP tool because it requires a UI-granted UserFileHandle read capability and runs an asynchronous off-EDT CRI audio analysis pipeline returning CompletionStage<BakeResult>. Runtime invocation requires both model.animationTrack.bakeMotionSyncAsync (MODEL_WRITE) and FILE_READ permission checks plus verified cubism.editor-model.temp-motion-sync.read and cubism.editor-model.motion-sync.bake selectors across Cubism 5.0.00-5.3.05; no MCP tool-level Undo envelope is claimed."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#clearTemporaryMotionSyncSettings()V",
     "classification": "EXCLUDED_WITH_REASON",
@@ -5719,8 +5719,8 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack without a dedicated MCP write tool; temporary MotionSync mutations are performed by Java/Python SDK plugins under the runtime model.animationTrack.clearTemporaryMotionSyncSettings permission check (MODEL_WRITE) inside a single native ACEditMode Undo transaction (SimpleUndo + getTempoInfoListUndo) with readback verification. Declared across Cubism 5.0.00-5.3.05 and additionally gated at runtime on verified cubism.editor-model.temp-motion-sync.read, cubism.editor-model.temp-motion-sync.write, and cubism.editor-model.motion-sync.* selectors."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#loadTemporaryMotionSyncSettings(Ljava/util/List;)Ldev/turboism/sdk/cubism/model/AnimationTrackMotionSyncState;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -5729,8 +5729,8 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack without a dedicated MCP write tool; loading temporary MotionSync setting payloads is performed by Java/Python SDK plugins under the runtime model.animationTrack.loadTemporaryMotionSyncSettings permission check (MODEL_WRITE) inside a single native ACEditMode Undo transaction (SimpleUndo + getTempoInfoListUndo) with readback verification. Declared across Cubism 5.0.00-5.3.05 and additionally gated at runtime on verified cubism.editor-model.temp-motion-sync.read, cubism.editor-model.temp-motion-sync.write, and cubism.editor-model.motion-sync.* selectors."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#motionSyncState()Ljava/util/Optional;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -5739,8 +5739,8 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas. Track temporary MotionSync state is projected only as the motionSyncState member of turboism.animation.read track output (operation animation_timeline_read) after the runtime model.animationTrack.motionSyncState permission check (MODEL_READ); there is no dedicated tool. Declared across Cubism 5.0.00-5.3.05 and additionally gated at runtime on verified cubism.editor-model.temp-motion-sync.read and cubism.editor-model.motion-sync.read selectors."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#resetTemporaryMotionSyncTarget(Ljava/lang/String;)Ljava/util/Optional;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -5749,8 +5749,8 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack without a dedicated MCP write tool; resetting the temporary MotionSync target setting ID is performed by Java/Python SDK plugins under the runtime model.animationTrack.resetTemporaryMotionSyncTarget permission check (MODEL_WRITE) inside a single native ACEditMode Undo transaction (SimpleUndo + getTempoInfoListUndo) with readback verification. Declared across Cubism 5.0.00-5.3.05 and additionally gated at runtime on verified cubism.editor-model.temp-motion-sync.read, cubism.editor-model.temp-motion-sync.write, and cubism.editor-model.motion-sync.* selectors."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtMeshKeyform#coordinates()Ljava/util/List;",
     "classification": "EXCLUDED_WITH_REASON",

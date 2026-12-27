@@ -67448,55 +67448,6 @@
           "is_dataclass": false,
           "methods": {}
         },
-        "MotionSyncSettings.TrackBakeRequest": {
-          "bases": [
-            "SdkObject"
-          ],
-          "fields": {},
-          "is_dataclass": false,
-          "methods": {
-            "audio_file": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "str"
-              }
-            ],
-            "commit_to_track": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "bool"
-              }
-            ],
-            "frames_per_second": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "float"
-              }
-            ],
-            "options": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "MotionSyncSettings.BakeOptions"
-              }
-            ],
-            "start_frame": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "int"
-              }
-            ]
-          }
-        },
         "MotionSyncSettings.UseCaseType": {
           "bases": [
             "SdkEnum"
@@ -76534,9 +76485,6 @@
         "TidyHandles": {
           "annotation": null
         },
-        "TrackBakeRequest": {
-          "annotation": null
-        },
         "UseCaseType": {
           "annotation": null
         },
@@ -76849,7 +76797,6 @@
         "TextureSourcesSnapshot",
         "TextureUvData",
         "TidyHandles",
-        "TrackBakeRequest",
         "TriangleSurfacePoint",
         "UseCaseType",
         "UserFileBakeRequest",

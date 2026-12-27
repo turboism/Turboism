@@ -15,8 +15,9 @@ import java.util.Optional;
  *     {@code isTemporary$cubism(CTrackGuid, CMotionSyncSettingSource)}
  * @param referredSettings ordered settings referred to by this track via
  *     {@code getReferredSources(CTrackGuid)}
- * @param temporarySettings ordered temporary settings loaded on this track via
- *     {@code getCurrentTemporarySetting(CTrackGuid)}
+ * @param temporarySettings ordered temporary settings loaded on this track from
+ *     {@code getCurrentTemporarySetting(CTrackGuid)} filtered to entries where
+ *     {@code isTemporary$cubism(CTrackGuid, CMotionSyncSettingSource)} is {@code true}
  */
 @CubismEditor(from = "5.0.00")
 public record AnimationTrackMotionSyncState(
