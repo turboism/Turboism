@@ -107,6 +107,8 @@ public final class PythonHostManager implements AutoCloseable {
     public static final int MAX_PROTOCOL_VERSION = 3;
 
     static final int PROTOCOL_VERSION_HELLO_ACK = 3;
+    static final String CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR = "event_bus.subscribe_descriptor";
+    static final List<String> HOST_CAPABILITIES = List.of(CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR);
     private static final int MAX_SYNC_TABLE_ENTRIES = 65_536;
 
     private static final String BUNDLED_SDK_INDEX = "/META-INF/turboism/python/sdk-files.txt";
@@ -1649,11 +1651,7 @@ public final class PythonHostManager implements AutoCloseable {
             int[] methodIdRemap = null;
             String[] remappedMemberKeys = null;
             if (handshake.negotiatedProtocolVersion() >= PROTOCOL_VERSION_HELLO_ACK) {
-                final Map<String, Object> helloAck = new LinkedHashMap<>(4);
-                helloAck.put("t", "HELLO_ACK");
-                helloAck.put("v", handshake.negotiatedProtocolVersion());
-                helloAck.put("syncRequired", handshake.tableSyncRequired());
-                MessagePackCodec.writeFrame(out, helloAck);
+                MessagePackCodec.writeFrame(out, buildHelloAckFrame(handshake));
                 if (handshake.tableSyncRequired()) {
                     final Object syncRaw = readHandshakeWithTimeout(in, configuration.startupTimeout(), "SYNC_TABLE");
                     final MethodIdRemap remap = buildMethodIdRemap(syncRaw, dispatcher);
@@ -1898,6 +1896,15 @@ public final class PythonHostManager implements AutoCloseable {
             return new HelloHandshakeResult(false, "audit-hook-only", negotiatedVersion, tableSyncRequired);
         }
         return new HelloHandshakeResult(true, workerBackend, negotiatedVersion, tableSyncRequired);
+    }
+
+    static Map<String, Object> buildHelloAckFrame(final HelloHandshakeResult handshake) {
+        final Map<String, Object> helloAck = new LinkedHashMap<>(8);
+        helloAck.put("t", "HELLO_ACK");
+        helloAck.put("v", handshake.negotiatedProtocolVersion());
+        helloAck.put("syncRequired", handshake.tableSyncRequired());
+        helloAck.put("capabilities", HOST_CAPABILITIES);
+        return helloAck;
     }
 
     static MethodIdRemap buildMethodIdRemap(final Object syncFrameRaw, final SdkDispatchTable dispatcher)
