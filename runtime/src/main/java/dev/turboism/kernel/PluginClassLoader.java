@@ -127,7 +127,12 @@ final class PluginClassLoader {
         }
         return switch (outcome.kind()) {
             case SUCCEEDED -> {
-                final LocalPluginRuntime.LoadedPlugin value = outcome.value();
+                final LocalPluginRuntime.LoadProfile loadProfile = new LocalPluginRuntime.LoadProfile(
+                        Math.max(0L, elapsedMillis),
+                        content.edtCalls(),
+                        content.edtWaitMillis(),
+                        content.normalizedProfileTimeline());
+                final LocalPluginRuntime.LoadedPlugin value = outcome.value().withLoadProfile(loadProfile);
                 loaded.add(value);
                 crashFaults.clear(descriptor.id());
                 log.info(

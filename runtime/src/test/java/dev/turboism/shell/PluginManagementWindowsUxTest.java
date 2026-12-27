@@ -845,6 +845,174 @@ class PluginManagementWindowsUxTest {
         }
     }
 
+    @Test
+    void headerShowsStartupSummaryAndDetailsDialogShowsStartupMetricsAndEdtBreakdown() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        final CorePluginManagement.StartupMetrics slowMetrics = new CorePluginManagement.StartupMetrics(
+                142L, 3L, 18L, "queue=0 classloader=4 construct=20 context=5 init=85 enable=25 commit=3");
+        final CorePluginManagement.StartupMetrics zeroEdtMetrics = new CorePluginManagement.StartupMetrics(
+                0L, 0L, 0L, "queue=0 classloader=0 construct=0 context=0 init=0 enable=0 commit=0");
+        final List<CorePluginManagement.PluginInfo> pluginsWithMetrics = List.of(
+                SAMPLE_PLUGINS.get(0),
+                new CorePluginManagement.PluginInfo(
+                        "dev.turboism.automesh",
+                        "Auto Mesh Helper",
+                        "1.4.2",
+                        "Mesh helper",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "modeling",
+                        List.of("mesh"),
+                        List.of(),
+                        Optional.of(slowMetrics)),
+                new CorePluginManagement.PluginInfo(
+                        "dev.turboism.fast",
+                        "Fast Plugin",
+                        "1.0.0",
+                        "Instant load",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "workflow",
+                        List.of(),
+                        List.of(),
+                        Optional.of(zeroEdtMetrics)),
+                SAMPLE_PLUGINS.get(2));
+        final CorePluginManagement management = new CorePluginManagement() {
+            @Override
+            public List<PluginInfo> plugins() {
+                return pluginsWithMetrics;
+            }
+
+            @Override
+            public Optional<StartupSummary> startupSummary() {
+                return Optional.of(new StartupSummary(320L, 540L, 45L));
+            }
+
+            @Override
+            public OperationResult install() {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult uninstall(final String id) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult setEnabled(final String id, final boolean enabled) {
+                return OperationResult.rejected("unavailable");
+            }
+        };
+
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.createPluginsDialog();
+                try {
+                    final PluginManagementWindows.PluginTableModel model =
+                            (PluginManagementWindows.PluginTableModel) get(windows, "pluginTableModel");
+                    final JLabel countLabel = (JLabel) get(windows, "pluginCountLabel");
+                    model.setPlugins(pluginsWithMetrics);
+                    assertEquals("Installed plugins: 3 · Startup: 320 ms (EDT wait: 45 ms)", countLabel.getText());
+                } finally {
+                    dialog.dispose();
+                }
+
+                // Details dialog for plugin with startup metrics and EDT calls
+                final JDialog slowDetails = windows.createPluginDetailsDialog(
+                        CorePluginManagement.PluginDetails.summary(pluginsWithMetrics.get(1)));
+                try {
+                    final String text = collectAllText(slowDetails);
+                    assertTrue(text.contains("Startup time"), "details must show startup time label");
+                    assertTrue(text.contains("142 ms"), "details must show startup duration");
+                    assertTrue(text.contains("EDT wait"), "details must show EDT wait label");
+                    assertTrue(text.contains("18 ms (3 calls)"), "details must show EDT wait and call count");
+                    assertTrue(text.contains("Startup phases"), "details must show phase timeline label");
+                    assertTrue(
+                            text.contains("queue=0 classloader=4 construct=20 context=5 init=85 enable=25 commit=3"),
+                            "details must show phase timeline");
+                } finally {
+                    slowDetails.dispose();
+                }
+
+                // Details dialog for ultra-fast plugin with 0 ms and 0 EDT calls
+                final JDialog zeroDetails = windows.createPluginDetailsDialog(
+                        CorePluginManagement.PluginDetails.summary(pluginsWithMetrics.get(2)));
+                try {
+                    final String text = collectAllText(zeroDetails);
+                    assertTrue(text.contains("0 ms"), "details must show 0 ms");
+                    assertTrue(text.contains("0 ms (no EDT calls)"), "details must cleanly format zero EDT calls");
+                } finally {
+                    zeroDetails.dispose();
+                }
+
+                // Details dialog for disabled plugin without startup metrics
+                final JDialog disabledDetails = windows.createPluginDetailsDialog(
+                        CorePluginManagement.PluginDetails.summary(pluginsWithMetrics.get(3)));
+                try {
+                    final String text = collectAllText(disabledDetails);
+                    assertTrue(text.contains("Startup time"), "details must render startup time row");
+                    assertTrue(text.contains("None"), "missing startup metrics must render None");
+                } finally {
+                    disabledDetails.dispose();
+                }
+            });
+        }
+    }
+
+    @Test
+    void allSixI18nBundlesDefineStartupMetricKeys() throws Exception {
+        final List<String> requiredKeys = List.of(
+                "plugins.column.startup-time",
+                "plugins.startup-time.ms",
+                "plugins.startup-summary",
+                "plugins.startup-summary.with-edt",
+                "plugins.details.startup-time",
+                "plugins.details.edt-wait",
+                "plugins.details.edt-wait.value",
+                "plugins.details.edt-wait.none",
+                "plugins.details.startup-phases");
+        for (final String bundle : ALL_BUNDLES) {
+            final Properties props = new Properties();
+            try (InputStream stream = getClass().getClassLoader().getResourceAsStream(bundle)) {
+                assertNotNull(stream, "missing bundle " + bundle);
+                try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                    props.load(reader);
+                }
+            }
+            for (final String key : requiredKeys) {
+                final String value = props.getProperty(key);
+                assertNotNull(value, bundle + " missing key " + key);
+                assertFalse(value.isBlank(), bundle + " blank value for key " + key);
+            }
+        }
+    }
+
+    private static String collectAllText(final Container root) {
+        final StringBuilder out = new StringBuilder();
+        collectTextInto(root, out);
+        return out.toString();
+    }
+
+    private static void collectTextInto(final Component component, final StringBuilder out) {
+        if (component instanceof JLabel label && label.getText() != null) {
+            out.append(label.getText()).append('\n');
+        } else if (component instanceof javax.swing.text.JTextComponent text && text.getText() != null) {
+            out.append(text.getText()).append('\n');
+        }
+        if (component instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                collectTextInto(child, out);
+            }
+        }
+    }
+
     private static java.awt.datatransfer.Transferable fileListTransferable(final List<java.io.File> files) {
         return new java.awt.datatransfer.Transferable() {
             @Override

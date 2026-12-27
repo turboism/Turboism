@@ -30,6 +30,8 @@ final class KernelPluginLoadCoordinator {
     private final KernelPluginContextFactory contextFactory;
     private final PluginHotReloadCoordinator hotReloadCoordinator;
     private final boolean sessionSafeMode;
+    private volatile java.util.Optional<LocalPluginRuntime.StartupWindowSummary> lastStartupSummary =
+            java.util.Optional.empty();
 
     KernelPluginLoadCoordinator(
             final Path home,
@@ -106,6 +108,10 @@ final class KernelPluginLoadCoordinator {
 
     PluginHotReloadCoordinator hotReloadCoordinator() {
         return hotReloadCoordinator;
+    }
+
+    java.util.Optional<LocalPluginRuntime.StartupWindowSummary> lastStartupSummary() {
+        return lastStartupSummary;
     }
 
     /** Pre-discovered plugin candidates and diagnostics ready for wave loading. */
@@ -203,6 +209,7 @@ final class KernelPluginLoadCoordinator {
         final Set<String> runtimeFailed = new LinkedHashSet<>();
         int waveIndex = 0;
         final long loadStarted = System.nanoTime();
+        final long workerBusyBefore = loader.consumedLoadMillis();
         final dev.turboism.ui.host.EdtDispatch.Contention edtBefore = dev.turboism.ui.host.EdtDispatch.contention();
         final java.util.Map<String, long[]> edtLabelsBefore = dev.turboism.ui.host.EdtDispatch.labelSnapshot();
         // Editor UI families are flushed once for the whole load instead of once per plugin per
@@ -276,17 +283,21 @@ final class KernelPluginLoadCoordinator {
         // Total worker time is what parallel loading actually pays for; the wall-clock window
         // divided by it is the parallelism efficiency. EDT contention is reported separately:
         // plugin enable bodies that touch host UI serialize on that single thread.
-        final long loadWindowMillis =
-                java.time.Duration.ofNanos(System.nanoTime() - loadStarted).toMillis();
-        final long workerBusyMillis = loader.consumedLoadMillis();
+        final long loadWindowMillis = Math.max(
+                0L, java.time.Duration.ofNanos(System.nanoTime() - loadStarted).toMillis());
+        final long workerBusyMillis = Math.max(0L, loader.consumedLoadMillis() - workerBusyBefore);
         final dev.turboism.ui.host.EdtDispatch.Contention edtAfter = dev.turboism.ui.host.EdtDispatch.contention();
+        final long edtWaitMillis = Math.max(0L, edtAfter.waitMillis() - edtBefore.waitMillis());
+        final LocalPluginRuntime.StartupWindowSummary startupSummary =
+                new LocalPluginRuntime.StartupWindowSummary(loadWindowMillis, workerBusyMillis, edtWaitMillis);
+        lastStartupSummary = java.util.Optional.of(startupSummary);
         log.info(
                 "plugin-loader",
                 "Plugin load summary: windowMs=" + loadWindowMillis
                         + " workerBusyMs=" + workerBusyMillis
                         + " parallelismEfficiency=" + parallelismEfficiency(workerBusyMillis, loadWindowMillis)
                         + " edtCalls=" + (edtAfter.calls() - edtBefore.calls())
-                        + " edtWaitMs=" + (edtAfter.waitMillis() - edtBefore.waitMillis()));
+                        + " edtWaitMs=" + edtWaitMillis);
         log.info(
                 "plugin-loader",
                 "Plugin load EDT hot spots: "
@@ -303,7 +314,10 @@ final class KernelPluginLoadCoordinator {
                             + " reason=" + failure.message());
         }
         return new LocalPluginRuntime.LoadReport(
-                List.copyOf(summaries), List.copyOf(failures), List.copyOf(resolution.cycles()));
+                List.copyOf(summaries),
+                List.copyOf(failures),
+                List.copyOf(resolution.cycles()),
+                java.util.Optional.of(startupSummary));
     }
 
     private static String parallelismEfficiency(final long workerBusyMillis, final long windowMillis) {

@@ -18,6 +18,15 @@ public interface CorePluginManagement extends AutoCloseable {
     List<PluginInfo> plugins();
 
     /**
+     * Returns the startup window timing summary from the most recent plugin load pass, if available.
+     *
+     * @return the startup timing summary, or empty when no startup load summary has been recorded
+     */
+    default Optional<StartupSummary> startupSummary() {
+        return Optional.empty();
+    }
+
+    /**
      * Returns detailed metadata for a known plugin.
      *
      * @param pluginId the plugin to describe
@@ -172,6 +181,53 @@ public interface CorePluginManagement extends AutoCloseable {
     default void close() {}
 
     /**
+     * Single-plugin startup timing metrics captured during plugin loading.
+     *
+     * @param loadMillis total plugin load duration in milliseconds, non-negative
+     * @param edtCalls number of EDT dispatches performed on the loader worker thread, non-negative
+     * @param edtWaitMillis total milliseconds spent waiting on the EDT during load, non-negative
+     * @param phaseTimeline trimmed per-phase timing breakdown string, empty when unavailable
+     */
+    record StartupMetrics(long loadMillis, long edtCalls, long edtWaitMillis, String phaseTimeline) {
+        /**
+         * Creates a new {@code StartupMetrics} instance.
+         *
+         * @param loadMillis total plugin load duration in milliseconds
+         * @param edtCalls number of EDT dispatches performed during load
+         * @param edtWaitMillis total milliseconds spent waiting on the EDT during load
+         * @param phaseTimeline per-phase timing breakdown string
+         */
+        public StartupMetrics {
+            if (loadMillis < 0L) throw new IllegalArgumentException("loadMillis must not be negative");
+            if (edtCalls < 0L) throw new IllegalArgumentException("edtCalls must not be negative");
+            if (edtWaitMillis < 0L) throw new IllegalArgumentException("edtWaitMillis must not be negative");
+            phaseTimeline = phaseTimeline == null ? "" : phaseTimeline.trim();
+        }
+    }
+
+    /**
+     * Aggregated startup timing summary for a full plugin load pass.
+     *
+     * @param loadWindowMillis wall-clock duration of the plugin load pass in milliseconds, non-negative
+     * @param workerBusyMillis cumulative worker-thread busy time across loaded plugins in milliseconds, non-negative
+     * @param edtWaitMillis total milliseconds spent waiting on the EDT during the load pass, non-negative
+     */
+    record StartupSummary(long loadWindowMillis, long workerBusyMillis, long edtWaitMillis) {
+        /**
+         * Creates a new {@code StartupSummary} instance.
+         *
+         * @param loadWindowMillis wall-clock duration of the plugin load pass in milliseconds
+         * @param workerBusyMillis cumulative worker-thread busy time in milliseconds
+         * @param edtWaitMillis total EDT wait time in milliseconds
+         */
+        public StartupSummary {
+            if (loadWindowMillis < 0L) throw new IllegalArgumentException("loadWindowMillis must not be negative");
+            if (workerBusyMillis < 0L) throw new IllegalArgumentException("workerBusyMillis must not be negative");
+            if (edtWaitMillis < 0L) throw new IllegalArgumentException("edtWaitMillis must not be negative");
+        }
+    }
+
+    /**
      * One plugin catalog row.
      *
      * @param id unique plugin id, not blank
@@ -187,6 +243,7 @@ public interface CorePluginManagement extends AutoCloseable {
      * @param category presentation category, {@code "other"} when unset
      * @param tags descriptor tags, defensively copied
      * @param authors descriptor authors, defensively copied
+     * @param startupMetrics startup timing metrics captured when this plugin was loaded, if available
      */
     record PluginInfo(
             String id,
@@ -199,7 +256,8 @@ public interface CorePluginManagement extends AutoCloseable {
             Optional<String> pendingOperation,
             String category,
             List<String> tags,
-            List<Author> authors) {
+            List<Author> authors,
+            Optional<StartupMetrics> startupMetrics) {
         /** Canonical runtime kind identifier for Java JAR plugins. */
         public static final String RUNTIME_JAVA = "java";
         /** Canonical runtime kind identifier for Python plugins. */
@@ -219,6 +277,7 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param category the category
          * @param tags the tags
          * @param authors the authors
+         * @param startupMetrics the startup timing metrics
          */
         public PluginInfo {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("id must not be blank");
@@ -231,6 +290,49 @@ public interface CorePluginManagement extends AutoCloseable {
             category = category == null || category.isBlank() ? "other" : category;
             tags = tags == null ? List.of() : List.copyOf(tags);
             authors = authors == null ? List.of() : List.copyOf(authors);
+            startupMetrics = startupMetrics == null ? Optional.empty() : startupMetrics;
+        }
+
+        /**
+         * Creates a new {@code PluginInfo} instance without startup timing metrics.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param version the version
+         * @param description the description
+         * @param effectiveState the effective state
+         * @param desiredState the desired state
+         * @param core the core
+         * @param pendingOperation the pending operation
+         * @param category the category
+         * @param tags the tags
+         * @param authors the authors
+         */
+        public PluginInfo(
+                final String id,
+                final String name,
+                final String version,
+                final String description,
+                final String effectiveState,
+                final String desiredState,
+                final boolean core,
+                final Optional<String> pendingOperation,
+                final String category,
+                final List<String> tags,
+                final List<Author> authors) {
+            this(
+                    id,
+                    name,
+                    version,
+                    description,
+                    effectiveState,
+                    desiredState,
+                    core,
+                    pendingOperation,
+                    category,
+                    tags,
+                    authors,
+                    Optional.empty());
         }
 
         /**
