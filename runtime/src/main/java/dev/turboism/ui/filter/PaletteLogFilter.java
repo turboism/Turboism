@@ -2,6 +2,7 @@ package dev.turboism.ui.filter;
 
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.LogPaletteHostStructure;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.BorderLayout;
@@ -23,7 +24,6 @@ import javax.swing.JTable;
 import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.JViewport;
-import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -233,11 +233,7 @@ final class PaletteLogFilter {
         final JButton button = new JButton(text) {
             private final PropertyChangeListener lookAndFeelListener = event -> {
                 if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
-                    if (SwingUtilities.isEventDispatchThread()) {
-                        applyLevelColor();
-                    } else {
-                        SwingUtilities.invokeLater(this::applyLevelColor);
-                    }
+                    EdtDispatch.post("palette log filter theme", this::applyLevelColor);
                 }
             };
             private boolean listenerRegistered;

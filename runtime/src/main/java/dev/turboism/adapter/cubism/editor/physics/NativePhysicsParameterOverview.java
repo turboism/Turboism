@@ -56,6 +56,7 @@ import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceS
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.RowSource;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.i18n.CubismHostLocale;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Color;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -241,10 +242,10 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
         if (closed) {
             return;
         }
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::close);
-            return;
-        }
+        EdtDispatch.post("physics parameter overview close", this::closeOnEdt);
+    }
+
+    private void closeOnEdt() {
         if (closed) {
             return;
         }

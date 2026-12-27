@@ -6,6 +6,7 @@ import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge;
 import dev.turboism.ui.partstree.PartsTreeSyntheticEntry;
 import java.awt.Component;
@@ -408,11 +409,7 @@ final class PartsTreeCustomObjectAdapter {
             return;
         }
         final Runnable restore = () -> restoreNativeInspector(null, true);
-        if (SwingUtilities.isEventDispatchThread()) {
-            restore.run();
-        } else {
-            SwingUtilities.invokeLater(restore);
-        }
+        EdtDispatch.post("parts tree restore inspector", restore);
     }
 
     /** Schedules one coalesced Parts palette and active custom Inspector refresh on the EDT. */
