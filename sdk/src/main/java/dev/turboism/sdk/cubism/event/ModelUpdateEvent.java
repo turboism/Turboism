@@ -8,8 +8,9 @@ import java.util.Objects;
  * Typed observation states for one explicit Cubism model update.
  *
  * <p>The payload retains only the detached semantic-operation correlation value. A live
- * {@code CubismModel} is deliberately not exposed because observation delivery may occur after the
- * host callback returns.</p>
+ * {@code CubismModel} is deliberately not exposed so subscribers cannot retain or escape host
+ * handles across threads, and because asynchronous {@link On}/{@link After} delivery may occur
+ * after the host callback returns.</p>
  */
 @CubismEditor
 public sealed interface ModelUpdateEvent extends TurboismEvent
@@ -23,11 +24,13 @@ public sealed interface ModelUpdateEvent extends TurboismEvent
     CubismOperationEvent operation();
 
     /**
-     * State the lifecycle publishes to the event mailbox before the update invocation runs.
+     * Synchronous observation published on the calling thread before the update invocation runs
+     * ({@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION}); non-cancellable and must not
+     * block the host thread.
      *
-     * <p>Publishing happens before the invocation, so the observation keeps its place in the
-     * mailbox order. Delivery is asynchronous: a subscriber may observe {@code Before} after the
-     * host callback already returned, which is why this payload carries no live model.</p>
+     * <p>The payload carries only the detached semantic-operation correlation value and deliberately
+     * omits a live {@code CubismModel} so subscribers cannot retain or escape host handles across
+     * threads or beyond the callback.</p>
      *
      * @param operation the operation
      */
