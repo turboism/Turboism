@@ -37,6 +37,24 @@ public final class MeshTopologyValidator {
 
     /**
      * Immutable topology quality and manifold validation report.
+     *
+     * @param passed {@code true} when all manifold and geometry checks passed with zero violations
+     * @param vertexCount total number of vertices in the validated mesh
+     * @param triangleCount total number of triangles in the validated mesh
+     * @param outerBoundaryEdgeCount count of edges shared by exactly one triangle
+     * @param orphanVertexCount count of vertices not referenced by any triangle
+     * @param degenerateTriangleCount count of zero-area or collapsed triangles
+     * @param flippedTriangleCount count of triangles with clockwise (negative) signed area
+     * @param consistentCcwWinding {@code true} when all triangles have consistent CCW orientation
+     * @param nonManifoldEdgeCount count of edges shared by more than two triangles or with conflicting winding
+     * @param duplicateTriangleCount count of triangles sharing an identical vertex triple
+     * @param selfIntersectingTrianglePairs count of triangle pairs whose interiors overlap
+     * @param uvBoundsValid {@code true} when every vertex UV lies within legal {@code [0, 1]} bounds
+     * @param minInteriorAngleDeg smallest interior triangle angle in degrees across valid triangles
+     * @param maxInteriorAngleDeg largest interior triangle angle in degrees across valid triangles
+     * @param meanMinAngleDeg mean of each valid triangle's minimum interior angle in degrees
+     * @param opaqueCoverageRatio fraction of opaque alpha-mask pixels enclosed by the mesh
+     * @param violations immutable list of machine-readable violation messages
      */
     public record QualityReport(
             boolean passed,
@@ -57,7 +75,11 @@ public final class MeshTopologyValidator {
             double opaqueCoverageRatio,
             List<String> violations) {
 
-        /** Serializes this quality report into a JSON-encodable map. */
+        /**
+         * Serializes this quality report into a JSON-encodable map.
+         *
+         * @return unmodifiable map representation of this quality report
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>();
             map.put("passed", passed);
@@ -259,7 +281,16 @@ public final class MeshTopologyValidator {
                 List.copyOf(violations));
     }
 
-    /** Rasterizes pixel-space triangles to measure the fraction of {@code rawAlphaMask} pixels enclosed. */
+    /**
+     * Rasterizes pixel-space triangles to measure the fraction of {@code rawAlphaMask} pixels enclosed.
+     *
+     * @param cropLocalVertices mesh vertices in crop-local pixel coordinates
+     * @param indices flat triangle vertex index triples
+     * @param rawAlphaMask boolean mask of opaque pixels in row-major order
+     * @param width crop raster width in pixels
+     * @param height crop raster height in pixels
+     * @return fraction of opaque pixels covered by the rasterized triangles in {@code [0, 1]}
+     */
     public static double measureOpaqueCoverage(
             final List<Point2> cropLocalVertices,
             final List<Integer> indices,
@@ -280,7 +311,15 @@ public final class MeshTopologyValidator {
         return opaqueTotal > 0 ? (double) opaqueCovered / opaqueTotal : 1.0;
     }
 
-    /** Rasterizes pixel-space triangles onto a boolean occupancy raster of size {@code width * height}. */
+    /**
+     * Rasterizes pixel-space triangles onto a boolean occupancy raster of size {@code width * height}.
+     *
+     * @param vertices mesh vertices in crop-local pixel coordinates
+     * @param indices flat triangle vertex index triples
+     * @param width target raster width in pixels
+     * @param height target raster height in pixels
+     * @return row-major boolean occupancy mask where {@code true} marks pixels covered by a triangle
+     */
     public static boolean[] rasterizeTriangles(
             final List<Point2> vertices, final List<Integer> indices, final int width, final int height) {
         final boolean[] covered = new boolean[width * height];

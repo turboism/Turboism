@@ -266,6 +266,549 @@ class HistoryListFormParameterDomainDecodingTest {
         assertEquals("#00ff00", groupDetail.changes().get(1).after().orElseThrow());
     }
 
+    @Test
+    void decodesAllExtendedParameterSourceFieldsIndividuallyAndTogether() {
+        final VerifiedMemberResolver resolver = parameterResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final ParamSource base = new ParamSource(
+                "ParamAngleX",
+                "Angle X",
+                "Initial note",
+                0.0F,
+                -30.0F,
+                30.0F,
+                false,
+                false,
+                new GuidValue("group-guid-1"),
+                2,
+                0.01F);
+
+        // Single-field: id
+        final HistoryEntryDetail idEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamSource(
+                        "ParamAngleX2",
+                        "Angle X",
+                        "Initial note",
+                        0.0F,
+                        -30.0F,
+                        30.0F,
+                        false,
+                        false,
+                        new GuidValue("group-guid-1"),
+                        2,
+                        0.01F));
+        assertSingleChange(idEdit, "PARAMETER", "id", "ParamAngleX", "ParamAngleX2");
+        assertEquals(
+                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                NativeHistoryOperations.resolve(idEdit).operation());
+
+        // Single-field: description (including null -> non-null and non-null -> empty)
+        final HistoryEntryDetail descEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamSource(
+                        "ParamAngleX",
+                        "Angle X",
+                        "Updated note",
+                        0.0F,
+                        -30.0F,
+                        30.0F,
+                        false,
+                        false,
+                        new GuidValue("group-guid-1"),
+                        2,
+                        0.01F));
+        assertSingleChange(descEdit, "PARAMETER", "description", "Initial note", "Updated note");
+        assertEquals(
+                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                NativeHistoryOperations.resolve(descEdit).operation());
+
+        final ParamSource nullDesc =
+                new ParamSource("ParamAngleX", "Angle X", null, 0.0F, -30.0F, 30.0F, false, false, null, 2, 0.01F);
+        final ParamSource emptyDesc =
+                new ParamSource("ParamAngleX", "Angle X", "", 0.0F, -30.0F, 30.0F, false, false, null, 2, 0.01F);
+        final NativeHistoryDecodeResult nullVsEmptyDesc =
+                registry.decode(resolver, new SimpleEntry("No-op", emptyDesc, nullDesc, emptyDesc), "No-op", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, nullVsEmptyDesc.outcome());
+
+        // Single-field: combined (false -> true => COMBINE_PARAMETER, true -> false => UNCOMBINE_PARAMETER)
+        final ParamSource combinedTrue = new ParamSource(
+                "ParamAngleX",
+                "Angle X",
+                "Initial note",
+                0.0F,
+                -30.0F,
+                30.0F,
+                false,
+                true,
+                new GuidValue("group-guid-1"),
+                2,
+                0.01F);
+        final HistoryEntryDetail combineEdit = decodeSimple(registry, resolver, base, combinedTrue);
+        assertSingleChange(combineEdit, "PARAMETER", "combined", "false", "true");
+        assertEquals(
+                CubismOperation.COMBINE_PARAMETER,
+                NativeHistoryOperations.resolve(combineEdit).operation());
+
+        final HistoryEntryDetail uncombineEdit = decodeSimple(registry, resolver, combinedTrue, base);
+        assertSingleChange(uncombineEdit, "PARAMETER", "combined", "true", "false");
+        assertEquals(
+                CubismOperation.UNCOMBINE_PARAMETER,
+                NativeHistoryOperations.resolve(uncombineEdit).operation());
+
+        // Single-field: parentGroupGuid (guid -> null and null -> guid)
+        final ParamSource ungrouped = new ParamSource(
+                "ParamAngleX", "Angle X", "Initial note", 0.0F, -30.0F, 30.0F, false, false, null, 2, 0.01F);
+        final HistoryEntryDetail detachGroupEdit = decodeSimple(registry, resolver, base, ungrouped);
+        assertSingleChange(detachGroupEdit, "PARAMETER", "parentGroupGuid", "group-guid-1", "");
+        assertEquals(
+                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                NativeHistoryOperations.resolve(detachGroupEdit).operation());
+
+        // Single-field: decimalPlaces
+        final HistoryEntryDetail decimalEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamSource(
+                        "ParamAngleX",
+                        "Angle X",
+                        "Initial note",
+                        0.0F,
+                        -30.0F,
+                        30.0F,
+                        false,
+                        false,
+                        new GuidValue("group-guid-1"),
+                        3,
+                        0.01F));
+        assertSingleChange(decimalEdit, "PARAMETER", "decimalPlaces", "2", "3");
+        assertEquals(
+                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                NativeHistoryOperations.resolve(decimalEdit).operation());
+
+        // Single-field: snapEpsilon
+        final HistoryEntryDetail snapEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamSource(
+                        "ParamAngleX",
+                        "Angle X",
+                        "Initial note",
+                        0.0F,
+                        -30.0F,
+                        30.0F,
+                        false,
+                        false,
+                        new GuidValue("group-guid-1"),
+                        2,
+                        0.25F));
+        assertSingleChange(snapEdit, "PARAMETER", "snapEpsilon", "0.01", "0.25");
+        assertEquals(
+                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                NativeHistoryOperations.resolve(snapEdit).operation());
+
+        // Multi-field: all 11 fields changed simultaneously
+        final ParamSource allChanged = new ParamSource(
+                "ParamAngleY",
+                "Angle Y",
+                "Vertical angle",
+                1.0F,
+                -45.0F,
+                45.0F,
+                true,
+                true,
+                new GuidValue("group-guid-2"),
+                4,
+                0.5F);
+        final HistoryEntryDetail allEdit = decodeSimple(registry, resolver, base, allChanged);
+        assertEquals(HistoryAction.DetailLevel.FULL, allEdit.detailLevel());
+        assertEquals(
+                List.of(
+                        "name",
+                        "defaultValue",
+                        "minValue",
+                        "maxValue",
+                        "repeat",
+                        "id",
+                        "description",
+                        "combined",
+                        "parentGroupGuid",
+                        "decimalPlaces",
+                        "snapEpsilon"),
+                allEdit.changes().stream().map(c -> c.property().orElseThrow()).toList());
+    }
+
+    @Test
+    void decodesAllExtendedParameterGroupFieldsAndDegradesWhenChildGuidsExceedsNodeLimit() {
+        final VerifiedMemberResolver resolver = parameterResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final ParamGroup base = new ParamGroup(
+                "ParamGroupHead",
+                "Head",
+                "Head parameters",
+                new LabelColor(new HostColor(1, 0, 0)),
+                new GuidValue("parent-1"),
+                List.of(new GuidValue("child-a"), new GuidValue("child-b")),
+                true);
+
+        // Single-field: id
+        final HistoryEntryDetail idEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamGroup(
+                        "ParamGroupFace",
+                        "Head",
+                        "Head parameters",
+                        new LabelColor(new HostColor(1, 0, 0)),
+                        new GuidValue("parent-1"),
+                        List.of(new GuidValue("child-a"), new GuidValue("child-b")),
+                        true));
+        assertSingleChange(idEdit, "PARAMETER_GROUP", "id", "ParamGroupHead", "ParamGroupFace");
+        assertEquals(
+                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                NativeHistoryOperations.resolve(idEdit).operation());
+
+        // Single-field: description
+        final HistoryEntryDetail descEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamGroup(
+                        "ParamGroupHead",
+                        "Head",
+                        "Updated head description",
+                        new LabelColor(new HostColor(1, 0, 0)),
+                        new GuidValue("parent-1"),
+                        List.of(new GuidValue("child-a"), new GuidValue("child-b")),
+                        true));
+        assertSingleChange(descEdit, "PARAMETER_GROUP", "description", "Head parameters", "Updated head description");
+        assertEquals(
+                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                NativeHistoryOperations.resolve(descEdit).operation());
+
+        // Single-field: parentGroupGuid (guid -> null)
+        final HistoryEntryDetail parentEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamGroup(
+                        "ParamGroupHead",
+                        "Head",
+                        "Head parameters",
+                        new LabelColor(new HostColor(1, 0, 0)),
+                        null,
+                        List.of(new GuidValue("child-a"), new GuidValue("child-b")),
+                        true));
+        assertSingleChange(parentEdit, "PARAMETER_GROUP", "parentGroupGuid", "parent-1", "");
+        assertEquals(
+                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                NativeHistoryOperations.resolve(parentEdit).operation());
+
+        // Single-field: childGuids reordering
+        final HistoryEntryDetail reorderEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamGroup(
+                        "ParamGroupHead",
+                        "Head",
+                        "Head parameters",
+                        new LabelColor(new HostColor(1, 0, 0)),
+                        new GuidValue("parent-1"),
+                        List.of(new GuidValue("child-b"), new GuidValue("child-a")),
+                        true));
+        assertSingleChange(reorderEdit, "PARAMETER_GROUP", "childGuids", "child-a,child-b", "child-b,child-a");
+        assertEquals(
+                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                NativeHistoryOperations.resolve(reorderEdit).operation());
+
+        // Single-field: folderIsOpened
+        final HistoryEntryDetail folderEdit = decodeSimple(
+                registry,
+                resolver,
+                base,
+                new ParamGroup(
+                        "ParamGroupHead",
+                        "Head",
+                        "Head parameters",
+                        new LabelColor(new HostColor(1, 0, 0)),
+                        new GuidValue("parent-1"),
+                        List.of(new GuidValue("child-a"), new GuidValue("child-b")),
+                        false));
+        assertSingleChange(folderEdit, "PARAMETER_GROUP", "folderIsOpened", "true", "false");
+        assertEquals(
+                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                NativeHistoryOperations.resolve(folderEdit).operation());
+
+        // Multi-field: all 7 fields changed simultaneously
+        final ParamGroup allChanged = new ParamGroup(
+                "ParamGroupBody",
+                "Body",
+                "Body parameters",
+                new LabelColor(new HostColor(0, 0, 1)),
+                new GuidValue("parent-2"),
+                List.of(new GuidValue("child-c")),
+                false);
+        final HistoryEntryDetail allEdit = decodeSimple(registry, resolver, base, allChanged);
+        assertEquals(HistoryAction.DetailLevel.FULL, allEdit.detailLevel());
+        assertEquals(
+                List.of("name", "labelColor", "id", "description", "parentGroupGuid", "childGuids", "folderIsOpened"),
+                allEdit.changes().stream().map(c -> c.property().orElseThrow()).toList());
+
+        // Node-limit degradation when childGuids exceeds NativeHistoryDecodeContext.MAX_NODES (64)
+        final List<GuidValue> oversized = new ArrayList<>();
+        for (int i = 0; i < 65; i++) {
+            oversized.add(new GuidValue("child-" + i));
+        }
+        final ParamGroup largeGroup = new ParamGroup(
+                "ParamGroupHead",
+                "Head",
+                "Head parameters",
+                new LabelColor(new HostColor(1, 0, 0)),
+                new GuidValue("parent-1"),
+                oversized,
+                true);
+        final HistoryEntryDetail truncated = decodeSimple(registry, resolver, base, largeGroup);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, truncated.detailLevel());
+        assertEquals(Optional.of("history.detail.node-or-depth-limit"), truncated.degradationCode());
+        assertEquals(1, truncated.changes().size());
+        assertEquals(Optional.of("childGuids"), truncated.changes().get(0).property());
+
+        // Regression: ~10 long UUIDs (< MAX_NODES=64, > MAX_STRING_LENGTH=256) where only the tail changes
+        final List<GuidValue> tenLongBefore = new ArrayList<>();
+        final List<GuidValue> tenLongTailChanged = new ArrayList<>();
+        final List<GuidValue> tenLongHeadChanged = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            final String uuid = String.format("12345678-1234-1234-1234-1234567890%02d", i);
+            tenLongBefore.add(new GuidValue(uuid));
+            tenLongTailChanged.add(new GuidValue(i == 9 ? "ffffffff-ffff-ffff-ffff-ffffffffffff" : uuid));
+            tenLongHeadChanged.add(new GuidValue(i == 0 ? "00000000-0000-0000-0000-000000000000" : uuid));
+        }
+        final ParamGroup longListBefore = new ParamGroup(
+                "ParamGroupHead",
+                "Head",
+                "Head parameters",
+                new LabelColor(new HostColor(1, 0, 0)),
+                new GuidValue("parent-1"),
+                tenLongBefore,
+                true);
+        final ParamGroup longListTailAfter = new ParamGroup(
+                "ParamGroupHead",
+                "Head",
+                "Head parameters",
+                new LabelColor(new HostColor(1, 0, 0)),
+                new GuidValue("parent-1"),
+                tenLongTailChanged,
+                true);
+        final HistoryEntryDetail tailEdit = decodeSimple(registry, resolver, longListBefore, longListTailAfter);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, tailEdit.detailLevel());
+        assertEquals(Optional.of("history.detail.node-or-depth-limit"), tailEdit.degradationCode());
+
+        // Prefix edit on >256-char childGuids must degrade to PARTIAL (never FULL with clipped tail)
+        final ParamGroup longListHeadAfter = new ParamGroup(
+                "ParamGroupHead",
+                "Head",
+                "Head parameters",
+                new LabelColor(new HostColor(1, 0, 0)),
+                new GuidValue("parent-1"),
+                tenLongHeadChanged,
+                true);
+        final HistoryEntryDetail headEdit = decodeSimple(registry, resolver, longListBefore, longListHeadAfter);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, headEdit.detailLevel());
+        assertEquals(Optional.of("history.detail.node-or-depth-limit"), headEdit.degradationCode());
+        assertEquals(1, headEdit.changes().size());
+        assertEquals(Optional.of("childGuids"), headEdit.changes().get(0).property());
+        assertEquals(
+                NativeHistoryDecodeContext.MAX_STRING_LENGTH,
+                headEdit.changes().get(0).after().orElseThrow().length());
+
+        // Null/empty entries within MAX_NODES and MAX_STRING_LENGTH must not emit bogus +N or degrade
+        final List<GuidValue> withNullAndEmpty = new ArrayList<>();
+        withNullAndEmpty.add(null);
+        withNullAndEmpty.add(new GuidValue("  "));
+        withNullAndEmpty.add(new GuidValue("child-a"));
+        withNullAndEmpty.add(new GuidValue("child-z"));
+        final ParamGroup sparseGroup = new ParamGroup(
+                "ParamGroupHead",
+                "Head",
+                "Head parameters",
+                new LabelColor(new HostColor(1, 0, 0)),
+                new GuidValue("parent-1"),
+                withNullAndEmpty,
+                true);
+        final HistoryEntryDetail sparseEdit = decodeSimple(registry, resolver, base, sparseGroup);
+        assertSingleChange(sparseEdit, "PARAMETER_GROUP", "childGuids", "child-a,child-b", "child-a,child-z");
+    }
+
+    @Test
+    void degradesWhenOverlongDescriptionIsTruncatedBeyondMaxStringLength() {
+        final VerifiedMemberResolver resolver = parameterResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final String sharedPrefix = "a".repeat(NativeHistoryDecodeContext.MAX_STRING_LENGTH);
+
+        // Parameter description: edit only past char 256 must NOT become NO_CHANGE
+        final ParamSource paramBefore = new ParamSource(
+                "ParamAngleX", "Angle X", sharedPrefix + "-before", 0.0F, -30.0F, 30.0F, false, false, null, 2, 0.01F);
+        final ParamSource paramTailAfter = new ParamSource(
+                "ParamAngleX", "Angle X", sharedPrefix + "-after", 0.0F, -30.0F, 30.0F, false, false, null, 2, 0.01F);
+        final HistoryEntryDetail paramTail = decodeSimple(registry, resolver, paramBefore, paramTailAfter);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, paramTail.detailLevel());
+        assertEquals(Optional.of("history.detail.node-or-depth-limit"), paramTail.degradationCode());
+
+        // Parameter description: edit before char 256 with >256-char text must report PARTIAL, not FULL
+        final ParamSource paramHeadAfter = new ParamSource(
+                "ParamAngleX",
+                "Angle X",
+                "b" + sharedPrefix.substring(1) + "-after",
+                0.0F,
+                -30.0F,
+                30.0F,
+                false,
+                false,
+                null,
+                2,
+                0.01F);
+        final HistoryEntryDetail paramHead = decodeSimple(registry, resolver, paramBefore, paramHeadAfter);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, paramHead.detailLevel());
+        assertEquals(Optional.of("history.detail.node-or-depth-limit"), paramHead.degradationCode());
+        assertEquals(1, paramHead.changes().size());
+        assertEquals(Optional.of("description"), paramHead.changes().get(0).property());
+        assertEquals(
+                NativeHistoryDecodeContext.MAX_STRING_LENGTH,
+                paramHead.changes().get(0).before().orElseThrow().length());
+        assertEquals(
+                NativeHistoryDecodeContext.MAX_STRING_LENGTH,
+                paramHead.changes().get(0).after().orElseThrow().length());
+
+        // ParameterGroup description: edit only past char 256 must degrade to PARTIAL
+        final ParamGroup groupBefore = new ParamGroup(
+                "ParamGroupHead",
+                "Head",
+                sharedPrefix + "-v1",
+                new LabelColor(new HostColor(1, 0, 0)),
+                null,
+                List.of(),
+                true);
+        final ParamGroup groupAfter = new ParamGroup(
+                "ParamGroupHead",
+                "Head",
+                sharedPrefix + "-v2",
+                new LabelColor(new HostColor(1, 0, 0)),
+                null,
+                List.of(),
+                true);
+        final HistoryEntryDetail groupTail = decodeSimple(registry, resolver, groupBefore, groupAfter);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, groupTail.detailLevel());
+        assertEquals(Optional.of("history.detail.node-or-depth-limit"), groupTail.degradationCode());
+    }
+
+    @Test
+    void failsClosedOnInvalidDecimalPlacesAndNonStringIdOrGuidValues() {
+        final VerifiedMemberResolver resolver = rawParameterResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final RawParamSource valid = new RawParamSource(
+                new RawValue("ParamAngleX"), "Angle X", "", 0.0F, -30.0F, 30.0F, false, false, null, 2, 0.01F);
+
+        // Non-finite, fractional, and out-of-range Long values for compareInt
+        for (final Object badInt : List.of(
+                Double.NaN,
+                Double.POSITIVE_INFINITY,
+                Float.NEGATIVE_INFINITY,
+                2.5D,
+                1.25F,
+                (long) Integer.MAX_VALUE + 1L,
+                (long) Integer.MIN_VALUE - 1L)) {
+            final RawParamSource invalidDecimal = new RawParamSource(
+                    new RawValue("ParamAngleX"), "Angle X", "", 0.0F, -30.0F, 30.0F, false, false, null, badInt, 0.01F);
+            final HistoryEntryDetail detail = decodeSimple(registry, resolver, valid, invalidDecimal);
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel(), "badInt=" + badInt);
+            assertEquals(Optional.of("history.value-codec-unavailable"), detail.degradationCode(), "badInt=" + badInt);
+            assertTrue(detail.changes().isEmpty(), "badInt=" + badInt);
+        }
+
+        // Non-String id.value on before snapshot fails closed with value-codec-unavailable
+        final RawParamSource nonStringId = new RawParamSource(
+                new RawValue(12345), "Angle X", "", 0.0F, -30.0F, 30.0F, false, false, null, 2, 0.01F);
+        final HistoryEntryDetail idDetail = decodeSimple(registry, resolver, nonStringId, valid);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, idDetail.detailLevel());
+        assertEquals(Optional.of("history.value-codec-unavailable"), idDetail.degradationCode());
+
+        // Non-String guid.value on parentGroupGuid fails closed with value-codec-unavailable
+        final RawParamSource nonStringGuid = new RawParamSource(
+                new RawValue("ParamAngleX"),
+                "Angle X",
+                "",
+                0.0F,
+                -30.0F,
+                30.0F,
+                false,
+                false,
+                new RawValue(999),
+                2,
+                0.01F);
+        final HistoryEntryDetail guidDetail = decodeSimple(registry, resolver, valid, nonStringGuid);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, guidDetail.detailLevel());
+        assertEquals(Optional.of("history.value-codec-unavailable"), guidDetail.degradationCode());
+
+        // Non-String guid.value inside childGuids fails closed with value-codec-unavailable
+        final RawParamGroup validGroup = new RawParamGroup(
+                new RawValue("Group1"),
+                "Group 1",
+                "",
+                new LabelColor(new HostColor(1, 0, 0)),
+                null,
+                List.of(new RawValue("child-a")),
+                true);
+        final RawParamGroup badChildGroup = new RawParamGroup(
+                new RawValue("Group1"),
+                "Group 1",
+                "",
+                new LabelColor(new HostColor(1, 0, 0)),
+                null,
+                List.of(new RawValue(42)),
+                true);
+        final HistoryEntryDetail childGuidDetail = decodeSimple(registry, resolver, validGroup, badChildGroup);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, childGuidDetail.detailLevel());
+        assertEquals(Optional.of("history.value-codec-unavailable"), childGuidDetail.degradationCode());
+    }
+
+    private static HistoryEntryDetail decodeSimple(
+            final NativeHistoryDecoderRegistry registry,
+            final VerifiedMemberResolver resolver,
+            final Object before,
+            final Object after) {
+        final NativeHistoryDecodeResult result =
+                registry.decode(resolver, new SimpleEntry("Edit", after, before, after), "Edit", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        return result.detail().orElseThrow();
+    }
+
+    private static void assertSingleChange(
+            final HistoryEntryDetail detail,
+            final String targetType,
+            final String property,
+            final String before,
+            final String after) {
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals(Optional.empty(), detail.degradationCode());
+        assertEquals(targetType, detail.targets().get(0).type());
+        assertEquals(1, detail.changes().size());
+        final HistoryChange change = detail.changes().get(0);
+        assertEquals(Optional.of(property), change.property());
+        assertEquals(Optional.of(before), change.before());
+        assertEquals(Optional.of(after), change.after());
+    }
+
     // ---- Requirement 4: All 12 domain families (14 target rules) produce FULL before/after summaries ----
 
     @Test
@@ -516,21 +1059,131 @@ class HistoryListFormParameterDomainDecodingTest {
                 method("cubism.editor-history.semantic.simple.undo", SimpleEntry.class, "undo", desc(Object.class)),
                 method("cubism.editor-history.semantic.simple.redo", SimpleEntry.class, "redo", desc(Object.class)),
                 method("cubism.editor-model.id.value", IdValue.class, "value", desc(String.class)),
+                method("cubism.editor-model.guid.value", GuidValue.class, "value", desc(String.class)),
                 cls("cubism.editor-model.parameter-source.class", ParamSource.class),
                 method("cubism.editor-model.parameter-source.id", ParamSource.class, "id", desc(IdValue.class)),
                 method("cubism.editor-model.parameter-source.name", ParamSource.class, "name", desc(String.class)),
+                method(
+                        "cubism.editor-model.parameter-source.description",
+                        ParamSource.class,
+                        "description",
+                        desc(String.class)),
                 method("cubism.editor-model.parameter-source.default", ParamSource.class, "defaultValue", "()F"),
                 method("cubism.editor-model.parameter-source.minimum", ParamSource.class, "minValue", "()F"),
                 method("cubism.editor-model.parameter-source.maximum", ParamSource.class, "maxValue", "()F"),
                 method("cubism.editor-model.parameter-source.repeat", ParamSource.class, "repeat", "()Z"),
+                method("cubism.editor-model.parameter-source.combined", ParamSource.class, "combined", "()Z"),
+                method(
+                        "cubism.editor-model.parameter-source.parent-group-guid",
+                        ParamSource.class,
+                        "parentGroupGuid",
+                        desc(GuidValue.class)),
+                method(
+                        "cubism.editor-model.parameter-source.decimal-places",
+                        ParamSource.class,
+                        "decimalPlaces",
+                        "()I"),
+                method("cubism.editor-model.parameter-source.snap-epsilon", ParamSource.class, "snapEpsilon", "()F"),
                 cls("cubism.editor-model.parameter-group.class", ParamGroup.class),
                 method("cubism.editor-model.parameter-group.id", ParamGroup.class, "id", desc(IdValue.class)),
                 method("cubism.editor-model.parameter-group.name", ParamGroup.class, "name", desc(String.class)),
+                method(
+                        "cubism.editor-model.parameter-group.description",
+                        ParamGroup.class,
+                        "description",
+                        desc(String.class)),
                 method(
                         "cubism.editor-model.parameter-group.label-color",
                         ParamGroup.class,
                         "labelColor",
                         desc(LabelColor.class)),
+                method(
+                        "cubism.editor-model.parameter-group.parent-group-guid",
+                        ParamGroup.class,
+                        "parentGroupGuid",
+                        desc(GuidValue.class)),
+                method(
+                        "cubism.editor-model.parameter-group.child-guids",
+                        ParamGroup.class,
+                        "childGuids",
+                        desc(List.class)),
+                method(
+                        "cubism.editor-model.parameter-group.folder-is-opened",
+                        ParamGroup.class,
+                        "folderIsOpened",
+                        "()Z"),
+                method("cubism.editor-model.label-color.color", LabelColor.class, "color", desc(HostColor.class)),
+                method("cubism.editor-model.color.red", HostColor.class, "r", "()F"),
+                method("cubism.editor-model.color.green", HostColor.class, "g", "()F"),
+                method("cubism.editor-model.color.blue", HostColor.class, "b", "()F"));
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                selectors,
+                HistoryListFormParameterDomainDecodingTest.class.getClassLoader());
+    }
+
+    private static VerifiedMemberResolver rawParameterResolver() {
+        final List<StaticSelector> selectors = List.of(
+                cls("cubism.editor-history.semantic.simple.class", SimpleEntry.class),
+                method("cubism.editor-history.semantic.simple.target", SimpleEntry.class, "target", desc(Object.class)),
+                method("cubism.editor-history.semantic.simple.undo", SimpleEntry.class, "undo", desc(Object.class)),
+                method("cubism.editor-history.semantic.simple.redo", SimpleEntry.class, "redo", desc(Object.class)),
+                method("cubism.editor-model.id.value", RawValue.class, "value", desc(Object.class)),
+                method("cubism.editor-model.guid.value", RawValue.class, "value", desc(Object.class)),
+                cls("cubism.editor-model.parameter-source.class", RawParamSource.class),
+                method("cubism.editor-model.parameter-source.id", RawParamSource.class, "id", desc(RawValue.class)),
+                method("cubism.editor-model.parameter-source.name", RawParamSource.class, "name", desc(String.class)),
+                method(
+                        "cubism.editor-model.parameter-source.description",
+                        RawParamSource.class,
+                        "description",
+                        desc(String.class)),
+                method("cubism.editor-model.parameter-source.default", RawParamSource.class, "defaultValue", "()F"),
+                method("cubism.editor-model.parameter-source.minimum", RawParamSource.class, "minValue", "()F"),
+                method("cubism.editor-model.parameter-source.maximum", RawParamSource.class, "maxValue", "()F"),
+                method("cubism.editor-model.parameter-source.repeat", RawParamSource.class, "repeat", "()Z"),
+                method("cubism.editor-model.parameter-source.combined", RawParamSource.class, "combined", "()Z"),
+                method(
+                        "cubism.editor-model.parameter-source.parent-group-guid",
+                        RawParamSource.class,
+                        "parentGroupGuid",
+                        desc(RawValue.class)),
+                method(
+                        "cubism.editor-model.parameter-source.decimal-places",
+                        RawParamSource.class,
+                        "decimalPlaces",
+                        desc(Object.class)),
+                method("cubism.editor-model.parameter-source.snap-epsilon", RawParamSource.class, "snapEpsilon", "()F"),
+                cls("cubism.editor-model.parameter-group.class", RawParamGroup.class),
+                method("cubism.editor-model.parameter-group.id", RawParamGroup.class, "id", desc(RawValue.class)),
+                method("cubism.editor-model.parameter-group.name", RawParamGroup.class, "name", desc(String.class)),
+                method(
+                        "cubism.editor-model.parameter-group.description",
+                        RawParamGroup.class,
+                        "description",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.parameter-group.label-color",
+                        RawParamGroup.class,
+                        "labelColor",
+                        desc(LabelColor.class)),
+                method(
+                        "cubism.editor-model.parameter-group.parent-group-guid",
+                        RawParamGroup.class,
+                        "parentGroupGuid",
+                        desc(RawValue.class)),
+                method(
+                        "cubism.editor-model.parameter-group.child-guids",
+                        RawParamGroup.class,
+                        "childGuids",
+                        desc(List.class)),
+                method(
+                        "cubism.editor-model.parameter-group.folder-is-opened",
+                        RawParamGroup.class,
+                        "folderIsOpened",
+                        "()Z"),
                 method("cubism.editor-model.label-color.color", LabelColor.class, "color", desc(HostColor.class)),
                 method("cubism.editor-model.color.red", HostColor.class, "r", "()F"),
                 method("cubism.editor-model.color.green", HostColor.class, "g", "()F"),
@@ -986,10 +1639,15 @@ class HistoryListFormParameterDomainDecodingTest {
     public static final class ParamSource {
         private final IdValue id;
         private final String name;
+        private final String description;
         private final float defaultValue;
         private final float minValue;
         private final float maxValue;
         private final boolean repeat;
+        private final boolean combined;
+        private final GuidValue parentGroupGuid;
+        private final int decimalPlaces;
+        private final float snapEpsilon;
 
         public ParamSource(
                 final String id,
@@ -998,12 +1656,32 @@ class HistoryListFormParameterDomainDecodingTest {
                 final float minValue,
                 final float maxValue,
                 final boolean repeat) {
+            this(id, name, "", defaultValue, minValue, maxValue, repeat, false, null, 2, 0.01F);
+        }
+
+        public ParamSource(
+                final String id,
+                final String name,
+                final String description,
+                final float defaultValue,
+                final float minValue,
+                final float maxValue,
+                final boolean repeat,
+                final boolean combined,
+                final GuidValue parentGroupGuid,
+                final int decimalPlaces,
+                final float snapEpsilon) {
             this.id = new IdValue(id);
             this.name = name;
+            this.description = description;
             this.defaultValue = defaultValue;
             this.minValue = minValue;
             this.maxValue = maxValue;
             this.repeat = repeat;
+            this.combined = combined;
+            this.parentGroupGuid = parentGroupGuid;
+            this.decimalPlaces = decimalPlaces;
+            this.snapEpsilon = snapEpsilon;
         }
 
         public IdValue id() {
@@ -1012,6 +1690,10 @@ class HistoryListFormParameterDomainDecodingTest {
 
         public String name() {
             return name;
+        }
+
+        public String description() {
+            return description;
         }
 
         public float defaultValue() {
@@ -1029,17 +1711,52 @@ class HistoryListFormParameterDomainDecodingTest {
         public boolean repeat() {
             return repeat;
         }
+
+        public boolean combined() {
+            return combined;
+        }
+
+        public GuidValue parentGroupGuid() {
+            return parentGroupGuid;
+        }
+
+        public int decimalPlaces() {
+            return decimalPlaces;
+        }
+
+        public float snapEpsilon() {
+            return snapEpsilon;
+        }
     }
 
     public static final class ParamGroup {
         private final IdValue id;
         private final String name;
+        private final String description;
         private final LabelColor labelColor;
+        private final GuidValue parentGroupGuid;
+        private final List<GuidValue> childGuids;
+        private final boolean folderIsOpened;
 
         public ParamGroup(final String id, final String name, final LabelColor labelColor) {
+            this(id, name, "", labelColor, null, List.of(), true);
+        }
+
+        public ParamGroup(
+                final String id,
+                final String name,
+                final String description,
+                final LabelColor labelColor,
+                final GuidValue parentGroupGuid,
+                final List<GuidValue> childGuids,
+                final boolean folderIsOpened) {
             this.id = new IdValue(id);
             this.name = name;
+            this.description = description;
             this.labelColor = labelColor;
+            this.parentGroupGuid = parentGroupGuid;
+            this.childGuids = childGuids;
+            this.folderIsOpened = folderIsOpened;
         }
 
         public IdValue id() {
@@ -1050,10 +1767,50 @@ class HistoryListFormParameterDomainDecodingTest {
             return name;
         }
 
+        public String description() {
+            return description;
+        }
+
         public LabelColor labelColor() {
             return labelColor;
         }
+
+        public GuidValue parentGroupGuid() {
+            return parentGroupGuid;
+        }
+
+        public List<GuidValue> childGuids() {
+            return childGuids;
+        }
+
+        public boolean folderIsOpened() {
+            return folderIsOpened;
+        }
     }
+
+    public record RawValue(Object value) {}
+
+    public record RawParamSource(
+            RawValue id,
+            String name,
+            String description,
+            float defaultValue,
+            float minValue,
+            float maxValue,
+            boolean repeat,
+            boolean combined,
+            RawValue parentGroupGuid,
+            Object decimalPlaces,
+            float snapEpsilon) {}
+
+    public record RawParamGroup(
+            RawValue id,
+            String name,
+            String description,
+            LabelColor labelColor,
+            RawValue parentGroupGuid,
+            List<RawValue> childGuids,
+            boolean folderIsOpened) {}
 
     public static final class ControllableOwner {
         private final IdValue id;
