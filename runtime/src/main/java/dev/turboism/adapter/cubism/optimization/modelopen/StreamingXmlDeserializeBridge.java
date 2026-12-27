@@ -51,7 +51,6 @@ public final class StreamingXmlDeserializeBridge {
     private static final String SERIALIZE_MANAGER_CLASS = "com.live2d.serialize.impl.SerializeManager";
     private static final String CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.ClassSerializer";
     private static final String CUSTOM_CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.CustomClassSerializer";
-    private static final String A_CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.AClassSerializer";
     private static final String PROPERTY_SET_CLASS = "com.live2d.serialize.impl.PropertySet";
     private static final String SIMPLE_SERIALIZER_IFACE = OptimizationModelHostNames.SIMPLE_SERIALIZER_IFACE;
     private static final String POST_PROCESS_IFACE = "com.live2d.serialize.IXmlSerializable_postProcess";
@@ -77,8 +76,6 @@ public final class StreamingXmlDeserializeBridge {
     private static final String JDOM_FACTORY_CLASS = "org.jdom.UncheckedJDOMFactory";
     private static final String JDOM_ELEMENT_CLASS = "org.jdom.Element";
     private static final String JDOM_ATTRIBUTE_CLASS = "org.jdom.Attribute";
-    private static final String JDOM_TEXT_CLASS = "org.jdom.Text";
-    private static final String JDOM_CDATA_CLASS = "org.jdom.CDATA";
     private static final String JDOM_PI_CLASS = "org.jdom.ProcessingInstruction";
     private static final String JDOM_PARENT_CLASS = "org.jdom.Parent";
     private static final String JDOM_CONTENT_CLASS = "org.jdom.Content";
