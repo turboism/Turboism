@@ -549,6 +549,47 @@ class RuntimeEditorCommandServiceTest {
     }
 
     @Test
+    void replaceModelCommandsRequireModelWriteInAdditionToFileRead() {
+        for (EditorFileCommand command :
+                List.of(EditorFileCommand.REPLACE_MODEL, EditorFileCommand.REPLACE_MODEL_RESOURCE)) {
+            AtomicInteger calls = new AtomicInteger();
+            AtomicInteger resolutions = new AtomicInteger();
+            var readOnlyService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    request -> {
+                        resolutions.incrementAndGet();
+                        return new ResolvedEditorFileCommand(
+                                request.command(), Path.of("fixture.cmo3"), request.overwritePolicy());
+                    });
+            var request = new EditorFileCommandRequest(
+                    command, handle(UserFileMode.READ), EditorOverwritePolicy.REJECT_EXISTING);
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    readOnlyService.execute(request).status(),
+                    command.id() + " must require cubism.write");
+            assertEquals(0, resolutions.get(), command.id() + " must not consume file handle on permission denial");
+            assertEquals(0, calls.get());
+
+            var writeService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    req -> new ResolvedEditorFileCommand(
+                            req.command(), Path.of("fixture.cmo3"), req.overwritePolicy()));
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    writeService.execute(request).status(),
+                    command.id() + " must execute when cubism.write and file.read are granted");
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
     void fileRequestsRequireModelAndMatchingFilePermission() {
         AtomicInteger calls = new AtomicInteger();
         EditorFileCommandRequest open = new EditorFileCommandRequest(
