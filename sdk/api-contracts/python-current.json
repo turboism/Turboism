@@ -270,6 +270,42 @@
                     "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "owner_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": true,
+                    "kind": "pos_or_kw",
+                    "name": "phase"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "release_callback": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "callback_id"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "release_callbacks": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Iterable[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "callback_ids"
                   }
                 ],
                 "return_annotation": "int"
@@ -285,6 +321,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "owner_id"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "release_owner_phase_callbacks": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "owner_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "phase"
                   }
                 ],
                 "return_annotation": "int"

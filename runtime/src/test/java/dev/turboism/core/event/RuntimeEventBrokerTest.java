@@ -2175,6 +2175,46 @@ class RuntimeEventBrokerTest {
         }
     }
 
+    @Test
+    void pluginEventBusAsRemoteAsyncRegisterDescriptorForwardsRemoteAsyncDelivery() throws Exception {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final PluginEventOwnerKey owner = broker.pluginOwner("dev.test.remote-descriptor");
+        final PluginEventBus remoteBus =
+                new PluginEventBus(broker, owner, PermissionChecker.allowAll()).asRemoteAsync();
+        final AtomicInteger received = new AtomicInteger();
+        final java.lang.reflect.Method handlerMethod =
+                InitializingAnnotatedSubscriber.class.getDeclaredMethod("onEvent", TestEvent.class);
+        final EventSubscriberDescriptor nonBridgedDescriptor = new EventSubscriberDescriptor(
+                new InitializingAnnotatedSubscriber(new CountDownLatch(1)),
+                handlerMethod,
+                TestEvent.class,
+                EventPriority.NORMAL,
+                EventThreadAffinity.ASYNC,
+                0,
+                0,
+                "InitializingAnnotatedSubscriber#onEvent",
+                event -> received.incrementAndGet(),
+                null,
+                false,
+                null,
+                null);
+        assertFalse(nonBridgedDescriptor.isBridged(), "descriptor itself is non-bridged");
+
+        try (Registration reg = remoteBus.registerDescriptor(nonBridgedDescriptor)) {
+            final java.lang.reflect.Field registryField = RuntimeEventBroker.class.getDeclaredField("registry");
+            registryField.setAccessible(true);
+            final EventSubscriptionRegistry registry = (EventSubscriptionRegistry) registryField.get(broker);
+            final List<? extends EventSubscription<?>> subs = registry.exactRoute(TestEvent.class);
+            assertEquals(1, subs.size());
+            assertTrue(
+                    subs.get(0).remoteAsyncDelivery(),
+                    "PluginEventBus.asRemoteAsync().registerDescriptor must mark subscription as remoteAsyncDelivery");
+
+            broker.publishRuntime(new TestEvent("ping"));
+            assertEquals(1, received.get());
+        }
+    }
+
     public record TestEvent(String value) implements TurboismEvent {}
 
     private static final class TestTransformEvent implements TurboismEvent {

@@ -678,6 +678,35 @@ public final class RuntimeEventBroker {
         return registerAnnotated(owner, descriptors, List.of());
     }
 
+    /**
+     * Registers a single validated subscriber descriptor for an exact plugin generation without
+     * replacing any existing entrypoint failure advice bound to {@code owner}.
+     */
+    Registration registerDescriptor(final PluginEventOwnerKey owner, final EventSubscriberDescriptor descriptor) {
+        final EventSubscriberDescriptor target = Objects.requireNonNull(descriptor, "descriptor");
+        return registerDescriptor(owner, target, target.isBridged());
+    }
+
+    /**
+     * Registers a single validated subscriber descriptor for an exact plugin generation without
+     * replacing any existing entrypoint failure advice bound to {@code owner}, honoring an
+     * explicit {@code remoteAsyncDelivery} flag in addition to {@link EventSubscriberDescriptor#isBridged()}.
+     */
+    Registration registerDescriptor(
+            final PluginEventOwnerKey owner,
+            final EventSubscriberDescriptor descriptor,
+            final boolean remoteAsyncDelivery) {
+        final PluginEventOwnerKey key = generations.requireSubscribable(owner);
+        final EventSubscriberDescriptor target = Objects.requireNonNull(descriptor, "descriptor");
+        if (target.isCustomEvent()) {
+            publicRoutes.requireCustomSubscription(key, target.customProviderId(), target.customEventId());
+        } else {
+            publicRoutes.requireSubscription(key, target.eventType());
+        }
+        return subscribeDescriptor(
+                key, target, new EventSubscriberInvoker(), remoteAsyncDelivery || target.isBridged());
+    }
+
     /** Registers subscribers and their entrypoint failure advice for one plugin generation. */
     public List<Registration> registerAnnotated(
             final PluginEventOwnerKey owner,
@@ -1039,8 +1068,15 @@ public final class RuntimeEventBroker {
             final PluginEventOwnerKey owner,
             final EventSubscriberDescriptor descriptor,
             final EventSubscriberInvoker invoker) {
+        return subscribeDescriptor(owner, descriptor, invoker, descriptor.isBridged());
+    }
+
+    private Registration subscribeDescriptor(
+            final PluginEventOwnerKey owner,
+            final EventSubscriberDescriptor descriptor,
+            final EventSubscriberInvoker invoker,
+            final boolean remoteAsyncDelivery) {
         RuntimeEventContractCatalog.requireThreadAffinityAllowed(descriptor.eventType(), descriptor.threadAffinity());
-        final boolean remoteAsyncDelivery = descriptor.isBridged();
         final String operationId = descriptor.failureBoundary();
         if (descriptor.isCustomEvent()) {
             final EventRouteKey routeKey = new EventRouteKey(descriptor.customProviderId(), descriptor.customEventId());
