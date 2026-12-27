@@ -1720,6 +1720,77 @@ final class HostTableJarVerifierTest {
         assertTrue(passed.isSuccess(), passed.formatFailureSummary());
     }
 
+    @Test
+    void classIdentityContractFailsClosedWhenInspectionOrBytecodeIsUnavailable() throws Exception {
+        final Path catalog = writeFile("fail-closed-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "ui.window.y": { "default": "com/live2d/ui/window/y" }
+                  }
+                }
+                """);
+        final Path table = writeFile("fail-closed-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.0.00",
+                  "default": ["@ui.window.y"],
+                  "values": {
+                    "default": {
+                      "appControllerClass": "com/live2d/cubism/appCtrlImpl/ar"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("fail-closed-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "ui.window.y": {
+                      "expectedSuperName": "com/live2d/ui/window/V"
+                    }
+                  },
+                  "tables": {
+                    "fail-closed-table.json": {
+                      "appControllerClass": {
+                        "kind": "class",
+                        "expectedSuperName": "java/lang/Object"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final Set<String> classNames = Set.of("com/live2d/ui/window/y", "com/live2d/cubism/appCtrlImpl/ar");
+
+        final var withoutInspection = HostTableJarVerifier.verifyInventories(
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClasses(classNames)),
+                catalog,
+                null,
+                List.of(table),
+                sidecar);
+        assertFalse(
+                withoutInspection.isSuccess(),
+                "Expected semantic contract verification to fail closed when member inspection is unavailable");
+        final String noInspectionSummary = withoutInspection.formatFailureSummary();
+        assertTrue(noInspectionSummary.contains("class structure inspection unavailable"), noInspectionSummary);
+
+        final var withoutBytecode = HostTableJarVerifier.verifyInventories(
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClassesAndBytecode(classNames, Map.of())),
+                catalog,
+                null,
+                List.of(table),
+                sidecar);
+        assertFalse(
+                withoutBytecode.isSuccess(),
+                "Expected semantic contract verification to fail closed when class bytecode is unavailable");
+        final String noBytecodeSummary = withoutBytecode.formatFailureSummary();
+        assertTrue(noBytecodeSummary.contains("class bytecode unavailable"), noBytecodeSummary);
+    }
+
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {
         final Path jarPath = tempDir.resolve(fileName);
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {

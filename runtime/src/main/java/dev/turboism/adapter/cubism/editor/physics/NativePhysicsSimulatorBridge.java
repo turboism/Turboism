@@ -138,9 +138,7 @@ public final class NativePhysicsSimulatorBridge {
      */
     public static void connect(final ClassLoader loader, final String version) {
         hostLoader = new WeakReference<>(Objects.requireNonNull(loader));
-        if (version != null && !version.isBlank()) {
-            cubismVersion = version;
-        }
+        cubismVersion = version == null || version.isBlank() ? null : version;
     }
 
     /**

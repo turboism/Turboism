@@ -937,18 +937,11 @@ final class NativePhysicsWindowController {
         return expectedClass != null && expectedClass.equals(dialog.getClass().getName());
     }
 
-    private static String resolveVersionedHostSymbol(final String cubismVersion, final String id) {
-        if (cubismVersion != null && !cubismVersion.isBlank()) {
-            final java.util.Optional<String> resolved = ReviewedResourceTable.optionalHostSymbol(cubismVersion, id);
-            if (resolved.isPresent()) {
-                return resolved.get();
-            }
+    static String resolveVersionedHostSymbol(final String cubismVersion, final String id) {
+        if (cubismVersion == null || cubismVersion.isBlank()) {
+            return null;
         }
-        String latest = null;
-        for (final String candidate : ReviewedResourceTable.hostSymbolValues(id)) {
-            latest = candidate;
-        }
-        return latest;
+        return ReviewedResourceTable.optionalHostSymbol(cubismVersion, id).orElse(null);
     }
 
     private static List<Object> trackCursorSettings(final NativePhysicsSimulatorBridge.HostContext context) {

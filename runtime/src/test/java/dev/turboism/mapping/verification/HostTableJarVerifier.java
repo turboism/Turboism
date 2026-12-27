@@ -2128,11 +2128,26 @@ final class HostTableJarVerifier {
             final Map<MissingKey, List<String>> missingByKey,
             final String version)
             throws IOException {
-        if (contract == null || !inventory.hasMemberInspection()) {
+        if (contract == null) {
+            return;
+        }
+        if (!inventory.hasMemberInspection()) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    entryKey,
+                    internalClassName + "<semantic_contract: class structure inspection unavailable>",
+                    version);
             return;
         }
         final ClassStructure structure = inventory.readStructure(internalClassName);
         if (structure == null) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    entryKey,
+                    internalClassName + "<semantic_contract: class bytecode unavailable>",
+                    version);
             return;
         }
         final String actualSuper = structure.superName();
