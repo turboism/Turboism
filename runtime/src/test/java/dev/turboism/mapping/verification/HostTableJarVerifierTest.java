@@ -248,7 +248,8 @@ final class HostTableJarVerifierTest {
                       "panelCloseWrongDesc.descriptor": "()V",
                       "missingMethod": "noSuchMethod",
                       "missingMethod.owner": "com/live2d/cubism/Holder",
-                      "missingMethod.memberKind": "method"
+                      "missingMethod.memberKind": "method",
+                      "missingMethod.descriptor": "()V"
                     }
                   }
                 }
@@ -271,7 +272,7 @@ final class HostTableJarVerifierTest {
                 summary);
         assertTrue(
                 summary.contains(
-                        "members-broken.json [values.missingMethod] -> com/live2d/cubism/Holder.noSuchMethod()"),
+                        "members-broken.json [values.missingMethod] -> com/live2d/cubism/Holder.noSuchMethod()V"),
                 summary);
     }
 
@@ -561,8 +562,8 @@ final class HostTableJarVerifierTest {
                       "knownSymbol": { "kind": "class" }
                     },
                     "offline-valid.json": {
-                      "memberViaValue": { "owner": "@value:ownerClass", "memberKind": "method" },
-                      "memberViaHostSymbol": { "owner": "@hostSymbol:knownSymbol", "memberKind": "field" },
+                      "memberViaValue": { "owner": "@value:ownerClass", "memberKind": "method", "descriptor": "()V" },
+                      "memberViaHostSymbol": { "owner": "@hostSymbol:knownSymbol", "memberKind": "field", "descriptor": "I" },
                       "flag": { "kind": "literal" }
                     }
                   }
@@ -782,7 +783,10 @@ final class HostTableJarVerifierTest {
                 """);
 
         final var result = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), sidecar);
-        assertTrue(result.isSuccess(), result.formatFailureSummary());
+        assertFalse(result.isSuccess(), "Expected member binding omitting descriptor to fail verification");
+        assertTrue(
+                result.formatFailureSummary().contains("missing required JVM descriptor"),
+                result.formatFailureSummary());
         assertEquals(Set.of("ratchet-sample.json#overloadedShortMethod"), result.missingDescriptorMembers());
         assertEquals(1, result.highRiskOverloads().size());
         final var risk = result.highRiskOverloads().get(0);
@@ -1485,7 +1489,8 @@ final class HostTableJarVerifierTest {
                     "host-symbols-glj.json": {
                       "sharedDrawable.wrapper": {
                         "owner": "@value:sharedDrawable.panelClass",
-                        "memberKind": "field"
+                        "memberKind": "field",
+                        "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
                       }
                     }
                   }
@@ -1517,7 +1522,8 @@ final class HostTableJarVerifierTest {
                     "host-symbols-glj-tampered.json": {
                       "sharedDrawable.wrapper": {
                         "owner": "@value:sharedDrawable.panelClass",
-                        "memberKind": "field"
+                        "memberKind": "field",
+                        "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
                       }
                     }
                   }
@@ -2088,6 +2094,83 @@ final class HostTableJarVerifierTest {
             assertTrue(summary.contains("missing or empty sidecar catalog ClassIdentityContract"), summary);
             assertTrue(summary.contains("raw obfuscated class must reference a @catalog symbol"), summary);
         }
+    }
+
+    @Test
+    void hasFieldInHierarchySupportsOptionalNullDescriptorOnOwnerAndSuperclass() throws Exception {
+        final Map<String, byte[]> bytecode = Map.of(
+                "com/live2d/sample/BaseHost",
+                generateClassBytesWithStructure(
+                        "com/live2d/sample/BaseHost",
+                        "java/lang/Object",
+                        null,
+                        Map.of("inheritedField", "I"),
+                        Map.of()),
+                "com/live2d/sample/SubHost",
+                generateClassBytesWithStructure(
+                        "com/live2d/sample/SubHost",
+                        "com/live2d/sample/BaseHost",
+                        null,
+                        Map.of("ownField", "Ljava/lang/String;"),
+                        Map.of()));
+        final var inventory = HostTableJarVerifier.JarInventory.fromClassesAndBytecode(bytecode.keySet(), bytecode);
+        assertTrue(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "ownField", null));
+        assertTrue(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "inheritedField", null));
+        assertTrue(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "inheritedField", "I"));
+        assertFalse(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "inheritedField", "J"));
+        assertFalse(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "missingField", null));
+    }
+
+    @Test
+    void jarVerificationRecordsMissingDescriptorDiagnosticOnlyOncePerVersion() throws Exception {
+        final Path catalog = writeFile("catalog-dedup.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path table = writeFile("dedup-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "ownerClass": "com/live2d/sample/Foo",
+                      "targetMethod": "a"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("dedup-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "dedup-table.json": {
+                      "targetMethod": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method"
+                      }
+                    }
+                  }
+                }
+                """);
+        final Map<String, byte[]> bytecode = Map.of(
+                "com/live2d/sample/Foo", generateClassBytes("com/live2d/sample/Foo", Map.of(), Map.of("a", "()V")));
+        final var result = HostTableJarVerifier.verifyInventories(
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClassesAndBytecode(bytecode.keySet(), bytecode)),
+                catalog,
+                null,
+                List.of(table),
+                sidecar);
+        assertFalse(result.isSuccess());
+        final List<HostTableJarVerifier.MissingEntry> missingDescEntries = result.missingEntries().stream()
+                .filter(e -> "<missing required JVM descriptor for member binding>".equals(e.className()))
+                .toList();
+        assertEquals(1, missingDescEntries.size());
+        assertEquals(List.of("5.3.05"), missingDescEntries.get(0).missingVersions());
     }
 
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {
