@@ -3,13 +3,16 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.*;
 
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 public class WarpPositionProjectionTransformerTest {
     private static final String FORM = "com/live2d/cubism/doc/model/ACForm";
     private static final String TYPE =

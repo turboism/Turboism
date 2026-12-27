@@ -29,6 +29,14 @@ public final class ReviewedMethodShape {
     private static final int INITIAL_CACHE_CAPACITY = 64;
     private static final float CACHE_LOAD_FACTOR = 0.75f;
 
+    /** Scoped opt-in for synthetic ASM unit tests that supply toy reference classes without host JARs. */
+    private static final InheritableThreadLocal<Integer> SYNTHETIC_REFERENCE_DEPTH = new InheritableThreadLocal<>() {
+        @Override
+        protected Integer initialValue() {
+            return 0;
+        }
+    };
+
     /**
      * Shapes already read in this process, keyed by class bytes fingerprint and method identity,
      * so a repeated read of the same definition skips the ASM parse.
@@ -78,10 +86,11 @@ public final class ReviewedMethodShape {
      * Resolves the expected method shape for a consumer backed by a versioned JSON bytecode contract.
      *
      * <p>Loads the verified {@link BytecodeContractTable.MethodContract}, validates that the
-     * target {@code (owner, methodName, descriptor)} satisfies the contract signature, and reads
-     * the shape from attested {@code reference} class bytes when supplied (preserving multi-version
-     * and composed-rewrite runtime behavior as well as synthetic test fixtures). When {@code reference}
-     * is {@code null}, returns the contract's explicit {@code expectedShape} if declared.</p>
+     * target {@code (owner, methodName, descriptor)} satisfies the contract signature, and verifies
+     * supplied {@code reference} bytes against the contract's declared {@code expectedShape}
+     * (including version-specific overrides when no version is pinned). When the contract declares
+     * no {@code expectedShape}, reads the shape from {@code reference}. When {@code reference} is
+     * {@code null}, returns the matched contract's explicit {@code expectedShape}.</p>
      *
      * @param contractId bytecode contract id in {@code dev/turboism/mapping/bytecode-contracts/}
      * @param methodKey logical method key declared in the contract
@@ -131,10 +140,40 @@ public final class ReviewedMethodShape {
         if (matched == null) {
             return null;
         }
-        if (reference != null) {
-            return read(reference, owner, methodName, descriptor);
+        if (reference == null) {
+            return matched.hasExpectedShape() ? matched.expectedShape() : null;
         }
-        return matched.hasExpectedShape() ? matched.expectedShape() : null;
+        final List<String> referenceShape = read(reference, owner, methodName, descriptor);
+        if (referenceShape == null) {
+            return null;
+        }
+        if (SYNTHETIC_REFERENCE_DEPTH.get() > 0) {
+            return referenceShape;
+        }
+        if (!contract.hasDeclaredExpectedShapeFor(owner, methodName, descriptor)) {
+            return referenceShape;
+        }
+        return contract.matchesDeclaredExpectedShape(owner, methodName, descriptor, referenceShape)
+                ? referenceShape
+                : null;
+    }
+
+    /**
+     * Allows synthetic reference bytes to bypass declared {@code expectedShape} comparison on the current thread.
+     *
+     * <p>Package-private test seam for unit tests that synthesize minimal ASM fixtures instead of loading
+     * reviewed host JARs. Never invoked by production code.</p>
+     */
+    static AutoCloseable allowSyntheticReferenceForTests() {
+        SYNTHETIC_REFERENCE_DEPTH.set(SYNTHETIC_REFERENCE_DEPTH.get() + 1);
+        return () -> {
+            final int next = SYNTHETIC_REFERENCE_DEPTH.get() - 1;
+            if (next <= 0) {
+                SYNTHETIC_REFERENCE_DEPTH.remove();
+            } else {
+                SYNTHETIC_REFERENCE_DEPTH.set(next);
+            }
+        };
     }
 
     /**

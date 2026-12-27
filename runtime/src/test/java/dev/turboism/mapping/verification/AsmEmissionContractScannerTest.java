@@ -518,6 +518,133 @@ final class AsmEmissionContractScannerTest {
                 report.undeclaredEmittedFields().toString());
     }
 
+    @Test
+    void baselineValueUsesOldestReviewedVersionAndUniqueValueRequiresSingleDistinctValue() throws Exception {
+        final String cls = "dev/turboism/adapter/cubism/optimization/test/TableValueSemanticsVisitor";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, cls, null, "org/objectweb/asm/MethodVisitor", null);
+        emitContractBindingInit(cw, cls, CONTRACT_ID);
+
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "emit", "()V", null, null);
+        mv.visitCode();
+        // baselineValue must resolve to the oldest reviewed version ("com/live2d/OldestOwner"), not the latest.
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        mv.visitLdcInsn("synthetic-table");
+        mv.visitLdcInsn("driftingOwner");
+        mv.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "dev/turboism/adapter/cubism/optimization/TargetClassTable",
+                "baselineValue",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                false);
+        mv.visitLdcInsn("baselineCall");
+        mv.visitLdcInsn("()V");
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+
+        // uniqueValue with one distinct non-null value across a subset of versions resolves cleanly.
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        mv.visitLdcInsn("synthetic-table");
+        mv.visitLdcInsn("singleSubsetOwner");
+        mv.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "dev/turboism/adapter/cubism/optimization/TargetClassTable",
+                "uniqueValue",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                false);
+        mv.visitLdcInsn("uniqueCall");
+        mv.visitLdcInsn("()V");
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+
+        // uniqueValue with conflicting values across versions must fail closed to UNKNOWN (unresolvable).
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        mv.visitLdcInsn("synthetic-table");
+        mv.visitLdcInsn("driftingOwner");
+        mv.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "dev/turboism/adapter/cubism/optimization/TargetClassTable",
+                "uniqueValue",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                false);
+        mv.visitLdcInsn("ambiguousUniqueCall");
+        mv.visitLdcInsn("()V");
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        writeClass(cls, cw.toByteArray());
+
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public Optional<String> resolveCatalogClass(final String alias, final String version) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> resolveTargetTableValue(
+                    final String tableId, final String version, final String key) {
+                if (!"synthetic-table".equals(tableId)) {
+                    return Optional.empty();
+                }
+                if ("driftingOwner".equals(key)) {
+                    return Optional.of("5.0.00".equals(version) ? "com/live2d/OldestOwner" : "com/live2d/NewestOwner");
+                }
+                if ("singleSubsetOwner".equals(key)) {
+                    return "5.3.05".equals(version) ? Optional.of("com/live2d/SubsetOwner") : Optional.empty();
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.0.00", "5.3.05");
+            }
+        };
+
+        final var declarations = Map.of(
+                CONTRACT_ID,
+                new AsmEmissionContractScanner.ContractMemberDeclarations(
+                        Set.of("com/live2d/OldestOwner.baselineCall()V", "com/live2d/SubsetOwner.uniqueCall()V"),
+                        Set.of()));
+
+        final var report = AsmEmissionContractScanner.scan(
+                tempDir, Set.of(), Map.of(), Set.of(CONTRACT_ID), declarations, resolver);
+
+        assertEquals(2, report.resolvedHostCallees());
+        assertTrue(
+                report.undeclaredEmittedCallees().isEmpty(),
+                report.undeclaredEmittedCallees().toString());
+        assertEquals(
+                1,
+                report.unresolvableEmittedMembers().size(),
+                report.unresolvableEmittedMembers().toString());
+        assertTrue(
+                report.unresolvableEmittedMembers().iterator().next().contains("ambiguousUniqueCall"),
+                report.unresolvableEmittedMembers().toString());
+    }
+
     private static void emitContractBindingInit(final ClassWriter cw, final String cls, final String contractId) {
         final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();

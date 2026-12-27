@@ -7,8 +7,8 @@
   "methods": {
     "addRawBytesEntry": {
       "owner": "com/live2d/serialize/archiver/ArchiveWriter",
-      "method": "*",
-      "descriptor": "*",
+      "method": "addFileEntry",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;",
       "hostSlots": {
         "this": 0,
         "path": 1,
@@ -50,7 +50,8 @@
         "owner": "com/live2d/serialize/archiver/ArchiveWriter",
         "name": "header",
         "descriptor": "Lcom/live2d/serialize/archiver/ArchiveFormat$c;"
-      } ]
+      } ],
+      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:3", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:4", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "var:25:1", "var:25:2", "op:89", "jump:199:16", "op:87", "ldc:c3RyaW5nOg==", "var:25:0", "field:180:Y29tL2xpdmUyZC9zZXJpYWxpemUvYXJjaGl2ZXIvQXJjaGl2ZVdyaXRlcg==:aGVhZGVy:TGNvbS9saXZlMmQvc2VyaWFsaXplL2FyY2hpdmVyL0FyY2hpdmVGb3JtYXQkYzs=", "call:182:Y29tL2xpdmUyZC9zZXJpYWxpemUvYXJjaGl2ZXIvQXJjaGl2ZUZvcm1hdCRj:ZQ==:KClJ:false", "jump:153:22", "op:4", "jump:167:23", "op:3", "var:25:3", "var:25:4", "call:183:Y29tL2xpdmUyZC9zZXJpYWxpemUvYXJjaGl2ZXIvQXJjaGl2ZVdyaXRlcg==:YWRkRmlsZUVudHJ5X2V4ZQ==:KExqYXZhL2xhbmcvU3RyaW5nO0xqYXZhL2xhbmcvU3RyaW5nO1pMY29tL2xpdmUyZC9zZXJpYWxpemUvQ29tcHJlc3NPcHRpb247TGtvdGxpbi9qdm0vZnVuY3Rpb25zL0Z1bmN0aW9uMjspTGphdmEvbGFuZy9TdHJpbmc7:false", "op:176" ]
     },
     "addFileEntryExe": {
       "owner": "com/live2d/serialize/archiver/ArchiveWriter",

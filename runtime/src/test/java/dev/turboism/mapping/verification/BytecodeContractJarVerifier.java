@@ -343,19 +343,6 @@ final class BytecodeContractJarVerifier {
             final VerificationResult result,
             final Set<String> expectedWildcardOwners,
             final Set<String> expectedWildcardMembers,
-            final Set<String> expectedWildcardDescriptors) {
-        return verifyBaseline(
-                result,
-                expectedWildcardOwners,
-                expectedWildcardMembers,
-                expectedWildcardDescriptors,
-                result.missingExpectedShapeEntries());
-    }
-
-    static BaselineCheckResult verifyBaseline(
-            final VerificationResult result,
-            final Set<String> expectedWildcardOwners,
-            final Set<String> expectedWildcardMembers,
             final Set<String> expectedWildcardDescriptors,
             final Set<String> expectedMissingExpectedShapes) {
         return new BaselineCheckResult(

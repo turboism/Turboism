@@ -554,4 +554,85 @@ class ReviewedHostContractTest {
                 assertInstanceOf(Refused.class, ReviewedHostContract.resolve(alteredJar, List.of(candidate)));
         assertTrue(refused.reason().contains("shape mismatch"), refused.reason());
     }
+
+    @Test
+    void resolveExpectedEnforcesDeclaredBaseAndOverrideShapesAndRejectsTamperedReference() {
+        final byte[] baseBytes = shapedClassBytes(SHAPED_OWNER, "base", false);
+        final byte[] overrideBytes = shapedClassBytes(SHAPED_OWNER, "override", true);
+        final ClassWriter tamperedWriter = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        tamperedWriter.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, SHAPED_OWNER, null, "java/lang/Object", null);
+        final var mv = tamperedWriter.visitMethod(Opcodes.ACC_PUBLIC, SHAPED_METHOD, SHAPED_DESCRIPTOR, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ILOAD, 1);
+        mv.visitVarInsn(Opcodes.ILOAD, 2);
+        mv.visitInsn(Opcodes.IMUL);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        tamperedWriter.visitEnd();
+        final byte[] tamperedBytes = tamperedWriter.toByteArray();
+
+        final List<String> baseShape =
+                ReviewedMethodShape.read(baseBytes, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR);
+        final List<String> overrideShape =
+                ReviewedMethodShape.read(overrideBytes, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR);
+        final String baseJson = baseShape.stream()
+                .map(s -> "\"" + s + "\"")
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("");
+        final String overrideJson = overrideShape.stream()
+                .map(s -> "\"" + s + "\"")
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("");
+        final String contractJson =
+                """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "synthetic-resolve-expected",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.0-5.3",
+                  "methods": {
+                    "tick": {
+                      "owner": "%s",
+                      "method": "%s",
+                      "descriptor": "%s",
+                      "expectedShape": [%s],
+                      "overrides": {
+                        "5.0.00..5.0.06": {
+                          "expectedShape": [%s]
+                        }
+                      }
+                    }
+                  }
+                }
+                """.formatted(SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR, baseJson, overrideJson);
+
+        final BytecodeContractTable.MethodContract contract = BytecodeContractTable.parse(
+                        contractJson, "synthetic-resolve-expected")
+                .method("tick");
+
+        assertEquals(
+                baseShape,
+                ReviewedMethodShape.resolveExpected(
+                        contract, baseBytes, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+        assertEquals(
+                overrideShape,
+                ReviewedMethodShape.resolveExpected(
+                        contract, overrideBytes, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+        assertEquals(
+                null,
+                ReviewedMethodShape.resolveExpected(
+                        contract, tamperedBytes, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+
+        final BytecodeContractTable.MethodContract pinnedLegacy = contract.forVersion("5.0.03");
+        assertEquals(
+                overrideShape,
+                ReviewedMethodShape.resolveExpected(
+                        pinnedLegacy, overrideBytes, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+        assertEquals(
+                null,
+                ReviewedMethodShape.resolveExpected(
+                        pinnedLegacy, baseBytes, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR));
+    }
 }

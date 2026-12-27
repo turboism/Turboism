@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorAccessors;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.invoke.MethodHandles;
@@ -23,6 +24,7 @@ import java.security.cert.Certificate;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -33,6 +35,7 @@ import org.objectweb.asm.Opcodes;
  * {@code RETURN} consults the armed report. Bridge semantics are covered by
  * {@code UniformLocationHookBridgeTest}.
  */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 class DeferredGlErrorCheckTransformerTest {
     private static final Path ARTIFACT = Path.of("reviewed.jar").toAbsolutePath();
     private static int deferredQueries, reportConsults;

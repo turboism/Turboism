@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -14,8 +15,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 class MatrixScratchTransformerTest {
     @TempDir
     Path root;

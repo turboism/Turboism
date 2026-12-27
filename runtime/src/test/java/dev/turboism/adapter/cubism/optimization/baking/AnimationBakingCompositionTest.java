@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
@@ -37,6 +39,7 @@ import org.objectweb.asm.Opcodes;
  * order across all four shared host classes, independent weaving, runtime execution order, and
  * fail-closed rejection on tampered or out-of-order bytecode.
  */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 final class AnimationBakingCompositionTest {
 
     private static final String HEADER_OWNER = AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER;

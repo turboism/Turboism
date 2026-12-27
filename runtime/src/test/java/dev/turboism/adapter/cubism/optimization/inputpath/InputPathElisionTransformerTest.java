@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.inputpath;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
@@ -25,6 +27,7 @@ import org.objectweb.asm.MethodVisitor;
  * forward); the transformer admits them only through the reviewed artifact
  * path and must rewrite both methods or neither.
  */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 public class InputPathElisionTransformerTest {
 
     private static final String OWNER = "com/live2d/ui/CWidget";

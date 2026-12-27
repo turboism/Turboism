@@ -1490,23 +1490,39 @@ final class AsmEmissionContractScanner {
         return byVersion.isEmpty() ? UNKNOWN : new VersionedBoolean(Collections.unmodifiableMap(byVersion));
     }
 
-    private static Object resolveTableValues(
-            final String tableId,
-            final String key,
-            final BytecodeContractTable.ReferenceResolver resolver,
-            final boolean baselineOnly) {
-        final List<String> versions = resolver.reviewedVersions();
-        if (baselineOnly) {
-            for (int i = versions.size() - 1; i >= 0; i--) {
-                final Optional<String> value = resolver.resolveTargetTableValue(tableId, versions.get(i), key);
-                if (value.isPresent()) {
-                    return value.get();
-                }
+    private static Object resolveBaselineTableValue(
+            final String tableId, final String key, final BytecodeContractTable.ReferenceResolver resolver) {
+        for (final String version : resolver.reviewedVersions()) {
+            final Optional<String> value = resolver.resolveTargetTableValue(tableId, version, key);
+            if (value.isPresent()) {
+                return value.get();
             }
-            return UNKNOWN;
         }
+        return UNKNOWN;
+    }
+
+    private static Object resolveUniqueTableValue(
+            final String tableId, final String key, final BytecodeContractTable.ReferenceResolver resolver) {
+        String unique = null;
+        for (final String version : resolver.reviewedVersions()) {
+            final Optional<String> value = resolver.resolveTargetTableValue(tableId, version, key);
+            if (value.isEmpty()) {
+                continue;
+            }
+            final String candidate = value.get();
+            if (unique == null) {
+                unique = candidate;
+            } else if (!unique.equals(candidate)) {
+                return UNKNOWN;
+            }
+        }
+        return unique != null ? unique : UNKNOWN;
+    }
+
+    private static Object resolveTableValues(
+            final String tableId, final String key, final BytecodeContractTable.ReferenceResolver resolver) {
         final Map<String, String> byVersion = new LinkedHashMap<>();
-        for (final String version : versions) {
+        for (final String version : resolver.reviewedVersions()) {
             final Optional<String> value = resolver.resolveTargetTableValue(tableId, version, key);
             value.ifPresent(s -> byVersion.put(version, s));
         }
@@ -2083,24 +2099,30 @@ final class AsmEmissionContractScanner {
             Object returnValue = UNKNOWN;
             if (opcode == Opcodes.INVOKESTATIC
                     && (TARGET_CLASS_TABLE_OWNER.equals(owner) || REVIEWED_RESOURCE_TABLE_OWNER.equals(owner))) {
-                if ((BASELINE_VALUE_METHOD.equals(name) || UNIQUE_VALUE_METHOD.equals(name))
+                if (BASELINE_VALUE_METHOD.equals(name)
                         && BASELINE_VALUE_DESC.equals(descriptor)
                         && callArgs.length == 2
                         && callArgs[0] instanceof String tableId
                         && callArgs[1] instanceof String key) {
-                    returnValue = resolveTableValues(tableId, key, state.resolver, true);
+                    returnValue = resolveBaselineTableValue(tableId, key, state.resolver);
+                } else if (UNIQUE_VALUE_METHOD.equals(name)
+                        && BASELINE_VALUE_DESC.equals(descriptor)
+                        && callArgs.length == 2
+                        && callArgs[0] instanceof String tableId
+                        && callArgs[1] instanceof String key) {
+                    returnValue = resolveUniqueTableValue(tableId, key, state.resolver);
                 } else if (VALUE_METHOD.equals(name)
                         && VERSIONED_VALUE_DESC.equals(descriptor)
                         && callArgs.length == 3
                         && callArgs[0] instanceof String tableId
                         && callArgs[2] instanceof String key) {
-                    returnValue = resolveTableValues(tableId, key, state.resolver, false);
+                    returnValue = resolveTableValues(tableId, key, state.resolver);
                 } else if (OPTIONAL_VALUE_METHOD.equals(name)
                         && VERSIONED_OPTIONAL_VALUE_DESC.equals(descriptor)
                         && callArgs.length == 3
                         && callArgs[0] instanceof String tableId
                         && callArgs[2] instanceof String key) {
-                    returnValue = resolveTableValues(tableId, key, state.resolver, false);
+                    returnValue = resolveTableValues(tableId, key, state.resolver);
                 } else if ("values".equals(name)
                         && "(Ljava/lang/String;Ljava/lang/String;)Ljava/util/Map;".equals(descriptor)
                         && callArgs.length == 2
@@ -2119,7 +2141,7 @@ final class AsmEmissionContractScanner {
                     && receiver instanceof TargetValuesMapRef mapRef
                     && callArgs.length == 1
                     && callArgs[0] instanceof String key) {
-                returnValue = resolveTableValues(mapRef.tableName(), key, state.resolver, false);
+                returnValue = resolveTableValues(mapRef.tableName(), key, state.resolver);
             } else if (opcode == Opcodes.INVOKESTATIC
                     && HOST_HANDLE_BINDER_OWNER.equals(owner)
                     && ("forLoader".equals(name) || "forVersion".equals(name))

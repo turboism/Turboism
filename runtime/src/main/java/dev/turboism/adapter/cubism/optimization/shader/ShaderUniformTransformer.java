@@ -223,7 +223,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
         byte[] composed = composedDefinition(reference);
         return composed == null
                 ? null
-                : ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", composed, OWNER, DRAW_METHOD, DRAW_DESC);
+                : ReviewedMethodShape.readObserved(CONTRACT_ID, "default", composed, OWNER, DRAW_METHOD, DRAW_DESC);
     }
 
     /**

@@ -392,12 +392,17 @@ final class BytecodeContractJarVerifierTest {
         assertEquals(1, validResult.wildcardMemberSkipped());
         assertEquals(Set.of("slots-valid#wildcardMethodConcreteDesc"), validResult.wildcardMemberEntries());
 
-        final var baselineFail = BytecodeContractJarVerifier.verifyBaseline(validResult, Set.of(), Set.of(), Set.of());
+        final var baselineFail = BytecodeContractJarVerifier.verifyBaseline(
+                validResult, Set.of(), Set.of(), Set.of(), Set.of("slots-valid#validSlots"));
         assertFalse(baselineFail.isSuccess());
         assertEquals(Set.of("slots-valid#wildcardMethodConcreteDesc"), baselineFail.unexpectedWildcardMembers());
 
         final var baselinePass = BytecodeContractJarVerifier.verifyBaseline(
-                validResult, Set.of(), Set.of("slots-valid#wildcardMethodConcreteDesc"), Set.of());
+                validResult,
+                Set.of(),
+                Set.of("slots-valid#wildcardMethodConcreteDesc"),
+                Set.of(),
+                Set.of("slots-valid#validSlots"));
         assertTrue(baselinePass.isSuccess(), baselinePass.formatFailureSummary());
 
         final Path invalidContract = writeFile("slots-invalid.json", """

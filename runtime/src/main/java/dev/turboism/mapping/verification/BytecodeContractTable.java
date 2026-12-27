@@ -678,6 +678,123 @@ public final class BytecodeContractTable {
             return null;
         }
 
+        /**
+         * Returns whether this contract or any matching version override declares an explicit {@code expectedShape}.
+         *
+         * @param targetOwner internal class name
+         * @param targetMethod exact method name
+         * @param targetDesc exact JVM method descriptor
+         * @return {@code true} when at least one matching base or version override declares {@code expectedShape}
+         */
+        public boolean hasDeclaredExpectedShapeFor(
+                final String targetOwner, final String targetMethod, final String targetDesc) {
+            return hasDeclaredExpectedShapeFor(targetOwner, targetMethod, targetDesc, DEFAULT_RESOLVER);
+        }
+
+        boolean hasDeclaredExpectedShapeFor(
+                final String targetOwner,
+                final String targetMethod,
+                final String targetDesc,
+                final ReferenceResolver resolver) {
+            if (!isReference(owner)
+                    && !isReference(method)
+                    && !isReference(descriptor)
+                    && matchesSignature(targetOwner, targetMethod, targetDesc)
+                    && hasExpectedShape()) {
+                return true;
+            }
+            boolean hasRangeOverride = false;
+            for (final String version : overrides.keySet()) {
+                if (version.contains(RANGE_SEPARATOR)) {
+                    hasRangeOverride = true;
+                    continue;
+                }
+                if (supportsVersion(version)) {
+                    final MethodContract resolved = forVersion(version, resolver);
+                    if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)
+                            && resolved.hasExpectedShape()) {
+                        return true;
+                    }
+                }
+            }
+            if (hasAnyReference() || hasRangeOverride) {
+                for (final String version : resolver.reviewedVersions()) {
+                    if (!supportsVersion(version)) {
+                        continue;
+                    }
+                    final MethodContract resolved = forVersion(version, resolver);
+                    if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)
+                            && resolved.hasExpectedShape()) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Returns whether {@code observedShape} equals a declared {@code expectedShape} for a matching version.
+         *
+         * @param targetOwner internal class name
+         * @param targetMethod exact method name
+         * @param targetDesc exact JVM method descriptor
+         * @param observedShape instruction shape read from reference bytecode
+         * @return {@code true} when {@code observedShape} equals the base or a matching override {@code expectedShape}
+         */
+        public boolean matchesDeclaredExpectedShape(
+                final String targetOwner,
+                final String targetMethod,
+                final String targetDesc,
+                final List<String> observedShape) {
+            return matchesDeclaredExpectedShape(targetOwner, targetMethod, targetDesc, observedShape, DEFAULT_RESOLVER);
+        }
+
+        boolean matchesDeclaredExpectedShape(
+                final String targetOwner,
+                final String targetMethod,
+                final String targetDesc,
+                final List<String> observedShape,
+                final ReferenceResolver resolver) {
+            Objects.requireNonNull(observedShape, "observedShape");
+            if (!isReference(owner)
+                    && !isReference(method)
+                    && !isReference(descriptor)
+                    && matchesSignature(targetOwner, targetMethod, targetDesc)
+                    && hasExpectedShape()
+                    && expectedShape.equals(observedShape)) {
+                return true;
+            }
+            boolean hasRangeOverride = false;
+            for (final String version : overrides.keySet()) {
+                if (version.contains(RANGE_SEPARATOR)) {
+                    hasRangeOverride = true;
+                    continue;
+                }
+                if (supportsVersion(version)) {
+                    final MethodContract resolved = forVersion(version, resolver);
+                    if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)
+                            && resolved.hasExpectedShape()
+                            && resolved.expectedShape().equals(observedShape)) {
+                        return true;
+                    }
+                }
+            }
+            if (hasAnyReference() || hasRangeOverride) {
+                for (final String version : resolver.reviewedVersions()) {
+                    if (!supportsVersion(version)) {
+                        continue;
+                    }
+                    final MethodContract resolved = forVersion(version, resolver);
+                    if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)
+                            && resolved.hasExpectedShape()
+                            && resolved.expectedShape().equals(observedShape)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         private boolean hasAnyReference() {
             if (isReference(owner)
                     || isReference(method)

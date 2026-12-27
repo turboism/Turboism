@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.glerror;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -12,6 +13,7 @@ import java.security.Permissions;
 import java.security.ProtectionDomain;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
@@ -24,6 +26,7 @@ import org.objectweb.asm.MethodVisitor;
  * host method shape; the transformer admits them only through the reviewed
  * artifact path.
  */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 public class GlGetErrorElisionTransformerTest {
 
     private static final String OWNER = "com/live2d/graphics3d/shader/A";
