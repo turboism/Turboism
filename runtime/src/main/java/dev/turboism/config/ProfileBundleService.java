@@ -12,6 +12,8 @@ import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.persistence.config.StoredDocument;
+import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.StringReader;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
@@ -141,6 +144,34 @@ public final class ProfileBundleService {
             "sessionid",
             "session_id");
 
+    private static final Set<String> HIGH_RISK_KEY_NAMES = Set.of(
+            "customcommand",
+            "custom_command",
+            "custom-command",
+            "proxyaddress",
+            "proxy_address",
+            "proxy-address",
+            "proxyurl",
+            "proxy_url",
+            "proxy-url",
+            "applicationpath",
+            "application_path",
+            "application-path",
+            "application",
+            "executable",
+            "executablepath",
+            "executable_path",
+            "executable-path",
+            "verify.tls",
+            "verify_tls",
+            "verify-tls",
+            "verifytls",
+            "url",
+            "endpoint",
+            "remoteurl",
+            "remote_url",
+            "remote-url");
+
     private static final Set<String> EXCLUDED_ROOT_CONFIG_KEYS = Set.of(
             RuntimeConfigKeys.FORMAT_FIELD,
             RuntimeConfigKeys.SCHEMA_VERSION_FIELD,
@@ -159,6 +190,9 @@ public final class ProfileBundleService {
 
     private final Path home;
     private final RuntimeConfigRepository configRepository;
+    private final PortablePluginConfigRegistry portableRegistry;
+
+    private record ReadResult(ProfileBundle bundle, List<ProfileBundle.SkippedPluginEntry> skippedEntries) {}
 
     /** Callback used to persist validated keybinding deltas atomically during import. */
     @FunctionalInterface
@@ -179,7 +213,10 @@ public final class ProfileBundleService {
      * @param diagnostic sink for runtime config diagnostics
      */
     public ProfileBundleService(final Path turboismHome, final Consumer<String> diagnostic) {
-        this(turboismHome, new RuntimeConfigRepository(turboismHome, diagnostic));
+        this(
+                turboismHome,
+                new RuntimeConfigRepository(turboismHome, diagnostic),
+                PortablePluginConfigRegistry.shared());
     }
 
     /**
@@ -189,8 +226,23 @@ public final class ProfileBundleService {
      * @param configRepository canonical global config repository
      */
     public ProfileBundleService(final Path turboismHome, final RuntimeConfigRepository configRepository) {
+        this(turboismHome, configRepository, PortablePluginConfigRegistry.shared());
+    }
+
+    /**
+     * Creates a profile bundle service with an explicit {@link PortablePluginConfigRegistry}.
+     *
+     * @param turboismHome Turboism home directory
+     * @param configRepository canonical global config repository
+     * @param portableRegistry registry of explicitly declared portable plugin config contracts
+     */
+    public ProfileBundleService(
+            final Path turboismHome,
+            final RuntimeConfigRepository configRepository,
+            final PortablePluginConfigRegistry portableRegistry) {
         this.home = ConfinedPaths.normalize(Objects.requireNonNull(turboismHome, "turboismHome"));
         this.configRepository = Objects.requireNonNull(configRepository, "configRepository");
+        this.portableRegistry = Objects.requireNonNull(portableRegistry, "portableRegistry");
     }
 
     /**
@@ -290,6 +342,10 @@ public final class ProfileBundleService {
      * @throws ProfileBundle.ValidationException when validation, size, symlink, or path checks fail
      */
     public ProfileBundle readBundle(final Path source) throws IOException {
+        return readBundleWithDiagnostics(source).bundle();
+    }
+
+    private ReadResult readBundleWithDiagnostics(final Path source) throws IOException {
         final Path normalized =
                 Objects.requireNonNull(source, "source").toAbsolutePath().normalize();
         if (Files.isSymbolicLink(normalized)) {
@@ -333,7 +389,9 @@ public final class ProfileBundleService {
             final ProfileBundle.KeybindingDelta currentKeybindings,
             final List<CorePluginManagement.PluginInfo> installedPlugins)
             throws IOException {
-        final ProfileBundle incoming = readBundle(source);
+        final ReadResult readResult = readBundleWithDiagnostics(source);
+        final ProfileBundle incoming = readResult.bundle();
+        final List<ProfileBundle.SkippedPluginEntry> skippedPluginEntries = readResult.skippedEntries();
         final ProfileBundle.KeybindingDelta localKeybindings =
                 currentKeybindings == null ? ProfileBundle.KeybindingDelta.empty() : currentKeybindings;
         final List<CorePluginManagement.PluginInfo> livePlugins =
@@ -413,7 +471,7 @@ public final class ProfileBundleService {
             }
         }
 
-        // 4. Plugin config/data file diffs (only for installed plugins).
+        // 4. Plugin config/data file diffs (only for installed plugins with declared portable contracts).
         final List<ProfileBundle.PluginFileDiff> pluginFileChanges = new ArrayList<>();
         for (Map.Entry<String, String> entry : new TreeMap<>(incoming.pluginFiles()).entrySet()) {
             final String relativePath = entry.getKey();
@@ -421,16 +479,32 @@ public final class ProfileBundleService {
             if (pluginId == null || !installedById.containsKey(pluginId)) {
                 continue;
             }
+            final Map<String, String> incomingEntries = extractPluginFileEntries(relativePath, entry.getValue());
+            if (incomingEntries.isEmpty()) {
+                continue;
+            }
             final Path localFile = resolveConfinedHomeFile(relativePath);
             if (!Files.exists(localFile, LinkOption.NOFOLLOW_LINKS)) {
-                pluginFileChanges.add(
-                        new ProfileBundle.PluginFileDiff(relativePath, pluginId, ProfileBundle.PluginFileAction.ADD));
+                final List<ProfileBundle.PluginFileKeyDiff> keyDiffs = new ArrayList<>();
+                for (Map.Entry<String, String> kv : incomingEntries.entrySet()) {
+                    keyDiffs.add(new ProfileBundle.PluginFileKeyDiff(kv.getKey(), "", kv.getValue()));
+                }
+                pluginFileChanges.add(new ProfileBundle.PluginFileDiff(
+                        relativePath, pluginId, ProfileBundle.PluginFileAction.ADD, keyDiffs));
             } else {
                 ConfinedPaths.rejectSymlinkChain(home, localFile, ConfinedPaths.SYSTEM_PROBE);
                 final String existingContent = Files.readString(localFile, StandardCharsets.UTF_8);
-                if (!existingContent.equals(entry.getValue())) {
+                final Map<String, String> existingEntries = extractPluginFileEntries(relativePath, existingContent);
+                final List<ProfileBundle.PluginFileKeyDiff> keyDiffs = new ArrayList<>();
+                for (Map.Entry<String, String> kv : incomingEntries.entrySet()) {
+                    final String currentVal = existingEntries.getOrDefault(kv.getKey(), "");
+                    if (!Objects.equals(currentVal, kv.getValue())) {
+                        keyDiffs.add(new ProfileBundle.PluginFileKeyDiff(kv.getKey(), currentVal, kv.getValue()));
+                    }
+                }
+                if (!keyDiffs.isEmpty()) {
                     pluginFileChanges.add(new ProfileBundle.PluginFileDiff(
-                            relativePath, pluginId, ProfileBundle.PluginFileAction.UPDATE));
+                            relativePath, pluginId, ProfileBundle.PluginFileAction.UPDATE, keyDiffs));
                 }
             }
         }
@@ -443,7 +517,8 @@ public final class ProfileBundleService {
                 pluginStateChanges,
                 List.copyOf(missingSet),
                 pluginFileChanges,
-                restartRequired);
+                restartRequired,
+                skippedPluginEntries);
     }
 
     /**
@@ -470,10 +545,15 @@ public final class ProfileBundleService {
             keybindingCommitter.commit(bundle.keybindings());
         }
 
-        // 3. Atomic plugin config/data file writes for installed plugins.
+        // 3. Atomic plugin config/data file writes for installed plugins (re-verified fail-closed).
         for (ProfileBundle.PluginFileDiff diff : preview.pluginFileChanges()) {
-            final String content = bundle.pluginFiles().get(diff.relativePath());
-            if (content == null) {
+            final String rawContent = bundle.pluginFiles().get(diff.relativePath());
+            if (rawContent == null) {
+                continue;
+            }
+            final Optional<String> sanitized =
+                    sanitizePluginFileContent(diff.relativePath(), rawContent, new ArrayList<>());
+            if (sanitized.isEmpty()) {
                 continue;
             }
             final Path target = resolveConfinedHomeFile(diff.relativePath());
@@ -482,26 +562,32 @@ public final class ProfileBundleService {
                 Files.createDirectories(parent);
                 ConfinedPaths.rejectSymlinkChain(home, parent, ConfinedPaths.SYSTEM_PROBE);
             }
+            final String finalContent;
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 ConfinedPaths.rejectSymlinkChain(home, target, ConfinedPaths.SYSTEM_PROBE);
+                final String existingContent = Files.readString(target, StandardCharsets.UTF_8);
+                finalContent = mergePortablePluginFile(diff.relativePath(), existingContent, sanitized.orElseThrow());
+            } else {
+                finalContent = sanitized.orElseThrow();
             }
-            DurableFile.at(target).withOptions(ATOMIC_PREFERRED).replace(content.getBytes(StandardCharsets.UTF_8));
+            DurableFile.at(target).withOptions(ATOMIC_PREFERRED).replace(finalContent.getBytes(StandardCharsets.UTF_8));
         }
     }
 
-    private ProfileBundle readJsonBundle(final byte[] bytes) {
+    private ReadResult readJsonBundle(final byte[] bytes) {
         final JsonNode root = parseJsonOrThrow(bytes, "profile JSON");
         if (!(root instanceof ObjectNode object)) {
             throw new ProfileBundle.ValidationException(ERROR_MALFORMED, "Profile bundle root must be a JSON object");
         }
-        return parseManifestObject(object, Map.of(), true);
+        return parseManifestObject(object, Map.of(), List.of(), true);
     }
 
-    private ProfileBundle readZipBundle(final byte[] bytes) throws IOException {
+    private ReadResult readZipBundle(final byte[] bytes) throws IOException {
         rejectZipSymlinksInCentralDirectory(bytes);
         long totalUncompressed = 0L;
         byte[] manifestBytes = null;
         final Map<String, String> pluginFiles = new TreeMap<>();
+        final List<ProfileBundle.SkippedPluginEntry> skippedEntries = new ArrayList<>();
         final Set<String> seenEntries = new HashSet<>();
 
         try (StrictZipArchive archive =
@@ -535,9 +621,9 @@ public final class ProfileBundleService {
                                 ERROR_TOO_MANY_ENTRIES,
                                 "Archive exceeds maximum plugin file count of " + MAX_PLUGIN_FILES);
                     }
-                    final String sanitized =
-                            sanitizePluginFileContent(relativePath, new String(entryBytes, StandardCharsets.UTF_8));
-                    pluginFiles.put(relativePath, sanitized);
+                    final Optional<String> sanitized = sanitizePluginFileContent(
+                            relativePath, new String(entryBytes, StandardCharsets.UTF_8), skippedEntries);
+                    sanitized.ifPresent(clean -> pluginFiles.put(relativePath, clean));
                 } else {
                     throw new ProfileBundle.ValidationException(
                             ERROR_PATH_TRAVERSAL, "Disallowed archive entry outside profile scope: " + name);
@@ -561,7 +647,7 @@ public final class ProfileBundleService {
         if (!(root instanceof ObjectNode object)) {
             throw new ProfileBundle.ValidationException(ERROR_MALFORMED, "Profile manifest must be a JSON object");
         }
-        return parseManifestObject(object, pluginFiles, false);
+        return parseManifestObject(object, pluginFiles, skippedEntries, false);
     }
 
     private static ProfileBundle.ValidationException translateArchiveException(
@@ -585,8 +671,11 @@ public final class ProfileBundleService {
         return new ProfileBundle.ValidationException(mapped, message, archiveError);
     }
 
-    private ProfileBundle parseManifestObject(
-            final ObjectNode root, final Map<String, String> zipPluginFiles, final boolean allowInlinePluginFiles) {
+    private ReadResult parseManifestObject(
+            final ObjectNode root,
+            final Map<String, String> zipPluginFiles,
+            final List<ProfileBundle.SkippedPluginEntry> zipSkippedEntries,
+            final boolean allowInlinePluginFiles) {
         final String format = root.path("format").asText("");
         if (!ProfileBundle.FORMAT.equals(format)) {
             throw new ProfileBundle.ValidationException(
@@ -635,6 +724,7 @@ public final class ProfileBundleService {
         final ProfileBundle.KeybindingDelta keybindings = parseKeybindings(root.get("keybindings"));
 
         final Map<String, String> mergedPluginFiles = new TreeMap<>(zipPluginFiles);
+        final List<ProfileBundle.SkippedPluginEntry> skippedEntries = new ArrayList<>(zipSkippedEntries);
         if (allowInlinePluginFiles && root.has("pluginFiles")) {
             final JsonNode filesNode = root.get("pluginFiles");
             if (!filesNode.isObject()) {
@@ -659,17 +749,19 @@ public final class ProfileBundleService {
                     throw new ProfileBundle.ValidationException(
                             ERROR_TOO_MANY_ENTRIES, "Bundle exceeds maximum plugin file count of " + MAX_PLUGIN_FILES);
                 }
-                mergedPluginFiles.put(relativePath, sanitizePluginFileContent(relativePath, rawContent));
+                sanitizePluginFileContent(relativePath, rawContent, skippedEntries)
+                        .ifPresent(clean -> mergedPluginFiles.put(relativePath, clean));
             }
         }
 
-        return new ProfileBundle(
+        final ProfileBundle bundle = new ProfileBundle(
                 ProfileBundle.FORMAT,
                 ProfileBundle.SCHEMA_VERSION,
                 portableConfig,
                 keybindings,
                 disabledPlugins,
                 mergedPluginFiles);
+        return new ReadResult(bundle, List.copyOf(skippedEntries));
     }
 
     private ProfileBundle.KeybindingDelta parseKeybindings(final JsonNode node) {
@@ -920,11 +1012,21 @@ public final class ProfileBundleService {
                 if (!isAllowlistedPluginRelativePath(relativePath)) {
                     return FileVisitResult.CONTINUE;
                 }
+                if (portableRegistry
+                        .find(relativePath)
+                        .filter(PortablePluginConfigRegistry.Contract::hasPortableKeys)
+                        .isEmpty()) {
+                    return FileVisitResult.CONTINUE;
+                }
                 if (attrs.size() > MAX_PLUGIN_FILE_BYTES) {
                     return FileVisitResult.CONTINUE;
                 }
                 final String raw = Files.readString(file, StandardCharsets.UTF_8);
-                final String sanitized = sanitizePluginFileContent(relativePath, raw);
+                final Optional<String> sanitizedOpt = sanitizePluginFileContent(relativePath, raw, new ArrayList<>());
+                if (sanitizedOpt.isEmpty()) {
+                    return FileVisitResult.CONTINUE;
+                }
+                final String sanitized = sanitizedOpt.orElseThrow();
                 final int sanitizedBytes = sanitized.getBytes(StandardCharsets.UTF_8).length;
                 if (sanitizedBytes > MAX_PLUGIN_FILE_BYTES || totalBytes[0] + sanitizedBytes > MAX_TOTAL_BYTES) {
                     return FileVisitResult.CONTINUE;
@@ -1000,7 +1102,13 @@ public final class ProfileBundleService {
         return false;
     }
 
-    private static boolean isSecretKeyName(final String key) {
+    /**
+     * Returns whether {@code key} looks like a secret/credential field name.
+     *
+     * @param key configuration key name
+     * @return {@code true} when {@code key} matches a secret token
+     */
+    public static boolean isSecretKeyName(final String key) {
         if (key == null) {
             return false;
         }
@@ -1013,54 +1121,306 @@ public final class ProfileBundleService {
         return false;
     }
 
-    private static String sanitizePluginFileContent(final String relativePath, final String content) {
+    /** Returns whether {@code key} is a high-risk execution, proxy, endpoint, or TLS security key. */
+    static boolean isHighRiskKeyName(final String key) {
+        if (key == null) {
+            return false;
+        }
+        final String lower = key.toLowerCase(Locale.ROOT).strip();
+        return HIGH_RISK_KEY_NAMES.contains(lower);
+    }
+
+    private Optional<String> sanitizePluginFileContent(
+            final String relativePath, final String content, final List<ProfileBundle.SkippedPluginEntry> skipped) {
+        final Optional<PortablePluginConfigRegistry.Contract> contractOpt = portableRegistry.find(relativePath);
+        if (contractOpt.isEmpty()) {
+            skipped.add(new ProfileBundle.SkippedPluginEntry(
+                    relativePath, "", ProfileBundle.SkippedPluginEntry.REASON_UNDECLARED_FILE));
+            return Optional.empty();
+        }
+        final PortablePluginConfigRegistry.Contract contract = contractOpt.orElseThrow();
         final String lower = relativePath.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".cfg")) {
+            return sanitizeTypedConfigContent(relativePath, content, contract, skipped);
+        }
+        if (lower.endsWith(".properties")) {
+            return sanitizePropertiesContent(relativePath, content, contract, skipped);
+        }
         if (lower.endsWith(".json")) {
+            return sanitizeJsonContent(relativePath, content, contract, skipped);
+        }
+        skipped.add(new ProfileBundle.SkippedPluginEntry(
+                relativePath, "", ProfileBundle.SkippedPluginEntry.REASON_UNDECLARED_FILE));
+        return Optional.empty();
+    }
+
+    private static Optional<String> sanitizeTypedConfigContent(
+            final String relativePath,
+            final String content,
+            final PortablePluginConfigRegistry.Contract contract,
+            final List<ProfileBundle.SkippedPluginEntry> skipped) {
+        final StoredDocument document;
+        try {
+            document = TypedConfigDocumentCodec.decode(content);
+        } catch (IOException malformed) {
+            skipped.add(new ProfileBundle.SkippedPluginEntry(
+                    relativePath, "", ProfileBundle.SkippedPluginEntry.REASON_MALFORMED_FILE));
+            return Optional.empty();
+        }
+        final Map<String, String> filtered = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : new TreeMap<>(document.encodedValues()).entrySet()) {
+            final String key = entry.getKey();
+            final String value = entry.getValue();
+            if (isSecretKeyName(key) || isHighRiskKeyName(key)) {
+                skipped.add(new ProfileBundle.SkippedPluginEntry(
+                        relativePath, key, ProfileBundle.SkippedPluginEntry.REASON_SENSITIVE_KEY));
+            } else if (!contract.isPortableEntry(key, value)) {
+                skipped.add(new ProfileBundle.SkippedPluginEntry(
+                        relativePath, key, ProfileBundle.SkippedPluginEntry.REASON_NON_PORTABLE_KEY));
+            } else {
+                filtered.put(key, value);
+            }
+        }
+        if (filtered.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(TypedConfigDocumentCodec.encode(
+                new StoredDocument(document.schemaVersion(), document.revision(), filtered)));
+    }
+
+    private static Optional<String> sanitizePropertiesContent(
+            final String relativePath,
+            final String content,
+            final PortablePluginConfigRegistry.Contract contract,
+            final List<ProfileBundle.SkippedPluginEntry> skipped) {
+        final Properties props = new Properties();
+        try {
+            props.load(new StringReader(content));
+        } catch (IOException | IllegalArgumentException malformed) {
+            skipped.add(new ProfileBundle.SkippedPluginEntry(
+                    relativePath, "", ProfileBundle.SkippedPluginEntry.REASON_MALFORMED_FILE));
+            return Optional.empty();
+        }
+        final Map<String, String> filtered = new TreeMap<>();
+        for (String name : new TreeSet<>(props.stringPropertyNames())) {
+            final String value = props.getProperty(name, "");
+            if (isSecretKeyName(name) || isHighRiskKeyName(name)) {
+                skipped.add(new ProfileBundle.SkippedPluginEntry(
+                        relativePath, name, ProfileBundle.SkippedPluginEntry.REASON_SENSITIVE_KEY));
+            } else if (!contract.isPortableEntry(name, value)) {
+                skipped.add(new ProfileBundle.SkippedPluginEntry(
+                        relativePath, name, ProfileBundle.SkippedPluginEntry.REASON_NON_PORTABLE_KEY));
+            } else {
+                filtered.put(name, value);
+            }
+        }
+        if (filtered.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(serializeProperties(filtered));
+    }
+
+    private static Optional<String> sanitizeJsonContent(
+            final String relativePath,
+            final String content,
+            final PortablePluginConfigRegistry.Contract contract,
+            final List<ProfileBundle.SkippedPluginEntry> skipped) {
+        final JsonNode root;
+        try {
+            root = JSON.readTree(content);
+        } catch (IOException malformed) {
+            skipped.add(new ProfileBundle.SkippedPluginEntry(
+                    relativePath, "", ProfileBundle.SkippedPluginEntry.REASON_MALFORMED_FILE));
+            return Optional.empty();
+        }
+        if (!(root instanceof ObjectNode obj)) {
+            skipped.add(new ProfileBundle.SkippedPluginEntry(
+                    relativePath, "", ProfileBundle.SkippedPluginEntry.REASON_MALFORMED_FILE));
+            return Optional.empty();
+        }
+        final ObjectNode filtered = JSON.createObjectNode();
+        final List<String> fieldNames = new ArrayList<>();
+        obj.fieldNames().forEachRemaining(fieldNames::add);
+        fieldNames.sort(String::compareTo);
+        for (String name : fieldNames) {
+            final JsonNode valueNode = obj.get(name);
+            final String scalarText = valueNode.isTextual() ? valueNode.asText() : valueNode.toString();
+            if (isSecretKeyName(name) || isHighRiskKeyName(name)) {
+                skipped.add(new ProfileBundle.SkippedPluginEntry(
+                        relativePath, name, ProfileBundle.SkippedPluginEntry.REASON_SENSITIVE_KEY));
+            } else if (!contract.isPortableEntry(name, scalarText)) {
+                skipped.add(new ProfileBundle.SkippedPluginEntry(
+                        relativePath, name, ProfileBundle.SkippedPluginEntry.REASON_NON_PORTABLE_KEY));
+            } else {
+                final JsonNode copy = valueNode.deepCopy();
+                stripSensitiveJsonFields(relativePath, name, copy, skipped);
+                filtered.set(name, copy);
+            }
+        }
+        if (filtered.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(filtered));
+        } catch (IOException unexpected) {
+            skipped.add(new ProfileBundle.SkippedPluginEntry(
+                    relativePath, "", ProfileBundle.SkippedPluginEntry.REASON_MALFORMED_FILE));
+            return Optional.empty();
+        }
+    }
+
+    private static void stripSensitiveJsonFields(
+            final String relativePath,
+            final String prefix,
+            final JsonNode node,
+            final List<ProfileBundle.SkippedPluginEntry> skipped) {
+        if (node instanceof ObjectNode obj) {
+            final List<String> sensitiveKeys = new ArrayList<>();
+            obj.fieldNames().forEachRemaining(name -> {
+                if (isSecretKeyName(name) || isHighRiskKeyName(name)) {
+                    sensitiveKeys.add(name);
+                }
+            });
+            sensitiveKeys.sort(String::compareTo);
+            for (String key : sensitiveKeys) {
+                obj.remove(key);
+                skipped.add(new ProfileBundle.SkippedPluginEntry(
+                        relativePath, prefix + "." + key, ProfileBundle.SkippedPluginEntry.REASON_SENSITIVE_KEY));
+            }
+            obj.fields()
+                    .forEachRemaining(entry -> stripSensitiveJsonFields(
+                            relativePath, prefix + "." + entry.getKey(), entry.getValue(), skipped));
+        } else if (node instanceof ArrayNode array) {
+            array.elements().forEachRemaining(item -> stripSensitiveJsonFields(relativePath, prefix, item, skipped));
+        }
+    }
+
+    private static Map<String, String> extractPluginFileEntries(final String relativePath, final String content) {
+        final String lower = relativePath.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".cfg")) {
             try {
-                final JsonNode node = JSON.readTree(content);
-                stripSecretJsonFields(node);
-                return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(node);
+                final StoredDocument doc = TypedConfigDocumentCodec.decode(content);
+                return new TreeMap<>(doc.encodedValues());
             } catch (IOException ignored) {
-                return content;
+                return Map.of();
             }
         }
         if (lower.endsWith(".properties")) {
             try {
                 final Properties props = new Properties();
                 props.load(new StringReader(content));
-                final List<String> toRemove = new ArrayList<>();
+                final Map<String, String> out = new TreeMap<>();
                 for (String name : props.stringPropertyNames()) {
-                    if (isSecretKeyName(name)) {
-                        toRemove.add(name);
-                    }
+                    out.put(name, props.getProperty(name, ""));
                 }
-                if (toRemove.isEmpty()) {
-                    return content;
-                }
-                toRemove.forEach(props::remove);
-                final StringWriter writer = new StringWriter();
-                props.store(writer, null);
-                return writer.toString();
+                return out;
             } catch (IOException | IllegalArgumentException ignored) {
-                return content;
+                return Map.of();
             }
         }
-        return content;
+        if (lower.endsWith(".json")) {
+            try {
+                final JsonNode node = JSON.readTree(content);
+                final Map<String, String> flat = new TreeMap<>();
+                flattenAnyJsonNode("", node, flat);
+                return flat;
+            } catch (IOException ignored) {
+                return Map.of();
+            }
+        }
+        return Map.of();
     }
 
-    private static void stripSecretJsonFields(final JsonNode node) {
+    private static void flattenAnyJsonNode(final String prefix, final JsonNode node, final Map<String, String> out) {
         if (node instanceof ObjectNode obj) {
-            final List<String> secretKeys = new ArrayList<>();
-            obj.fieldNames().forEachRemaining(name -> {
-                if (isSecretKeyName(name)) {
-                    secretKeys.add(name);
-                }
-            });
-            secretKeys.forEach(obj::remove);
-            obj.elements().forEachRemaining(ProfileBundleService::stripSecretJsonFields);
-        } else if (node instanceof ArrayNode array) {
-            array.elements().forEachRemaining(ProfileBundleService::stripSecretJsonFields);
+            final Iterator<Map.Entry<String, JsonNode>> fields = obj.fields();
+            while (fields.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = fields.next();
+                final String path = prefix.isEmpty() ? entry.getKey() : prefix + "." + entry.getKey();
+                flattenAnyJsonNode(path, entry.getValue(), out);
+            }
+        } else if (!prefix.isEmpty()) {
+            out.put(prefix, node.isTextual() ? node.asText() : node.toString());
         }
+    }
+
+    /**
+     * Merges sanitized incoming portable keys onto an existing local plugin file so that local
+     * non-portable settings (such as credentials, remote URLs, or custom commands) are preserved.
+     */
+    private static String mergePortablePluginFile(
+            final String relativePath, final String existingContent, final String incomingSanitized)
+            throws IOException {
+        final String lower = relativePath.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".cfg")) {
+            try {
+                final StoredDocument existing = TypedConfigDocumentCodec.decode(existingContent);
+                final StoredDocument incoming = TypedConfigDocumentCodec.decode(incomingSanitized);
+                final Map<String, String> merged = new LinkedHashMap<>(existing.encodedValues());
+                merged.putAll(incoming.encodedValues());
+                final long nextRevision =
+                        merged.equals(existing.encodedValues()) ? existing.revision() : existing.revision() + 1L;
+                return TypedConfigDocumentCodec.encode(
+                        new StoredDocument(existing.schemaVersion(), nextRevision, merged));
+            } catch (IOException ignored) {
+                return incomingSanitized;
+            }
+        }
+        if (lower.endsWith(".properties")) {
+            try {
+                final Properties existingProps = new Properties();
+                existingProps.load(new StringReader(existingContent));
+                final Properties incomingProps = new Properties();
+                incomingProps.load(new StringReader(incomingSanitized));
+                final Map<String, String> merged = new TreeMap<>();
+                for (String name : existingProps.stringPropertyNames()) {
+                    merged.put(name, existingProps.getProperty(name, ""));
+                }
+                for (String name : incomingProps.stringPropertyNames()) {
+                    merged.put(name, incomingProps.getProperty(name, ""));
+                }
+                return serializeProperties(merged);
+            } catch (IOException | IllegalArgumentException ignored) {
+                return incomingSanitized;
+            }
+        }
+        if (lower.endsWith(".json")) {
+            try {
+                final JsonNode existingNode = JSON.readTree(existingContent);
+                final JsonNode incomingNode = JSON.readTree(incomingSanitized);
+                if (existingNode instanceof ObjectNode existingObj && incomingNode instanceof ObjectNode incomingObj) {
+                    final ObjectNode merged = existingObj.deepCopy();
+                    incomingObj
+                            .fields()
+                            .forEachRemaining(entry ->
+                                    merged.set(entry.getKey(), entry.getValue().deepCopy()));
+                    return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(merged);
+                }
+            } catch (IOException ignored) {
+                return incomingSanitized;
+            }
+        }
+        return incomingSanitized;
+    }
+
+    private static String serializeProperties(final Map<String, String> sortedEntries) {
+        final StringBuilder out = new StringBuilder();
+        for (Map.Entry<String, String> entry : new TreeMap<>(sortedEntries).entrySet()) {
+            final Properties single = new Properties();
+            single.setProperty(entry.getKey(), entry.getValue());
+            final StringWriter writer = new StringWriter();
+            try {
+                single.store(writer, null);
+            } catch (IOException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+            for (String line : writer.toString().split("\\R")) {
+                if (!line.startsWith("#") && !line.isEmpty()) {
+                    out.append(line).append('\n');
+                }
+            }
+        }
+        return out.toString();
     }
 
     private static Map<String, String> flattenPortableSettings(final ObjectNode portableConfig) {

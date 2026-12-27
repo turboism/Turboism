@@ -105,12 +105,26 @@ final class McpSkinningDomain {
     }
 
     McpToolCatalog tools() {
+        final String readCap = "cubism.editor-model.objects.read";
+        final String writeCap = "cubism.editor-model.edit.part-object.edit-glue";
+        final List<String> readVersions = McpVersionMatrix.capability(readCap);
+        final List<String> writeVersions = McpVersionMatrix.capability(writeCap);
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         definition(false),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                readCap,
+                                readVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "inspect",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        readVersions,
+                                        "Reads ArtMesh, rotation chain, glue, and deform-path skinning candidates"))),
                         execution,
                         arguments -> inspect()),
                 McpRegisteredTool.typed(
@@ -118,6 +132,16 @@ final class McpSkinningDomain {
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                writeCap,
+                                writeVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "apply",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        false,
+                                        McpVersionSupport.UndoVerification.EXACT_HOST_VERIFIED,
+                                        writeVersions,
+                                        "Applies native Glue Skinning in a standalone host Undo group"))),
                         execution,
                         this::apply),
                 McpRegisteredTool.typed(
@@ -125,6 +149,16 @@ final class McpSkinningDomain {
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                writeCap,
+                                writeVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "apply_from_deform_path",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        false,
+                                        McpVersionSupport.UndoVerification.EXACT_HOST_VERIFIED,
+                                        writeVersions,
+                                        "Generates rotation chain from Deform Path and applies native Glue Skinning"))),
                         execution,
                         this::applyFromDeformPath),
                 McpRegisteredTool.typed(
@@ -132,6 +166,16 @@ final class McpSkinningDomain {
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                writeCap,
+                                writeVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "apply_multi",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        false,
+                                        McpVersionSupport.UndoVerification.EXACT_HOST_VERIFIED,
+                                        writeVersions,
+                                        "Applies native Glue Skinning to multiple ArtMeshes in one Undo group"))),
                         execution,
                         this::applyMulti)));
     }

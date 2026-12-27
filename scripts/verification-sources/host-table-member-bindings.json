@@ -128,9 +128,7 @@
         "owner": "jp/noids/design/layer/core/a",
         "memberKind": "method",
         "overrides": {
-          "5.0.00..5.1.03": {
-            "kind": "literal"
-          }
+          "5.0.00..5.1.03": null
         }
       },
       "robotMoveDescriptor": {
@@ -5789,13 +5787,22 @@
     },
     "ow-hitarea.json": {
       "coreModelDrawableViewsGetter": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberKind": "method",
+        "descriptor": "()[Lcom/live2d/sdk/cubism/core/CubismDrawableView;"
       },
       "coreModelFindDrawableMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/sdk/cubism/core/CubismDrawableView;"
       },
       "drawableViewIdGetter": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismDrawableView",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
       },
       "generation": {
         "kind": "literal"
@@ -6328,25 +6335,46 @@
         "memberKind": "method"
       },
       "coreItemGetIdMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owners": [ "com/live2d/sdk/cubism/core/CubismParameterView", "com/live2d/sdk/cubism/core/CubismPartView", "com/live2d/sdk/cubism/core/CubismDrawableView" ],
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
       },
       "coreModelGetDrawablesMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberKind": "method",
+        "descriptor": "()[Lcom/live2d/sdk/cubism/core/CubismDrawableView;"
       },
       "coreModelGetOffscreenViewsMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberKind": "method",
+        "descriptor": "()[Lcom/live2d/sdk/cubism/core/CubismOffscreenRenderingView;"
       },
       "coreModelGetParametersMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberKind": "method",
+        "descriptor": "()[Lcom/live2d/sdk/cubism/core/CubismParameterView;"
       },
       "coreModelGetPartsMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberKind": "method",
+        "descriptor": "()[Lcom/live2d/sdk/cubism/core/CubismPartView;"
       },
       "coreModelGetRenderOrdersMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberKind": "method",
+        "descriptor": "()[I"
       },
       "coreOffscreenGetRefPartIndexMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismOffscreenRenderingView",
+        "memberKind": "method",
+        "descriptor": "()I"
       },
       "fpsSupported": {
         "kind": "literal"
@@ -6358,7 +6386,10 @@
         "kind": "literal"
       },
       "kotlinUnitInstanceField": {
-        "kind": "literal"
+        "kind": "external_member",
+        "owner": "@value:kotlinUnitClass",
+        "memberKind": "field",
+        "reason": "Kotlin stdlib kotlin.Unit.INSTANCE singleton field (external runtime, outside Cubism host JARs)"
       },
       "modelCanvasHeightGetter": {
         "owner": "@value:modelSdkClass",
@@ -6487,7 +6518,10 @@
         "memberKind": "method"
       },
       "rectGetCenterMethod": {
-        "kind": "literal"
+        "kind": "member",
+        "owner": "com/live2d/type/CRect",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CPoint;"
       },
       "renderOrderGetModelViewMethod": {
         "owner": "@value:renderOrderWidgetClass",

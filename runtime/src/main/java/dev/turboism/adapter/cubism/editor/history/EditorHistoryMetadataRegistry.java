@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Process-local, weakly held metadata for native Undo entries. */
 public final class EditorHistoryMetadataRegistry {
@@ -21,9 +22,15 @@ public final class EditorHistoryMetadataRegistry {
     private static final Map<IdentityReference, EntryMetadata> ENTRIES = new HashMap<>();
     private static final ReferenceQueue<Object> OBSERVED_COLLECTED = new ReferenceQueue<>();
     private static final java.util.Set<IdentityReference> NATIVE_INGRESS_OBSERVED = new java.util.HashSet<>();
+    private static final AtomicLong METADATA_EPOCH = new AtomicLong();
     private static long nextEntryId;
 
     private EditorHistoryMetadataRegistry() {}
+
+    /** Returns the monotonic epoch incremented whenever any entry metadata is registered or updated. */
+    static long metadataEpoch() {
+        return METADATA_EPOCH.get();
+    }
 
     /** Associates a compatibility action with a native Undo entry. */
     public static synchronized void register(final Object nativeEntry, final HistoryAction action) {
@@ -39,6 +46,7 @@ public final class EditorHistoryMetadataRegistry {
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
                         current.observedSwing()));
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /** Associates authoritative operation-time semantic detail with a native Undo entry. */
@@ -55,6 +63,7 @@ public final class EditorHistoryMetadataRegistry {
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
                         current.observedSwing()));
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /** Atomically associates captured detail and an optional compatibility action. */
@@ -79,6 +88,7 @@ public final class EditorHistoryMetadataRegistry {
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
                         current.observedSwing()));
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /**
@@ -121,6 +131,7 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(observedDetail),
                         nativeGroupCount,
                         current.observedSwing()));
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /**
@@ -148,6 +159,7 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(result.detail()),
                         current.observedNativeGroupCount(),
                         Optional.of(result)));
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /**
@@ -177,6 +189,7 @@ public final class EditorHistoryMetadataRegistry {
                         updatedObservedDetail,
                         current.observedNativeGroupCount(),
                         Optional.of(result)));
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /** Associates a committed authoring transaction with a native Undo entry. */
@@ -193,6 +206,7 @@ public final class EditorHistoryMetadataRegistry {
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
                         current.observedSwing()));
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /** Atomically registers the complete authoritative transaction annotation. */
@@ -220,6 +234,7 @@ public final class EditorHistoryMetadataRegistry {
                         current.observedDetail(),
                         current.observedNativeGroupCount(),
                         current.observedSwing()));
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /**

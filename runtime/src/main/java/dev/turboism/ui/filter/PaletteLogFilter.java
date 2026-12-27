@@ -60,6 +60,7 @@ final class PaletteFilterState {
     volatile JTree tree;
     volatile TreeModel treeModel;
     volatile FilteredTreeModel filteredTreeModel;
+    volatile List<javax.swing.tree.TreePath> unfilteredExpandedPaths = List.of();
     volatile boolean treeFilterScheduled;
     volatile long treeFilterGeneration;
     volatile Object tableModel;
@@ -77,6 +78,12 @@ final class PaletteFilterState {
     volatile boolean appliedShowInfo = true;
     volatile boolean appliedShowWarn = true;
     volatile boolean appliedShowError = true;
+    volatile javax.swing.text.DefaultStyledDocument transientLogDoc;
+    volatile int transientLogSourceLength = -1;
+    volatile String transientLogKeyword = "";
+    volatile boolean transientLogShowInfo = true;
+    volatile boolean transientLogShowWarn = true;
+    volatile boolean transientLogShowError = true;
     volatile DocumentListener sourceDocumentListener;
     volatile boolean mirroringToSource;
     volatile boolean attached;
@@ -148,6 +155,9 @@ final class PaletteLogFilter {
             if (state.filterBox == null) {
                 state.filterBox =
                         PaletteToolbarSupport.createFilterBox(contribution.placeholderKey(), state.filterText, text -> {
+                            if (host.isApplyingViewState()) {
+                                return;
+                            }
                             state.filterText = PaletteFilterHostOperations.normalize(text);
                             refreshFilteredLogText(state);
                             publishLogFilter(host, state);
@@ -162,18 +172,27 @@ final class PaletteLogFilter {
             }
             if (state.infoButton == null) {
                 state.infoButton = createLogLevelButton("info", LogLevel.INFO, () -> state.showInfo, () -> {
+                    if (host.isApplyingViewState()) {
+                        return;
+                    }
                     state.showInfo = !state.showInfo;
                     refreshLogLevelButtons(state);
                     refreshFilteredLogText(state);
                     publishLogFilter(host, state);
                 });
                 state.warnButton = createLogLevelButton("warn", LogLevel.WARN, () -> state.showWarn, () -> {
+                    if (host.isApplyingViewState()) {
+                        return;
+                    }
                     state.showWarn = !state.showWarn;
                     refreshLogLevelButtons(state);
                     refreshFilteredLogText(state);
                     publishLogFilter(host, state);
                 });
                 state.errorButton = createLogLevelButton("error", LogLevel.ERROR, () -> state.showError, () -> {
+                    if (host.isApplyingViewState()) {
+                        return;
+                    }
                     state.showError = !state.showError;
                     refreshLogLevelButtons(state);
                     refreshFilteredLogText(state);
@@ -292,6 +311,75 @@ final class PaletteLogFilter {
         state.appliedShowInfo = true;
         state.appliedShowWarn = true;
         state.appliedShowError = true;
+        state.transientLogDoc = null;
+        state.transientLogSourceLength = -1;
+        state.transientLogKeyword = "";
+        state.transientLogShowInfo = true;
+        state.transientLogShowWarn = true;
+        state.transientLogShowError = true;
+    }
+
+    /** Applies a read-only filtered document for passive mirror paints without altering live log sync state. */
+    static void applyTransientLogFilter(
+            final PaletteFilterState state,
+            final String keyword,
+            final boolean showInfo,
+            final boolean showWarn,
+            final boolean showError) {
+        final JTextPane pane = state.sourceTextPane;
+        if (pane == null || state.sourceDoc == null) {
+            return;
+        }
+        final String normalized = PaletteFilterHostOperations.normalize(keyword);
+        final boolean filterActive = !normalized.isEmpty() || !showInfo || !showWarn || !showError;
+        if (!filterActive) {
+            if (pane.getDocument() != state.sourceDoc) {
+                pane.setDocument(state.sourceDoc);
+            }
+            return;
+        }
+        final int sourceLength = state.sourceDoc.getLength();
+        if (state.filteredDoc != null
+                && !state.fullRebuildRequired
+                && state.syncedSourceLength == sourceLength
+                && state.appliedLogKeyword.equals(normalized)
+                && state.appliedShowInfo == showInfo
+                && state.appliedShowWarn == showWarn
+                && state.appliedShowError == showError) {
+            if (pane.getDocument() != state.filteredDoc) {
+                pane.setDocument(state.filteredDoc);
+            }
+            return;
+        }
+        if (state.transientLogDoc == null
+                || state.transientLogSourceLength != sourceLength
+                || !state.transientLogKeyword.equals(normalized)
+                || state.transientLogShowInfo != showInfo
+                || state.transientLogShowWarn != showWarn
+                || state.transientLogShowError != showError) {
+            final javax.swing.text.DefaultStyledDocument doc =
+                    new javax.swing.text.DefaultStyledDocument(new javax.swing.text.StyleContext());
+            doc.putProperty(javax.swing.text.DefaultEditorKit.EndOfLineStringProperty, DOCUMENT_LINE_SEPARATOR);
+            final String raw = readAllText(state.sourceDoc);
+            final ChunkFilterResult result =
+                    filterLogChunk(raw, normalized, showInfo, showWarn, showError, LogLevel.INFO, false, false);
+            try {
+                if (!result.text().isEmpty()) {
+                    doc.insertString(0, result.text(), null);
+                }
+            } catch (javax.swing.text.BadLocationException impossible) {
+                throw new AssertionError(impossible);
+            }
+            state.transientLogDoc = doc;
+            state.transientLogSourceLength = sourceLength;
+            state.transientLogKeyword = normalized;
+            state.transientLogShowInfo = showInfo;
+            state.transientLogShowWarn = showWarn;
+            state.transientLogShowError = showError;
+        }
+        if (pane.getDocument() != state.transientLogDoc) {
+            pane.setDocument(state.transientLogDoc);
+        }
     }
 
     private static void recordAppliedFilterCriteria(final PaletteFilterState state) {

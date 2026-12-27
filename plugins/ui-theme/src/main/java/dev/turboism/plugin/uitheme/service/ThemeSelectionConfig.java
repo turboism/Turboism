@@ -26,9 +26,10 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
             CONFIG_ID,
             "native-deformers",
             List.of(),
-            ConfigCodecs.boundedStringList(DeformerPart.values().length, MAX_COLOR_LENGTH));
+            ConfigCodecs.boundedStringList(DeformerPart.values().length, MAX_COLOR_LENGTH),
+            true);
     private static final ConfigKey<List<String>> SELECTED_THEME =
-            new ConfigKey<>(CONFIG_ID, "selected-theme", List.of(), ConfigCodecs.boundedStringList(1, 128));
+            new ConfigKey<>(CONFIG_ID, "selected-theme", List.of(), ConfigCodecs.boundedStringList(1, 128), true);
     private static final ConfigSchema SCHEMA =
             new ConfigSchema(CONFIG_ID, CONFIG_PATH, 1, List.of(SELECTED_THEME, NATIVE_COLORS));
     private volatile Map<String, String> nativeColors = Map.of();

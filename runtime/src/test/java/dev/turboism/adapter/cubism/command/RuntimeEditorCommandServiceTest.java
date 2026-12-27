@@ -1202,4 +1202,121 @@ class RuntimeEditorCommandServiceTest {
             public void close() {}
         };
     }
+
+    @Test
+    void structuredDiagnosticMethodsEnforcePermissionsScopeAndReturnPayloads() {
+        final dev.turboism.sdk.cubism.model.ModelStatistics stats = new dev.turboism.sdk.cubism.model.ModelStatistics(
+                4, 2, 3, 3, 2, 12, 6, 1, 0, 0, java.util.OptionalInt.empty(), java.util.OptionalInt.empty());
+        final dev.turboism.sdk.cubism.model.DeformerValidationReport deformerReport =
+                new dev.turboism.sdk.cubism.model.DeformerValidationReport(2, List.of(), List.of());
+        final dev.turboism.sdk.cubism.model.ParameterMappingReport mappingReport =
+                new dev.turboism.sdk.cubism.model.ParameterMappingReport(5, 2, List.of());
+
+        final EditorCommandAdapter structuredAdapter = new EditorCommandAdapter() {
+            @Override
+            public Set<EditorCommand> available() {
+                return Set.of();
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorCommand command) {
+                return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.id());
+            }
+
+            @Override
+            public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+                return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorParameterizedRequest command) {
+                return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult executeModelingStatistics(
+                    final EditorModelingStatisticsRequest request) {
+                return new dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult(
+                        new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
+                        Optional.of(stats));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorDeformerValidationResult executeDeformerValidation(
+                    final dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest request) {
+                return new dev.turboism.sdk.cubism.command.EditorDeformerValidationResult(
+                        new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
+                        Optional.of(deformerReport));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult
+                    executeParameterMappingValidation(
+                            final dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest request) {
+                return new dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult(
+                        new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
+                        Optional.of(mappingReport));
+            }
+        };
+
+        final RuntimeEditorCommandService denied = new RuntimeEditorCommandService(structuredAdapter, gate(List.of()));
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                denied.executeModelingStatistics(new EditorModelingStatisticsRequest(true))
+                        .commandResult()
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                denied.executeDeformerValidation(
+                                new dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest())
+                        .commandResult()
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                denied.executeParameterMappingValidation(
+                                new dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest())
+                        .commandResult()
+                        .status());
+
+        final AtomicBoolean active = new AtomicBoolean(true);
+        final RuntimeEditorCommandService allowed = new RuntimeEditorCommandService(
+                structuredAdapter,
+                gate(List.of(permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION))),
+                EditorFileCommandResolver.unavailable(),
+                active::get);
+
+        assertEquals(
+                Optional.of(stats),
+                allowed.executeModelingStatistics(new EditorModelingStatisticsRequest(true))
+                        .statistics());
+        assertEquals(
+                Optional.of(deformerReport),
+                allowed.executeDeformerValidation(
+                                new dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest())
+                        .report());
+        assertEquals(
+                Optional.of(mappingReport),
+                allowed.executeParameterMappingValidation(
+                                new dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest())
+                        .report());
+
+        active.set(false);
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                allowed.executeModelingStatistics(new EditorModelingStatisticsRequest(true))
+                        .commandResult()
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                allowed.executeDeformerValidation(
+                                new dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest())
+                        .commandResult()
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                allowed.executeParameterMappingValidation(
+                                new dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest())
+                        .commandResult()
+                        .status());
+    }
 }

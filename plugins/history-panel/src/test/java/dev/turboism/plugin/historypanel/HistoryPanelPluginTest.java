@@ -2,10 +2,12 @@ package dev.turboism.plugin.historypanel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.historypanel.service.HistoryPanelService;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryId;
@@ -332,12 +334,12 @@ class HistoryPanelPluginTest {
         plugin.enable();
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
 
-        context.actions().execute(HistoryPanelService.moveActionId("entry-a"));
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-a"));
         assertEquals(List.of(0), context.movePositions);
 
         context.historySnapshot = new HistorySnapshot(
                 HistorySnapshot.Availability.AVAILABLE, 7, 13, 2, context.historySnapshot.entries(), true, false);
-        context.actions().execute(HistoryPanelService.moveActionId("entry-b"));
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-b"));
         assertEquals(List.of(0), context.movePositions, "stale binding must not move by old index");
     }
 
@@ -362,7 +364,7 @@ class HistoryPanelPluginTest {
         plugin.enable();
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
 
-        context.actions().execute(HistoryPanelService.moveActionId("entry-0"));
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-0"));
 
         assertEquals(List.of(4), context.movePositions);
     }
@@ -392,11 +394,82 @@ class HistoryPanelPluginTest {
         plugin.enable();
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
 
-        final var action = context.actions()
-                .find(HistoryPanelService.moveActionId("entry-jp"))
-                .orElseThrow();
+        final var action =
+                context.actions().find(HistoryPanelService.MOVE_ACTION_ID).orElseThrow();
         assertTrue(!action.label().contains(rawJapanese), "action label leaked raw Japanese: " + action.label());
-        assertTrue(action.label().contains("history.entry.fallback.unmapped"), action.label());
+        assertEquals(
+                List.of(HistoryPanelPlugin.TOGGLE_ACTION_ID, HistoryPanelService.MOVE_ACTION_ID),
+                context.actions().ids());
+    }
+
+    @Test
+    void hundredHistoryUpdatesKeepSingleMoveActionRegistrationAndNavigateAccurately() {
+        final RecordingContext context = new RecordingContext();
+        final List<HistoryEntry> entries = new ArrayList<>();
+        entries.add(new HistoryEntry(
+                0, "Initial", true, Optional.empty(), Optional.of(new HistoryEntryId("entry-0")), Optional.empty()));
+        context.historySnapshot =
+                new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 7, 1, 1, List.copyOf(entries), true, false);
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        final var initialMoveAction =
+                context.actions().find(HistoryPanelService.MOVE_ACTION_ID).orElseThrow();
+        for (int step = 1; step <= 100; step++) {
+            entries.add(new HistoryEntry(
+                    step,
+                    "Step " + step,
+                    true,
+                    Optional.empty(),
+                    Optional.of(new HistoryEntryId("entry-" + step)),
+                    Optional.empty()));
+            context.historySnapshot = new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE,
+                    7,
+                    step + 1L,
+                    entries.size(),
+                    List.copyOf(entries),
+                    true,
+                    false);
+            plugin.onHistoryLifecycle(new HistoryLifecycleEvent.After(
+                    HistoryLifecycleEvent.Kind.RECORD, true, entries.size(), entries.size()));
+            assertEquals(
+                    List.of(HistoryPanelPlugin.TOGGLE_ACTION_ID, HistoryPanelService.MOVE_ACTION_ID),
+                    context.actions().ids(),
+                    "refresh must never churn per-entry action registrations");
+            assertSame(
+                    initialMoveAction,
+                    context.actions().find(HistoryPanelService.MOVE_ACTION_ID).orElseThrow());
+        }
+
+        // Selection change with unchanged snapshot must not re-contribute the panel
+        final int panelsBeforeSelection = context.uiHost.panels().size();
+        plugin.onSelectionChanged(new dev.turboism.sdk.cubism.event.SelectionChangedEvent(
+                dev.turboism.sdk.cubism.service.query.SelectionSummary.empty(),
+                dev.turboism.sdk.cubism.service.query.SelectionSummary.empty()));
+        assertEquals(panelsBeforeSelection, context.uiHost.panels().size());
+
+        // Clicking an arbitrary row navigates accurately via sourceId
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-100"));
+        assertEquals(List.of(100), context.movePositions);
+
+        // Dismissing the panel unregisters the single move action
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+        assertEquals(
+                List.of(HistoryPanelPlugin.TOGGLE_ACTION_ID), context.actions().ids());
+    }
+
+    private static dev.turboism.sdk.action.ActionRegistry.ActionContext toggleContext(final String entryId) {
+        final dev.turboism.sdk.action.UiActionEvent event =
+                dev.turboism.sdk.action.UiActionEvent.toggle(HistoryPanelService.toggleControlId(entryId), true);
+        return new dev.turboism.sdk.action.ActionRegistry.ActionContext() {
+            @Override
+            public Optional<dev.turboism.sdk.action.UiActionEvent> uiEvent() {
+                return Optional.of(event);
+            }
+        };
     }
 
     private static final class RecordingContext extends FakePluginContext {
