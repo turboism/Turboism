@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.ui.host.EdtDispatch;
 import java.io.File;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.Reader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -43,12 +44,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Consumer;
 
 /**
@@ -2248,7 +2250,7 @@ final class VerifiedEditorFileCommandOperations {
 
         // Disable nested strip fan-out when multiple pages already run concurrently on the shared lane.
         final List<CompletableFuture<byte[]>> futures = new ArrayList<>(pageCount);
-        final Future<?>[] submittedTasks = new Future<?>[pageCount];
+        final AtomicReferenceArray<Future<?>> submittedTasks = new AtomicReferenceArray<>(pageCount);
         final AtomicBoolean batchFailed = new AtomicBoolean(false);
         final AtomicReference<Throwable> firstFailure = new AtomicReference<>();
         for (int i = 0; i < pageCount; i++) {
@@ -2256,6 +2258,11 @@ final class VerifiedEditorFileCommandOperations {
         }
 
         for (int i = 0; i < pageCount; i++) {
+            if (Thread.currentThread().isInterrupted()) {
+                batchFailed.set(true);
+                cancelTextureEncodeBatch(futures, submittedTasks);
+                throw new InterruptedIOException("PNG texture encoding interrupted");
+            }
             if (batchFailed.get()) {
                 futures.get(i).cancel(true);
                 continue;
@@ -2284,8 +2291,10 @@ final class VerifiedEditorFileCommandOperations {
                 }
             };
             try {
-                submittedTasks[i] = TEXTURE_ENCODE_LANE.submit(task);
+                final Future<?> submitted = TEXTURE_ENCODE_LANE.submit(task);
+                submittedTasks.set(i, submitted);
                 if (batchFailed.get()) {
+                    submitted.cancel(true);
                     cancelTextureEncodeBatch(futures, submittedTasks);
                 }
             } catch (final RejectedExecutionException saturated) {
@@ -2305,12 +2314,21 @@ final class VerifiedEditorFileCommandOperations {
 
         for (int i = 0; i < pageCount; i++) {
             try {
-                encoded[i] = futures.get(i).join();
-            } catch (CompletionException wrapped) {
+                encoded[i] = futures.get(i).get();
+            } catch (InterruptedException interrupted) {
+                batchFailed.set(true);
+                cancelTextureEncodeBatch(futures, submittedTasks);
+                Thread.currentThread().interrupt();
+                final InterruptedIOException io = new InterruptedIOException("PNG texture encoding interrupted");
+                io.initCause(interrupted);
+                throw io;
+            } catch (ExecutionException wrapped) {
+                batchFailed.set(true);
                 cancelTextureEncodeBatch(futures, submittedTasks);
                 final Throwable root = firstFailure.get();
                 throw unwrapTextureEncodeFailure(root != null ? root : wrapped.getCause());
             } catch (CancellationException cancelled) {
+                batchFailed.set(true);
                 cancelTextureEncodeBatch(futures, submittedTasks);
                 final Throwable root = firstFailure.get();
                 throw unwrapTextureEncodeFailure(root != null ? root : cancelled);
@@ -2320,11 +2338,12 @@ final class VerifiedEditorFileCommandOperations {
     }
 
     private static void cancelTextureEncodeBatch(
-            final List<CompletableFuture<byte[]>> futures, final Future<?>[] submittedTasks) {
+            final List<CompletableFuture<byte[]>> futures, final AtomicReferenceArray<Future<?>> submittedTasks) {
         for (CompletableFuture<byte[]> future : futures) {
             future.cancel(true);
         }
-        for (Future<?> submitted : submittedTasks) {
+        for (int i = 0; i < submittedTasks.length(); i++) {
+            final Future<?> submitted = submittedTasks.get(i);
             if (submitted != null) {
                 submitted.cancel(true);
             }

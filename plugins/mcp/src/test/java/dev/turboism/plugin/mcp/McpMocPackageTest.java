@@ -458,6 +458,51 @@ class McpMocPackageTest {
         }
     }
 
+    @Test
+    void callerInterruptionCancelsSiblingTextureEncodeTasksAndRestoresInterruptStatus() throws Exception {
+        if (Runtime.getRuntime().availableProcessors() <= 1) {
+            return;
+        }
+        List<CubismExportTexture> textures = List.of(patternedTexture(4, 4, 1), patternedTexture(4, 4, 2));
+        var workersStarted = new java.util.concurrent.CountDownLatch(2);
+        var workersInterrupted = new java.util.concurrent.CountDownLatch(2);
+        var callerFailure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var interruptFlagPreserved = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        Thread caller = new Thread(() -> {
+            try {
+                McpMocPackage.encodeTextures(textures, 1024, (tex, limit, allowStrips) -> {
+                    workersStarted.countDown();
+                    try {
+                        new java.util.concurrent.CountDownLatch(1).await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        workersInterrupted.countDown();
+                        Thread.currentThread().interrupt();
+                        throw new InterruptedIOException("cancelled");
+                    }
+                    return new byte[0];
+                });
+            } catch (Throwable thrown) {
+                callerFailure.set(thrown);
+                interruptFlagPreserved.set(Thread.currentThread().isInterrupted());
+            } finally {
+                Thread.interrupted();
+            }
+        });
+        caller.start();
+        assertTrue(
+                workersStarted.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                "Both worker tasks should start before caller interruption");
+        caller.interrupt();
+        caller.join(2000);
+        assertFalse(caller.isAlive(), "Caller thread should exit promptly when interrupted");
+        assertInstanceOf(InterruptedIOException.class, callerFailure.get());
+        assertTrue(interruptFlagPreserved.get(), "Caller interrupt status must be restored");
+        assertTrue(
+                workersInterrupted.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                "All sibling workers should be interrupted when caller is interrupted");
+    }
+
     private static CubismExportTexture patternedTexture(int width, int height, int seed) {
         int[] argb = new int[width * height];
         for (int y = 0; y < height; y++) {

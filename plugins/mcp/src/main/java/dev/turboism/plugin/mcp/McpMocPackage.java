@@ -10,6 +10,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.zip.*;
 
 /** Owned official bytes to a bounded deterministic archive. No host/file access or dynamic paths. */
@@ -397,7 +398,7 @@ final class McpMocPackage {
         }
 
         List<CompletableFuture<byte[]>> futures = new ArrayList<>(count);
-        Future<?>[] submittedTasks = new Future<?>[count];
+        AtomicReferenceArray<Future<?>> submittedTasks = new AtomicReferenceArray<>(count);
         AtomicBoolean batchFailed = new AtomicBoolean(false);
         AtomicReference<Throwable> firstFailure = new AtomicReference<>();
         for (int i = 0; i < count; i++) {
@@ -405,6 +406,11 @@ final class McpMocPackage {
         }
 
         for (int i = 0; i < count; i++) {
+            if (Thread.currentThread().isInterrupted()) {
+                batchFailed.set(true);
+                cancelAll(futures, submittedTasks);
+                throw new InterruptedIOException("PNG texture encoding interrupted");
+            }
             if (batchFailed.get()) {
                 futures.get(i).cancel(true);
                 continue;
@@ -433,8 +439,10 @@ final class McpMocPackage {
                 }
             };
             try {
-                submittedTasks[i] = SHARED_ENCODE_LANE.submit(task);
+                Future<?> submitted = SHARED_ENCODE_LANE.submit(task);
+                submittedTasks.set(i, submitted);
                 if (batchFailed.get()) {
+                    submitted.cancel(true);
                     cancelAll(futures, submittedTasks);
                 }
             } catch (RejectedExecutionException saturated) {
@@ -455,12 +463,21 @@ final class McpMocPackage {
 
         for (int i = 0; i < count; i++) {
             try {
-                results[i] = futures.get(i).join();
-            } catch (CompletionException wrapped) {
+                results[i] = futures.get(i).get();
+            } catch (InterruptedException interrupted) {
+                batchFailed.set(true);
+                cancelAll(futures, submittedTasks);
+                Thread.currentThread().interrupt();
+                InterruptedIOException io = new InterruptedIOException("PNG texture encoding interrupted");
+                io.initCause(interrupted);
+                throw io;
+            } catch (ExecutionException wrapped) {
+                batchFailed.set(true);
                 cancelAll(futures, submittedTasks);
                 Throwable root = firstFailure.get();
                 throw unwrapEncodeFailure(root != null ? root : wrapped.getCause());
             } catch (CancellationException cancelled) {
+                batchFailed.set(true);
                 cancelAll(futures, submittedTasks);
                 Throwable root = firstFailure.get();
                 throw unwrapEncodeFailure(root != null ? root : cancelled);
@@ -480,7 +497,7 @@ final class McpMocPackage {
             AtomicReference<Throwable> firstFailure,
             AtomicBoolean batchFailed,
             List<CompletableFuture<byte[]>> futures,
-            Future<?>[] submittedTasks,
+            AtomicReferenceArray<Future<?>> submittedTasks,
             CompletableFuture<byte[]> completion) {
         if (firstFailure.compareAndSet(null, failure)) {
             batchFailed.set(true);
@@ -489,11 +506,13 @@ final class McpMocPackage {
         completion.completeExceptionally(failure);
     }
 
-    private static void cancelAll(List<CompletableFuture<byte[]>> futures, Future<?>[] submittedTasks) {
+    private static void cancelAll(
+            List<CompletableFuture<byte[]>> futures, AtomicReferenceArray<Future<?>> submittedTasks) {
         for (CompletableFuture<byte[]> future : futures) {
             future.cancel(true);
         }
-        for (Future<?> submitted : submittedTasks) {
+        for (int i = 0; i < submittedTasks.length(); i++) {
+            Future<?> submitted = submittedTasks.get(i);
             if (submitted != null) {
                 submitted.cancel(true);
             }
