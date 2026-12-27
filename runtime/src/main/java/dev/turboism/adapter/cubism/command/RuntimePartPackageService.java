@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
-import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.permissions.PermissionGateNarrowable;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
@@ -18,7 +18,8 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /** Runtime {@link PartPackageService} backed by the verified editor command pipeline. */
-public final class RuntimePartPackageService implements PartPackageService {
+public final class RuntimePartPackageService
+        implements PartPackageService, PermissionGateNarrowable<PartPackageService> {
     private static final String INSPECT_OPERATION = "partPackages.inspect";
 
     private final EditorCommandService editorCommands;
@@ -56,6 +57,7 @@ public final class RuntimePartPackageService implements PartPackageService {
      * @param narrowedGate narrowed Cubism permission gate; must not be null
      * @return a derived part-package service bound to {@code narrowedGate}
      */
+    @Override
     public RuntimePartPackageService withPermissionGate(final CubismPermissionGate narrowedGate) {
         return new RuntimePartPackageService(editorCommands, adapter, fileResolver, narrowedGate, activeScope);
     }
@@ -69,7 +71,7 @@ public final class RuntimePartPackageService implements PartPackageService {
     public PartPackageSummary inspect(final UserFileHandle sourceFile) {
         requireActiveScope();
         Objects.requireNonNull(sourceFile, "sourceFile");
-        permissions.require(CubismFacadeImpl.MODEL_READ_PERMISSION, INSPECT_OPERATION);
+        permissions.require(PermissionIds.TURBOISM_CUBISM_MODEL_READ, INSPECT_OPERATION);
         permissions.require(PermissionIds.TURBOISM_FILE_READ, INSPECT_OPERATION);
         if (!adapter.isAvailable()) {
             throw new UnsupportedOperationException(INSPECT_OPERATION);
@@ -92,7 +94,7 @@ public final class RuntimePartPackageService implements PartPackageService {
         Objects.requireNonNull(destination, "destination");
         Objects.requireNonNull(overwritePolicy, "overwritePolicy");
         Objects.requireNonNull(options, "options");
-        permissions.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "partPackages.exportParts");
+        permissions.require(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "partPackages.exportParts");
         permissions.require(PermissionIds.TURBOISM_FILE_WRITE, "partPackages.exportParts");
         return editorCommands.execute(new EditorFileCommandRequest(
                 EditorFileCommand.EXPORT_MODEL_PART_PACKAGE, destination, overwritePolicy, Optional.of(options)));
@@ -104,8 +106,8 @@ public final class RuntimePartPackageService implements PartPackageService {
         requireActiveScope();
         Objects.requireNonNull(sourceFile, "sourceFile");
         Objects.requireNonNull(options, "options");
-        permissions.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "partPackages.importParts");
-        permissions.require(CubismFacadeImpl.MODEL_WRITE_PERMISSION, "partPackages.importParts");
+        permissions.require(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "partPackages.importParts");
+        permissions.require(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "partPackages.importParts");
         permissions.require(PermissionIds.TURBOISM_FILE_READ, "partPackages.importParts");
         return editorCommands.execute(new EditorFileCommandRequest(
                 EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,

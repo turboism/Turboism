@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
 import dev.turboism.permissions.CubismFacadeNarrowable;
 import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.permissions.PermissionGateNarrowable;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
 import dev.turboism.sdk.cubism.CubismActivitySnapshot;
@@ -1770,9 +1771,10 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         this.skinningService = parent.skinningService;
         this.modelTemplateService = parent.modelTemplateService;
         this.deformPathService = parent.deformPathService;
-        this.partPackageService = parent.partPackageService
-                        instanceof dev.turboism.adapter.cubism.command.RuntimePartPackageService runtimePartPackages
-                ? runtimePartPackages.withPermissionGate(this.permissionGate)
+        this.partPackageService = parent.partPackageService instanceof PermissionGateNarrowable<?> narrowable
+                        && narrowable.withPermissionGate(this.permissionGate)
+                                instanceof dev.turboism.sdk.cubism.model.PartPackageService narrowedPartPackages
+                ? narrowedPartPackages
                 : parent.partPackageService;
         this.externalAppLink = parent.externalAppLink;
         this.psdExportService = parent.psdExportService;
