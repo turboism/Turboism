@@ -45,10 +45,13 @@ final class HostTableJarVerifier {
     private static final String SIDECAR_KIND_MEMBER = "member";
     private static final String SIDECAR_KIND_EXTERNAL_MEMBER = "external_member";
     private static final String SIDECAR_KIND_CLASS = "class";
+    private static final String SIDECAR_KIND_CLASS_SUFFIX = "class_suffix";
+    private static final String SIDECAR_KIND_DESCRIPTOR_FRAGMENT = "descriptor_fragment";
     private static final String SIDECAR_KIND_LITERAL = "literal";
     private static final String SIDECAR_KIND_NON_HOST_DESCRIPTOR = "non_host_descriptor";
     private static final String SIDECAR_KIND_PREFIX = "prefix";
     private static final String SIDECAR_KIND_SYNTHETIC = "synthetic";
+    private static final Pattern NON_OBFUSCATED_PACKAGE_SEGMENT = Pattern.compile("[A-Za-z_][A-Za-z0-9_]+");
     private static final String VALUE_REF_PREFIX = "@value:";
     private static final String HOST_SYMBOL_REF_PREFIX = "@hostSymbol:";
 
@@ -74,6 +77,37 @@ final class HostTableJarVerifier {
 
         boolean hasAnyMember(final String name) {
             return fields.containsKey(name) || methods.containsKey(name);
+        }
+
+        boolean matchesDescriptorFragment(final String owner, final String fragment, final String memberKind) {
+            if (fragment == null || fragment.isEmpty()) {
+                return false;
+            }
+            final boolean checkFields = memberKind == null || "field".equals(memberKind);
+            final boolean checkMethods = memberKind == null || "method".equals(memberKind);
+            if (checkFields) {
+                for (final Map.Entry<String, Set<String>> entry : fields.entrySet()) {
+                    final String fieldName = entry.getKey();
+                    for (final String descriptor : entry.getValue()) {
+                        if (descriptor.contains(fragment)
+                                || (owner + "." + fieldName + ":" + descriptor).contains(fragment)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if (checkMethods) {
+                for (final Map.Entry<String, Set<String>> entry : methods.entrySet()) {
+                    final String methodName = entry.getKey();
+                    for (final String descriptor : entry.getValue()) {
+                        if (descriptor.contains(fragment)
+                                || (owner + "." + methodName + descriptor).contains(fragment)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
     }
 
@@ -805,8 +839,78 @@ final class HostTableJarVerifier {
             }
             return;
         }
+        if (SIDECAR_KIND_PREFIX.equals(kind)) {
+            if (extractStrictPrefixPackage(value) == null) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid prefix binding '"
+                                + value
+                                + "': must be a non-obfuscated host package or descriptor prefix without '$'>",
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_CLASS_SUFFIX.equals(kind)) {
+            if (binding.base() == null || binding.base().isBlank()) {
+                recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar base 'null'>", version);
+                return;
+            }
+            final String resolvedBase =
+                    resolveSidecarOwner(binding.base(), resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+            if (resolvedBase == null || resolvedBase.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar base '" + binding.base() + "'>",
+                        version);
+                return;
+            }
+            final String composed = composeClassSuffixTarget(resolvedBase, value);
+            if (composed == null) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid class_suffix target '" + resolvedBase + value + "'>",
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_DESCRIPTOR_FRAGMENT.equals(kind)) {
+            if (binding.memberKind() != null
+                    && !"field".equals(binding.memberKind())
+                    && !"method".equals(binding.memberKind())) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid descriptor_fragment memberKind '" + binding.memberKind() + "'>",
+                        version);
+                return;
+            }
+            if (binding.owners().isEmpty()) {
+                recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar owner 'null'>", version);
+                return;
+            }
+            for (final String rawOwner : binding.owners()) {
+                final String owner =
+                        resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+                if (owner == null || owner.isBlank()) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            "<unresolved sidecar owner '" + rawOwner + "'>",
+                            version);
+                    return;
+                }
+            }
+            return;
+        }
         if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
-                || SIDECAR_KIND_PREFIX.equals(kind)
                 || SIDECAR_KIND_SYNTHETIC.equals(kind)
                 || SIDECAR_KIND_CLASS.equals(kind)) {
             return;
@@ -1105,9 +1209,102 @@ final class HostTableJarVerifier {
             }
             return;
         }
-        if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
-                || SIDECAR_KIND_PREFIX.equals(kind)
-                || SIDECAR_KIND_SYNTHETIC.equals(kind)) {
+        if (SIDECAR_KIND_PREFIX.equals(kind)) {
+            final String packagePrefix = extractStrictPrefixPackage(value);
+            if (packagePrefix == null) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid prefix binding '"
+                                + value
+                                + "': must be a non-obfuscated host package or descriptor prefix without '$'>",
+                        version);
+                return;
+            }
+            if (!hasPackagePrefix(inventory.classes(), packagePrefix)) {
+                recordMissing(missingByKey, tableName, "values." + key, packagePrefix + "*", version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_CLASS_SUFFIX.equals(kind)) {
+            if (binding.base() == null || binding.base().isBlank()) {
+                recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar base 'null'>", version);
+                return;
+            }
+            final String resolvedBase =
+                    resolveSidecarOwner(binding.base(), resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+            if (resolvedBase == null || resolvedBase.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar base '" + binding.base() + "'>",
+                        version);
+                return;
+            }
+            final String composed = composeClassSuffixTarget(resolvedBase, value);
+            if (composed == null) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid class_suffix target '" + resolvedBase + value + "'>",
+                        version);
+                return;
+            }
+            if (!inventory.classes().contains(composed)) {
+                recordMissing(missingByKey, tableName, "values." + key, composed, version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_DESCRIPTOR_FRAGMENT.equals(kind)) {
+            if (binding.memberKind() != null
+                    && !"field".equals(binding.memberKind())
+                    && !"method".equals(binding.memberKind())) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid descriptor_fragment memberKind '" + binding.memberKind() + "'>",
+                        version);
+                return;
+            }
+            if (binding.owners().isEmpty()) {
+                recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar owner 'null'>", version);
+                return;
+            }
+            for (final String rawOwner : binding.owners()) {
+                final String owner =
+                        resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+                if (owner == null || owner.isBlank()) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            "<unresolved sidecar owner '" + rawOwner + "'>",
+                            version);
+                    continue;
+                }
+                if (!inventory.classes().contains(owner)) {
+                    recordMissing(missingByKey, tableName, "values." + key, owner, version);
+                    continue;
+                }
+                if (inventory.hasMemberInspection()) {
+                    final ClassMembers members = inventory.readMembers(owner);
+                    if (members == null || !members.matchesDescriptorFragment(owner, value, binding.memberKind())) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "values." + key,
+                                owner + "<descriptor_fragment:" + value + ">",
+                                version);
+                    }
+                }
+            }
+            return;
+        }
+        if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind) || SIDECAR_KIND_SYNTHETIC.equals(kind)) {
             return;
         }
         if (SIDECAR_KIND_CLASS.equals(kind)) {
@@ -1160,6 +1357,7 @@ final class HostTableJarVerifier {
     private static ResolvedSidecarBinding resolveSidecarBinding(final JsonNode spec, final String version) {
         String kind = textOrNull(spec.get("kind"));
         List<String> owners = readSidecarOwners(spec);
+        String base = textOrNull(spec.get("base"));
         String memberKind = textOrNull(spec.get("memberKind"));
         String descriptor = textOrNull(spec.get("descriptor"));
         String reason = textOrNull(spec.get("reason"));
@@ -1174,7 +1372,7 @@ final class HostTableJarVerifier {
                 }
                 final JsonNode patch = entry.getValue();
                 if (patch == null || patch.isNull()) {
-                    return new ResolvedSidecarBinding(null, List.of(), null, null, null, true);
+                    return new ResolvedSidecarBinding(null, List.of(), null, null, null, null, true);
                 }
                 if (patch.isTextual()) {
                     owners = List.of(patch.asText());
@@ -1184,6 +1382,9 @@ final class HostTableJarVerifier {
                     }
                     if (patch.has("owner") || patch.has("owners")) {
                         owners = readSidecarOwners(patch);
+                    }
+                    if (patch.has("base")) {
+                        base = textOrNull(patch.get("base"));
                     }
                     if (patch.has("memberKind")) {
                         memberKind = textOrNull(patch.get("memberKind"));
@@ -1200,7 +1401,7 @@ final class HostTableJarVerifier {
         if (kind == null && (!owners.isEmpty() || memberKind != null)) {
             kind = SIDECAR_KIND_MEMBER;
         }
-        return new ResolvedSidecarBinding(kind, List.copyOf(owners), memberKind, descriptor, reason, false);
+        return new ResolvedSidecarBinding(kind, List.copyOf(owners), base, memberKind, descriptor, reason, false);
     }
 
     private static List<String> readSidecarOwners(final JsonNode node) {
@@ -1256,6 +1457,59 @@ final class HostTableJarVerifier {
             return resolvedValues.get(refKey);
         }
         return rawDescriptor;
+    }
+
+    private static String composeClassSuffixTarget(final String resolvedBase, final String suffix) {
+        if (resolvedBase == null || resolvedBase.isBlank() || suffix == null || suffix.isBlank()) {
+            return null;
+        }
+        final String composed = normalizeClassReference(resolvedBase + suffix);
+        if (composed.isBlank() || composed.contains("//")) {
+            return null;
+        }
+        return composed;
+    }
+
+    /**
+     * Extracts the internal package prefix from a strict {@code kind: "prefix"} binding value,
+     * rejecting inner-class {@code $} tokens, single-segment obfuscated identifiers, and fragments.
+     */
+    static String extractStrictPrefixPackage(final String value) {
+        if (value == null || value.isBlank() || value.indexOf('$') >= 0) {
+            return null;
+        }
+        final String candidate;
+        if (isHostClassPath(value)) {
+            if (!value.endsWith("/") && !value.endsWith(".")) {
+                return null;
+            }
+            candidate = normalizeInternalName(value);
+        } else if ((value.startsWith("(") || value.startsWith("L") || value.startsWith("[")) && value.endsWith("/")) {
+            final int lastL = value.lastIndexOf('L');
+            if (lastL < 0 || lastL + 1 >= value.length()) {
+                return null;
+            }
+            candidate = value.substring(lastL + 1);
+            if (!isHostClassPath(candidate) || candidate.indexOf(';') >= 0) {
+                return null;
+            }
+        } else {
+            return null;
+        }
+        if (!candidate.endsWith("/")) {
+            return null;
+        }
+        final String withoutTrailingSlash = candidate.substring(0, candidate.length() - 1);
+        final String[] segments = withoutTrailingSlash.split("/", -1);
+        if (segments.length < 3) {
+            return null;
+        }
+        for (final String segment : segments) {
+            if (!NON_OBFUSCATED_PACKAGE_SEGMENT.matcher(segment).matches()) {
+                return null;
+            }
+        }
+        return candidate;
     }
 
     private static String normalizeClassReference(final String raw) {
@@ -1537,7 +1791,13 @@ final class HostTableJarVerifier {
     }
 
     private record ResolvedSidecarBinding(
-            String kind, List<String> owners, String memberKind, String descriptor, String reason, boolean skipped) {}
+            String kind,
+            List<String> owners,
+            String base,
+            String memberKind,
+            String descriptor,
+            String reason,
+            boolean skipped) {}
 
     private record MissingKey(String tableName, String entryKey, String className) {}
 }
