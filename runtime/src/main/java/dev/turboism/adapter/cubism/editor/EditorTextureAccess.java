@@ -101,14 +101,24 @@ final class EditorTextureAccess {
             final LongSupplier generationSupplier,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier) {
+        this(resolver, modelGuard, generationSupplier, authoringCoordinator, bindingSupplier, EditorImageLayers::bind);
+    }
+
+    EditorTextureAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
+            final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
         this.relationAccess = new EditorTextureRelationsAccess(resolver, modelGuard, this.generationSupplier);
         this.psdCoordinator =
                 new EditorTexturePsdCoordinator(resolver, modelGuard, this.generationSupplier, this.relationAccess);
-        this.registrationBindingAccess =
-                new EditorTextureRegistrationBindingAccess(resolver, modelGuard, authoringCoordinator, bindingSupplier);
+        this.registrationBindingAccess = new EditorTextureRegistrationBindingAccess(
+                resolver, modelGuard, authoringCoordinator, bindingSupplier, imageLayersBinder);
         // The texture families write through the one authoring envelope; a read-only composition
         // (no coordinator or no binding) never writes.
         final EditorAuthoringWriter authoringWriter = authoringCoordinator == null || bindingSupplier == null

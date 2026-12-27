@@ -84,8 +84,27 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
     private EditorTextureAccess access;
 
     ModelTextures textures(final EditorModelGuard guard) {
-        access = new EditorTextureAccess(resolver, guard, coordinator, () -> binding);
+        access = new EditorTextureAccess(
+                resolver, guard, () -> 0L, coordinator, () -> binding, EditorTextureRegistrationFixture::fixtureLayers);
         return access.textures("model:1", source, model);
+    }
+
+    private static EditorImageLayers fixtureLayers(final VerifiedMemberResolver resolver) {
+        if (!resolver.hasAlias(M + "layered-image.children")) return null;
+        try {
+            final var lookup = java.lang.invoke.MethodHandles.publicLookup();
+            final var root = lookup.findVirtual(
+                            LayeredImage.class, "getRootLayer", java.lang.invoke.MethodType.methodType(LayerRoot.class))
+                    .asType(java.lang.invoke.MethodType.methodType(Object.class, Object.class));
+            final var add = lookup.findVirtual(
+                            LayerRoot.class,
+                            "addChild",
+                            java.lang.invoke.MethodType.methodType(void.class, Layer.class, int.class))
+                    .asType(java.lang.invoke.MethodType.methodType(void.class, Object.class, Object.class, int.class));
+            return new EditorImageLayers(root, add);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     Map<String, Integer> decodeOracle() {
@@ -338,8 +357,6 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
                 "(" + type(ImageResource.class) + "Ljava/io/File;Ljava/lang/String;Ljava/lang/String;)V",
                 StaticSelector.ACCESS_PUBLIC));
         add.accept(method(M + "layered-image.children", LayeredImage.class, "children"));
-        add.accept(method(M + "layered-image.root-layer", LayeredImage.class, "getRootLayer"));
-        add.accept(method(M + "layer-group.add-child", LayerRoot.class, "addChild", Layer.class, int.class));
         add.accept(StaticSelector.classSelector(M + "layer-group.class", internal(LayerGroup.class)));
         add.accept(StaticSelector.classSelector(M + "layer-entry.class", internal(Layer.class)));
         add.accept(method(M + "layered-image.guid", LayeredImage.class, "guid"));
