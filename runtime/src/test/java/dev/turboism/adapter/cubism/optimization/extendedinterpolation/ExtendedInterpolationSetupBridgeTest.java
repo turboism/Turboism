@@ -32,6 +32,9 @@ final class ExtendedInterpolationSetupBridgeTest {
     private static final String CONTROLLABLE = "com/live2d/cubism/doc/model/ACParameterControllableSource";
     private static final String MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
     private static final String GUID = "com/live2d/type/Guid";
+    private static final String PART_GUID = "com/live2d/type/CPartGuid";
+    private static final String PARAMETER_GUID = "com/live2d/type/CParameterGuid";
+    private static final String CARRAY_LIST = "com/live2d/type/CArrayList";
     private static final String DEFORMER_GUID = "com/live2d/type/CDeformerGuid";
     private static final String DEFORMER_GUID_COMPANION = OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
     private static final String FORM = "com/live2d/cubism/doc/model/ACForm";
@@ -118,6 +121,9 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     private static void defineFixturesWithoutDeformerGuid(final FixtureLoader targetLoader) {
         targetLoader.define(GUID, fixtureGuid());
+        targetLoader.define(PART_GUID, fixtureGuidSubclass(PART_GUID));
+        targetLoader.define(PARAMETER_GUID, fixtureGuidSubclass(PARAMETER_GUID));
+        targetLoader.define(CARRAY_LIST, fixtureCArrayList());
         targetLoader.define(FORM, fixtureForm());
         targetLoader.define(MODEL_SOURCE, fixtureModelSource());
         targetLoader.define(EXT_TYPE, fixtureExtType());
@@ -389,8 +395,8 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     @Test
     void ancestorCycleAndMissingLookupFallBackSafely() throws Exception {
-        final Object guidA = newGuid("cycle-a");
-        final Object guidB = newGuid("cycle-b");
+        final Object guidA = newDeformerGuid("cycle-a");
+        final Object guidB = newDeformerGuid("cycle-b");
         final Object deformerA = newControllable(newGuid("part-a"), guidB, List.of(newForm(1)));
         final Object deformerB = newControllable(newGuid("part-a"), guidA, List.of(newForm(1)));
         modelObjects.put(guidA, deformerA);
@@ -404,7 +410,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         assertEquals(1L, bridge.snapshot().get("fallback.ancestorChanged"));
 
         // Missing target deformer lookup also fails closed.
-        setControllableField(ownerObject, "targetDeformerGuid", newGuid("missing-deformer"));
+        setControllableField(ownerObject, "targetDeformerGuid", newDeformerGuid("missing-deformer"));
         assertEquals(Boolean.FALSE, consult(ext));
         assertEquals(0, updates());
         assertEquals(2L, bridge.snapshot().get("fallback.ancestorChanged"));
@@ -718,13 +724,29 @@ final class ExtendedInterpolationSetupBridgeTest {
         loader.setStatic(EXTENSION, "enabledFlag", Boolean.TRUE);
         loader.setStatic(EXTENSION, "ownerObj", ownerObject);
         loader.setStatic(EXTENSION, "rebuiltGridObj", rebuiltGrid);
-        loader.setStatic(EXTENSION, "normalForms", List.of(new Object()));
-        loader.setStatic(EXTENSION, "morphForms", List.of());
+        loader.setStatic(EXTENSION, "normalForms", newCArrayList(List.of(new Object())));
+        loader.setStatic(EXTENSION, "morphForms", newCArrayList(List.of()));
         loader.setStatic(EXTENSION, "morphSetObj", morph);
     }
 
+    private Object newCArrayList(final List<?> items) throws Exception {
+        final Class<?> cls = loader.type(CARRAY_LIST);
+        final Object list = cls.getDeclaredConstructor().newInstance();
+        if (items != null) {
+            ((List<Object>) list).addAll(items);
+        }
+        return list;
+    }
+
     private Object newGuid(final String id) throws Exception {
-        final Class<?> cls = loader.type(GUID);
+        final Class<?> cls = loader.type(PART_GUID);
+        final Object guid = cls.getDeclaredConstructor().newInstance();
+        cls.getField("id").set(guid, id);
+        return guid;
+    }
+
+    private Object newParameterGuid(final String id) throws Exception {
+        final Class<?> cls = loader.type(PARAMETER_GUID);
         final Object guid = cls.getDeclaredConstructor().newInstance();
         cls.getField("id").set(guid, id);
         return guid;
@@ -759,7 +781,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         cls.getField("parentGuid").set(controllable, parentGuid);
         cls.getField("targetDeformerGuid").set(controllable, targetDeformerGuid);
         cls.getField("modelSource").set(controllable, modelSourceObject);
-        cls.getField("keyforms").set(controllable, keyforms);
+        cls.getField("keyforms").set(controllable, keyforms == null ? null : newCArrayList(keyforms));
         return controllable;
     }
 
@@ -793,7 +815,7 @@ final class ExtendedInterpolationSetupBridgeTest {
             throws Exception {
         final Class<?> cls = loader.type(BINDING);
         final Object binding = cls.getDeclaredConstructor().newInstance();
-        cls.getField("guid").set(binding, guid);
+        cls.getField("guid").set(binding, guid instanceof String s ? newParameterGuid(s) : guid);
         cls.getField("type").set(binding, type);
         cls.getField("scale").setFloat(binding, scale);
         cls.getField("insertPoints").setInt(binding, insertPoints);
@@ -899,11 +921,40 @@ final class ExtendedInterpolationSetupBridgeTest {
         };
     }
 
+    private static byte[] fixtureGuidSubclass(final String name) {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, name, null, GUID, null);
+        final MethodVisitor init = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, GUID, "<init>", "()V", false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] fixtureCArrayList() {
+        final ClassWriter writer = writer();
+        writer.visit(V17, ACC_PUBLIC | ACC_FINAL, CARRAY_LIST, null, "java/util/ArrayList", null);
+        final MethodVisitor init = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "()V", false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     private static byte[] fixtureExtType() {
         final ClassWriter writer = writer();
+        final String desc = "L" + EXT_TYPE + ";";
         writer.visit(V17, ACC_PUBLIC | ACC_FINAL, EXT_TYPE, null, "java/lang/Object", null);
         for (final String name : new String[] {"LINEAR", "ELLIPSE", "SNS_CURVE"}) {
-            writer.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, name, "Ljava/lang/Object;", null, null)
+            writer.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, name, desc, null, null)
                     .visitEnd();
         }
         emitDefaultCtor(writer);
@@ -911,8 +962,10 @@ final class ExtendedInterpolationSetupBridgeTest {
         clinit.visitCode();
         clinit.visitMethodInsn(INVOKESTATIC, PROBE_CLASS, "recordExtTypeInitialization", "()V", false);
         for (final String name : new String[] {"LINEAR", "ELLIPSE", "SNS_CURVE"}) {
-            clinit.visitLdcInsn(name);
-            clinit.visitFieldInsn(PUTSTATIC, EXT_TYPE, name, "Ljava/lang/Object;");
+            clinit.visitTypeInsn(NEW, EXT_TYPE);
+            clinit.visitInsn(DUP);
+            clinit.visitMethodInsn(INVOKESPECIAL, EXT_TYPE, "<init>", "()V", false);
+            clinit.visitFieldInsn(PUTSTATIC, EXT_TYPE, name, desc);
         }
         clinit.visitInsn(RETURN);
         clinit.visitMaxs(0, 0);
@@ -923,15 +976,17 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     private static byte[] fixtureBinding() {
         final ClassWriter writer = writer();
+        final String paramGuidDesc = "L" + PARAMETER_GUID + ";";
+        final String extTypeDesc = "L" + EXT_TYPE + ";";
         writer.visit(V17, ACC_PUBLIC | ACC_FINAL, BINDING, null, "java/lang/Object", null);
-        writer.visitField(ACC_PUBLIC, "guid", "Ljava/lang/Object;", null, null).visitEnd();
-        writer.visitField(ACC_PUBLIC, "type", "Ljava/lang/Object;", null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC, "guid", paramGuidDesc, null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC, "type", extTypeDesc, null, null).visitEnd();
         writer.visitField(ACC_PUBLIC, "scale", "F", null, null).visitEnd();
         writer.visitField(ACC_PUBLIC, "insertPoints", "I", null, null).visitEnd();
         writer.visitField(ACC_PUBLIC, "keys", "Ljava/util/List;", null, null).visitEnd();
         emitDefaultCtor(writer);
-        emitFieldGetter(writer, BINDING, "getParameterGuid", "guid", "Ljava/lang/Object;");
-        emitFieldGetter(writer, BINDING, "getExtendedInterpolationType", "type", "Ljava/lang/Object;");
+        emitFieldGetter(writer, BINDING, "getParameterGuid", "guid", paramGuidDesc);
+        emitFieldGetter(writer, BINDING, "getExtendedInterpolationType", "type", extTypeDesc);
         emitFieldGetter(writer, BINDING, "getExtendedInterpolationScale", "scale", "F");
         emitFieldGetter(writer, BINDING, "getInsertPointCount", "insertPoints", "I");
         emitFieldGetter(writer, BINDING, "getKeys", "keys", "Ljava/util/List;");
@@ -1081,7 +1136,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         writer.visitField(ACC_PUBLIC, "objects", "Ljava/util/Map;", null, null).visitEnd();
         emitDefaultCtor(writer);
         final MethodVisitor getObj =
-                writer.visitMethod(ACC_PUBLIC, "getObject", "(L" + GUID + ";Z)Ljava/lang/Object;", null, null);
+                writer.visitMethod(ACC_PUBLIC, "getObject", "(L" + GUID + ";Z)L" + CONTROLLABLE + ";", null, null);
         getObj.visitCode();
         getObj.visitFieldInsn(GETSTATIC, MODEL_SOURCE, "getObjectCalls", "I");
         getObj.visitInsn(ICONST_1);
@@ -1098,6 +1153,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         getObj.visitFieldInsn(GETFIELD, MODEL_SOURCE, "objects", "Ljava/util/Map;");
         getObj.visitVarInsn(ALOAD, 1);
         getObj.visitMethodInsn(INVOKEINTERFACE, "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", true);
+        getObj.visitTypeInsn(CHECKCAST, CONTROLLABLE);
         getObj.visitInsn(ARETURN);
         getObj.visitMaxs(0, 0);
         getObj.visitEnd();
@@ -1107,23 +1163,25 @@ final class ExtendedInterpolationSetupBridgeTest {
 
     private static byte[] fixtureControllable() {
         final ClassWriter writer = writer();
+        final String gridDesc = "L" + GRID + ";";
+        final String partGuidDesc = "L" + PART_GUID + ";";
+        final String deformerGuidDesc = "L" + DEFORMER_GUID + ";";
+        final String modelSourceDesc = "L" + MODEL_SOURCE + ";";
+        final String listDesc = "L" + CARRAY_LIST + ";";
         writer.visit(V17, ACC_PUBLIC | ACC_FINAL, CONTROLLABLE, null, "java/lang/Object", null);
-        writer.visitField(ACC_PUBLIC | ACC_STATIC, "grid", "Ljava/lang/Object;", null, null)
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "grid", gridDesc, null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC, "parentGuid", partGuidDesc, null, null).visitEnd();
+        writer.visitField(ACC_PUBLIC, "targetDeformerGuid", deformerGuidDesc, null, null)
                 .visitEnd();
-        writer.visitField(ACC_PUBLIC, "parentGuid", "Ljava/lang/Object;", null, null)
+        writer.visitField(ACC_PUBLIC, "modelSource", modelSourceDesc, null, null)
                 .visitEnd();
-        writer.visitField(ACC_PUBLIC, "targetDeformerGuid", "Ljava/lang/Object;", null, null)
-                .visitEnd();
-        writer.visitField(ACC_PUBLIC, "modelSource", "Ljava/lang/Object;", null, null)
-                .visitEnd();
-        writer.visitField(ACC_PUBLIC, "keyforms", "Ljava/util/List;", null, null)
-                .visitEnd();
+        writer.visitField(ACC_PUBLIC, "keyforms", listDesc, null, null).visitEnd();
         emitDefaultCtor(writer);
-        emitStaticGetter(writer, CONTROLLABLE, "getKeyformGridSource", "grid", "Ljava/lang/Object;");
-        emitFieldGetter(writer, CONTROLLABLE, "getParentGuid", "parentGuid", "Ljava/lang/Object;");
-        emitFieldGetter(writer, CONTROLLABLE, "getTargetDeformerGuid", "targetDeformerGuid", "Ljava/lang/Object;");
-        emitFieldGetter(writer, CONTROLLABLE, "getModelSource", "modelSource", "Ljava/lang/Object;");
-        emitFieldGetter(writer, CONTROLLABLE, "getKeyforms", "keyforms", "Ljava/util/List;");
+        emitStaticGetter(writer, CONTROLLABLE, "getKeyformGridSource", "grid", gridDesc);
+        emitFieldGetter(writer, CONTROLLABLE, "getParentGuid", "parentGuid", partGuidDesc);
+        emitFieldGetter(writer, CONTROLLABLE, "getTargetDeformerGuid", "targetDeformerGuid", deformerGuidDesc);
+        emitFieldGetter(writer, CONTROLLABLE, "getModelSource", "modelSource", modelSourceDesc);
+        emitFieldGetter(writer, CONTROLLABLE, "getKeyforms", "keyforms", listDesc);
         writer.visitEnd();
         return writer.toByteArray();
     }
@@ -1152,24 +1210,28 @@ final class ExtendedInterpolationSetupBridgeTest {
                 .visitEnd();
         writer.visitField(ACC_PUBLIC | ACC_STATIC, "enabledFlag", "Z", null, null)
                 .visitEnd();
-        writer.visitField(ACC_PUBLIC | ACC_STATIC, "ownerObj", "Ljava/lang/Object;", null, null)
+        final String controllableDesc = "L" + CONTROLLABLE + ";";
+        final String gridDesc = "L" + GRID + ";";
+        final String listDesc = "L" + CARRAY_LIST + ";";
+        final String morphSetDesc = "L" + MORPH_SET + ";";
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "ownerObj", controllableDesc, null, null)
                 .visitEnd();
-        writer.visitField(ACC_PUBLIC | ACC_STATIC, "rebuiltGridObj", "Ljava/lang/Object;", null, null)
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "rebuiltGridObj", gridDesc, null, null)
                 .visitEnd();
-        writer.visitField(ACC_PUBLIC | ACC_STATIC, "normalForms", "Ljava/util/List;", null, null)
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "normalForms", listDesc, null, null)
                 .visitEnd();
-        writer.visitField(ACC_PUBLIC | ACC_STATIC, "morphForms", "Ljava/util/List;", null, null)
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "morphForms", listDesc, null, null)
                 .visitEnd();
-        writer.visitField(ACC_PUBLIC | ACC_STATIC, "morphSetObj", "Ljava/lang/Object;", null, null)
+        writer.visitField(ACC_PUBLIC | ACC_STATIC, "morphSetObj", morphSetDesc, null, null)
                 .visitEnd();
 
         emitDefaultCtor(writer);
         emitStaticGetter(writer, EXTENSION, "isExtendedInterpolationEnabled", "enabledFlag", "Z");
-        emitStaticGetter(writer, EXTENSION, "getOwner", "ownerObj", "Ljava/lang/Object;");
-        emitStaticGetter(writer, EXTENSION, "getExtendedKeyformGridSource", "rebuiltGridObj", "Ljava/lang/Object;");
-        emitStaticGetter(writer, EXTENSION, "getNormalExtendedKeyforms", "normalForms", "Ljava/util/List;");
-        emitStaticGetter(writer, EXTENSION, "getMorphTargetExtendedKeyforms", "morphForms", "Ljava/util/List;");
-        emitStaticGetter(writer, EXTENSION, "getExtendedKeyformMorphTargetSet", "morphSetObj", "Ljava/lang/Object;");
+        emitStaticGetter(writer, EXTENSION, "getOwner", "ownerObj", controllableDesc);
+        emitStaticGetter(writer, EXTENSION, "getExtendedKeyformGridSource", "rebuiltGridObj", gridDesc);
+        emitStaticGetter(writer, EXTENSION, "getNormalExtendedKeyforms", "normalForms", listDesc);
+        emitStaticGetter(writer, EXTENSION, "getMorphTargetExtendedKeyforms", "morphForms", listDesc);
+        emitStaticGetter(writer, EXTENSION, "getExtendedKeyformMorphTargetSet", "morphSetObj", morphSetDesc);
 
         final MethodVisitor update = writer.visitMethod(ACC_PUBLIC, "updateInterpolatedForms", "(Z)Z", null, null);
         update.visitCode();

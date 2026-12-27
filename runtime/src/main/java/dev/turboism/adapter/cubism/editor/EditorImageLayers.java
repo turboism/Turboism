@@ -1,8 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
-import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -10,33 +9,21 @@ import java.util.List;
 
 /** Cubism updates both layer ownership and its GUID index through the root group. */
 record EditorImageLayers(MethodHandle root, MethodHandle add) {
-    private static final String IMAGE = "cubism.editor-model.layered-image.class";
-    private static final String GROUP = "cubism.editor-model.layer-group.class";
-    private static final String ENTRY = "cubism.editor-model.layer-entry.class";
+    private static final String BINDING_TABLE = "editor-image-layers";
     private static final String CHILDREN = "cubism.editor-model.layered-image.children";
-    private static final String ROOT = "getRootLayer";
-    private static final String ADD = "addChild";
     private static final String FAILURE = "Cubism did not retain the image layer";
     private static final int SINGLE = 1;
     private static final int FIRST = 0;
     private static final int APPEND = -1;
 
     static EditorImageLayers bind(VerifiedMemberResolver resolver) {
-        if (!resolver.hasAlias(CHILDREN) || !resolver.hasAlias(GROUP) || !resolver.hasAlias(ENTRY)) return null;
+        if (!resolver.hasAlias(CHILDREN)) return null;
         try {
-            final var loader = resolver.hostClassLoader();
-            final var image =
-                    HostHandles.load(loader, resolver.verifiedSelector(IMAGE).ownerInternalName());
-            final var group =
-                    HostHandles.load(loader, resolver.verifiedSelector(GROUP).ownerInternalName());
-            final var entry =
-                    HostHandles.load(loader, resolver.verifiedSelector(ENTRY).ownerInternalName());
-            final var root = ReflectAccess.publicMethod(image, ROOT);
-            final var add = ReflectAccess.publicMethod(root.getReturnType(), ADD, entry, int.class);
-            if (!group.isAssignableFrom(root.getReturnType()) || add.getReturnType() != void.class) return null;
+            final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, resolver.hostClassLoader());
             return new EditorImageLayers(
-                    HostHandles.virtual(root, MethodType.methodType(Object.class, Object.class)),
-                    HostHandles.virtual(add, MethodType.methodType(void.class, Object.class, Object.class, int.class)));
+                    binder.virtual("getRootLayer", MethodType.methodType(Object.class, Object.class)),
+                    binder.virtual(
+                            "addChild", MethodType.methodType(void.class, Object.class, Object.class, int.class)));
         } catch (ReflectiveOperationException unavailable) {
             return null;
         }

@@ -1,0 +1,124 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "editLayer": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage"
+    },
+    "layerUpdateEvent": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a"
+    },
+    "camera": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+      "overrides": {
+        "5.0.00..5.0.04": {
+          "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D"
+        },
+        "5.0.05..5.1.03": {
+          "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+        }
+      }
+    },
+    "viewportCanvas": {
+      "default": "jp/noids/graphics/f/w"
+    },
+    "dataModel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+      "supportedSince": "5.0.05"
+    },
+    "dataModelCompanion": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$a",
+      "supportedSince": "5.0.05"
+    },
+    "color": {
+      "default": "com/live2d/type/CColor"
+    }
+  },
+  "bindings": {
+    "drawDataShapes": {
+      "owner": "@class:editLayer",
+      "kind": "getter",
+      "member": "drawDataShapes",
+      "descriptor": "Ljava/util/ArrayList;"
+    },
+    "eventDragging": {
+      "owner": "@class:layerUpdateEvent",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Z"
+    },
+    "cameraScrollPane": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()Ljavax/swing/JScrollPane;"
+    },
+    "cameraViewportCanvas": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Ljp/noids/graphics/f/w;"
+    },
+    "viewportSetZoom": {
+      "owner": "@class:viewportCanvas",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/Point;D)D"
+    },
+    "texRelocModel": {
+      "owner": "@class:editLayer",
+      "kind": "getter",
+      "member": "texRelocModel",
+      "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;",
+      "optional": true,
+      "supportedSince": "5.0.05"
+    },
+    "dataModelFillColor": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "optional": true,
+      "supportedSince": "5.0.05"
+    },
+    "dataModelStrokeColor": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "j",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "optional": true,
+      "supportedSince": "5.0.05"
+    },
+    "colorGetJColor": {
+      "owner": "@class:color",
+      "kind": "virtual",
+      "member": "getJColor",
+      "descriptor": "()Ljava/awt/Color;"
+    },
+    "dataModelCompanion": {
+      "owner": "@class:dataModel",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$a;",
+      "optional": true,
+      "supportedSince": "5.0.05"
+    },
+    "companionFillColor": {
+      "owner": "@class:dataModelCompanion",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "optional": true,
+      "supportedSince": "5.0.05"
+    },
+    "companionStrokeColor": {
+      "owner": "@class:dataModelCompanion",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "optional": true,
+      "supportedSince": "5.0.05"
+    }
+  }
+}

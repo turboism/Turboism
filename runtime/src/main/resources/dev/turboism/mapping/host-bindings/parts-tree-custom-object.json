@@ -1,0 +1,208 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "appCtrl": {
+      "default": "com/live2d/cubism/CEAppCtrl"
+    },
+    "partsPanel": {
+      "default": "com/live2d/cubism/view/palette/parts/b"
+    },
+    "modelSource": {
+      "default": "com/live2d/cubism/doc/model/CModelSource"
+    },
+    "model": {
+      "default": "com/live2d/cubism/doc/model/CModel"
+    },
+    "partSource": {
+      "default": "com/live2d/cubism/doc/model/parts/CPartSource"
+    },
+    "controllableSource": {
+      "default": "com/live2d/cubism/doc/model/ACParameterControllableSource"
+    },
+    "partGuid": {
+      "default": "com/live2d/type/CPartGuid"
+    },
+    "visualMeta": {
+      "default": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c",
+      "optional": true
+    },
+    "completePack": {
+      "default": "com/live2d/cubism/pack/CECompletePack"
+    },
+    "treeTable": {
+      "default": "com/live2d/ui/treeTable/CTreeTable"
+    },
+    "treeNodeBase": {
+      "default": "com/live2d/ui/treeTable/c"
+    },
+    "textField": {
+      "default": "com/live2d/ui/control/CTextField"
+    },
+    "guid": {
+      "default": "com/live2d/type/Guid"
+    },
+    "partId": {
+      "default": "com/live2d/cubism/doc/model/id/CPartId"
+    },
+    "mainFrameCtrl": {
+      "default": "com/live2d/cubism/view/CEMainFrameCtrl",
+      "optional": true
+    },
+    "inspectorPalette": {
+      "default": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector",
+      "optional": true
+    },
+    "inspectorViewCtrl": {
+      "default": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector",
+      "optional": true
+    },
+    "inspectorCtrl": {
+      "default": "com/live2d/cubism/view/palette/inspector/d",
+      "optional": true
+    },
+    "inspectorContainer": {
+      "default": "com/live2d/inspector/b",
+      "optional": true
+    },
+    "scrollPane": {
+      "default": "com/live2d/ui/container/CScrollPane",
+      "optional": true
+    },
+    "widget": {
+      "default": "com/live2d/ui/CWidget",
+      "optional": true
+    }
+  },
+  "bindings": {
+    "appCtrlGetCompletePack": {
+      "owner": "@class:appCtrl",
+      "kind": "virtual",
+      "member": "getCompletePack",
+      "descriptor": "()Lcom/live2d/cubism/pack/CECompletePack;"
+    },
+    "searchFieldGetText": {
+      "owner": "@class:textField",
+      "kind": "virtual",
+      "member": "getText",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "guidGetUuidString": {
+      "owner": "@class:guid",
+      "kind": "virtual",
+      "member": "getUuidString",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "partIdGetString": {
+      "owner": "@class:partId",
+      "kind": "virtual",
+      "member": "getIdString",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "packUpdatePartPalette": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "updatePartPalette",
+      "descriptor": "(Z)V"
+    },
+    "packUpdateInspector": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "updateInspector",
+      "descriptor": "(I)V",
+      "optional": true
+    },
+    "nodeGetUserObject": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/lang/Object;",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "member": "h"
+        },
+        "5.1.02..5.1.03": {
+          "member": "j"
+        },
+        "5.2.00..5.2.03": {
+          "member": "h"
+        }
+      }
+    },
+    "nodeSetUserObject": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "b"
+        }
+      }
+    },
+    "nodeSetGuid": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "c"
+        }
+      }
+    },
+    "nodeGetChildren": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()Ljava/util/List;",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "member": "k"
+        },
+        "5.1.02..5.1.03": {
+          "member": "m"
+        },
+        "5.2.00..5.2.03": {
+          "member": "k"
+        }
+      }
+    },
+    "nodeSetChildren": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "nodeSetName": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    "nodeSetVisible": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/Boolean;)V"
+    },
+    "nodeSetLocked": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/lang/Boolean;)V"
+    },
+    "nodeSetId": {
+      "owner": "@class:treeNodeBase",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "d"
+        }
+      }
+    }
+  }
+}

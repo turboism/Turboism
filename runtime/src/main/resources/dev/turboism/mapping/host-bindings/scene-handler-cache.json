@@ -1,0 +1,45 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "mouseHandler": {
+      "default": "com/live2d/cubism/view/context/guiEntity/GMouseHandlerComponent"
+    },
+    "entity": {
+      "default": "com/live2d/graphics3d/entity/GEntity"
+    },
+    "entities": {
+      "default": "com/live2d/graphics3d/entity/Entities"
+    },
+    "components": {
+      "default": "com/live2d/graphics3d/entity/Components"
+    }
+  },
+  "bindings": {
+    "getComponents": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getComponents",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Components;"
+    },
+    "componentsList": {
+      "owner": "@class:components",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "getChildren": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getChildren",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;"
+    },
+    "entitiesList": {
+      "owner": "@class:entities",
+      "kind": "virtual",
+      "member": "getList",
+      "descriptor": "()Ljava/util/List;"
+    }
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "renderSystem": {
+      "default": "com/live2d/graphics3d/rendering/e",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "com/live2d/graphics3d/rendering/d"
+        }
+      }
+    },
+    "lease": {
+      "default": "com/live2d/graphics3d/rendering/a",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "com/live2d/graphics3d/rendering/a$b"
+        }
+      }
+    },
+    "pool": {
+      "default": "com/live2d/graphics3d/rendering/b",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "com/live2d/graphics3d/rendering/a"
+        }
+      }
+    },
+    "clipping": {
+      "default": "com/live2d/graphics3d/component/GClipping"
+    },
+    "renderer": {
+      "default": "com/live2d/graphics3d/component/AGRenderer"
+    },
+    "entity": {
+      "default": "com/live2d/graphics3d/entity/GEntity"
+    },
+    "components": {
+      "default": "com/live2d/graphics3d/entity/Components"
+    },
+    "material": {
+      "default": "com/live2d/graphics3d/material/GMaterial"
+    },
+    "gVector2": {
+      "default": "com/live2d/graphics3d/type/GVector2"
+    },
+    "renderTexture": {
+      "default": "com/live2d/graphics3d/texture/GRenderTexture"
+    }
+  },
+  "bindings": {
+    "renderSystemLease": {
+      "owner": "@class:renderSystem",
+      "kind": "field",
+      "member": "f",
+      "descriptor": "Lcom/live2d/graphics3d/rendering/a;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "Lcom/live2d/graphics3d/rendering/a$b;"
+        }
+      }
+    },
+    "clippingValidMasks": {
+      "owner": "@class:clipping",
+      "kind": "virtual",
+      "member": "getClippingVaildMasks",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "clippingIsRemove": {
+      "owner": "@class:clipping",
+      "kind": "virtual",
+      "member": "isRemove",
+      "descriptor": "()Z"
+    },
+    "clippingGetInvert": {
+      "owner": "@class:clipping",
+      "kind": "virtual",
+      "member": "getInvert",
+      "descriptor": "()Z"
+    },
+    "rendererGetEntity": {
+      "owner": "@class:renderer",
+      "kind": "virtual",
+      "member": "getEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+    },
+    "rendererGetCurMaterial": {
+      "owner": "@class:renderer",
+      "kind": "virtual",
+      "member": "getCurMaterial",
+      "descriptor": "()Lcom/live2d/graphics3d/material/GMaterial;"
+    },
+    "entityGetComponents": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getComponents",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Components;"
+    },
+    "componentsGetList": {
+      "owner": "@class:components",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;",
+      "optional": true
+    },
+    "materialSetTexture": {
+      "owner": "@class:material",
+      "kind": "virtual",
+      "member": "setTexture",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/texture/GTexture;)V"
+    },
+    "materialSetVector2WithUnit": {
+      "owner": "@class:material",
+      "kind": "virtual",
+      "member": "setVector2",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector2;Ljava/lang/Integer;)V",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "materialSetVector2": {
+      "owner": "@class:material",
+      "kind": "virtual",
+      "member": "setVector2",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector2;)V",
+      "optional": true,
+      "supportedUntil": "5.2.03"
+    },
+    "materialSetFloatWithUnit": {
+      "owner": "@class:material",
+      "kind": "virtual",
+      "member": "setFloat",
+      "descriptor": "(Ljava/lang/String;FLjava/lang/Integer;)V",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "materialSetFloat": {
+      "owner": "@class:material",
+      "kind": "virtual",
+      "member": "setFloat",
+      "descriptor": "(Ljava/lang/String;F)V",
+      "optional": true,
+      "supportedUntil": "5.2.03"
+    },
+    "gVector2Ctor": {
+      "owner": "@class:gVector2",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(FF)V"
+    },
+    "leaseGetRenderTexture": {
+      "owner": "@class:lease",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/texture/GRenderTexture;"
+    },
+    "textureGetWidth": {
+      "owner": "@class:renderTexture",
+      "kind": "virtual",
+      "member": "getWidth",
+      "descriptor": "()I"
+    },
+    "textureGetHeight": {
+      "owner": "@class:renderTexture",
+      "kind": "virtual",
+      "member": "getHeight",
+      "descriptor": "()I"
+    },
+    "poolInstance": {
+      "owner": "@class:pool",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/rendering/b;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "Lcom/live2d/graphics3d/rendering/a;"
+        }
+      }
+    },
+    "poolRelease": {
+      "owner": "@class:pool",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/rendering/a;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/rendering/a$b;)V"
+        }
+      }
+    }
+  }
+}

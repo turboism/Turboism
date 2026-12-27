@@ -1,8 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -59,15 +58,7 @@ public final class BezierGridBridge implements AutoCloseable {
 
     private static final String SLOT_PREFIX = "bezier grid";
     private static final String ALREADY_INSTALLED_MESSAGE = "bezier grid bridge already installed";
-    private static final String IC_GRID_OWNER = "com/live2d/cubism/doc/model/deformer/warp/grid/ICGrid";
-    private static final String GET_POSITIONS_METHOD = "getPositions";
-    private static final String VOID_DESCRIPTOR = "()V";
-    private static final String BOOLEAN_DESCRIPTOR = "()Z";
-    private static final String INT_DESCRIPTOR = "()I";
-    private static final String FLOAT_DESCRIPTOR = "()F";
-    private static final String FIELD_OFF_SET = "OFF_SET";
-    private static final String FIELD_MIN_DIV = "MIN_DIV";
-    private static final String FIELD_MAX_DIV = "MAX_DIV";
+    private static final String BINDING_TABLE = "bezier-grid";
     private static final float ZERO_F = 0.0f;
     private static final float ONE_F = 1.0f;
     private static final int COORD_STRIDE = 2;
@@ -147,19 +138,12 @@ public final class BezierGridBridge implements AutoCloseable {
      */
     public BezierGridBridge(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final Class<?> warpFormClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_FORM_OWNER);
-        final Class<?> warpDeformerClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_DEFORMER_OWNER);
-        final Class<?> warpSourceClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_SOURCE_OWNER);
-        final Class<?> simpleGridClass = HostHandles.load(loader, WarpDeformEditTarget.SIMPLE_GRID_OWNER);
-        final Class<?> gridTransformClass = HostHandles.load(loader, WarpDeformEditTarget.GRID_TRANSFORM_OWNER);
-        final Class<?> icGridClass = HostHandles.load(loader, IC_GRID_OWNER);
-        final Class<?> rectangleGridClass = HostHandles.load(loader, WarpDeformEditTarget.RECTANGLE_GRID_OWNER);
-        final Class<?> bezierGridClass = HostHandles.load(loader, WarpDeformEditTarget.BEZIER_GRID_OWNER);
-        final Class<?> bezierPtClass = HostHandles.load(loader, WarpDeformEditTarget.BEZIER_PT_OWNER);
-        final Class<?> rectClass = HostHandles.load(loader, WarpDeformEditTarget.GRECTF_OWNER);
-        final Class<?> vec2Class = HostHandles.load(loader, WarpDeformEditTarget.GVECTOR2_OWNER);
-        final Class<?> legacyGridClass = HostHandles.load(loader, WarpDeformEditTarget.LEGACY_SIMPLE_GRID_OWNER);
-        final Class<?> debugFlagClass = HostHandles.load(loader, WarpDeformEditTarget.DEBUG_FLAG_OWNER);
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final Class<?> warpFormClass = binder.loadClass("warpForm");
+        final Class<?> warpDeformerClass = binder.loadClass("warpDeformer");
+        final Class<?> simpleGridClass = binder.loadClass("simpleGrid");
+        final Class<?> rectangleGridClass = binder.loadClass("rectangleGrid");
+        final Class<?> vec2Class = binder.loadClass("vec2");
 
         final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
         final MethodType intUnary = MethodType.methodType(int.class, Object.class);
@@ -167,95 +151,57 @@ public final class BezierGridBridge implements AutoCloseable {
         final MethodType boolUnary = MethodType.methodType(boolean.class, Object.class);
         final MethodType floatArrUnary = MethodType.methodType(float[].class, Object.class);
 
-        final MethodHandle formGetGridTestImpl = HostHandles.virtual(
-                warpFormClass,
-                "getGrid_testImpl",
-                "()L" + WarpDeformEditTarget.LEGACY_SIMPLE_GRID_OWNER + ";",
-                objUnary);
-        final MethodHandle formGetPositions =
-                HostHandles.virtual(warpFormClass, GET_POSITIONS_METHOD, "()[F", floatArrUnary);
-        final MethodHandle legacySimpleGridGet01 = HostHandles.virtual(
-                legacyGridClass,
-                "get01",
-                "(DD[D)[D",
+        final MethodHandle formGetGridTestImpl = binder.virtual("formGetGridTestImpl", objUnary);
+        final MethodHandle formGetPositions = binder.virtual("formGetPositions", floatArrUnary);
+        final MethodHandle legacySimpleGridGet01 = binder.virtual(
+                "legacySimpleGridGet01",
                 MethodType.methodType(Object.class, Object.class, double.class, double.class, double[].class));
-        final MethodHandle debugFlagGetter = HostHandles.staticCall(
-                debugFlagClass,
-                OptimizationDeformHostNames.DEBUG_FLAG_GETTER,
-                BOOLEAN_DESCRIPTOR,
-                MethodType.methodType(boolean.class));
-        final MethodHandle warpDeformerGetSource = HostHandles.virtual(
-                warpDeformerClass, "getSource", "()L" + WarpDeformEditTarget.WARP_SOURCE_OWNER + ";", objUnary);
-        final MethodHandle warpDeformerGetCalculatedForm = HostHandles.virtual(
-                warpDeformerClass, "getCalculatedForm", "()L" + WarpDeformEditTarget.WARP_FORM_OWNER + ";", objUnary);
-        final MethodHandle warpSourceIsQuadTransform =
-                HostHandles.virtual(warpSourceClass, "isQuadTransform", BOOLEAN_DESCRIPTOR, boolUnary);
-        final MethodHandle warpSourceGetCol = HostHandles.virtual(warpSourceClass, "getCol", INT_DESCRIPTOR, intUnary);
-        final MethodHandle warpSourceGetRow = HostHandles.virtual(warpSourceClass, "getRow", INT_DESCRIPTOR, intUnary);
-        final MethodHandle simpleGridGetCol = HostHandles.virtual(simpleGridClass, "getCol", INT_DESCRIPTOR, intUnary);
-        final MethodHandle simpleGridGetRow = HostHandles.virtual(simpleGridClass, "getRow", INT_DESCRIPTOR, intUnary);
-        final MethodHandle simpleGridGetPoints =
-                HostHandles.virtual(simpleGridClass, "getPoints", "()[F", floatArrUnary);
-        final MethodHandle simpleGridGetBoundsRect = HostHandles.virtual(
-                simpleGridClass, "getBoundsRect", "()L" + WarpDeformEditTarget.GRECTF_OWNER + ";", objUnary);
-        final MethodHandle gridTransformGetSrcGrid =
-                HostHandles.virtual(gridTransformClass, "getSrcGrid", "()L" + IC_GRID_OWNER + ";", objUnary);
-        final MethodHandle gridTransformGetDstGrid =
-                HostHandles.virtual(gridTransformClass, "getDstGrid", "()L" + IC_GRID_OWNER + ";", objUnary);
-        final MethodHandle icGridGet01 = HostHandles.virtual(
-                icGridClass,
-                "get01",
-                "(FF[F)[F",
+        final MethodHandle debugFlagGetter = binder.staticCall("debugFlagGetter", MethodType.methodType(boolean.class));
+        final MethodHandle warpDeformerGetSource = binder.virtual("warpDeformerGetSource", objUnary);
+        final MethodHandle warpDeformerGetCalculatedForm = binder.virtual("warpDeformerGetCalculatedForm", objUnary);
+        final MethodHandle warpSourceIsQuadTransform = binder.virtual("warpSourceIsQuadTransform", boolUnary);
+        final MethodHandle warpSourceGetCol = binder.virtual("warpSourceGetCol", intUnary);
+        final MethodHandle warpSourceGetRow = binder.virtual("warpSourceGetRow", intUnary);
+        final MethodHandle simpleGridGetCol = binder.virtual("simpleGridGetCol", intUnary);
+        final MethodHandle simpleGridGetRow = binder.virtual("simpleGridGetRow", intUnary);
+        final MethodHandle simpleGridGetPoints = binder.virtual("simpleGridGetPoints", floatArrUnary);
+        final MethodHandle simpleGridGetBoundsRect = binder.virtual("simpleGridGetBoundsRect", objUnary);
+        final MethodHandle gridTransformGetSrcGrid = binder.virtual("gridTransformGetSrcGrid", objUnary);
+        final MethodHandle gridTransformGetDstGrid = binder.virtual("gridTransformGetDstGrid", objUnary);
+        final MethodHandle icGridGet01 = binder.virtual(
+                "icGridGet01",
                 MethodType.methodType(float[].class, Object.class, float.class, float.class, float[].class));
-        final MethodHandle rectangleGridGetRect = HostHandles.virtual(
-                rectangleGridClass, "getRect$cubism", "()L" + WarpDeformEditTarget.GRECTF_OWNER + ";", objUnary);
-        final MethodHandle grectfGetX = HostHandles.virtual(rectClass, "getX", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle grectfGetY = HostHandles.virtual(rectClass, "getY", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle grectfGetWidth = HostHandles.virtual(rectClass, "getWidth", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle grectfGetHeight = HostHandles.virtual(rectClass, "getHeight", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle grectfContains = HostHandles.virtual(
-                rectClass,
-                "contains",
-                "(FF)Z",
-                MethodType.methodType(boolean.class, Object.class, float.class, float.class));
-        final MethodHandle vec2CtorNoArgs =
-                HostHandles.construct(vec2Class, VOID_DESCRIPTOR, MethodType.methodType(Object.class));
-        final MethodHandle vec2GetX = HostHandles.virtual(vec2Class, "getX", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle vec2GetY = HostHandles.virtual(vec2Class, "getY", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle vec2SetX = HostHandles.virtual(
-                vec2Class, "setX", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        final MethodHandle vec2SetY = HostHandles.virtual(
-                vec2Class, "setY", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        final MethodHandle bezierGridGetBezierCol =
-                HostHandles.virtual(bezierGridClass, "getBezierCol", INT_DESCRIPTOR, intUnary);
-        final MethodHandle bezierGridGetBezierRow =
-                HostHandles.virtual(bezierGridClass, "getBezierRow", INT_DESCRIPTOR, intUnary);
-        final MethodHandle bezierGridGetBezierPtRef = HostHandles.virtual(
-                bezierGridClass,
-                "getBezierPtRef",
-                "()[[L" + WarpDeformEditTarget.BEZIER_PT_OWNER + ";",
-                MethodType.methodType(Object[][].class, Object.class));
-        final MethodHandle bezierPtGetAnchor = HostHandles.virtual(
-                bezierPtClass, "getAnchor", "()L" + WarpDeformEditTarget.GVECTOR2_OWNER + ";", objUnary);
-        final MethodHandle bezierPtGetCn = HostHandles.virtual(
-                bezierPtClass, "getCn", "()L" + WarpDeformEditTarget.GVECTOR2_OWNER + ";", objUnary);
-        final MethodHandle bezierPtGetCs = HostHandles.virtual(
-                bezierPtClass, "getCs", "()L" + WarpDeformEditTarget.GVECTOR2_OWNER + ";", objUnary);
-        final MethodHandle bezierPtGetCw = HostHandles.virtual(
-                bezierPtClass, "getCw", "()L" + WarpDeformEditTarget.GVECTOR2_OWNER + ";", objUnary);
-        final MethodHandle bezierPtGetCe = HostHandles.virtual(
-                bezierPtClass, "getCe", "()L" + WarpDeformEditTarget.GVECTOR2_OWNER + ";", objUnary);
+        final MethodHandle rectangleGridGetRect = binder.virtual("rectangleGridGetRect", objUnary);
+        final MethodHandle grectfGetX = binder.virtual("grectfGetX", floatUnary);
+        final MethodHandle grectfGetY = binder.virtual("grectfGetY", floatUnary);
+        final MethodHandle grectfGetWidth = binder.virtual("grectfGetWidth", floatUnary);
+        final MethodHandle grectfGetHeight = binder.virtual("grectfGetHeight", floatUnary);
+        final MethodHandle grectfContains = binder.virtual(
+                "grectfContains", MethodType.methodType(boolean.class, Object.class, float.class, float.class));
+        final MethodHandle vec2CtorNoArgs = binder.construct("vec2CtorNoArgs", MethodType.methodType(Object.class));
+        final MethodHandle vec2GetX = binder.virtual("vec2GetX", floatUnary);
+        final MethodHandle vec2GetY = binder.virtual("vec2GetY", floatUnary);
+        final MethodHandle vec2SetX =
+                binder.virtual("vec2SetX", MethodType.methodType(void.class, Object.class, float.class));
+        final MethodHandle vec2SetY =
+                binder.virtual("vec2SetY", MethodType.methodType(void.class, Object.class, float.class));
+        final MethodHandle bezierGridGetBezierCol = binder.virtual("bezierGridGetBezierCol", intUnary);
+        final MethodHandle bezierGridGetBezierRow = binder.virtual("bezierGridGetBezierRow", intUnary);
+        final MethodHandle bezierGridGetBezierPtRef =
+                binder.virtual("bezierGridGetBezierPtRef", MethodType.methodType(Object[][].class, Object.class));
+        final MethodHandle bezierPtGetAnchor = binder.virtual("bezierPtGetAnchor", objUnary);
+        final MethodHandle bezierPtGetCn = binder.virtual("bezierPtGetCn", objUnary);
+        final MethodHandle bezierPtGetCs = binder.virtual("bezierPtGetCs", objUnary);
+        final MethodHandle bezierPtGetCw = binder.virtual("bezierPtGetCw", objUnary);
+        final MethodHandle bezierPtGetCe = binder.virtual("bezierPtGetCe", objUnary);
 
         final int bezierOffsetPow;
         final int bezierMinDiv;
         final int bezierMaxDiv;
         try {
-            bezierOffsetPow =
-                    (int) HostHandles.field(bezierGridClass, FIELD_OFF_SET).get(null);
-            bezierMinDiv =
-                    (int) HostHandles.field(bezierGridClass, FIELD_MIN_DIV).get(null);
-            bezierMaxDiv =
-                    (int) HostHandles.field(bezierGridClass, FIELD_MAX_DIV).get(null);
+            bezierOffsetPow = (int) binder.field("bezierGridOffsetField").get(null);
+            bezierMinDiv = (int) binder.field("bezierGridMinDivField").get(null);
+            bezierMaxDiv = (int) binder.field("bezierGridMaxDivField").get(null);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new ReflectiveOperationException("Failed reading Bezier grid static constants", failure);

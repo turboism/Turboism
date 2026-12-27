@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.atlas.DirectEdgeFillOp;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -392,57 +393,23 @@ public final class AtlasTileBboxDelegate {
             throw new IllegalStateException(BOOTSTRAP_UNREACHABLE);
         }
         try {
-            final Class<?> utCache = HostHandles.load(loader, AtlasTileBboxPatcher.POOL_OWNER);
-            final Class<?> raster = HostHandles.load(loader, AtlasTileBboxPatcher.RASTER_OWNER);
-            final Class<?> edge = HostHandles.load(loader, AtlasTileBboxPatcher.EDGE_OWNER);
-            final Class<?> hints = HostHandles.load(loader, AtlasTileBboxPatcher.HINTS_OWNER);
+            final HostHandleBinder binder = HostHandleBinder.forLoader("atlas-tile-bbox", loader);
             final MethodType hintShape = MethodType.methodType(void.class, Graphics.class);
             return new Helpers(
                     loader,
-                    HostHandles.staticCall(
-                            utCache,
-                            AtlasTileBboxPatcher.POOL_GET_MEMBER,
-                            AtlasTileBboxPatcher.POOL_GET_DESC,
-                            MethodType.methodType(BufferedImage.class, int.class, int.class, int.class)),
-                    HostHandles.staticCall(
-                            utCache,
-                            AtlasTileBboxPatcher.POOL_RELEASE_MEMBER,
-                            AtlasTileBboxPatcher.POOL_RELEASE_DESC,
-                            MethodType.methodType(void.class, Object.class)),
-                    HostHandles.staticCall(
-                            raster,
-                            AtlasTileBboxPatcher.RASTER_COPY_MEMBER,
-                            AtlasTileBboxPatcher.RASTER_COPY_DESC,
+                    binder.staticCall(
+                            "poolGet", MethodType.methodType(BufferedImage.class, int.class, int.class, int.class)),
+                    binder.staticCall("poolRelease", MethodType.methodType(void.class, Object.class)),
+                    binder.staticCall(
+                            "rasterCopy",
                             MethodType.methodType(void.class, BufferedImage.class, BufferedImage.class, int.class)),
-                    HostHandles.staticCall(
-                            raster,
-                            AtlasTileBboxPatcher.RASTER_FILL_MEMBER,
-                            AtlasTileBboxPatcher.RASTER_FILL_DESC,
-                            MethodType.methodType(void.class, BufferedImage.class, int.class)),
-                    HostHandles.staticCall(
-                            raster,
-                            AtlasTileBboxPatcher.RASTER_INT_MEMBER,
-                            AtlasTileBboxPatcher.RASTER_INT_DESC,
-                            MethodType.methodType(int[].class, BufferedImage.class)),
-                    HostHandles.staticCall(
-                            raster,
-                            AtlasTileBboxPatcher.RASTER_BYTE_MEMBER,
-                            AtlasTileBboxPatcher.RASTER_BYTE_DESC,
-                            MethodType.methodType(byte[].class, BufferedImage.class)),
-                    HostHandles.staticCall(
-                            edge,
-                            AtlasTileBboxPatcher.EDGE_FILL_MEMBER,
-                            AtlasTileBboxPatcher.EDGE_FILL_DESC,
-                            MethodType.methodType(void.class, BufferedImage.class, int.class)),
-                    HostHandles.staticCall(
-                            hints,
-                            AtlasTileBboxPatcher.HINTS_QUALITY_MEMBER,
-                            AtlasTileBboxPatcher.HINT_DESC,
-                            hintShape),
-                    HostHandles.staticCall(
-                            hints, AtlasTileBboxPatcher.HINTS_SPEED_MEMBER, AtlasTileBboxPatcher.HINT_DESC, hintShape),
-                    HostHandles.staticCall(
-                            hints, AtlasTileBboxPatcher.HINTS_MASK_MEMBER, AtlasTileBboxPatcher.HINT_DESC, hintShape));
+                    binder.staticCall("rasterFill", MethodType.methodType(void.class, BufferedImage.class, int.class)),
+                    binder.staticCall("rasterInt", MethodType.methodType(int[].class, BufferedImage.class)),
+                    binder.staticCall("rasterByte", MethodType.methodType(byte[].class, BufferedImage.class)),
+                    binder.staticCall("edgeFill", MethodType.methodType(void.class, BufferedImage.class, int.class)),
+                    binder.staticCall("hintsQuality", hintShape),
+                    binder.staticCall("hintsSpeed", hintShape),
+                    binder.staticCall("hintsMask", hintShape));
         } catch (HostHandles.HostMemberRefused missing) {
             throw new IllegalStateException("atlas tile-bbox host helper missing", missing);
         }
