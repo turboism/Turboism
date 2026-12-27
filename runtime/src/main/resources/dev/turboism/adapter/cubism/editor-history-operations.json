@@ -103,6 +103,26 @@
     "operation": "SET_ART_PATH_CONTROL_POINTS"
   }, {
     "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointWidths",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointOpacities",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointColors",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointCorners",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
     "changeOperation": "MOVE",
     "property": "translation",
     "operation": "MOVE_DRAWABLE"
@@ -705,6 +725,21 @@
     "targetType": "MODEL_IMAGE",
     "changeOperation": "SET",
     "property": "textureImage",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "changeOperation": "SET",
+    "property": "memo",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_GROUP",
+    "changeOperation": "SET",
+    "property": "name",
     "operation": "UPDATE_MODEL_TEXTURES"
   }, {
     "targetType": "RAW_IMAGE_WRAPPER",

@@ -411,8 +411,11 @@ class HistoryPanelI18nTest {
                         "SUMMARY_LIST",
                         HistoryVocabulary.encodeValueToken("AUTO_YURE_ENABLED", HistoryVocabulary.encodeBoolean(true)),
                         HistoryVocabulary.encodeValueToken("AUTO_YURE_SYNC", HistoryVocabulary.encodeBoolean(false)),
-                        HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "TOP"),
-                        HistoryVocabulary.encodeValueToken("AUTO_YURE_FLIP", HistoryVocabulary.encodeBoolean(true)),
+                        HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ROOT", HistoryVocabulary.encodeValueToken("ENUM_YURE_ROOT_DIR_TOP")),
+                        HistoryVocabulary.encodeValueToken("AUTO_YURE_FLIP", HistoryVocabulary.encodeBoolean(true))),
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
                         HistoryVocabulary.encodeValueToken("AUTO_YURE_PARAM", "ParamHair"),
                         HistoryVocabulary.encodeValueToken("AUTO_YURE_ENTRIES", "2"),
                         HistoryVocabulary.encodeValueToken("AUTO_YURE_TARGETS", "1")),
@@ -422,8 +425,35 @@ class HistoryPanelI18nTest {
                                 "ORIGINAL_SHAPE_AVAILABLE", HistoryVocabulary.encodeBoolean(true)),
                         HistoryVocabulary.encodeValueToken(
                                 "ORIGINAL_SHAPE_AUTO_REFRESH", HistoryVocabulary.encodeBoolean(false)),
-                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_METHOD", "AUTO"),
-                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8"))));
+                        HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_METHOD",
+                                HistoryVocabulary.encodeValueToken("ENUM_ORIGINAL_SHAPE_METHOD_DEFORMER_CREATED")),
+                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8")),
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken(
+                                "LABEL_COLOR_TYPE", HistoryVocabulary.encodeValueToken("ENUM_LABEL_COLOR_BLUE")),
+                        HistoryVocabulary.encodeValueToken(
+                                "TEXTURE_INPUT_SUMMARY",
+                                HistoryVocabulary.encodeValueToken("ENUM_TEXTURE_STATE_TEXTURE_ATLAS"),
+                                HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_MULTIPLY"),
+                                "2")),
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken(
+                                "DOMAIN_DURATION", HistoryVocabulary.encodeValueToken("UNKNOWN")),
+                        HistoryVocabulary.encodeValueToken(
+                                "DOMAIN_START", HistoryVocabulary.encodeValueToken("UNKNOWN")),
+                        HistoryVocabulary.encodeValueToken("MOVIE_LOOP", HistoryVocabulary.encodeValueToken("UNKNOWN")),
+                        HistoryVocabulary.encodeValueToken(
+                                "MOVIE_WORK_SPACE", HistoryVocabulary.encodeValueToken("UNKNOWN"), "300"))));
+        for (final HistoryVocabulary.ValueTokenEntry entry :
+                vocabulary.valueTokens().values()) {
+            if (entry.arity() == 0
+                    && (entry.name().startsWith("ENUM_") || entry.name().startsWith("PAINT_"))) {
+                sampleTokens.add(HistoryVocabulary.encodeValueToken(entry.name()));
+            }
+        }
         final List<String> domainSummaryParts = new java.util.ArrayList<>();
         for (final HistoryVocabulary.ValueTokenEntry entry :
                 vocabulary.valueTokens().values()) {

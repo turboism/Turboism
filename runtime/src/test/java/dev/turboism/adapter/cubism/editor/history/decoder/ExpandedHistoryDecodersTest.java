@@ -337,7 +337,10 @@ class ExpandedHistoryDecodersTest {
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_SYNC",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
-                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "TOP"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ROOT",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "ENUM_YURE_ROOT_DIR_TOP")),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_FLIP",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
@@ -350,7 +353,10 @@ class ExpandedHistoryDecodersTest {
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_SYNC",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
-                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "BOTTOM"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ROOT",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "ENUM_YURE_ROOT_DIR_BOTTOM")),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_FLIP",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
@@ -382,7 +388,10 @@ class ExpandedHistoryDecodersTest {
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_SYNC",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
-                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "TOP"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ROOT",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "ENUM_YURE_ROOT_DIR_TOP")),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_FLIP",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
@@ -398,7 +407,10 @@ class ExpandedHistoryDecodersTest {
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_SYNC",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
-                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "BOTTOM"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ROOT",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "ENUM_YURE_ROOT_DIR_BOTTOM")),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_FLIP",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
@@ -412,7 +424,7 @@ class ExpandedHistoryDecodersTest {
                 new DeformerOriginalShapeEntry(
                         new WarpSourceDouble("warp-8", "FaceWarp"),
                         new OriginalShapeBackupDouble(
-                                true, false, CreationMethodDouble.AUTO, new float[] {0f, 1f, 2f, 3f}),
+                                true, false, CreationMethodDouble.DEFORMER_CREATED, new float[] {0f, 1f, 2f, 3f}),
                         new OriginalShapeBackupDouble(
                                 true, true, CreationMethodDouble.MANUAL, new float[] {0f, 1f, 2f, 3f, 4f, 5f})),
                 "Original shape");
@@ -431,7 +443,9 @@ class ExpandedHistoryDecodersTest {
                                 "ORIGINAL_SHAPE_AUTO_REFRESH",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
-                                "ORIGINAL_SHAPE_METHOD", "AUTO"),
+                                "ORIGINAL_SHAPE_METHOD",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "ENUM_ORIGINAL_SHAPE_METHOD_DEFORMER_CREATED")),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "ORIGINAL_SHAPE_POSITIONS", "4")),
                 origShape.changes().get(0).before().orElseThrow());
@@ -445,7 +459,9 @@ class ExpandedHistoryDecodersTest {
                                 "ORIGINAL_SHAPE_AUTO_REFRESH",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
-                                "ORIGINAL_SHAPE_METHOD", "MANUAL"),
+                                "ORIGINAL_SHAPE_METHOD",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "ENUM_ORIGINAL_SHAPE_METHOD_MANUAL")),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "ORIGINAL_SHAPE_POSITIONS", "6")),
                 origShape.changes().get(0).after().orElseThrow());
@@ -1885,7 +1901,7 @@ class ExpandedHistoryDecodersTest {
     }
 
     public enum CreationMethodDouble {
-        AUTO,
+        DEFORMER_CREATED,
         MANUAL
     }
 

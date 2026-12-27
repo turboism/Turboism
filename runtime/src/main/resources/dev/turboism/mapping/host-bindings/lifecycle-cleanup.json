@@ -1,0 +1,238 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "undoManager": {
+      "default": "com/live2d/undo/CUndoManager"
+    },
+    "undoable": {
+      "default": "com/live2d/undo/ACUndoable"
+    },
+    "modelingDoc": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+    },
+    "modelSource": {
+      "default": "com/live2d/cubism/doc/model/CModelSource"
+    },
+    "acEditMode": {
+      "default": "com/live2d/cubism/doc/ACEditMode"
+    },
+    "sceneDoc": {
+      "default": "com/live2d/cubism/doc/animation/CSceneDocument"
+    },
+    "sceneSource": {
+      "default": "com/live2d/cubism/doc/animation/CSceneSource"
+    },
+    "inspectorCtrl": {
+      "default": "com/live2d/cubism/view/palette/inspector/d"
+    },
+    "icInspector": {
+      "default": "com/live2d/inspector/ICInspector"
+    },
+    "inspectorObject": {
+      "default": "com/live2d/inspector/simpleInspectors/CInspector_CInspectableObject"
+    },
+    "editMode": {
+      "default": "com/live2d/doc/IEditMode"
+    },
+    "rowWidget": {
+      "default": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget"
+    },
+    "widget": {
+      "default": "com/live2d/ui/CWidget"
+    },
+    "staticHolderPartsDialog": {
+      "default": "com/live2d/cubism/view/palette/parts/a/a",
+      "optional": true
+    },
+    "staticHolderAppUi": {
+      "default": "com/live2d/cubism/appCtrlImpl/ui/a/a",
+      "optional": true
+    },
+    "staticHolderParameterDialog": {
+      "default": "com/live2d/cubism/view/palette/parameter/dialog/G",
+      "optional": true,
+      "supportedSince": "5.0.05"
+    },
+    "staticHolderParameterDialogAf": {
+      "default": "com/live2d/cubism/view/palette/parameter/dialog/af",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "staticHolderSceneUi": {
+      "default": "com/live2d/cubism/doc/animation/ui/a",
+      "optional": true,
+      "supportedSince": "5.2.00"
+    },
+    "staticHolderTimelineUtil": {
+      "default": "com/live2d/cubism/view/palette/timeline/Utils/v",
+      "optional": true,
+      "supportedSince": "5.2.00"
+    }
+  },
+  "bindings": {
+    "undoList": {
+      "owner": "@class:undoManager",
+      "kind": "field",
+      "member": "_undoList",
+      "descriptor": "Lcom/live2d/type/CArrayList;"
+    },
+    "undoPos": {
+      "owner": "@class:undoManager",
+      "kind": "field",
+      "member": "currentPos",
+      "descriptor": "I"
+    },
+    "undoLimit": {
+      "owner": "@class:undoManager",
+      "kind": "field",
+      "member": "limit",
+      "descriptor": "I"
+    },
+    "undoableDie": {
+      "owner": "@class:undoable",
+      "kind": "virtual",
+      "member": "die",
+      "descriptor": "()V"
+    },
+    "undoClear": {
+      "owner": "@class:undoManager",
+      "kind": "virtual",
+      "member": "clear",
+      "descriptor": "()V"
+    },
+    "modelDocGetModes": {
+      "owner": "@class:modelingDoc",
+      "kind": "virtual",
+      "member": "getAllEditModes",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "modelDocGetSource": {
+      "owner": "@class:modelingDoc",
+      "kind": "virtual",
+      "member": "getModelSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "editModeGetUndoManager": {
+      "owner": "@class:acEditMode",
+      "kind": "virtual",
+      "member": "getUndoManager",
+      "descriptor": "()Lcom/live2d/undo/CUndoManager;"
+    },
+    "sceneDocGetUndoManager": {
+      "owner": "@class:sceneDoc",
+      "kind": "virtual",
+      "member": "getUndoManager",
+      "descriptor": "()Lcom/live2d/undo/CUndoManager;"
+    },
+    "sceneDocGetSource": {
+      "owner": "@class:sceneDoc",
+      "kind": "virtual",
+      "member": "getSceneSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;"
+    },
+    "inspectorClassField": {
+      "owner": "@class:inspectorCtrl",
+      "kind": "field",
+      "member": "h",
+      "descriptor": "Ljava/lang/Class;"
+    },
+    "inspectorListField": {
+      "owner": "@class:inspectorCtrl",
+      "kind": "field",
+      "member": "i",
+      "descriptor": "Ljava/util/List;"
+    },
+    "inspectorMapField": {
+      "owner": "@class:inspectorCtrl",
+      "kind": "field",
+      "member": "j",
+      "descriptor": "Ljava/util/HashMap;"
+    },
+    "inspectorSetValues": {
+      "owner": "@class:icInspector",
+      "kind": "virtual",
+      "member": "setValueList",
+      "descriptor": "(Ljava/util/List;Lcom/live2d/core/a;ZZ)V"
+    },
+    "inspectorSetEditMode": {
+      "owner": "@class:inspectorObject",
+      "kind": "virtual",
+      "member": "setEditMode",
+      "descriptor": "(Lcom/live2d/doc/IEditMode;)V",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "rowWidgetMainWidget": {
+      "owner": "@class:rowWidget",
+      "kind": "field",
+      "member": "mainWidget",
+      "descriptor": "Lcom/live2d/ui/CWidget;"
+    },
+    "rowWidgetListener": {
+      "owner": "@class:rowWidget",
+      "kind": "field",
+      "member": "textFieldListener",
+      "descriptor": "Ljava/awt/event/AWTEventListener;"
+    },
+    "rowWidgetRenameFlag": {
+      "owner": "@class:rowWidget",
+      "kind": "field",
+      "member": "rename",
+      "descriptor": "Z"
+    },
+    "widgetGetJComponent": {
+      "owner": "@class:widget",
+      "kind": "virtual",
+      "member": "getJComponent",
+      "descriptor": "()Ljavax/swing/JComponent;"
+    },
+    "staticHolderPartsDialogField": {
+      "owner": "@class:staticHolderPartsDialog",
+      "kind": "field",
+      "member": "d",
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "staticHolderAppUiField": {
+      "owner": "@class:staticHolderAppUi",
+      "kind": "field",
+      "member": "d",
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "staticHolderParameterDialogField": {
+      "owner": "@class:staticHolderParameterDialog",
+      "kind": "field",
+      "member": "d",
+      "optional": true,
+      "supportedSince": "5.0.05",
+      "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "staticHolderParameterDialogAfField": {
+      "owner": "@class:staticHolderParameterDialogAf",
+      "kind": "field",
+      "member": "i",
+      "optional": true,
+      "supportedSince": "5.3.00",
+      "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "staticHolderSceneUiField": {
+      "owner": "@class:staticHolderSceneUi",
+      "kind": "field",
+      "member": "u",
+      "optional": true,
+      "supportedSince": "5.2.00",
+      "descriptor": "Lcom/live2d/cubism/doc/animation/CSceneSource;"
+    },
+    "staticHolderTimelineUtilField": {
+      "owner": "@class:staticHolderTimelineUtil",
+      "kind": "field",
+      "member": "k",
+      "optional": true,
+      "supportedSince": "5.2.00",
+      "descriptor": "Lcom/live2d/cubism/doc/animation/CSceneSource;"
+    }
+  }
+}

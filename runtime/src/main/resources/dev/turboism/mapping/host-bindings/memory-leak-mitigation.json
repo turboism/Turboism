@@ -1,0 +1,57 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "graphicsCtx": {
+      "default": "com/live2d/graphics3d/a"
+    },
+    "modelingDoc": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+    },
+    "meshEditMode": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor"
+    },
+    "meshEditorView": {
+      "default": "com/live2d/cubism/view/context/CEViewContext_MeshEditor"
+    },
+    "drawableForm": {
+      "default": "com/live2d/cubism/doc/model/drawable/ACDrawableForm"
+    },
+    "partForm": {
+      "default": "com/live2d/cubism/doc/model/parts/CPartForm"
+    }
+  },
+  "bindings": {
+    "graphicsCtxGetGl3": {
+      "owner": "@class:graphicsCtx",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/jogamp/opengl/GL3;"
+    },
+    "modelDocGetViewContexts": {
+      "owner": "@class:modelingDoc",
+      "kind": "virtual",
+      "member": "getViewContexts",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    "editModeGetDoc": {
+      "owner": "@class:meshEditMode",
+      "kind": "virtual",
+      "member": "getDoc",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;"
+    },
+    "drawableFormGetDrawOrder": {
+      "owner": "@class:drawableForm",
+      "kind": "virtual",
+      "member": "getDrawOrder",
+      "descriptor": "()I"
+    },
+    "partFormGetDrawOrder": {
+      "owner": "@class:partForm",
+      "kind": "virtual",
+      "member": "getDrawOrder",
+      "descriptor": "()I"
+    }
+  }
+}

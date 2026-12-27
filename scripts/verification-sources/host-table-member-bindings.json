@@ -1142,24 +1142,24 @@
     },
     "atlas-tile-bbox.json": {
       "edgeFillMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:edgeOwner",
         "memberKind": "method",
         "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
       },
       "hintsMaskMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;)[I"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "hintsQualityMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "hintsSpeedMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "poolGetMember": {
         "owner": "@value:poolOwner",
@@ -1179,7 +1179,7 @@
       "rasterCopyMember": {
         "owner": "@value:rasterOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V"
       },
       "rasterFillMember": {
         "owner": "@value:rasterOwner",
@@ -10630,6 +10630,50 @@
       "textureSettingsSupported": {
         "kind": "literal"
       },
+      "v1CopyableCopyMethod": {
+        "owner": "@value:v1CopyableHelperClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;ILjava/lang/Object;)Lcom/live2d/core/ICopyable;"
+      },
+      "v1CoreModelParameterSetGetter": {
+        "owner": "@value:v1CoreModelClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSet;"
+      },
+      "v1ModelCoreGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;"
+      },
+      "v1ModelPhysicsSettingCopyGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;"
+      },
+      "v1ModelSetParamFloatMethod": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;FF)V"
+      },
+      "v1ModelSourceGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+      },
+      "v1ParameterIdStringGetter": {
+        "owner": "@value:v1ParameterIdClass",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
+      "v1PhysicsControllerClass": {
+        "kind": "class",
+        "requiredConstructors": [ "(Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;)V" ]
+      },
+      "v1PhysicsControllerStepMethod": {
+        "owner": "@value:v1PhysicsControllerClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/gameData/physics/b;Lcom/live2d/cubism/doc/gameData/physics/d;Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;Lcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;FLkotlin/jvm/functions/Function1;ZLjava/util/HashMap;Lcom/live2d/cubism/doc/modeling/ui/viewer/c;ILjava/lang/Object;)V"
+      },
       "v1PhysicsFilePathGetter": {
         "owner": "@value:v1PhysicsClass",
         "memberKind": "method",
@@ -10645,10 +10689,39 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;"
       },
+      "v1PhysicsSetGravityGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "v1PhysicsSetModelSourceGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+      },
+      "v1PhysicsSetModelSourceSetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V"
+      },
       "v1PhysicsSetSourcesGetter": {
         "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
         "memberKind": "method",
         "descriptor": "()Ljava/util/List;"
+      },
+      "v1PhysicsSetWindGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "v1PhysicsSolverClass": {
+        "kind": "class",
+        "requiredConstructors": [ "()V" ]
+      },
+      "v1PreviewWidgetPhysicsControllerField": {
+        "owner": "@value:v1PreviewWidgetClass",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/gameData/physics/b;"
       },
       "v1ProjectPhysicsGetter": {
         "owner": "@value:projectClass",
@@ -11673,71 +11746,49 @@
         "descriptor": "@value:inspectorSetSelectionDesc"
       },
       "nodeGetChildrenMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Z",
-        "overrides": {
-          "5.0.00..5.0.06": {
-            "descriptor": "()Lcom/live2d/ui/treeTable/CTreeTable;"
-          },
-          "5.1.02..5.1.03": {
-            "descriptor": "()Lcom/live2d/cubism/view/palette/parts/Q;"
-          },
-          "5.2.00..5.2.03": {
-            "descriptor": "()Lcom/live2d/ui/treeTable/CTreeTable;"
-          }
-        }
+        "descriptor": "()Ljava/util/List;"
       },
       "nodeGetUserObjectMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Lcom/live2d/ui/control/CTextField;",
-        "overrides": {
-          "5.0.00..5.0.06": {
-            "descriptor": "()Z"
-          },
-          "5.1.02..5.1.03": {
-            "descriptor": "()Lcom/live2d/ui/CWidget;"
-          },
-          "5.2.00..5.2.03": {
-            "descriptor": "()Z"
-          }
-        }
+        "descriptor": "()Ljava/lang/Object;"
       },
       "nodeSetChildrenMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Lcom/live2d/cubism/view/palette/parts/b;Ljava/util/HashSet;Ljava/util/List;Z)Ljava/util/ArrayList;"
+        "descriptor": "(Ljava/util/List;)V"
       },
       "nodeSetGuidMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetIdMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Z"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetLockedMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Boolean;)V"
       },
       "nodeSetNameMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/String;)V"
       },
       "nodeSetUserObjectMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetVisibleMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Boolean;)V"
       },
       "partsTableModelOwner": {
         "kind": "class",

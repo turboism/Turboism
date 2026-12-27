@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge;
 import dev.turboism.ui.partstree.PartsTreeSyntheticEntry;
@@ -50,31 +51,8 @@ import javax.swing.tree.TreePath;
  */
 final class PartsTreeCustomObjectAdapter {
 
-    private static final String APP_CTRL_CLASS = "com/live2d/cubism/CEAppCtrl";
-    private static final String MODEL_SOURCE_CLASS = "com/live2d/cubism/doc/model/CModelSource";
-    private static final String CMODEL_CLASS = "com/live2d/cubism/doc/model/CModel";
-    private static final String PART_SOURCE_CLASS = "com/live2d/cubism/doc/model/parts/CPartSource";
-    private static final String CONTROLLABLE_SOURCE_CLASS = "com/live2d/cubism/doc/model/ACParameterControllableSource";
-    private static final String PART_GUID_CLASS = "com/live2d/type/CPartGuid";
-    private static final String COMPLETE_PACK_CLASS = "com/live2d/cubism/pack/CECompletePack";
-    private static final String TREE_TABLE_CLASS = "com/live2d/ui/treeTable/CTreeTable";
-    private static final String TEXT_FIELD_CLASS = "com/live2d/ui/control/CTextField";
-    private static final String GUID_CLASS = "com/live2d/type/Guid";
-    private static final String PART_ID_CLASS = "com/live2d/cubism/doc/model/id/CPartId";
-    private static final String MAIN_FRAME_CTRL_CLASS = "com/live2d/cubism/view/CEMainFrameCtrl";
-    private static final String INSPECTOR_PALETTE_CLASS =
-            "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector";
-    private static final String INSPECTOR_VIEW_CTRL_CLASS =
-            "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector";
-    private static final String CSCROLL_PANE_CLASS = "com/live2d/ui/container/CScrollPane";
-    private static final String CWIDGET_CLASS = "com/live2d/ui/CWidget";
+    private static final String HOST_BINDINGS = "parts-tree-custom-object";
     private static final String SYNTHETIC_GUID_NAMESPACE = "turboism:parts-tree-custom:";
-    private static final String GET_OBJECT_DESC = "()Ljava/lang/Object;";
-    private static final String SET_OBJECT_DESC = "(Ljava/lang/Object;)V";
-    private static final String GET_CHILDREN_DESC = "()Ljava/util/List;";
-    private static final String SET_CHILDREN_DESC = "(Ljava/util/List;)V";
-    private static final String SET_STRING_DESC = "(Ljava/lang/String;)V";
-    private static final String SET_BOOLEAN_DESC = "(Ljava/lang/Boolean;)V";
 
     private static final int COLUMN_VISIBLE = 0;
     private static final int COLUMN_LOCKED = 1;
@@ -151,60 +129,54 @@ final class PartsTreeCustomObjectAdapter {
     PartsTreeCustomObjectAdapter(final ClassLoader loader, final PartsTreeCustomObjectHostProfile profile)
             throws ReflectiveOperationException {
         Objects.requireNonNull(profile, "profile");
-        final Class<?> appCtrlClass = HostHandles.load(loader, APP_CTRL_CLASS);
-        final Class<?> panelClass = HostHandles.load(loader, profile.partsPanelOwner());
-        final Class<?> modelSourceClass = HostHandles.load(loader, MODEL_SOURCE_CLASS);
-        final Class<?> cModelClass = HostHandles.load(loader, CMODEL_CLASS);
-        this.partSourceClass = HostHandles.load(loader, PART_SOURCE_CLASS);
-        this.controllableSourceClass = HostHandles.load(loader, CONTROLLABLE_SOURCE_CLASS);
-        final Class<?> partGuidClass = HostHandles.load(loader, PART_GUID_CLASS);
+        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, profile.hostVersion(), loader);
+        final Class<?> appCtrlClass = binder.loadClass("appCtrl");
+        final Class<?> panelClass = binder.loadClass("partsPanel");
+        final Class<?> modelSourceClass = binder.loadClass("modelSource");
+        final Class<?> cModelClass = binder.loadClass("model");
+        this.partSourceClass = binder.loadClass("partSource");
+        this.controllableSourceClass = binder.loadClass("controllableSource");
+        final Class<?> partGuidClass = binder.loadClass("partGuid");
         this.partGuidUuidCtor = ReflectAccess.publicConstructor(partGuidClass, UUID.class);
-        Class<?> resolvedVisualMeta = null;
+        Class<?> resolvedVisualMeta = binder.optionalClass("visualMeta");
         Constructor<?> resolvedVisualMetaCtor = null;
-        try {
-            resolvedVisualMeta = HostHandles.load(loader, profile.partsVisualMetaClass());
-            resolvedVisualMetaCtor =
-                    ReflectAccess.publicConstructor(resolvedVisualMeta, controllableSourceClass, cModelClass);
-        } catch (final ReflectiveOperationException ignored) {
-            // Optional metadata helper present only on Cubism 5.3+.
+        if (resolvedVisualMeta != null) {
+            try {
+                resolvedVisualMetaCtor =
+                        ReflectAccess.publicConstructor(resolvedVisualMeta, controllableSourceClass, cModelClass);
+            } catch (final ReflectiveOperationException ignored) {
+                resolvedVisualMeta = null;
+            }
         }
         this.visualMetaClass = resolvedVisualMeta;
         this.visualMetaCtor = resolvedVisualMetaCtor;
-        final Class<?> packClass = HostHandles.load(loader, COMPLETE_PACK_CLASS);
-        final Class<?> treeTableClass = HostHandles.load(loader, TREE_TABLE_CLASS);
-        this.treeNodeBaseClass = HostHandles.load(loader, profile.treeNodeBaseClass());
-        final Class<?> textFieldClass = HostHandles.load(loader, TEXT_FIELD_CLASS);
-        final Class<?> guidClass = HostHandles.load(loader, GUID_CLASS);
-        final Class<?> partIdClass = HostHandles.load(loader, PART_ID_CLASS);
+        final Class<?> packClass = binder.loadClass("completePack");
+        final Class<?> treeTableClass = binder.loadClass("treeTable");
+        this.treeNodeBaseClass = binder.loadClass("treeNodeBase");
+        final Class<?> textFieldClass = binder.loadClass("textField");
 
         appCtrlInstance = HostHandles.unreflect(ReflectAccess.publicMethod(appCtrlClass, "access$get_instance$cp"))
                 .asType(MethodType.methodType(Object.class));
-        appCtrlGetCompletePack = HostHandles.virtual(
-                appCtrlClass,
-                "getCompletePack",
-                "()Lcom/live2d/cubism/pack/CECompletePack;",
-                MethodType.methodType(Object.class, Object.class));
+        appCtrlGetCompletePack =
+                binder.virtual("appCtrlGetCompletePack", MethodType.methodType(Object.class, Object.class));
         panelGetModelSource = unreflectByReturn(panelClass, modelSourceClass);
         panelGetModel = unreflectByReturn(panelClass, cModelClass);
         panelGetCompletePack = unreflectByReturn(panelClass, packClass);
         panelGetTreeTable = unreflectByReturn(panelClass, treeTableClass);
         panelGetSearchField = unreflectOptionalByReturn(panelClass, textFieldClass);
-        searchFieldGetText = HostHandles.virtual(
-                textFieldClass, "getText", "()Ljava/lang/String;", MethodType.methodType(String.class, Object.class));
+        searchFieldGetText = binder.virtual("searchFieldGetText", MethodType.methodType(String.class, Object.class));
         modelSourceGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, "getGuid"))
                 .asType(MethodType.methodType(Object.class, Object.class));
         modelSourceGetRootPart = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, "getRootPart"))
                 .asType(MethodType.methodType(Object.class, Object.class));
         controllableGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(controllableSourceClass, "getGuid"))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        guidGetUuidString = HostHandles.virtual(
-                guidClass, "getUuidString", "()Ljava/lang/String;", MethodType.methodType(String.class, Object.class));
+        guidGetUuidString = binder.virtual("guidGetUuidString", MethodType.methodType(String.class, Object.class));
         partGetId = HostHandles.unreflect(ReflectAccess.publicMethod(partSourceClass, "getId"))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        partIdGetString = HostHandles.virtual(
-                partIdClass, "getIdString", "()Ljava/lang/String;", MethodType.methodType(String.class, Object.class));
-        packUpdatePartPalette = HostHandles.virtual(
-                packClass, "updatePartPalette", "(Z)V", MethodType.methodType(void.class, Object.class, boolean.class));
+        partIdGetString = binder.virtual("partIdGetString", MethodType.methodType(String.class, Object.class));
+        packUpdatePartPalette =
+                binder.virtual("packUpdatePartPalette", MethodType.methodType(void.class, Object.class, boolean.class));
         MethodHandle resolvedUpdateInspector = null;
         MethodHandle resolvedGetMainFrame = null;
         MethodHandle resolvedGetInspectorPalette = null;
@@ -216,25 +188,32 @@ final class PartsTreeCustomObjectAdapter {
         MethodHandle resolvedWidgetJComponent = null;
         MethodHandle resolvedScrollPaneSwing = null;
         try {
-            final Class<?> mainFrameClass = HostHandles.load(loader, MAIN_FRAME_CTRL_CLASS);
-            final Class<?> inspectorPaletteClass = HostHandles.load(loader, INSPECTOR_PALETTE_CLASS);
-            final Class<?> viewCtrlClass = HostHandles.load(loader, INSPECTOR_VIEW_CTRL_CLASS);
-            final Class<?> internalCtrlClass = HostHandles.load(loader, profile.inspectorCtrlOwner());
-            final Class<?> containerClass = HostHandles.load(loader, profile.inspectorContainerClass());
-            final Class<?> cScrollPaneClass = HostHandles.load(loader, CSCROLL_PANE_CLASS);
-            final Class<?> cWidgetClass = HostHandles.load(loader, CWIDGET_CLASS);
-
-            resolvedUpdateInspector = HostHandles.virtual(
-                    packClass, "updateInspector", "(I)V", MethodType.methodType(void.class, Object.class, int.class));
-            resolvedGetMainFrame = unreflectNoArg(packClass, "getMainFrameCtrl", Object.class);
-            resolvedGetInspectorPalette = unreflectNoArg(mainFrameClass, "getPaletteCtrl_inspector", Object.class);
-            resolvedGetViewCtrl = unreflectByReturn(inspectorPaletteClass, viewCtrlClass);
-            resolvedInternalField = openUniqueFieldByType(viewCtrlClass, internalCtrlClass);
-            resolvedScrollField = openUniqueFieldByType(internalCtrlClass, cScrollPaneClass);
-            resolvedContainerField = openUniqueFieldByType(internalCtrlClass, containerClass);
-            resolvedContainerWidget = unreflectByReturn(containerClass, cWidgetClass);
-            resolvedWidgetJComponent = unreflectNoArg(cWidgetClass, "getJComponent", JComponent.class);
-            resolvedScrollPaneSwing = unreflectNoArg(cScrollPaneClass, "getJScrollPane", JScrollPane.class);
+            final Class<?> mainFrameClass = binder.optionalClass("mainFrameCtrl");
+            final Class<?> inspectorPaletteClass = binder.optionalClass("inspectorPalette");
+            final Class<?> viewCtrlClass = binder.optionalClass("inspectorViewCtrl");
+            final Class<?> internalCtrlClass = binder.optionalClass("inspectorCtrl");
+            final Class<?> containerClass = binder.optionalClass("inspectorContainer");
+            final Class<?> cScrollPaneClass = binder.optionalClass("scrollPane");
+            final Class<?> cWidgetClass = binder.optionalClass("widget");
+            if (mainFrameClass != null
+                    && inspectorPaletteClass != null
+                    && viewCtrlClass != null
+                    && internalCtrlClass != null
+                    && containerClass != null
+                    && cScrollPaneClass != null
+                    && cWidgetClass != null) {
+                resolvedUpdateInspector = binder.optionalVirtual(
+                        "packUpdateInspector", MethodType.methodType(void.class, Object.class, int.class));
+                resolvedGetMainFrame = unreflectNoArg(packClass, "getMainFrameCtrl", Object.class);
+                resolvedGetInspectorPalette = unreflectNoArg(mainFrameClass, "getPaletteCtrl_inspector", Object.class);
+                resolvedGetViewCtrl = unreflectByReturn(inspectorPaletteClass, viewCtrlClass);
+                resolvedInternalField = openUniqueFieldByType(viewCtrlClass, internalCtrlClass);
+                resolvedScrollField = openUniqueFieldByType(internalCtrlClass, cScrollPaneClass);
+                resolvedContainerField = openUniqueFieldByType(internalCtrlClass, containerClass);
+                resolvedContainerWidget = unreflectByReturn(containerClass, cWidgetClass);
+                resolvedWidgetJComponent = unreflectNoArg(cWidgetClass, "getJComponent", JComponent.class);
+                resolvedScrollPaneSwing = unreflectNoArg(cScrollPaneClass, "getJScrollPane", JScrollPane.class);
+            }
         } catch (final ReflectiveOperationException ignored) {
             // Optional Inspector palette bridge degrades cleanly if host Inspector internals differ.
         }
@@ -251,52 +230,18 @@ final class PartsTreeCustomObjectAdapter {
         treeTableGetJTable = unreflectNoArg(treeTableClass, "getJTable", JTable.class);
         treeTableGetJTree = unreflectNoArg(treeTableClass, "getJTree", JTree.class);
 
-        final PartsTreeCustomObjectHostProfile.NodeSelectors selectors = profile.nodeSelectors();
-        nodeGetUserObject = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.getUserObjectMethod(),
-                GET_OBJECT_DESC,
-                MethodType.methodType(Object.class, Object.class));
-        nodeSetUserObject = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.setUserObjectMethod(),
-                SET_OBJECT_DESC,
-                MethodType.methodType(void.class, Object.class, Object.class));
-        nodeSetGuid = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.setGuidMethod(),
-                SET_OBJECT_DESC,
-                MethodType.methodType(void.class, Object.class, Object.class));
-        nodeGetChildren = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.getChildrenMethod(),
-                GET_CHILDREN_DESC,
-                MethodType.methodType(List.class, Object.class));
-        nodeSetChildren = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.setChildrenMethod(),
-                SET_CHILDREN_DESC,
-                MethodType.methodType(void.class, Object.class, List.class));
-        nodeSetName = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.setNameMethod(),
-                SET_STRING_DESC,
-                MethodType.methodType(void.class, Object.class, String.class));
-        nodeSetVisible = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.setVisibleMethod(),
-                SET_BOOLEAN_DESC,
-                MethodType.methodType(void.class, Object.class, Boolean.class));
-        nodeSetLocked = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.setLockedMethod(),
-                SET_BOOLEAN_DESC,
-                MethodType.methodType(void.class, Object.class, Boolean.class));
-        nodeSetId = HostHandles.virtual(
-                treeNodeBaseClass,
-                selectors.setIdMethod(),
-                SET_OBJECT_DESC,
-                MethodType.methodType(void.class, Object.class, Object.class));
+        nodeGetUserObject = binder.virtual("nodeGetUserObject", MethodType.methodType(Object.class, Object.class));
+        nodeSetUserObject =
+                binder.virtual("nodeSetUserObject", MethodType.methodType(void.class, Object.class, Object.class));
+        nodeSetGuid = binder.virtual("nodeSetGuid", MethodType.methodType(void.class, Object.class, Object.class));
+        nodeGetChildren = binder.virtual("nodeGetChildren", MethodType.methodType(List.class, Object.class));
+        nodeSetChildren =
+                binder.virtual("nodeSetChildren", MethodType.methodType(void.class, Object.class, List.class));
+        nodeSetName = binder.virtual("nodeSetName", MethodType.methodType(void.class, Object.class, String.class));
+        nodeSetVisible =
+                binder.virtual("nodeSetVisible", MethodType.methodType(void.class, Object.class, Boolean.class));
+        nodeSetLocked = binder.virtual("nodeSetLocked", MethodType.methodType(void.class, Object.class, Boolean.class));
+        nodeSetId = binder.virtual("nodeSetId", MethodType.methodType(void.class, Object.class, Object.class));
     }
 
     PartsTreeCustomObjectAdapter(
