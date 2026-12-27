@@ -726,7 +726,8 @@ class SemanticHistoryContractParityTest {
                 "cubism.editor-model.art-path-point.width",
                 "cubism.editor-model.art-path-point.opacity",
                 "cubism.editor-model.art-path-point.color",
-                "cubism.editor-model.art-path-point.corner")));
+                "cubism.editor-model.art-path-point.corner",
+                "cubism.editor-model.float-color.alpha")));
         assertTrue(EditorHistorySemanticSelectorContract.BASIC_DATA_ART_PATH_REQUIRED_ALIASES.contains(
                 "cubism.editor-history.semantic.basic-data.art-path.class"));
         assertTrue(EditorHistorySemanticSelectorContract.REQUIRED_ALIASES.containsAll(

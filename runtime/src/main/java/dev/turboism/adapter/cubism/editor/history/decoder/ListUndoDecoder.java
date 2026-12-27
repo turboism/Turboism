@@ -414,14 +414,11 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                                 ? "cubism.editor-model.drawable-form.multiply-color"
                                 : "cubism.editor-model.drawable-form.screen-color",
                         form);
-                final String rgb = color(resolver, raw);
-                final Object alpha = resolver.invoke("cubism.editor-model.float-color.alpha", raw);
-                if (rgb.isEmpty() || !(alpha instanceof Number number) || !validChannel(number.floatValue())) {
+                final String encoded = color(resolver, raw);
+                if (encoded.isEmpty()) {
                     throw new IllegalStateException("invalid color");
                 }
-                value = number.floatValue() == 1.0F
-                        ? rgb
-                        : rgb + String.format(java.util.Locale.ROOT, "%02x", Math.round(number.floatValue() * 255.0F));
+                value = encoded;
             }
             default -> throw new IllegalArgumentException("unmapped Artmesh property");
         }
@@ -1033,13 +1030,22 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
             return "history.detail.node-or-depth-limit";
         }
-        changes.add(change(
+        changes.add(boundedPointsChange(property, beforeCount, afterCount, changed, context));
+        return "";
+    }
+
+    private static HistoryChange boundedPointsChange(
+            final String property,
+            final int beforeCount,
+            final int afterCount,
+            final int changed,
+            final HistoryEditContext context) {
+        return change(
                 property,
                 HistoryVocabulary.encodeValueToken("POINTS_COUNT", Integer.toString(beforeCount)),
                 HistoryVocabulary.encodeValueToken(
                         "POINTS_CHANGED", Integer.toString(afterCount), Integer.toString(changed)),
-                context));
-        return "";
+                context);
     }
 
     private record ArtPathPointsSnapshot(
@@ -1072,12 +1078,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                     context));
             return "";
         }
-        changes.add(change(
-                property,
-                HistoryVocabulary.encodeValueToken("POINTS_COUNT", Integer.toString(left.length / POINT_DIMENSIONS)),
-                HistoryVocabulary.encodeValueToken(
-                        "POINTS_CHANGED", Integer.toString(right.length / POINT_DIMENSIONS), Integer.toString(changed)),
-                context));
+        changes.add(boundedPointsChange(
+                property, left.length / POINT_DIMENSIONS, right.length / POINT_DIMENSIONS, changed, context));
         return "";
     }
 
@@ -1214,8 +1216,22 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         final float greenValue = g.floatValue();
         final float blueValue = b.floatValue();
         if (!validChannel(redValue) || !validChannel(greenValue) || !validChannel(blueValue)) return "";
-        return SemanticHistoryValueCodec.rgb(
+        final String rgb = SemanticHistoryValueCodec.rgb(
                 Math.round(redValue * 255.0F), Math.round(greenValue * 255.0F), Math.round(blueValue * 255.0F));
+        if (!resolver.hasAlias("cubism.editor-model.float-color.alpha")) {
+            return rgb;
+        }
+        final Object alpha = resolver.invoke("cubism.editor-model.float-color.alpha", color);
+        if (!(alpha instanceof Number a)) {
+            return "";
+        }
+        final float alphaValue = a.floatValue();
+        if (!validChannel(alphaValue)) {
+            return "";
+        }
+        return alphaValue == 1.0F
+                ? rgb
+                : rgb + String.format(java.util.Locale.ROOT, "%02x", Math.round(alphaValue * 255.0F));
     }
 
     private static boolean validChannel(final float value) {

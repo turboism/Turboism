@@ -113,7 +113,8 @@ public final class EditorHistorySemanticSelectorContract {
                     "cubism.editor-model.art-path-point.corner",
                     "cubism.editor-model.spline-curve-point.point",
                     "cubism.editor-model.vector.x",
-                    "cubism.editor-model.vector.y"),
+                    "cubism.editor-model.vector.y",
+                    "cubism.editor-model.float-color.alpha"),
             Set.of());
 
     public static final Set<String> WARP_FORM_REQUIRED_ALIASES = union(
