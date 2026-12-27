@@ -14,7 +14,12 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeBlendPasteRequest;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeConstraintPasteRequest;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeCopySnapshot;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMappedPastePair;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMappedPasteRequest;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PluginPermission;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
@@ -98,6 +103,35 @@ final class HostSessionShapeCopyPasteWiringTest {
             assertEquals(1, copied.entries().size());
             assertEquals(2, copied.entries().get(0).vertexCount());
             assertEquals(1, copied.entries().get(0).pointWeightCount());
+
+            // Narrowing permissions to read-only must keep reads working while denying writes,
+            // and narrowing to empty must deny reads as well without mutating the parent facade.
+            final CubismFacadeImpl readOnlyFacade =
+                    facade.narrowPermissions(List.of(grant(CubismFacadeImpl.MODEL_READ_PERMISSION)));
+            final ShapeCopyPasteService readOnlyService = readOnlyFacade.shapeCopyPaste();
+            final ShapeCopySnapshot readOnlyCopied = readOnlyService.copyShapes(List.of("mesh1"));
+            assertEquals(1, readOnlyCopied.entries().size());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyService.blendPaste(
+                            new ShapeBlendPasteRequest(readOnlyCopied.sessionId(), List.of("mesh1"), 1.0f, false)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyService.mappedPaste(new ShapeMappedPasteRequest(
+                            readOnlyCopied.sessionId(),
+                            List.of(new ShapeMappedPastePair("mesh1", "mesh1")),
+                            1.0f,
+                            false)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyService.constraintPaste(
+                            new ShapeConstraintPasteRequest("mesh1", List.of("mesh1"), false)));
+            assertThrows(CubismPermissionException.class, () -> readOnlyService.updatePasteBlendSettings(false, 0.5f));
+
+            final CubismFacadeImpl emptyFacade = facade.narrowPermissions(List.of());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> emptyFacade.shapeCopyPaste().copyShapes(List.of("mesh1")));
 
             // Detaching the host session must deactivate the dynamic service and fail closed.
             currentDescriptor.set(Optional.empty());

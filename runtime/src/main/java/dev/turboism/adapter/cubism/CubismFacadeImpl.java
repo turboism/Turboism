@@ -1839,6 +1839,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         this.modelTemplateService = parent.modelTemplateService;
         this.deformPathService = parent.deformPathService;
         this.externalAppLink = parent.externalAppLink;
+        this.shapeCopyPaste = parent.shapeCopyPaste;
         this.psdExportService = parent.psdExportService;
         this.psdReplaceService = parent.psdReplaceService;
         this.pluginScope = parent.pluginScope;
