@@ -342,8 +342,7 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.form.get-all-point-ref",
             "cubism.editor-command.extended.point-ref.get-pos",
             "cubism.editor-command.extended.vector2.get-x",
-            "cubism.editor-command.extended.vector2.get-y",
-            "cubism.editor-command.extended.model-source.update-instances");
+            "cubism.editor-command.extended.vector2.get-y");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of(
             "cubism.editor-command.extended.auto-yure-config",

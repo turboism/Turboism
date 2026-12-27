@@ -22,8 +22,7 @@ final class VerifiedCommandSupportTest {
     private static final Pattern DISCARDED_BEGIN_CANVAS_EDIT = Pattern.compile("^\\s*support\\.beginCanvasEdit\\s*\\(");
     private static final Pattern CAPTURED_BEGIN_CANVAS_EDIT = Pattern.compile("=\\s*support\\.beginCanvasEdit\\s*\\(");
     private static final String CUSTOM_RESTORATION_MARKER = "@canvas-edit-custom-restoration:";
-    private static final Map<String, Integer> ALLOWED_CUSTOM_RESTORATION_FILES =
-            Map.of("VerifiedValidationAndToolsCommandExecutor.java", 1);
+    private static final Map<String, Integer> ALLOWED_CUSTOM_RESTORATION_FILES = Map.of();
 
     @Test
     void executeCanvasSimpleUndoEditCommitsSnapshotMarksDirtyAndRestoresOnSingleUndo() {

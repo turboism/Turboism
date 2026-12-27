@@ -94,37 +94,31 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
     private static final List<ScopeSpec> CONVERT_ID_SCOPES = List.of(
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.PARAMETER,
-                    "convert parameter id of model",
                     Aliases.EXTENDED_PARAMETER_GET_ID,
                     Aliases.EXTENDED_PARAMETER_SET_ID,
                     Aliases.EXTENDED_PARAMETER_ID_CTOR),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.PART,
-                    "convert part id of model",
                     Aliases.EXTENDED_PART_GET_ID,
                     Aliases.EXTENDED_PART_SET_ID,
                     Aliases.EXTENDED_PART_ID_CTOR),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.DEFORMER,
-                    "convert deformer id of model",
                     Aliases.EXTENDED_DEFORMER_GET_ID,
                     Aliases.EXTENDED_DEFORMER_SET_ID,
                     Aliases.EXTENDED_DEFORMER_ID_CTOR),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.ART_MESH,
-                    "convert art mesh id of model",
                     Aliases.EXTENDED_DRAWABLE_GET_ID,
                     Aliases.EXTENDED_DRAWABLE_SET_ID,
                     Aliases.EXTENDED_DRAWABLE_ID_CTOR),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.ART_PATH,
-                    "convert art path id of model",
                     Aliases.EXTENDED_DRAWABLE_GET_ID,
                     Aliases.EXTENDED_DRAWABLE_SET_ID,
                     Aliases.EXTENDED_DRAWABLE_ID_CTOR),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.PARAMETER_GROUP,
-                    "convert parameter group id of model",
                     Aliases.EXTENDED_PARAMETER_GROUP_GET_ID,
                     Aliases.EXTENDED_PARAMETER_GROUP_SET_ID,
                     Aliases.EXTENDED_PARAMETER_GROUP_ID_CTOR));
@@ -346,39 +340,44 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         if (plannedChanges.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         }
-        final int undoPosBefore = support.undoPosition(context.editMode());
-        // @canvas-edit-custom-restoration: convertIdModel tracks per-item ID restorations explicitly
-        final Object groupUndo = support.beginCanvasEdit(context, "Convert Model IDs");
-        final List<Runnable> restorations = new ArrayList<>(plannedChanges.size());
+        final List<PlannedIdChange> appliedChanges = new ArrayList<>(plannedChanges.size());
         final Set<EditorConvertIdModelRequest.TargetScope> modifiedScopes =
                 EnumSet.noneOf(EditorConvertIdModelRequest.TargetScope.class);
-        try {
-            for (PlannedIdChange change : plannedChanges) {
-                support.admitSimpleUndo(groupUndo, change.undoLabel(), change.target());
-                extended.invoke(change.setIdAlias(), change.target(), change.newId());
-                restorations.add(() -> extended.invoke(change.setIdAlias(), change.target(), change.oldId()));
-                modifiedScopes.add(change.scope());
-            }
-            extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
-            refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
-            support.endCanvasEditAndMarkDirty(context);
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: restore mutated IDs, resync model instances, and roll back Undo group on failure
-            throw support.runCleanupOrThrow(failure, () -> {
-                try {
-                    for (int index = restorations.size() - 1; index >= 0; index--) {
-                        restorations.get(index).run();
+        return support.executeCanvasSimpleUndoEdit(
+                context,
+                request.commandId(),
+                "Convert Model IDs",
+                undoRegistrar -> {
+                    for (PlannedIdChange change : plannedChanges) {
+                        undoRegistrar.admit(change.target());
+                        extended.invoke(change.setIdAlias(), change.target(), change.newId());
+                        appliedChanges.add(change);
+                        modifiedScopes.add(change.scope());
                     }
-                    if (!restorations.isEmpty()) {
+                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
+                },
+                () -> {
+                    if (!appliedChanges.isEmpty()) {
+                        for (int index = appliedChanges.size() - 1; index >= 0; index--) {
+                            final PlannedIdChange change = appliedChanges.get(index);
+                            final Object observedIdObj = extended.invoke(change.getIdAlias(), change.target());
+                            final Object observedId = observedIdObj == null
+                                    ? null
+                                    : extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, observedIdObj);
+                            final Object expectedId =
+                                    extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, change.oldId());
+                            if (!Objects.equals(expectedId, observedId)) {
+                                throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                                        "convertIdModel rollback unverified: expected " + expectedId + " but observed "
+                                                + observedId,
+                                        null);
+                            }
+                        }
                         extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
                         refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
                     }
-                } finally {
-                    support.rollbackEdit(context.editMode(), undoPosBefore);
-                }
-            });
-        }
+                });
     }
 
     private static Map<EditorConvertIdModelRequest.TargetScope, List<?>> loadModelScopeItems(
@@ -486,7 +485,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 continue;
             }
             changes.add(new PlannedIdChange(
-                    spec.scope(), spec.undoLabel(), spec.setIdAlias(), item, oldIdObj, uniqueIdObj));
+                    spec.scope(), spec.getIdAlias(), spec.setIdAlias(), item, oldIdObj, uniqueIdObj));
         }
         return changes;
     }
@@ -673,15 +672,11 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
     private record TrackCursorSnapshot(Object guid, Object value, int weightBits) {}
 
     private record ScopeSpec(
-            EditorConvertIdModelRequest.TargetScope scope,
-            String undoLabel,
-            String getIdAlias,
-            String setIdAlias,
-            String idCtorAlias) {}
+            EditorConvertIdModelRequest.TargetScope scope, String getIdAlias, String setIdAlias, String idCtorAlias) {}
 
     private record PlannedIdChange(
             EditorConvertIdModelRequest.TargetScope scope,
-            String undoLabel,
+            String getIdAlias,
             String setIdAlias,
             Object target,
             Object oldId,
