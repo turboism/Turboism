@@ -401,6 +401,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "service/log" to emptySet(),
         "service/query" to emptySet(),
         "service/read" to emptySet(),
+        "shapecopypaste" to emptySet(),
         "temporarydeform" to setOf("optimization"),
         "textureatlas" to setOf("editor/transaction", "lifecycle", "optimization"),
         "warp" to emptySet(),
