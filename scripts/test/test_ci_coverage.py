@@ -2030,9 +2030,29 @@ def self_test_affected_selector() -> None:
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/settings-binding/src/main/java/Baz.java"]) == [
+        ":plugins:external-psd-edit:test",
+        ":plugins:main-view-ime-lock:test",
+        ":plugins:mcp:test",
+        ":plugins:palette-flyout:test",
         ":plugins:protected-export:test",
         ":plugins:shared:settings-binding:test",
         ":plugins:webdav-backup:test",
+        ":testing:integration-tests:test",
+    ]
+    assert select(["plugins/shared/io-utils/src/main/java/Qux.java"]) == [
+        ":plugins:acp:test",
+        ":plugins:atlas-dalsoo-polygon:test",
+        ":plugins:atlas-folder-layout:test",
+        ":plugins:mcp:test",
+        ":plugins:model-import-3d:test",
+        ":plugins:modeling-guide:test",
+        ":plugins:parameter-lock:test",
+        ":plugins:parameter-sync:test",
+        ":plugins:physics-gif-recorder:test",
+        ":plugins:protected-export:test",
+        ":plugins:recent-preview:test",
+        ":plugins:shared:io-utils:test",
+        ":testing:integration-tests:test",
     ]
     # External rootProject.file(...) java.srcDir consumer.
     assert select(["validation/shared/src/dev/turboism/validation/shared/Foo.java"]) == [
