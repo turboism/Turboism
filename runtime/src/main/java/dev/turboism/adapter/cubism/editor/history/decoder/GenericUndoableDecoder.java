@@ -16,30 +16,52 @@ import java.util.Optional;
  * {@code UUUndo$LocalSimpleUndoImpl}, {@code CustomObjectEmptyUndo}, and unrecognized future
  * {@code ACUndoable} subclasses).
  *
- * <p>Never invokes {@code undo}, {@code redo}, {@code getUndoFunc}, {@code getRedoFunc}, or any
- * closure callback. Reads only passive verified metadata and emits
- * {@link HistoryAction.DetailLevel#PARTIAL} with an explicit diagnostic code.</p>
+ * <p>Never invokes {@code undo}, {@code redo}, {@code invoke}, or any closure callback. Reads only
+ * verified read-only getters ({@code getTargetData}, {@code getUndoFunc}, {@code getRedoFunc},
+ * {@code getOnUndo}, {@code getOnRedo}), closure class metadata, and at most one whitelisted
+ * capture field per rule, emitting {@link HistoryAction.DetailLevel#PARTIAL} with an explicit
+ * diagnostic code.</p>
  */
 final class GenericUndoableDecoder implements NativeHistoryDecoder {
 
     static final String DIAGNOSTIC_LAMBDA_UNDO = "history.detail.lambda-undo-opaque";
+    static final String DIAGNOSTIC_LAMBDA_UNDO_PROJECTED = "history.detail.lambda-undo-projected";
+    static final String DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED = "history.detail.lambda-undo-classified";
     static final String DIAGNOSTIC_LOCAL_SIMPLE_UNDO = "history.detail.local-simple-undo-opaque";
+    static final String DIAGNOSTIC_LOCAL_SIMPLE_UNDO_CLASSIFIED = "history.detail.local-simple-undo-classified";
     static final String DIAGNOSTIC_CUSTOM_EMPTY_UNDO = "history.detail.custom-empty-undo";
     static final String DIAGNOSTIC_BASE_FALLBACK = "history.detail.undoable-base-fallback";
 
     private static final String LAMBDA_CLASS = "cubism.editor-history.semantic.lambda-undo.class";
     private static final String LAMBDA_TARGET_DATA = "cubism.editor-history.semantic.lambda-undo.target-data";
+    private static final String LAMBDA_UNDO_FUNC = "cubism.editor-history.semantic.lambda-undo.undo-func";
+    private static final String LAMBDA_REDO_FUNC = "cubism.editor-history.semantic.lambda-undo.redo-func";
     private static final String LOCAL_SIMPLE_CLASS = "cubism.editor-history.semantic.local-simple-undo.class";
+    private static final String LOCAL_SIMPLE_ON_UNDO = "cubism.editor-history.semantic.local-simple-undo.on-undo";
+    private static final String LOCAL_SIMPLE_ON_REDO = "cubism.editor-history.semantic.local-simple-undo.on-redo";
     private static final String CUSTOM_EMPTY_CLASS = "cubism.editor-history.semantic.custom-empty-undo.class";
     private static final String CUSTOM_EMPTY_ID = "cubism.editor-history.semantic.custom-empty-undo.custom-id";
     private static final String UNDOABLE_BASE_CLASS = "cubism.editor-history.semantic.undoable.class";
     private static final String PRE_SELECTION = "cubism.editor-history.semantic.entry.pre-selection";
     private static final String POST_SELECTION = "cubism.editor-history.semantic.entry.post-selection";
 
+    private final NativeHistoryClosureRuleCatalog closureRules;
+
+    GenericUndoableDecoder() {
+        this(NativeHistoryClosureRuleCatalog.instance());
+    }
+
+    GenericUndoableDecoder(final NativeHistoryClosureRuleCatalog closureRules) {
+        this.closureRules = closureRules;
+    }
+
     static java.util.Set<String> declaredDiagnosticCodes() {
         return java.util.Set.of(
                 DIAGNOSTIC_LAMBDA_UNDO,
+                DIAGNOSTIC_LAMBDA_UNDO_PROJECTED,
+                DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED,
                 DIAGNOSTIC_LOCAL_SIMPLE_UNDO,
+                DIAGNOSTIC_LOCAL_SIMPLE_UNDO_CLASSIFIED,
                 DIAGNOSTIC_CUSTOM_EMPTY_UNDO,
                 DIAGNOSTIC_BASE_FALLBACK);
     }
@@ -61,13 +83,10 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
         final VerifiedMemberResolver resolver = context.resolver();
         final String boundedLabel = context.boundedLabel(label);
         if (isLambda(resolver, entry)) {
-            final Optional<HistoryTarget> projectedTarget = resolveLambdaTarget(resolver, entry);
-            return decodeGeneric(
-                    resolver, entry, boundedLabel, projectedTarget, Optional.empty(), DIAGNOSTIC_LAMBDA_UNDO);
+            return decodeLambda(resolver, entry, boundedLabel);
         }
         if (isLocalSimple(resolver, entry)) {
-            return decodeGeneric(
-                    resolver, entry, boundedLabel, Optional.empty(), Optional.empty(), DIAGNOSTIC_LOCAL_SIMPLE_UNDO);
+            return decodeLocalSimple(resolver, entry, boundedLabel);
         }
         if (isCustomEmpty(resolver, entry)) {
             if (depth > 0) {
@@ -75,15 +94,105 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
             }
             final String customId = ModelTargetProjection.semanticString(safeInvoke(resolver, CUSTOM_EMPTY_ID, entry));
             final Optional<String> id = customId.isEmpty() ? Optional.empty() : Optional.of(customId);
-            return decodeGeneric(resolver, entry, boundedLabel, Optional.empty(), id, DIAGNOSTIC_CUSTOM_EMPTY_UNDO);
+            return decodeGeneric(
+                    resolver,
+                    entry,
+                    boundedLabel,
+                    Optional.empty(),
+                    Optional.empty(),
+                    id,
+                    DIAGNOSTIC_CUSTOM_EMPTY_UNDO);
         }
         return decodeGeneric(
-                resolver, entry, boundedLabel, Optional.empty(), Optional.empty(), DIAGNOSTIC_BASE_FALLBACK);
+                resolver,
+                entry,
+                boundedLabel,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                DIAGNOSTIC_BASE_FALLBACK);
     }
 
-    private static Optional<HistoryTarget> resolveLambdaTarget(
-            final VerifiedMemberResolver resolver, final Object entry) {
+    private NativeHistoryDecodeResult decodeLambda(
+            final VerifiedMemberResolver resolver, final Object entry, final String boundedLabel) {
         final Object targetData = safeInvoke(resolver, LAMBDA_TARGET_DATA, entry);
+        // Stage 1: declarative domain targetData projection (AUTO_YURE + 6 texture/PSD wrappers).
+        if (targetData != null) {
+            try {
+                final Optional<ModelTargetProjection.DomainProjection> domainProjection =
+                        ModelTargetProjection.resolveDomainWithProperty(resolver, targetData);
+                if (domainProjection.isPresent()) {
+                    final ModelTargetProjection.DomainProjection projection = domainProjection.orElseThrow();
+                    return decodeGeneric(
+                            resolver,
+                            entry,
+                            boundedLabel,
+                            Optional.of(projection.target()),
+                            Optional.of(projection.defaultProperty()),
+                            Optional.empty(),
+                            DIAGNOSTIC_LAMBDA_UNDO_PROJECTED);
+                }
+            } catch (RuntimeException unavailable) {
+                // Fall through to stage 2 or conservative fallback.
+            }
+        }
+        // Stage 2: passive read-only closure metadata classification (zero closure invocation).
+        if (NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.LAMBDA_UNDO_CLOSURE_ALIASES)) {
+            final Object redoFunc = safeInvoke(resolver, LAMBDA_REDO_FUNC, entry);
+            final Object undoFunc = safeInvoke(resolver, LAMBDA_UNDO_FUNC, entry);
+            final Optional<NativeHistoryClosureRuleCatalog.ClosureClassification> classified = closureRules.classify(
+                    NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, resolver, redoFunc, undoFunc);
+            if (classified.isPresent()) {
+                final NativeHistoryClosureRuleCatalog.ClosureClassification match = classified.orElseThrow();
+                return decodeGeneric(
+                        resolver,
+                        entry,
+                        boundedLabel,
+                        Optional.of(match.target()),
+                        Optional.of(match.property()),
+                        Optional.empty(),
+                        DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED);
+            }
+        }
+        // Conservative fallback: preserve core model target projection when available.
+        final Optional<HistoryTarget> coreTarget = resolveCoreTarget(resolver, targetData);
+        return decodeGeneric(
+                resolver, entry, boundedLabel, coreTarget, Optional.empty(), Optional.empty(), DIAGNOSTIC_LAMBDA_UNDO);
+    }
+
+    private NativeHistoryDecodeResult decodeLocalSimple(
+            final VerifiedMemberResolver resolver, final Object entry, final String boundedLabel) {
+        if (NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.LOCAL_SIMPLE_UNDO_CLOSURE_ALIASES)) {
+            final Object onRedo = safeInvoke(resolver, LOCAL_SIMPLE_ON_REDO, entry);
+            final Object onUndo = safeInvoke(resolver, LOCAL_SIMPLE_ON_UNDO, entry);
+            final Optional<NativeHistoryClosureRuleCatalog.ClosureClassification> classified = closureRules.classify(
+                    NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO, resolver, onRedo, onUndo);
+            if (classified.isPresent()) {
+                final NativeHistoryClosureRuleCatalog.ClosureClassification match = classified.orElseThrow();
+                return decodeGeneric(
+                        resolver,
+                        entry,
+                        boundedLabel,
+                        Optional.of(match.target()),
+                        Optional.of(match.property()),
+                        Optional.empty(),
+                        DIAGNOSTIC_LOCAL_SIMPLE_UNDO_CLASSIFIED);
+            }
+        }
+        return decodeGeneric(
+                resolver,
+                entry,
+                boundedLabel,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                DIAGNOSTIC_LOCAL_SIMPLE_UNDO);
+    }
+
+    private static Optional<HistoryTarget> resolveCoreTarget(
+            final VerifiedMemberResolver resolver, final Object targetData) {
         if (targetData == null) {
             return Optional.empty();
         }
@@ -99,6 +208,7 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
             final Object entry,
             final String label,
             final Optional<HistoryTarget> resolvedTarget,
+            final Optional<String> semanticProperty,
             final Optional<String> customId,
             final String diagnosticCode) {
         final Optional<String> preCount = selectionCount(resolver, PRE_SELECTION, entry);
@@ -106,21 +216,32 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
         final boolean hasSelection = preCount.isPresent() || postCount.isPresent();
         final HistoryTarget target =
                 resolvedTarget.orElseGet(() -> new HistoryTarget("DOCUMENT", customId, Optional.empty()));
-        final HistoryChange change = hasSelection
-                ? new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("selection"),
-                        preCount,
-                        postCount,
-                        new HistoryEditContext(HistoryEditContext.Kind.DOCUMENT, Optional.empty(), List.of()))
-                : new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("genericUndo"),
-                        Optional.empty(),
-                        customId,
-                        new HistoryEditContext(HistoryEditContext.Kind.DOCUMENT, Optional.empty(), List.of()));
+        final HistoryChange change;
+        if (hasSelection) {
+            change = new HistoryChange(
+                    HistoryChange.Operation.SET,
+                    Optional.of(0),
+                    Optional.of("selection"),
+                    preCount,
+                    postCount,
+                    new HistoryEditContext(HistoryEditContext.Kind.DOCUMENT, Optional.empty(), List.of()));
+        } else if (resolvedTarget.isPresent() && semanticProperty.isPresent()) {
+            change = new HistoryChange(
+                    HistoryChange.Operation.SET,
+                    Optional.of(0),
+                    semanticProperty,
+                    Optional.empty(),
+                    customId,
+                    new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
+        } else {
+            change = new HistoryChange(
+                    HistoryChange.Operation.SET,
+                    Optional.of(0),
+                    Optional.of("genericUndo"),
+                    Optional.empty(),
+                    customId,
+                    new HistoryEditContext(HistoryEditContext.Kind.DOCUMENT, Optional.empty(), List.of()));
+        }
         return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
                 label,
                 HistoryAction.DetailLevel.PARTIAL,

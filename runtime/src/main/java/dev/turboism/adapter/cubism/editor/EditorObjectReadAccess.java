@@ -1127,8 +1127,8 @@ final class EditorObjectReadAccess {
                     keyformWriter());
         }
 
-        private EditorArtMeshKeyformAccess.Writer keyformWriter() {
-            return new EditorArtMeshKeyformAccess.Writer() {
+        private EditorKeyformWriter keyformWriter() {
+            return new EditorKeyformWriter() {
                 @Override
                 public void write(
                         final Object form,

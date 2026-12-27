@@ -212,6 +212,85 @@ class NativeHistoryOperationsTest {
                 NativeHistoryOperations.resolve(mixedOpacityAndDrawOrder).operation());
     }
 
+    @Test
+    void newlyCoveredBasicDataPropertiesResolveToExpectedOperationsAndCombineWithinFamily() {
+        // Activated dormant operations: REPLACE_CLIP_MASKS and UPDATE_PART_COMPOSITING
+        assertTyped("ART_MESH", "mesh-1", "clippingMasks", CubismOperation.REPLACE_CLIP_MASKS);
+        assertTyped("ALIAS", "alias-1", "clippingMasks", CubismOperation.REPLACE_CLIP_MASKS);
+        assertTyped("PART", "part-1", "enableDrawOrderGroup", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "useOffscreen", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "clippingMasks", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "invertClippingMask", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "colorComposition", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "alphaComposition", CubismOperation.UPDATE_PART_COMPOSITING);
+
+        // Newly mapped properties across all affected payload families
+        assertTyped("PART", "part-1", "id", CubismOperation.UPDATE_PART_PROPERTIES);
+        assertTyped("PART", "part-1", "defaultOrder", CubismOperation.UPDATE_PART_PROPERTIES);
+        assertTyped("PART", "part-1", "sketch", CubismOperation.UPDATE_PART_PROPERTIES);
+        assertTyped("PART", "part-1", "partsEditColor", CubismOperation.UPDATE_PART_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "colorComposition", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "alphaComposition", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "userData", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "targetDeformer", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "lockedInHierarchy", CubismOperation.SET_DRAWABLE_LOCKED);
+        assertTyped("GLUE", "glue-1", "bindVertexUids", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("GLUE", "glue-1", "weights", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("GLUE", "glue-1", "editing", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("GLUE", "glue-1", "tabPosOnCanvas", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "baseAngle", CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "useBoneUi", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "handleLengthOnCanvas", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "circleRadiusOnCanvas", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("WARP_DEFORMER", "warp-1", "quadTransform", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("SCENE", "scene-1", "canvas", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("SCENE", "scene-1", "marker", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("SCENE", "scene-1", "onionSkinMarker", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("SCENE", "scene-1", "movieInfo", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("SCENE", "scene-1", "loopMotionEditAssist", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("TRACK", "track-1", "userData", CubismOperation.UPDATE_ANIMATION_TRACK);
+        assertTyped("TRACK", "track-1", "startFrame", CubismOperation.UPDATE_ANIMATION_TRACK);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "id", CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "textureUvData", CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "fixWidthData", CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "spriteData", CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "textureInput", CubismOperation.UPDATE_ART_PATH_BRUSH);
+
+        // Same-family multi-field merges
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("PART", "part-1", "useOffscreen"), leaf("PART", "part-1", "defaultOrder"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("rot-1")),
+                NativeHistoryOperations.resolve(group(
+                        leaf("ROTATION_DEFORMER", "rot-1", "baseAngle"),
+                        leaf("ROTATION_DEFORMER", "rot-1", "useBoneUi"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "clippingMasks"), leaf("ART_MESH", "mesh-1", "culling"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_ALIAS_PROPERTIES, Optional.of("alias-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ALIAS", "alias-1", "clippingMasks"), leaf("ALIAS", "alias-1", "useOffscreen"))));
+
+        // Cross-class mixes remain conservative EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("PART", "part-1", "useOffscreen"), leaf("ART_MESH", "mesh-1", "culling")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ART_MESH", "mesh-1", "clippingMasks"),
+                                leaf("WARP_DEFORMER", "warp-1", "quadTransform")))
+                        .operation());
+    }
+
     private static void assertTyped(
             final String targetType,
             final String targetId,
@@ -668,7 +747,7 @@ class NativeHistoryOperationsTest {
                 "MODEL_IMAGE",
                 Optional.of("Img1"),
                 Optional.empty(),
-                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.REGISTER_MODEL_IMAGE,
                 CubismOperation.UPDATE_MODEL_TEXTURES);
         assertAddRemove(
                 "MODEL_IMAGE_GROUP",
@@ -692,7 +771,7 @@ class NativeHistoryOperationsTest {
                 "MODEL_IMAGE_INPUT",
                 Optional.of("ImgInput1"),
                 Optional.empty(),
-                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.BIND_MODEL_IMAGE,
                 CubismOperation.UPDATE_MODEL_TEXTURES);
         assertAddRemove(
                 "LAYER_INPUT",
@@ -823,6 +902,126 @@ class NativeHistoryOperationsTest {
         assertEquals(
                 new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
                 NativeHistoryOperations.resolve(truncatedMultiTarget));
+    }
+
+    @Test
+    void artPathLineAlignmentResolvesToDedicatedOperation() {
+        assertTyped("ART_PATH", "ArtPath1", "lineAlignment", CubismOperation.SET_ART_PATH_LINE_ALIGNMENT);
+    }
+
+    @Test
+    void textureInputGroupRebindPromotesOnlyForSingleRemoveAndAddPair() {
+        final HistoryEntryDetail removeInput =
+                addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgOld", HistoryChange.Operation.REMOVE);
+        final HistoryEntryDetail addInput = addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgNew", HistoryChange.Operation.ADD);
+        final HistoryEntryDetail addSameInput =
+                addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgOld", HistoryChange.Operation.ADD);
+
+        // REMOVE + ADD in either order promotes to REBIND_ARTMESH_TEXTURE_INPUT
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT, Optional.empty()),
+                NativeHistoryOperations.resolve(group(removeInput, addInput)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT, Optional.empty()),
+                NativeHistoryOperations.resolve(group(addInput, removeInput)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT, Optional.of("ImgOld")),
+                NativeHistoryOperations.resolve(group(removeInput, addSameInput)));
+
+        // Multiple MODEL_IMAGE_INPUT edits do not falsely promote to a single rebind
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(group(removeInput, addInput, addSameInput)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(group(
+                        removeInput,
+                        addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgOld2", HistoryChange.Operation.REMOVE),
+                        addInput)));
+
+        // Single-change SET textureInputBinding on MODEL_IMAGE_INPUT also resolves directly
+        assertTyped(
+                "MODEL_IMAGE_INPUT", "ImgInput1", "textureInputBinding", CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT);
+
+        // Cross-target texture updates combined with MODEL_IMAGE_INPUT ADD stay generic
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(
+                        group(addRemoveLeaf("TEXTURE_ATLAS", "Atlas1", HistoryChange.Operation.ADD), addInput)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(
+                        group(addRemoveLeaf("MODEL_IMAGE", "ImgOld", HistoryChange.Operation.REMOVE), addInput)));
+    }
+
+    @Test
+    void keyformsCountTransitionsClassifyParameterBindingOperationsWithSafeFallback() {
+        for (final String targetType :
+                List.of("ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART", "GLUE")) {
+            assertKeyforms(targetType, Optional.of("0"), Optional.of("3"), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("3"), Optional.of("0"), CubismOperation.UNBIND_PARAMETER);
+            assertKeyforms(
+                    targetType, Optional.of("2"), Optional.of("3"), CubismOperation.CREATE_PARAMETER_BINDING_POINT);
+            assertKeyforms(
+                    targetType, Optional.of("3"), Optional.of("1"), CubismOperation.DELETE_PARAMETER_BINDING_POINT);
+            assertKeyforms(
+                    targetType, Optional.of("3"), Optional.of("3"), CubismOperation.MOVE_PARAMETER_BINDING_POINT);
+
+            // Missing, non-integer, negative, or 0->0 snapshots safely fall back to BIND_PARAMETER
+            assertKeyforms(targetType, Optional.empty(), Optional.of("3"), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("3"), Optional.empty(), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.empty(), Optional.empty(), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("before"), Optional.of("after"), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("-1"), Optional.of("2"), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("0"), Optional.of("0"), CubismOperation.BIND_PARAMETER);
+        }
+    }
+
+    private static void assertKeyforms(
+            final String targetType,
+            final Optional<String> before,
+            final Optional<String> after,
+            final CubismOperation expected) {
+        final boolean full = before.isPresent() && after.isPresent();
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Edit keyforms",
+                full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("obj-1"), Optional.of("Obj 1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("keyforms"),
+                        before,
+                        after,
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                full ? Optional.empty() : Optional.of("history.detail.post-state-unavailable"));
+        final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+        assertEquals(
+                expected,
+                resolution.operation(),
+                targetType + ".keyforms(" + before.orElse("<empty>") + "->" + after.orElse("<empty>") + ")");
+        assertEquals(Optional.of("obj-1"), resolution.subjectId());
+    }
+
+    private static HistoryEntryDetail addRemoveLeaf(
+            final String targetType, final String targetId, final HistoryChange.Operation op) {
+        return new HistoryEntryDetail(
+                op == HistoryChange.Operation.ADD ? "Add" : "Remove",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(new HistoryChange(
+                        op,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
     }
 
     private static void assertAddRemove(

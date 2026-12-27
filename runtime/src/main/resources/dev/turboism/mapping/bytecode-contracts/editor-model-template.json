@@ -1,0 +1,83 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "editor-model-template",
+  "status": "VERIFIED",
+  "cubismVersion": "5.1-5.3",
+  "methods": {
+    "chooserLoaderInit": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/template/chooser/H",
+      "method": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/template/i;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "supportedSince": "5.1.00",
+      "overrides": {
+        "5.1.02..5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/template/m;)V"
+        }
+      }
+    },
+    "localDirectory": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/template/chooser/I$a",
+      "method": "d",
+      "descriptor": "()Ljava/io/File;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "supportedSince": "5.1.00"
+    },
+    "officialDirectory": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/template/chooser/I$a",
+      "method": "e",
+      "descriptor": "()Ljava/io/File;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "supportedSince": "5.1.00"
+    },
+    "mergeConfigInit": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/template/merge/c",
+      "method": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/template/merge/TemplateIdMergeType;Lcom/live2d/cubism/doc/modeling/ui/template/merge/R;Lcom/live2d/cubism/doc/modeling/ui/template/merge/R;Lcom/live2d/cubism/doc/modeling/ui/template/merge/a;Lcom/live2d/cubism/doc/modeling/ui/template/merge/a;Lcom/live2d/cubism/doc/modeling/ui/template/merge/a;Lcom/live2d/cubism/doc/modeling/ui/template/merge/a;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "supportedSince": "5.1.00",
+      "overrides": {
+        "5.1.00..5.1.01": {
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/template/merge/TemplateIdMergeType;Lcom/live2d/cubism/doc/modeling/ui/template/merge/I;Lcom/live2d/cubism/doc/modeling/ui/template/merge/a;Lcom/live2d/cubism/doc/modeling/ui/template/merge/a;Lcom/live2d/cubism/doc/modeling/ui/template/merge/a;Lcom/live2d/cubism/doc/modeling/ui/template/merge/a;)V"
+        }
+      }
+    },
+    "mergeConfigDefault": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/template/merge/c$a",
+      "method": "a",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/template/merge/c;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "supportedSince": "5.1.00"
+    },
+    "labelColorSettingInit": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/template/merge/a",
+      "method": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/template/merge/b;Lcom/live2d/cubism/doc/model/CLabelColor;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "supportedSince": "5.1.00"
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.editor.model.NativeModelTemplateResolver",
+    "description": "Reviewed Model Template chooser, directory, and merge configuration bytecode signatures for NativeModelTemplateResolver across Cubism 5.1.00-5.3.05."
+  }
+}

@@ -30,6 +30,7 @@ import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
@@ -163,6 +164,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == BackupLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT);
         }
+        if (subscriptionType == ExportLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_EXPORT_INTERCEPT);
+        }
         if (subscriptionType == ActionInvocationEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT);
         }
@@ -198,6 +202,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (covers(subscriptionType, BackupCompletedEvent.class)
                 || covers(subscriptionType, BackupLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
+        }
+        if (covers(subscriptionType, ExportLifecycleEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE);
         }
         if (covers(subscriptionType, PluginConfigChangedEvent.On.class)
                 || covers(subscriptionType, PluginConfigChangedEvent.After.class)) {

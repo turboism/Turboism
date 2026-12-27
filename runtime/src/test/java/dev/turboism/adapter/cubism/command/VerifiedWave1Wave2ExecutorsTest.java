@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.command;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
@@ -47,43 +49,117 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakeModelingHost host = new FakeModelingHost();
         VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
 
-        // RESIZE_ARTMESH_WITH_SCALE
+        // RESIZE_ARTMESH_WITH_SCALE: scales vertices around bounding-box center, updates instances,
+        // marks dirty, and supports single-step Undo/Redo.
+        float[] originalPositions = host.form.positions.clone();
+        int dirtyBefore = host.document.dirtyCount;
+        int instancesBefore = host.document.updateInstancesCalls;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
-                        .execute(new EditorResizeArtMeshWithScaleRequest(1.25f, 1.5f))
+                        .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 0.5))
                         .status());
-        assertTrue(host.pointRefReadCount > 0);
+        float[] expectedScaled = new float[] {-5f, 5f, 15f, 5f, 15f, 15f, -5f, 15f};
+        assertArrayEquals(expectedScaled, host.form.positions, 1e-4f);
+        assertArrayEquals(
+                originalPositions, host.unselectedForm.positions, 1e-4f, "unselected mesh must remain untouched");
+        assertEquals(dirtyBefore + 1, host.document.dirtyCount);
+        assertEquals(instancesBefore + 1, host.document.updateInstancesCalls);
         assertEquals(1, host.inspectorUpdates);
+
+        // Undo/Redo round-trip on RESIZE_ARTMESH_WITH_SCALE.
+        host.undoManager.undo();
+        assertArrayEquals(originalPositions, host.form.positions, 1e-4f, "Undo must restore original vertices");
+        host.undoManager.redo();
+        assertArrayEquals(expectedScaled, host.form.positions, 1e-4f, "Redo must re-apply scaled vertices");
+
+        // Non-ArtMesh selection fails closed with INVALID_STATE without leaving an Undo entry.
+        int posBeforeNonArtMesh = host.undoManager.pos;
+        host.selector.setItems(List.of(new FakeWarpDeformer(host.document)));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(1.5, 1.5))
+                        .status());
+        assertEquals(posBeforeNonArtMesh, host.undoManager.pos, "no empty undo entry may remain");
+        host.selector.setItems(List.of(host.selectable));
 
         // Active edit blocks mutation with INVALID_STATE.
         host.editMode.editing = true;
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 adapter53
-                        .execute(new EditorResizeArtMeshWithScaleRequest(1.0f, 1.0f))
+                        .execute(new EditorResizeArtMeshWithScaleRequest(1.0, 1.0))
                         .status());
         host.editMode.editing = false;
 
-        // GENERATE_MESH_IN_MODELING_MODE & GENERATE_MESH_IN_MESH_EDITOR_MODE (5.3.05 2-arg updateMesh)
+        // Rollback on resize failure restores original vertex coordinates.
+        host.failOnSetPositions = true;
+        int undosBeforeResizeFail = host.undoManager.undoCount;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(3.0, 3.0))
+                        .status());
+        assertEquals(undosBeforeResizeFail + 1, host.undoManager.undoCount);
+        assertArrayEquals(expectedScaled, host.form.positions, 1e-4f);
+        host.failOnSetPositions = false;
+
+        // GENERATE_MESH_IN_MODELING_MODE: attaches missing CMeshGeneratorExtension (distinct type
+        // from CArtMeshSource), passes non-null event + callback on 5.3.05 (2-arg).
+        assertTrue(host.selectable.getExtensions().isEmpty());
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorGenerateMeshInModelingModeRequest(20, 15, 5))
                         .status());
-        assertEquals(20, host.meshSetting.outerDensity);
-        assertEquals(15, host.meshSetting.innerDensity);
-        assertEquals(5, host.meshSetting.margin);
+        assertEquals(1, host.selectable.getExtensions().size());
+        FakeMeshGeneratorExtension attachedExt =
+                (FakeMeshGeneratorExtension) host.selectable.getExtensions().get(0);
+        assertEquals(20, attachedExt.meshSetting().outerDensity);
+        assertEquals(15, attachedExt.meshSetting().innerDensity);
+        assertEquals(5, attachedExt.meshSetting().margin);
         assertEquals(1, host.meshUpdate2ArgCalls);
+        assertEquals(1, host.meshCallbackInvocations);
+        assertEquals(FakeUiEvent.UPDATED_DIRECTLY, host.lastMeshUpdateEvent);
 
+        // GENERATE_MESH_IN_MESH_EDITOR_MODE fails closed when in modeling mode.
+        int posBeforeWrongMode = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorGenerateMeshInMeshEditorModeRequest(30, 10, 2))
+                        .status());
+        assertEquals(posBeforeWrongMode, host.undoManager.pos);
+
+        // Switch to mesh-editor mode: modeling-mode command fails closed, mesh-editor command succeeds.
+        host.document.activeEditMode = host.meshEditorEditMode;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorGenerateMeshInModelingModeRequest(18, 12, 4))
+                        .status());
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorGenerateMeshInMeshEditorModeRequest(30, 10, 2))
                         .status());
         assertEquals(2, host.meshUpdate2ArgCalls);
+        assertEquals(2, host.meshCallbackInvocations);
+        assertEquals(30, attachedExt.meshSetting().outerDensity);
+        assertEquals(10, attachedExt.meshSetting().innerDensity);
+        assertEquals(2, attachedExt.meshSetting().margin);
 
-        // Cubism 5.0.06 uses 3-arg updateMesh(CECompletePack, z, Function0).
+        // Undo/Redo in mesh-editor mode restores prior settings.
+        host.meshEditorUndoManager.undo();
+        assertEquals(20, attachedExt.meshSetting().outerDensity);
+        assertEquals(15, attachedExt.meshSetting().innerDensity);
+        assertEquals(5, attachedExt.meshSetting().margin);
+        host.meshEditorUndoManager.redo();
+        assertEquals(30, attachedExt.meshSetting().outerDensity);
+        host.document.activeEditMode = host.editMode;
+
+        // Cubism 5.0.06 uses 3-arg updateMesh(CECompletePack, z, Function0) with all non-null args.
         VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.06");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -91,6 +167,9 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorGenerateMeshInModelingModeRequest(12, 8, 3))
                         .status());
         assertEquals(1, host.meshUpdate3ArgCalls);
+        assertEquals(3, host.meshCallbackInvocations);
+        assertNotNull(host.lastMeshUpdatePack);
+        assertEquals(FakeUiEvent.UPDATED_DIRECTLY, host.lastMeshUpdateEvent);
 
         // CHANGE_MESH_DRAW_ORDER & CHANGE_ALL_MESH_DRAW_ORDER: version-gated to 5.2.03+.
         VerifiedEditorCommandAdapter adapter5200 = host.adapter("5.2.00");
@@ -103,22 +182,49 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorChangeAllMeshDrawOrderRequest(600))
                         .status());
 
+        // CHANGE_MESH_DRAW_ORDER updates ONLY the selected ArtMesh and registers SimpleUndo.
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53.execute(new EditorChangeMeshDrawOrderRequest(550)).status());
         assertEquals(550, host.form.drawOrder);
+        assertEquals(500, host.unselectedForm.drawOrder, "unselected mesh must remain at 500");
+        host.undoManager.undo();
+        assertEquals(500, host.form.drawOrder, "Undo must restore drawOrder to 500");
+        host.undoManager.redo();
+        assertEquals(550, host.form.drawOrder, "Redo must restore drawOrder to 550");
+
+        // CHANGE_ALL_MESH_DRAW_ORDER succeeds with empty selection and updates ALL model ArtMeshes.
+        host.selector.setItems(List.of());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorChangeMeshDrawOrderRequest(600)).status(),
+                "selected-only draw order must fail closed when selection is empty");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53.execute(new EditorChangeAllMeshDrawOrderRequest(650)).status());
         assertEquals(650, host.form.drawOrder);
+        assertEquals(650, host.unselectedForm.drawOrder);
 
-        // Rollback on mid-execution failure.
-        host.failOnSetDrawOrder = true;
+        // Undo/Redo on CHANGE_ALL_MESH_DRAW_ORDER restores both meshes accurately.
+        host.undoManager.undo();
+        assertEquals(550, host.form.drawOrder);
+        assertEquals(500, host.unselectedForm.drawOrder);
+        host.undoManager.redo();
+        assertEquals(650, host.form.drawOrder);
+        assertEquals(650, host.unselectedForm.drawOrder);
+
+        // Mid-execution failure on the 2nd ArtMesh rolls back the 1st ArtMesh's drawOrder.
+        host.failOnDrawOrderCallNumber = 2;
+        host.drawOrderSetCalls = 0;
         int undosBefore = host.undoManager.undoCount;
         assertEquals(
                 EditorCommandResult.Status.FAILED,
-                adapter53.execute(new EditorChangeMeshDrawOrderRequest(700)).status());
+                adapter53.execute(new EditorChangeAllMeshDrawOrderRequest(700)).status());
         assertEquals(undosBefore + 1, host.undoManager.undoCount, "partial edit must roll back");
+        assertEquals(650, host.form.drawOrder, "first mesh drawOrder must be restored by rollback");
+        assertEquals(650, host.unselectedForm.drawOrder, "second mesh drawOrder must remain 650");
+        host.failOnDrawOrderCallNumber = 0;
+        host.selector.setItems(List.of(host.selectable));
     }
 
     @Test
@@ -223,12 +329,14 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(0.75f, host.form.opacity, 1e-4f);
         assertEquals(420, host.form.drawOrder);
 
+        host.selector.setItems(List.of(host.artPath));
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorEditMultiKeyForArtPathRequest(Optional.of(0.5f), Optional.empty()))
                         .status());
-        assertEquals(0.5f, host.form.opacity, 1e-4f);
+        assertEquals(0.5f, host.artPathForm.opacity, 1e-4f);
+        host.selector.setItems(List.of(host.selectable));
 
         // AUTO_CREATE_DEFORMERS: version-gated to 5.1.00+; filters hidden objects and reparents.
         VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.06");
@@ -257,12 +365,14 @@ class VerifiedWave1Wave2ExecutorsTest {
         host.selectable.visible = true;
 
         // ADD_PARAMETER_FOR_ROTATION_DEFORMER: 7-arg on 5.3.05, 6-arg on 5.2.03.
+        host.selector.setItems(List.of(host.rotationDeformerSource));
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 30.0f, 2))
                         .status());
         assertEquals(1, host.addParam7ArgCalls);
+        assertEquals(List.of(host.rotationDeformerInstance), host.lastAddParamDeformers);
 
         VerifiedEditorCommandAdapter adapter5203 = host.adapter("5.2.03");
         assertEquals(
@@ -271,6 +381,8 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 30.0f, 0))
                         .status());
         assertEquals(1, host.addParam6ArgCalls);
+        assertEquals(List.of(host.rotationDeformerInstance), host.lastAddParamDeformers);
+        host.selector.setItems(List.of(host.selectable));
 
         // Rollback on failure.
         host.failOnAutoBlend = true;
@@ -281,6 +393,141 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorAutoBlend4CornerRequest(true, true, true, true))
                         .status());
         assertEquals(undosBefore + 1, host.undoManager.undoCount, "partial keyform edit must roll back");
+    }
+
+    @Test
+    void addParameterForRotationDeformerMapsRuntimeInstancesFiltersMixedSelectionAndGuardsEmpty() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        FakeWarpDeformer warpDeformer = new FakeWarpDeformer(host.document);
+
+        // Non-rotation selection returns INVALID_STATE without opening an Undo transaction.
+        host.selector.setItems(List.of(host.selectable, host.artPath, warpDeformer));
+        int beginCallsBefore = host.editMode.beginEditCalls;
+        int dirtyBefore = host.document.dirtyCount;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 30.0f, 0))
+                        .status());
+        assertEquals(beginCallsBefore, host.editMode.beginEditCalls, "no edit transaction should open");
+        assertEquals(dirtyBefore, host.document.dirtyCount, "document should not be marked dirty");
+
+        // Mixed selection filters out non-rotation objects and passes CRotationDeformer instances.
+        host.selector.setItems(List.of(host.selectable, warpDeformer, host.rotationDeformerSource, host.artPath));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 45.0f, 1))
+                        .status());
+        assertEquals(1, host.addParam7ArgCalls);
+        assertEquals(List.of(host.rotationDeformerInstance), host.lastAddParamDeformers);
+        assertEquals(beginCallsBefore + 1, host.editMode.beginEditCalls);
+        assertEquals(dirtyBefore + 1, host.document.dirtyCount);
+    }
+
+    @Test
+    void editMultiKeyAndArtPathFilterTargetsRecordSimpleUndoSupportUndoRedoAndRollBackOnMidBatchFailure() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        FakeWarpDeformer warpDeformer = new FakeWarpDeformer(host.document);
+
+        // EDIT_MULTIKEY with only deformers selected returns INVALID_STATE without opening a transaction.
+        host.selector.setItems(List.of(warpDeformer, host.rotationDeformerSource));
+        int beginCallsBefore = host.editMode.beginEditCalls;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditMultiKeyRequest(Optional.of(0.4f), Optional.of(300)))
+                        .status());
+        assertEquals(beginCallsBefore, host.editMode.beginEditCalls, "deformer-only selection must not beginEdit");
+
+        // EDIT_MULTIKEY with mixed ArtMesh + ArtPath + WarpDeformer + RotationDeformer skips deformers.
+        host.form.opacity = 1.0f;
+        host.form.drawOrder = 500;
+        host.artPathForm.opacity = 0.9f;
+        host.artPathForm.drawOrder = 510;
+        host.selector.setItems(List.of(host.selectable, warpDeformer, host.artPath, host.rotationDeformerSource));
+        int dirtyBefore = host.document.dirtyCount;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyRequest(Optional.of(0.6f), Optional.of(410)))
+                        .status());
+        assertEquals(0.6f, host.form.opacity, 1e-4f);
+        assertEquals(410, host.form.drawOrder);
+        assertEquals(0.6f, host.artPathForm.opacity, 1e-4f);
+        assertEquals(410, host.artPathForm.drawOrder);
+        assertEquals(dirtyBefore + 1, host.document.dirtyCount);
+
+        // Undo/Redo round-trip on EDIT_MULTIKEY.
+        host.undoManager.undo();
+        assertEquals(1.0f, host.form.opacity, 1e-4f);
+        assertEquals(500, host.form.drawOrder);
+        assertEquals(0.9f, host.artPathForm.opacity, 1e-4f);
+        assertEquals(510, host.artPathForm.drawOrder);
+        host.undoManager.redo();
+        assertEquals(0.6f, host.form.opacity, 1e-4f);
+        assertEquals(410, host.form.drawOrder);
+        assertEquals(0.6f, host.artPathForm.opacity, 1e-4f);
+        assertEquals(410, host.artPathForm.drawOrder);
+
+        // EDIT_MULTIKEY_FOR_ARTPATH with ArtMesh-only returns INVALID_STATE without opening a transaction.
+        host.selector.setItems(List.of(host.selectable));
+        int beginBeforeArtPathEmpty = host.editMode.beginEditCalls;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(Optional.of(0.3f), Optional.of(220)))
+                        .status());
+        assertEquals(
+                beginBeforeArtPathEmpty, host.editMode.beginEditCalls, "ArtMesh-only selection must not beginEdit");
+
+        // EDIT_MULTIKEY_FOR_ARTPATH with mixed ArtMesh + ArtPath modifies ONLY ArtPath.
+        host.selector.setItems(List.of(host.selectable, host.artPath));
+        int dirtyBeforeArtPath = host.document.dirtyCount;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(Optional.of(0.25f), Optional.of(330)))
+                        .status());
+        assertEquals(0.6f, host.form.opacity, 1e-4f, "ArtMesh opacity must remain untouched");
+        assertEquals(410, host.form.drawOrder, "ArtMesh drawOrder must remain untouched");
+        assertEquals(0.25f, host.artPathForm.opacity, 1e-4f);
+        assertEquals(330, host.artPathForm.drawOrder);
+        assertEquals(dirtyBeforeArtPath + 1, host.document.dirtyCount);
+
+        // Undo/Redo round-trip on EDIT_MULTIKEY_FOR_ARTPATH.
+        host.undoManager.undo();
+        assertEquals(0.6f, host.artPathForm.opacity, 1e-4f);
+        assertEquals(410, host.artPathForm.drawOrder);
+        host.undoManager.redo();
+        assertEquals(0.25f, host.artPathForm.opacity, 1e-4f);
+        assertEquals(330, host.artPathForm.drawOrder);
+
+        // Mid-batch readback failure on 2nd keyform rolls back groupUndo and restores 1st keyform.
+        FakeForm firstForm = new FakeForm();
+        firstForm.opacity = 0.85f;
+        firstForm.drawOrder = 610;
+        FakeForm secondForm = new FakeForm();
+        secondForm.opacity = 0.95f;
+        secondForm.drawOrder = 620;
+        secondForm.corruptOpacityReadback = true;
+        host.selectable.customForms = List.of(firstForm, secondForm);
+        host.selector.setItems(List.of(host.selectable));
+        int undosBeforeFailure = host.undoManager.undoCount;
+        int undoPosBeforeFailure = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53
+                        .execute(new EditorEditMultiKeyRequest(Optional.of(0.2f), Optional.of(120)))
+                        .status());
+        assertEquals(undosBeforeFailure + 1, host.undoManager.undoCount, "partial batch must roll back");
+        assertEquals(undoPosBeforeFailure, host.undoManager.pos, "undo position must be restored");
+        assertEquals(0.85f, firstForm.opacity, 1e-4f, "1st keyform opacity must be restored on rollback");
+        assertEquals(610, firstForm.drawOrder, "1st keyform drawOrder must be restored on rollback");
+        assertEquals(0.95f, secondForm.opacity, 1e-4f, "2nd keyform opacity must be restored on rollback");
+        assertEquals(620, secondForm.drawOrder, "2nd keyform drawOrder must be restored on rollback");
     }
 
     @Test
@@ -449,23 +696,39 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeModelingHost {
         final FakeUndoManager undoManager = new FakeUndoManager();
+        final FakeUndoManager meshEditorUndoManager = new FakeUndoManager();
         final FakeEditMode editMode = new FakeEditMode(undoManager);
         final FakeParameter paramAngleX = new FakeParameter("ParamAngleX", new FakeParameterGuid("guid-angle-x"));
         final FakeParameter paramAngleY = new FakeParameter("ParamAngleY", new FakeParameterGuid("guid-angle-y"));
-        final FakeDocument document = new FakeDocument(editMode, List.of(paramAngleX, paramAngleY));
-        final FakeViewContext viewContext = new FakeViewContext(document);
-        final FakeApp app = new FakeApp(viewContext);
-        final FakeMeshSetting meshSetting = new FakeMeshSetting();
         final FakeForm form = new FakeForm();
+        final FakeForm unselectedForm = new FakeForm();
+        final FakeForm artPathForm = new FakeForm();
         final FakeGrid grid = new FakeGrid(Set.of(paramAngleX.guid));
-        final FakeSelectable selectable = new FakeSelectable(this, "sel-guid-1");
+        final FakeArtMeshSource selectable = new FakeArtMeshSource(this, "sel-guid-1", form);
+        final FakeArtMeshSource unselectedMesh = new FakeArtMeshSource(this, "unsel-guid-2", unselectedForm);
+        final FakeArtPathSource artPath = new FakeArtPathSource("artpath-guid-1", List.of(artPathForm));
+        final FakeRotationDeformerSource rotationDeformerSource = new FakeRotationDeformerSource("rot-deformer-1");
+        final FakeRotationDeformer rotationDeformerInstance = new FakeRotationDeformer("rot-deformer-1");
+        final FakeMeshEditorEditMode meshEditorEditMode =
+                new FakeMeshEditorEditMode(meshEditorUndoManager, List.of(new FakeMeshEditData(selectable)));
+        final FakeDocument document =
+                new FakeDocument(editMode, List.of(paramAngleX, paramAngleY), List.of(selectable, unselectedMesh));
+        final FakeModel model = new FakeModel();
+        final FakeViewContext viewContext = new FakeViewContext(document, model);
+        final FakeApp app = new FakeApp(viewContext);
         final FakeSelector selector = new FakeSelector(List.of(selectable));
         final FakeUpdateManager updateManager = new FakeUpdateManager();
 
-        int pointRefReadCount;
+        {
+            model.registerRotationDeformer(rotationDeformerSource.deformerGuid, rotationDeformerInstance);
+        }
+
         int inspectorUpdates;
         int meshUpdate2ArgCalls;
         int meshUpdate3ArgCalls;
+        int meshCallbackInvocations;
+        Object lastMeshUpdatePack;
+        FakeUiEvent lastMeshUpdateEvent;
         int autoBlendCalls;
         FakeTargetType lastAutoBlendTargetType;
         int extendedInterpCalls;
@@ -479,7 +742,10 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakeParameterGuid lastReversedGuid;
         int addParam6ArgCalls;
         int addParam7ArgCalls;
-        boolean failOnSetDrawOrder;
+        int drawOrderSetCalls;
+        int failOnDrawOrderCallNumber;
+        boolean failOnSetPositions;
+        List<?> lastAddParamDeformers = List.of();
         boolean failOnAutoBlend;
         boolean returnNullAutoBlendEditData;
 
@@ -500,8 +766,11 @@ class VerifiedWave1Wave2ExecutorsTest {
             String appC = internalName(FakeApp.class);
             String vcC = internalName(FakeViewContext.class);
             String docC = internalName(FakeDocument.class);
+            String editBaseC = internalName(FakeEditModeBase.class);
             String editC = internalName(FakeEditMode.class);
             String undoC = internalName(FakeUndoManager.class);
+            String groupC = internalName(FakeGroupUndo.class);
+            String simpleUndoC = internalName(FakeSimpleUndo.class);
             List<StaticSelector> selectors = List.of(
                     StaticSelector.staticMethod(
                             "cubism.ui-top-menu.app-controller.instance",
@@ -513,20 +782,28 @@ class VerifiedWave1Wave2ExecutorsTest {
                             Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appC, "currentViewContext", "()L" + vcC + ";", PUB),
                     StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, vcC),
                     StaticSelector.method(Aliases.CANVAS_MODELING_DOC, vcC, "modelingDoc", "()L" + docC + ";", PUB),
-                    StaticSelector.method(Aliases.CANVAS_EDIT_MODE, docC, "editMode", "()L" + editC + ";", PUB),
+                    StaticSelector.method(Aliases.CANVAS_EDIT_MODE, docC, "editMode", "()L" + editBaseC + ";", PUB),
                     StaticSelector.classSelector(Aliases.CANVAS_EDIT_MODE_MAIN, editC),
                     StaticSelector.method(Aliases.CANVAS_MODEL_SOURCE, docC, "modelSource", "()L" + docC + ";", PUB),
                     StaticSelector.method(Aliases.CANVAS_CANVAS, docC, "canvas", "()Ljava/lang/Object;", PUB),
                     StaticSelector.method(Aliases.CANVAS_MODEL, vcC, "model", "()Ljava/lang/Object;", PUB),
-                    StaticSelector.method(Aliases.CANVAS_IS_EDITING, editC, "isEditing", "()Z", PUB),
+                    StaticSelector.method(Aliases.CANVAS_IS_EDITING, editBaseC, "isEditing", "()Z", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, editC, "undoManager", "()L" + undoC + ";", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO_POS, undoC, "position", "()I", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO, undoC, "undo", "()V", PUB),
+                    StaticSelector.constructor(
+                            Aliases.CANVAS_SIMPLE_UNDO,
+                            simpleUndoC,
+                            "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.CANVAS_GROUP_ADD, groupC, "plusAssign", "(L" + simpleUndoC + ";)V", PUB),
+                    StaticSelector.method(Aliases.CANVAS_MARK_DIRTY, docC, "updateLastModifiedTime", "()V", PUB),
                     StaticSelector.staticMethod(
                             Aliases.CANVAS_END_EDIT_DEFAULT,
-                            editC,
+                            editBaseC,
                             "endEditDefault",
-                            "(L" + editC + ";ZLjava/lang/Object;ILjava/lang/Object;)Z",
+                            "(L" + editBaseC + ";ZLjava/lang/Object;ILjava/lang/Object;)Z",
                             PUB_STATIC),
                     StaticSelector.method(
                             Aliases.CANVAS_COMPLETE_PACK, appC, "completePack", "()Ljava/lang/Object;", PUB));
@@ -544,10 +821,18 @@ class VerifiedWave1Wave2ExecutorsTest {
             String docC = internalName(FakeDocument.class);
             String hostC = internalName(FakeModelingHost.class);
             String appC = internalName(FakeApp.class);
+            String editBaseC = internalName(FakeEditModeBase.class);
             String editC = internalName(FakeEditMode.class);
+            String meshEditC = internalName(FakeMeshEditorEditMode.class);
+            String meshEditDataC = internalName(FakeMeshEditData.class);
+            String undoC = internalName(FakeUndoManager.class);
+            String groupC = internalName(FakeGroupUndo.class);
             String selC = internalName(FakeSelector.class);
             String mgrC = internalName(FakeUpdateManager.class);
-            String itemC = internalName(FakeSelectable.class);
+            String meshC = internalName(FakeArtMeshSource.class);
+            String extC = internalName(FakeMeshGeneratorExtension.class);
+            String eventC = internalName(FakeUiEvent.class);
+            String fn0C = internalName(FakeFunction0.class);
             String formC = internalName(FakeForm.class);
             String gridC = internalName(FakeGrid.class);
             String msC = internalName(FakeMeshSetting.class);
@@ -571,20 +856,58 @@ class VerifiedWave1Wave2ExecutorsTest {
             String refPsC = internalName(FakeReflectParamSelector.class);
             String wdC = internalName(FakeWarpDeformer.class);
             String ctrlC = internalName(FakeControllable.class);
+            String drawableC = internalName(FakeDrawableSource.class);
+            String artPathC = internalName(FakeArtPathSource.class);
+            String deformerC = internalName(FakeDeformerSource.class);
+            String rotSrcC = internalName(FakeRotationDeformerSource.class);
+            String defGuidC = internalName(FakeDeformerGuid.class);
+            String rotInstC = internalName(FakeRotationDeformer.class);
+            String modelC = internalName(FakeModel.class);
 
             List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.method(Aliases.MODELING_SELECTOR, editC, "selector", "()L" + selC + ";", PUB),
                     StaticSelector.method(
                             Aliases.MODELING_SELECTED_OBJECTS, selC, "selected", "()Ljava/util/List;", PUB),
-                    StaticSelector.method(Aliases.MODELING_EDIT_MODE_IS_EDITING, editC, "isEditing", "()Z", PUB),
+                    StaticSelector.method(Aliases.MODELING_EDIT_MODE_IS_EDITING, editBaseC, "isEditing", "()Z", PUB),
                     StaticSelector.method(
                             Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
                             editC,
                             "beginEdit",
-                            "(Ljava/lang/String;)Ljava/lang/Object;",
+                            "(Ljava/lang/String;)L" + groupC + ";",
                             PUB),
                     StaticSelector.method(
                             Aliases.MODELING_EDIT_MODE_END_EDIT, editC, "endEdit", "(ZLjava/util/List;)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_EDIT_MODE_BASE_BEGIN_EDIT,
+                            editBaseC,
+                            "beginEdit",
+                            "(Ljava/lang/String;)L" + groupC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_EDIT_MODE_BASE_END_EDIT,
+                            editBaseC,
+                            "endEdit",
+                            "(ZLjava/util/List;)V",
+                            PUB),
+                    StaticSelector.classSelector(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_CLASS, meshEditC),
+                    StaticSelector.method(
+                            Aliases.MODELING_EDIT_MODE_MESH_EDITOR_EDIT_DATA_LIST,
+                            meshEditC,
+                            "getEditDataList",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_EDIT_MODE_MESH_EDITOR_EDIT_DATA_ART_MESH,
+                            meshEditDataC,
+                            "artMesh",
+                            "()L" + meshC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER,
+                            meshEditC,
+                            "undoManager",
+                            "()L" + undoC + ";",
+                            PUB),
                     StaticSelector.method(
                             Aliases.MODELING_UPDATE_MANAGER, appC, "updateManager", "()L" + mgrC + ";", PUB),
                     StaticSelector.staticMethod(
@@ -593,14 +916,21 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "updateInspector",
                             "(L" + mgrC + ";IILjava/lang/Object;)V",
                             PUB_STATIC),
+                    StaticSelector.classSelector(Aliases.MODELING_ART_MESH_CLASS, meshC),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_MESH_KEYFORMS, itemC, "keyforms", "()Ljava/util/List;", PUB),
+                            Aliases.MODELING_ART_MESH_KEYFORMS, meshC, "keyforms", "()Ljava/util/List;", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_MESH_FORM_ALL_POINT_REF,
-                            formC,
-                            "allPointRef",
-                            "()Ljava/lang/Object;",
+                            Aliases.MODELING_ART_MESH_FORM_GET_POSITIONS, formC, "getPositions", "()[F", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_MESH_FORM_SET_POSITIONS, formC, "setPositions", "([F)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MODEL_SOURCE_ALL_ART_MESHES,
+                            docC,
+                            "getAllArtMeshes",
+                            "()Ljava/util/List;",
                             PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, docC, "updateModelInstances", "()V", PUB),
                     StaticSelector.method(
                             Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER, formC, "getDrawOrder", "()I", PUB),
                     StaticSelector.method(
@@ -608,9 +938,36 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY, formC, "getOpacity", "()F", PUB),
                     StaticSelector.method(Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY, formC, "setOpacity", "(F)V", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID, itemC, "keyformGrid", "()L" + gridC + ";", PUB),
+                            Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID, meshC, "keyformGrid", "()L" + gridC + ";", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_KEYFORMS, itemC, "keyforms", "()Ljava/util/List;", PUB),
+                            Aliases.MODELING_CONTROLLABLE_KEYFORMS, ctrlC, "keyforms", "()Ljava/util/List;", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_GET_EXTENSIONS,
+                            ctrlC,
+                            "getExtensions",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_ADD_EXTENSION,
+                            ctrlC,
+                            "addExtension",
+                            "(Ljava/lang/Object;I)V",
+                            PUB),
+                    StaticSelector.classSelector(Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS, rotSrcC),
+                    StaticSelector.method(
+                            Aliases.MODELING_DEFORMER_SOURCE_GUID,
+                            deformerC,
+                            "getDeformerGuid",
+                            "()L" + defGuidC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MODEL_GET_ROTATION_DEFORMER,
+                            modelC,
+                            "getRotationDeformer",
+                            "(L" + defGuidC + ";)L" + rotInstC + ";",
+                            PUB),
+                    StaticSelector.classSelector(Aliases.MODELING_DRAWABLE_SOURCE_CLASS, drawableC),
+                    StaticSelector.classSelector(Aliases.MODELING_ART_PATH_SOURCE_CLASS, artPathC),
                     StaticSelector.method(
                             Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER,
                             gridC,
@@ -623,13 +980,21 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "containsParameter",
                             "(L" + pGuidC + ";)Z",
                             PUB),
+                    StaticSelector.classSelector(Aliases.MODELING_MESH_GENERATOR_CLASS, extC),
+                    StaticSelector.constructor(Aliases.MODELING_MESH_GENERATOR_CTOR, extC, "(L" + meshC + ";)V", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MESH_GENERATOR_SETTING, itemC, "meshSetting", "()L" + msC + ";", PUB),
+                            Aliases.MODELING_MESH_GENERATOR_SETTING, extC, "meshSetting", "()L" + msC + ";", PUB),
                     StaticSelector.method(
                             Aliases.MODELING_MESH_GENERATOR_SET_OUTER_DENSITY, msC, "setOuterDensity", "(I)V", PUB),
                     StaticSelector.method(
                             Aliases.MODELING_MESH_GENERATOR_SET_INNER_DENSITY, msC, "setInnerDensity", "(I)V", PUB),
                     StaticSelector.method(Aliases.MODELING_MESH_GENERATOR_SET_MARGIN, msC, "setMargin", "(I)V", PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_UI_EVENT_UPDATED_DIRECTLY,
+                            eventC,
+                            "UPDATED_DIRECTLY",
+                            "L" + eventC + ";",
+                            PUB_STATIC),
                     StaticSelector.field(
                             Aliases.MODELING_AUTO_BLEND_INSTANCE, hostC, "AUTO_BLEND", "L" + abC + ";", PUB_STATIC),
                     StaticSelector.constructor(
@@ -844,23 +1209,21 @@ class VerifiedWave1Wave2ExecutorsTest {
                         "getAllDeformers",
                         "()Ljava/util/List;",
                         PUB));
-                selectors.add(StaticSelector.method(
-                        Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, docC, "updateModelInstances", "()V", PUB));
             }
 
             if (is50) {
                 selectors.add(StaticSelector.method(
                         Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH,
-                        itemC,
+                        extC,
                         "updateMesh3",
-                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+                        "(Ljava/lang/Object;L" + eventC + ";L" + fn0C + ";)V",
                         PUB));
             } else {
                 selectors.add(StaticSelector.method(
                         Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH,
-                        itemC,
+                        extC,
                         "updateMesh2",
-                        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                        "(L" + eventC + ";L" + fn0C + ";)V",
                         PUB));
             }
 
@@ -915,9 +1278,11 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeViewContext {
         private final FakeDocument doc;
+        private final FakeModel model;
 
-        FakeViewContext(final FakeDocument doc) {
+        FakeViewContext(final FakeDocument doc, final FakeModel model) {
             this.doc = doc;
+            this.model = model;
         }
 
         public FakeDocument modelingDoc() {
@@ -925,23 +1290,42 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public Object model() {
-            return "model";
+            return model;
+        }
+    }
+
+    public static final class FakeModel {
+        private final java.util.Map<FakeDeformerGuid, FakeRotationDeformer> rotationDeformers =
+                new java.util.LinkedHashMap<>();
+
+        void registerRotationDeformer(final FakeDeformerGuid guid, final FakeRotationDeformer deformer) {
+            rotationDeformers.put(guid, deformer);
+        }
+
+        public FakeRotationDeformer getRotationDeformer(final FakeDeformerGuid guid) {
+            return rotationDeformers.get(guid);
         }
     }
 
     public static final class FakeDocument {
-        private final FakeEditMode editMode;
+        FakeEditModeBase activeEditMode;
         final List<FakeParameter> parameters;
+        final List<FakeArtMeshSource> artMeshes;
         final List<FakeWarpDeformer> deformers = new ArrayList<>();
         int updateInstancesCalls;
+        int dirtyCount;
 
-        FakeDocument(final FakeEditMode editMode, final List<FakeParameter> parameters) {
-            this.editMode = editMode;
+        FakeDocument(
+                final FakeEditMode editMode,
+                final List<FakeParameter> parameters,
+                final List<FakeArtMeshSource> artMeshes) {
+            this.activeEditMode = editMode;
             this.parameters = new ArrayList<>(parameters);
+            this.artMeshes = new ArrayList<>(artMeshes);
         }
 
-        public FakeEditMode editMode() {
-            return editMode;
+        public FakeEditModeBase editMode() {
+            return activeEditMode;
         }
 
         public FakeDocument modelSource() {
@@ -954,6 +1338,10 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public List<FakeParameter> getAllParameters() {
             return parameters;
+        }
+
+        public List<FakeArtMeshSource> getAllArtMeshes() {
+            return artMeshes;
         }
 
         public void addParameterControllableSource(final FakeControllable controllable) {
@@ -970,11 +1358,140 @@ class VerifiedWave1Wave2ExecutorsTest {
         public void updateModelInstances() {
             updateInstancesCalls++;
         }
+
+        public void updateLastModifiedTime() {
+            dirtyCount++;
+        }
+    }
+
+    public static final class FakeSimpleUndo {
+        final String label;
+        final Object target;
+        private final int undoDrawOrder;
+        private final float undoOpacity;
+        private final float[] undoPositions;
+        private final List<Object> undoExtensions;
+        private final List<int[]> undoExtensionSettings;
+        private int redoDrawOrder;
+        private float redoOpacity;
+        private float[] redoPositions;
+        private List<Object> redoExtensions;
+        private List<int[]> redoExtensionSettings;
+
+        public FakeSimpleUndo(final String label, final Object target, final Object unused) {
+            this.label = Objects.requireNonNull(label, "label");
+            this.target = Objects.requireNonNull(target, "target");
+            if (target instanceof FakeForm form) {
+                this.undoDrawOrder = form.drawOrder;
+                this.undoOpacity = form.opacity;
+                this.undoPositions = form.positions.clone();
+                this.undoExtensions = null;
+                this.undoExtensionSettings = null;
+            } else if (target instanceof FakeArtMeshSource mesh) {
+                this.undoDrawOrder = 0;
+                this.undoOpacity = 0f;
+                this.undoPositions = null;
+                this.undoExtensions = new ArrayList<>(mesh.extensions);
+                this.undoExtensionSettings = snapshotExtensionSettings(mesh.extensions);
+            } else {
+                this.undoDrawOrder = 0;
+                this.undoOpacity = 0f;
+                this.undoPositions = null;
+                this.undoExtensions = null;
+                this.undoExtensionSettings = null;
+            }
+        }
+
+        private static List<int[]> snapshotExtensionSettings(final List<Object> extensions) {
+            List<int[]> snapshots = new ArrayList<>(extensions.size());
+            for (Object ext : extensions) {
+                if (ext instanceof FakeMeshGeneratorExtension mg) {
+                    snapshots.add(new int[] {mg.setting.outerDensity, mg.setting.innerDensity, mg.setting.margin});
+                } else {
+                    snapshots.add(null);
+                }
+            }
+            return snapshots;
+        }
+
+        private static void restoreExtensionSettings(final List<Object> extensions, final List<int[]> snapshots) {
+            for (int i = 0; i < extensions.size() && i < snapshots.size(); i++) {
+                if (extensions.get(i) instanceof FakeMeshGeneratorExtension mg && snapshots.get(i) != null) {
+                    int[] s = snapshots.get(i);
+                    mg.setting.outerDensity = s[0];
+                    mg.setting.innerDensity = s[1];
+                    mg.setting.margin = s[2];
+                }
+            }
+        }
+
+        void undo() {
+            if (target instanceof FakeForm form) {
+                this.redoDrawOrder = form.drawOrder;
+                this.redoOpacity = form.opacity;
+                this.redoPositions = form.positions.clone();
+                form.drawOrder = undoDrawOrder;
+                form.opacity = undoOpacity;
+                form.positions = undoPositions.clone();
+            } else if (target instanceof FakeArtMeshSource mesh) {
+                this.redoExtensions = new ArrayList<>(mesh.extensions);
+                this.redoExtensionSettings = snapshotExtensionSettings(mesh.extensions);
+                mesh.extensions.clear();
+                mesh.extensions.addAll(undoExtensions);
+                restoreExtensionSettings(mesh.extensions, undoExtensionSettings);
+            }
+        }
+
+        void redo() {
+            if (target instanceof FakeForm form) {
+                form.drawOrder = redoDrawOrder;
+                form.opacity = redoOpacity;
+                form.positions = redoPositions.clone();
+            } else if (target instanceof FakeArtMeshSource mesh) {
+                mesh.extensions.clear();
+                mesh.extensions.addAll(redoExtensions);
+                restoreExtensionSettings(mesh.extensions, redoExtensionSettings);
+            }
+        }
+    }
+
+    public static final class FakeGroupUndo {
+        final String label;
+        final List<FakeSimpleUndo> items = new ArrayList<>();
+
+        FakeGroupUndo(final String label) {
+            this.label = label;
+        }
+
+        public void plusAssign(final FakeSimpleUndo undo) {
+            items.add(Objects.requireNonNull(undo, "undo"));
+        }
+
+        void undo() {
+            for (int i = items.size() - 1; i >= 0; i--) {
+                items.get(i).undo();
+            }
+        }
+
+        void redo() {
+            for (FakeSimpleUndo item : items) {
+                item.redo();
+            }
+        }
     }
 
     public static final class FakeUndoManager {
+        final List<FakeGroupUndo> history = new ArrayList<>();
         int pos;
         int undoCount;
+
+        void push(final FakeGroupUndo group) {
+            while (history.size() > pos) {
+                history.remove(history.size() - 1);
+            }
+            history.add(group);
+            pos = history.size();
+        }
 
         public int position() {
             return pos;
@@ -983,16 +1500,25 @@ class VerifiedWave1Wave2ExecutorsTest {
         public void undo() {
             if (pos > 0) {
                 pos--;
+                history.get(pos).undo();
                 undoCount++;
+            }
+        }
+
+        public void redo() {
+            if (pos < history.size()) {
+                history.get(pos).redo();
+                pos++;
             }
         }
     }
 
-    public static final class FakeEditMode {
-        private final FakeUndoManager undoManager;
+    public abstract static class FakeEditModeBase {
+        final FakeUndoManager undoManager;
         boolean editing;
+        int beginEditCalls;
 
-        FakeEditMode(final FakeUndoManager undoManager) {
+        FakeEditModeBase(final FakeUndoManager undoManager) {
             this.undoManager = undoManager;
         }
 
@@ -1000,10 +1526,12 @@ class VerifiedWave1Wave2ExecutorsTest {
             return editing;
         }
 
-        public Object beginEdit(final String label) {
+        public FakeGroupUndo beginEdit(final String label) {
+            beginEditCalls++;
             editing = true;
-            undoManager.pos++;
-            return "groupUndo:" + label;
+            FakeGroupUndo group = new FakeGroupUndo(label);
+            undoManager.push(group);
+            return group;
         }
 
         public void endEdit(final boolean cancel, final List<?> changed) {
@@ -1011,7 +1539,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public static boolean endEditDefault(
-                final FakeEditMode editMode,
+                final FakeEditModeBase editMode,
                 final boolean commit,
                 final Object selection,
                 final int mode,
@@ -1023,17 +1551,72 @@ class VerifiedWave1Wave2ExecutorsTest {
         public FakeUndoManager undoManager() {
             return undoManager;
         }
+    }
+
+    public static final class FakeEditMode extends FakeEditModeBase {
+        FakeEditMode(final FakeUndoManager undoManager) {
+            super(undoManager);
+        }
+
+        @Override
+        public FakeGroupUndo beginEdit(final String label) {
+            return super.beginEdit(label);
+        }
+
+        @Override
+        public void endEdit(final boolean cancel, final List<?> changed) {
+            super.endEdit(cancel, changed);
+        }
+
+        @Override
+        public FakeUndoManager undoManager() {
+            return super.undoManager();
+        }
 
         public FakeSelector selector() {
             return FakeModelingHost.CURRENT.selector;
         }
     }
 
+    public static final class FakeMeshEditData {
+        private final FakeArtMeshSource artMesh;
+
+        FakeMeshEditData(final FakeArtMeshSource artMesh) {
+            this.artMesh = artMesh;
+        }
+
+        public FakeArtMeshSource artMesh() {
+            return artMesh;
+        }
+    }
+
+    public static final class FakeMeshEditorEditMode extends FakeEditModeBase {
+        private final List<FakeMeshEditData> editDataList;
+
+        FakeMeshEditorEditMode(final FakeUndoManager undoManager, final List<FakeMeshEditData> editDataList) {
+            super(undoManager);
+            this.editDataList = new ArrayList<>(editDataList);
+        }
+
+        @Override
+        public FakeUndoManager undoManager() {
+            return super.undoManager();
+        }
+
+        public List<FakeMeshEditData> getEditDataList() {
+            return editDataList;
+        }
+    }
+
     public static final class FakeSelector {
-        private final List<?> items;
+        private List<?> items;
 
         FakeSelector(final List<?> items) {
-            this.items = items;
+            this.items = new ArrayList<>(items);
+        }
+
+        void setItems(final List<?> items) {
+            this.items = new ArrayList<>(items);
         }
 
         public List<?> selected() {
@@ -1045,6 +1628,17 @@ class VerifiedWave1Wave2ExecutorsTest {
         public static void updateInspector(final FakeUpdateManager mgr, final int a, final int b, final Object c) {
             FakeModelingHost.CURRENT.inspectorUpdates++;
         }
+    }
+
+    public enum FakeUiEvent {
+        START_ADJUSTING,
+        ADJUSTING,
+        END_ADJUSTING,
+        UPDATED_DIRECTLY
+    }
+
+    public interface FakeFunction0 {
+        Object invoke();
     }
 
     public static final class FakeMeshSetting {
@@ -1068,10 +1662,19 @@ class VerifiedWave1Wave2ExecutorsTest {
     public static final class FakeForm {
         int drawOrder = 500;
         float opacity = 1.0f;
+        float[] positions = new float[] {0f, 0f, 10f, 0f, 10f, 20f, 0f, 20f};
+        boolean corruptOpacityReadback;
 
-        public Object allPointRef() {
-            FakeModelingHost.CURRENT.pointRefReadCount++;
-            return new float[] {0f, 0f};
+        public float[] getPositions() {
+            return positions;
+        }
+
+        public void setPositions(final float[] next) {
+            Objects.requireNonNull(next, "positions must not be null");
+            if (FakeModelingHost.CURRENT.failOnSetPositions) {
+                throw new IllegalStateException("simulated setPositions failure");
+            }
+            positions = next;
         }
 
         public int getDrawOrder() {
@@ -1079,14 +1682,17 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public void setDrawOrder(final int v) {
-            if (FakeModelingHost.CURRENT.failOnSetDrawOrder) {
+            FakeModelingHost.CURRENT.drawOrderSetCalls++;
+            if (FakeModelingHost.CURRENT.failOnDrawOrderCallNumber > 0
+                    && FakeModelingHost.CURRENT.drawOrderSetCalls
+                            == FakeModelingHost.CURRENT.failOnDrawOrderCallNumber) {
                 throw new IllegalStateException("simulated draw-order failure");
             }
             drawOrder = v;
         }
 
         public float getOpacity() {
-            return opacity;
+            return corruptOpacityReadback ? opacity + 0.5f : opacity;
         }
 
         public void setOpacity(final float v) {
@@ -1099,6 +1705,24 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public String id() {
             return "ParamAngleX";
+        }
+    }
+
+    public static final class FakeDeformerForm {}
+
+    public static final class FakeDeformerGuid {
+        final String value;
+
+        FakeDeformerGuid(final String value) {
+            this.value = value;
+        }
+    }
+
+    public static final class FakeRotationDeformer {
+        final String guid;
+
+        FakeRotationDeformer(final String guid) {
+            this.guid = guid;
         }
     }
 
@@ -1142,6 +1766,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public abstract static class FakeControllable {
         final String guid;
+        final List<Object> extensions = new ArrayList<>();
         String localName = "";
         boolean visible = true;
         String targetDeformerGuid;
@@ -1152,6 +1777,15 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public String getGuid() {
             return guid;
+        }
+
+        public List<Object> getExtensions() {
+            return extensions;
+        }
+
+        public void addExtension(final Object extension, final int index) {
+            Objects.requireNonNull(extension, "extension must not be null");
+            extensions.add(index, extension);
         }
 
         public void setLocalName(final String name) {
@@ -1173,15 +1807,63 @@ class VerifiedWave1Wave2ExecutorsTest {
         public String getTargetDeformerGuid() {
             return targetDeformerGuid;
         }
+
+        public List<?> keyforms() {
+            return List.of();
+        }
     }
 
-    public static final class FakeWarpDeformer extends FakeControllable {
+    public abstract static class FakeDrawableSource extends FakeControllable {
+        FakeDrawableSource(final String guid) {
+            super(guid);
+        }
+    }
+
+    public static final class FakeArtPathSource extends FakeDrawableSource {
+        private final List<FakeForm> forms;
+
+        FakeArtPathSource(final String guid, final List<FakeForm> forms) {
+            super(guid);
+            this.forms = forms;
+        }
+
+        @Override
+        public List<FakeForm> keyforms() {
+            return forms;
+        }
+    }
+
+    public abstract static class FakeDeformerSource extends FakeControllable {
+        final FakeDeformerGuid deformerGuid;
+
+        FakeDeformerSource(final String guid) {
+            super(guid);
+            this.deformerGuid = new FakeDeformerGuid(guid);
+        }
+
+        public FakeDeformerGuid getDeformerGuid() {
+            return deformerGuid;
+        }
+
+        @Override
+        public List<?> keyforms() {
+            return List.of(new FakeDeformerForm());
+        }
+    }
+
+    public static final class FakeWarpDeformer extends FakeDeformerSource {
         public FakeWarpDeformer(final FakeDocument modelSource) {
             super("warp-deformer-"
                     + (Objects.requireNonNull(modelSource, "modelSource")
                                     .deformers
                                     .size()
                             + 1));
+        }
+    }
+
+    public static final class FakeRotationDeformerSource extends FakeDeformerSource {
+        FakeRotationDeformerSource(final String guid) {
+            super(guid);
         }
     }
 
@@ -1207,32 +1889,63 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeSelectable extends FakeControllable {
+    /** Standalone test double for CArtMeshSource (does NOT inherit CMeshGeneratorExtension). */
+    public static final class FakeArtMeshSource extends FakeDrawableSource {
         private final FakeModelingHost host;
+        private final FakeForm form;
+        List<FakeForm> customForms;
 
-        FakeSelectable(final FakeModelingHost host, final String guid) {
+        FakeArtMeshSource(final FakeModelingHost host, final String guid, final FakeForm form) {
             super(guid);
             this.host = host;
+            this.form = form;
         }
 
+        @Override
         public List<FakeForm> keyforms() {
-            return List.of(host.form);
+            return customForms != null ? customForms : List.of(form);
         }
 
         public FakeGrid keyformGrid() {
             return host.grid;
         }
+    }
+
+    /** Standalone test double for CMeshGeneratorExtension (unrelated to CArtMeshSource). */
+    public static final class FakeMeshGeneratorExtension {
+        private final FakeArtMeshSource owner;
+        final FakeMeshSetting setting = new FakeMeshSetting();
+
+        public FakeMeshGeneratorExtension(final FakeArtMeshSource owner) {
+            this.owner = Objects.requireNonNull(owner, "owner must not be null");
+        }
+
+        public FakeArtMeshSource owner() {
+            return owner;
+        }
 
         public FakeMeshSetting meshSetting() {
-            return host.meshSetting;
+            return setting;
         }
 
-        public void updateMesh2(final Object a, final Object b) {
-            host.meshUpdate2ArgCalls++;
+        public void updateMesh2(final FakeUiEvent event, final FakeFunction0 callback) {
+            Objects.requireNonNull(event, "event must not be null");
+            Objects.requireNonNull(callback, "callback must not be null");
+            FakeModelingHost.CURRENT.lastMeshUpdateEvent = event;
+            FakeModelingHost.CURRENT.meshUpdate2ArgCalls++;
+            callback.invoke();
+            FakeModelingHost.CURRENT.meshCallbackInvocations++;
         }
 
-        public void updateMesh3(final Object pack, final Object a, final Object b) {
-            host.meshUpdate3ArgCalls++;
+        public void updateMesh3(final Object pack, final FakeUiEvent event, final FakeFunction0 callback) {
+            Objects.requireNonNull(pack, "pack must not be null");
+            Objects.requireNonNull(event, "event must not be null");
+            Objects.requireNonNull(callback, "callback must not be null");
+            FakeModelingHost.CURRENT.lastMeshUpdatePack = pack;
+            FakeModelingHost.CURRENT.lastMeshUpdateEvent = event;
+            FakeModelingHost.CURRENT.meshUpdate3ArgCalls++;
+            callback.invoke();
+            FakeModelingHost.CURRENT.meshCallbackInvocations++;
         }
     }
 
@@ -1439,6 +2152,8 @@ class VerifiedWave1Wave2ExecutorsTest {
                 final String id,
                 final float range,
                 final Object undo) {
+            validateRotationDeformers(deformers);
+            FakeModelingHost.CURRENT.lastAddParamDeformers = List.copyOf(deformers);
             FakeModelingHost.CURRENT.addParam6ArgCalls++;
         }
 
@@ -1450,7 +2165,19 @@ class VerifiedWave1Wave2ExecutorsTest {
                 final float range,
                 final Object undo,
                 final int index) {
+            validateRotationDeformers(deformers);
+            FakeModelingHost.CURRENT.lastAddParamDeformers = List.copyOf(deformers);
             FakeModelingHost.CURRENT.addParam7ArgCalls++;
+        }
+
+        private static void validateRotationDeformers(final List<?> deformers) {
+            Objects.requireNonNull(deformers, "deformers");
+            for (Object item : deformers) {
+                if (!(item instanceof FakeRotationDeformer)) {
+                    throw new ClassCastException("Expected FakeRotationDeformer, got "
+                            + (item == null ? "null" : item.getClass().getName()));
+                }
+            }
         }
     }
 

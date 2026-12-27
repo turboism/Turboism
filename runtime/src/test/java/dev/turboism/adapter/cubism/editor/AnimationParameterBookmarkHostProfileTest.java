@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.ow.OwViewerSessionKernel;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import java.util.Optional;
@@ -87,11 +88,18 @@ final class AnimationParameterBookmarkHostProfileTest {
 
     @Test
     void liveServiceFailsClosedWithoutABoundHostGeneration() {
-        final AnimationParameterBookmarkService live = NativeAnimationParameterBookmarkService.createLiveService();
-        final IllegalStateException failure = assertThrows(IllegalStateException.class, live::scene);
-        assertTrue(
-                failure.getMessage().contains("Animator parameter bookmark service is unavailable"),
-                failure.getMessage());
-        assertThrows(IllegalStateException.class, live::scenes);
+        final String previousVersion = OwViewerSessionKernel.activeHostVersion();
+        final ClassLoader previousLoader = OwViewerSessionKernel.hostClassLoader();
+        OwViewerSessionKernel.clearHostForTest();
+        try {
+            final AnimationParameterBookmarkService live = NativeAnimationParameterBookmarkService.createLiveService();
+            final IllegalStateException failure = assertThrows(IllegalStateException.class, live::scene);
+            assertTrue(
+                    failure.getMessage().contains("Animator parameter bookmark service is unavailable"),
+                    failure.getMessage());
+            assertThrows(IllegalStateException.class, live::scenes);
+        } finally {
+            OwViewerSessionKernel.configureHost(previousVersion, previousLoader);
+        }
     }
 }

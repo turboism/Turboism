@@ -21748,6 +21748,314 @@
     },
     "turboism.cubism.export": {
       "classes": {
+        "ExportLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "descriptor": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExportLifecycleEvent.Descriptor"
+              }
+            ]
+          }
+        },
+        "ExportLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ExportLifecycleEvent"
+          ],
+          "fields": {
+            "descriptor": {
+              "annotation": "ExportLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0
+            },
+            "failure_summary": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ExportLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ExportLifecycleEvent"
+          ],
+          "fields": {
+            "descriptor": {
+              "annotation": "ExportLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ExportLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ExportLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ExportLifecycleEvent.Descriptor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "descriptor"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "descriptor": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExportLifecycleEvent.Descriptor"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ExportLifecycleEvent.Descriptor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "descriptor"
+                  }
+                ],
+                "return_annotation": "ExportLifecycleEvent.BeforeVeto.Callback"
+              }
+            ]
+          }
+        },
+        "ExportLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExportLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ExportLifecycleEvent.Descriptor": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "command_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5
+            },
+            "document_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            },
+            "kind": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0
+            },
+            "model_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            },
+            "origin": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": true,
+              "order": 1
+            },
+            "target_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ExportLifecycleEvent.Kind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ANIMATED_GIF": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 5
+            },
+            "COLLECTED_ANIMATION": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 7
+            },
+            "EMBEDDED_MODEL": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 0
+            },
+            "MODEL_PNG": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 8
+            },
+            "MODEL_PSD": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 9
+            },
+            "MOTION": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 2
+            },
+            "PHYSICS_SETTINGS": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 3
+            },
+            "PNG_SEQUENCE": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 6
+            },
+            "SCENE_PNG": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 10
+            },
+            "TEMPLATE": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 1
+            },
+            "VIDEO": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 4
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ExportLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ExportLifecycleEvent"
+          ],
+          "fields": {
+            "descriptor": {
+              "annotation": "ExportLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ExportLifecycleEvent.Origin": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "NATIVE_EMBEDDED_DIALOG": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": false,
+              "order": 0
+            },
+            "PROTECTED_EXPORT_ORCHESTRATOR": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": false,
+              "order": 1
+            },
+            "SDK_FILE_COMMAND": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": false,
+              "order": 2
+            },
+            "SDK_PARAMETERIZED_COMMAND": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": false,
+              "order": 3
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ExportSettingsContribution": {
           "bases": [
             "SdkRecord"
@@ -23265,10 +23573,25 @@
         "Admitted": {
           "annotation": null
         },
+        "BeforeVeto": {
+          "annotation": null
+        },
+        "Callback": {
+          "annotation": null
+        },
+        "Descriptor": {
+          "annotation": null
+        },
         "ExpressionParameter": {
           "annotation": null
         },
+        "Kind": {
+          "annotation": null
+        },
         "MotionUserDataEvent": {
+          "annotation": null
+        },
+        "Origin": {
           "annotation": null
         },
         "Outcome": {
@@ -23289,12 +23612,19 @@
       },
       "exports": [
         "Admitted",
+        "BeforeVeto",
+        "Callback",
+        "CancellableEvent",
+        "Descriptor",
+        "ExportLifecycleEvent",
         "ExportSettingsContribution",
         "ExportSettingsContributionService",
         "ExportSettingsDecision",
         "ExportSettingsDecisionCallback",
         "ExpressionParameter",
+        "Kind",
         "MotionUserDataEvent",
+        "Origin",
         "Outcome",
         "PosePart",
         "ProtectedExportCensus",
@@ -23321,6 +23651,7 @@
         "SdkObject",
         "SdkRecord",
         "Target",
+        "TurboismEvent",
         "UserDataEntry"
       ],
       "functions": {}
@@ -26932,11 +27263,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "AnimationFileHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+            "since": "0.70.20"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "after_close_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.after_close_animation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -26952,6 +27295,12 @@
             ],
             "after_create_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.after_create_animation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -26967,6 +27316,12 @@
             ],
             "after_open_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.after_open_animation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -26982,6 +27337,12 @@
             ],
             "after_save_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.after_save_animation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -26997,6 +27358,12 @@
             ],
             "before_close_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.before_close_animation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27012,6 +27379,12 @@
             ],
             "before_create_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.before_create_animation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27027,6 +27400,12 @@
             ],
             "before_open_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.before_open_animation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27042,6 +27421,12 @@
             ],
             "before_save_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.before_save_animation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27057,6 +27442,12 @@
             ],
             "on_animation_closed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.on_animation_closed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27072,6 +27463,12 @@
             ],
             "on_animation_created": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.on_animation_created is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27087,6 +27484,12 @@
             ],
             "on_animation_opened": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.on_animation_opened is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27102,6 +27505,12 @@
             ],
             "on_animation_saved": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationFileHooks.on_animation_saved is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27121,11 +27530,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "DeformerHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+            "since": "0.70.20"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "after_replace_rotation_deformer_form": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.after_replace_rotation_deformer_form is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27147,6 +27568,12 @@
             ],
             "after_replace_warp_deformer_grid": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.after_replace_warp_deformer_grid is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27168,6 +27595,12 @@
             ],
             "after_set_deformer_locked": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.after_set_deformer_locked is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27189,6 +27622,12 @@
             ],
             "after_set_deformer_opacity": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.after_set_deformer_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27210,6 +27649,12 @@
             ],
             "after_set_deformer_visible": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.after_set_deformer_visible is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27231,6 +27676,12 @@
             ],
             "after_set_rotation_deformer_base_angle": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.after_set_rotation_deformer_base_angle is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27252,6 +27703,12 @@
             ],
             "before_replace_rotation_deformer_form": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.before_replace_rotation_deformer_form is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27273,6 +27730,12 @@
             ],
             "before_replace_warp_deformer_grid": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.before_replace_warp_deformer_grid is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27294,6 +27757,12 @@
             ],
             "before_set_deformer_locked": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.before_set_deformer_locked is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27315,6 +27784,12 @@
             ],
             "before_set_deformer_opacity": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.before_set_deformer_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27336,6 +27811,12 @@
             ],
             "before_set_deformer_visible": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.before_set_deformer_visible is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27357,6 +27838,12 @@
             ],
             "before_set_rotation_deformer_base_angle": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.before_set_rotation_deformer_base_angle is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27378,6 +27865,12 @@
             ],
             "on_deformer_lock_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.on_deformer_lock_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27405,6 +27898,12 @@
             ],
             "on_deformer_opacity_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.on_deformer_opacity_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27432,6 +27931,12 @@
             ],
             "on_deformer_visibility_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.on_deformer_visibility_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27459,6 +27964,12 @@
             ],
             "on_rotation_deformer_base_angle_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.on_rotation_deformer_base_angle_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27486,6 +27997,12 @@
             ],
             "on_rotation_deformer_form_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.on_rotation_deformer_form_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27513,6 +28030,12 @@
             ],
             "on_warp_deformer_grid_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DeformerHooks.on_warp_deformer_grid_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DeformerOpacityEvent`, `dev.turboism.sdk.cubism.event.DeformerVisibilityEvent`, `dev.turboism.sdk.cubism.event.DeformerLockEvent`, `dev.turboism.sdk.cubism.event.WarpDeformerGridEvent`, `dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent`, and `dev.turboism.sdk.cubism.event.RotationDeformerFormEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27544,11 +28067,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "DrawableHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+            "since": "0.70.20"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "after_replace_drawable_geometry": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.after_replace_drawable_geometry is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27570,6 +28105,12 @@
             ],
             "after_set_drawable_locked": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.after_set_drawable_locked is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27591,6 +28132,12 @@
             ],
             "after_set_drawable_opacity": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.after_set_drawable_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27612,6 +28159,12 @@
             ],
             "after_set_drawable_visible": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.after_set_drawable_visible is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27633,6 +28186,12 @@
             ],
             "before_replace_drawable_geometry": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.before_replace_drawable_geometry is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27654,6 +28213,12 @@
             ],
             "before_set_drawable_locked": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.before_set_drawable_locked is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27675,6 +28240,12 @@
             ],
             "before_set_drawable_opacity": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.before_set_drawable_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27696,6 +28267,12 @@
             ],
             "before_set_drawable_visible": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.before_set_drawable_visible is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27717,6 +28294,12 @@
             ],
             "on_drawable_geometry_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.on_drawable_geometry_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27744,6 +28327,12 @@
             ],
             "on_drawable_lock_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.on_drawable_lock_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27771,6 +28360,12 @@
             ],
             "on_drawable_opacity_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.on_drawable_opacity_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27798,6 +28393,12 @@
             ],
             "on_drawable_visibility_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "DrawableHooks.on_drawable_visibility_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.DrawableOpacityEvent`, `dev.turboism.sdk.cubism.event.DrawableVisibilityEvent`, `dev.turboism.sdk.cubism.event.DrawableLockEvent`, and `dev.turboism.sdk.cubism.event.DrawableGeometryEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27829,11 +28430,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "EditorLifecycleHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.EditorStartupEvent` and `dev.turboism.sdk.cubism.event.EditorExitEvent` via `EventBus` instead.",
+            "since": "0.70.20"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "after_editor_exit": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "EditorLifecycleHooks.after_editor_exit is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.EditorStartupEvent` and `dev.turboism.sdk.cubism.event.EditorExitEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27849,6 +28462,12 @@
             ],
             "after_editor_startup": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "EditorLifecycleHooks.after_editor_startup is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.EditorStartupEvent` and `dev.turboism.sdk.cubism.event.EditorExitEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27864,6 +28483,12 @@
             ],
             "before_editor_exit": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "EditorLifecycleHooks.before_editor_exit is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.EditorStartupEvent` and `dev.turboism.sdk.cubism.event.EditorExitEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27879,6 +28504,12 @@
             ],
             "before_editor_startup": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "EditorLifecycleHooks.before_editor_startup is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.EditorStartupEvent` and `dev.turboism.sdk.cubism.event.EditorExitEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27894,6 +28525,12 @@
             ],
             "on_editor_exiting": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "EditorLifecycleHooks.on_editor_exiting is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.EditorStartupEvent` and `dev.turboism.sdk.cubism.event.EditorExitEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27909,6 +28546,12 @@
             ],
             "on_editor_started": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "EditorLifecycleHooks.on_editor_started is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.EditorStartupEvent` and `dev.turboism.sdk.cubism.event.EditorExitEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27928,11 +28571,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "ModelFileHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+            "since": "0.70.20"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "after_close_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.after_close_model is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27948,6 +28603,12 @@
             ],
             "after_create_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.after_create_model is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27963,6 +28624,12 @@
             ],
             "after_open_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.after_open_model is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27978,6 +28645,12 @@
             ],
             "after_save_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.after_save_model is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -27993,6 +28666,12 @@
             ],
             "before_close_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.before_close_model is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28008,6 +28687,12 @@
             ],
             "before_create_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.before_create_model is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28023,6 +28708,12 @@
             ],
             "before_open_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.before_open_model is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28038,6 +28729,12 @@
             ],
             "before_save_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.before_save_model is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28053,6 +28750,12 @@
             ],
             "on_model_closed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.on_model_closed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28068,6 +28771,12 @@
             ],
             "on_model_created": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.on_model_created is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28083,6 +28792,12 @@
             ],
             "on_model_opened": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.on_model_opened is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28098,6 +28813,12 @@
             ],
             "on_model_saved": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ModelFileHooks.on_model_saved is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent` and `dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28117,11 +28838,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "ParameterHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ParameterValueEvent` via `EventBus` instead.",
+            "since": "0.70.20"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "after_set_parameter_value": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ParameterHooks.after_set_parameter_value is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ParameterValueEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28143,6 +28876,12 @@
             ],
             "before_set_parameter_value": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ParameterHooks.before_set_parameter_value is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ParameterValueEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28164,6 +28903,12 @@
             ],
             "on_parameter_value_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ParameterHooks.on_parameter_value_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.ParameterValueEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28195,11 +28940,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "PartHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+            "since": "0.70.20"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "after_set_part_name": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.after_set_part_name is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28221,6 +28978,12 @@
             ],
             "after_set_part_opacity": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.after_set_part_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28242,6 +29005,12 @@
             ],
             "before_set_part_name": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.before_set_part_name is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28263,6 +29032,12 @@
             ],
             "before_set_part_opacity": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.before_set_part_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28284,6 +29059,12 @@
             ],
             "on_part_name_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.on_part_name_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28311,6 +29092,12 @@
             ],
             "on_part_opacity_changed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.on_part_opacity_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28342,11 +29129,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "SemanticOperationHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent` via `EventBus` instead.",
+            "since": "0.70.20"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "after_cubism_operation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "SemanticOperationHooks.after_cubism_operation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28362,6 +29161,12 @@
             ],
             "before_cubism_operation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "SemanticOperationHooks.before_cubism_operation is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -28377,6 +29182,12 @@
             ],
             "on_cubism_operation_confirmed": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "SemanticOperationHooks.on_cubism_operation_confirmed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -60987,6 +61798,12 @@
           "bases": [
             "SdkRecord"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "PhysicsEditorContribution is deprecated since 0.70.19. use `dev.turboism.sdk.ui.table.HostTableSurfaceService` to customize host table headers and batch-update rows from plugin code. Retained for binary compatibility with existing third-party plugins.",
+            "since": "0.70.19"
+          },
           "fields": {
             "header_select_all": {
               "annotation": "bool",
@@ -61006,11 +61823,23 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "PhysicsEditorService is deprecated since 0.70.19. use `dev.turboism.sdk.ui.table.HostTableSurfaceService` for Physics Settings group-list customization and `dev.turboism.sdk.ui.surface.HostPanelSurfaceService` for Physics Simulator panel slots. Retained for binary compatibility with existing third-party plugins.",
+            "since": "0.70.19"
+          },
           "fields": {},
           "is_dataclass": false,
           "methods": {
             "contribute": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PhysicsEditorService.contribute is deprecated since 0.70.19. use `dev.turboism.sdk.ui.table.HostTableSurfaceService` for Physics Settings group-list customization and `dev.turboism.sdk.ui.surface.HostPanelSurfaceService` for Physics Simulator panel slots. Retained for binary compatibility with existing third-party plugins.",
+                  "since": "0.70.19"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -61026,6 +61855,12 @@
             ],
             "gif_command": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": true,
+                  "message": "PhysicsEditorService.gif_command is deprecated since 0.70.0 (scheduled for removal). the runtime no longer records GIFs on a plugin's behalf and ignores the command; drive the recording from the plugin through `dev.turboism.sdk.cubism.preview.PreviewFrameService`. Scheduled for removal in the next minor release.",
+                  "since": "0.70.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -61041,6 +61876,12 @@
             ],
             "is_available": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PhysicsEditorService.is_available is deprecated since 0.70.19. use `dev.turboism.sdk.ui.table.HostTableSurfaceService` for Physics Settings group-list customization and `dev.turboism.sdk.ui.surface.HostPanelSurfaceService` for Physics Simulator panel slots. Retained for binary compatibility with existing third-party plugins.",
+                  "since": "0.70.19"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -61049,6 +61890,12 @@
             ],
             "unavailable": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PhysicsEditorService.unavailable is deprecated since 0.70.19. use `dev.turboism.sdk.ui.table.HostTableSurfaceService` for Physics Settings group-list customization and `dev.turboism.sdk.ui.surface.HostPanelSurfaceService` for Physics Simulator panel slots. Retained for binary compatibility with existing third-party plugins.",
+                  "since": "0.70.19"
+                },
                 "is_async": false,
                 "kind": "staticmethod",
                 "params": [],
@@ -61061,24 +61908,54 @@
           "bases": [
             "SdkEnum"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": true,
+            "message": "PhysicsEditorService.GifCommand is deprecated since 0.70.0 (scheduled for removal). the recording state machine, its export settings and its output policy belong to the plugin that provides them; use `dev.turboism.sdk.cubism.preview.PreviewFrameService` to attach the plugin's own control strip and read frames. Dispatched commands are accepted and ignored, so an already released plugin keeps loading.",
+            "since": "0.70.0"
+          },
           "fields": {
             "DISCARD": {
               "annotation": "PhysicsEditorService.GifCommand",
+              "deprecation": {
+                "deprecated": true,
+                "for_removal": true,
+                "message": "PhysicsEditorService.GifCommand.DISCARD is deprecated since 0.70.0 (scheduled for removal). the recording state machine, its export settings and its output policy belong to the plugin that provides them; use `dev.turboism.sdk.cubism.preview.PreviewFrameService` to attach the plugin's own control strip and read frames. Dispatched commands are accepted and ignored, so an already released plugin keeps loading.",
+                "since": "0.70.0"
+              },
               "has_default": false,
               "order": 3
             },
             "PAUSE": {
               "annotation": "PhysicsEditorService.GifCommand",
+              "deprecation": {
+                "deprecated": true,
+                "for_removal": true,
+                "message": "PhysicsEditorService.GifCommand.PAUSE is deprecated since 0.70.0 (scheduled for removal). the recording state machine, its export settings and its output policy belong to the plugin that provides them; use `dev.turboism.sdk.cubism.preview.PreviewFrameService` to attach the plugin's own control strip and read frames. Dispatched commands are accepted and ignored, so an already released plugin keeps loading.",
+                "since": "0.70.0"
+              },
               "has_default": false,
               "order": 1
             },
             "RECORD_PAUSE": {
               "annotation": "PhysicsEditorService.GifCommand",
+              "deprecation": {
+                "deprecated": true,
+                "for_removal": true,
+                "message": "PhysicsEditorService.GifCommand.RECORD_PAUSE is deprecated since 0.70.0 (scheduled for removal). the recording state machine, its export settings and its output policy belong to the plugin that provides them; use `dev.turboism.sdk.cubism.preview.PreviewFrameService` to attach the plugin's own control strip and read frames. Dispatched commands are accepted and ignored, so an already released plugin keeps loading.",
+                "since": "0.70.0"
+              },
               "has_default": false,
               "order": 0
             },
             "STOP": {
               "annotation": "PhysicsEditorService.GifCommand",
+              "deprecation": {
+                "deprecated": true,
+                "for_removal": true,
+                "message": "PhysicsEditorService.GifCommand.STOP is deprecated since 0.70.0 (scheduled for removal). the recording state machine, its export settings and its output policy belong to the plugin that provides them; use `dev.turboism.sdk.cubism.preview.PreviewFrameService` to attach the plugin's own control strip and read frames. Dispatched commands are accepted and ignored, so an already released plugin keeps loading.",
+                "since": "0.70.0"
+              },
               "has_default": false,
               "order": 2
             }
@@ -65377,6 +66254,12 @@
           "methods": {
             "active_animation": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.active_animation is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-animation projection.",
+                  "since": "0.42.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -65393,6 +66276,12 @@
             ],
             "active_document": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.active_document is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-document read.",
+                  "since": "0.42.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -65401,6 +66290,12 @@
             ],
             "active_image_document": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.active_image_document is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-image-document projection.",
+                  "since": "0.42.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -65409,6 +66304,12 @@
             ],
             "active_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.active_model is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-model read.",
+                  "since": "0.42.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -65417,6 +66318,12 @@
             ],
             "active_project": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.active_project is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-project read.",
+                  "since": "0.42.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -65425,6 +66332,12 @@
             ],
             "active_project_content": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.active_project_content is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-project-content projection.",
+                  "since": "0.42.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -65553,6 +66466,12 @@
           "methods": {
             "active_document": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.Unavailable.active_document is deprecated since 0.67.0. use `PluginContext.cubism()` and its `CubismFacade` active-document read.",
+                  "since": "0.67.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -65561,6 +66480,12 @@
             ],
             "active_model": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.Unavailable.active_model is deprecated since 0.67.0. use `PluginContext.cubism()` and its `CubismFacade` active-model read.",
+                  "since": "0.67.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -65569,6 +66494,12 @@
             ],
             "active_project": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "CubismReadCapabilityService.Unavailable.active_project is deprecated since 0.67.0. use `PluginContext.cubism()` and its `CubismFacade` active-project read.",
+                  "since": "0.67.0"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -73804,17 +74735,17 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 58
+              "order": 60
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 43
+              "order": 45
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 42
+              "order": 44
             },
             "TURBOISM_ACTION_INVOKE": {
               "annotation": "Final[str]",
@@ -73861,6 +74792,16 @@
               "has_default": false,
               "order": 24
             },
+            "TURBOISM_CUBISM_EXPORT_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 39
+            },
+            "TURBOISM_CUBISM_EXPORT_OBSERVE": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 38
+            },
             "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
@@ -73869,7 +74810,7 @@
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 40
+              "order": 42
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
               "annotation": "Final[str]",
@@ -73919,12 +74860,12 @@
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 45
+              "order": 47
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 38
+              "order": 40
             },
             "TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT": {
               "annotation": "Final[str]",
@@ -73934,62 +74875,62 @@
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 48
+              "order": 50
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 49
+              "order": 51
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 50
+              "order": 52
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51
+              "order": 53
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53
+              "order": 55
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 57
+              "order": 59
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 56
+              "order": 58
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54
+              "order": 56
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 41
+              "order": 43
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52
+              "order": 54
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 44
+              "order": 46
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 55
+              "order": 57
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
               "annotation": "Final[str]",
@@ -74049,17 +74990,17 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 46
+              "order": 48
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 47
+              "order": 49
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 39
+              "order": 41
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {
               "annotation": "Final[str]",
@@ -75064,6 +76005,12 @@
             ],
             "logs_dir": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": true,
+                  "message": "PluginPaths.logs_dir is deprecated since 0.43.3 (scheduled for removal). Plugins must write diagnostic records through `PluginContext.logger()`. Direct filesystem access to runtime logs is not available.",
+                  "since": "0.43.3"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
@@ -77815,6 +78762,12 @@
             ],
             "schedule_with_fixed_delay": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PluginTaskScheduler.schedule_with_fixed_delay is deprecated since 0.70.20. Since 0.70.20. Periodic fixed-delay polling is deprecated. Use event-driven subscriptions (such as `dev.turboism.sdk.event.EventBus`, host lifecycle hooks, or `dev.turboism.sdk.ui.UiHostCapabilityService.onUiHostReady`) combined with one-shot `submit(PluginTaskRequest)` tasks instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -77877,6 +78830,12 @@
             ],
             "schedule_with_fixed_delay": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PluginTaskScheduler.Unavailable.schedule_with_fixed_delay is deprecated since 0.70.20. Since 0.70.20. Periodic fixed-delay polling is deprecated. Use event-driven subscriptions (such as `dev.turboism.sdk.event.EventBus`, host lifecycle hooks, or `dev.turboism.sdk.ui.UiHostCapabilityService.onUiHostReady`) combined with one-shot `submit(PluginTaskRequest)` tasks instead.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [
@@ -90562,5 +91521,5 @@
       "functions": {}
     }
   },
-  "schemaVersion": 1
+  "schemaVersion": 2
 }

@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.concurrent.Executor;
 import javax.swing.JDialog;
 import javax.swing.JEditorPane;
 import javax.swing.JPanel;
@@ -47,13 +48,14 @@ final class InfoWindows {
     private static final String ABOUT_TAGLINE_LIGHT_HEX = "#6495ED";
     private static final String ABOUT_TAGLINE_DARK_HEX = "#8AB4F8";
 
+    private final ShellWindowHost windowHost;
     private final PluginLocalization i18n;
     private final CoreLogWindow logWindow;
     private final ShellWindowHost.DialogSlot aboutSlot;
     private final ShellWindowHost.WindowSlot<GuideWindow> guideSlot;
 
     InfoWindows(final ShellWindowHost windowHost, final PluginLocalization i18n, final RuntimeLogReader logs) {
-        Objects.requireNonNull(windowHost, "windowHost");
+        this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.logWindow = new CoreLogWindow(i18n, Objects.requireNonNull(logs, "logs"));
         // Stop the log refresh timer synchronously on teardown so it never leaks when the EDT is wedged.
@@ -83,8 +85,36 @@ final class InfoWindows {
             final dev.turboism.internal.core.CorePluginManagement plugins,
             final Runnable importProfileAction,
             final Runnable dismissed) {
+        showGuide(plugins, importProfileAction, null, dismissed);
+    }
+
+    /**
+     * Opens the interactive guide populated from live plugin metadata, profile import support,
+     * and a shared background executor for asynchronous plugin state toggles.
+     */
+    void showGuide(
+            final dev.turboism.internal.core.CorePluginManagement plugins,
+            final Runnable importProfileAction,
+            final Executor pluginOperationExecutor,
+            final Runnable dismissed) {
         Objects.requireNonNull(dismissed, "dismissed");
-        guideSlot.openOrFocus(() -> new GuideWindow(i18n, plugins, importProfileAction, dismissed), GuideWindow::show);
+        guideSlot.openOrFocus(
+                () -> new GuideWindow(
+                        i18n, plugins, importProfileAction, pluginOperationExecutor, windowHost::isClosed, dismissed),
+                GuideWindow::show);
+    }
+
+    /** Synchronizes the open guide window's plugin checklist after a profile import completes. */
+    void syncGuidePluginsAfterImport(final boolean restartRequired) {
+        CoreDialogs.onEdt(() -> {
+            if (windowHost.isClosed()) {
+                return;
+            }
+            final GuideWindow guide = guideSlot.current();
+            if (guide != null) {
+                guide.syncPluginStates(restartRequired);
+            }
+        });
     }
 
     /** Test seam: returns the guide window this family owns, or {@code null} before first open. */
