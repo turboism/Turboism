@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -406,20 +407,32 @@ final class CollectedAnimationExporter {
                 addObjectFileArray(value, relativePaths);
             }
         }
+        final Path realSourceBaseDir = sourceBaseDir.toRealPath();
         for (String relPath : relativePaths) {
             final String normalizedRel = validateSafeRelativePath(relPath);
             final Path srcFile = sourceBaseDir.resolve(normalizedRel).normalize();
             if (!srcFile.startsWith(sourceBaseDir)) {
                 throw new RejectedExportException("model3.json reference escapes model directory: " + relPath);
             }
-            if (!Files.isRegularFile(srcFile)) {
+            for (Path current = srcFile;
+                    current != null && !current.equals(sourceBaseDir);
+                    current = current.getParent()) {
+                if (Files.isSymbolicLink(current)) {
+                    throw new RejectedExportException("model3.json reference traverses symbolic link: " + relPath);
+                }
+            }
+            if (!Files.isRegularFile(srcFile, LinkOption.NOFOLLOW_LINKS)) {
                 continue;
+            }
+            final Path realSrcFile = srcFile.toRealPath();
+            if (!realSrcFile.startsWith(realSourceBaseDir)) {
+                throw new RejectedExportException("model3.json reference escapes model directory: " + relPath);
             }
             final Path destFile = resolveWithin(destBundleDir, normalizedRel);
             if (destFile.getParent() != null) {
                 Files.createDirectories(destFile.getParent());
             }
-            Files.copy(srcFile, destFile, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(realSrcFile, destFile, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

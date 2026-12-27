@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -58,8 +59,8 @@ class CollectedAnimationExporterTest {
         Files.writeString(mocDir.resolve("char.pose3.json"), "{\"Type\":\"Live2D Pose\"}", StandardCharsets.UTF_8);
         Files.writeString(mocDir.resolve("char.cdi3.json"), "{\"Version\":3}", StandardCharsets.UTF_8);
         Files.writeString(mocDir.resolve("char.userdata3.json"), "{\"Version\":3}", StandardCharsets.UTF_8);
-        Files.writeString(mocDir.resolve("char.motionsync3.json"), "{\"Version\":3}", StandardCharsets.UTF_8);
-        Files.writeString(mocDir.resolve("char.ctc3.json"), "{\"Version\":3}", StandardCharsets.UTF_8);
+        Files.writeString(mocDir.resolve("char.motionsync3.json"), "{\"MotionSync\":true}", StandardCharsets.UTF_8);
+        Files.writeString(mocDir.resolve("char.ctc3.json"), "{\"TrackCursor\":true}", StandardCharsets.UTF_8);
         Files.writeString(
                 mocDir.resolve("expressions/smile.exp3.json"),
                 "{\"Type\":\"Live2D Expression\"}",
@@ -125,8 +126,12 @@ class CollectedAnimationExporterTest {
         assertTrue(Files.exists(outDir.resolve("src/char/char.pose3.json")));
         assertTrue(Files.exists(outDir.resolve("src/char/char.cdi3.json")));
         assertTrue(Files.exists(outDir.resolve("src/char/char.userdata3.json")));
-        assertTrue(Files.exists(outDir.resolve("src/char/char.motionsync3.json")));
-        assertTrue(Files.exists(outDir.resolve("src/char/char.ctc3.json")));
+        assertEquals(
+                "{\"MotionSync\":true}",
+                Files.readString(outDir.resolve("src/char/char.motionsync3.json"), StandardCharsets.UTF_8));
+        assertEquals(
+                "{\"TrackCursor\":true}",
+                Files.readString(outDir.resolve("src/char/char.ctc3.json"), StandardCharsets.UTF_8));
         assertTrue(Files.exists(outDir.resolve("src/char/expressions/smile.exp3.json")));
         assertTrue(Files.exists(outDir.resolve("src/char/motions/idle.motion3.json")));
 
@@ -363,6 +368,102 @@ class CollectedAnimationExporterTest {
     }
 
     @Test
+    void rejectsSymlinkedMotionSyncAndTrackCursorInfoSidecarFiles() throws Exception {
+        for (String field : List.of("MotionSync", "TrackCursorInfo")) {
+            final Path workDir = tempDir.resolve("symlink-file-" + field);
+            Files.createDirectories(workDir);
+            final Path secret = tempDir.resolve("outside-secret-" + field + ".json");
+            Files.writeString(secret, "SECRET", StandardCharsets.UTF_8);
+
+            final Path moc3 = workDir.resolve("bad.moc3");
+            Files.writeString(moc3, "MOC3", StandardCharsets.UTF_8);
+            final String linkedName = "linked-" + field + ".json";
+            createSymbolicLinkOrSkip(workDir.resolve(linkedName), secret);
+            Files.writeString(
+                    workDir.resolve("bad.model3.json"), """
+                    {
+                      "Version": 3,
+                      "FileReferences": {
+                        "Moc": "bad.moc3",
+                        "%s": "%s"
+                      }
+                    }
+                    """.formatted(field, linkedName), StandardCharsets.UTF_8);
+
+            final FakeAnimation liveAnimation = new FakeAnimation(
+                    "SymlinkFile-" + field,
+                    workDir.resolve("Bad.can3").toFile(),
+                    List.of(new FakeResourceData(new FakeMoc3Resource(moc3.toFile()))));
+            FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+
+            final CollectedAnimationExporter exporter =
+                    new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+            final Path zipOut = tempDir.resolve("symlink-file-" + field + ".zip");
+            final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                    zipOut,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    false,
+                    Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
+
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    result.status(),
+                    "Expected REJECTED for symlinked sidecar file in " + field);
+            assertFalse(Files.exists(zipOut));
+        }
+    }
+
+    @Test
+    void rejectsSymlinkedSubdirectoryInMotionSyncAndTrackCursorInfoSidecars() throws Exception {
+        for (String field : List.of("MotionSync", "TrackCursorInfo")) {
+            final Path workDir = tempDir.resolve("symlink-dir-" + field);
+            Files.createDirectories(workDir);
+            final Path outsideDir = tempDir.resolve("outside-dir-" + field);
+            Files.createDirectories(outsideDir);
+            Files.writeString(outsideDir.resolve("secret.json"), "SECRET", StandardCharsets.UTF_8);
+
+            final Path moc3 = workDir.resolve("bad.moc3");
+            Files.writeString(moc3, "MOC3", StandardCharsets.UTF_8);
+            createSymbolicLinkOrSkip(workDir.resolve("linked-sub"), outsideDir);
+            Files.writeString(workDir.resolve("bad.model3.json"), """
+                    {
+                      "Version": 3,
+                      "FileReferences": {
+                        "Moc": "bad.moc3",
+                        "%s": "linked-sub/secret.json"
+                      }
+                    }
+                    """.formatted(field), StandardCharsets.UTF_8);
+
+            final FakeAnimation liveAnimation = new FakeAnimation(
+                    "SymlinkDir-" + field,
+                    workDir.resolve("Bad.can3").toFile(),
+                    List.of(new FakeResourceData(new FakeMoc3Resource(moc3.toFile()))));
+            FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+
+            final CollectedAnimationExporter exporter =
+                    new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+            final Path bundleOut = tempDir.resolve("symlink-dir-bundle-" + field);
+            Files.createDirectories(bundleOut);
+            final Path targetCan3 = bundleOut.resolve("Bad.can3");
+            final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                    targetCan3,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(new EditorCollectedAnimationExportOptions(false, true, true))));
+
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    result.status(),
+                    "Expected REJECTED for symlinked subdirectory in " + field);
+            assertFalse(Files.exists(targetCan3));
+            assertFalse(Files.exists(bundleOut.resolve("src")));
+        }
+    }
+
+    @Test
     void handlesMissingResourceAccordingToFailOnMissingResourcesOption() throws Exception {
         final Path missingFile = tempDir.resolve("does-not-exist.wav");
         final FakeAnimation liveAnimation = new FakeAnimation(
@@ -541,6 +642,14 @@ class CollectedAnimationExporterTest {
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 exporter.export(command).status());
+    }
+
+    private static void createSymbolicLinkOrSkip(final Path link, final Path target) {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (UnsupportedOperationException | IOException | SecurityException unavailable) {
+            Assumptions.assumeTrue(false, "symbolic links are not creatable on this platform");
+        }
     }
 
     private static Map<String, byte[]> unzip(final byte[] zipBytes) throws IOException {
