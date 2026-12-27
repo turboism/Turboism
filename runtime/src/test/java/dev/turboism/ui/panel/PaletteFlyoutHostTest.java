@@ -9,15 +9,26 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.PaletteTabInfo;
+import dev.turboism.ui.host.SharedViewStateAdapter;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Dimension;
+import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
+import java.awt.Point;
+import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
@@ -332,6 +343,701 @@ final class PaletteFlyoutHostTest {
     }
 
     @Test
+    void nativeParameterPaletteIsDistinguishedFromCustomTabs() {
+        assertTrue(VerifiedEmbeddedPanelHostOperations.isNativeParameterPalette("com.live2d.Param"));
+        assertFalse(VerifiedEmbeddedPanelHostOperations.isNativeParameterPalette("turboism:demo:Param"));
+        assertFalse(VerifiedEmbeddedPanelHostOperations.isNativeParameterPalette("com.live2d.Deformer"));
+        assertEquals(
+                dev.turboism.sdk.ui.PaletteTabInfo.Kind.PARTS,
+                VerifiedEmbeddedPanelHostOperations.paletteKind("com.live2d.Parts"));
+        assertEquals(
+                dev.turboism.sdk.ui.PaletteTabInfo.Kind.DEFORMER,
+                VerifiedEmbeddedPanelHostOperations.paletteKind("com.live2d.Deformer"));
+        assertEquals(
+                dev.turboism.sdk.ui.PaletteTabInfo.Kind.CUSTOM,
+                VerifiedEmbeddedPanelHostOperations.paletteKind("turboism:demo:Panel"));
+    }
+
+    @Test
+    void nativePaletteFlyoutMountsSharedPortalAndRestoresDockOnClose() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
+        final JFrame[] ownerHolder = new JFrame[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame owner = new JFrame("Shared Portal Flyout Owner");
+                ownerHolder[0] = owner;
+                owner.setSize(500, 400);
+                final JButton anchor = new JButton("Parameter");
+                final JPanel dockBox = new JPanel(new BorderLayout());
+                final JPanel nativePalette = new JPanel(new BorderLayout());
+                dockBox.add(nativePalette, BorderLayout.CENTER);
+                final JPanel root = new JPanel(new BorderLayout());
+                root.add(anchor, BorderLayout.NORTH);
+                root.add(dockBox, BorderLayout.CENTER);
+                owner.setContentPane(root);
+                owner.setVisible(true);
+
+                final VerifiedEmbeddedPanelHostOperations ops = new VerifiedEmbeddedPanelHostOperations(
+                        DockTreeTraversalTest.resolver(), dev.turboism.ui.action.EditorUiActionRouter.unavailable());
+                final Registration sharedReg = ops.mountNativePaletteOrBorrow(
+                        new FlyoutAnchor(anchor, true),
+                        "Parameter",
+                        PaletteTabInfo.Kind.PARAMETER,
+                        nativePalette,
+                        () -> new VerifiedEmbeddedPanelHostOperations.BorrowFallback("com.live2d.Param", null));
+                assertNotSame(dockBox, nativePalette.getParent(), "portal hosts the live palette across both views");
+                assertTrue(
+                        dockBox.getComponentCount() == 1
+                                && dockBox.getComponent(0) instanceof SharedComponentPortal.SharedComponentView dockView
+                                && dockView.underlyingTarget() == nativePalette,
+                        "dock container must host a SharedComponentView bound to the live native palette");
+                sharedReg.close();
+                assertSame(dockBox, nativePalette.getParent(), "closing shared flyout must restore native widget");
+                ops.invalidateHost();
+            });
+        } finally {
+            if (ownerHolder[0] != null) {
+                SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
+            }
+        }
+    }
+
+    @Test
+    void sharedComponentPortalCoexistsMirrorsTransfersOwnershipAndHandlesConcurrency() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
+
+        final JFrame[] ownerHolder = new JFrame[1];
+        try {
+            final AtomicReference<SharedComponentPortal> portalRef = new AtomicReference<>();
+            final AtomicReference<SharedComponentPortal.SharedComponentView> flyoutViewRef = new AtomicReference<>();
+            final AtomicReference<JPanel> dockCardHolder = new AtomicReference<>();
+            final AtomicReference<JPanel> targetHolder = new AtomicReference<>();
+            final AtomicReference<CardLayout> cardLayoutHolder = new AtomicReference<>();
+            final AtomicInteger buttonClicks = new AtomicInteger();
+
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame owner = new JFrame("Shared Portal Test");
+                ownerHolder[0] = owner;
+                owner.setSize(520, 320);
+
+                final CardLayout cardLayout = new CardLayout();
+                cardLayoutHolder.set(cardLayout);
+                final JPanel dockCard = new JPanel(cardLayout);
+                dockCardHolder.set(dockCard);
+
+                final JPanel target = new JPanel(new BorderLayout());
+                target.setBackground(new java.awt.Color(0x22, 0x88, 0xCC));
+                target.setOpaque(true);
+                final JButton actionButton = new JButton("Toggle Link");
+                actionButton.setBackground(new java.awt.Color(0xCC, 0x44, 0x22));
+                actionButton.setOpaque(true);
+                actionButton.addActionListener(ignored -> buttonClicks.incrementAndGet());
+                target.add(actionButton, BorderLayout.CENTER);
+                targetHolder.set(target);
+
+                final JPanel siblingTab = new JPanel();
+                dockCard.add(target, "param.tab");
+                dockCard.add(siblingTab, "log.tab");
+                cardLayout.show(dockCard, "param.tab");
+
+                final JPanel flyoutHost = new JPanel(new BorderLayout());
+                final JPanel root = new JPanel(new java.awt.GridLayout(1, 2));
+                root.add(dockCard);
+                root.add(flyoutHost);
+                owner.setContentPane(root);
+                owner.setVisible(true);
+                owner.validate();
+
+                final SharedComponentPortal portal = SharedComponentPortal.attach(target, "param.tab", null, null);
+                portalRef.set(portal);
+                final SharedComponentPortal.SharedComponentView dockView = portal.dockView();
+                assertNotNull(dockView);
+                assertSame(dockCard, dockView.getParent(), "dock view must replace target inside CardLayout");
+                assertTrue(dockView.isVisible());
+                assertFalse(siblingTab.isVisible());
+
+                final SharedComponentPortal.SharedComponentView flyoutView = portal.openSecondaryView();
+                flyoutViewRef.set(flyoutView);
+                flyoutHost.add(flyoutView, BorderLayout.CENTER);
+                owner.validate();
+
+                assertSame(target, dockView.underlyingTarget());
+                assertSame(target, flyoutView.underlyingTarget());
+                assertSame(flyoutView, portal.activeView(), "new secondary view becomes active owner");
+                assertSame(flyoutView, target.getParent());
+                assertTrue(dockView.isVisible(), "dock view remains visible alongside flyout");
+
+                // Passive dock view paints live target pixels while flyout owns target.
+                final java.awt.image.BufferedImage snapshot = new java.awt.image.BufferedImage(
+                        Math.max(1, dockView.getWidth()),
+                        Math.max(1, dockView.getHeight()),
+                        java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                final java.awt.Graphics2D g2 = snapshot.createGraphics();
+                try {
+                    dockView.paint(g2);
+                } finally {
+                    g2.dispose();
+                }
+                final int centerRgb = snapshot.getRGB(snapshot.getWidth() / 2, snapshot.getHeight() / 2);
+                assertNotSame(0, centerRgb);
+
+                // Hovering with a mouse button held down must not steal ownership mid-drag.
+                dockView.dispatchEvent(new java.awt.event.MouseEvent(
+                        dockView,
+                        java.awt.event.MouseEvent.MOUSE_MOVED,
+                        System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                        10,
+                        10,
+                        0,
+                        false));
+                assertSame(flyoutView, portal.activeView(), "drag-hover must not steal active ownership");
+
+                // Clicking passive dock view transfers ownership and delivers the first click without swallowing.
+                final int clickX = dockView.getWidth() / 2;
+                final int clickY = dockView.getHeight() / 2;
+                dockView.dispatchEvent(new java.awt.event.MouseEvent(
+                        dockView,
+                        java.awt.event.MouseEvent.MOUSE_PRESSED,
+                        System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                        clickX,
+                        clickY,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                dockView.dispatchEvent(new java.awt.event.MouseEvent(
+                        dockView,
+                        java.awt.event.MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        clickX,
+                        clickY,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                assertSame(dockView, portal.activeView(), "click on passive dock view must transfer ownership");
+                assertSame(dockView, target.getParent());
+                assertEquals(1, buttonClicks.get(), "first click on passive view must reach internal button");
+            });
+
+            // Concurrent off-EDT close calls must not deadlock or fail.
+            final Thread closerA = new Thread(() -> portalRef.get().closeSecondaryView(flyoutViewRef.get()));
+            final Thread closerB = new Thread(() -> portalRef.get().restoreAndClose());
+            closerA.start();
+            closerB.start();
+            closerA.join(5_000L);
+            closerB.join(5_000L);
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(portalRef.get().isClosed());
+                assertSame(dockCardHolder.get(), targetHolder.get().getParent());
+                assertTrue(targetHolder.get().isVisible());
+                cardLayoutHolder.get().show(dockCardHolder.get(), "log.tab");
+                assertFalse(targetHolder.get().isVisible());
+                cardLayoutHolder.get().show(dockCardHolder.get(), "param.tab");
+                assertTrue(targetHolder.get().isVisible(), "original CardLayout key must stay bound after restore");
+            });
+        } finally {
+            if (ownerHolder[0] != null) {
+                SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
+            }
+        }
+    }
+
+    @Test
+    void sharedComponentPortalKeepsViewSizesIndependentAndScrollSyncOptional() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
+
+        final JFrame[] ownerHolder = new JFrame[1];
+        try {
+            final AtomicReference<SharedComponentPortal> portalRef = new AtomicReference<>();
+            final AtomicReference<SharedComponentPortal.SharedComponentView> dockViewRef = new AtomicReference<>();
+            final AtomicReference<SharedComponentPortal.SharedComponentView> flyoutViewRef = new AtomicReference<>();
+            final AtomicReference<JScrollPane> scrollRef = new AtomicReference<>();
+            final List<Integer> layoutWidths = new CopyOnWriteArrayList<>();
+            final List<Integer> scrollOffsets = new CopyOnWriteArrayList<>();
+            final List<String> viewStatesApplied = new CopyOnWriteArrayList<>();
+
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame frame = new JFrame("Shared Portal Size and Scroll");
+                ownerHolder[0] = frame;
+                frame.setSize(700, 320);
+
+                final JPanel dockHost = new JPanel(new BorderLayout());
+                dockHost.setPreferredSize(new Dimension(220, 280));
+                final JPanel flyoutHost = new JPanel(new BorderLayout());
+                final JPanel root = new JPanel(new BorderLayout());
+                root.add(dockHost, BorderLayout.WEST);
+                root.add(flyoutHost, BorderLayout.CENTER);
+                frame.setContentPane(root);
+
+                final JScrollPane scroll = new JScrollPane();
+                scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
+                scrollRef.set(scroll);
+                final ScrollProbePanel content = new ScrollProbePanel(scroll, layoutWidths, scrollOffsets);
+                scroll.setViewportView(content);
+
+                final JPanel target = new JPanel(new BorderLayout());
+                target.putClientProperty("filter", "dock");
+                target.add(scroll, BorderLayout.CENTER);
+                dockHost.add(target, BorderLayout.CENTER);
+
+                frame.setVisible(true);
+                frame.validate();
+
+                final SharedViewStateAdapter filterAdapter = new SharedViewStateAdapter() {
+                    @Override
+                    public Object captureViewState(final JComponent component) {
+                        return component.getClientProperty("filter");
+                    }
+
+                    @Override
+                    public void applyViewState(final JComponent component, final Object state) {
+                        viewStatesApplied.add(String.valueOf(state));
+                        component.putClientProperty("filter", state);
+                    }
+                };
+                final SharedComponentPortal portal =
+                        SharedComponentPortal.attach(target, null, null, null, false, filterAdapter);
+                portalRef.set(portal);
+                final SharedComponentPortal.SharedComponentView dockView = portal.dockView();
+                dockViewRef.set(dockView);
+                final SharedComponentPortal.SharedComponentView flyoutView = portal.openSecondaryView(false, null);
+                flyoutViewRef.set(flyoutView);
+                flyoutHost.add(flyoutView, BorderLayout.CENTER);
+                frame.validate();
+
+                layoutWidths.clear();
+                paintToImage(flyoutView);
+                final int flyoutContentWidth = layoutWidths.stream().reduce(0, Math::max);
+                layoutWidths.clear();
+                paintToImage(dockView);
+                final int dockContentWidth = layoutWidths.stream().reduce(0, Math::max);
+                assertTrue(flyoutContentWidth > dockContentWidth + 40, "each view must lay out at its own width");
+                assertEquals(flyoutView.getWidth(), target.getWidth(), "passive painting must restore target width");
+
+                // Independent scroll positions when synchronization is disabled.
+                scroll.getViewport().setViewPosition(new Point(0, 120));
+                scrollOffsets.clear();
+                paintToImage(dockView);
+                assertEquals(List.of(0), scrollOffsets, "passive dock must paint its own scroll position");
+                assertEquals(120, scroll.getViewport().getViewPosition().y, "active scroll must be restored");
+
+                portal.activate(dockView);
+                assertEquals(0, scroll.getViewport().getViewPosition().y, "dock keeps its own scroll state");
+                scroll.getViewport().setViewPosition(new Point(0, 60));
+                portal.activate(flyoutView);
+                assertEquals(120, scroll.getViewport().getViewPosition().y, "flyout keeps its own scroll state");
+
+                scroll.getViewport().setViewPosition(new Point(0, 150));
+                scrollOffsets.clear();
+                paintToImage(dockView);
+                assertEquals(List.of(60), scrollOffsets, "passive dock keeps independent scroll offset");
+                assertEquals(
+                        150, scroll.getViewport().getViewPosition().y, "active scroll restored after mirror paint");
+
+                // Enabling scroll synchronization shares the live position across views.
+                portal.setScrollSyncPosition(true);
+                portal.activate(dockView);
+                assertEquals(150, scroll.getViewport().getViewPosition().y, "sync keeps live scroll position");
+                scroll.getViewport().setViewPosition(new Point(0, 200));
+                scrollOffsets.clear();
+                paintToImage(flyoutView);
+                assertEquals(List.of(200), scrollOffsets, "passive flyout mirrors shared scroll position");
+                assertEquals(200, scroll.getViewport().getViewPosition().y);
+
+                // Per-view filter content stays isolated while passive views render their own state.
+                portal.setScrollSyncPosition(false);
+                portal.activate(flyoutView);
+                target.putClientProperty("filter", "flyout");
+                viewStatesApplied.clear();
+                paintToImage(dockView);
+                assertEquals(List.of("dock", "flyout"), viewStatesApplied);
+                assertEquals("flyout", target.getClientProperty("filter"));
+                target.putClientProperty("filter", "flyout-typed");
+                portal.activate(dockView);
+                assertEquals("dock", target.getClientProperty("filter"));
+                target.putClientProperty("filter", "dock-typed");
+                portal.activate(flyoutView);
+                assertEquals("flyout-typed", target.getClientProperty("filter"));
+
+                portal.restoreAndClose();
+            });
+        } finally {
+            if (ownerHolder[0] != null) {
+                SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
+            }
+        }
+    }
+
+    @Test
+    void sharedComponentPortalIsolatesSelectionSilentlyValidatesNestedScrollPanesAndClosesAdapter() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
+
+        final JFrame[] ownerHolder = new JFrame[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame frame = new JFrame("Shared Portal Selection and Cleanup");
+                ownerHolder[0] = frame;
+                frame.setSize(640, 320);
+
+                final JPanel dockHost = new JPanel(new BorderLayout());
+                dockHost.setPreferredSize(new Dimension(280, 280));
+                final JPanel flyoutHost = new JPanel(new BorderLayout());
+                final JPanel root = new JPanel(new BorderLayout());
+                root.add(dockHost, BorderLayout.WEST);
+                root.add(flyoutHost, BorderLayout.CENTER);
+                frame.setContentPane(root);
+
+                final List<Integer> observedPaintedSelection = new CopyOnWriteArrayList<>();
+                final AtomicInteger selectionEvents = new AtomicInteger();
+                final javax.swing.JList<String> list = new javax.swing.JList<>(new String[] {"A", "B", "C"}) {
+                    @Override
+                    protected void paintComponent(final java.awt.Graphics graphics) {
+                        observedPaintedSelection.add(getSelectedIndex());
+                        super.paintComponent(graphics);
+                    }
+                };
+                list.setSelectedIndex(0);
+                list.addListSelectionListener(event -> selectionEvents.incrementAndGet());
+
+                final JPanel rowA = new JPanel();
+                rowA.setPreferredSize(new Dimension(120, 24));
+                final JPanel rowB = new JPanel();
+                rowB.setPreferredSize(new Dimension(120, 24));
+                final JPanel rowsPanel = new JPanel();
+                rowsPanel.setLayout(new javax.swing.BoxLayout(rowsPanel, javax.swing.BoxLayout.Y_AXIS));
+                rowsPanel.add(rowA);
+                rowsPanel.add(rowB);
+                final List<Boolean> scrollValidDuringPaint = new CopyOnWriteArrayList<>();
+                final JScrollPane nestedScroll = new JScrollPane(rowsPanel) {
+                    @Override
+                    public void paint(final java.awt.Graphics graphics) {
+                        scrollValidDuringPaint.add(isValid());
+                        super.paint(graphics);
+                    }
+                };
+
+                final JPanel target = new JPanel(new BorderLayout());
+                target.add(list, BorderLayout.WEST);
+                target.add(nestedScroll, BorderLayout.CENTER);
+                dockHost.add(target, BorderLayout.CENTER);
+                frame.setVisible(true);
+                frame.validate();
+
+                final AtomicInteger adapterClosed = new AtomicInteger();
+                final AtomicReference<String> currentFilter = new AtomicReference<>("");
+                final SharedViewStateAdapter adapter = new SharedViewStateAdapter() {
+                    @Override
+                    public Object captureViewState(final JComponent component) {
+                        return currentFilter.get();
+                    }
+
+                    @Override
+                    public void applyViewState(final JComponent component, final Object state) {
+                        final String keyword = String.valueOf(state);
+                        currentFilter.set(keyword);
+                        rowB.setVisible(keyword.isEmpty());
+                        rowsPanel.revalidate();
+                    }
+
+                    @Override
+                    public void closeViewStateAdapter(final JComponent component) {
+                        adapterClosed.incrementAndGet();
+                    }
+                };
+
+                final SharedComponentPortal portal =
+                        SharedComponentPortal.attach(target, null, null, null, false, false, adapter);
+                final SharedComponentPortal.SharedComponentView dockView = portal.dockView();
+                final SharedComponentPortal.SharedComponentView flyoutView =
+                        portal.openSecondaryView(false, false, null);
+                flyoutHost.add(flyoutView, BorderLayout.CENTER);
+                frame.validate();
+
+                // Select index 2 in flyout while dock keeps index 0; passive mirror paints index 0 silently.
+                list.setSelectedIndex(2);
+                currentFilter.set("only-a");
+                rowB.setVisible(false);
+                rowsPanel.revalidate();
+                selectionEvents.set(0);
+                observedPaintedSelection.clear();
+                scrollValidDuringPaint.clear();
+                paintToImage(dockView);
+                assertEquals(List.of(0), observedPaintedSelection, "passive dock must paint its own selection");
+                assertEquals(2, list.getSelectedIndex(), "live flyout selection must be restored");
+                assertEquals(0, selectionEvents.get(), "passive mirror paint must not fire selection listeners");
+                assertEquals(
+                        List.of(Boolean.TRUE),
+                        scrollValidDuringPaint,
+                        "nested JScrollPane validate root must be validated before passive mirror paint");
+
+                // Enabling syncSelection shares live selection across views.
+                portal.setSyncSelection(true);
+                observedPaintedSelection.clear();
+                paintToImage(dockView);
+                assertEquals(List.of(2), observedPaintedSelection, "synced selection must mirror live index");
+
+                portal.restoreAndClose();
+                assertEquals(1, adapterClosed.get(), "closing portal must release view-state adapter once");
+                assertEquals("", currentFilter.get(), "closing portal must restore dock view state");
+            });
+        } finally {
+            if (ownerHolder[0] != null) {
+                SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
+            }
+        }
+    }
+
+    @Test
+    void sharedComponentPortalIsolatesTreeAndFolderExpansionAndUsesSnapshotForNonTransientAdapter() throws Exception {
+        final JFrame[] ownerHolder = new JFrame[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame frame = new JFrame();
+                ownerHolder[0] = frame;
+                frame.setLayout(new BorderLayout());
+                frame.setSize(640, 320);
+
+                final JPanel dockHost = new JPanel(new BorderLayout());
+                dockHost.setPreferredSize(new Dimension(320, 320));
+                final JPanel flyoutHost = new JPanel(new BorderLayout());
+                flyoutHost.setPreferredSize(new Dimension(320, 320));
+                frame.add(dockHost, BorderLayout.WEST);
+                frame.add(flyoutHost, BorderLayout.EAST);
+
+                final javax.swing.tree.DefaultMutableTreeNode rootNode =
+                        new javax.swing.tree.DefaultMutableTreeNode("Root");
+                final javax.swing.tree.DefaultMutableTreeNode groupA =
+                        new javax.swing.tree.DefaultMutableTreeNode("GroupA");
+                groupA.add(new javax.swing.tree.DefaultMutableTreeNode("LeafA"));
+                rootNode.add(groupA);
+                final javax.swing.tree.TreePath groupAPath =
+                        new javax.swing.tree.TreePath(new Object[] {rootNode, groupA});
+                final List<Boolean> observedTreeExpanded = new CopyOnWriteArrayList<>();
+                final List<Integer> observedTreeRows = new CopyOnWriteArrayList<>();
+                final AtomicInteger expansionEvents = new AtomicInteger();
+                final javax.swing.JTree tree = new javax.swing.JTree(new javax.swing.tree.DefaultTreeModel(rootNode)) {
+                    @Override
+                    public void paint(final java.awt.Graphics graphics) {
+                        observedTreeExpanded.add(isExpanded(groupAPath));
+                        observedTreeRows.add(getRowCount());
+                        super.paint(graphics);
+                    }
+                };
+                tree.setRootVisible(false);
+                tree.setShowsRootHandles(true);
+                tree.collapsePath(groupAPath);
+                assertEquals(1, tree.getRowCount(), "collapsed root-hidden tree must start with 1 visible row");
+                tree.addTreeExpansionListener(new javax.swing.event.TreeExpansionListener() {
+                    @Override
+                    public void treeExpanded(final javax.swing.event.TreeExpansionEvent event) {
+                        expansionEvents.incrementAndGet();
+                    }
+
+                    @Override
+                    public void treeCollapsed(final javax.swing.event.TreeExpansionEvent event) {
+                        expansionEvents.incrementAndGet();
+                    }
+                });
+
+                final javax.swing.Icon closedIcon = new javax.swing.ImageIcon();
+                final javax.swing.Icon openIcon = new javax.swing.ImageIcon();
+                final javax.swing.border.Border closedBorder = javax.swing.BorderFactory.createEmptyBorder(1, 1, 1, 1);
+                final javax.swing.border.Border openBorder = javax.swing.BorderFactory.createEmptyBorder(2, 2, 2, 2);
+                final javax.swing.JButton folderBtn = new javax.swing.JButton(closedIcon);
+                final JPanel folderHeader = new JPanel(new BorderLayout());
+                folderHeader.add(folderBtn, BorderLayout.WEST);
+                final List<Boolean> observedFolderVisible = new CopyOnWriteArrayList<>();
+                final JPanel folderBody = new JPanel();
+                folderBody.setVisible(false);
+                final JPanel foldingPane = new JPanel(new BorderLayout()) {
+                    @Override
+                    public void paint(final java.awt.Graphics graphics) {
+                        observedFolderVisible.add(folderBody.isVisible());
+                        super.paint(graphics);
+                    }
+                };
+                foldingPane.putClientProperty(SharedComponentExpansionState.FOLDING_PANE_MARKER_PROPERTY, Boolean.TRUE);
+                foldingPane.setBorder(closedBorder);
+                foldingPane.add(folderHeader, BorderLayout.NORTH);
+                foldingPane.add(folderBody, BorderLayout.CENTER);
+
+                final JPanel target = new JPanel(new BorderLayout());
+                target.add(tree, BorderLayout.CENTER);
+                target.add(foldingPane, BorderLayout.SOUTH);
+                dockHost.add(target, BorderLayout.CENTER);
+                frame.setVisible(true);
+                frame.validate();
+
+                final AtomicReference<String> nativeSearch = new AtomicReference<>("");
+                final AtomicInteger transientApplyCalls = new AtomicInteger();
+                final SharedViewStateAdapter nonTransientAdapter = new SharedViewStateAdapter() {
+                    @Override
+                    public boolean supportsTransientMirror() {
+                        return false;
+                    }
+
+                    @Override
+                    public Object captureViewState(final JComponent component) {
+                        return nativeSearch.get();
+                    }
+
+                    @Override
+                    public void applyViewState(final JComponent component, final Object state) {
+                        nativeSearch.set(String.valueOf(state));
+                    }
+
+                    @Override
+                    public void applyTransientViewState(final JComponent component, final Object state) {
+                        transientApplyCalls.incrementAndGet();
+                    }
+                };
+
+                final SharedComponentPortal portal = SharedComponentPortal.attach(
+                        target, null, null, null, false, false, false, nonTransientAdapter);
+                final SharedComponentPortal.SharedComponentView dockView = portal.dockView();
+                final SharedComponentPortal.SharedComponentView flyoutView =
+                        portal.openSecondaryView(false, false, false, null);
+                flyoutHost.add(flyoutView, BorderLayout.CENTER);
+                frame.validate();
+
+                // Expand tree & folder in flyout while dock stays collapsed (same nativeSearch => live mirror).
+                tree.expandPath(groupAPath);
+                folderBody.setVisible(true);
+                foldingPane.setBorder(openBorder);
+                folderBtn.setIcon(openIcon);
+                expansionEvents.set(0);
+                observedTreeExpanded.clear();
+                observedTreeRows.clear();
+                observedFolderVisible.clear();
+                paintToImage(dockView);
+                assertEquals(List.of(Boolean.FALSE), observedTreeExpanded, "dock mirror must keep tree collapsed");
+                assertEquals(
+                        List.of(1),
+                        observedTreeRows,
+                        "dock mirror must update BasicTreeUI row layout to 1 collapsed row");
+                assertEquals(List.of(Boolean.FALSE), observedFolderVisible, "dock mirror must keep folder collapsed");
+                assertTrue(tree.isExpanded(groupAPath), "flyout must keep tree expanded after dock mirror paint");
+                assertEquals(2, tree.getRowCount(), "flyout must keep 2 expanded rows after dock mirror paint");
+                assertTrue(folderBody.isVisible(), "flyout must keep folder expanded after dock mirror paint");
+                assertSame(openIcon, folderBtn.getIcon(), "flyout folder icon must be restored");
+                assertEquals(0, expansionEvents.get(), "passive mirror paint must not fire tree expansion listeners");
+
+                // Enabling syncExpandState shares expansion across both views.
+                portal.setSyncExpandState(true);
+                observedTreeExpanded.clear();
+                observedTreeRows.clear();
+                observedFolderVisible.clear();
+                paintToImage(dockView);
+                assertEquals(
+                        List.of(Boolean.TRUE), observedTreeExpanded, "synced expand state must mirror expanded tree");
+                assertEquals(List.of(2), observedTreeRows, "synced expand state must mirror 2 expanded rows");
+                assertEquals(
+                        List.of(Boolean.TRUE),
+                        observedFolderVisible,
+                        "synced expand state must mirror expanded folder");
+
+                // When native search diverges on a non-transient adapter, dock paints its cached snapshot without
+                // rebuilding.
+                portal.setSyncExpandState(false);
+                nativeSearch.set("eye");
+                observedTreeExpanded.clear();
+                transientApplyCalls.set(0);
+                paintToImage(dockView);
+                assertEquals(
+                        0, transientApplyCalls.get(), "non-transient adapter must never run transient apply on paint");
+                assertTrue(
+                        observedTreeExpanded.isEmpty(),
+                        "divergent non-transient passive view must paint cached snapshot without touching live target");
+
+                portal.restoreAndClose();
+                assertFalse(tree.isExpanded(groupAPath), "closing portal must restore dock collapsed tree state");
+                assertFalse(folderBody.isVisible(), "closing portal must restore dock collapsed folder state");
+                assertSame(closedIcon, folderBtn.getIcon(), "closing portal must restore dock folder icon");
+                assertEquals("", nativeSearch.get(), "closing portal must restore dock native search state");
+            });
+        } finally {
+            if (ownerHolder[0] != null) {
+                SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
+            }
+        }
+    }
+
+    @Test
+    void sharedComponentViewFreezesCursorAcrossTransientTargetRelayout() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            final JPanel dockHost = new JPanel(new BorderLayout());
+            final JPanel flyoutHost = new JPanel(new BorderLayout());
+            final JButton rightAction = new JButton("×");
+            rightAction.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            final JPanel target = new JPanel(null) {
+                @Override
+                public void doLayout() {
+                    rightAction.setBounds(Math.max(0, getWidth() - 30), 0, 30, getHeight());
+                }
+            };
+            target.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.TEXT_CURSOR));
+            target.add(rightAction);
+            dockHost.add(target, BorderLayout.CENTER);
+            dockHost.setSize(320, 40);
+            dockHost.doLayout();
+
+            final SharedComponentPortal portal = SharedComponentPortal.attach(target, null, null, null);
+            final SharedComponentPortal.SharedComponentView flyoutView = portal.openSecondaryView();
+            flyoutHost.add(flyoutView, BorderLayout.CENTER);
+            flyoutHost.setSize(180, 40);
+            flyoutHost.doLayout();
+            flyoutView.doLayout();
+            target.doLayout();
+
+            final int hoverX = 165;
+            final int hoverY = 20;
+            assertEquals(
+                    java.awt.Cursor.HAND_CURSOR,
+                    SwingUtilities.getDeepestComponentAt(flyoutView, hoverX, hoverY)
+                            .getCursor()
+                            .getType(),
+                    "live hit-test over right action must report hand cursor");
+
+            assertTrue(flyoutView.freezeCursorAt(hoverX, hoverY));
+            try {
+                // Simulate passive mirror relayout widening target so rightAction moves away from hoverX.
+                target.setBounds(0, 0, 320, 40);
+                target.doLayout();
+                assertEquals(
+                        java.awt.Cursor.HAND_CURSOR,
+                        SwingUtilities.getDeepestComponentAt(flyoutView, hoverX, hoverY)
+                                .getCursor()
+                                .getType(),
+                        "cursor shield must preserve hand cursor during transient mirror relayout");
+            } finally {
+                target.setBounds(0, 0, 180, 40);
+                target.doLayout();
+                flyoutView.unfreezeCursor();
+            }
+
+            assertSame(
+                    rightAction,
+                    SwingUtilities.getDeepestComponentAt(flyoutView, hoverX, hoverY),
+                    "unfreezing cursor shield must restore live component hit-testing");
+            portal.restoreAndClose();
+        });
+    }
+
+    private static void paintToImage(final JComponent component) {
+        final BufferedImage image = new BufferedImage(
+                Math.max(1, component.getWidth()), Math.max(1, component.getHeight()), BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D graphics = image.createGraphics();
+        try {
+            component.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+    }
+
+    @Test
     void floatingFlyoutPersistsPositionAndSizeAcrossCloseAndReopen(
             @org.junit.jupiter.api.io.TempDir final java.nio.file.Path tempDir) throws Exception {
         final java.nio.file.Path storeFile = tempDir.resolve("flyout-bounds.properties");
@@ -464,6 +1170,58 @@ final class PaletteFlyoutHostTest {
             if (ownerHolder[0] != null) {
                 SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
             }
+        }
+    }
+
+    private static final class ScrollProbePanel extends JPanel implements javax.swing.Scrollable {
+        private final JScrollPane scroll;
+        private final List<Integer> widths;
+        private final List<Integer> offsets;
+
+        ScrollProbePanel(final JScrollPane scroll, final List<Integer> widths, final List<Integer> offsets) {
+            super(new BorderLayout());
+            this.scroll = scroll;
+            this.widths = widths;
+            this.offsets = offsets;
+        }
+
+        @Override
+        protected void paintComponent(final java.awt.Graphics graphics) {
+            widths.add(getWidth());
+            offsets.add(scroll.getViewport().getViewPosition().y);
+            super.paintComponent(graphics);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(200, 800);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(
+                final java.awt.Rectangle visibleRect, final int orientation, final int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(
+                final java.awt.Rectangle visibleRect, final int orientation, final int direction) {
+            return 80;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
         }
     }
 }

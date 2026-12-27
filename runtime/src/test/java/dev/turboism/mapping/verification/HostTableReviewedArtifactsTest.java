@@ -7,8 +7,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,8 +23,9 @@ import org.objectweb.asm.Opcodes;
 
 /**
  * Verifies every resolved class entry in {@code host-class-catalog.json}, {@code host-symbols.json},
- * all {@code target-classes/*.json} tables, and all {@code bytecode-contracts/*.json} contracts
- * against every reviewed {@code Live2D_Cubism.jar}.
+ * all {@code target-classes/*.json} tables, all {@code bytecode-contracts/*.json} contracts,
+ * {@code editor-history-domains.json}, and {@code editor-history-closure-rules.json} against every
+ * reviewed {@code Live2D_Cubism.jar}.
  */
 final class HostTableReviewedArtifactsTest {
 
@@ -167,26 +173,118 @@ final class HostTableReviewedArtifactsTest {
         }
     }
 
+    @Test
+    void everyEditorHistoryClosureRuleMatchesReviewedCubismJars() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
+        try {
+            final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+            final Path closureRulesPath = projectRoot.resolve(
+                    "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-closure-rules.json");
+            assertTrue(
+                    Files.isRegularFile(closureRulesPath),
+                    "Missing editor-history-closure-rules.json: " + closureRulesPath);
+
+            final ClosureRuleJarVerifier.VerificationResult result =
+                    ClosureRuleJarVerifier.verifyInventories(inventoriesByVersion, closureRulesPath);
+            assertTrue(result.isSuccess(), result.formatFailureSummary());
+            assertEquals(ReviewedHostArtifacts.all().size(), result.versionsChecked());
+            assertTrue(result.rulesChecked() > 0, "Expected at least one closure rule in catalog");
+            assertTrue(
+                    result.classMappingsChecked() > 0,
+                    "Expected positive (version, closureClass) mappings across reviewed Cubism JARs");
+            assertTrue(
+                    result.captureFieldRulesChecked() > 0 && result.captureFieldChecksPerformed() > 0,
+                    "Expected positive captureField checks across reviewed Cubism JARs");
+            System.out.println(result.formatSuccessSummary());
+        } finally {
+            closeAll(inventoriesByVersion);
+        }
+    }
+
     private static Map<String, HostTableJarVerifier.JarInventory> loadReviewedInventories() throws IOException {
         final String root = System.getProperty("turboism.cubismRefRoot", "");
         assumeTrue(!root.isBlank(), "Run :runtime:hostTableArtifactTest with TURBOISM_CUBISM_REF_ROOT set");
 
         final Path refRoot = Path.of(root);
+        final Path reviewedReleasesPath =
+                EditorSelectorContractTestPaths.projectRoot().resolve("compatibility/cubism/reviewed-releases.json");
+        assertTrue(Files.isRegularFile(reviewedReleasesPath), "Missing reviewed releases: " + reviewedReleasesPath);
+
+        final JsonNode releasesNode =
+                new ObjectMapper().readTree(reviewedReleasesPath.toFile()).path("releases");
+        assertTrue(releasesNode.isArray() && !releasesNode.isEmpty(), "Expected non-empty 'releases' array");
+
         final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = new LinkedHashMap<>();
         try {
-            for (var artifact : ReviewedHostArtifacts.all()) {
-                final String version =
-                        ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
-                final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
-                assertTrue(Files.isRegularFile(jarPath), "Missing reviewed Cubism JAR: " + jarPath);
-                inventoriesByVersion.put(version, HostTableJarVerifier.JarInventory.fromJar(jarPath));
+            for (final JsonNode release : releasesNode) {
+                final String version = release.path("version").asText("");
+                assertTrue(!version.isBlank(), "Expected non-blank release version in " + reviewedReleasesPath);
+
+                final List<JsonNode> artifactSpecs = new ArrayList<>();
+                final JsonNode primaryArtifact = release.path("artifact");
+                assertTrue(primaryArtifact.isObject(), "Missing primary 'artifact' for " + version);
+                artifactSpecs.add(primaryArtifact);
+
+                final JsonNode companions = release.path("companionArtifacts");
+                assertTrue(
+                        companions.isArray() && !companions.isEmpty(),
+                        "Expected non-empty 'companionArtifacts' for " + version + " in " + reviewedReleasesPath);
+                for (final JsonNode companion : companions) {
+                    assertTrue(companion.isObject(), "Expected object entry in 'companionArtifacts' for " + version);
+                    artifactSpecs.add(companion);
+                }
+
+                final List<Path> jarPaths = new ArrayList<>(artifactSpecs.size());
+                for (final JsonNode spec : artifactSpecs) {
+                    final String jarName = spec.path("name").asText("");
+                    final long expectedSize = spec.path("size").asLong(-1L);
+                    final String expectedSha256 = spec.path("sha256").asText("");
+                    assertTrue(!jarName.isBlank(), "Expected non-blank JAR name for " + version);
+                    assertTrue(expectedSize > 0L, "Expected positive JAR size for " + version + "/" + jarName);
+                    assertTrue(!expectedSha256.isBlank(), "Expected non-blank sha256 for " + version + "/" + jarName);
+
+                    final Path jarPath = refRoot.resolve(version).resolve(jarName);
+                    assertTrue(Files.isRegularFile(jarPath), "Missing reviewed Cubism JAR: " + jarPath);
+                    assertEquals(
+                            expectedSize,
+                            Files.size(jarPath),
+                            "Size mismatch for reviewed Cubism JAR " + version + "/" + jarName);
+                    assertEquals(
+                            expectedSha256,
+                            sha256Hex(jarPath),
+                            "SHA-256 mismatch for reviewed Cubism JAR " + version + "/" + jarName);
+                    jarPaths.add(jarPath);
+                }
+
+                inventoriesByVersion.put(version, HostTableJarVerifier.JarInventory.fromJars(jarPaths));
             }
-            assertEquals(ReviewedHostArtifacts.all().size(), inventoriesByVersion.size());
+            final List<String> trustRootVersions = ReviewedHostArtifacts.all().stream()
+                    .map(artifact ->
+                            ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow())
+                    .toList();
+            assertEquals(trustRootVersions, List.copyOf(inventoriesByVersion.keySet()));
             return inventoriesByVersion;
         } catch (IOException | RuntimeException | Error failure) {
             closeAll(inventoriesByVersion);
             throw failure;
         }
+    }
+
+    private static String sha256Hex(final Path path) throws IOException {
+        final MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("SHA-256 digest unavailable", failure);
+        }
+        final byte[] buffer = new byte[65536];
+        try (InputStream input = Files.newInputStream(path)) {
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 
     private static void closeAll(final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion)

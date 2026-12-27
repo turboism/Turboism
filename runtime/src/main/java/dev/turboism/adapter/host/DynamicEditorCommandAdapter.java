@@ -5,7 +5,13 @@ import dev.turboism.adapter.cubism.command.ResolvedEditorFileCommand;
 import dev.turboism.adapter.cubism.lifecycle.EditorClipboardLifecycleCoordinator;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
+import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import java.util.Objects;
 import java.util.Set;
 
@@ -51,6 +57,24 @@ final class DynamicEditorCommandAdapter implements EditorCommandAdapter {
     @Override
     public synchronized EditorCommandResult execute(final EditorParameterizedRequest command) {
         return current.execute(command);
+    }
+
+    @Override
+    public synchronized EditorModelingStatisticsResult executeModelingStatistics(
+            final EditorModelingStatisticsRequest request) {
+        return current.executeModelingStatistics(request);
+    }
+
+    @Override
+    public synchronized EditorDeformerValidationResult executeDeformerValidation(
+            final EditorValidateDeformerDialogRequest request) {
+        return current.executeDeformerValidation(request);
+    }
+
+    @Override
+    public synchronized EditorParameterMappingValidationResult executeParameterMappingValidation(
+            final EditorValidateParameterMappingDialogRequest request) {
+        return current.executeParameterMappingValidation(request);
     }
 
     @Override

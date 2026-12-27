@@ -24,6 +24,21 @@ import org.junit.jupiter.api.Test;
 final class WebDavConfigWriterTest {
 
     @Test
+    void webDavConfigSchemaMarksCredentialsAndEndpointsNonPortable() {
+        assertFalse(WebDavConfigSchema.ENABLED.portable());
+        assertFalse(WebDavConfigSchema.URL.portable());
+        assertFalse(WebDavConfigSchema.USERNAME.portable());
+        assertFalse(WebDavConfigSchema.PASSWORD.portable());
+        assertFalse(WebDavConfigSchema.REMOTE_PATH.portable());
+        assertFalse(WebDavConfigSchema.VERIFY_TLS.portable());
+
+        assertTrue(WebDavConfigSchema.RETRY_MAX.portable());
+        assertTrue(WebDavConfigSchema.RETRY_BASE_DELAY_MS.portable());
+        assertTrue(WebDavConfigSchema.TIMEOUT_SECONDS.portable());
+        assertTrue(WebDavConfigSchema.REMOTE_TRIGGER.portable());
+    }
+
+    @Test
     void readConfigAsyncFansOutAllTenReadsWithoutBlockingCaller() throws Exception {
         final CompletableFuture<Void> releaseReads = new CompletableFuture<>();
         final List<ConfigKey<?>> startedReads = new CopyOnWriteArrayList<>();

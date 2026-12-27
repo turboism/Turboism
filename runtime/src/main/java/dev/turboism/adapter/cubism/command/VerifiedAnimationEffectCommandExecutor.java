@@ -724,10 +724,8 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
     }
 
     private void requireCommonAnimationSelectors() {
+        support.sceneContext().requireSceneDocumentSelectors();
         support.requireResolvable(
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                Aliases.FILE_SCENE_CONTENT,
-                Aliases.FILE_SCENE_DOCUMENT,
                 Aliases.CANVAS_UNDO_MANAGER,
                 Aliases.CANVAS_UNDO_POS,
                 Aliases.CANVAS_UNDO,
@@ -735,8 +733,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 Aliases.CANVAS_IS_EDITING,
                 Aliases.CANVAS_COMPLETE_PACK,
                 Aliases.GRID_UPDATE_MANAGER,
-                Aliases.GRID_REPAINT_DEFAULT,
-                support.appInstanceAlias());
+                Aliases.GRID_REPAINT_DEFAULT);
         VerifiedCommandSupport.requireResolvable(
                 animationCommandResolver,
                 Aliases.ANIMATION_SCENE_DOC_EDIT_MODE,
@@ -752,12 +749,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
     }
 
     private SceneContext openSceneContext() {
-        final Object viewContext =
-                support.resolver().invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
-        if (viewContext == null || !support.resolver().isInstance(Aliases.FILE_SCENE_CONTENT, viewContext)) {
-            return null;
-        }
-        final Object sceneDoc = support.resolver().invoke(Aliases.FILE_SCENE_DOCUMENT, viewContext);
+        final Object sceneDoc = support.sceneContext().activeSceneDocument();
         if (sceneDoc == null) {
             return null;
         }

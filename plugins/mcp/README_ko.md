@@ -21,7 +21,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.39` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 207 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -43,7 +43,7 @@ interface: swing
 
 <!-- compatibility:begin -->
 **Cubism Editor 버전 지원(자동 생성):** 검토된 모든 버전(5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05, 정확한 버전 21개).
-전체 기능(검토된 버전): 5.3.00–5.3.05.
+전체 기능(검토된 버전): 5.3.05.
 - 알파 합성(블렌드 모드) 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Blend modes (independent RGB & Alpha composition) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 드로어블 알파 합성 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Blend modes (independent RGB & Alpha composition) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 파트 클리핑 마스크 ID 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
@@ -54,8 +54,6 @@ interface: swing
 - 자동 흔들림 바인딩 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 자동 흔들림 설정 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 흔들림 변형 설정 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
-- MCP Editor 명령 실행 제외 5.0.00–5.0.06
-- MCP Editor 명령 목록 제외 5.0.00–5.0.06
 전체 매트릭스: [compatibility matrix](../../compatibility/cubism/plugins_ko.md)
 <!-- compatibility:end -->
 
@@ -139,6 +137,23 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.transaction.execute` | 対象の読み取りと Undo 対応書き込みを 1 つの編集トランザクションにまとめます。 |
 | `turboism.capabilities.read` | 操作効果、バージョン対応、トランザクション適格性、SDK カバレッジを読み取ります。 |
 | `turboism.editor_commands.execute` | 検出可能な直接 Editor コマンドと型付き非ファイル Editor コマンドを実行します。 |
+| `turboism.templates.list` | 호스트 라이브러리의 로컬 및 공식 Cubism 모델 템플릿 목록을 조회합니다(Cubism `5.1.00+`). |
+| `turboism.templates.create` | 활성 모델링 문서를 대화 상자 없이 로컬 Cubism 모델 템플릿으로 저장합니다(Cubism `5.1.00+`). |
+| `turboism.templates.import` | 사용자가 승인한 `.cmo3` 파일 권한을 로컬 모델 템플릿 라이브러리로 가져옵니다(Cubism `5.1.00+`). |
+| `turboism.templates.delete` | `templateId`로 로컬 사용자 모델 템플릿을 삭제합니다(공식 템플릿은 읽기 전용, Cubism `5.1.00+`). |
+| `turboism.templates.preview` | 템플릿의 ArtMesh, 디포머, 파라미터를 검사하고 모델을 변경하지 않고 자동 매핑을 미리 봅니다(Cubism `5.1.00+`). |
+| `turboism.templates.apply` | 단일 네이티브 Undo 그룹으로 Cubism 모델 템플릿을 활성 모델링 문서에 적용합니다(Cubism `5.1.00+`). |
+| `turboism.export.preflight` | 부작용 없이 `moc3`, 텍스처, `motion3`, `exp3`, `pose3`, `userdata3`, `fade`, `cdi3`, `model3`, `physics3` 다단계 내보내기 사전 점검을 실행합니다. |
+| `turboism.external_app.read` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버 상태, 활성 세션 및 승인된 클라이언트 항목을 조회합니다(토큰 마스킹됨). |
+| `turboism.external_app.write` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버를 시작·중지·재시작하고 클라이언트 승인 항목을 관리합니다. |
+| `turboism.ow.hit_areas` | OWViewer에서 네이티브 HitArea 항목을 조회·검사·생성·이름 변경·재바인딩·삭제합니다. |
+| `turboism.ow.motions` | OWViewer에서 `.motion3.json` 모션과 UserData 이벤트를 조회·가져오기(파일 권한)·그룹화·설정·미리보기합니다. |
+| `turboism.ow.user_data` | OWViewer에서 `.userdata3.json` 항목을 조회하거나 권한을 통해 가져오기/언로드합니다. |
+| `turboism.ow.model_settings` | OWViewer에서 모델·파트·텍스처 설정을 읽고 업데이트하며 실시간 물리 스텝을 평가합니다. |
+| `turboism.ow.preview` | OWViewer 카메라 배율, 프레이밍, 중앙 정렬, 배경색, 반투명 모드 및 목표 FPS를 제어합니다. |
+| `turboism.ow.project` | `OWData_Project` 상태를 조회·갱신하고 헤드리스 저장 또는 권한 기반 다른 이름으로 저장을 실행합니다. |
+| `turboism.ow.diagnostics` | OWViewer에서 모델 통계 및 Cubism `5.3.00+` 렌더 순서 스냅샷을 조회합니다. |
+| `turboism.animation.keyframe.batch_write` | 단일 네이티브 Undo 단계에서 애니메이션 키프레임, 커브 및 속성을 일괄 기록합니다. |
 
 最初の書き込み前にバッチ全体の入力 Schema を検証します。後続要素の形式が不正な場合、先行要素も実行しません。形式が正しいバッチでも実行時エラーによって部分成功することはありますが、完了済みの結果は保持し、`stopOnError` に従って後続処理を止めます。単一のネイティブ操作がアトミックでも、MCP バッチ全体がトランザクションになるわけではありません。
 
@@ -193,6 +208,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/diagnostics` | 範囲が限定され、パスが伏せられた Turboism 起動診断問題。 |
 | `turboism://environment/runtime-diagnostics` | 最近の、範囲が限定されサニタイズ済みの MCP ランタイム結果。 |
 | `turboism://host/editor-commands` | 現在利用できる対応 Editor コマンドと型付きリクエストスキーマ。 |
+| `turboism://external-app/status` | Cubism 5.1.00+ 외부 애플리케이션 WebSocket 서버 실시간 상태, 활성 세션 및 승인된 클라이언트 요약(토큰 마스킹됨). |
 
 リソースはある時点のスナップショットです。サーバーは現在、サブスクリプションまたはリソース更新通知を宣言していません。
 
@@ -223,7 +239,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 136개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 207개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |

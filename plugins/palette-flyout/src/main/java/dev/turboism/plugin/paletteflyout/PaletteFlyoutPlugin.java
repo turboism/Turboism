@@ -50,7 +50,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
     private final AtomicBoolean enabled = new AtomicBoolean();
     private final List<Registration> actionRegistrations = new ArrayList<>();
     private final List<Registration> toolbarRegistrations = new ArrayList<>();
-    private final Map<String, Registration> openFlyouts = new LinkedHashMap<>();
+    private final Map<String, OpenFlyout> openFlyouts = new LinkedHashMap<>();
     private PluginContext context;
     private PluginLogger logger;
     private PluginLocalization localization;
@@ -64,7 +64,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         this.context = Objects.requireNonNull(context, "context");
         this.logger = context.logger();
         this.localization = context.localization();
-        this.settings = new PaletteFlyoutSettings(context, this::onVisibilityChanged);
+        this.settings = new PaletteFlyoutSettings(context, this::onVisibilityChanged, this::onViewOptionsChanged);
         logger.info("PaletteFlyoutPlugin initialized");
     }
 
@@ -246,19 +246,51 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         if (!enabled.get() || uiHost == null) {
             return;
         }
-        final Registration existing = openFlyouts.remove(paletteId);
+        final OpenFlyout existing = openFlyouts.remove(paletteId);
         if (existing != null) {
-            closeFlyoutRegistration(existing);
+            closeFlyoutRegistration(existing.registration());
             return;
         }
+        final PaletteFlyoutRequest request = buildFlyoutRequest(paletteId, toolbarId, buttonId);
+        openFlyout(request);
+    }
+
+    private PaletteFlyoutRequest buildFlyoutRequest(
+            final String paletteId, final String toolbarId, final String buttonId) {
+        return new PaletteFlyoutRequest(
+                paletteId,
+                toolbarId,
+                buttonId,
+                settings.isScrollSyncEnabled(),
+                settings.isSelectionSyncEnabled(),
+                settings.isFilterSyncEnabled(),
+                settings.isExpandSyncEnabled());
+    }
+
+    private void openFlyout(final PaletteFlyoutRequest request) {
         try {
-            final Registration opened =
-                    uiHost.openPaletteFlyout(new PaletteFlyoutRequest(paletteId, toolbarId, buttonId));
+            final Registration opened = uiHost.openPaletteFlyout(request);
             if (opened != null) {
-                openFlyouts.put(paletteId, opened);
+                openFlyouts.put(request.paletteId(), new OpenFlyout(request, opened));
             }
         } catch (RuntimeException failure) {
-            logger.warn("PaletteFlyoutPlugin failed to open flyout for " + paletteId + ": " + failure.getMessage());
+            logger.warn("PaletteFlyoutPlugin failed to open flyout for " + request.paletteId() + ": "
+                    + failure.getMessage());
+        }
+    }
+
+    private synchronized void onViewOptionsChanged() {
+        if (!enabled.get() || uiHost == null || openFlyouts.isEmpty()) {
+            return;
+        }
+        final List<OpenFlyout> previous = new ArrayList<>(openFlyouts.values());
+        openFlyouts.clear();
+        for (final OpenFlyout open : previous) {
+            closeFlyoutRegistration(open.registration());
+        }
+        for (final OpenFlyout open : previous) {
+            final PaletteFlyoutRequest prior = open.request();
+            openFlyout(buildFlyoutRequest(prior.paletteId(), prior.toolbarId(), prior.buttonId()));
         }
     }
 
@@ -294,10 +326,10 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
     }
 
     private void closeAllFlyouts() {
-        final List<Registration> registrations = new ArrayList<>(openFlyouts.values());
+        final List<OpenFlyout> flyouts = new ArrayList<>(openFlyouts.values());
         openFlyouts.clear();
-        for (final Registration registration : registrations) {
-            closeFlyoutRegistration(registration);
+        for (final OpenFlyout flyout : flyouts) {
+            closeFlyoutRegistration(flyout.registration());
         }
     }
 
@@ -339,4 +371,6 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             }
         }
     }
+
+    private record OpenFlyout(PaletteFlyoutRequest request, Registration registration) {}
 }

@@ -571,11 +571,29 @@ class VerifiedWave1Wave2ExecutorsTest {
         host.undoManager.undo();
         assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
 
+        final int dirtyBeforeFadeSetting = host.sceneDoc.dirtyCount;
+        final int repaintBeforeFadeSetting = host.updateManager.repaintCount;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53.execute(new EditorFadeSettingRequest(250, 500)).status());
         assertEquals(250, host.movieInfo.fadeIn);
         assertEquals(500, host.movieInfo.fadeOut);
+        assertEquals(dirtyBeforeFadeSetting + 1, host.sceneDoc.dirtyCount);
+        assertEquals(repaintBeforeFadeSetting + 1, host.updateManager.repaintCount);
+
+        // Negative & regression guard: non-scene view context or raw FakeSceneDoc must fail closed with INVALID_STATE.
+        host.app.viewContext = new Object();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorFadeSettingRequest(100, 100)).status());
+        host.app.viewContext = host.sceneDoc;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorFadeSettingRequest(100, 100)).status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorReflectFadeRequest(true, true)).status());
+        host.app.viewContext = host.sceneView;
 
         final int dirtyBeforeReflect = host.sceneDoc.dirtyCount;
         final int repaintBeforeReflect = host.updateManager.repaintCount;
@@ -2317,7 +2335,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         final FakeModelTrack modelTrackB;
         final FakeSceneSource sceneSource;
         final FakeSceneDoc sceneDoc;
-        final FakeSceneContent sceneContent;
+        final FakeSceneViewContext sceneView;
         final FakeAnimUpdateManager updateManager = new FakeAnimUpdateManager();
         final FakeAnimCompletePack completePack = new FakeAnimCompletePack(updateManager);
         final FakeAnimApp app;
@@ -2334,8 +2352,8 @@ class VerifiedWave1Wave2ExecutorsTest {
             this.movieInfo = new FakeMovieInfo(this);
             this.sceneSource = new FakeSceneSource(movieInfo, List.of(audioTrack, modelTrackA, modelTrackB));
             this.sceneDoc = new FakeSceneDoc(editMode, sceneSource);
-            this.sceneContent = new FakeSceneContent(sceneDoc);
-            this.app = new FakeAnimApp(sceneContent, completePack);
+            this.sceneView = new FakeSceneViewContext(sceneDoc);
+            this.app = new FakeAnimApp(sceneView, completePack);
         }
 
         FakeAnimationHost(final List<FakeTrackBase> tracks) {
@@ -2347,8 +2365,8 @@ class VerifiedWave1Wave2ExecutorsTest {
             this.movieInfo = new FakeMovieInfo(this);
             this.sceneSource = new FakeSceneSource(movieInfo, tracks);
             this.sceneDoc = new FakeSceneDoc(editMode, sceneSource);
-            this.sceneContent = new FakeSceneContent(sceneDoc);
-            this.app = new FakeAnimApp(sceneContent, completePack);
+            this.sceneView = new FakeSceneViewContext(sceneDoc);
+            this.app = new FakeAnimApp(sceneView, completePack);
         }
 
         VerifiedEditorCommandAdapter adapter(final String version) {
@@ -2360,7 +2378,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         VerifiedMemberResolver baseResolver(final String version) {
             String appC = internalName(FakeAnimApp.class);
-            String scC = internalName(FakeSceneContent.class);
+            String svC = internalName(FakeSceneViewContext.class);
             String docC = internalName(FakeSceneDoc.class);
             String editC = internalName(FakeSceneEditMode.class);
             String undoC = internalName(FakeAnimUndoManager.class);
@@ -2374,7 +2392,11 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "()L" + appC + ";",
                             PUB_STATIC),
                     StaticSelector.method(
-                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appC, "currentViewContext", "()L" + scC + ";", PUB),
+                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                            appC,
+                            "currentViewContext",
+                            "()Ljava/lang/Object;",
+                            PUB),
                     StaticSelector.method(Aliases.CANVAS_COMPLETE_PACK, appC, "completePack", "()L" + packC + ";", PUB),
                     StaticSelector.method(Aliases.GRID_UPDATE_MANAGER, packC, "updateManager", "()L" + updC + ";", PUB),
                     StaticSelector.staticMethod(
@@ -2383,8 +2405,9 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "repaintDefault",
                             "(L" + updC + ";Ljava/lang/Object;ILjava/lang/Object;)V",
                             PUB_STATIC),
-                    StaticSelector.classSelector(Aliases.FILE_SCENE_CONTENT, scC),
-                    StaticSelector.method(Aliases.FILE_SCENE_DOCUMENT, scC, "sceneDoc", "()L" + docC + ";", PUB),
+                    StaticSelector.classSelector(Aliases.CANVAS_SCENE_VIEW, svC),
+                    StaticSelector.method(Aliases.CANVAS_SCENE_DOC, svC, "getDoc", "()L" + docC + ";", PUB),
+                    StaticSelector.classSelector(Aliases.FILE_SCENE_DOCUMENT, docC),
                     StaticSelector.method(Aliases.CANVAS_IS_EDITING, editC, "isEditing", "()Z", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, editC, "undoManager", "()L" + undoC + ";", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO_POS, undoC, "position", "()I", PUB),
@@ -2690,11 +2713,11 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeAnimApp {
-        private final FakeSceneContent content;
+        Object viewContext;
         private final FakeAnimCompletePack completePack;
 
-        FakeAnimApp(final FakeSceneContent content, final FakeAnimCompletePack completePack) {
-            this.content = content;
+        FakeAnimApp(final Object viewContext, final FakeAnimCompletePack completePack) {
+            this.viewContext = viewContext;
             this.completePack = completePack;
         }
 
@@ -2702,8 +2725,8 @@ class VerifiedWave1Wave2ExecutorsTest {
             return FakeAnimationHost.CURRENT.app;
         }
 
-        public FakeSceneContent currentViewContext() {
-            return content;
+        public Object currentViewContext() {
+            return viewContext;
         }
 
         public FakeAnimCompletePack completePack() {
@@ -2711,14 +2734,14 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeSceneContent {
+    public static final class FakeSceneViewContext {
         private final FakeSceneDoc doc;
 
-        FakeSceneContent(final FakeSceneDoc doc) {
+        FakeSceneViewContext(final FakeSceneDoc doc) {
             this.doc = doc;
         }
 
-        public FakeSceneDoc sceneDoc() {
+        public FakeSceneDoc getDoc() {
             return doc;
         }
     }

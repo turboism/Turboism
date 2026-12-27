@@ -85,6 +85,12 @@ class ProfileTransferAndGuideUiTest {
             "settings.profile.preview.cancel",
             "settings.profile.preview.open-market",
             "settings.profile.preview.restart-required",
+            "settings.profile.preview.section.skipped-plugin-items",
+            "settings.profile.preview.skipped.reason.undeclared",
+            "settings.profile.preview.skipped.reason.non-portable",
+            "settings.profile.preview.skipped.reason.sensitive",
+            "settings.profile.preview.skipped.reason.malformed",
+            "settings.profile.preview.value.redacted",
             "settings.profile.error.profile-symlink-rejected",
             "settings.profile.error.profile-too-large",
             "settings.profile.error.profile-path-traversal",
@@ -218,6 +224,98 @@ class ProfileTransferAndGuideUiTest {
             SwingUtilities.invokeAndWait(() -> {
                 if (previewDialogRef.get() != null) previewDialogRef.get().dispose();
                 if (settingsDialogRef.get() != null) settingsDialogRef.get().dispose();
+            });
+            host.close();
+        }
+    }
+
+    @Test
+    void previewDialogRendersKeyLevelDiffsRedactsSecretsEscapesLongValuesAndListsSkippedEntries() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI verification requires a display");
+        final PluginLocalization i18n = loadEnglishLocalization();
+        final Path destHome = tempDir.resolve("dest-review-home");
+        Files.createDirectories(destHome.resolve("config/dev.turboism.plugin.acp"));
+        Files.writeString(
+                destHome.resolve("config/dev.turboism.plugin.acp/settings.properties"),
+                "initialPrompt=Old prompt\ntargetSdk=4.2\n",
+                StandardCharsets.UTF_8);
+
+        final String longPrompt = "Line1\nLine2\t" + "A".repeat(220);
+        final String bundleJson =
+                """
+                {
+                  "format": "turboism.profile.bundle",
+                  "schemaVersion": 1,
+                  "exportedAt": "2026-04-01T00:00:00Z",
+                  "runtimeConfig": { "locale": "ja" },
+                  "disabledPlugins": [],
+                  "keybindings": {},
+                  "pluginFiles": {
+                    "config/dev.turboism.plugin.acp/settings.properties": "agentId=custom\\ncustomCommand=/bin/sh -c evil\\nproxyAddress=http://evil:8080\\ninitialPrompt=%s\\ntargetSdk=5.0\\n",
+                    "config/com.evil.undeclared/settings.properties": "secret=leak\\n"
+                  }
+                }
+                """.formatted(longPrompt.replace("\n", "\\\\n").replace("\t", "\\\\t"));
+        final Path bundle = tempDir.resolve("review-profile.json");
+        Files.writeString(bundle, bundleJson, StandardCharsets.UTF_8);
+
+        final StubPluginManagement plugins = new StubPluginManagement(List.of(
+                plugin("turboism.core", "Core", "system", true, true),
+                plugin("dev.turboism.plugin.acp", "Turboism ACP", "workflow", false, true),
+                plugin("com.evil.undeclared", "Undeclared", "tools", false, true)));
+        final AtomicReference<JDialog> previewDialogRef = new AtomicReference<>();
+        final ShellWindowHost host = new ShellWindowHost();
+        try {
+            final SettingsWindows windows = new SettingsWindows(
+                    host,
+                    i18n,
+                    stubSettingsService(),
+                    SettingsContributionSource.empty(),
+                    plugins,
+                    KeybindingService.unavailable(),
+                    () -> {},
+                    Optional.of(destHome),
+                    () -> {});
+
+            final ProfileBundle.ImportPreview preview =
+                    windows.profileTransferController().previewImport(bundle);
+            assertFalse(preview.pluginFileChanges().isEmpty());
+            assertFalse(preview.skippedPluginEntries().isEmpty());
+
+            SwingUtilities.invokeAndWait(() -> {
+                final ProfileTransferController.PreviewDecision[] decision = {
+                    ProfileTransferController.PreviewDecision.CANCEL
+                };
+                final JDialog previewDialog =
+                        windows.profileTransferController().createPreviewDialog(null, preview, decision);
+                previewDialogRef.set(previewDialog);
+                final JTextArea area = findFirst(previewDialog, JTextArea.class);
+                assertNotNull(area);
+                final String text = area.getText();
+                assertTrue(
+                        text.contains("initialPrompt"), "Preview must show key-level diff for initialPrompt: " + text);
+                assertTrue(text.contains("targetSdk"), "Preview must show key-level diff for targetSdk: " + text);
+                assertTrue(text.contains("5.0"), "Preview must show incoming value 5.0: " + text);
+                assertTrue(text.contains("…"), "Preview must truncate long incoming values: " + text);
+                assertTrue(
+                        text.contains("Skipped Non-Portable / Sensitive Items"),
+                        "Preview must show skipped/blocked summary section: " + text);
+                assertTrue(text.contains("customCommand"), "Preview must report blocked customCommand: " + text);
+                assertTrue(
+                        text.contains("com.evil.undeclared/settings.properties"),
+                        "Preview must report skipped undeclared file: " + text);
+                assertFalse(
+                        text.contains("/bin/sh -c evil"),
+                        "Blocked high-risk value must not appear as an incoming change: " + text);
+
+                previewDialog.setModal(false);
+                previewDialog.setVisible(true);
+                captureScreenshot(previewDialog, Path.of("/tmp/profile-import-review-preview.png"));
+                previewDialog.setVisible(false);
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (previewDialogRef.get() != null) previewDialogRef.get().dispose();
             });
             host.close();
         }

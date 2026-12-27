@@ -57,6 +57,49 @@ public interface EditorCommandService {
     EditorCommandResult execute(EditorParameterizedRequest request);
 
     /**
+     * Executes {@link EditorParameterizedCommand#MODELING_STATISTICS} headlessly and returns the
+     * structured {@link dev.turboism.sdk.cubism.model.ModelStatistics} snapshot when available.
+     *
+     * @param request the modeling-statistics request
+     * @return the structured command result with optional statistics snapshot
+     */
+    @CubismEditor(from = "5.0.00")
+    default EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        return new EditorModelingStatisticsResult(execute(request), java.util.Optional.empty());
+    }
+
+    /**
+     * Executes {@link EditorParameterizedCommand#VALIDATE_DEFORMER_DIALOG} headlessly without
+     * opening a modal Swing dialog and returns the structured
+     * {@link dev.turboism.sdk.cubism.model.DeformerValidationReport}.
+     *
+     * @param request the deformer-validation request
+     * @return the structured command result with optional deformer validation report
+     */
+    @CubismEditor(from = "5.0.00")
+    default EditorDeformerValidationResult executeDeformerValidation(
+            final EditorValidateDeformerDialogRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        return new EditorDeformerValidationResult(execute(request), java.util.Optional.empty());
+    }
+
+    /**
+     * Executes {@link EditorParameterizedCommand#VALIDATE_PARAMETER_MAPPING_DIALOG} headlessly
+     * without opening a modal Swing dialog and returns the structured
+     * {@link dev.turboism.sdk.cubism.model.ParameterMappingReport}.
+     *
+     * @param request the parameter-mapping validation request
+     * @return the structured command result with optional parameter-mapping validation report
+     */
+    @CubismEditor(from = "5.0.00")
+    default EditorParameterMappingValidationResult executeParameterMappingValidation(
+            final EditorValidateParameterMappingDialogRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        return new EditorParameterMappingValidationResult(execute(request), java.util.Optional.empty());
+    }
+
+    /**
      * Reports whether a live runtime surface backs this instance.
      *
      * @return {@code false} when the backend backing this instance is

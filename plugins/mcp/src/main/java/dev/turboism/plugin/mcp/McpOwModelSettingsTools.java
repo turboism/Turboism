@@ -88,6 +88,10 @@ final class McpOwModelSettingsTools {
     }
 
     McpToolCatalog tools() {
+        final List<String> versions = McpVersionMatrix.capability("cubism.ow.model-settings");
+        final List<String> modelVersions = McpVersionMatrix.operationStep("ow.model_settings.model");
+        final List<String> physicsVersions = McpVersionMatrix.operationStep("ow.model_settings.physics");
+        final List<String> textureVersions = McpVersionMatrix.operationStep("ow.model_settings.texture_settings");
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
@@ -101,6 +105,59 @@ final class McpOwModelSettingsTools {
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        "cubism.ow.model-settings",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_CAPABILITIES,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Queries Original Workflow model-settings capability flags."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_READ_PHYSICS,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        physicsVersions,
+                                        "Reads loaded physics settings in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_APPLY_PHYSICS,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        physicsVersions,
+                                        "Evaluates one live physics step against the active model."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_READ_MODEL,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        modelVersions,
+                                        "Reads Original Workflow model and part opacity settings."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_UPDATE_MODEL,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        modelVersions,
+                                        "Updates Original Workflow model and part opacity settings."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_READ_TEXTURES,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        textureVersions,
+                                        "Texture setting widget is available on Cubism 5.0.03+."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_UPDATE_TEXTURES,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        textureVersions,
+                                        "Texture setting updates are available on Cubism 5.0.03+."))),
                 execution,
                 this::dispatch)));
     }

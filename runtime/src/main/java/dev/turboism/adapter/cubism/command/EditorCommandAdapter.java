@@ -2,8 +2,14 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
+import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
@@ -65,6 +71,44 @@ public interface EditorCommandAdapter {
      */
     default EditorCommandResult execute(final EditorParameterizedRequest command, final Path resolvedFile) {
         return execute(command);
+    }
+
+    /**
+     * Executes {@link EditorParameterizedCommand#MODELING_STATISTICS} and returns the structured
+     * modeling statistics payload when executed.
+     *
+     * @param request the modeling statistics request
+     * @return the structured result
+     */
+    default EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        return new EditorModelingStatisticsResult(execute(request), Optional.empty());
+    }
+
+    /**
+     * Executes {@link EditorParameterizedCommand#VALIDATE_DEFORMER_DIALOG} headlessly and returns
+     * the structured deformer validation report when executed.
+     *
+     * @param request the deformer validation request
+     * @return the structured result
+     */
+    default EditorDeformerValidationResult executeDeformerValidation(
+            final EditorValidateDeformerDialogRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        return new EditorDeformerValidationResult(execute(request), Optional.empty());
+    }
+
+    /**
+     * Executes {@link EditorParameterizedCommand#VALIDATE_PARAMETER_MAPPING_DIALOG} headlessly and
+     * returns the structured parameter mapping validation report when executed.
+     *
+     * @param request the parameter mapping validation request
+     * @return the structured result
+     */
+    default EditorParameterMappingValidationResult executeParameterMappingValidation(
+            final EditorValidateParameterMappingDialogRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        return new EditorParameterMappingValidationResult(execute(request), Optional.empty());
     }
 
     /**
