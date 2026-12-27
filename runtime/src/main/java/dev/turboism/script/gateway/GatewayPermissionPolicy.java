@@ -94,7 +94,9 @@ import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.resource.UiResourceService;
+import dev.turboism.sdk.ui.surface.HostPanelSurface;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
+import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.table.SceneTableService;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
@@ -144,6 +146,10 @@ final class GatewayPermissionPolicy {
             Set.of("isAvailable", "status", "activeSessions", "getAuth", "listAuthorizedClients");
     private static final Set<String> DEFORM_PATH_READ_METHODS = Set.of("inspect", "inspectTarget");
     private static final Set<String> OW_PROJECT_READ_METHODS = Set.of("capabilities", "readState");
+    private static final Set<String> HOST_TABLE_SURFACE_READ_METHODS =
+            Set.of("tableId", "scopeId", "rows", "subscribeRowChanges");
+    private static final Set<String> HOST_PANEL_SURFACE_READ_METHODS =
+            Set.of("surfaceId", "physicsParameterState", "subscribePhysicsParameterState");
 
     private static final Set<Class<?>> TOP_LEVEL_CORE_SERVICES = Set.of(
             PluginContext.class,
@@ -277,6 +283,8 @@ final class GatewayPermissionPolicy {
             HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
     private static final HandleCapabilityScope SCOPE_CUBISM_MODEL_WRITE =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+    private static final HandleCapabilityScope SCOPE_CUBISM_MODEL_OBSERVE_READ = HandleCapabilityScope.readOnlyAny(
+            Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
     private static final HandleCapabilityScope SCOPE_CUBISM_MODEL_READ =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_MODEL_READ);
     private static final HandleCapabilityScope SCOPE_CUBISM_ANY_READ =
@@ -557,6 +565,12 @@ final class GatewayPermissionPolicy {
         if (SceneTableService.class.isAssignableFrom(concreteClass)) {
             return ExplicitDomain.SCENE_TABLE;
         }
+        if (HostTableSurface.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.HOST_TABLE_SURFACE;
+        }
+        if (HostPanelSurface.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.HOST_PANEL_SURFACE;
+        }
         if (ActionCatalogService.class.isAssignableFrom(concreteClass)) {
             return ExplicitDomain.ACTION_CATALOG;
         }
@@ -644,6 +658,10 @@ final class GatewayPermissionPolicy {
             }
         }
         return found == null ? Set.of() : Set.copyOf(found);
+    }
+
+    static HandleCapabilityScope eventSubscriberCapabilityScope() {
+        return SCOPE_EVENT_SUBSCRIBE;
     }
 
     static ClassPermissionMetadata metadataFor(final Class<?> concreteClass) {
@@ -827,7 +845,8 @@ final class GatewayPermissionPolicy {
             }
         }
         if (metadata.explicitDomain() != ExplicitDomain.NONE) {
-            return enforceExplicitDomain(metadata, memberName, argCount, grantedPermissionIds, narrowed);
+            return enforceExplicitDomain(
+                    metadata, capabilityScope, memberName, argCount, grantedPermissionIds, narrowed);
         }
 
         // 2b. Event payloads already authorized and delivered via EventBus/hook delivery.
@@ -918,6 +937,7 @@ final class GatewayPermissionPolicy {
 
     private static HandleCapabilityScope enforceExplicitDomain(
             final ClassPermissionMetadata metadata,
+            final HandleCapabilityScope capabilityScope,
             final String memberName,
             final int argCount,
             final Set<String> grantedPermissionIds,
@@ -1054,6 +1074,24 @@ final class GatewayPermissionPolicy {
                 requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_SCENE_TABLE_OBSERVE);
                 yield SCOPE_UI_SCENE_TABLE;
             }
+            case HOST_TABLE_SURFACE ->
+                enforceHostSurface(
+                        metadata,
+                        capabilityScope,
+                        memberName,
+                        argCount,
+                        HOST_TABLE_SURFACE_READ_METHODS,
+                        grantedPermissionIds,
+                        narrowed);
+            case HOST_PANEL_SURFACE ->
+                enforceHostSurface(
+                        metadata,
+                        capabilityScope,
+                        memberName,
+                        argCount,
+                        HOST_PANEL_SURFACE_READ_METHODS,
+                        grantedPermissionIds,
+                        narrowed);
             case ACTION_CATALOG -> {
                 requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_ACTION_INVOKE);
                 yield SCOPE_ACTION_INVOKE;
@@ -1179,6 +1217,43 @@ final class GatewayPermissionPolicy {
             }
             case NONE -> null;
         };
+    }
+
+    private static HandleCapabilityScope enforceHostSurface(
+            final ClassPermissionMetadata metadata,
+            final HandleCapabilityScope capabilityScope,
+            final String memberName,
+            final int argCount,
+            final Set<String> readMethods,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        if (narrowed && capabilityScope == null) {
+            throw new CubismPermissionException("Narrowed script session denied unscoped access to "
+                    + metadata.primarySdkTypeName()
+                    + "#"
+                    + memberName);
+        }
+        if (capabilityScope != null && !capabilityScope.isSatisfiedBy(grantedPermissionIds)) {
+            throw new CubismPermissionException("Narrowed script session lacks propagated capability scope for "
+                    + metadata.primarySdkTypeName()
+                    + "#"
+                    + memberName);
+        }
+        if ((memberName != null && readMethods.contains(memberName)) || isObjectReadMethod(memberName, argCount)) {
+            requireAnyPermission(
+                    grantedPermissionIds,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            return SCOPE_CUBISM_MODEL_OBSERVE_READ;
+        }
+        if (capabilityScope != null && capabilityScope.readOnly()) {
+            throw new CubismPermissionException("Read-only capability scope denied write method "
+                    + metadata.primarySdkTypeName()
+                    + "#"
+                    + memberName);
+        }
+        requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        return SCOPE_CUBISM_MODEL_WRITE;
     }
 
     private static HandleCapabilityScope enforceUserFileAccess(
@@ -2156,6 +2231,8 @@ final class GatewayPermissionPolicy {
         APPEARANCE_MODEL,
         WORKSPACE,
         SCENE_TABLE,
+        HOST_TABLE_SURFACE,
+        HOST_PANEL_SURFACE,
         ACTION_CATALOG,
         RECENT_FILE,
         SCREENSHOT_OR_PREVIEW,

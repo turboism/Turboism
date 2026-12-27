@@ -3291,7 +3291,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 ? canonicalSignature
                 : "EventSubscriber#" + callbackId;
         final Object[] rawArgs = new Object[] {event};
-        final List<Object> encodedArgs = encodeArgs(rawArgs);
+        final List<Object> encodedArgs = withCapabilityScope(
+                GatewayPermissionPolicy.eventSubscriberCapabilityScope(), () -> encodeArgs(rawArgs));
         dispatchVoidCallback(label, callbackId, "accept", null, rawArgs, encodedArgs, false);
     }
 

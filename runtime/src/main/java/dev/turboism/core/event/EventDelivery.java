@@ -39,9 +39,9 @@ record EventDelivery(
                 && retainedSequence <= maxEvictedSequence;
     }
 
-    void deliver(final PluginEventOwnerKey owner) {
+    void deliver(final PluginEventOwnerKey owner, final EventBus.TurboismEvent deliveredEvent) {
         if (subscription.owner().equals(owner)) {
-            subscription.deliverDispatched(event);
+            subscription.deliverDispatched(deliveredEvent);
         }
     }
 }
