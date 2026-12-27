@@ -143,7 +143,11 @@ final class EditorTexturePsdCoordinator {
             final String sourceFileName,
             final Runnable admission) {
         Objects.requireNonNull(admission, "admission");
-        final Optional<String> vetoReason = lifecycleEvents.veto(
+        final PsdTextureReplaceLifecycleEvents events = this.lifecycleEvents;
+        if (events.isActiveOnCurrentThread()) {
+            return executeStagedPsdReplace(identity, source, model, target, stage, sourceFileName, admission);
+        }
+        final Optional<String> vetoReason = events.veto(
                 PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD, identity, target, sourceFileName);
         if (vetoReason.isPresent()) {
             return new PsdReplaceHost.Replacement(
@@ -156,34 +160,13 @@ final class EditorTexturePsdCoordinator {
                     Optional.empty(),
                     "Staged PSD texture replacement was vetoed: " + vetoReason.orElseThrow());
         }
-        lifecycleEvents.before(
+        events.before(
                 PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD, identity, target, sourceFileName);
         boolean succeeded = false;
         String statusCode = "FAILED";
         try {
-            // Phase 1: short EDT pre-check for admission, current model, target binding, and document.
-            final PsdReplaceHost.Replacement preCheckFailure = EditorHostThread.dispatch(
-                    "Cubism PSD raw-image replace pre-check",
-                    () -> preCheckReplaceOnHostThread(identity, source, model, target, admission));
-            if (preCheckFailure != null) {
-                statusCode = preCheckFailure.nativeStatus();
-                return preCheckFailure;
-            }
-
-            // Phase 2: off-EDT CPsdDocument parse and CLayeredImage construction on the calling thread.
-            final Object incoming;
-            try {
-                incoming = psdAccess.parseStage(stage, sourceFileName);
-            } catch (IOException | RuntimeException parseFailure) {
-                final PsdReplaceHost.Replacement unreadable = EditorRawImagePsdAccess.unreadableStage(parseFailure);
-                statusCode = unreadable.nativeStatus();
-                return unreadable;
-            }
-
-            // Phase 3: short EDT re-verification, native replace, and post-replace observation.
-            final PsdReplaceHost.Replacement replacement = EditorHostThread.dispatch(
-                    "Cubism PSD raw-image replace",
-                    () -> applyParsedReplaceOnHostThread(identity, source, model, target, stage, incoming, admission));
+            final PsdReplaceHost.Replacement replacement = events.runWithinActiveScope(
+                    () -> executeStagedPsdReplace(identity, source, model, target, stage, sourceFileName, admission));
             if (replacement != null) {
                 statusCode = replacement.nativeStatus();
             }
@@ -191,7 +174,7 @@ final class EditorTexturePsdCoordinator {
                     && replacement.nativeReturned()
                     && replacement.afterRawImageId().isPresent();
             if (succeeded) {
-                lifecycleEvents.on(
+                events.on(
                         PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
                         identity,
                         target,
@@ -200,7 +183,7 @@ final class EditorTexturePsdCoordinator {
             }
             return replacement;
         } finally {
-            lifecycleEvents.after(
+            events.after(
                     PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
                     identity,
                     target,
@@ -208,6 +191,36 @@ final class EditorTexturePsdCoordinator {
                     succeeded,
                     statusCode);
         }
+    }
+
+    private PsdReplaceHost.Replacement executeStagedPsdReplace(
+            final String identity,
+            final Object source,
+            final Object model,
+            final RawImageId target,
+            final Path stage,
+            final String sourceFileName,
+            final Runnable admission) {
+        // Phase 1: short EDT pre-check for admission, current model, target binding, and document.
+        final PsdReplaceHost.Replacement preCheckFailure = EditorHostThread.dispatch(
+                "Cubism PSD raw-image replace pre-check",
+                () -> preCheckReplaceOnHostThread(identity, source, model, target, admission));
+        if (preCheckFailure != null) {
+            return preCheckFailure;
+        }
+
+        // Phase 2: off-EDT CPsdDocument parse and CLayeredImage construction on the calling thread.
+        final Object incoming;
+        try {
+            incoming = psdAccess.parseStage(stage, sourceFileName);
+        } catch (IOException | RuntimeException parseFailure) {
+            return EditorRawImagePsdAccess.unreadableStage(parseFailure);
+        }
+
+        // Phase 3: short EDT re-verification, native replace, and post-replace observation.
+        return EditorHostThread.dispatch(
+                "Cubism PSD raw-image replace",
+                () -> applyParsedReplaceOnHostThread(identity, source, model, target, stage, incoming, admission));
     }
 
     private PsdReplaceHost.Replacement preCheckReplaceOnHostThread(
