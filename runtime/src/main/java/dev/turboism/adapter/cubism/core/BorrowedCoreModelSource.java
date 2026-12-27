@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.core;
 
+import dev.turboism.core.runtime.work.ResilientListenerSet;
 import dev.turboism.internal.Requirements;
+import dev.turboism.sdk.plugin.Registration;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Lifecycle gate for an Editor-owned active Core model.
@@ -17,7 +17,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 final class BorrowedCoreModelSource implements ActiveCoreModelSource {
 
     private final Object monitor = new Object();
-    private final List<Runnable> modelClearedListeners = new CopyOnWriteArrayList<>();
+    private final ResilientListenerSet<Runnable> modelClearedListeners =
+            new ResilientListenerSet<>("BorrowedCoreModelSource.modelClearedListeners");
 
     private Object activeModel;
     private String modelIdentity;
@@ -116,7 +117,12 @@ final class BorrowedCoreModelSource implements ActiveCoreModelSource {
 
     @Override
     public void onModelCleared(final Runnable listener) {
-        modelClearedListeners.add(Objects.requireNonNull(listener, "listener"));
+        registerModelClearedListener(listener);
+    }
+
+    @Override
+    public Registration registerModelClearedListener(final Runnable listener) {
+        return modelClearedListeners.add(listener);
     }
 
     @Override
@@ -184,7 +190,9 @@ final class BorrowedCoreModelSource implements ActiveCoreModelSource {
         }
         restoreInterrupt(interrupted);
         if (cleared) {
-            fireModelCleared();
+            modelClearedListeners.closeAndNotify(Runnable::run);
+        } else {
+            modelClearedListeners.close();
         }
     }
 
@@ -236,9 +244,7 @@ final class BorrowedCoreModelSource implements ActiveCoreModelSource {
     }
 
     private void fireModelCleared() {
-        for (final Runnable listener : modelClearedListeners) {
-            listener.run();
-        }
+        modelClearedListeners.notifyAll(Runnable::run);
     }
 
     private boolean awaitTransitionCompletion() {

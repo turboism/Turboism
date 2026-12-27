@@ -45,6 +45,7 @@ import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
@@ -197,6 +198,7 @@ public final class RuntimeEventContractCatalog {
             PluginLifecycleEvent.Family.class,
             PluginConfigChangedEvent.class,
             MirrorConflictEvent.class,
+            MirrorParametersAutoMappedEvent.class,
             MirrorRelationHealthEvent.class,
             PreviewFocusEvent.class,
             HostPanelSurfaceEvent.class,

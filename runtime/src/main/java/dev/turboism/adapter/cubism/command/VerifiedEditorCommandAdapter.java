@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -12,6 +13,7 @@ import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
@@ -678,6 +680,67 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             }
         }
         this.supported = Set.copyOf(commands);
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     */
+    public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        bindPsdTextureReplaceLifecycleEvents(events, null);
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher and canonical
+     * model-identity supplier for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
+     */
+    public void bindPsdTextureReplaceLifecycleEvents(
+            final PsdTextureReplaceLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
+        Objects.requireNonNull(events, "events");
+        if (typed != null) {
+            typed.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
+        }
+        if (typedFileCommands != null) {
+            typedFileCommands.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
+        }
+    }
+
+    /**
+     * Lifecycle interceptor for parameterized mesh-editing commands, decoupling
+     * {@code adapter.cubism.command} from {@code adapter.cubism.mesh}.
+     */
+    @FunctionalInterface
+    public interface MeshEditCommandLifecycle {
+
+        /**
+         * Executes {@code action} within the mesh-edit lifecycle for {@code operation}.
+         *
+         * @param operation the mesh-edit lifecycle operation
+         * @param commandId the command identifier used when returning a rejected result
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult execute(
+                MeshEditLifecycleEvent.Operation operation, String commandId, Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Binds the session-owned {@link MeshEditCommandLifecycle} interceptor for parameterized mesh commands.
+     *
+     * @param lifecycle the session mesh-edit command lifecycle interceptor
+     */
+    public void bindMeshEditCommandLifecycle(final MeshEditCommandLifecycle lifecycle) {
+        Objects.requireNonNull(lifecycle, "lifecycle");
+        if (typed != null) {
+            typed.bindMeshEditCommandLifecycle(lifecycle);
+        }
+        if (typedFileCommands != null) {
+            typedFileCommands.bindMeshEditCommandLifecycle(lifecycle);
+        }
     }
 
     @Override

@@ -328,6 +328,9 @@ public final class RuntimeMeshEditService implements MeshEditService {
             final MeshEditLifecycleEvent.Operation operation,
             final int requestedCount,
             final Supplier<MeshEditResult> action) {
+        if (lifecycleEvents.isActiveOnCurrentThread()) {
+            return action.get();
+        }
         final Optional<String> vetoReason = lifecycleEvents.veto(operation, requestedCount);
         if (vetoReason.isPresent()) {
             return MeshEditResult.refused("mesh edit was vetoed: " + vetoReason.orElseThrow());
@@ -336,7 +339,7 @@ public final class RuntimeMeshEditService implements MeshEditService {
         boolean succeeded = false;
         boolean partiallyApplied = false;
         try {
-            final MeshEditResult result = action.get();
+            final MeshEditResult result = lifecycleEvents.runWithinActiveScope(action);
             succeeded = result != null && result.accepted();
             partiallyApplied = succeeded && !result.rejected().isEmpty();
             if (succeeded) {

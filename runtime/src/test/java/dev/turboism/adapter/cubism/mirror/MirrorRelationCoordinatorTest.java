@@ -202,6 +202,57 @@ final class MirrorRelationCoordinatorTest {
     }
 
     @Test
+    void appendAutoMappedRulesPublishesMirrorParametersAutoMappedEventToEventBroker() throws Exception {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker = new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final var owner = broker.admit("dev.example.mirror-automap-observer");
+            final var received = new java.util.concurrent.atomic.AtomicReference<
+                    dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent>();
+            final var latch = new java.util.concurrent.CountDownLatch(1);
+            broker.subscribe(
+                    owner.key(), dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent.class, event -> {
+                        received.set(event);
+                        latch.countDown();
+                    });
+            owner.activate();
+
+            final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+            coordinator.attachEventBroker(broker);
+            final MirrorRelationDefinition def = new MirrorRelationDefinition(
+                    "rel-auto",
+                    "model-auto",
+                    "Eye L <-> Eye R",
+                    MirrorObjectKind.ART_MESH,
+                    "guid-a",
+                    "guid-b",
+                    "ArtMesh_L",
+                    "ArtMesh_R",
+                    Optional.empty(),
+                    MirrorAxisSpec.canvasVertical(),
+                    List.of(0, 1),
+                    List.of(),
+                    MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                    false,
+                    MirrorSyncChannels.all(),
+                    true);
+            coordinator.activateRelation("dev.turboism.plugin.mirror-relation", def);
+
+            final MirrorParameterRule rule =
+                    MirrorParameterRule.existingCounterpart("ParamEyeLOpen", "ParamEyeROpen", false, false);
+            coordinator.appendAutoMappedRules("model-auto", "rel-auto", List.of(rule));
+
+            assertTrue(latch.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals("rel-auto", received.get().relationId());
+            assertEquals("model-auto", received.get().modelGuid());
+            assertEquals(List.of(rule), received.get().updatedRules());
+            coordinator.close();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void restoreParameterValuesAndRefreshRestoresUpdateVersionAfterModelReinit() throws Throwable {
         final String paramGuid = "param-angle-z";
         final float initialValue = -30.0f;

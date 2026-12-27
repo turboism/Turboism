@@ -43,6 +43,14 @@
         "owner": "com/live2d/serialize/XmlWriter",
         "method": "<init>",
         "descriptor": "(Z[C[ILjava/util/HashMap;ILkotlin/jvm/internal/DefaultConstructorMarker;)V"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableHandler",
+        "method": "createUndo_forBasicSetting",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableHandler",
+        "method": "createUndo_forKeyformEdit",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;"
       } ]
     }
   },

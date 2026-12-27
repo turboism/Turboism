@@ -12,6 +12,8 @@ import dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge;
 import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
 import dev.turboism.adapter.cubism.warpalt.RuntimeViewContextMenuRegistry;
 import dev.turboism.adapter.host.RuntimeHostAdapterAccess;
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.ServiceGateInstaller;
@@ -102,10 +104,20 @@ record MeshCapabilityBundle(
                 meshPermissionChecker,
                 scope,
                 boundaryProxy);
+        final PluginEventOwnerKey mirrorEventOwner = dependencies.eventBus() instanceof PluginEventBus pluginEventBus
+                ? pluginEventBus.owner()
+                : dependencies
+                        .eventBroker()
+                        .pluginOwner(dependencies.descriptor().id());
         final ObjectMirrorRelationService objectMirrorRelationService = hostAccess == null
                 ? ObjectMirrorRelationService.unavailable()
                 : new RuntimeObjectMirrorRelationService(
-                        dependencies.descriptor().id(), meshPermissionChecker, hostAccess.mirrorRelations(), scope);
+                        dependencies.descriptor().id(),
+                        meshPermissionChecker,
+                        hostAccess.mirrorRelations(),
+                        scope,
+                        dependencies.eventBroker(),
+                        mirrorEventOwner);
         final ModelingGuideService modelingGuideService = gate(
                 ModelingGuideService.class,
                 new RuntimeModelingGuideService(),

@@ -200,6 +200,67 @@ final class HostTableSidecarBindingsOfflineTest {
     }
 
     @Test
+    void offlineGateRejectsBareKindClassAndWeakBoilerplateIdentityContracts(@TempDir final Path tempDir)
+            throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "sample.obj": "com/live2d/sample/ObjOnly"
+                  }
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "bareClass": "com/live2d/sample/Bare",
+                      "enumOnly": "com/live2d/sample/EnumOnly"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "sample.obj": {
+                      "expectedSuperName": "java/lang/Object"
+                    }
+                  },
+                  "tables": {
+                    "sample.json": {
+                      "bareClass": { "kind": "class" },
+                      "enumOnly": {
+                        "kind": "class",
+                        "expectedSuperName": "java/lang/Enum",
+                        "requiredMembers": [
+                          { "memberKind": "method", "name": "values" }
+                        ]
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected bare kind='class' and weak boilerplate identity contracts to fail");
+        final String summary = result.formatFailureSummary();
+        assertTrue(summary.contains("weak sidecar catalog ClassIdentityContract"), summary);
+        assertTrue(summary.contains("missing or empty sidecar table ClassIdentityContract for kind='class'"), summary);
+        assertTrue(summary.contains("weak sidecar table ClassIdentityContract for kind='class'"), summary);
+    }
+
+    @Test
     void offlineGateRejectsMemberBindingMissingDescriptor(@TempDir final Path tempDir) throws Exception {
         final Path catalog = tempDir.resolve("host-class-catalog.json");
         final Path table = tempDir.resolve("sample.json");

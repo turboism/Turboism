@@ -92,13 +92,13 @@ final class EditorTimelineProjections {
                 "Editor animation bezier control point is invalid.");
         return new HandleData(
                 core.floatValue(
-                        core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.pos", controlPoint),
+                        core.handles().bezierCtrlPointPos().invoke(controlPoint),
                         "Editor animation bezier handle frame"),
                 core.doubleValue(
-                        core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.value", controlPoint),
+                        core.handles().bezierCtrlPointValue().invoke(controlPoint),
                         "Editor animation bezier handle value"),
                 core.flag(
-                        core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.corner", controlPoint),
+                        core.handles().bezierCtrlPointCorner().invoke(controlPoint),
                         "Editor animation bezier handle corner flag"));
     }
 
@@ -239,11 +239,11 @@ final class EditorTimelineProjections {
                 if (!core.parameterControllerReadAuthorized()) {
                     return List.of();
                 }
+                final EditorTimelineCallSites handles = core.handles();
                 if (core.parameterControllerTimelineAuthorized()
-                        && core.resolver.isInstance(
-                                "cubism.editor-model.param-ctrl-track-provider.class", sceneSource)) {
-                    final Object rawTracks = core.resolver.invoke(
-                            "cubism.editor-model.param-ctrl-track-provider.all-tracks", sceneSource);
+                        && handles.paramCtrlTrackProviderClass().isInstance(sceneSource)) {
+                    final Object rawTracks =
+                            handles.paramCtrlTrackProviderAllTracks().invoke(sceneSource);
                     if (rawTracks instanceof List<?> providedTracks) {
                         final List<AnimationTrack> result = new ArrayList<>(providedTracks.size());
                         for (final Object nativeTrack : providedTracks) {
@@ -333,9 +333,8 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     sceneSource,
                     "Turboism: Rename Animation Scene",
-                    () -> core.resolver.invoke("cubism.editor-model.scene-source.set-scene-name", sceneSource, newName),
-                    () -> newName.equals(
-                            core.resolver.invoke("cubism.editor-model.scene-source.scene-name", sceneSource)));
+                    () -> core.handles().sceneSourceSetSceneName().invoke(sceneSource, newName),
+                    () -> newName.equals(core.handles().sceneSourceSceneName().invoke(sceneSource)));
         }
 
         @Override
@@ -343,8 +342,7 @@ final class EditorTimelineProjections {
             core.requirePlaybackAuthorization();
             core.requireCurrent();
             final Object time = currentTime(firstSceneInstance());
-            return core.intValue(
-                    core.resolver.invoke("cubism.editor-model.scene-time.frame", time), "Editor animation scene time");
+            return core.intValue(core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
         }
 
         @Override
@@ -360,7 +358,7 @@ final class EditorTimelineProjections {
             core.requireCurrent();
             final List<?> instances = sceneInstances();
             for (Object instance : instances) {
-                core.resolver.invoke("cubism.editor-model.scene-time.set-frame", currentTime(instance), frame);
+                core.handles().sceneTimeSetFrame().invoke(currentTime(instance), frame);
             }
             repaint(core.sceneDocument(fileContent, sceneSource));
         }
@@ -370,10 +368,9 @@ final class EditorTimelineProjections {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             final Object currentDoc =
-                    core.resolver.invoke("cubism.editor-model.animation-file-content.current-scene-doc", fileContent);
+                    core.handles().animationFileContentCurrentSceneDoc().invoke(fileContent);
             return currentDoc != null
-                    && core.resolver.invoke("cubism.editor-model.scene-document.scene-source", currentDoc)
-                            == sceneSource;
+                    && core.handles().sceneDocumentSceneSource().invoke(currentDoc) == sceneSource;
         }
 
         @Override
@@ -388,11 +385,9 @@ final class EditorTimelineProjections {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.resolver.invoke(
-                    "cubism.editor-model.animation-file-content.set-current-scene-doc", fileContent, sceneDocument);
-            final Object animation =
-                    core.resolver.invoke("cubism.editor-model.scene-document.animation", sceneDocument);
-            core.resolver.invoke("cubism.editor-model.animation.set-current-scene", animation, sceneSource);
+            core.handles().animationFileContentSetCurrentSceneDoc().invoke(fileContent, sceneDocument);
+            final Object animation = core.handles().sceneDocumentAnimation().invoke(sceneDocument);
+            core.handles().animationSetCurrentScene().invoke(animation, sceneSource);
             repaint(sceneDocument);
         }
 
@@ -400,8 +395,7 @@ final class EditorTimelineProjections {
         public AnimationCurveType defaultCurveType() {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
-            return core.curveType(
-                    core.resolver.invoke("cubism.editor-model.scene-source.default-curve-type", sceneSource));
+            return core.curveType(core.handles().sceneSourceDefaultCurveType().invoke(sceneSource));
         }
 
         @Override
@@ -422,10 +416,8 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     sceneSource,
                     "Turboism: Set Default Curve Type",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-default-curve-type", sceneSource, curveConstant),
-                    () -> core.resolver.invoke("cubism.editor-model.scene-source.default-curve-type", sceneSource)
-                            == curveConstant);
+                    () -> core.handles().sceneSourceSetDefaultCurveType().invoke(sceneSource, curveConstant),
+                    () -> core.handles().sceneSourceDefaultCurveType().invoke(sceneSource) == curveConstant);
         }
 
         @Override
@@ -434,7 +426,7 @@ final class EditorTimelineProjections {
                 core.requireSceneEditAuthorization();
                 core.requireCurrent();
                 return core.curveType(
-                        core.resolver.invoke("cubism.editor-model.scene-source.default-part-curve-type", sceneSource));
+                        core.handles().sceneSourceDefaultPartCurveType().invoke(sceneSource));
             });
         }
 
@@ -443,11 +435,10 @@ final class EditorTimelineProjections {
             Objects.requireNonNull(curveType, "curveType");
             editSceneBasicData(
                     "Turboism: Set Default Part Curve Type",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-default-part-curve-type",
-                            sceneSource,
-                            core.curveTypeConstant(curveType)),
-                    () -> core.resolver.invoke("cubism.editor-model.scene-source.default-part-curve-type", sceneSource)
+                    () -> core.handles()
+                            .sceneSourceSetDefaultPartCurveType()
+                            .invoke(sceneSource, core.curveTypeConstant(curveType)),
+                    () -> core.handles().sceneSourceDefaultPartCurveType().invoke(sceneSource)
                             == core.curveTypeConstant(curveType));
         }
 
@@ -457,7 +448,7 @@ final class EditorTimelineProjections {
                 core.requireSceneEditAuthorization();
                 core.requireCurrent();
                 return core.flag(
-                        core.resolver.invoke("cubism.editor-model.scene-source.lock-marker", sceneSource),
+                        core.handles().sceneSourceLockMarker().invoke(sceneSource),
                         "Editor animation scene marker lock");
             });
         }
@@ -466,10 +457,9 @@ final class EditorTimelineProjections {
         public void setLockMarker(final boolean lockMarker) {
             editSceneBasicData(
                     "Turboism: Set Scene Marker Lock",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-lock-marker", sceneSource, lockMarker),
+                    () -> core.handles().sceneSourceSetLockMarker().invoke(sceneSource, lockMarker),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.scene-source.lock-marker", sceneSource),
+                                    core.handles().sceneSourceLockMarker().invoke(sceneSource),
                                     "Editor animation scene marker lock")
                             == lockMarker);
         }
@@ -480,7 +470,7 @@ final class EditorTimelineProjections {
                 core.requireSceneEditAuthorization();
                 core.requireCurrent();
                 return core.flag(
-                        core.resolver.invoke("cubism.editor-model.scene-source.freeze-mode", sceneSource),
+                        core.handles().sceneSourceFreezeMode().invoke(sceneSource),
                         "Editor animation scene freeze mode");
             });
         }
@@ -492,21 +482,17 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final boolean previous = core.flag(
-                        core.resolver.invoke("cubism.editor-model.scene-source.freeze-mode", sceneSource),
+                        core.handles().sceneSourceFreezeMode().invoke(sceneSource),
                         "Editor animation scene freeze mode");
                 core.writeWithLambdaUndo(
                         sceneDocument,
                         sceneSource,
                         "Turboism: Set Scene Freeze Mode",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, previous),
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, freezeMode),
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, freezeMode),
+                        () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, previous),
+                        () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
+                        () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
                         () -> core.flag(
-                                        core.resolver.invoke(
-                                                "cubism.editor-model.scene-source.freeze-mode", sceneSource),
+                                        core.handles().sceneSourceFreezeMode().invoke(sceneSource),
                                         "Editor animation scene freeze mode")
                                 == freezeMode);
                 return null;
@@ -519,7 +505,7 @@ final class EditorTimelineProjections {
                 core.requireSceneEditAuthorization();
                 core.requireCurrent();
                 return core.intValue(
-                        core.resolver.invoke("cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                        core.handles().sceneSourceFreezePos().invoke(sceneSource),
                         "Editor animation scene freeze position");
             });
         }
@@ -531,21 +517,17 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final int previous = core.intValue(
-                        core.resolver.invoke("cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                        core.handles().sceneSourceFreezePos().invoke(sceneSource),
                         "Editor animation scene freeze position");
                 core.writeWithLambdaUndo(
                         sceneDocument,
                         sceneSource,
                         "Turboism: Set Scene Freeze Position",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, previous),
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, freezePos),
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, freezePos),
+                        () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, previous),
+                        () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
+                        () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
                         () -> core.intValue(
-                                        core.resolver.invoke(
-                                                "cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                                        core.handles().sceneSourceFreezePos().invoke(sceneSource),
                                         "Editor animation scene freeze position")
                                 == freezePos);
                 return null;
@@ -558,8 +540,7 @@ final class EditorTimelineProjections {
                 core.requireSceneEditAuthorization();
                 core.requireCurrent();
                 return core.flag(
-                        core.resolver.invoke("cubism.editor-model.scene-source.fix-aspect", sceneSource),
-                        "Editor animation scene fix aspect");
+                        core.handles().sceneSourceFixAspect().invoke(sceneSource), "Editor animation scene fix aspect");
             });
         }
 
@@ -567,10 +548,9 @@ final class EditorTimelineProjections {
         public void setFixAspect(final boolean fixAspect) {
             editSceneBasicData(
                     "Turboism: Set Scene Fix Aspect",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-fix-aspect", sceneSource, fixAspect),
+                    () -> core.handles().sceneSourceSetFixAspect().invoke(sceneSource, fixAspect),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.scene-source.fix-aspect", sceneSource),
+                                    core.handles().sceneSourceFixAspect().invoke(sceneSource),
                                     "Editor animation scene fix aspect")
                             == fixAspect);
         }
@@ -581,7 +561,7 @@ final class EditorTimelineProjections {
                 core.requireSceneEditAuthorization();
                 core.requireCurrent();
                 return core.flag(
-                        core.resolver.invoke("cubism.editor-model.scene-source.export-motion-file", sceneSource),
+                        core.handles().sceneSourceExportMotionFile().invoke(sceneSource),
                         "Editor animation scene export motion file");
             });
         }
@@ -590,11 +570,9 @@ final class EditorTimelineProjections {
         public void setExportMotionFile(final boolean exportMotionFile) {
             editSceneBasicData(
                     "Turboism: Set Scene Export Motion File",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-export-motion-file", sceneSource, exportMotionFile),
+                    () -> core.handles().sceneSourceSetExportMotionFile().invoke(sceneSource, exportMotionFile),
                     () -> core.flag(
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.scene-source.export-motion-file", sceneSource),
+                                    core.handles().sceneSourceExportMotionFile().invoke(sceneSource),
                                     "Editor animation scene export motion file")
                             == exportMotionFile);
         }
@@ -605,7 +583,7 @@ final class EditorTimelineProjections {
                 core.requireLoopMotionEditAssistAuthorization();
                 core.requireCurrent();
                 return core.flag(
-                        core.resolver.invoke("cubism.editor-model.scene-source.loop-motion-edit-assist", sceneSource),
+                        core.handles().sceneSourceLoopMotionEditAssist().invoke(sceneSource),
                         "Editor animation scene loop motion edit assist");
             });
         }
@@ -620,14 +598,13 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         sceneSource,
                         "Turboism: Set Scene Loop Motion Edit Assist",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.scene-source.set-loop-motion-edit-assist",
-                                sceneSource,
-                                loopMotionEditAssist),
+                        () -> core.handles()
+                                .sceneSourceSetLoopMotionEditAssist()
+                                .invoke(sceneSource, loopMotionEditAssist),
                         () -> core.flag(
-                                        core.resolver.invoke(
-                                                "cubism.editor-model.scene-source.loop-motion-edit-assist",
-                                                sceneSource),
+                                        core.handles()
+                                                .sceneSourceLoopMotionEditAssist()
+                                                .invoke(sceneSource),
                                         "Editor animation scene loop motion edit assist")
                                 == loopMotionEditAssist);
                 return null;
@@ -638,10 +615,9 @@ final class EditorTimelineProjections {
         public void setStartFrame(final int newStartFrame) {
             editSceneBasicData(
                     "Turboism: Set Scene Start Frame",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.movie-info.set-start-frame", movieInfo(), newStartFrame),
+                    () -> core.handles().movieInfoSetStartFrame().invoke(movieInfo(), newStartFrame),
                     () -> core.intValue(
-                                    core.resolver.invoke("cubism.editor-model.movie-info.start-frame", movieInfo()),
+                                    core.handles().movieInfoStartFrame().invoke(movieInfo()),
                                     "Editor animation scene start frame")
                             == newStartFrame);
         }
@@ -653,10 +629,9 @@ final class EditorTimelineProjections {
             }
             editSceneBasicData(
                     "Turboism: Set Scene Duration",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.movie-info.set-duration", movieInfo(), newDurationFrames),
+                    () -> core.handles().movieInfoSetDuration().invoke(movieInfo(), newDurationFrames),
                     () -> core.intValue(
-                                    core.resolver.invoke("cubism.editor-model.movie-info.duration", movieInfo()),
+                                    core.handles().movieInfoDuration().invoke(movieInfo()),
                                     "Editor animation scene duration")
                             == newDurationFrames);
         }
@@ -668,10 +643,10 @@ final class EditorTimelineProjections {
             }
             editSceneBasicData(
                     "Turboism: Set Scene FPS",
-                    () -> core.resolver.invoke("cubism.editor-model.movie-info.set-fps", movieInfo(), newFps),
+                    () -> core.handles().movieInfoSetFps().invoke(movieInfo(), newFps),
                     () -> Double.compare(
                                     core.doubleValue(
-                                            core.resolver.invoke("cubism.editor-model.movie-info.fps", movieInfo()),
+                                            core.handles().movieInfoFps().invoke(movieInfo()),
                                             "Editor animation scene fps"),
                                     newFps)
                             == 0);
@@ -684,10 +659,9 @@ final class EditorTimelineProjections {
             }
             editSceneBasicData(
                     "Turboism: Set Scene Width",
-                    () -> core.resolver.invoke("cubism.editor-model.movie-info.set-width", movieInfo(), newWidth),
+                    () -> core.handles().movieInfoSetWidth().invoke(movieInfo(), newWidth),
                     () -> core.intValue(
-                                    core.resolver.invoke("cubism.editor-model.movie-info.width", movieInfo()),
-                                    "Editor animation scene width")
+                                    core.handles().movieInfoWidth().invoke(movieInfo()), "Editor animation scene width")
                             == newWidth);
         }
 
@@ -698,9 +672,9 @@ final class EditorTimelineProjections {
             }
             editSceneBasicData(
                     "Turboism: Set Scene Height",
-                    () -> core.resolver.invoke("cubism.editor-model.movie-info.set-height", movieInfo(), newHeight),
+                    () -> core.handles().movieInfoSetHeight().invoke(movieInfo(), newHeight),
                     () -> core.intValue(
-                                    core.resolver.invoke("cubism.editor-model.movie-info.height", movieInfo()),
+                                    core.handles().movieInfoHeight().invoke(movieInfo()),
                                     "Editor animation scene height")
                             == newHeight);
         }
@@ -709,10 +683,9 @@ final class EditorTimelineProjections {
         public void setLoopMotion(final boolean newLoopMotion) {
             editSceneBasicData(
                     "Turboism: Set Scene Loop Motion",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.movie-info.set-loop-motion", movieInfo(), newLoopMotion),
+                    () -> core.handles().movieInfoSetLoopMotion().invoke(movieInfo(), newLoopMotion),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.movie-info.loop-motion", movieInfo()),
+                                    core.handles().movieInfoLoopMotion().invoke(movieInfo()),
                                     "Editor animation scene loop motion")
                             == newLoopMotion);
         }
@@ -726,19 +699,21 @@ final class EditorTimelineProjections {
                     "Turboism: Set Scene Workspace Range",
                     () -> {
                         final Object info = movieInfo();
-                        core.resolver.invoke("cubism.editor-model.movie-info.set-workspace-start", info, newStartFrame);
-                        core.resolver.invoke("cubism.editor-model.movie-info.set-workspace-end", info, newEndFrame);
+                        core.handles().movieInfoSetWorkspaceStart().invoke(info, newStartFrame);
+                        core.handles().movieInfoSetWorkspaceEnd().invoke(info, newEndFrame);
                     },
                     () -> {
                         final Object info = movieInfo();
                         return core.intValue(
-                                                core.resolver.invoke(
-                                                        "cubism.editor-model.movie-info.workspace-start", info),
+                                                core.handles()
+                                                        .movieInfoWorkspaceStart()
+                                                        .invoke(info),
                                                 "Editor animation scene workspace start")
                                         == newStartFrame
                                 && core.intValue(
-                                                core.resolver.invoke(
-                                                        "cubism.editor-model.movie-info.workspace-end", info),
+                                                core.handles()
+                                                        .movieInfoWorkspaceEnd()
+                                                        .invoke(info),
                                                 "Editor animation scene workspace end")
                                         == newEndFrame;
                     });
@@ -749,11 +724,10 @@ final class EditorTimelineProjections {
             final String normalized = (newTag == null || newTag.isBlank()) ? "" : newTag;
             editSceneBasicData(
                     "Turboism: Set Scene Tag",
-                    () -> core.resolver.invoke("cubism.editor-model.scene-source.set-tag", sceneSource, normalized),
+                    () -> core.handles().sceneSourceSetTag().invoke(sceneSource, normalized),
                     () -> Objects.equals(
                             normalized,
-                            Objects.toString(
-                                    core.resolver.invoke("cubism.editor-model.scene-source.tag", sceneSource), "")));
+                            Objects.toString(core.handles().sceneSourceTag().invoke(sceneSource), "")));
         }
 
         @Override
@@ -766,7 +740,7 @@ final class EditorTimelineProjections {
                     () -> {
                         final HashMap<Integer, String> updated = copyMarkers();
                         updated.put(frame, label);
-                        core.resolver.invoke("cubism.editor-model.scene-source.set-marker", sceneSource, updated);
+                        core.handles().sceneSourceSetMarker().invoke(sceneSource, updated);
                     },
                     () -> label.equals(copyMarkers().get(frame)));
         }
@@ -778,7 +752,7 @@ final class EditorTimelineProjections {
                     () -> {
                         final HashMap<Integer, String> updated = copyMarkers();
                         updated.remove(frame);
-                        core.resolver.invoke("cubism.editor-model.scene-source.set-marker", sceneSource, updated);
+                        core.handles().sceneSourceSetMarker().invoke(sceneSource, updated);
                     },
                     () -> !copyMarkers().containsKey(frame));
         }
@@ -803,7 +777,7 @@ final class EditorTimelineProjections {
                 final Object rootTrack = rootTrack();
                 final Object created = createTrack(core, sceneSource, kind, trackName, false);
                 final int insertIndex = core.list(
-                                core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
+                                core.handles().trackGroupChildren().invoke(rootTrack),
                                 "Editor animation root track children")
                         .size();
                 core.write(
@@ -812,12 +786,7 @@ final class EditorTimelineProjections {
                         kind == AnimationTrackKind.GROUP
                                 ? "Turboism: Add Group Track"
                                 : "Turboism: Add Animation Track",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.track-group.add-child",
-                                rootTrack,
-                                created,
-                                insertIndex,
-                                Boolean.TRUE),
+                        () -> core.handles().trackGroupAddChild().invoke(rootTrack, created, insertIndex, Boolean.TRUE),
                         () -> containsTrack(core, rootTrack, created)
                                 && verifyTrackDefaultInvariants(core, created, kind));
                 return projector.track(created, sceneSource, fileContent, 1);
@@ -844,7 +813,7 @@ final class EditorTimelineProjections {
                 final Object rootTrack = rootTrack();
                 final Object created = createTrack(core, sceneSource, kind, trackName, true);
                 final int insertIndex = core.list(
-                                core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
+                                core.handles().trackGroupChildren().invoke(rootTrack),
                                 "Editor animation root track children")
                         .size();
                 core.write(
@@ -853,12 +822,7 @@ final class EditorTimelineProjections {
                         "Turboism: Add Bound Animation Track",
                         () -> {
                             applyTrackAssetBinding(core, sceneSource, created, kind, binding, resolvedFile, true);
-                            core.resolver.invoke(
-                                    "cubism.editor-model.track-group.add-child",
-                                    rootTrack,
-                                    created,
-                                    insertIndex,
-                                    Boolean.TRUE);
+                            core.handles().trackGroupAddChild().invoke(rootTrack, created, insertIndex, Boolean.TRUE);
                         },
                         () -> containsTrack(core, rootTrack, created)
                                 && verifyTrackAssetBinding(core, created, kind, binding));
@@ -880,7 +844,7 @@ final class EditorTimelineProjections {
                 if (target == null) {
                     throw new IllegalArgumentException("Animation track not found: " + trackGuid);
                 }
-                final Object parent = core.resolver.invoke("cubism.editor-model.track-source.parent", target);
+                final Object parent = core.handles().trackSourceParent().invoke(target);
                 final Object ownerGroup = parent != null ? parent : rootTrack;
                 core.requireInstance(
                         "cubism.editor-model.track-group.class",
@@ -890,8 +854,7 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         ownerGroup,
                         "Turboism: Remove Track",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.track-group.remove-child", ownerGroup, target, Boolean.TRUE),
+                        () -> core.handles().trackGroupRemoveChild().invoke(ownerGroup, target, Boolean.TRUE),
                         () -> !containsTrack(core, ownerGroup, target));
                 return null;
             });
@@ -927,21 +890,21 @@ final class EditorTimelineProjections {
         }
 
         private Object movieInfo() {
-            final Object info = core.resolver.invoke("cubism.editor-model.scene-source.movie-info", sceneSource);
+            final Object info = core.handles().sceneSourceMovieInfo().invoke(sceneSource);
             core.requireInstance(
                     "cubism.editor-model.movie-info.class", info, "Editor animation scene movie info is invalid.");
             return info;
         }
 
         private Object rootTrack() {
-            final Object root = core.resolver.invoke("cubism.editor-model.scene-source.root-track", sceneSource);
+            final Object root = core.handles().sceneSourceRootTrack().invoke(sceneSource);
             core.requireInstance(
                     "cubism.editor-model.track-group.class", root, "Editor animation root track is invalid.");
             return root;
         }
 
         private HashMap<Integer, String> copyMarkers() {
-            final Object raw = core.resolver.invoke("cubism.editor-model.scene-source.marker", sceneSource);
+            final Object raw = core.handles().sceneSourceMarker().invoke(sceneSource);
             final HashMap<Integer, String> copy = new HashMap<>();
             if (raw instanceof Map<?, ?> existing) {
                 for (Map.Entry<?, ?> entry : existing.entrySet()) {
@@ -955,8 +918,7 @@ final class EditorTimelineProjections {
 
         private List<?> sceneInstances() {
             final List<?> instances = core.list(
-                    core.resolver.invoke("cubism.editor-model.scene-source.scene-instances", sceneSource),
-                    "Editor animation scene instances");
+                    core.handles().sceneSourceSceneInstances().invoke(sceneSource), "Editor animation scene instances");
             if (instances.isEmpty()) {
                 throw new IllegalStateException("Editor animation scene has no live instance.");
             }
@@ -974,7 +936,7 @@ final class EditorTimelineProjections {
         }
 
         private Object currentTime(final Object instance) {
-            final Object time = core.resolver.invoke("cubism.editor-model.scene-instance.current-time", instance);
+            final Object time = core.handles().sceneInstanceCurrentTime().invoke(instance);
             if (time == null) {
                 throw core.unavailable("Editor animation scene time is invalid.");
             }
@@ -983,10 +945,9 @@ final class EditorTimelineProjections {
 
         /** Repaints the canvas through the document's complete pack. */
         private void repaint(final Object sceneDocument) {
-            core.resolver.invoke(
-                    "cubism.editor-model.complete-pack.repaint-canvas",
-                    core.resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument),
-                    Boolean.TRUE);
+            core.handles()
+                    .completePackRepaintCanvas()
+                    .invoke(core.handles().sceneDocumentCompletePack().invoke(sceneDocument), Boolean.TRUE);
         }
 
         @Override
@@ -1080,14 +1041,13 @@ final class EditorTimelineProjections {
 
         private AnimationTemplate decodeTemplateData(final Object templateData) {
             final int start = core.intValue(
-                    core.resolver.readField("cubism.editor-model.animation-template-data.start", templateData),
+                    core.handles().animationTemplateDataStart().read(templateData),
                     "Editor animation template start frame");
             final int end = core.intValue(
-                    core.resolver.readField("cubism.editor-model.animation-template-data.end", templateData),
+                    core.handles().animationTemplateDataEnd().read(templateData),
                     "Editor animation template end frame");
             final List<?> rawRows = core.list(
-                    core.resolver.readField("cubism.editor-model.animation-template-data.rows", templateData),
-                    "Editor animation template rows");
+                    core.handles().animationTemplateDataRows().read(templateData), "Editor animation template rows");
             final List<AnimationTemplateRow> rows = new ArrayList<>(rawRows.size());
             for (final Object rowInfo : rawRows) {
                 core.requireInstance(
@@ -1095,31 +1055,28 @@ final class EditorTimelineProjections {
                         rowInfo,
                         "Editor animation template row is invalid.");
                 final Object attrIdObj =
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.attr-id", rowInfo);
-                final String attrId = core.text(
-                        core.resolver.invoke("cubism.editor-model.id.value", attrIdObj),
-                        "Editor animation template attribute id");
+                        core.handles().selectedAttrRowInfoAttrId().invoke(rowInfo);
+                final String attrId =
+                        core.text(core.handles().idValue().invoke(attrIdObj), "Editor animation template attribute id");
                 final List<?> kfList = nullableList(
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.keyframes", rowInfo),
+                        core.handles().selectedAttrRowInfoKeyframes().invoke(rowInfo),
                         "Editor animation template keyframes");
                 final List<?> valList = nullableList(
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.values", rowInfo),
-                        "Editor animation template values");
+                        core.handles().selectedAttrRowInfoValues().invoke(rowInfo), "Editor animation template values");
                 final List<?> ptList = nullableList(
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.points", rowInfo),
-                        "Editor animation template points");
+                        core.handles().selectedAttrRowInfoPoints().invoke(rowInfo), "Editor animation template points");
                 final List<?> typeList = nullableList(
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.types", rowInfo),
+                        core.handles().selectedAttrRowInfoTypes().invoke(rowInfo),
                         "Editor animation template curve types");
                 final List<?> handleList = nullableList(
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.bezier-handles", rowInfo),
+                        core.handles().selectedAttrRowInfoBezierHandles().invoke(rowInfo),
                         "Editor animation template bezier handles");
                 final Object rawMin =
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.range-min", rowInfo);
+                        core.handles().selectedAttrRowInfoRangeMin().invoke(rowInfo);
                 final Object rawMax =
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.range-max", rowInfo);
+                        core.handles().selectedAttrRowInfoRangeMax().invoke(rowInfo);
                 final Object rawOrder =
-                        core.resolver.invoke("cubism.editor-model.selected-attr-row-info.order-number", rowInfo);
+                        core.handles().selectedAttrRowInfoOrderNumber().invoke(rowInfo);
                 final OptionalDouble rangeMin =
                         rawMin instanceof Number n ? OptionalDouble.of(n.doubleValue()) : OptionalDouble.empty();
                 final OptionalDouble rangeMax =
@@ -1130,13 +1087,11 @@ final class EditorTimelineProjections {
                 for (int i = 0; i < kfList.size(); i++) {
                     final int relFrame = core.intValue(kfList.get(i), "Editor animation template frame");
                     final Object rawPt = i < ptList.size() ? ptList.get(i) : null;
-                    if (rawPt != null && core.resolver.isInstance("cubism.editor-model.vector2.class", rawPt)) {
+                    if (rawPt != null && core.handles().vector2Class().isInstance(rawPt)) {
                         final float px = core.floatValue(
-                                core.resolver.invoke("cubism.editor-model.vector2.x", rawPt),
-                                "Editor animation template point X");
+                                core.handles().vector2X().invoke(rawPt), "Editor animation template point X");
                         final float py = core.floatValue(
-                                core.resolver.invoke("cubism.editor-model.vector2.y", rawPt),
-                                "Editor animation template point Y");
+                                core.handles().vector2Y().invoke(rawPt), "Editor animation template point Y");
                         keyframes.add(AnimationKeyframe.point(relFrame, px, py));
                     } else {
                         final double val = core.doubleValue(
@@ -1225,10 +1180,7 @@ final class EditorTimelineProjections {
                                 if (replaceExisting) {
                                     for (final int existingFrame : core.keyframeFrames(nativeAttr)) {
                                         if (existingFrame >= targetStartFrame && existingFrame <= targetEndFrame) {
-                                            core.resolver.invoke(
-                                                    "cubism.editor-model.attr.remove-value-auto",
-                                                    nativeAttr,
-                                                    existingFrame);
+                                            core.handles().attrRemoveValueAuto().invoke(nativeAttr, existingFrame);
                                         }
                                     }
                                 }
@@ -1240,19 +1192,10 @@ final class EditorTimelineProjections {
                                                 kf.pointValue().map(p -> p.x()).orElse(0.0F);
                                         final float py =
                                                 kf.pointValue().map(p -> p.y()).orElse(0.0F);
-                                        core.resolver.invoke(
-                                                "cubism.editor-model.attr-pt.set-value-auto",
-                                                nativeAttr,
-                                                destFrame,
-                                                px,
-                                                py);
+                                        core.handles().attrPtSetValueAuto().invoke(nativeAttr, destFrame, px, py);
                                     } else if (pa.kind() == AnimationAttributeKind.INTEGER) {
                                         final double val = kf.value().orElse(0.0);
-                                        core.resolver.invoke(
-                                                "cubism.editor-model.attr-i.set-value-auto",
-                                                nativeAttr,
-                                                destFrame,
-                                                val);
+                                        core.handles().attrISetValueAuto().invoke(nativeAttr, destFrame, val);
                                     } else {
                                         final double val = kf.value().orElse(0.0);
                                         if (kf.curveType().isPresent()) {
@@ -1263,11 +1206,7 @@ final class EditorTimelineProjections {
                                                     core.curveTypeConstant(
                                                             kf.curveType().get()));
                                         } else {
-                                            core.resolver.invoke(
-                                                    "cubism.editor-model.attr.set-value-auto",
-                                                    nativeAttr,
-                                                    destFrame,
-                                                    val);
+                                            core.handles().attrSetValueAuto().invoke(nativeAttr, destFrame, val);
                                         }
                                         if (kf.inHandle().isPresent()
                                                 || kf.outHandle().isPresent()) {
@@ -1297,8 +1236,9 @@ final class EditorTimelineProjections {
                                         if (!keysWithHandles.isEmpty()) {
                                             pa.restoreHandles(keysWithHandles);
                                         }
-                                        core.resolver.invoke(
-                                                "cubism.editor-model.mutable-sequence.force-update", sequence);
+                                        core.handles()
+                                                .mutableSequenceForceUpdate()
+                                                .invoke(sequence);
                                     }
                                 }
                             }
@@ -1477,8 +1417,7 @@ final class EditorTimelineProjections {
                                 final int frame = setScalar.frame();
                                 final double value = setScalar.value();
                                 if (pa.kind() == AnimationAttributeKind.INTEGER) {
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.attr-i.set-value-auto", nativeAttr, frame, value);
+                                    core.handles().attrISetValueAuto().invoke(nativeAttr, frame, value);
                                 } else if (setScalar.curveType().isPresent()) {
                                     core.setFloatKeyframeWithCurveType(
                                             nativeAttr,
@@ -1488,35 +1427,31 @@ final class EditorTimelineProjections {
                                                     setScalar.curveType().get()));
                                     sequencesToForceUpdate.add(mutableSequences.get(pa.guid()));
                                 } else {
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.attr.set-value-auto", nativeAttr, frame, value);
+                                    core.handles().attrSetValueAuto().invoke(nativeAttr, frame, value);
                                 }
                                 exp.recordScalar(
                                         frame, value, setScalar.curveType().orElse(null));
                                 materialized[0]++;
                             } else if (op instanceof AnimationKeyframeBatchOperation.SetPoint setPoint) {
-                                core.resolver.invoke(
-                                        "cubism.editor-model.attr-pt.set-value-auto",
-                                        nativeAttr,
-                                        setPoint.frame(),
-                                        setPoint.x(),
-                                        setPoint.y());
+                                core.handles()
+                                        .attrPtSetValueAuto()
+                                        .invoke(nativeAttr, setPoint.frame(), setPoint.x(), setPoint.y());
                                 exp.recordPoint(setPoint.frame(), new Point2(setPoint.x(), setPoint.y()));
                                 materialized[0]++;
                             } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
                                 if (core.keyframeFrames(nativeAttr).contains(remove.frame())) {
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.attr.remove-value-auto", nativeAttr, remove.frame());
+                                    core.handles().attrRemoveValueAuto().invoke(nativeAttr, remove.frame());
                                 }
                                 exp.recordRemoval(remove.frame());
                                 materialized[0]++;
                             } else if (op instanceof AnimationKeyframeBatchOperation.SetCurveType setCurveType) {
                                 final Object sequence = mutableSequences.get(pa.guid());
-                                core.resolver.invoke(
-                                        "cubism.editor-model.mutable-sequence.set-curve-type",
-                                        sequence,
-                                        setCurveType.frame(),
-                                        core.curveTypeConstant(setCurveType.curveType()));
+                                core.handles()
+                                        .mutableSequenceSetCurveType()
+                                        .invoke(
+                                                sequence,
+                                                setCurveType.frame(),
+                                                core.curveTypeConstant(setCurveType.curveType()));
                                 sequencesToForceUpdate.add(sequence);
                                 exp.recordCurveType(setCurveType.frame(), setCurveType.curveType());
                                 materialized[0]++;
@@ -1541,11 +1476,12 @@ final class EditorTimelineProjections {
                                 final AnimationBezierHandlePair pair = applyEasing
                                         .preset()
                                         .mapHandles(applyEasing.startFrame(), startVal, applyEasing.endFrame(), endVal);
-                                core.resolver.invoke(
-                                        "cubism.editor-model.mutable-sequence.set-curve-type",
-                                        sequence,
-                                        applyEasing.startFrame(),
-                                        core.curveTypeConstant(AnimationCurveType.BEZIER));
+                                core.handles()
+                                        .mutableSequenceSetCurveType()
+                                        .invoke(
+                                                sequence,
+                                                applyEasing.startFrame(),
+                                                core.curveTypeConstant(AnimationCurveType.BEZIER));
                                 writeBezierHandlesOnSequence(
                                         pa, sequence, applyEasing.startFrame(), null, pair.outHandle());
                                 writeBezierHandlesOnSequence(
@@ -1575,10 +1511,9 @@ final class EditorTimelineProjections {
                                 final Object sequence = mutableSequences.get(pa.guid());
                                 final double startVal = core.scalarValue(nativeAttr, frameStep.startFrame());
                                 final double endVal = core.scalarValue(nativeAttr, frameStep.endFrame());
-                                final AnimationCurveType baseCurve = core.curveType(core.resolver.invoke(
-                                        "cubism.editor-model.mutable-sequence.curve-type",
-                                        sequence,
-                                        frameStep.startFrame()));
+                                final AnimationCurveType baseCurve = core.curveType(core.handles()
+                                        .mutableSequenceCurveType()
+                                        .invoke(sequence, frameStep.startFrame()));
                                 final AnimationBezierHandle outHandle =
                                         readHandleOnSequence(sequence, frameStep.startFrame(), false);
                                 final AnimationBezierHandle inHandle =
@@ -1605,7 +1540,7 @@ final class EditorTimelineProjections {
                         }
                         for (final Object sequence : sequencesToForceUpdate) {
                             if (sequence != null) {
-                                core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", sequence);
+                                core.handles().mutableSequenceForceUpdate().invoke(sequence);
                             }
                         }
                         for (final Object trackSrc : formTracksToInvalidate) {
@@ -1650,7 +1585,7 @@ final class EditorTimelineProjections {
                 final int frame,
                 final AnimationBezierHandle inHandle,
                 final AnimationBezierHandle outHandle) {
-            final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
             if (point == null) {
                 throw new IllegalStateException("Keyframe disappeared before bezier handle write at frame " + frame);
             }
@@ -1658,19 +1593,19 @@ final class EditorTimelineProjections {
                     "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
             if (inHandle != null) {
                 pa.restoreHandle(
-                        core.resolver.invoke("cubism.editor-model.bezier-point.prev", point),
+                        core.handles().bezierPointPrev().invoke(point),
                         new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
             }
             if (outHandle != null) {
                 pa.restoreHandle(
-                        core.resolver.invoke("cubism.editor-model.bezier-point.next", point),
+                        core.handles().bezierPointNext().invoke(point),
                         new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
             }
         }
 
         private AnimationBezierHandle readHandleOnSequence(
                 final Object sequence, final int frame, final boolean incoming) {
-            final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
             if (point == null) {
                 return null;
             }
@@ -1678,11 +1613,10 @@ final class EditorTimelineProjections {
                     "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
             final HandleData hd = handleData(
                     core,
-                    core.resolver.invoke(
-                            incoming
-                                    ? "cubism.editor-model.bezier-point.prev"
-                                    : "cubism.editor-model.bezier-point.next",
-                            point));
+                    (incoming
+                                    ? core.handles().bezierPointPrev()
+                                    : core.handles().bezierPointNext())
+                            .invoke(point));
             return hd == null ? null : new AnimationBezierHandle(hd.frame(), hd.value(), hd.corner());
         }
 
@@ -1970,7 +1904,7 @@ final class EditorTimelineProjections {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 requireTextTrack();
-                final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+                final Object textLayer = core.handles().trackTextTextLayer().invoke(trackSource);
                 if (textLayer == null) {
                     throw new IllegalStateException("Text track has no TextLayer: " + guid);
                 }
@@ -1981,7 +1915,7 @@ final class EditorTimelineProjections {
                         "Turboism: Set Track Text Style",
                         () -> {
                             applyTextStyleToLayer(core, textLayer, style);
-                            core.resolver.invoke("cubism.editor-model.track-source.set-dirty", trackSource);
+                            core.handles().trackSourceSetDirty().invoke(trackSource);
                         },
                         () -> matchesTextStyle(core, textLayer, style));
                 return null;
@@ -1991,11 +1925,11 @@ final class EditorTimelineProjections {
         @Override
         public Optional<AnimationFormAnimation> formAnimation() {
             if (kind != AnimationTrackKind.LIVE2D_MODEL
-                    || !core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource)) {
+                    || !core.handles().trackModelClass().isInstance(trackSource)) {
                 return Optional.empty();
             }
             final Object formAnimationSet =
-                    core.resolver.invoke("cubism.editor-model.track-model.form-animation-set", trackSource);
+                    core.handles().trackModelFormAnimationSet().invoke(trackSource);
             if (formAnimationSet == null) {
                 return Optional.empty();
             }
@@ -2035,8 +1969,8 @@ final class EditorTimelineProjections {
                 if (!NativeParameterControllerBridge.isParamCtrlSupportedTrack(core.resolver, trackSource)) {
                     return Optional.empty();
                 }
-                final Object effect =
-                        core.resolver.invoke("cubism.editor-model.param-ctrl-track-source.group-effect", trackSource);
+                final EditorTimelineCallSites handles = core.handles();
+                final Object effect = handles.paramCtrlTrackSourceGroupEffect().invoke(trackSource);
                 if (effect == null) {
                     return Optional.empty();
                 }
@@ -2045,38 +1979,32 @@ final class EditorTimelineProjections {
                         effect,
                         "Editor animation Parameter Controller groups effect is invalid.");
                 final boolean active = core.flag(
-                        core.resolver.invoke("cubism.editor-model.effect.active", effect),
+                        handles.effectActive().invoke(effect),
                         "Editor animation Parameter Controller groups active flag");
-                final Object rawName = core.resolver.invoke("cubism.editor-model.param-ctrl-group-effect.name", effect);
+                final Object rawName = handles.paramCtrlGroupEffectName().invoke(effect);
                 final String effectName = rawName instanceof String s ? s : "";
-                final Object rawEffectId = core.resolver.invoke("cubism.editor-model.effect.id", effect);
+                final Object rawEffectId = handles.effectId().invoke(effect);
                 final String effectId = rawEffectId == null
                         ? "ParamCtrlGroups"
-                        : core.text(
-                                core.resolver.invoke("cubism.editor-model.id.value", rawEffectId),
-                                "Editor animation effect id");
-                final Object rawBlendPrefix = core.resolver.readStaticField(
-                        "cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix");
+                        : core.text(handles.idValue().invoke(rawEffectId), "Editor animation effect id");
+                final Object rawBlendPrefix =
+                        handles.paramCtrlGroupEffectBlendAttrIdPrefix().readStatic();
                 final String blendAttrPrefix = rawBlendPrefix instanceof String s && !s.isEmpty()
                         ? s
                         : DEFAULT_PARAM_CTRL_GROUP_BLEND_ATTR_PREFIX;
 
                 final Map<String, Object> domainGroupsByHeadGuid = new LinkedHashMap<>();
-                final Object groupSet =
-                        core.resolver.invoke("cubism.editor-model.param-ctrl-track-source.group-set", trackSource);
-                if (groupSet != null
-                        && core.resolver.isInstance("cubism.editor-model.param-ctrl-group-set.class", groupSet)) {
+                final Object groupSet = handles.paramCtrlTrackSourceGroupSet().invoke(trackSource);
+                if (groupSet != null && handles.paramCtrlGroupSetClass().isInstance(groupSet)) {
                     final Object rawDomainGroups =
-                            core.resolver.invoke("cubism.editor-model.param-ctrl-group-set.groups", groupSet);
+                            handles.paramCtrlGroupSetGroups().invoke(groupSet);
                     if (rawDomainGroups instanceof List<?> domainGroups) {
                         for (final Object domainGroup : domainGroups) {
                             if (domainGroup == null) {
                                 continue;
                             }
                             final String headGuid = guidOrNull(
-                                    core,
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.param-ctrl-group.head-guid", domainGroup));
+                                    handles, handles.paramCtrlGroupHeadGuid().invoke(domainGroup));
                             if (headGuid != null) {
                                 domainGroupsByHeadGuid.put(headGuid, domainGroup);
                             }
@@ -2087,35 +2015,32 @@ final class EditorTimelineProjections {
                 final boolean canReadBlendAttr = core.parameterControllerGroupBlendAuthorized();
                 final List<AnimationParamCtrlGroupsEffect.Group> groups = new ArrayList<>();
                 final Object rawMvGroups =
-                        core.resolver.invoke("cubism.editor-model.param-ctrl-group-effect.group-list", effect);
+                        handles.paramCtrlGroupEffectGroupList().invoke(effect);
                 if (rawMvGroups instanceof List<?> mvGroups) {
                     for (final Object mvGroup : mvGroups) {
-                        if (mvGroup == null
-                                || !core.resolver.isInstance(
-                                        "cubism.editor-model.mv-param-ctrl-group.class", mvGroup)) {
+                        if (mvGroup == null || !handles.mvParamCtrlGroupClass().isInstance(mvGroup)) {
                             continue;
                         }
                         final String headGuid = guidOrNull(
-                                core,
-                                core.resolver.readField("cubism.editor-model.mv-param-ctrl-group.head-guid", mvGroup));
+                                handles, handles.mvParamCtrlGroupHeadGuid().read(mvGroup));
                         if (headGuid == null) {
                             continue;
                         }
                         final boolean expanded = Boolean.TRUE.equals(
-                                core.resolver.readField("cubism.editor-model.mv-param-ctrl-group.expanded", mvGroup));
+                                handles.mvParamCtrlGroupExpanded().read(mvGroup));
                         final Object domainGroup = domainGroupsByHeadGuid.get(headGuid);
                         final List<String> controllerGuids = new ArrayList<>();
                         if (domainGroup != null) {
                             final Object rawMarkers =
-                                    core.resolver.invoke("cubism.editor-model.param-ctrl-group.markers", domainGroup);
+                                    handles.paramCtrlGroupMarkers().invoke(domainGroup);
                             if (rawMarkers instanceof List<?> markers) {
                                 for (final Object marker : markers) {
                                     if (marker == null) {
                                         continue;
                                     }
                                     final String markerGuid = guidOrNull(
-                                            core,
-                                            core.resolver.invoke("cubism.editor-model.param-ctrl-marker.guid", marker));
+                                            handles,
+                                            handles.paramCtrlMarkerGuid().invoke(marker));
                                     if (markerGuid != null) {
                                         controllerGuids.add(markerGuid);
                                     }
@@ -2127,8 +2052,8 @@ final class EditorTimelineProjections {
                         }
                         final Optional<AnimationAttribute> blendAttribute;
                         if (canReadBlendAttr && domainGroup != null) {
-                            final Object nativeBlendAttr = core.resolver.invoke(
-                                    "cubism.editor-model.param-ctrl-group-effect.find-blend-attr", effect, domainGroup);
+                            final Object nativeBlendAttr =
+                                    handles.paramCtrlGroupEffectFindBlendAttr().invoke(effect, domainGroup);
                             blendAttribute = nativeBlendAttr == null
                                     ? Optional.empty()
                                     : Optional.of(EditorAnimationTimelineAccess.projectAttribute(
@@ -2150,16 +2075,13 @@ final class EditorTimelineProjections {
                 }
 
                 final List<AnimationAttribute> markerAttributes = new ArrayList<>();
-                final Object rawAttrs = core.resolver.invoke("cubism.editor-model.effect.attrs", effect);
+                final Object rawAttrs = handles.effectAttrs().invoke(effect);
                 for (final Object attr : asAttributeList(rawAttrs)) {
                     if (attr == null) {
                         continue;
                     }
                     final String attrId = core.text(
-                            core.resolver.invoke(
-                                    "cubism.editor-model.id.value",
-                                    core.resolver.invoke("cubism.editor-model.attr.id", attr)),
-                            "Editor animation attribute id");
+                            handles.idValue().invoke(handles.attrId().invoke(attr)), "Editor animation attribute id");
                     if (attrId.startsWith(blendAttrPrefix)) {
                         continue;
                     }
@@ -2170,11 +2092,11 @@ final class EditorTimelineProjections {
             });
         }
 
-        private static String guidOrNull(final EditorTimelineAccessCore core, final Object rawGuid) {
+        private static String guidOrNull(final EditorTimelineCallSites handles, final Object rawGuid) {
             if (rawGuid == null) {
                 return null;
             }
-            final Object raw = core.resolver.invoke("cubism.editor-model.guid.value", rawGuid);
+            final Object raw = handles.guidValue().invoke(rawGuid);
             return raw instanceof String s && !s.isBlank() ? s : null;
         }
 
@@ -2402,7 +2324,7 @@ final class EditorTimelineProjections {
                     () -> {
                         final HashMap<Integer, String> updated = copyUserData();
                         updated.put(frame, value);
-                        core.resolver.invoke("cubism.editor-model.track-source.set-user-data", trackSource, updated);
+                        core.handles().trackSourceSetUserData().invoke(trackSource, updated);
                     },
                     () -> value.equals(copyUserData().get(frame)));
         }
@@ -2414,7 +2336,7 @@ final class EditorTimelineProjections {
                     () -> {
                         final HashMap<Integer, String> updated = copyUserData();
                         updated.remove(frame);
-                        core.resolver.invoke("cubism.editor-model.track-source.set-user-data", trackSource, updated);
+                        core.handles().trackSourceSetUserData().invoke(trackSource, updated);
                     },
                     () -> !copyUserData().containsKey(frame));
         }
@@ -2426,18 +2348,17 @@ final class EditorTimelineProjections {
             }
             editTrack(
                     "Turboism: Rename Track",
-                    () -> core.resolver.invoke("cubism.editor-model.track-source.set-name", trackSource, newName),
-                    () -> newName.equals(core.resolver.invoke("cubism.editor-model.track-source.name", trackSource)));
+                    () -> core.handles().trackSourceSetName().invoke(trackSource, newName),
+                    () -> newName.equals(core.handles().trackSourceName().invoke(trackSource)));
         }
 
         @Override
         public void setStartFrame(final int newStartFrame) {
             editTrack(
                     "Turboism: Set Track Start Frame",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-start", trackSource, newStartFrame),
+                    () -> core.handles().trackSourceSetStart().invoke(trackSource, newStartFrame),
                     () -> core.intValue(
-                                    core.resolver.invoke("cubism.editor-model.track-source.start", trackSource),
+                                    core.handles().trackSourceStart().invoke(trackSource),
                                     "Editor animation track start frame")
                             == newStartFrame);
         }
@@ -2449,10 +2370,9 @@ final class EditorTimelineProjections {
             }
             editTrack(
                     "Turboism: Set Track Duration",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-duration", trackSource, newDurationFrames),
+                    () -> core.handles().trackSourceSetDuration().invoke(trackSource, newDurationFrames),
                     () -> core.intValue(
-                                    core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                    core.handles().trackSourceDuration().invoke(trackSource),
                                     "Editor animation track duration")
                             == newDurationFrames);
         }
@@ -2461,9 +2381,9 @@ final class EditorTimelineProjections {
         public void setVisible(final boolean newVisible) {
             editTrack(
                     "Turboism: Set Track Visibility",
-                    () -> core.resolver.invoke("cubism.editor-model.track-source.set-visible", trackSource, newVisible),
+                    () -> core.handles().trackSourceSetVisible().invoke(trackSource, newVisible),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.track-source.visible", trackSource),
+                                    core.handles().trackSourceVisible().invoke(trackSource),
                                     "Editor animation track visibility")
                             == newVisible);
         }
@@ -2472,10 +2392,9 @@ final class EditorTimelineProjections {
         public void setEditable(final boolean newEditable) {
             editTrack(
                     "Turboism: Set Track Editability",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-editable", trackSource, newEditable),
+                    () -> core.handles().trackSourceSetEditable().invoke(trackSource, newEditable),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.track-source.editable", trackSource),
+                                    core.handles().trackSourceEditable().invoke(trackSource),
                                     "Editor animation track editability")
                             == newEditable);
         }
@@ -2484,10 +2403,8 @@ final class EditorTimelineProjections {
         public void setMuted(final boolean newMuted) {
             editTrack(
                     "Turboism: Set Track Mute",
-                    () -> core.resolver.invoke("cubism.editor-model.track-source.set-mute", trackSource, newMuted),
-                    () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.track-source.mute", trackSource),
-                                    "Editor animation track mute")
+                    () -> core.handles().trackSourceSetMute().invoke(trackSource, newMuted),
+                    () -> core.flag(core.handles().trackSourceMute().invoke(trackSource), "Editor animation track mute")
                             == newMuted);
         }
 
@@ -2495,9 +2412,9 @@ final class EditorTimelineProjections {
         public void setRepeat(final boolean newRepeat) {
             editTrack(
                     "Turboism: Set Track Repeat",
-                    () -> core.resolver.invoke("cubism.editor-model.track-source.set-repeat", trackSource, newRepeat),
+                    () -> core.handles().trackSourceSetRepeat().invoke(trackSource, newRepeat),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.track-source.repeat", trackSource),
+                                    core.handles().trackSourceRepeat().invoke(trackSource),
                                     "Editor animation track repeat")
                             == newRepeat);
         }
@@ -2507,7 +2424,7 @@ final class EditorTimelineProjections {
             return EditorHostThread.dispatch("Cubism animation track read", () -> {
                 core.requireCurrent();
                 return core.flag(
-                        core.resolver.invoke("cubism.editor-model.track-source.solo-switch", trackSource),
+                        core.handles().trackSourceSoloSwitch().invoke(trackSource),
                         "Editor animation track solo switch");
             });
         }
@@ -2516,10 +2433,9 @@ final class EditorTimelineProjections {
         public void setSoloSwitch(final boolean soloSwitch) {
             editTrack(
                     "Turboism: Set Track Solo Switch",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-solo-switch", trackSource, soloSwitch),
+                    () -> core.handles().trackSourceSetSoloSwitch().invoke(trackSource, soloSwitch),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.track-source.solo-switch", trackSource),
+                                    core.handles().trackSourceSoloSwitch().invoke(trackSource),
                                     "Editor animation track solo switch")
                             == soloSwitch);
         }
@@ -2529,7 +2445,7 @@ final class EditorTimelineProjections {
             return EditorHostThread.dispatch("Cubism animation track read", () -> {
                 core.requireCurrent();
                 return core.flag(
-                        core.resolver.invoke("cubism.editor-model.track-source.solo-or-visible", trackSource),
+                        core.handles().trackSourceSoloOrVisible().invoke(trackSource),
                         "Editor animation track solo or visible");
             });
         }
@@ -2539,7 +2455,7 @@ final class EditorTimelineProjections {
             return EditorHostThread.dispatch("Cubism animation track read", () -> {
                 core.requireCurrent();
                 return core.intValue(
-                        core.resolver.invoke("cubism.editor-model.track-source.internal-offset", trackSource),
+                        core.handles().trackSourceInternalOffset().invoke(trackSource),
                         "Editor animation track internal offset");
             });
         }
@@ -2548,11 +2464,9 @@ final class EditorTimelineProjections {
         public void setInternalOffset(final int internalOffset) {
             editTrack(
                     "Turboism: Set Track Internal Offset",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-internal-offset", trackSource, internalOffset),
+                    () -> core.handles().trackSourceSetInternalOffset().invoke(trackSource, internalOffset),
                     () -> core.intValue(
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.track-source.internal-offset", trackSource),
+                                    core.handles().trackSourceInternalOffset().invoke(trackSource),
                                     "Editor animation track internal offset")
                             == internalOffset);
         }
@@ -2562,7 +2476,7 @@ final class EditorTimelineProjections {
             return EditorHostThread.dispatch("Cubism animation track read", () -> {
                 core.requireCurrent();
                 return core.point2Value(
-                        core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
+                        core.handles().trackSourceOriginPoint().invoke(trackSource),
                         "Editor animation track origin point");
             });
         }
@@ -2575,26 +2489,17 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Point2 previous = core.point2Value(
-                        core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
+                        core.handles().trackSourceOriginPoint().invoke(trackSource),
                         "Editor animation track origin point");
                 core.writeWithLambdaUndo(
                         sceneDocument,
                         trackSource,
                         "Turboism: Set Track Origin Point",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.track-source.set-origin-point",
-                                trackSource,
-                                core.vector2(previous)),
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.track-source.set-origin-point",
-                                trackSource,
-                                core.vector2(originPoint)),
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.track-source.set-origin-point",
-                                trackSource,
-                                core.vector2(originPoint)),
+                        () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(previous)),
+                        () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(originPoint)),
+                        () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(originPoint)),
                         () -> originPoint.equals(core.point2Value(
-                                core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
+                                core.handles().trackSourceOriginPoint().invoke(trackSource),
                                 "Editor animation track origin point")));
                 return null;
             });
@@ -2620,7 +2525,7 @@ final class EditorTimelineProjections {
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object created = createTrack(core, sceneSource, childKind, childName, false);
                 final int insertIndex = core.list(
-                                core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
+                                core.handles().trackGroupChildren().invoke(trackSource),
                                 "Editor animation group track children")
                         .size();
                 core.write(
@@ -2629,12 +2534,9 @@ final class EditorTimelineProjections {
                         childKind == AnimationTrackKind.GROUP
                                 ? "Turboism: Add Child Group Track"
                                 : "Turboism: Add Child Animation Track",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.track-group.add-child",
-                                trackSource,
-                                created,
-                                insertIndex,
-                                Boolean.TRUE),
+                        () -> core.handles()
+                                .trackGroupAddChild()
+                                .invoke(trackSource, created, insertIndex, Boolean.TRUE),
                         () -> containsTrack(core, trackSource, created)
                                 && verifyTrackDefaultInvariants(core, created, childKind));
                 return projector.track(created, sceneSource, fileContent, 1);
@@ -2661,7 +2563,7 @@ final class EditorTimelineProjections {
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object created = createTrack(core, sceneSource, childKind, childName, true);
                 final int insertIndex = core.list(
-                                core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
+                                core.handles().trackGroupChildren().invoke(trackSource),
                                 "Editor animation group track children")
                         .size();
                 core.write(
@@ -2670,12 +2572,7 @@ final class EditorTimelineProjections {
                         "Turboism: Add Bound Child Animation Track",
                         () -> {
                             applyTrackAssetBinding(core, sceneSource, created, childKind, binding, resolvedFile, true);
-                            core.resolver.invoke(
-                                    "cubism.editor-model.track-group.add-child",
-                                    trackSource,
-                                    created,
-                                    insertIndex,
-                                    Boolean.TRUE);
+                            core.handles().trackGroupAddChild().invoke(trackSource, created, insertIndex, Boolean.TRUE);
                         },
                         () -> containsTrack(core, trackSource, created)
                                 && verifyTrackAssetBinding(core, created, childKind, binding));
@@ -2741,8 +2638,7 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         trackSource,
                         "Turboism: Remove Child Track",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.track-group.remove-child", trackSource, child, Boolean.TRUE),
+                        () -> core.handles().trackGroupRemoveChild().invoke(trackSource, child, Boolean.TRUE),
                         () -> !containsTrack(core, trackSource, child));
                 return null;
             });
@@ -2829,21 +2725,14 @@ final class EditorTimelineProjections {
                         "Turboism: Set Track Parameter Keyframes",
                         () -> {
                             if (durationFrames.isPresent()) {
-                                core.resolver.invoke(
-                                        "cubism.editor-model.track-source.set-duration",
-                                        trackSource,
-                                        durationFrames.getAsInt());
+                                core.handles().trackSourceSetDuration().invoke(trackSource, durationFrames.getAsInt());
                             }
                             for (final Map.Entry<ProjectedAttribute, Map<Integer, Double>> entry : matched) {
                                 final Object nativeAttr = AnimationBakingBridge.resolveCurveBuilder(
                                         trackSource, entry.getKey(), entry.getKey()::nativeAttribute);
                                 for (final Map.Entry<Integer, Double> kf :
                                         entry.getValue().entrySet()) {
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.attr.set-value-auto",
-                                            nativeAttr,
-                                            kf.getKey(),
-                                            kf.getValue());
+                                    core.handles().attrSetValueAuto().invoke(nativeAttr, kf.getKey(), kf.getValue());
                                     written[0]++;
                                 }
                             }
@@ -2851,8 +2740,9 @@ final class EditorTimelineProjections {
                         () -> {
                             if (durationFrames.isPresent()
                                     && core.intValue(
-                                                    core.resolver.invoke(
-                                                            "cubism.editor-model.track-source.duration", trackSource),
+                                                    core.handles()
+                                                            .trackSourceDuration()
+                                                            .invoke(trackSource),
                                                     "Editor animation track duration")
                                             != durationFrames.getAsInt()) {
                                 return false;
@@ -2885,7 +2775,7 @@ final class EditorTimelineProjections {
         }
 
         private HashMap<Integer, String> copyUserData() {
-            final Object raw = core.resolver.invoke("cubism.editor-model.track-source.user-data", trackSource);
+            final Object raw = core.handles().trackSourceUserData().invoke(trackSource);
             final HashMap<Integer, String> copy = new HashMap<>();
             if (raw instanceof Map<?, ?> existing) {
                 for (Map.Entry<?, ?> entry : existing.entrySet()) {
@@ -2899,7 +2789,7 @@ final class EditorTimelineProjections {
 
         private void requireGroupTrack() {
             if (kind != AnimationTrackKind.GROUP
-                    || !core.resolver.isInstance("cubism.editor-model.track-group.class", trackSource)) {
+                    || !core.handles().trackGroupClass().isInstance(trackSource)) {
                 throw new IllegalStateException("Track is not a group track: " + guid);
             }
         }
@@ -2911,7 +2801,7 @@ final class EditorTimelineProjections {
                 if (!isMotionExportableTrack()) {
                     return Optional.empty();
                 }
-                final Object effect = core.resolver.invoke("cubism.editor-model.track-model.eye-blink", trackSource);
+                final Object effect = core.handles().trackModelEyeBlink().invoke(trackSource);
                 if (effect == null) {
                     return Optional.empty();
                 }
@@ -2924,19 +2814,16 @@ final class EditorTimelineProjections {
         }
 
         private AnimationEyeBlinkEffect readEyeBlinkEffectOnEdt(final Object effect) {
-            final boolean active = core.flag(
-                    core.resolver.invoke("cubism.editor-model.effect.active", effect),
-                    "Editor animation EyeBlink active flag");
-            final Object rawName = core.resolver.invoke("cubism.editor-model.effect-eye-blink.name", effect);
+            final boolean active =
+                    core.flag(core.handles().effectActive().invoke(effect), "Editor animation EyeBlink active flag");
+            final Object rawName = core.handles().effectEyeBlinkName().invoke(effect);
             final String effectName = rawName instanceof String s ? s : "";
             final List<ParameterId> paramIds = decodeEffectParameterIds(
-                    core.resolver.invoke("cubism.editor-model.effect-eye-blink.param-attr-ids", effect));
+                    core.handles().effectEyeBlinkParamAttrIds().invoke(effect));
             final boolean invert = core.flag(
-                    core.resolver.readField("cubism.editor-model.effect-eye-blink.invert", effect),
-                    "Editor animation EyeBlink invert flag");
+                    core.handles().effectEyeBlinkInvert().read(effect), "Editor animation EyeBlink invert flag");
             final boolean relative = core.flag(
-                    core.resolver.readField("cubism.editor-model.effect-eye-blink.relative", effect),
-                    "Editor animation EyeBlink relative flag");
+                    core.handles().effectEyeBlinkRelative().read(effect), "Editor animation EyeBlink relative flag");
             return new AnimationEyeBlinkEffect(active, effectName, paramIds, invert, relative);
         }
 
@@ -2947,8 +2834,7 @@ final class EditorTimelineProjections {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 requireMotionExportableTrack();
-                final Object nativeEffect =
-                        core.resolver.invoke("cubism.editor-model.track-model.eye-blink", trackSource);
+                final Object nativeEffect = core.handles().trackModelEyeBlink().invoke(trackSource);
                 if (nativeEffect == null) {
                     throw new IllegalStateException("Motion-exportable track has no EyeBlink effect: " + guid);
                 }
@@ -2963,18 +2849,11 @@ final class EditorTimelineProjections {
                         nativeEffect,
                         "Turboism: Set EyeBlink Effect",
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect.set-active", nativeEffect, effect.active());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-eye-blink.set-name", nativeEffect, effect.name());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-eye-blink.set-param-attr-ids",
-                                    nativeEffect,
-                                    attrIdList);
-                            core.resolver.writeField(
-                                    "cubism.editor-model.effect-eye-blink.invert", nativeEffect, effect.invert());
-                            core.resolver.writeField(
-                                    "cubism.editor-model.effect-eye-blink.relative", nativeEffect, effect.relative());
+                            core.handles().effectSetActive().invoke(nativeEffect, effect.active());
+                            core.handles().effectEyeBlinkSetName().invoke(nativeEffect, effect.name());
+                            core.handles().effectEyeBlinkSetParamAttrIds().invoke(nativeEffect, attrIdList);
+                            core.handles().effectEyeBlinkInvert().write(nativeEffect, effect.invert());
+                            core.handles().effectEyeBlinkRelative().write(nativeEffect, effect.relative());
                         },
                         () -> effect.equals(readEyeBlinkEffectOnEdt(nativeEffect)));
                 return null;
@@ -2988,7 +2867,7 @@ final class EditorTimelineProjections {
                 if (!isMotionExportableTrack()) {
                     return Optional.empty();
                 }
-                final Object effect = core.resolver.invoke("cubism.editor-model.track-model.lip-sync", trackSource);
+                final Object effect = core.handles().trackModelLipSync().invoke(trackSource);
                 if (effect == null) {
                     return Optional.empty();
                 }
@@ -3001,21 +2880,18 @@ final class EditorTimelineProjections {
         }
 
         private AnimationLipSyncEffect readLipSyncEffectOnEdt(final Object effect) {
-            final boolean active = core.flag(
-                    core.resolver.invoke("cubism.editor-model.effect.active", effect),
-                    "Editor animation LipSync active flag");
-            final Object rawName = core.resolver.invoke("cubism.editor-model.effect-lip-sync.name", effect);
+            final boolean active =
+                    core.flag(core.handles().effectActive().invoke(effect), "Editor animation LipSync active flag");
+            final Object rawName = core.handles().effectLipSyncName().invoke(effect);
             final String effectName = rawName instanceof String s ? s : "";
             final List<ParameterId> paramIds = decodeEffectParameterIds(
-                    core.resolver.invoke("cubism.editor-model.effect-lip-sync.param-attr-ids", effect));
+                    core.handles().effectLipSyncParamAttrIds().invoke(effect));
             final boolean invert = core.flag(
-                    core.resolver.invoke("cubism.editor-model.effect-lip-sync.invert", effect),
-                    "Editor animation LipSync invert flag");
+                    core.handles().effectLipSyncInvert().invoke(effect), "Editor animation LipSync invert flag");
             final boolean relative = core.flag(
-                    core.resolver.invoke("cubism.editor-model.effect-lip-sync.relative", effect),
-                    "Editor animation LipSync relative flag");
+                    core.handles().effectLipSyncRelative().invoke(effect), "Editor animation LipSync relative flag");
             final Object rawSyncGuid =
-                    core.resolver.readField("cubism.editor-model.effect-lip-sync.sync-track-guid", effect);
+                    core.handles().effectLipSyncSyncTrackGuid().read(effect);
             final Optional<String> syncGuid = rawSyncGuid == null
                     ? Optional.empty()
                     : Optional.of(core.guidValue(rawSyncGuid, "Editor animation LipSync sync track guid"));
@@ -3042,8 +2918,7 @@ final class EditorTimelineProjections {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 requireMotionExportableTrack();
-                final Object nativeEffect =
-                        core.resolver.invoke("cubism.editor-model.track-model.lip-sync", trackSource);
+                final Object nativeEffect = core.handles().trackModelLipSync().invoke(trackSource);
                 if (nativeEffect == null) {
                     throw new IllegalStateException("Motion-exportable track has no LipSync effect: " + guid);
                 }
@@ -3061,22 +2936,12 @@ final class EditorTimelineProjections {
                         nativeEffect,
                         "Turboism: Set LipSync Effect",
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect.set-active", nativeEffect, effect.active());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-lip-sync.set-name", nativeEffect, effect.name());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-lip-sync.set-param-attr-ids", nativeEffect, attrIdList);
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-lip-sync.set-invert", nativeEffect, effect.invert());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-lip-sync.set-relative",
-                                    nativeEffect,
-                                    effect.relative());
-                            core.resolver.writeField(
-                                    "cubism.editor-model.effect-lip-sync.sync-track-guid",
-                                    nativeEffect,
-                                    nativeSyncGuid);
+                            core.handles().effectSetActive().invoke(nativeEffect, effect.active());
+                            core.handles().effectLipSyncSetName().invoke(nativeEffect, effect.name());
+                            core.handles().effectLipSyncSetParamAttrIds().invoke(nativeEffect, attrIdList);
+                            core.handles().effectLipSyncSetInvert().invoke(nativeEffect, effect.invert());
+                            core.handles().effectLipSyncSetRelative().invoke(nativeEffect, effect.relative());
+                            core.handles().effectLipSyncSyncTrackGuid().write(nativeEffect, nativeSyncGuid);
                         },
                         () -> effect.equals(readLipSyncEffectOnEdt(nativeEffect)));
                 return null;
@@ -3090,7 +2955,7 @@ final class EditorTimelineProjections {
                 if (!isLive2dModelTrack()) {
                     return Optional.empty();
                 }
-                final Object effect = core.resolver.invoke("cubism.editor-model.track-model.form-edit", trackSource);
+                final Object effect = core.handles().trackModelFormEdit().invoke(trackSource);
                 if (effect == null) {
                     return Optional.empty();
                 }
@@ -3104,13 +2969,13 @@ final class EditorTimelineProjections {
 
         private AnimationFormEditEffect readFormEditEffectOnEdt(final Object effect) {
             final boolean applyEditResult = core.flag(
-                    core.resolver.invoke("cubism.editor-model.effect-form-edit.apply-edit-result", effect),
+                    core.handles().effectFormEditApplyEditResult().invoke(effect),
                     "Editor animation FormEdit applyEditResult flag");
             final boolean localFormAnimation = core.flag(
-                    core.resolver.invoke("cubism.editor-model.effect-form-edit.local-form-animation", effect),
+                    core.handles().effectFormEditLocalFormAnimation().invoke(effect),
                     "Editor animation FormEdit localFormAnimation flag");
             final boolean flattenView = core.flag(
-                    core.resolver.invoke("cubism.editor-model.effect-form-edit.flatten-view", effect),
+                    core.handles().effectFormEditFlattenView().invoke(effect),
                     "Editor animation FormEdit flattenView flag");
             return new AnimationFormEditEffect(applyEditResult, localFormAnimation, flattenView);
         }
@@ -3122,8 +2987,7 @@ final class EditorTimelineProjections {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 requireLive2dModelTrack();
-                final Object nativeEffect =
-                        core.resolver.invoke("cubism.editor-model.track-model.form-edit", trackSource);
+                final Object nativeEffect = core.handles().trackModelFormEdit().invoke(trackSource);
                 if (nativeEffect == null) {
                     throw new IllegalStateException("Live2D model track has no FormEdit effect: " + guid);
                 }
@@ -3137,18 +3001,13 @@ final class EditorTimelineProjections {
                         nativeEffect,
                         "Turboism: Set FormEdit Effect",
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-form-edit.set-apply-edit-result",
-                                    nativeEffect,
-                                    effect.applyEditResult());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-form-edit.set-local-form-animation",
-                                    nativeEffect,
-                                    effect.localFormAnimation());
-                            core.resolver.invoke(
-                                    "cubism.editor-model.effect-form-edit.set-flatten-view",
-                                    nativeEffect,
-                                    effect.flattenView());
+                            core.handles()
+                                    .effectFormEditSetApplyEditResult()
+                                    .invoke(nativeEffect, effect.applyEditResult());
+                            core.handles()
+                                    .effectFormEditSetLocalFormAnimation()
+                                    .invoke(nativeEffect, effect.localFormAnimation());
+                            core.handles().effectFormEditSetFlattenView().invoke(nativeEffect, effect.flattenView());
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> effect.equals(readFormEditEffectOnEdt(nativeEffect)));
@@ -3158,12 +3017,12 @@ final class EditorTimelineProjections {
 
         private boolean isLive2dModelTrack() {
             return kind == AnimationTrackKind.LIVE2D_MODEL
-                    && core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource);
+                    && core.handles().trackModelClass().isInstance(trackSource);
         }
 
         private boolean isMotionExportableTrack() {
             return (kind == AnimationTrackKind.LIVE2D_MODEL || kind == AnimationTrackKind.MOC3)
-                    && core.resolver.isInstance("cubism.editor-model.track-motion-exportable.class", trackSource);
+                    && core.handles().trackMotionExportableClass().isInstance(trackSource);
         }
 
         @Override
@@ -3188,11 +3047,11 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         trackSource,
                         "Turboism: Set Scene Track Work Area Reference",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.track-scene.set-work-area-referenced", trackSource, referenced),
+                        () -> core.handles().trackSceneSetWorkAreaReferenced().invoke(trackSource, referenced),
                         () -> core.flag(
-                                        core.resolver.invoke(
-                                                "cubism.editor-model.track-scene.work-area-referenced", trackSource),
+                                        core.handles()
+                                                .trackSceneWorkAreaReferenced()
+                                                .invoke(trackSource),
                                         "Editor animation scene track work-area reference flag")
                                 == referenced);
                 return null;
@@ -3212,18 +3071,13 @@ final class EditorTimelineProjections {
                         "Turboism: Set Scene Track Time Remapping",
                         () -> {
                             if (enabled) {
-                                core.resolver.invoke(
-                                        "cubism.editor-model.track-scene.add-time-remap-effect",
-                                        trackSource,
-                                        Boolean.FALSE);
+                                core.handles().trackSceneAddTimeRemapEffect().invoke(trackSource, Boolean.FALSE);
                             } else {
-                                core.resolver.invoke(
-                                        "cubism.editor-model.track-scene.remove-time-remap-effect", trackSource);
+                                core.handles().trackSceneRemoveTimeRemapEffect().invoke(trackSource);
                             }
                         },
                         () -> core.flag(
-                                        core.resolver.invoke(
-                                                "cubism.editor-model.track-scene.time-remapped", trackSource),
+                                        core.handles().trackSceneTimeRemapped().invoke(trackSource),
                                         "Editor animation scene track time remapping flag")
                                 == enabled);
                 return null;
@@ -3442,14 +3296,14 @@ final class EditorTimelineProjections {
 
         private void requireTextTrack() {
             if (kind != AnimationTrackKind.TEXT
-                    || !core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)) {
+                    || !core.handles().trackTextClass().isInstance(trackSource)) {
                 throw new IllegalStateException("Track is not a text track: " + guid);
             }
         }
 
         private void requireSceneTrack() {
             if (kind != AnimationTrackKind.SCENE
-                    || !core.resolver.isInstance("cubism.editor-model.track-scene.class", trackSource)) {
+                    || !core.handles().trackSceneClass().isInstance(trackSource)) {
                 throw new IllegalStateException("Track is not a nested scene track: " + guid);
             }
         }
@@ -3477,8 +3331,7 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 final String raw = core.text(
-                        core.resolver.invoke("cubism.editor-model.id.value", attrId),
-                        "Editor animation effect parameter attribute id");
+                        core.handles().idValue().invoke(attrId), "Editor animation effect parameter attribute id");
                 final String paramId = raw.startsWith("live2dParam_") ? raw.substring("live2dParam_".length()) : raw;
                 if (!paramId.isBlank()) {
                     result.add(new ParameterId(paramId));
@@ -3535,8 +3388,7 @@ final class EditorTimelineProjections {
 
         private void collectScopeTracks(final AnimationFormScope scope, final List<AnimationFormObjectTrack> output) {
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            final Object rawMap =
-                    core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+            final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
             if (!(rawMap instanceof Map<?, ?> map)) {
                 return;
             }
@@ -3544,26 +3396,25 @@ final class EditorTimelineProjections {
                 if (keyForms == null) {
                     continue;
                 }
-                final Object rawObjectGuid = core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms);
+                final Object rawObjectGuid = core.handles().formKeyFormsGuid().invoke(keyForms);
                 final String objectGuid = core.guidValue(rawObjectGuid, "Form animation object guid");
-                final Object rawName = core.resolver.invoke("cubism.editor-model.form-key-forms.name", keyForms);
+                final Object rawName = core.handles().formKeyFormsName().invoke(keyForms);
                 final String objectName = rawName instanceof String text ? text : "";
                 final Optional<String> parentDeformerGuid = readParentDeformerGuid(keyForms);
                 final Optional<Boolean> topologyMatched = readTopologyMatched(rawObjectGuid, isLocal);
-                final List<?> frameEntries = core.list(
-                        core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
-                        "Form animation keyframes");
+                final List<?> frameEntries =
+                        core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes");
                 final List<AnimationFormKeyframe> keyframes = new ArrayList<>(frameEntries.size());
                 for (Object entry : frameEntries) {
                     if (entry == null) {
                         continue;
                     }
-                    final int frame = core.intValue(
-                            core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
-                            "Form animation keyframe pos");
-                    final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
+                    final int frame =
+                            core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
+                    final Object targetForm =
+                            core.handles().formFrameTargetForm().invoke(entry);
                     final Object originalForm =
-                            core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+                            core.handles().formFrameOriginalForm().invoke(entry);
                     keyframes.add(projectKeyframe(frame, targetForm, originalForm));
                 }
                 keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
@@ -3574,7 +3425,7 @@ final class EditorTimelineProjections {
 
         private Optional<String> readParentDeformerGuid(final Object keyForms) {
             final Object rawParentGuid =
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.parent-deformer-guid", keyForms);
+                    core.handles().formKeyFormsParentDeformerGuid().invoke(keyForms);
             if (rawParentGuid == null) {
                 return Optional.empty();
             }
@@ -3586,8 +3437,8 @@ final class EditorTimelineProjections {
             if (paramGuid == null) {
                 return Optional.empty();
             }
-            final Object rawResult = core.resolver.invoke(
-                    "cubism.editor-model.form-animation-set.is-same-topology", formAnimationSet, paramGuid, isLocal);
+            final Object rawResult =
+                    core.handles().formAnimationSetIsSameTopology().invoke(formAnimationSet, paramGuid, isLocal);
             return rawResult instanceof Boolean matched ? Optional.of(matched) : Optional.empty();
         }
 
@@ -3595,18 +3446,15 @@ final class EditorTimelineProjections {
             if (targetForm == null) {
                 return List.of();
             }
-            final List<?> pointRefs = core.list(
-                    core.resolver.invoke("cubism.editor-model.form.all-point-ref", targetForm),
-                    "Form animation point references");
+            final List<?> pointRefs =
+                    core.list(core.handles().formAllPointRef().invoke(targetForm), "Form animation point references");
             final List<AnimationFormPoint> points = new ArrayList<>(pointRefs.size());
             for (Object pointRef : pointRefs) {
-                final Object pos = core.resolver.invoke("cubism.editor-model.point-ref.pos", pointRef);
+                final Object pos = core.handles().pointRefPos().invoke(pointRef);
                 core.requireInstance(
                         "cubism.editor-model.vector2.class", pos, "Form animation point position is invalid.");
-                final float x = core.floatValue(
-                        core.resolver.invoke("cubism.editor-model.vector2.x", pos), "Form animation point X");
-                final float y = core.floatValue(
-                        core.resolver.invoke("cubism.editor-model.vector2.y", pos), "Form animation point Y");
+                final float x = core.floatValue(core.handles().vector2X().invoke(pos), "Form animation point X");
+                final float y = core.floatValue(core.handles().vector2Y().invoke(pos), "Form animation point Y");
                 points.add(new AnimationFormPoint(x, y));
             }
             return List.copyOf(points);
@@ -3631,34 +3479,33 @@ final class EditorTimelineProjections {
                 core.write(
                         sceneDocument,
                         "Turboism: Create Form Animation Keyframe",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                        () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                         () -> {
-                            final Object form = core.resolver.invoke(
-                                    "cubism.editor-model.form-animation-set.create-keyframe",
-                                    formAnimationSet,
-                                    paramGuid,
-                                    frame,
-                                    copyPreviousForm,
-                                    isLocal,
-                                    Boolean.TRUE,
-                                    Boolean.FALSE);
+                            final Object form = core.handles()
+                                    .formAnimationSetCreateKeyframe()
+                                    .invoke(
+                                            formAnimationSet,
+                                            paramGuid,
+                                            frame,
+                                            copyPreviousForm,
+                                            isLocal,
+                                            Boolean.TRUE,
+                                            Boolean.FALSE);
                             if (form == null) {
                                 throw new IllegalStateException(
                                         "Cubism did not create a Form Animation keyframe for object: " + objectGuid);
                             }
                             createdForm[0] = form;
-                            core.resolver.invoke(
-                                    "cubism.editor-model.form-animation-set.update-track-instance",
-                                    formAnimationSet,
-                                    frame,
-                                    Boolean.TRUE);
+                            core.handles()
+                                    .formAnimationSetUpdateTrackInstance()
+                                    .invoke(formAnimationSet, frame, Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> hasFormKeyframe(objectGuid, scope, frame));
                 final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-                final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
-                final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+                final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
+                final Object originalForm =
+                        core.handles().formFrameOriginalForm().invoke(entry);
                 return projectKeyframe(frame, targetForm != null ? targetForm : createdForm[0], originalForm);
             });
         }
@@ -3696,21 +3543,16 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object targetForm = findTargetForm(objectGuid, scope, frame);
-                final boolean isDrawable =
-                        core.resolver.isInstance("cubism.editor-model.drawable-form.class", targetForm);
-                final boolean isDeformer =
-                        core.resolver.isInstance("cubism.editor-model.deformer-form.class", targetForm);
-                final boolean isRotation =
-                        core.resolver.isInstance("cubism.editor-model.rotation-form.class", targetForm);
-                final boolean isArtPath =
-                        core.resolver.isInstance("cubism.editor-model.art-path-form.class", targetForm);
+                final boolean isDrawable = core.handles().drawableFormClass().isInstance(targetForm);
+                final boolean isDeformer = core.handles().deformerFormClass().isInstance(targetForm);
+                final boolean isRotation = core.handles().rotationFormClass().isInstance(targetForm);
+                final boolean isArtPath = core.handles().artPathFormClass().isInstance(targetForm);
                 validatePatchCompatibility(patch, isDrawable, isDeformer, isRotation, isArtPath);
 
                 final List<?> pointRefs;
                 if (patch.points().isPresent()) {
                     pointRefs = core.list(
-                            core.resolver.invoke("cubism.editor-model.form.all-point-ref", targetForm),
-                            "Form animation point references");
+                            core.handles().formAllPointRef().invoke(targetForm), "Form animation point references");
                     final List<AnimationFormPoint> expectedPoints =
                             patch.points().orElseThrow();
                     if (pointRefs.size() != expectedPoints.size()) {
@@ -3724,7 +3566,7 @@ final class EditorTimelineProjections {
                 final List<?> nativeArtPathPoints;
                 if (patch.artPathPoints().isPresent()) {
                     nativeArtPathPoints = core.list(
-                            core.resolver.invoke("cubism.editor-model.art-path-form.positions", targetForm),
+                            core.handles().artPathFormPositions().invoke(targetForm),
                             "Form animation ArtPath control points");
                     final List<ArtPathPoint> expectedArtPathPoints =
                             patch.artPathPoints().orElseThrow();
@@ -3745,8 +3587,7 @@ final class EditorTimelineProjections {
                 core.write(
                         sceneDocument,
                         "Turboism: Update Form Animation Keyframe",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                        () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                         () -> {
                             if (patch.points().isPresent()) {
                                 final List<AnimationFormPoint> targetPoints =
@@ -3755,43 +3596,35 @@ final class EditorTimelineProjections {
                                     final AnimationFormPoint pt = targetPoints.get(i);
                                     final Object vector = core.resolver.construct(
                                             "cubism.editor-model.vector2.create", (float) pt.x(), (float) pt.y());
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.point-ref.move-to-local",
-                                            pointRefs.get(i),
-                                            vector,
-                                            1.0f);
+                                    core.handles().pointRefMoveToLocal().invoke(pointRefs.get(i), vector, 1.0f);
                                 }
                             }
                             if (patch.drawOrder().isPresent()) {
-                                core.resolver.invoke(
-                                        "cubism.editor-model.drawable-form.set-draw-order",
-                                        targetForm,
-                                        patch.drawOrder().orElseThrow());
+                                core.handles()
+                                        .drawableFormSetDrawOrder()
+                                        .invoke(targetForm, patch.drawOrder().orElseThrow());
                             }
                             if (patch.opacity().isPresent()) {
-                                final String opacitySetter = isDrawable
-                                        ? "cubism.editor-model.drawable-form.set-opacity"
-                                        : "cubism.editor-model.deformer-form.set-opacity";
-                                core.resolver.invoke(
-                                        opacitySetter,
-                                        targetForm,
-                                        patch.opacity().orElseThrow());
+                                final var opacitySetter = isDrawable
+                                        ? core.handles().drawableFormSetOpacity()
+                                        : core.handles().deformerFormSetOpacity();
+                                opacitySetter.invoke(targetForm, patch.opacity().orElseThrow());
                             }
                             if (patch.multiplyColor().isPresent()) {
-                                final String multiplyGetter = isDrawable
-                                        ? "cubism.editor-model.drawable-form.multiply-color"
-                                        : "cubism.editor-model.deformer-form.multiply-color";
+                                final var multiplyGetter = isDrawable
+                                        ? core.handles().drawableFormMultiplyColor()
+                                        : core.handles().deformerFormMultiplyColor();
                                 writeFloatColor(
-                                        core.resolver.invoke(multiplyGetter, targetForm),
+                                        multiplyGetter.invoke(targetForm),
                                         patch.multiplyColor().orElseThrow(),
                                         "multiplyColor");
                             }
                             if (patch.screenColor().isPresent()) {
-                                final String screenGetter = isDrawable
-                                        ? "cubism.editor-model.drawable-form.screen-color"
-                                        : "cubism.editor-model.deformer-form.screen-color";
+                                final var screenGetter = isDrawable
+                                        ? core.handles().drawableFormScreenColor()
+                                        : core.handles().deformerFormScreenColor();
                                 writeFloatColor(
-                                        core.resolver.invoke(screenGetter, targetForm),
+                                        screenGetter.invoke(targetForm),
                                         patch.screenColor().orElseThrow(),
                                         "screenColor");
                             }
@@ -3803,12 +3636,10 @@ final class EditorTimelineProjections {
                                         nativeArtPathPoints,
                                         patch.artPathPoints().orElseThrow());
                             }
-                            core.resolver.invoke("cubism.editor-model.form.set-updated", targetForm);
-                            core.resolver.invoke(
-                                    "cubism.editor-model.form-animation-set.update-track-instance",
-                                    formAnimationSet,
-                                    frame,
-                                    Boolean.TRUE);
+                            core.handles().formSetUpdated().invoke(targetForm);
+                            core.handles()
+                                    .formAnimationSetUpdateTrackInstance()
+                                    .invoke(formAnimationSet, frame, Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> matchesFormPatch(targetForm, patch));
@@ -3830,20 +3661,14 @@ final class EditorTimelineProjections {
                 core.write(
                         sceneDocument,
                         "Turboism: Remove Form Animation Keyframe",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                        () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.form-animation-set.remove-keyframe",
-                                    formAnimationSet,
-                                    paramGuid,
-                                    frame,
-                                    isLocal);
-                            core.resolver.invoke(
-                                    "cubism.editor-model.form-animation-set.update-track-instance",
-                                    formAnimationSet,
-                                    frame,
-                                    Boolean.TRUE);
+                            core.handles()
+                                    .formAnimationSetRemoveKeyframe()
+                                    .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                            core.handles()
+                                    .formAnimationSetUpdateTrackInstance()
+                                    .invoke(formAnimationSet, frame, Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> !hasFormKeyframe(objectGuid, scope, frame));
@@ -3860,7 +3685,8 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-                final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+                final Object originalForm =
+                        core.handles().formFrameOriginalForm().invoke(entry);
                 final Optional<AnimationFormState> expectedOriginal = readFormState(originalForm);
                 final Object paramGuid =
                         core.resolver.construct("cubism.editor-model.param-controllable-guid.create", uuid);
@@ -3868,20 +3694,14 @@ final class EditorTimelineProjections {
                 core.write(
                         sceneDocument,
                         "Turboism: Reset Form Animation Keyframe",
-                        () -> core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                        () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                         () -> {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.form-animation-set.reset-keyframe",
-                                    formAnimationSet,
-                                    paramGuid,
-                                    frame,
-                                    isLocal);
-                            core.resolver.invoke(
-                                    "cubism.editor-model.form-animation-set.update-track-instance",
-                                    formAnimationSet,
-                                    frame,
-                                    Boolean.TRUE);
+                            core.handles()
+                                    .formAnimationSetResetKeyframe()
+                                    .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                            core.handles()
+                                    .formAnimationSetUpdateTrackInstance()
+                                    .invoke(formAnimationSet, frame, Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> {
@@ -3911,7 +3731,7 @@ final class EditorTimelineProjections {
                 if (keyForms == null) {
                     return Optional.empty();
                 }
-                final Object attr = core.resolver.invoke("cubism.editor-model.form-key-forms.time-remapping", keyForms);
+                final Object attr = core.handles().formKeyFormsTimeRemapping().invoke(keyForms);
                 if (attr == null) {
                     return Optional.empty();
                 }
@@ -3946,8 +3766,8 @@ final class EditorTimelineProjections {
                 if (keyForms == null) {
                     return Optional.empty();
                 }
-                final Object interpolated = core.resolver.invoke(
-                        "cubism.editor-model.form-key-forms.interpolated-form", keyForms, frame, null);
+                final Object interpolated =
+                        core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
                 if (interpolated == null) {
                     return Optional.empty();
                 }
@@ -3968,8 +3788,8 @@ final class EditorTimelineProjections {
                 if (keyForms == null) {
                     return Optional.empty();
                 }
-                final Object interpolated = core.resolver.invoke(
-                        "cubism.editor-model.form-key-forms.interpolated-form", keyForms, frame, null);
+                final Object interpolated =
+                        core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
                 return readFormState(interpolated);
             });
         }
@@ -3979,15 +3799,14 @@ final class EditorTimelineProjections {
                 return Optional.empty();
             }
             final List<AnimationFormPoint> points = readFormPoints(form);
-            final boolean isDrawable = core.resolver.isInstance("cubism.editor-model.drawable-form.class", form);
-            final boolean isDeformer = core.resolver.isInstance("cubism.editor-model.deformer-form.class", form);
-            final boolean isRotation = core.resolver.isInstance("cubism.editor-model.rotation-form.class", form);
-            final boolean isArtPath = core.resolver.isInstance("cubism.editor-model.art-path-form.class", form);
+            final boolean isDrawable = core.handles().drawableFormClass().isInstance(form);
+            final boolean isDeformer = core.handles().deformerFormClass().isInstance(form);
+            final boolean isRotation = core.handles().rotationFormClass().isInstance(form);
+            final boolean isArtPath = core.handles().artPathFormClass().isInstance(form);
 
             final Optional<Integer> drawOrder = isDrawable
                     ? Optional.of(core.intValue(
-                            core.resolver.invoke("cubism.editor-model.drawable-form.draw-order", form),
-                            "Form animation drawOrder"))
+                            core.handles().drawableFormDrawOrder().invoke(form), "Form animation drawOrder"))
                     : Optional.empty();
 
             final Optional<Float> opacity;
@@ -3995,20 +3814,18 @@ final class EditorTimelineProjections {
             final Optional<Color> screenColor;
             if (isDrawable) {
                 opacity = Optional.of(clampUnitIfNear(core.floatValue(
-                        core.resolver.invoke("cubism.editor-model.drawable-form.opacity", form),
-                        "Form animation drawable opacity")));
+                        core.handles().drawableFormOpacity().invoke(form), "Form animation drawable opacity")));
                 multiplyColor = readOptionalFloatColor(
-                        core.resolver.invoke("cubism.editor-model.drawable-form.multiply-color", form));
+                        core.handles().drawableFormMultiplyColor().invoke(form));
                 screenColor = readOptionalFloatColor(
-                        core.resolver.invoke("cubism.editor-model.drawable-form.screen-color", form));
+                        core.handles().drawableFormScreenColor().invoke(form));
             } else if (isDeformer) {
                 opacity = Optional.of(clampUnitIfNear(core.floatValue(
-                        core.resolver.invoke("cubism.editor-model.deformer-form.opacity", form),
-                        "Form animation deformer opacity")));
+                        core.handles().deformerFormOpacity().invoke(form), "Form animation deformer opacity")));
                 multiplyColor = readOptionalFloatColor(
-                        core.resolver.invoke("cubism.editor-model.deformer-form.multiply-color", form));
+                        core.handles().deformerFormMultiplyColor().invoke(form));
                 screenColor = readOptionalFloatColor(
-                        core.resolver.invoke("cubism.editor-model.deformer-form.screen-color", form));
+                        core.handles().deformerFormScreenColor().invoke(form));
             } else {
                 opacity = Optional.empty();
                 multiplyColor = Optional.empty();
@@ -4032,52 +3849,43 @@ final class EditorTimelineProjections {
         }
 
         private Color readFloatColor(final Object nativeColor) {
-            final float red = clampUnitIfNear(core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.float-color.red", nativeColor),
-                    "Form animation color red"));
+            final float red = clampUnitIfNear(
+                    core.floatValue(core.handles().floatColorRed().invoke(nativeColor), "Form animation color red"));
             final float green = clampUnitIfNear(core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.float-color.green", nativeColor),
-                    "Form animation color green"));
-            final float blue = clampUnitIfNear(core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.float-color.blue", nativeColor),
-                    "Form animation color blue"));
+                    core.handles().floatColorGreen().invoke(nativeColor), "Form animation color green"));
+            final float blue = clampUnitIfNear(
+                    core.floatValue(core.handles().floatColorBlue().invoke(nativeColor), "Form animation color blue"));
             final float alpha = clampUnitIfNear(core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.float-color.alpha", nativeColor),
-                    "Form animation color alpha"));
+                    core.handles().floatColorAlpha().invoke(nativeColor), "Form animation color alpha"));
             return new Color(red, green, blue, alpha);
         }
 
         private RotationDeformerForm readRotationForm(final Object form) {
-            final float angle = core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.rotation-form.angle", form),
-                    "Form animation rotation angle");
+            final float angle =
+                    core.floatValue(core.handles().rotationFormAngle().invoke(form), "Form animation rotation angle");
             final float originX = core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.rotation-form.origin-x", form),
-                    "Form animation rotation originX");
+                    core.handles().rotationFormOriginX().invoke(form), "Form animation rotation originX");
             final float originY = core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.rotation-form.origin-y", form),
-                    "Form animation rotation originY");
-            final float scale = core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.rotation-form.scale", form),
-                    "Form animation rotation scale");
+                    core.handles().rotationFormOriginY().invoke(form), "Form animation rotation originY");
+            final float scale =
+                    core.floatValue(core.handles().rotationFormScale().invoke(form), "Form animation rotation scale");
             final boolean reflectedX =
-                    Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.rotation-form.reflect-x", form));
+                    Boolean.TRUE.equals(core.handles().rotationFormReflectX().invoke(form));
             final boolean reflectedY =
-                    Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.rotation-form.reflect-y", form));
+                    Boolean.TRUE.equals(core.handles().rotationFormReflectY().invoke(form));
             return new RotationDeformerForm(angle, originX, originY, scale, reflectedX, reflectedY);
         }
 
         private List<ArtPathPoint> readArtPathPoints(final Object form) {
             final List<?> nativePoints = core.list(
-                    core.resolver.invoke("cubism.editor-model.art-path-form.positions", form),
-                    "Form animation ArtPath control points");
+                    core.handles().artPathFormPositions().invoke(form), "Form animation ArtPath control points");
             final List<ArtPathPoint> result = new ArrayList<>(nativePoints.size());
             for (Object nativePoint : nativePoints) {
                 core.requireInstance(
                         "cubism.editor-model.art-path-point.class",
                         nativePoint,
                         "Form animation ArtPath control point type is invalid.");
-                final Object rawPointId = core.resolver.invoke("cubism.editor-model.art-path-point.id", nativePoint);
+                final Object rawPointId = core.handles().artPathPointId().invoke(nativePoint);
                 final Optional<String> pointId;
                 if (rawPointId == null) {
                     pointId = Optional.empty();
@@ -4090,25 +3898,22 @@ final class EditorTimelineProjections {
                     pointId = extracted.isEmpty() ? Optional.empty() : Optional.of(extracted);
                 }
                 final Object curvePos =
-                        core.resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
-                final Object vec = core.resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
-                final float x = core.floatValue(
-                        core.resolver.invoke("cubism.editor-model.vector.x", vec), "Form animation ArtPath point x");
-                final float y = core.floatValue(
-                        core.resolver.invoke("cubism.editor-model.vector.y", vec), "Form animation ArtPath point y");
+                        core.handles().artPathPointCurvePosition().invoke(nativePoint);
+                final Object vec = core.handles().splineCurvePointPoint().invoke(curvePos);
+                final float x = core.floatValue(core.handles().vectorX().invoke(vec), "Form animation ArtPath point x");
+                final float y = core.floatValue(core.handles().vectorY().invoke(vec), "Form animation ArtPath point y");
                 final float width = Math.max(
                         0.0f,
                         core.floatValue(
-                                core.resolver.invoke("cubism.editor-model.art-path-point.width", nativePoint),
+                                core.handles().artPathPointWidth().invoke(nativePoint),
                                 "Form animation ArtPath point width"));
                 final float opacity = clampUnitIfNear(core.floatValue(
-                        core.resolver.invoke("cubism.editor-model.art-path-point.opacity", nativePoint),
+                        core.handles().artPathPointOpacity().invoke(nativePoint),
                         "Form animation ArtPath point opacity"));
-                final Object nativeColor =
-                        core.resolver.invoke("cubism.editor-model.art-path-point.color", nativePoint);
+                final Object nativeColor = core.handles().artPathPointColor().invoke(nativePoint);
                 final Color color = readFloatColor(nativeColor);
-                final boolean corner = Boolean.TRUE.equals(
-                        core.resolver.invoke("cubism.editor-model.art-path-point.corner", nativePoint));
+                final boolean corner =
+                        Boolean.TRUE.equals(core.handles().artPathPointCorner().invoke(nativePoint));
                 result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
             }
             return List.copyOf(result);
@@ -4118,19 +3923,19 @@ final class EditorTimelineProjections {
             if (nativeColor == null) {
                 throw new IllegalStateException("Cubism form " + label + " instance is null.");
             }
-            core.resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, color.red());
-            core.resolver.invoke("cubism.editor-model.float-color.set-green", nativeColor, color.green());
-            core.resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, color.blue());
-            core.resolver.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, color.alpha());
+            core.handles().floatColorSetRed().invoke(nativeColor, color.red());
+            core.handles().floatColorSetGreen().invoke(nativeColor, color.green());
+            core.handles().floatColorSetBlue().invoke(nativeColor, color.blue());
+            core.handles().floatColorSetAlpha().invoke(nativeColor, color.alpha());
         }
 
         private void writeRotationForm(final Object targetForm, final RotationDeformerForm rotation) {
-            core.resolver.invoke("cubism.editor-model.rotation-form.set-angle", targetForm, rotation.angle());
-            core.resolver.invoke("cubism.editor-model.rotation-form.set-origin-x", targetForm, rotation.originX());
-            core.resolver.invoke("cubism.editor-model.rotation-form.set-origin-y", targetForm, rotation.originY());
-            core.resolver.invoke("cubism.editor-model.rotation-form.set-scale", targetForm, rotation.scale());
-            core.resolver.invoke("cubism.editor-model.rotation-form.set-reflect-x", targetForm, rotation.reflectedX());
-            core.resolver.invoke("cubism.editor-model.rotation-form.set-reflect-y", targetForm, rotation.reflectedY());
+            core.handles().rotationFormSetAngle().invoke(targetForm, rotation.angle());
+            core.handles().rotationFormSetOriginX().invoke(targetForm, rotation.originX());
+            core.handles().rotationFormSetOriginY().invoke(targetForm, rotation.originY());
+            core.handles().rotationFormSetScale().invoke(targetForm, rotation.scale());
+            core.handles().rotationFormSetReflectX().invoke(targetForm, rotation.reflectedX());
+            core.handles().rotationFormSetReflectY().invoke(targetForm, rotation.reflectedY());
         }
 
         private void writeArtPathPoints(final List<?> nativePoints, final List<ArtPathPoint> artPathPoints) {
@@ -4138,18 +3943,17 @@ final class EditorTimelineProjections {
                 final Object nativePoint = nativePoints.get(i);
                 final ArtPathPoint point = artPathPoints.get(i);
                 final Object curvePos =
-                        core.resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
+                        core.handles().artPathPointCurvePosition().invoke(nativePoint);
                 final Object vec = core.resolver.construct(
                         "cubism.editor-model.vector.create",
                         point.position().x(),
                         point.position().y());
-                core.resolver.invoke("cubism.editor-model.spline-curve-point.set-point", curvePos, vec);
-                core.resolver.invoke("cubism.editor-model.art-path-point.set-width", nativePoint, point.width());
-                core.resolver.invoke("cubism.editor-model.art-path-point.set-opacity", nativePoint, point.opacity());
-                final Object nativeColor =
-                        core.resolver.invoke("cubism.editor-model.art-path-point.color", nativePoint);
+                core.handles().splineCurvePointSetPoint().invoke(curvePos, vec);
+                core.handles().artPathPointSetWidth().invoke(nativePoint, point.width());
+                core.handles().artPathPointSetOpacity().invoke(nativePoint, point.opacity());
+                final Object nativeColor = core.handles().artPathPointColor().invoke(nativePoint);
                 writeFloatColor(nativeColor, point.color(), "artPathPoint.color");
-                core.resolver.invoke("cubism.editor-model.art-path-point.set-corner", nativePoint, point.corner());
+                core.handles().artPathPointSetCorner().invoke(nativePoint, point.corner());
             }
         }
 
@@ -4374,8 +4178,7 @@ final class EditorTimelineProjections {
 
         private Object findKeyForms(final String objectGuid, final AnimationFormScope scope) {
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            final Object rawMap =
-                    core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+            final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
             if (!(rawMap instanceof Map<?, ?> map)) {
                 return null;
             }
@@ -4384,8 +4187,7 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 final String candidateGuid = core.guidValue(
-                        core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
-                        "Form animation object guid");
+                        core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
                 if (objectGuid.equals(candidateGuid)) {
                     return keyForms;
                 }
@@ -4397,14 +4199,12 @@ final class EditorTimelineProjections {
             final Object keyForms = findKeyForms(objectGuid, scope);
             if (keyForms != null) {
                 for (Object entry : core.list(
-                        core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
-                        "Form animation keyframes")) {
+                        core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                     if (entry == null) {
                         continue;
                     }
-                    final int entryFrame = core.intValue(
-                            core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
-                            "Form animation keyframe pos");
+                    final int entryFrame =
+                            core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                     if (entryFrame == frame) {
                         return entry;
                     }
@@ -4416,8 +4216,7 @@ final class EditorTimelineProjections {
 
         private boolean hasFormKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            final Object rawMap =
-                    core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+            final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
             if (!(rawMap instanceof Map<?, ?> map)) {
                 return false;
             }
@@ -4426,22 +4225,19 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 final String candidateGuid = core.guidValue(
-                        core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
-                        "Form animation object guid");
+                        core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
                 if (!objectGuid.equals(candidateGuid)) {
                     continue;
                 }
                 for (Object entry : core.list(
-                        core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
-                        "Form animation keyframes")) {
+                        core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                     if (entry == null) {
                         continue;
                     }
-                    final int entryFrame = core.intValue(
-                            core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
-                            "Form animation keyframe pos");
+                    final int entryFrame =
+                            core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                     if (entryFrame == frame) {
-                        return core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry) != null;
+                        return core.handles().formFrameTargetForm().invoke(entry) != null;
                     }
                 }
             }
@@ -4450,8 +4246,7 @@ final class EditorTimelineProjections {
 
         private Object findTargetForm(final String objectGuid, final AnimationFormScope scope, final int frame) {
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            final Object rawMap =
-                    core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+            final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
             if (!(rawMap instanceof Map<?, ?> map)) {
                 throw new IllegalArgumentException(
                         "Form animation keyframe not found for object " + objectGuid + " at frame " + frame);
@@ -4461,23 +4256,20 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 final String candidateGuid = core.guidValue(
-                        core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
-                        "Form animation object guid");
+                        core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
                 if (!objectGuid.equals(candidateGuid)) {
                     continue;
                 }
                 for (Object entry : core.list(
-                        core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
-                        "Form animation keyframes")) {
+                        core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                     if (entry == null) {
                         continue;
                     }
-                    final int entryFrame = core.intValue(
-                            core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
-                            "Form animation keyframe pos");
+                    final int entryFrame =
+                            core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                     if (entryFrame == frame) {
                         final Object targetForm =
-                                core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
+                                core.handles().formFrameTargetForm().invoke(entry);
                         if (targetForm == null) {
                             throw core.unavailable("Form animation target form is unavailable.");
                         }
@@ -4518,27 +4310,24 @@ final class EditorTimelineProjections {
             return;
         }
         final String targetSceneGuid = ref.sceneGuid();
-        final String ownerSceneGuid = core.guidValue(
-                core.resolver.invoke("cubism.editor-model.scene-source.guid", sceneSource),
-                "Editor animation scene guid");
+        final String ownerSceneGuid =
+                core.guidValue(core.handles().sceneSourceGuid().invoke(sceneSource), "Editor animation scene guid");
         if (targetSceneGuid.equals(ownerSceneGuid)) {
             throw new IllegalArgumentException(
                     "A nested scene track cannot reference its own scene: " + targetSceneGuid);
         }
         for (Object sceneDocument : core.list(
-                core.resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                core.handles().animationFileContentSceneDocs().invoke(fileContent),
                 "Editor animation scene documents")) {
-            if (!core.resolver.isInstance("cubism.editor-model.scene-document.class", sceneDocument)) {
+            if (!core.handles().sceneDocumentClass().isInstance(sceneDocument)) {
                 continue;
             }
-            final Object candidate =
-                    core.resolver.invoke("cubism.editor-model.scene-document.scene-source", sceneDocument);
+            final Object candidate = core.handles().sceneDocumentSceneSource().invoke(sceneDocument);
             if (candidate == null) {
                 continue;
             }
-            final String candidateGuid = core.guidValue(
-                    core.resolver.invoke("cubism.editor-model.scene-source.guid", candidate),
-                    "Editor animation scene guid");
+            final String candidateGuid =
+                    core.guidValue(core.handles().sceneSourceGuid().invoke(candidate), "Editor animation scene guid");
             if (targetSceneGuid.equals(candidateGuid)) {
                 return;
             }
@@ -4594,90 +4383,75 @@ final class EditorTimelineProjections {
                 final Object resource =
                         core.resolver.construct("cubism.editor-model.resource-linked-sound.create", resolvedFile);
                 final Object movieInfo = sceneMovieInfo(core, sceneSource);
-                if (isInitialBinding
-                        || core.resolver.invoke("cubism.editor-model.track-source.sound-effect", trackSource) == null) {
+                if (isInitialBinding || core.handles().trackSourceSoundEffect().invoke(trackSource) == null) {
                     final Object center = sceneCenter(core, movieInfo);
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-sound.set-movie", trackSource, resource, movieInfo, center);
+                    core.handles().trackSoundSetMovie().invoke(trackSource, resource, movieInfo, center);
                 } else {
-                    core.resolver.invoke("cubism.editor-model.track-sound.replace-resource", trackSource, resource);
-                    final Object rawDuration = core.resolver.invoke(
-                            "cubism.editor-model.track-sound.resource-duration", trackSource, movieInfo);
+                    core.handles().trackSoundReplaceResource().invoke(trackSource, resource);
+                    final Object rawDuration =
+                            core.handles().trackSoundResourceDuration().invoke(trackSource, movieInfo);
                     if (rawDuration instanceof Integer duration && duration > 0) {
-                        core.resolver.invoke("cubism.editor-model.track-source.set-duration", trackSource, duration);
+                        core.handles().trackSourceSetDuration().invoke(trackSource, duration);
                     }
                 }
             }
             case IMAGE -> {
                 final Object resource =
                         core.resolver.construct("cubism.editor-model.resource-linked-image.create", resolvedFile);
-                if (isInitialBinding
-                        || core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource)
-                                == null) {
+                if (isInitialBinding || core.handles().trackSourceVisualEffect().invoke(trackSource) == null) {
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-image.set-image", trackSource, resource, movieInfo, center);
+                    core.handles().trackImageSetImage().invoke(trackSource, resource, movieInfo, center);
                 } else {
-                    core.resolver.invoke("cubism.editor-model.track-image.replace-resource", trackSource, resource);
+                    core.handles().trackImageReplaceResource().invoke(trackSource, resource);
                 }
             }
             case GUIDE_IMAGE -> {
                 final Object resource = core.resolver.construct(
                         "cubism.editor-model.resource-linked-guide-images.create", resolvedFile);
-                if (isInitialBinding
-                        || core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource)
-                                == null) {
+                if (isInitialBinding || core.handles().trackSourceVisualEffect().invoke(trackSource) == null) {
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-guide-image.set-guide-images",
-                            trackSource,
-                            resource,
-                            movieInfo,
-                            center);
+                    core.handles().trackGuideImageSetGuideImages().invoke(trackSource, resource, movieInfo, center);
                 } else {
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-guide-image.replace-resource", trackSource, resource);
+                    core.handles().trackGuideImageReplaceResource().invoke(trackSource, resource);
                 }
                 ensureGuideImageEffect(core, trackSource);
             }
             case LIVE2D_MODEL -> {
                 final Object resource =
                         core.resolver.construct("cubism.editor-model.resource-linked-model.create", resolvedFile);
-                core.resolver.invoke("cubism.editor-model.track-model.set-model", trackSource, resource);
+                core.handles().trackModelSetModel().invoke(trackSource, resource);
             }
             case MOC3 -> {
                 final Object resource =
                         core.resolver.construct("cubism.editor-model.resource-linked-moc3.create", resolvedFile);
-                core.resolver.invoke("cubism.editor-model.track-moc3.set-moc3", trackSource, resource);
+                core.handles().trackMoc3SetMoc3().invoke(trackSource, resource);
             }
             case TEXT -> {
                 final AnimationTrackAssetBinding.TextAsset textAsset = (AnimationTrackAssetBinding.TextAsset) binding;
                 final String text = textAsset.text();
-                final Object existingLayer =
-                        core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+                final Object existingLayer = core.handles().trackTextTextLayer().invoke(trackSource);
                 final boolean hasVisual =
-                        core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null;
+                        core.handles().trackSourceVisualEffect().invoke(trackSource) != null;
                 if (isInitialBinding || existingLayer == null || !hasVisual) {
-                    final Object layer =
-                            core.resolver.invokeStatic("cubism.editor-model.text-layer.create-sample", text);
+                    final Object layer = core.handles().textLayerCreateSample().invokeStatic(text);
                     if (textAsset.style().isPresent()) {
                         applyTextStyleToLayer(core, layer, textAsset.style().get());
                     }
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
-                    core.resolver.invoke("cubism.editor-model.track-text.set-text-layer", trackSource, layer);
-                    core.resolver.invoke("cubism.editor-model.track-text.set-layout", trackSource, movieInfo, center);
+                    core.handles().trackTextSetTextLayer().invoke(trackSource, layer);
+                    core.handles().trackTextSetLayout().invoke(trackSource, movieInfo, center);
                 } else {
-                    core.resolver.invoke("cubism.editor-model.text-layer.set-text", existingLayer, text);
+                    core.handles().textLayerSetText().invoke(existingLayer, text);
                     if (textAsset.style().isPresent()) {
                         applyTextStyleToLayer(
                                 core, existingLayer, textAsset.style().get());
                     } else {
-                        core.resolver.invoke("cubism.editor-model.text-layer.set-dirty", existingLayer);
+                        core.handles().textLayerSetDirty().invoke(existingLayer);
                     }
-                    core.resolver.invoke("cubism.editor-model.track-source.set-dirty", trackSource);
+                    core.handles().trackSourceSetDirty().invoke(trackSource);
                 }
             }
             case SCENE -> {
@@ -4686,11 +4460,7 @@ final class EditorTimelineProjections {
                 final String targetSceneGuid = sceneReference.sceneGuid();
                 final Object sceneGuid =
                         core.resolver.construct("cubism.editor-model.scene-guid.from-string", targetSceneGuid);
-                core.resolver.invoke(
-                        "cubism.editor-model.track-scene.replace-scene",
-                        trackSource,
-                        sceneGuid,
-                        sceneReference.resetEffects());
+                core.handles().trackSceneReplaceScene().invoke(trackSource, sceneGuid, sceneReference.resetEffects());
             }
             case GROUP, OTHER ->
                 throw new IllegalArgumentException("Track kind " + kind + " does not support asset binding.");
@@ -4705,15 +4475,15 @@ final class EditorTimelineProjections {
         return switch (kind) {
             case TEXT -> {
                 final AnimationTrackAssetBinding.TextAsset textAsset = (AnimationTrackAssetBinding.TextAsset) binding;
-                final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+                final Object textLayer = core.handles().trackTextTextLayer().invoke(trackSource);
                 final Object visualEffect =
-                        core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource);
-                yield core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)
+                        core.handles().trackSourceVisualEffect().invoke(trackSource);
+                yield core.handles().trackTextClass().isInstance(trackSource)
                         && visualEffect != null
                         && textLayer != null
                         && textAsset
                                 .text()
-                                .equals(core.resolver.invoke("cubism.editor-model.text-layer.text", textLayer))
+                                .equals(core.handles().textLayerText().invoke(textLayer))
                         && (textAsset.style().isEmpty()
                                 || matchesTextStyle(
                                         core, textLayer, textAsset.style().get()));
@@ -4721,30 +4491,29 @@ final class EditorTimelineProjections {
             case SCENE -> {
                 final String expectedSceneGuid = ((AnimationTrackAssetBinding.SceneReference) binding).sceneGuid();
                 final Object rawGuid =
-                        core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-guid", trackSource);
+                        core.handles().trackSceneResourceSceneGuid().invoke(trackSource);
                 yield rawGuid != null
                         && expectedSceneGuid.equals(core.guidValue(rawGuid, "Editor animation track scene guid"));
             }
             case LIVE2D_MODEL ->
-                core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource)
-                        && core.resolver.invoke("cubism.editor-model.track-model.model", trackSource) != null;
+                core.handles().trackModelClass().isInstance(trackSource)
+                        && core.handles().trackModelModel().invoke(trackSource) != null;
             case MOC3 ->
-                core.resolver.isInstance("cubism.editor-model.track-moc3.class", trackSource)
-                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null;
+                core.handles().trackMoc3Class().isInstance(trackSource)
+                        && core.handles().trackSourceGuid().invoke(trackSource) != null;
             case SOUND ->
-                core.resolver.isInstance("cubism.editor-model.track-sound.class", trackSource)
-                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null
-                        && core.resolver.invoke("cubism.editor-model.track-source.sound-effect", trackSource) != null;
+                core.handles().trackSoundClass().isInstance(trackSource)
+                        && core.handles().trackSourceGuid().invoke(trackSource) != null
+                        && core.handles().trackSourceSoundEffect().invoke(trackSource) != null;
             case IMAGE ->
-                core.resolver.isInstance("cubism.editor-model.track-image.class", trackSource)
-                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null
-                        && core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null;
+                core.handles().trackImageClass().isInstance(trackSource)
+                        && core.handles().trackSourceGuid().invoke(trackSource) != null
+                        && core.handles().trackSourceVisualEffect().invoke(trackSource) != null;
             case GUIDE_IMAGE ->
-                core.resolver.isInstance("cubism.editor-model.track-guide-image.class", trackSource)
-                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null
-                        && core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null
-                        && core.resolver.invoke("cubism.editor-model.track-guide-image.guide-image-effect", trackSource)
-                                != null;
+                core.handles().trackGuideImageClass().isInstance(trackSource)
+                        && core.handles().trackSourceGuid().invoke(trackSource) != null
+                        && core.handles().trackSourceVisualEffect().invoke(trackSource) != null
+                        && core.handles().trackGuideImageGuideImageEffect().invoke(trackSource) != null;
             case GROUP, OTHER -> false;
         };
     }
@@ -4753,30 +4522,29 @@ final class EditorTimelineProjections {
             final EditorTimelineAccessCore core, final Object trackSource, final AnimationTrackKind kind) {
         return switch (kind) {
             case IMAGE ->
-                core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null
+                core.handles().trackSourceVisualEffect().invoke(trackSource) != null
                         && core.intValue(
-                                        core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                        core.handles().trackSourceDuration().invoke(trackSource),
                                         "Editor animation image track duration")
                                 > 0;
             case SOUND ->
-                core.resolver.invoke("cubism.editor-model.track-source.sound-effect", trackSource) != null
+                core.handles().trackSourceSoundEffect().invoke(trackSource) != null
                         && core.intValue(
-                                        core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                        core.handles().trackSourceDuration().invoke(trackSource),
                                         "Editor animation sound track duration")
                                 > 0;
             case TEXT ->
-                core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null
-                        && core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource) != null
+                core.handles().trackSourceVisualEffect().invoke(trackSource) != null
+                        && core.handles().trackTextTextLayer().invoke(trackSource) != null
                         && core.intValue(
-                                        core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                        core.handles().trackSourceDuration().invoke(trackSource),
                                         "Editor animation text track duration")
                                 > 0;
             case GUIDE_IMAGE ->
-                core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null
-                        && core.resolver.invoke("cubism.editor-model.track-guide-image.guide-image-effect", trackSource)
-                                != null
+                core.handles().trackSourceVisualEffect().invoke(trackSource) != null
+                        && core.handles().trackGuideImageGuideImageEffect().invoke(trackSource) != null
                         && core.intValue(
-                                        core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                        core.handles().trackSourceDuration().invoke(trackSource),
                                         "Editor animation guide image track duration")
                                 > 0;
             case GROUP, LIVE2D_MODEL, MOC3, SCENE -> true;
@@ -4786,24 +4554,21 @@ final class EditorTimelineProjections {
 
     private static void applyTextStyleToLayer(
             final EditorTimelineAccessCore core, final Object textLayer, final AnimationTextStyle style) {
-        core.resolver.invoke("cubism.editor-model.text-layer.set-font-size", textLayer, style.fontSize());
+        core.handles().textLayerSetFontSize().invoke(textLayer, style.fontSize());
         final Font font = new Font(style.fontName(), style.fontStyle(), Math.max(1, Math.round(style.fontSize())));
-        core.resolver.invoke("cubism.editor-model.text-layer.set-font", textLayer, font);
-        core.resolver.invoke(
-                "cubism.editor-model.text-layer.set-fill-color", textLayer, createLdColor(core, style.fillColor()));
-        core.resolver.invoke(
-                "cubism.editor-model.text-layer.set-draw-color", textLayer, createLdColor(core, style.strokeColor()));
-        core.resolver.invoke("cubism.editor-model.text-layer.set-stroke-width", textLayer, style.strokeWidth());
-        core.resolver.invoke("cubism.editor-model.text-layer.set-line-feed", textLayer, style.lineFeed());
-        core.resolver.invoke("cubism.editor-model.text-layer.set-vertical-line", textLayer, style.verticalLine());
-        core.resolver.invoke(
-                "cubism.editor-model.text-layer.set-text-align",
-                textLayer,
-                style.textAlign().hostCode());
-        core.resolver.invoke("cubism.editor-model.text-layer.set-cap", textLayer, style.cap());
-        core.resolver.invoke("cubism.editor-model.text-layer.set-join", textLayer, style.join());
-        core.resolver.invoke("cubism.editor-model.text-layer.set-miter-limit", textLayer, style.miterLimit());
-        core.resolver.invoke("cubism.editor-model.text-layer.set-dirty", textLayer);
+        core.handles().textLayerSetFont().invoke(textLayer, font);
+        core.handles().textLayerSetFillColor().invoke(textLayer, createLdColor(core, style.fillColor()));
+        core.handles().textLayerSetDrawColor().invoke(textLayer, createLdColor(core, style.strokeColor()));
+        core.handles().textLayerSetStrokeWidth().invoke(textLayer, style.strokeWidth());
+        core.handles().textLayerSetLineFeed().invoke(textLayer, style.lineFeed());
+        core.handles().textLayerSetVerticalLine().invoke(textLayer, style.verticalLine());
+        core.handles()
+                .textLayerSetTextAlign()
+                .invoke(textLayer, style.textAlign().hostCode());
+        core.handles().textLayerSetCap().invoke(textLayer, style.cap());
+        core.handles().textLayerSetJoin().invoke(textLayer, style.join());
+        core.handles().textLayerSetMiterLimit().invoke(textLayer, style.miterLimit());
+        core.handles().textLayerSetDirty().invoke(textLayer);
     }
 
     private static boolean matchesTextStyle(
@@ -4844,21 +4609,21 @@ final class EditorTimelineProjections {
     }
 
     private static Object sceneMovieInfo(final EditorTimelineAccessCore core, final Object sceneSource) {
-        final Object info = core.resolver.invoke("cubism.editor-model.scene-source.movie-info", sceneSource);
+        final Object info = core.handles().sceneSourceMovieInfo().invoke(sceneSource);
         core.requireInstance(
                 "cubism.editor-model.movie-info.class", info, "Editor animation scene movie info is invalid.");
         return info;
     }
 
     private static Object sceneCenter(final EditorTimelineAccessCore core, final Object movieInfo) {
-        final Object center = core.resolver.invoke("cubism.editor-model.movie-info.center", movieInfo);
+        final Object center = core.handles().movieInfoCenter().invoke(movieInfo);
         core.requireInstance("cubism.editor-model.vector2.class", center, "Editor animation scene center is invalid.");
         return center;
     }
 
     private static int defaultTrackDurationFrames(final EditorTimelineAccessCore core, final Object movieInfo) {
-        final double fps = core.doubleValue(
-                core.resolver.invoke("cubism.editor-model.movie-info.fps", movieInfo), "Editor animation scene fps");
+        final double fps =
+                core.doubleValue(core.handles().movieInfoFps().invoke(movieInfo), "Editor animation scene fps");
         return Math.max(1, (int) Math.round(fps));
     }
 
@@ -4868,30 +4633,27 @@ final class EditorTimelineProjections {
         final Object center = sceneCenter(core, movieInfo);
         final Object zero = core.resolver.construct("cubism.editor-model.vector2.create", 0.0f, 0.0f);
         final Object one = core.resolver.construct("cubism.editor-model.vector2.create", 1.0f, 1.0f);
-        core.resolver.invoke("cubism.editor-model.track-source.setup-visual-handler", trackSource, center, zero, one);
+        core.handles().trackSourceSetupVisualHandler().invoke(trackSource, center, zero, one);
     }
 
     private static void ensureGuideImageEffect(final EditorTimelineAccessCore core, final Object trackSource) {
-        final Object existing =
-                core.resolver.invoke("cubism.editor-model.track-guide-image.guide-image-effect", trackSource);
+        final Object existing = core.handles().trackGuideImageGuideImageEffect().invoke(trackSource);
         if (existing != null) {
             return;
         }
         final Object effect =
                 core.resolver.construct("cubism.editor-model.effect-guide-image-default.create", trackSource);
-        core.resolver.invoke("cubism.editor-model.track-guide-image.set-guide-image-effect", trackSource, effect);
-        final Object effectManager =
-                core.resolver.invoke("cubism.editor-model.track-source.effect-manager", trackSource);
+        core.handles().trackGuideImageSetGuideImageEffect().invoke(trackSource, effect);
+        final Object effectManager = core.handles().trackSourceEffectManager().invoke(trackSource);
         if (effectManager != null) {
-            core.resolver.invoke("cubism.editor-model.effect-manager.add-effect", effectManager, effect);
+            core.handles().effectManagerAddEffect().invoke(effectManager, effect);
         }
     }
 
     private static boolean containsTrack(
             final EditorTimelineAccessCore core, final Object groupTrack, final Object targetTrack) {
-        final String targetGuid = core.guidValue(
-                core.resolver.invoke("cubism.editor-model.track-source.guid", targetTrack),
-                "Editor animation track guid");
+        final String targetGuid =
+                core.guidValue(core.handles().trackSourceGuid().invoke(targetTrack), "Editor animation track guid");
         return findDirectChildByGuid(core, groupTrack, targetGuid) != null;
     }
 
@@ -4916,10 +4678,9 @@ final class EditorTimelineProjections {
                         initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-image.create", trackName);
                 if (!forBoundCreation) {
                     setupDefaultVisualHandler(core, track, sceneSource);
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-duration",
-                            track,
-                            defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                    core.handles()
+                            .trackSourceSetDuration()
+                            .invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
                 }
                 yield track;
             }
@@ -4930,13 +4691,11 @@ final class EditorTimelineProjections {
                     setupDefaultVisualHandler(core, track, sceneSource);
                     final Object emptyResource =
                             core.resolver.construct("cubism.editor-model.resource-linked-guide-images.create-empty");
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-guide-image.replace-resource", track, emptyResource);
+                    core.handles().trackGuideImageReplaceResource().invoke(track, emptyResource);
                     ensureGuideImageEffect(core, track);
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-duration",
-                            track,
-                            defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                    core.handles()
+                            .trackSourceSetDuration()
+                            .invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
                 }
                 yield track;
             }
@@ -4947,9 +4706,9 @@ final class EditorTimelineProjections {
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
                     final Object textLayer =
-                            core.resolver.invokeStatic("cubism.editor-model.text-layer.create-sample", "");
-                    core.resolver.invoke("cubism.editor-model.track-text.set-text-layer", track, textLayer);
-                    core.resolver.invoke("cubism.editor-model.track-text.set-layout", track, movieInfo, center);
+                            core.handles().textLayerCreateSample().invokeStatic("");
+                    core.handles().trackTextSetTextLayer().invoke(track, textLayer);
+                    core.handles().trackTextSetLayout().invoke(track, movieInfo, center);
                 }
                 yield track;
             }
@@ -4957,11 +4716,10 @@ final class EditorTimelineProjections {
                 final Object track =
                         initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-sound.create", trackName);
                 if (!forBoundCreation) {
-                    core.resolver.invoke("cubism.editor-model.track-source.setup-sound-handler", track);
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-duration",
-                            track,
-                            defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                    core.handles().trackSourceSetupSoundHandler().invoke(track);
+                    core.handles()
+                            .trackSourceSetDuration()
+                            .invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
                 }
                 yield track;
             }
@@ -4976,20 +4734,18 @@ final class EditorTimelineProjections {
             final String trackName) {
         final Object track = core.resolver.construct(constructorAlias);
         final Object trackGuid = core.resolver.construct("cubism.editor-model.track-guid.create");
-        core.resolver.invoke("cubism.editor-model.track-source.set-guid", track, trackGuid);
-        core.resolver.invoke("cubism.editor-model.track-source.set-name", track, trackName);
-        core.resolver.invoke("cubism.editor-model.track-source.setup", track, sceneSource);
+        core.handles().trackSourceSetGuid().invoke(track, trackGuid);
+        core.handles().trackSourceSetName().invoke(track, trackName);
+        core.handles().trackSourceSetup().invoke(track, sceneSource);
         return track;
     }
 
     private static Object findDirectChildByGuid(
             final EditorTimelineAccessCore core, final Object groupTrack, final String guid) {
         for (Object child : core.list(
-                core.resolver.invoke("cubism.editor-model.track-group.children", groupTrack),
-                "Editor animation group track children")) {
-            final String childGuid = core.guidValue(
-                    core.resolver.invoke("cubism.editor-model.track-source.guid", child),
-                    "Editor animation track guid");
+                core.handles().trackGroupChildren().invoke(groupTrack), "Editor animation group track children")) {
+            final String childGuid =
+                    core.guidValue(core.handles().trackSourceGuid().invoke(child), "Editor animation track guid");
             if (guid.equals(childGuid)) {
                 return child;
             }
@@ -5000,15 +4756,13 @@ final class EditorTimelineProjections {
     private static Object findTrackByGuid(
             final EditorTimelineAccessCore core, final Object groupTrack, final String guid) {
         for (Object child : core.list(
-                core.resolver.invoke("cubism.editor-model.track-group.children", groupTrack),
-                "Editor animation group track children")) {
-            final String childGuid = core.guidValue(
-                    core.resolver.invoke("cubism.editor-model.track-source.guid", child),
-                    "Editor animation track guid");
+                core.handles().trackGroupChildren().invoke(groupTrack), "Editor animation group track children")) {
+            final String childGuid =
+                    core.guidValue(core.handles().trackSourceGuid().invoke(child), "Editor animation track guid");
             if (guid.equals(childGuid)) {
                 return child;
             }
-            if (core.resolver.isInstance("cubism.editor-model.track-group.class", child)) {
+            if (core.handles().trackGroupClass().isInstance(child)) {
                 final Object nested = findTrackByGuid(core, child, guid);
                 if (nested != null) {
                     return nested;
@@ -5026,15 +4780,13 @@ final class EditorTimelineProjections {
             final int targetIndex,
             final String label) {
         final List<?> children = core.list(
-                core.resolver.invoke("cubism.editor-model.track-group.children", groupTrack),
-                "Editor animation group track children");
+                core.handles().trackGroupChildren().invoke(groupTrack), "Editor animation group track children");
         Object target = null;
         int currentIndex = -1;
         for (int i = 0; i < children.size(); i++) {
             final Object child = children.get(i);
-            final String childGuid = core.guidValue(
-                    core.resolver.invoke("cubism.editor-model.track-source.guid", child),
-                    "Editor animation track guid");
+            final String childGuid =
+                    core.guidValue(core.handles().trackSourceGuid().invoke(child), "Editor animation track guid");
             if (childTrackGuid.equals(childGuid)) {
                 target = child;
                 currentIndex = i;
@@ -5056,18 +4808,12 @@ final class EditorTimelineProjections {
                 groupTrack,
                 label,
                 () -> {
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-group.remove-child", groupTrack, movedTrack, Boolean.TRUE);
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-group.add-child",
-                            groupTrack,
-                            movedTrack,
-                            targetIndex,
-                            Boolean.TRUE);
+                    core.handles().trackGroupRemoveChild().invoke(groupTrack, movedTrack, Boolean.TRUE);
+                    core.handles().trackGroupAddChild().invoke(groupTrack, movedTrack, targetIndex, Boolean.TRUE);
                 },
                 () -> {
                     final List<?> updated = core.list(
-                            core.resolver.invoke("cubism.editor-model.track-group.children", groupTrack),
+                            core.handles().trackGroupChildren().invoke(groupTrack),
                             "Editor animation group track children");
                     return targetIndex < updated.size() && updated.get(targetIndex) == movedTrack;
                 });
@@ -5221,10 +4967,9 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Animation Attribute Active",
-                        attributeMutation(
-                                () -> core.resolver.invoke("cubism.editor-model.attr.set-active", attribute, active)),
+                        attributeMutation(() -> core.handles().attrSetActive().invoke(attribute, active)),
                         () -> core.flag(
-                                        core.resolver.invoke("cubism.editor-model.attr.active", attribute),
+                                        core.handles().attrActive().invoke(attribute),
                                         "Editor animation attribute active")
                                 == active);
                 return null;
@@ -5245,10 +4990,10 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Animation Attribute Editable",
-                        attributeMutation(() ->
-                                core.resolver.invoke("cubism.editor-model.attr.set-freeze-mode", attribute, !editable)),
+                        attributeMutation(
+                                () -> core.handles().attrSetFreezeMode().invoke(attribute, !editable)),
                         () -> core.flag(
-                                        core.resolver.invoke("cubism.editor-model.attr.editable", attribute),
+                                        core.handles().attrEditable().invoke(attribute),
                                         "Editor animation attribute editable")
                                 == editable);
                 return null;
@@ -5278,8 +5023,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    attributeMutation(() ->
-                            core.resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value)),
+                    attributeMutation(() -> core.handles().attrSetValueAuto().invoke(attribute, frame, value)),
                     () -> matchesScalarKeyframe(frame, value));
         }
 
@@ -5311,11 +5055,7 @@ final class EditorTimelineProjections {
                     "Turboism: Set Animation Keyframes",
                     attributeMutation(() -> {
                         for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.attr.set-value-auto",
-                                    attribute,
-                                    entry.getKey(),
-                                    entry.getValue());
+                            core.handles().attrSetValueAuto().invoke(attribute, entry.getKey(), entry.getValue());
                         }
                     }),
                     () -> {
@@ -5418,8 +5158,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    attributeMutation(() ->
-                            core.resolver.invoke("cubism.editor-model.attr-pt.set-value-auto", attribute, frame, x, y)),
+                    attributeMutation(() -> core.handles().attrPtSetValueAuto().invoke(attribute, frame, x, y)),
                     () -> matchesPointKeyframe(frame, x, y));
         }
 
@@ -5441,8 +5180,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Remove Animation Keyframe",
-                    attributeMutation(
-                            () -> core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, frame)),
+                    attributeMutation(() -> core.handles().attrRemoveValueAuto().invoke(attribute, frame)),
                     () -> !core.keyframeFrames(attribute).contains(frame));
         }
 
@@ -5555,11 +5293,7 @@ final class EditorTimelineProjections {
                     "Turboism: Apply Animation Curve Type",
                     attributeMutation(() -> {
                         for (int frame : targets) {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.mutable-sequence.set-curve-type",
-                                    sequence,
-                                    frame,
-                                    curveConstant);
+                            core.handles().mutableSequenceSetCurveType().invoke(sequence, frame, curveConstant);
                         }
                     }),
                     () -> {
@@ -5595,8 +5329,7 @@ final class EditorTimelineProjections {
             if (sequence == null) {
                 throw new IllegalStateException("Editor animation attribute sequence is not mutable.");
             }
-            final Object existingPoint =
-                    core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            final Object existingPoint = core.handles().mutableSequencePoint().invoke(sequence, frame);
             if (existingPoint == null) {
                 throw new IllegalArgumentException("No keyframe exists at frame " + frame);
             }
@@ -5611,7 +5344,7 @@ final class EditorTimelineProjections {
                     "Turboism: Set Animation Bezier Handles",
                     attributeMutation(() -> {
                         final Object point =
-                                core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+                                core.handles().mutableSequencePoint().invoke(sequence, frame);
                         if (point == null) {
                             throw new IllegalStateException(
                                     "Keyframe disappeared before bezier handle write at frame " + frame);
@@ -5622,15 +5355,15 @@ final class EditorTimelineProjections {
                                 "Editor animation bezier point is invalid.");
                         if (inHandle != null) {
                             restoreHandle(
-                                    core.resolver.invoke("cubism.editor-model.bezier-point.prev", point),
+                                    core.handles().bezierPointPrev().invoke(point),
                                     new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
                         }
                         if (outHandle != null) {
                             restoreHandle(
-                                    core.resolver.invoke("cubism.editor-model.bezier-point.next", point),
+                                    core.handles().bezierPointNext().invoke(point),
                                     new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
                         }
-                        core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", sequence);
+                        core.handles().mutableSequenceForceUpdate().invoke(sequence);
                     }),
                     () -> matchesBezierHandles(sequence, frame, inHandle, outHandle));
         }
@@ -5680,24 +5413,22 @@ final class EditorTimelineProjections {
             requireWritableAttribute();
             final Object sceneInstance = firstSceneInstance();
             final Object parameterSet = modelParameterSet(sceneInstance);
-            final Object rootTrack =
-                    core.resolver.invoke("cubism.editor-model.scene-instance.root-track", sceneInstance);
+            final Object rootTrack = core.handles().sceneInstanceRootTrack().invoke(sceneInstance);
             final Object time = currentTime(sceneInstance);
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object viewContext = viewContext(sceneDocument);
             final Object flags = core.resolver.construct("cubism.editor-model.eval-flags.create", Boolean.FALSE);
-            final int originalFrame = core.intValue(
-                    core.resolver.invoke("cubism.editor-model.scene-time.frame", time), "Editor animation scene time");
+            final int originalFrame =
+                    core.intValue(core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
             final List<BakedSample> samples = new ArrayList<>();
             try {
                 for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
-                    core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, (int) frame);
-                    core.resolver.invoke(
-                            "cubism.editor-model.track-instance.update", rootTrack, viewContext, time, flags);
+                    core.handles().sceneTimeSetFrame().invoke(time, (int) frame);
+                    core.handles().trackInstanceUpdate().invoke(rootTrack, viewContext, time, flags);
                     samples.add(new BakedSample((int) frame, evaluatedParameterValue(parameterSet)));
                 }
             } finally {
-                core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, originalFrame);
+                core.handles().sceneTimeSetFrame().invoke(time, originalFrame);
             }
             final Object curveConstant = core.curveTypeConstant(curveType);
             core.write(
@@ -5724,10 +5455,9 @@ final class EditorTimelineProjections {
         /** First live instance of the scene this attribute animates. */
         private Object firstSceneInstance() {
             final List<?> instances = core.list(
-                    core.resolver.invoke("cubism.editor-model.scene-source.scene-instances", sceneSource),
-                    "Editor animation scene instances");
+                    core.handles().sceneSourceSceneInstances().invoke(sceneSource), "Editor animation scene instances");
             for (Object instance : instances) {
-                if (core.resolver.isInstance("cubism.editor-model.scene-instance.class", instance)) {
+                if (core.handles().sceneInstanceClass().isInstance(instance)) {
                     return instance;
                 }
             }
@@ -5735,7 +5465,7 @@ final class EditorTimelineProjections {
         }
 
         private Object currentTime(final Object instance) {
-            final Object time = core.resolver.invoke("cubism.editor-model.scene-instance.current-time", instance);
+            final Object time = core.handles().sceneInstanceCurrentTime().invoke(instance);
             if (time == null) {
                 throw core.unavailable("Editor animation scene time is invalid.");
             }
@@ -5752,18 +5482,18 @@ final class EditorTimelineProjections {
                 throw new IllegalStateException("Editor animation attribute " + id + " carries no model parameter.");
             }
             for (Object trackInstance : core.list(
-                    core.resolver.invoke("cubism.editor-model.scene-instance.all-tracks", sceneInstance),
+                    core.handles().sceneInstanceAllTracks().invoke(sceneInstance),
                     "Editor animation track instances")) {
-                if (!core.resolver.isInstance("cubism.editor-model.track-model-instance.class", trackInstance)) {
+                if (!core.handles().trackModelInstanceClass().isInstance(trackInstance)) {
                     continue;
                 }
-                if (core.resolver.invoke("cubism.editor-model.track-instance.source", trackInstance) == trackSource) {
-                    final Object modelInstance = core.resolver.invoke(
-                            "cubism.editor-model.track-model-instance.model-instance", trackInstance);
+                if (core.handles().trackInstanceSource().invoke(trackInstance) == trackSource) {
+                    final Object modelInstance =
+                            core.handles().trackModelInstanceModelInstance().invoke(trackInstance);
                     if (modelInstance == null) {
                         throw new IllegalStateException("Editor animation track has no live model instance.");
                     }
-                    return core.resolver.invoke("cubism.editor-model.model.parameter-set", modelInstance);
+                    return core.handles().modelParameterSet().invoke(modelInstance);
                 }
             }
             throw new IllegalStateException("Editor animation track has no live model instance.");
@@ -5773,15 +5503,13 @@ final class EditorTimelineProjections {
         private double evaluatedParameterValue(final Object parameterSet) {
             final String wanted = parameterId.orElseThrow().value();
             for (Object parameter : core.list(
-                    core.resolver.invoke("cubism.editor-model.parameter-set.parameters", parameterSet),
+                    core.handles().parameterSetParameters().invoke(parameterSet),
                     "Editor animation evaluated parameters")) {
-                final Object parameterIdValue = core.resolver.invoke("cubism.editor-model.parameter.id", parameter);
+                final Object parameterIdValue = core.handles().parameterId().invoke(parameter);
                 if (wanted.equals(core.text(
-                        core.resolver.invoke("cubism.editor-model.id.value", parameterIdValue),
-                        "Editor animation parameter id"))) {
+                        core.handles().idValue().invoke(parameterIdValue), "Editor animation parameter id"))) {
                     return core.doubleValue(
-                            core.resolver.invoke("cubism.editor-model.parameter.value", parameter),
-                            "Editor animation parameter value");
+                            core.handles().parameterValue().invoke(parameter), "Editor animation parameter value");
                 }
             }
             throw new IllegalStateException("Editor animation parameter " + wanted + " is not evaluated.");
@@ -5789,7 +5517,7 @@ final class EditorTimelineProjections {
 
         private Object viewContext(final Object sceneDocument) {
             final List<?> contexts = core.list(
-                    core.resolver.invoke("cubism.editor-model.scene-document.view-contexts", sceneDocument),
+                    core.handles().sceneDocumentViewContexts().invoke(sceneDocument),
                     "Editor animation scene view contexts");
             if (contexts.isEmpty()) {
                 throw new IllegalStateException("Editor animation scene has no open view context.");
@@ -5822,7 +5550,7 @@ final class EditorTimelineProjections {
                     label,
                     attributeMutation(() -> {
                         for (KeyData key : source) {
-                            core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, key.frame());
+                            core.handles().attrRemoveValueAuto().invoke(attribute, key.frame());
                         }
                         insertKeys(mapped);
                     }),
@@ -5855,8 +5583,7 @@ final class EditorTimelineProjections {
         }
 
         private boolean matchesCurveType(final Object sequence, final int frame, final Object expectedCurveConstant) {
-            return core.resolver.invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame)
-                    == expectedCurveConstant;
+            return core.handles().mutableSequenceCurveType().invoke(sequence, frame) == expectedCurveConstant;
         }
 
         private boolean matchesKeyFrames(final List<KeyData> expectedKeys, final boolean exactReplace) {
@@ -5883,20 +5610,20 @@ final class EditorTimelineProjections {
                 final int frame,
                 final AnimationBezierHandle inHandle,
                 final AnimationBezierHandle outHandle) {
-            final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
             if (point == null) {
                 return false;
             }
             if (inHandle != null) {
                 final HandleData actualIn =
-                        handleData(core, core.resolver.invoke("cubism.editor-model.bezier-point.prev", point));
+                        handleData(core, core.handles().bezierPointPrev().invoke(point));
                 if (!matchesHandle(actualIn, inHandle)) {
                     return false;
                 }
             }
             if (outHandle != null) {
                 final HandleData actualOut =
-                        handleData(core, core.resolver.invoke("cubism.editor-model.bezier-point.next", point));
+                        handleData(core, core.handles().bezierPointNext().invoke(point));
                 if (!matchesHandle(actualOut, outHandle)) {
                     return false;
                 }
@@ -5914,7 +5641,7 @@ final class EditorTimelineProjections {
         private void replaceKeys(final List<KeyData> keys, final boolean replace) {
             if (replace) {
                 for (int frame : core.keyframeFrames(attribute)) {
-                    core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, frame);
+                    core.handles().attrRemoveValueAuto().invoke(attribute, frame);
                 }
             }
             insertKeys(keys);
@@ -5928,8 +5655,7 @@ final class EditorTimelineProjections {
             }
             if (handles) {
                 restoreHandles(keys);
-                core.resolver.invoke(
-                        "cubism.editor-model.mutable-sequence.force-update", core.mutableSequence(attribute));
+                core.handles().mutableSequenceForceUpdate().invoke(core.mutableSequence(attribute));
             }
         }
 
@@ -5940,20 +5666,12 @@ final class EditorTimelineProjections {
                         core.setFloatKeyframeWithCurveType(
                                 attribute, key.frame(), key.value(), core.curveTypeConstant(key.curveType()));
                     } else {
-                        core.resolver.invoke(
-                                "cubism.editor-model.attr.set-value-auto", attribute, key.frame(), key.value());
+                        core.handles().attrSetValueAuto().invoke(attribute, key.frame(), key.value());
                     }
                 }
-                case INTEGER ->
-                    core.resolver.invoke(
-                            "cubism.editor-model.attr-i.set-value-auto", attribute, key.frame(), key.value());
+                case INTEGER -> core.handles().attrISetValueAuto().invoke(attribute, key.frame(), key.value());
                 case POINT ->
-                    core.resolver.invoke(
-                            "cubism.editor-model.attr-pt.set-value-auto",
-                            attribute,
-                            key.frame(),
-                            key.pointX(),
-                            key.pointY());
+                    core.handles().attrPtSetValueAuto().invoke(attribute, key.frame(), key.pointX(), key.pointY());
                 default ->
                     throw new IllegalStateException(
                             "Editor animation attribute kind " + kind + " does not carry keys.");
@@ -5970,15 +5688,14 @@ final class EditorTimelineProjections {
                 if (!key.hasHandles()) {
                     continue;
                 }
-                final Object point =
-                        core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, key.frame());
+                final Object point = core.handles().mutableSequencePoint().invoke(sequence, key.frame());
                 if (point == null) {
                     continue;
                 }
                 core.requireInstance(
                         "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
-                restoreHandle(core.resolver.invoke("cubism.editor-model.bezier-point.prev", point), key.inHandle());
-                restoreHandle(core.resolver.invoke("cubism.editor-model.bezier-point.next", point), key.outHandle());
+                restoreHandle(core.handles().bezierPointPrev().invoke(point), key.inHandle());
+                restoreHandle(core.handles().bezierPointNext().invoke(point), key.outHandle());
             }
         }
 
@@ -5990,9 +5707,9 @@ final class EditorTimelineProjections {
                     "cubism.editor-model.bezier-ctrl-point.class",
                     controlPoint,
                     "Editor animation bezier control point is invalid.");
-            core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.set-pos", controlPoint, handle.frame());
-            core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.set-value", controlPoint, handle.value());
-            core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.set-corner", controlPoint, handle.corner());
+            core.handles().bezierCtrlPointSetPos().invoke(controlPoint, handle.frame());
+            core.handles().bezierCtrlPointSetValue().invoke(controlPoint, handle.value());
+            core.handles().bezierCtrlPointSetCorner().invoke(controlPoint, handle.corner());
         }
 
         /** Snapshots this attribute's live keys for move/copy transforms. */
@@ -6014,9 +5731,8 @@ final class EditorTimelineProjections {
                 final HandleData outHandle;
                 if (sequence != null) {
                     curveType = core.curveType(
-                            core.resolver.invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame));
-                    final Object bezier =
-                            core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+                            core.handles().mutableSequenceCurveType().invoke(sequence, frame));
+                    final Object bezier = core.handles().mutableSequencePoint().invoke(sequence, frame);
                     if (bezier == null) {
                         inHandle = null;
                         outHandle = null;
@@ -6025,10 +5741,10 @@ final class EditorTimelineProjections {
                                 "cubism.editor-model.bezier-point.class",
                                 bezier,
                                 "Editor animation bezier point is invalid.");
-                        inHandle =
-                                handleData(core, core.resolver.invoke("cubism.editor-model.bezier-point.prev", bezier));
-                        outHandle =
-                                handleData(core, core.resolver.invoke("cubism.editor-model.bezier-point.next", bezier));
+                        inHandle = handleData(
+                                core, core.handles().bezierPointPrev().invoke(bezier));
+                        outHandle = handleData(
+                                core, core.handles().bezierPointNext().invoke(bezier));
                     }
                 } else {
                     curveType = null;
@@ -6129,7 +5845,7 @@ final class EditorTimelineProjections {
         }
 
         private OptionalInt readFadeOptionOnEdt(final String key) {
-            final Object raw = core.resolver.invoke("cubism.editor-model.attr.get-option-param", attribute, key);
+            final Object raw = core.handles().attrGetOptionParam().invoke(attribute, key);
             if (raw == null) {
                 return OptionalInt.empty();
             }
@@ -6141,15 +5857,16 @@ final class EditorTimelineProjections {
 
         private String fadeOptionKey(final String keyFieldAlias) {
             return core.text(
-                    core.resolver.readStaticField(keyFieldAlias), "Editor animation attribute fade option key");
+                    core.handles().fadeOptionKeyHandle(keyFieldAlias).readStatic(),
+                    "Editor animation attribute fade option key");
         }
 
         private void writeFadeOptionOnEdt(final String key, final OptionalInt millis) {
             if (millis.isPresent()) {
-                core.resolver.invoke("cubism.editor-model.attr.set-option-param", attribute, key, millis.getAsInt());
+                core.handles().attrSetOptionParam().invoke(attribute, key, millis.getAsInt());
                 return;
             }
-            final Object optionMap = core.resolver.readField("cubism.editor-model.attr.option-param", attribute);
+            final Object optionMap = core.handles().attrOptionParam().read(attribute);
             if (optionMap instanceof Map<?, ?> map) {
                 map.remove(key);
             }
@@ -6165,7 +5882,7 @@ final class EditorTimelineProjections {
             core.requireWriteAuthorization();
             core.requireCurrent();
             core.requireInstance("cubism.editor-model.attr.class", attribute, "Editor animation attribute is invalid.");
-            final Object attrTrack = core.resolver.invoke("cubism.editor-model.attr.track", attribute);
+            final Object attrTrack = core.handles().attrTrack().invoke(attribute);
             if (invalidateFormAnimationOnMutation) {
                 if (attrTrack != null && attrTrack != trackSource) {
                     throw new IllegalStateException(
@@ -6174,14 +5891,12 @@ final class EditorTimelineProjections {
             } else if (attrTrack != trackSource) {
                 throw new IllegalStateException("Editor animation attribute reference is stale for the active scene.");
             }
-            if (!core.flag(
-                    core.resolver.invoke("cubism.editor-model.attr.editable", attribute),
-                    "Editor animation attribute editability")) {
+            if (!core.flag(core.handles().attrEditable().invoke(attribute), "Editor animation attribute editability")) {
                 throw new IllegalStateException("Editor animation attribute is not editable.");
             }
             if (kind == AnimationAttributeKind.FLOAT
                     && core.flag(
-                            core.resolver.invoke("cubism.editor-model.attr-f.read-only", attribute),
+                            core.handles().attrFReadOnly().invoke(attribute),
                             "Editor animation attribute read-only flag")) {
                 throw new IllegalStateException("Editor animation attribute is read-only.");
             }

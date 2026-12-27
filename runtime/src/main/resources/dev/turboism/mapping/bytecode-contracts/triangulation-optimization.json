@@ -75,7 +75,16 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "method": "getX",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "method": "getY",
+        "descriptor": "()F"
+      } ]
     },
     "triangleHashCode": {
       "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
@@ -110,7 +119,20 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
+        "method": "a",
+        "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+      }, {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
+        "method": "b",
+        "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+      }, {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
+        "method": "c",
+        "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+      } ]
     },
     "triangleListAdd": {
       "owner": "com/live2d/graphics3d/editableMesh/triangulation/TriangleList",
