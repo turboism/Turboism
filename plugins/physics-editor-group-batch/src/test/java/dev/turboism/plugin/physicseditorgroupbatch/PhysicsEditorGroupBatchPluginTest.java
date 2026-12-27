@@ -124,6 +124,17 @@ final class PhysicsEditorGroupBatchPluginTest {
     }
 
     @Test
+    void keepsHeaderSyncedToActualRowsWhenBulkApplyRollsBack() throws Exception {
+        final Fixture fixture = new Fixture();
+        final FakeTableSurface surface = fixture.open("model-A", ALL_ENABLED);
+        surface.rejectApply = true;
+
+        surface.clickHeader();
+
+        assertEquals(HeaderCheckState.SELECTED, surface.headerState);
+    }
+
+    @Test
     void releasesHeaderAndRowRegistrationsOnDisable() throws Exception {
         final Fixture fixture = new Fixture();
         final FakeTableSurface firstOpen = fixture.open("model-A", ALL_ENABLED);
@@ -205,6 +216,7 @@ final class PhysicsEditorGroupBatchPluginTest {
         private HeaderCheckState headerState;
         private Runnable onHeaderClick;
         private Map<String, Boolean> lastApplied = Map.of();
+        private boolean rejectApply;
 
         private FakeTableSurface(final String scopeId, final List<HostTableRow> rows) {
             this.scopeId = scopeId;
@@ -275,6 +287,9 @@ final class PhysicsEditorGroupBatchPluginTest {
         @Override
         public void applyRowEnabledStates(final Map<String, Boolean> desiredStates) {
             lastApplied = new LinkedHashMap<>(desiredStates);
+            if (rejectApply) {
+                return;
+            }
             final List<HostTableRow> next = new ArrayList<>();
             for (final HostTableRow row : rows) {
                 next.add(new HostTableRow(row.id(), desiredStates.getOrDefault(row.id(), row.enabled())));

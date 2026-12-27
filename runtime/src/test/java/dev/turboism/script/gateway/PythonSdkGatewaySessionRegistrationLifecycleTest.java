@@ -9,6 +9,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.core.OwnedMoc;
+import dev.turboism.sdk.cubism.core.OwnedModel;
+import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
+import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
+import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
+import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
+import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -16,16 +27,21 @@ import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.HostViewPanelHandle;
+import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.test.event.RecordingEventBus;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -313,6 +329,311 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
         }
     }
 
+    @Test
+    void pluginDisableClosesGeneralizedEnablePhaseHandlesInLifoOrder() throws Exception {
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), new RecordingDispatcher());
+        try {
+            final List<String> order = harness.closeOrder;
+            final AtomicInteger cameraScaleCloses = new AtomicInteger();
+            final AtomicBoolean cameraScaleClosedOnEdt = new AtomicBoolean();
+            final AtomicInteger fileChooserUnregisters = new AtomicInteger();
+            final AtomicBoolean fileChooserClosedOnEdt = new AtomicBoolean();
+            final AtomicInteger hostViewCloses = new AtomicInteger();
+            final AtomicBoolean hostViewClosedOnEdt = new AtomicBoolean();
+            final AtomicInteger meshCanvasCloses = new AtomicInteger();
+            final AtomicBoolean meshCanvasClosedOnEdt = new AtomicBoolean();
+
+            final OwPreviewService.CameraScaleSubscription cameraScaleSub =
+                    new OwPreviewService.CameraScaleSubscription() {
+                        @Override
+                        public boolean active() {
+                            return cameraScaleCloses.get() == 0;
+                        }
+
+                        @Override
+                        public String unavailableReason() {
+                            return "";
+                        }
+
+                        @Override
+                        public void close() {
+                            cameraScaleClosedOnEdt.set(SwingUtilities.isEventDispatchThread());
+                            cameraScaleCloses.incrementAndGet();
+                            order.add("camera-scale");
+                        }
+                    };
+            final FileChooserHistoryService.Registration fileChooserReg = () -> {
+                fileChooserClosedOnEdt.set(SwingUtilities.isEventDispatchThread());
+                fileChooserUnregisters.incrementAndGet();
+                order.add("file-chooser");
+            };
+            final HostViewPanelHandle hostViewHandle = recordingCloseableProxy(
+                    HostViewPanelHandle.class, "host-view", order, hostViewCloses, hostViewClosedOnEdt);
+            final MeshCanvasSession meshCanvasSession = recordingCloseableProxy(
+                    MeshCanvasSession.class, "mesh-canvas", order, meshCanvasCloses, meshCanvasClosedOnEdt);
+
+            harness.session.beginEnablePhase();
+            harness.session.toWire(cameraScaleSub);
+            harness.session.toWire(fileChooserReg);
+            harness.session.toWire(hostViewHandle);
+            harness.session.toWire(meshCanvasSession);
+            assertEquals(4, harness.session.liveRegistrationCount());
+
+            harness.session.closeEnablePhaseRegistrations();
+
+            assertEquals(1, cameraScaleCloses.get());
+            assertEquals(1, fileChooserUnregisters.get());
+            assertEquals(1, hostViewCloses.get());
+            assertEquals(1, meshCanvasCloses.get());
+            assertEquals(
+                    List.of("mesh-canvas", "host-view", "file-chooser", "camera-scale"),
+                    order,
+                    "all enable-phase handles must close once in LIFO order");
+            assertEquals(0, harness.session.liveRegistrationCount());
+            assertTrue(cameraScaleClosedOnEdt.get(), "CameraScaleSubscription must close on the EDT");
+            assertTrue(hostViewClosedOnEdt.get(), "HostViewPanelHandle must close on the EDT");
+            assertTrue(meshCanvasClosedOnEdt.get(), "MeshCanvasSession must close on the EDT");
+            assertFalse(fileChooserClosedOnEdt.get(), "FileChooserHistoryService.Registration closes off-EDT");
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void ownerBucketReleaseClosesOwnedModelStrictlyBeforeOwnedMocOffEdt() throws Exception {
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), new RecordingDispatcher());
+        try {
+            final List<String> order = harness.closeOrder;
+            final AtomicInteger mocCloses = new AtomicInteger();
+            final AtomicBoolean mocClosedOnEdt = new AtomicBoolean(true);
+            final AtomicInteger modelCloses = new AtomicInteger();
+            final AtomicBoolean modelClosedOnEdt = new AtomicBoolean(true);
+
+            final OwnedMoc ownedMoc =
+                    recordingCloseableProxy(OwnedMoc.class, "owned-moc", order, mocCloses, mocClosedOnEdt);
+            final OwnedModel ownedModel =
+                    recordingCloseableProxy(OwnedModel.class, "owned-model", order, modelCloses, modelClosedOnEdt);
+
+            harness.session.toWire(ownedMoc);
+            harness.session.toWire(ownedModel);
+            assertEquals(2, harness.session.liveRegistrationCount());
+
+            harness.handles.releaseOwner(OWNER_ID);
+
+            assertEquals(1, modelCloses.get());
+            assertEquals(1, mocCloses.get());
+            assertEquals(
+                    List.of("owned-model", "owned-moc"),
+                    order,
+                    "OwnedModel must close strictly before its parent OwnedMoc");
+            assertFalse(modelClosedOnEdt.get(), "OwnedModel must close directly on the cleanup thread");
+            assertFalse(mocClosedOnEdt.get(), "OwnedMoc must close directly on the cleanup thread");
+            assertEquals(0, harness.session.liveRegistrationCount());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void sharedContainersAndRegistriesAreNeverTrackedOrClosedBySessionLifecycle() throws Exception {
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), new RecordingDispatcher());
+        try {
+            final List<String> order = harness.closeOrder;
+            final DisposableScope sharedScope = new DisposableScope();
+            final AtomicInteger scopeEntryCloses = new AtomicInteger();
+            sharedScope.register(scopeEntryCloses::incrementAndGet);
+
+            final AtomicInteger meshRegCloses = new AtomicInteger();
+            final AtomicInteger modelingRegCloses = new AtomicInteger();
+            final AtomicInteger autoMeshRegCloses = new AtomicInteger();
+            final AtomicInteger tempDeformRegCloses = new AtomicInteger();
+
+            final MeshToolRegistry meshToolRegistry = recordingCloseableProxy(
+                    MeshToolRegistry.class, "mesh-registry", order, meshRegCloses, new AtomicBoolean());
+            final ModelingToolRegistry modelingToolRegistry = recordingCloseableProxy(
+                    ModelingToolRegistry.class, "modeling-registry", order, modelingRegCloses, new AtomicBoolean());
+            final AutoMeshAlgorithmRegistry autoMeshAlgorithmRegistry = recordingCloseableProxy(
+                    AutoMeshAlgorithmRegistry.class,
+                    "automesh-registry",
+                    order,
+                    autoMeshRegCloses,
+                    new AtomicBoolean());
+            final TemporaryDeformToolRegistry temporaryDeformToolRegistry = recordingCloseableProxy(
+                    TemporaryDeformToolRegistry.class,
+                    "tempdeform-registry",
+                    order,
+                    tempDeformRegCloses,
+                    new AtomicBoolean());
+
+            harness.session.beginEnablePhase();
+            harness.session.toWire(sharedScope);
+            harness.session.toWire(meshToolRegistry);
+            harness.session.toWire(modelingToolRegistry);
+            harness.session.toWire(autoMeshAlgorithmRegistry);
+            harness.session.toWire(temporaryDeformToolRegistry);
+
+            assertEquals(0, harness.session.liveRegistrationCount(), "shared containers must not be tracked");
+
+            harness.session.closeEnablePhaseRegistrations();
+            harness.session.close();
+
+            assertEquals(0, scopeEntryCloses.get(), "shared DisposableScope must not be closed");
+            assertEquals(0, meshRegCloses.get(), "MeshToolRegistry must not be closed");
+            assertEquals(0, modelingRegCloses.get(), "ModelingToolRegistry must not be closed");
+            assertEquals(0, autoMeshRegCloses.get(), "AutoMeshAlgorithmRegistry must not be closed");
+            assertEquals(0, tempDeformRegCloses.get(), "TemporaryDeformToolRegistry must not be closed");
+            assertTrue(order.isEmpty());
+            sharedScope.close();
+            assertEquals(1, scopeEntryCloses.get(), "shared DisposableScope remains intact until explicitly closed");
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void explicitCloseAndUnregisterUntrackGeneralizedHandlesAndPreventDoubleClose() throws Exception {
+        final RecordingDispatcher dispatcher = new RecordingDispatcher();
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), dispatcher);
+        try {
+            final List<String> order = harness.closeOrder;
+            final AtomicInteger cameraScaleCloses = new AtomicInteger();
+            final AtomicInteger ownedModelCloses = new AtomicInteger();
+            final AtomicInteger fileChooserUnregisters = new AtomicInteger();
+
+            final OwPreviewService.CameraScaleSubscription cameraScaleSub =
+                    new OwPreviewService.CameraScaleSubscription() {
+                        @Override
+                        public boolean active() {
+                            return cameraScaleCloses.get() == 0;
+                        }
+
+                        @Override
+                        public String unavailableReason() {
+                            return "";
+                        }
+
+                        @Override
+                        public void close() {
+                            cameraScaleCloses.incrementAndGet();
+                            order.add("camera-scale");
+                        }
+                    };
+            final OwnedModel ownedModel = recordingCloseableProxy(
+                    OwnedModel.class, "owned-model", order, ownedModelCloses, new AtomicBoolean());
+            final FileChooserHistoryService.Registration fileChooserReg = () -> {
+                fileChooserUnregisters.incrementAndGet();
+                order.add("file-chooser");
+            };
+
+            final long cameraHandle = harness.handleFor(cameraScaleSub);
+            final long modelHandle = harness.handleFor(ownedModel);
+            final long fileChooserHandle = harness.handleFor(fileChooserReg);
+            assertEquals(3, harness.session.liveRegistrationCount());
+
+            final int cameraCloseId =
+                    dispatcher.registerMethod(OwPreviewService.CameraScaleSubscription.class.getName(), "close");
+            final int modelCloseId = dispatcher.registerMethod(OwnedModel.class.getName(), "close");
+            final int unregisterId =
+                    dispatcher.registerMethod(FileChooserHistoryService.Registration.class.getName(), "unregister");
+
+            harness.session.handleInvoke(cameraCloseId, cameraHandle, List.of());
+            assertEquals(1, cameraScaleCloses.get());
+            assertEquals(2, harness.session.liveRegistrationCount());
+
+            harness.session.handleInvoke(modelCloseId, modelHandle, List.of());
+            assertEquals(1, ownedModelCloses.get());
+            assertEquals(1, harness.session.liveRegistrationCount());
+
+            harness.session.handleInvoke(unregisterId, fileChooserHandle, List.of());
+            assertEquals(1, fileChooserUnregisters.get());
+            assertEquals(0, harness.session.liveRegistrationCount());
+
+            harness.session.close();
+            assertEquals(1, cameraScaleCloses.get(), "session.close must not double-close CameraScaleSubscription");
+            assertEquals(1, ownedModelCloses.get(), "session.close must not double-close OwnedModel");
+            assertEquals(
+                    1,
+                    fileChooserUnregisters.get(),
+                    "session.close must not double-close FileChooserHistoryService.Registration");
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void previewFrameSourceReadScopeAndUserFileHandleAreTrackedAndClosedOffEdt() throws Exception {
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), new RecordingDispatcher());
+        try {
+            final List<String> order = harness.closeOrder;
+            final AtomicInteger previewCloses = new AtomicInteger();
+            final AtomicBoolean previewOnEdt = new AtomicBoolean(true);
+            final AtomicInteger readScopeCloses = new AtomicInteger();
+            final AtomicBoolean readScopeOnEdt = new AtomicBoolean(true);
+            final AtomicInteger userFileCloses = new AtomicInteger();
+            final AtomicBoolean userFileOnEdt = new AtomicBoolean(true);
+
+            final PreviewFrameSource previewFrameSource = recordingCloseableProxy(
+                    PreviewFrameSource.class, "preview-frame", order, previewCloses, previewOnEdt);
+            final CubismModel.ReadScope readScope = recordingCloseableProxy(
+                    CubismModel.ReadScope.class, "read-scope", order, readScopeCloses, readScopeOnEdt);
+            final UserFileHandle userFileHandle =
+                    recordingCloseableProxy(UserFileHandle.class, "user-file", order, userFileCloses, userFileOnEdt);
+
+            harness.session.toWire(previewFrameSource);
+            harness.session.toWire(readScope);
+            harness.session.toWire(userFileHandle);
+            assertEquals(3, harness.session.liveRegistrationCount());
+
+            harness.session.close();
+
+            assertEquals(1, previewCloses.get());
+            assertEquals(1, readScopeCloses.get());
+            assertEquals(1, userFileCloses.get());
+            assertEquals(List.of("user-file", "read-scope", "preview-frame"), order);
+            assertFalse(previewOnEdt.get());
+            assertFalse(readScopeOnEdt.get());
+            assertFalse(userFileOnEdt.get());
+            assertEquals(0, harness.session.liveRegistrationCount());
+
+            // Export after close must close immediately to prevent orphan handles.
+            final AtomicInteger lateReadScopeCloses = new AtomicInteger();
+            final CubismModel.ReadScope lateReadScope = recordingCloseableProxy(
+                    CubismModel.ReadScope.class, "late-read-scope", order, lateReadScopeCloses, new AtomicBoolean());
+            assertNotNull(harness.session.toWire(lateReadScope));
+            assertEquals(1, lateReadScopeCloses.get());
+            assertEquals(0, harness.session.liveRegistrationCount());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends AutoCloseable> T recordingCloseableProxy(
+            final Class<T> iface,
+            final String name,
+            final List<String> journal,
+            final AtomicInteger closes,
+            final AtomicBoolean closedOnEdt) {
+        return (T) Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> {
+            if ("close".equals(method.getName()) && (args == null || args.length == 0)) {
+                closedOnEdt.set(SwingUtilities.isEventDispatchThread());
+                closes.incrementAndGet();
+                journal.add(name);
+                return null;
+            }
+            if ("toString".equals(method.getName())) {
+                return name;
+            }
+            if ("hashCode".equals(method.getName())) {
+                return System.identityHashCode(proxy);
+            }
+            if ("equals".equals(method.getName())) {
+                return proxy == args[0];
+            }
+            throw new UnsupportedOperationException("Unexpected call: " + method.getName());
+        });
+    }
+
     private static List<Object> subscribeArgs(final int callbackId) {
         return List.of(Map.of("$cls", ScriptEvent.class.getName()), Map.of("v", "NORMAL"), Map.of("$cb", callbackId));
     }
@@ -471,8 +792,15 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
         @Override
         public Object invoke(
                 final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
-            if ("close".equals(memberName(methodId)) && receiver instanceof Registration registration) {
-                registration.close();
+            if ("close".equals(memberName(methodId)) && receiver instanceof AutoCloseable closeable) {
+                try {
+                    closeable.close();
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            } else if ("unregister".equals(memberName(methodId))
+                    && receiver instanceof FileChooserHistoryService.Registration registration) {
+                registration.unregister();
             }
             return null;
         }

@@ -2162,6 +2162,75 @@ class CubismFacadeImplTest {
                 .orElseThrow();
     }
 
+    @Test
+    void owPreviewOnCameraScaleChangedBindsSubscriptionToPluginScope() throws Exception {
+        final DisposableScope pluginScope = new DisposableScope();
+        final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .pluginScope(pluginScope)
+                .build();
+
+        final java.util.concurrent.atomic.AtomicInteger closeCount = new java.util.concurrent.atomic.AtomicInteger();
+        final dev.turboism.sdk.cubism.owpreview.OwPreviewService live =
+                (dev.turboism.sdk.cubism.owpreview.OwPreviewService) java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.cubism.owpreview.OwPreviewService.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.owpreview.OwPreviewService.class},
+                        (proxy, method, args) -> {
+                            if ("onCameraScaleChanged".equals(method.getName())) {
+                                return new dev.turboism.sdk.cubism.owpreview.OwPreviewService
+                                        .CameraScaleSubscription() {
+                                    @Override
+                                    public boolean active() {
+                                        return closeCount.get() == 0;
+                                    }
+
+                                    @Override
+                                    public String unavailableReason() {
+                                        return "";
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        closeCount.incrementAndGet();
+                                    }
+                                };
+                            }
+                            throw new UnsupportedOperationException("Unexpected call: " + method.getName());
+                        });
+
+        final dev.turboism.sdk.cubism.owpreview.OwPreviewService preview = facade.owPreview(live);
+        final dev.turboism.sdk.cubism.owpreview.OwPreviewService.CameraScaleSubscription first =
+                preview.onCameraScaleChanged(scale -> {});
+        assertTrue(first.active());
+        assertEquals(0, closeCount.get());
+
+        // Explicit close detaches from pluginScope and closes the underlying subscription once.
+        first.close();
+        assertEquals(1, closeCount.get());
+        assertFalse(first.active());
+
+        // Second subscription left open must be closed automatically when pluginScope closes.
+        final dev.turboism.sdk.cubism.owpreview.OwPreviewService.CameraScaleSubscription second =
+                preview.onCameraScaleChanged(scale -> {});
+        assertEquals(1, closeCount.get());
+        pluginScope.close();
+        assertEquals(2, closeCount.get());
+
+        // Subsequent explicit close on already-disposed handle must stay idempotent.
+        second.close();
+        assertEquals(2, closeCount.get());
+
+        // Registering against an already-closed pluginScope closes the raw subscription and throws.
+        assertThrows(IllegalStateException.class, () -> preview.onCameraScaleChanged(scale -> {}));
+        assertEquals(3, closeCount.get());
+    }
+
     private CubismFacadeImpl facadeWith(
             final HostSnapshotSource source,
             final List<CubismFacadeAuditEvent> auditEvents,

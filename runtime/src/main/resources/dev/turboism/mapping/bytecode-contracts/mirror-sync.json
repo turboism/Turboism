@@ -1,0 +1,68 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "mirror-sync",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "updateModelInstances": {
+      "owner": "@targetTable:mirror-sync#modelSourceOwner",
+      "method": "updateModelInstances",
+      "descriptor": "()V",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "beginEdit": {
+      "owner": "@targetTable:mirror-sync#editModeOwner",
+      "method": "beginEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "endEdit": {
+      "owner": "@targetTable:mirror-sync#editModeOwner",
+      "method": "endEdit",
+      "descriptor": "(ZLkotlin/jvm/functions/Function1;)Z",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "undo": {
+      "owner": "@targetTable:mirror-sync#undoManagerOwner",
+      "method": "undo",
+      "descriptor": "()V",
+      "requiredAccess": [ "public", "final", "synchronized" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "redo": {
+      "owner": "@targetTable:mirror-sync#undoManagerOwner",
+      "method": "redo",
+      "descriptor": "()V",
+      "requiredAccess": [ "public", "final", "synchronized" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.mirror.MirrorSyncTransformer",
+    "description": "Reviewed mirror-sync model update, edit-mode, and undo/redo contracts across Cubism 5.0.00-5.3.05."
+  }
+}

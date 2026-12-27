@@ -76,6 +76,126 @@ _RESERVED_WIRE_TAGS = frozenset(
         "$p",
     }
 )
+_MAX_CUSTOM_EVENT_PAYLOAD_DEPTH = 16
+
+
+class _WireClassRef:
+    """Internal wire marker wrapping a JVM binary class name for ``{"$cls": ...}`` encoding."""
+
+    __slots__ = ("class_name",)
+
+    def __init__(self, class_name: str) -> None:
+        self.class_name = class_name
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _WireClassRef) and self.class_name == other.class_name
+
+    def __repr__(self) -> str:
+        return f"_WireClassRef({self.class_name!r})"
+
+
+class _WireValue:
+    """Internal wire marker carrying a value already encoded into Bridge Protocol v2 wire format."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _WireValue) and self.value == other.value
+
+    def __repr__(self) -> str:
+        return f"_WireValue({self.value!r})"
+
+
+def _encode_custom_event_map(source: dict[Any, Any], depth: int, path: str) -> dict[str, Any]:
+    if depth > _MAX_CUSTOM_EVENT_PAYLOAD_DEPTH:
+        raise ValueError(
+            f"PluginCustomEvent payload nesting depth exceeds maximum of "
+            f"{_MAX_CUSTOM_EVENT_PAYLOAD_DEPTH} at {path}"
+        )
+    has_reserved_key = False
+    for key in source:
+        if not isinstance(key, str) or isinstance(key, _HostPathStr):
+            raise TypeError(
+                f"PluginCustomEvent payload map keys must be plain str "
+                f"(got {type(key).__name__} at {path})"
+            )
+        if key in _RESERVED_WIRE_TAGS:
+            has_reserved_key = True
+    if not has_reserved_key:
+        return {
+            key: _encode_custom_event_value(val, depth + 1, f"{path}.{key}")
+            for key, val in source.items()
+        }
+    return {
+        "$map": [
+            [key, _encode_custom_event_value(val, depth + 1, f"{path}.{key}")]
+            for key, val in source.items()
+        ]
+    }
+
+
+def _encode_custom_event_list(source: list[Any], depth: int, path: str) -> list[Any]:
+    if depth > _MAX_CUSTOM_EVENT_PAYLOAD_DEPTH:
+        raise ValueError(
+            f"PluginCustomEvent payload nesting depth exceeds maximum of "
+            f"{_MAX_CUSTOM_EVENT_PAYLOAD_DEPTH} at {path}"
+        )
+    return [
+        _encode_custom_event_value(item, depth + 1, f"{path}[{idx}]")
+        for idx, item in enumerate(source)
+    ]
+
+
+def _encode_custom_event_value(value: Any, depth: int, path: str) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, _HostPathStr):
+        raise TypeError(
+            f"Unsupported PluginCustomEvent payload value type at {path}: "
+            f"_HostPathStr (host paths are forbidden)"
+        )
+    if isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, bytes):
+        return value
+    if isinstance(value, bytearray):
+        return bytes(value)
+    if isinstance(value, list):
+        return _encode_custom_event_list(value, depth, path)
+    if isinstance(value, dict):
+        return _encode_custom_event_map(value, depth, path)
+    raise TypeError(
+        f"Unsupported PluginCustomEvent payload value type at {path}: {type(value).__name__}"
+    )
+
+
+def _encode_custom_event_payload(payload: Any) -> dict[str, Any] | None:
+    """Validate and encode a pure-data ``PluginCustomEvent`` payload for Bridge Protocol v2.
+
+    Mirrors ``dev.turboism.sdk.event.PluginCustomEvent`` pure-data rules: only ``None``,
+    ``bool``, ``int``, ``float``, plain ``str`` (excluding ``_HostPathStr``), ``bytes``,
+    ``bytearray`` (coerced to ``bytes``), ``list``, and plain-``str``-keyed ``dict`` are
+    accepted up to ``_MAX_CUSTOM_EVENT_PAYLOAD_DEPTH``. Dictionaries containing any
+    ``_RESERVED_WIRE_TAGS`` key are escaped with ``{"$map": [[k, v], ...]}``.
+    """
+    if payload is None:
+        return None
+    if not isinstance(payload, dict):
+        raise TypeError(
+            f"PluginCustomEvent payload must be a dict[str, Any] or None, "
+            f"got {type(payload).__name__}"
+        )
+    return _encode_custom_event_map(payload, 1, "payload")
+
+
+def _wrap_custom_event_payload(payload: Any) -> _WireValue:
+    """Validate and wrap a custom event payload as a pre-encoded wire value."""
+    return _WireValue(_encode_custom_event_payload(payload))
+
+
 DEFAULT_STREAM_CHUNK_BYTES = 256 * 1024
 MAX_STREAM_CHUNK_BYTES = 4 * 1024 * 1024
 ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE"
@@ -2660,10 +2780,10 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
                     "dev.turboism.sdk.event.EventBus",
                     "subscribe",
                     bus._handle_id,
-                    ({"$cls": event_type_name}, priority, member),
+                    (_WireClassRef(event_type_name), priority, member),
                 )
             else:
-                reg = bus.subscribe({"$cls": event_type_name}, priority, member)
+                reg = bus.subscribe(_WireClassRef(event_type_name), priority, member)
             registrations.append(reg)
     except BaseException:
         for reg in reversed(registrations):
@@ -2995,6 +3115,10 @@ class BridgeConnection:
 
     def to_wire(self, val: Any) -> Any:
         """Convert a Python SDK value into its Bridge Protocol v2 wire representation."""
+        if isinstance(val, _WireValue):
+            return val.value
+        if isinstance(val, _WireClassRef):
+            return {"$cls": val.class_name}
         if isinstance(val, _HostPathStr):
             owner_conn = val._host_path_conn_ref()
             if owner_conn is self and not getattr(self, "_closed", False):
@@ -3070,25 +3194,6 @@ class BridgeConnection:
         if isinstance(val, (list, tuple, set)):
             return [self.to_wire(x) for x in val]
         if isinstance(val, dict):
-            if any(
-                tag in val
-                for tag in (
-                    "$cls",
-                    "$h",
-                    "$r",
-                    "$e",
-                    "$err",
-                    "$map",
-                    "$tx_ref",
-                    "$fut",
-                    "$stream",
-                    "$shm",
-                    "$arr",
-                    "$cb",
-                    "$cbm",
-                )
-            ):
-                return val
             all_plain_str_keys = all(
                 isinstance(k, str) and k not in _RESERVED_WIRE_TAGS for k in val
             )

@@ -1,0 +1,55 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "temporary-deform",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "managerUnbind": {
+      "owner": "@targetTable:temporary-deform#managerInternalName",
+      "method": "i",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)V",
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "managerSwitch": {
+      "owner": "@targetTable:temporary-deform#managerInternalName",
+      "method": "a",
+      "descriptor": "@targetTable:temporary-deform#switchDescriptor",
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "toolDetailInit": {
+      "owner": "@targetTable:temporary-deform#toolDetailInternalName",
+      "method": "a",
+      "descriptor": "@targetTable:temporary-deform#toolDetailInitDescriptor",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "toolDetailRefresh": {
+      "owner": "@targetTable:temporary-deform#toolDetailInternalName",
+      "method": "a",
+      "descriptor": "@targetTable:temporary-deform#toolDetailRefreshDescriptor",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformNativeTransformer",
+    "description": "Reviewed temporary-deform manager and tool-detail contracts across Cubism 5.0.00-5.3.05."
+  }
+}
