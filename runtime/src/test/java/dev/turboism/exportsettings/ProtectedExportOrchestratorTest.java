@@ -8,6 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -15,6 +20,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -1817,6 +1824,77 @@ class ProtectedExportOrchestratorTest {
         assertTrue(report.originalRestored());
         assertTrue(report.cleanupErrors().isEmpty());
         orchestrator.close();
+    }
+
+    @Test
+    void publishesExportLifecyclePhasesOnProtectedExportSuccessAndFailure() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator(broker);
+            final List<ExportLifecycleEvent> events = new CopyOnWriteArrayList<>();
+            final CountDownLatch successSettled = new CountDownLatch(1);
+            final var vetoOwner = broker.pluginOwner("test.protected.veto");
+            final var obsOwner = broker.pluginOwner("test.protected.obs");
+            broker.subscribe(vetoOwner, ExportLifecycleEvent.BeforeVeto.class, events::add);
+            final java.util.concurrent.atomic.AtomicReference<CountDownLatch> settledLatch =
+                    new java.util.concurrent.atomic.AtomicReference<>(successSettled);
+            broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, events::add);
+            broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, events::add);
+            broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> {
+                events.add(e);
+                settledLatch.get().countDown();
+            });
+
+            final Fixture fixture = new Fixture(tempDir);
+            final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
+            orchestrator.exportLifecycleCoordinator(coordinator);
+
+            assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+            final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+            assertTrue(report.published());
+            assertTrue(successSettled.await(2, TimeUnit.SECONDS));
+            orchestrator.close();
+
+            assertEquals(4, events.size(), "expected BeforeVeto, Before, On, After");
+            assertTrue(events.get(0) instanceof ExportLifecycleEvent.BeforeVeto);
+            assertTrue(events.get(1) instanceof ExportLifecycleEvent.Before);
+            assertTrue(events.get(2) instanceof ExportLifecycleEvent.On);
+            final ExportLifecycleEvent.After after = (ExportLifecycleEvent.After) events.get(3);
+            assertTrue(after.succeeded());
+            assertEquals(
+                    ExportLifecycleEvent.Origin.PROTECTED_EXPORT_ORCHESTRATOR,
+                    after.descriptor().origin());
+            assertEquals(
+                    ExportLifecycleEvent.Kind.EMBEDDED_MODEL, after.descriptor().kind());
+            assertTrue(after.descriptor().targetName().isPresent());
+            assertFalse(after.descriptor().targetName().get().contains("/"));
+            assertFalse(after.descriptor().targetName().get().contains("\\"));
+
+            // Failure path: BeforeVeto, Before, After(succeeded=false) and NO On.
+            events.clear();
+            final CountDownLatch failureSettled = new CountDownLatch(1);
+            settledLatch.set(failureSettled);
+            final Fixture failFixture = new Fixture(tempDir);
+            failFixture.host.vanishArtMeshAfterCensus = true;
+            final ProtectedExportOrchestrator failOrchestrator = failFixture.orchestrator();
+            failOrchestrator.exportLifecycleCoordinator(coordinator);
+
+            assertTrue(failOrchestrator.requestExport(failFixture.outerDialog, failFixture.planner));
+            final ProtectedExportOrchestrator.Report failReport = failFixture.awaitReport();
+            assertFalse(failReport.published());
+            assertTrue(failureSettled.await(2, TimeUnit.SECONDS));
+            failOrchestrator.close();
+
+            assertEquals(3, events.size(), "expected BeforeVeto, Before, After(false) with no On");
+            assertTrue(events.get(0) instanceof ExportLifecycleEvent.BeforeVeto);
+            assertTrue(events.get(1) instanceof ExportLifecycleEvent.Before);
+            final ExportLifecycleEvent.After failAfter = (ExportLifecycleEvent.After) events.get(2);
+            assertFalse(failAfter.succeeded());
+            assertTrue(failAfter.failureSummary().isPresent());
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     private static void addExtraArtMeshes(final Fixture fixture, final int count) {

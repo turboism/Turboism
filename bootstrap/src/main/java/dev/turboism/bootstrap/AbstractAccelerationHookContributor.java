@@ -6,7 +6,7 @@ import java.lang.instrument.ClassFileTransformer;
 import java.util.Objects;
 
 /** Shared lifecycle and diagnostics reporting for premain bytecode acceleration contributors. */
-abstract class AbstractAccelerationHookContributor implements ReportedHookContributor {
+public abstract class AbstractAccelerationHookContributor implements ReportedHookContributor {
 
     private static final String INSTALLED = "installed";
     private static final String NOT_INSTALLED = "not-installed";
@@ -18,7 +18,15 @@ abstract class AbstractAccelerationHookContributor implements ReportedHookContri
     private final String policyId;
     private final Optimization optimization;
 
-    AbstractAccelerationHookContributor(final String id, final String policyId, final Optimization optimization) {
+    /**
+     * Constructs an acceleration hook contributor.
+     *
+     * @param id stable hook identity used in logs and diagnostics
+     * @param policyId startup policy kill-switch identifier
+     * @param optimization catalog optimization entry controlling admission
+     */
+    protected AbstractAccelerationHookContributor(
+            final String id, final String policyId, final Optimization optimization) {
         this.id = Objects.requireNonNull(id, "id");
         this.policyId = Objects.requireNonNull(policyId, "policyId");
         this.optimization = Objects.requireNonNull(optimization, "optimization");
@@ -72,6 +80,10 @@ abstract class AbstractAccelerationHookContributor implements ReportedHookContri
         };
     }
 
-    /** Creates the hook's {@link ClassFileTransformer} for premain registration. */
+    /**
+     * Creates the hook's {@link ClassFileTransformer} for premain registration.
+     *
+     * @return the transformer to register with instrumentation
+     */
     protected abstract ClassFileTransformer createTransformer();
 }
