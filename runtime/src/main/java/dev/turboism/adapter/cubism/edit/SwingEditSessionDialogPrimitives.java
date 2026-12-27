@@ -1,17 +1,29 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
+import java.awt.FlowLayout;
 import java.awt.Frame;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.text.MessageFormat;
+import java.util.Locale;
+import java.util.MissingResourceException;
 import java.util.Objects;
+import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -25,12 +37,47 @@ import javax.swing.SwingUtilities;
  */
 public final class SwingEditSessionDialogPrimitives implements EditSessionDialogPrimitives {
 
+    /** Stable window identity for the visible status dialog, used by host probes and tests. */
+    public static final String STATUS_DIALOG_NAME = "turboism.edit-session.status";
+
+    /** Stable component identity for the status dialog's cancel button. */
+    public static final String CANCEL_BUTTON_NAME = "turboism.edit-session.cancel";
+
     /** Official invisible-dialog title. */
     static final String INVISIBLE_MODAL_TITLE = "Invisible Modal Dialog";
     /** Official invisible-dialog dimensions. */
     static final int INVISIBLE_MODAL_WIDTH = 300;
 
     static final int INVISIBLE_MODAL_HEIGHT = 200;
+
+    private static final String BUNDLE_NAME = "dev.turboism.adapter.cubism.edit.messages";
+    private static final String KEY_TITLE = "edit-session.status.title";
+    private static final String KEY_RUNNING = "edit-session.status.running";
+    private static final String KEY_CANCEL = "edit-session.status.cancel";
+    private static final String KEY_CANCELLING = "edit-session.status.cancelling";
+    private static final String KEY_PROGRESS = "edit-session.status.progress";
+
+    private static final String FALLBACK_TITLE = "Cubism Edit Session";
+    private static final String FALLBACK_RUNNING = "Edit session in progress...";
+    private static final String FALLBACK_CANCEL = "Cancel";
+    private static final String FALLBACK_CANCELLING = "Cancelling...";
+    private static final String FALLBACK_PROGRESS = "{0}%";
+
+    private static final int PROGRESS_MAX = 1000;
+    private static final ResourceBundle.Control NO_LOCALE_FALLBACK =
+            ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
+
+    private final Supplier<Locale> localeSupplier;
+
+    /** Creates primitives using the JVM's default display locale. */
+    public SwingEditSessionDialogPrimitives() {
+        this(() -> Locale.getDefault(Locale.Category.DISPLAY));
+    }
+
+    /** Creates primitives resolving localized dialog strings from {@code localeSupplier}. */
+    public SwingEditSessionDialogPrimitives(final Supplier<Locale> localeSupplier) {
+        this.localeSupplier = Objects.requireNonNull(localeSupplier, "localeSupplier");
+    }
 
     @Override
     public InvisibleModal createInvisibleModal(final EditSessionUiLockContext context) {
@@ -91,23 +138,63 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
 
     @Override
     public StatusDialog createStatusDialog(final EditSessionUiLockContext context) {
-        final JDialog dialog = new JDialog(ownerFrame(context), "Cubism Edit Session");
+        final Messages messages = Messages.load(localeSupplier.get());
+        final JDialog dialog = new JDialog(ownerFrame(context), messages.title());
+        TurboismWindowFactory.style(dialog);
+        dialog.setName(STATUS_DIALOG_NAME);
+
+        final JLabel statusLabel = new JLabel(messages.running());
+        final JProgressBar progressBar = new JProgressBar(0, PROGRESS_MAX);
+        progressBar.setStringPainted(true);
+        progressBar.setIndeterminate(true);
+        progressBar.setString("");
+
         final JTextArea logArea = new JTextArea(10, 40);
         logArea.setEditable(false);
-        final JProgressBar progressBar = new JProgressBar(0, 1000);
-        final JButton cancelButton = new JButton("Cancel");
-        cancelButton.addActionListener(event -> {
+        logArea.setLineWrap(true);
+        logArea.setWrapStyleWord(true);
+
+        final JButton cancelButton = new JButton(messages.cancel());
+        cancelButton.setName(CANCEL_BUTTON_NAME);
+        final AtomicBoolean cancelRequested = new AtomicBoolean();
+        final Runnable triggerCancel = () -> {
             // A disposed or never-shown dialog can still receive synthetic clicks
             // (Window.getWindows() lists disposed shells until GC); only a live
-            // dialog may raise the session's cancel request.
-            if (dialog.isShowing()) {
-                context.cancelRequest().run();
+            // dialog may raise the session's cancel request, and only once.
+            if (!dialog.isShowing() || !cancelRequested.compareAndSet(false, true)) {
+                return;
+            }
+            cancelButton.setEnabled(false);
+            cancelButton.setText(messages.cancelling());
+            statusLabel.setText(messages.cancelling());
+            progressBar.setIndeterminate(true);
+            progressBar.setString(messages.cancelling());
+            context.cancelRequest().run();
+        };
+        cancelButton.addActionListener(event -> triggerCancel.run());
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(final WindowEvent event) {
+                if (cancelButton.isEnabled()) {
+                    triggerCancel.run();
+                }
             }
         });
-        dialog.getContentPane().setLayout(new BorderLayout());
-        dialog.getContentPane().add(new JScrollPane(logArea), BorderLayout.CENTER);
-        dialog.getContentPane().add(progressBar, BorderLayout.NORTH);
-        dialog.getContentPane().add(cancelButton, BorderLayout.SOUTH);
+
+        final JPanel header = new JPanel(new BorderLayout(0, 8));
+        header.add(statusLabel, BorderLayout.NORTH);
+        header.add(progressBar, BorderLayout.SOUTH);
+
+        final JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        footer.add(cancelButton);
+
+        final JPanel content = new JPanel(new BorderLayout(0, 12));
+        content.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
+        content.add(header, BorderLayout.NORTH);
+        content.add(new JScrollPane(logArea), BorderLayout.CENTER);
+        content.add(footer, BorderLayout.SOUTH);
+
+        dialog.setContentPane(content);
         dialog.pack();
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
         return new StatusDialog() {
@@ -119,12 +206,20 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
 
             @Override
             public void log(final String message) {
-                logArea.append(message + "\n");
+                logArea.append(Objects.requireNonNullElse(message, "") + "\n");
+                logArea.setCaretPosition(logArea.getDocument().getLength());
             }
 
             @Override
             public void progress(final double value) {
-                progressBar.setValue((int) Math.round(value * 1000.0));
+                if (cancelRequested.get()) {
+                    return;
+                }
+                final double clamped = clampProgress(value);
+                progressBar.setIndeterminate(false);
+                progressBar.setValue((int) Math.round(clamped * PROGRESS_MAX));
+                final int percent = (int) Math.round(clamped * 100.0);
+                progressBar.setString(messages.progress(percent));
             }
 
             @Override
@@ -164,6 +259,16 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
         }
     }
 
+    static double clampProgress(final double value) {
+        if (Double.isNaN(value) || value <= 0.0) {
+            return 0.0;
+        }
+        if (value >= 1.0) {
+            return 1.0;
+        }
+        return value;
+    }
+
     private static boolean translucencySupported() {
         try {
             return !GraphicsEnvironment.isHeadless()
@@ -183,6 +288,60 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
     private static Window ownerWindow(final EditSessionUiLockContext context) {
         final Object window = context.mainWindow().orElse(null);
         return window instanceof Window swingWindow ? swingWindow : null;
+    }
+
+    private static final class Messages {
+        private final ResourceBundle bundle;
+
+        private Messages(final ResourceBundle bundle) {
+            this.bundle = bundle;
+        }
+
+        private static Messages load(final Locale locale) {
+            try {
+                return new Messages(ResourceBundle.getBundle(
+                        BUNDLE_NAME, Objects.requireNonNullElse(locale, Locale.ENGLISH), NO_LOCALE_FALLBACK));
+            } catch (MissingResourceException unavailable) {
+                return new Messages(null);
+            }
+        }
+
+        private String title() {
+            return text(KEY_TITLE, FALLBACK_TITLE);
+        }
+
+        private String running() {
+            return text(KEY_RUNNING, FALLBACK_RUNNING);
+        }
+
+        private String cancel() {
+            return text(KEY_CANCEL, FALLBACK_CANCEL);
+        }
+
+        private String cancelling() {
+            return text(KEY_CANCELLING, FALLBACK_CANCELLING);
+        }
+
+        private String progress(final int percent) {
+            final String pattern = text(KEY_PROGRESS, FALLBACK_PROGRESS);
+            try {
+                return MessageFormat.format(pattern, percent);
+            } catch (IllegalArgumentException invalidPattern) {
+                return percent + "%";
+            }
+        }
+
+        private String text(final String key, final String fallback) {
+            if (bundle == null || !bundle.containsKey(key)) {
+                return fallback;
+            }
+            try {
+                final String value = bundle.getString(key);
+                return (value == null || value.isBlank()) ? fallback : value;
+            } catch (MissingResourceException absent) {
+                return fallback;
+            }
+        }
     }
 
     /** Marker kept so static analysis sees this class is Swing-only, not a reflective shim. */
