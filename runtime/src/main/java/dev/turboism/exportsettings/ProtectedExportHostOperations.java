@@ -566,6 +566,14 @@ public interface ProtectedExportHostOperations {
     /**
      * Extracts the bound copy's model source programmatically while binding {@code FileReferences.Moc}
      * to {@code mocFileName}.
+     *
+     * @param modelSource the bound copy's model source object
+     * @param modelInstance the bound copy's live model instance object
+     * @param modelStem the base model file stem used for sidecar naming
+     * @param mocFileName the target {@code .moc3} leaf filename to bind in {@code FileReferences.Moc}
+     * @return the in-memory export payload, or {@code null} if this host implementation only
+     *     supports {@link #exportMocBundleProgrammatically}
+     * @throws IOException if in-memory extraction fails
      */
     default CubismMocExport exportMocInMemoryProgrammatically(
             final Object modelSource, final Object modelInstance, final String modelStem, final String mocFileName)
