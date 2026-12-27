@@ -82,8 +82,6 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private static final String MV = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
     private static final String DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
     private static final String EM = "com.live2d.cubism.doc.ACEditMode";
-    private static final String MF = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
-    private static final String PF = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathForm";
     private static final String AS = "com.live2d.cubism.setting.AppSetting";
     private static final String FT = OptimizationModelHostNames.MODEL_UPDATE_SKIP_FT;
     private static final String APP_SETTING_SINGLETON = "INSTANCE";
@@ -243,8 +241,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         modelingViewType = Class.forName(MV, false, loader);
         modelingDocumentType = Class.forName(DOC, false, loader);
         editModeType = Class.forName(EM, false, loader);
-        final Class<?> meshFormType = Class.forName(MF, false, loader);
-        final Class<?> pathFormType = Class.forName(PF, false, loader);
+        final Class<?> meshFormType = Class.forName(ModelUpdateBridgeSupport.ART_MESH_FORM, false, loader);
+        final Class<?> pathFormType = Class.forName(ModelUpdateBridgeSupport.ART_PATH_FORM, false, loader);
         final Map<Dep, MethodHandle> handles = ModelUpdateBridgeSupport.resolveVirtualHandles(
                 target.dependencies(), Dep::owner, Dep::name, Dep::descriptor, loader);
         getParameterSet = handles.get(dep(CM, "getParameterSet"));
@@ -1106,36 +1104,33 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     }
 
     private void writeProbe(final Frame frame, final byte[] post, final Throwable failure) {
-        try {
-            final String path = System.getProperty(RESULT_PROPERTY);
-            if (path == null || path.isBlank()) return;
-            final StringBuilder json = new StringBuilder(512).append('{');
-            json.append("\"target\":\"").append(target.version()).append('\"');
-            json.append(",\"docLastModified\":").append(frame == null ? "null" : frame.documentLastModified());
-            json.append(",\"paramSetUpdateVersion\":")
-                    .append(frame == null ? "null" : frame.parameterSetUpdateVersion());
-            ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
-            if (frame != null) {
-                json.append(",\"flags\":{");
-                json.append("\"modelEditing\":").append(frame.modelEditing());
-                json.append(",\"randomPose\":").append(frame.randomPoseAnimation());
-                json.append(",\"externalApp\":").append(frame.externalAppAnimation());
-                json.append(",\"recording\":").append(frame.recording());
-                json.append(",\"developH\":").append(frame.developSettingH());
-                json.append(",\"developK\":").append(frame.developSettingK());
-                json.append(",\"formGate\":").append(frame.formAnimationGate());
-                json.append(",\"updateContextA\":").append(frame.updateContextA());
-                json.append(",\"contextParamNull\":").append(frame.contextParam() == null);
-                json.append(",\"stacksEmpty\":").append(frame.axStacksEmpty());
-                json.append(",\"conflict\":").append(frame.conflictPolygon());
-                json.append('}');
-            }
-            json.append("}\n");
-            ModelUpdateBridgeSupport.appendProbeLine(RESULT_PROPERTY, json, failures::increment);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            failures.increment();
-        }
+        ModelUpdateBridgeSupport.appendProbeLine(
+                RESULT_PROPERTY,
+                () -> {
+                    final StringBuilder json = new StringBuilder(512).append('{');
+                    json.append("\"target\":\"").append(target.version()).append('\"');
+                    json.append(",\"docLastModified\":").append(frame == null ? "null" : frame.documentLastModified());
+                    json.append(",\"paramSetUpdateVersion\":")
+                            .append(frame == null ? "null" : frame.parameterSetUpdateVersion());
+                    ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
+                    if (frame != null) {
+                        json.append(",\"flags\":{");
+                        json.append("\"modelEditing\":").append(frame.modelEditing());
+                        json.append(",\"randomPose\":").append(frame.randomPoseAnimation());
+                        json.append(",\"externalApp\":").append(frame.externalAppAnimation());
+                        json.append(",\"recording\":").append(frame.recording());
+                        json.append(",\"developH\":").append(frame.developSettingH());
+                        json.append(",\"developK\":").append(frame.developSettingK());
+                        json.append(",\"formGate\":").append(frame.formAnimationGate());
+                        json.append(",\"updateContextA\":").append(frame.updateContextA());
+                        json.append(",\"contextParamNull\":").append(frame.contextParam() == null);
+                        json.append(",\"stacksEmpty\":").append(frame.axStacksEmpty());
+                        json.append(",\"conflict\":").append(frame.conflictPolygon());
+                        json.append('}');
+                    }
+                    return json.append("}\n");
+                },
+                failures::increment);
     }
 
     /** Work counts only; no interaction benefit is inferred from them. */

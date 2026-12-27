@@ -107,6 +107,16 @@ class ModelUpdateBridgeSupportTest {
         assertEquals(7, (int) resolved.get(countDep).invokeExact((Object) host, (Object) "x"));
         final Object label = resolved.get(labelDep).invokeExact((Object) host, (Object) 42);
         assertEquals("v=42", label);
+
+        final TestDep missingDep = new TestDep(SampleHost.class.getName(), "missing", "()V");
+        assertThrows(
+                NoSuchMethodException.class,
+                () -> ModelUpdateBridgeSupport.resolveVirtualHandles(
+                        List.of(missingDep),
+                        TestDep::owner,
+                        TestDep::name,
+                        TestDep::descriptor,
+                        SampleHost.class.getClassLoader()));
     }
 
     @Test
@@ -167,55 +177,54 @@ class ModelUpdateBridgeSupportTest {
             throws Exception {
         final String property = "turboism.test.probe.support." + System.nanoTime();
         final AtomicInteger failures = new AtomicInteger();
+        final AtomicInteger supplierCalls = new AtomicInteger();
         try {
-            // Unset property: silent no-op.
-            ModelUpdateBridgeSupport.appendProbeLine(property, "{\"a\":1}\n", failures::incrementAndGet);
+            // Unset property: silent no-op without invoking supplier.
+            ModelUpdateBridgeSupport.appendProbeLine(
+                    property,
+                    () -> {
+                        supplierCalls.incrementAndGet();
+                        return "{\"a\":1}\n";
+                    },
+                    failures::incrementAndGet);
             assertEquals(0, failures.get());
+            assertEquals(0, supplierCalls.get());
 
-            // Blank property: silent no-op.
+            // Blank property: silent no-op without invoking supplier.
             System.setProperty(property, "   ");
-            ModelUpdateBridgeSupport.appendProbeLine(property, "{\"a\":2}\n", failures::incrementAndGet);
+            ModelUpdateBridgeSupport.appendProbeLine(
+                    property,
+                    () -> {
+                        supplierCalls.incrementAndGet();
+                        return "{\"a\":2}\n";
+                    },
+                    failures::incrementAndGet);
             assertEquals(0, failures.get());
+            assertEquals(0, supplierCalls.get());
 
             // Valid file path: creates and appends UTF-8 lines.
             final Path out = tempDir.resolve("probe.jsonl");
             System.setProperty(property, out.toString());
-            ModelUpdateBridgeSupport.appendProbeLine(property, "{\"n\":1}\n", failures::incrementAndGet);
-            ModelUpdateBridgeSupport.appendProbeLine(property, "{\"n\":2}\n", failures::incrementAndGet);
+            ModelUpdateBridgeSupport.appendProbeLine(property, () -> "{\"n\":1}\n", failures::incrementAndGet);
+            ModelUpdateBridgeSupport.appendProbeLine(property, () -> "{\"n\":2}\n", failures::incrementAndGet);
             assertEquals(0, failures.get());
             assertEquals("{\"n\":1}\n{\"n\":2}\n", Files.readString(out));
 
             // Non-fatal I/O failure (writing to a directory path): invokes onFailure without throwing.
             System.setProperty(property, tempDir.toString());
-            ModelUpdateBridgeSupport.appendProbeLine(property, "{\"n\":3}\n", failures::incrementAndGet);
+            ModelUpdateBridgeSupport.appendProbeLine(property, () -> "{\"n\":3}\n", failures::incrementAndGet);
             assertEquals(1, failures.get());
 
             // Fatal Error must be rethrown immediately without invoking onFailure.
             System.setProperty(property, out.toString());
-            final CharSequence fatalSequence = new CharSequence() {
-                @Override
-                public int length() {
-                    throw new OutOfMemoryError("synthetic fatal error");
-                }
-
-                @Override
-                public char charAt(final int index) {
-                    throw new OutOfMemoryError("synthetic fatal error");
-                }
-
-                @Override
-                public CharSequence subSequence(final int start, final int end) {
-                    throw new OutOfMemoryError("synthetic fatal error");
-                }
-
-                @Override
-                public String toString() {
-                    throw new OutOfMemoryError("synthetic fatal error");
-                }
-            };
             assertThrows(
                     OutOfMemoryError.class,
-                    () -> ModelUpdateBridgeSupport.appendProbeLine(property, fatalSequence, failures::incrementAndGet));
+                    () -> ModelUpdateBridgeSupport.appendProbeLine(
+                            property,
+                            () -> {
+                                throw new OutOfMemoryError("synthetic fatal error");
+                            },
+                            failures::incrementAndGet));
             assertEquals(1, failures.get());
         } finally {
             System.clearProperty(property);

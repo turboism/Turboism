@@ -86,8 +86,6 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     private static final String EM = "com.live2d.cubism.doc.ACEditMode";
     private static final String ACD = "com.live2d.cubism.doc.model.deformer.ACDeformer";
     private static final String CAM = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh";
-    private static final String MF = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
-    private static final String PF = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathForm";
     private static final String DR = "com.live2d.cubism.doc.model.drawable.ACDrawable";
 
     private static volatile boolean configuredDefault = false;
@@ -215,8 +213,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         this.target = target;
         modelingDocumentType = Class.forName(DOC, false, loader);
         editModeType = Class.forName(EM, false, loader);
-        final Class<?> meshFormType = Class.forName(MF, false, loader);
-        final Class<?> pathFormType = Class.forName(PF, false, loader);
+        final Class<?> meshFormType = Class.forName(ModelUpdateBridgeSupport.ART_MESH_FORM, false, loader);
+        final Class<?> pathFormType = Class.forName(ModelUpdateBridgeSupport.ART_PATH_FORM, false, loader);
         final Map<Dep, MethodHandle> handles = ModelUpdateBridgeSupport.resolveVirtualHandles(
                 target.dependencies(), Dep::owner, Dep::name, Dep::descriptor, loader);
         final String up = target.updater().replace('/', '.');
@@ -246,7 +244,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         createTransform = handles.get(dep(ACD, "getCreateLocalToCanvasTransform"));
         meshInterpolatedForm = handles.get(dep(CAM, "getInterpolatedForm"));
         meshAnimatedForm = handles.get(dep(CAM, "getLocalAnimatedForm"));
-        meshTransform = handles.get(dep(MF, "transform"));
+        meshTransform = handles.get(dep(ModelUpdateBridgeSupport.ART_MESH_FORM, "transform"));
         getDeformedForm = handles.get(dep(DR, "getDeformedForm"));
         getAffectedForm = handles.get(dep(DR, "getAffectedForm"));
         getDrawOrder = handles.get(dep(DR, "getDrawOrder"));
@@ -999,18 +997,15 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     }
 
     private void writeProbe(final byte[] post, final Throwable failure) {
-        try {
-            final String path = System.getProperty(RESULT_PROPERTY);
-            if (path == null || path.isBlank()) return;
-            final StringBuilder json = new StringBuilder(256).append('{');
-            json.append("\"target\":\"").append(target.version()).append('\"');
-            ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
-            json.append("}\n");
-            ModelUpdateBridgeSupport.appendProbeLine(RESULT_PROPERTY, json, failures::increment);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            failures.increment();
-        }
+        ModelUpdateBridgeSupport.appendProbeLine(
+                RESULT_PROPERTY,
+                () -> {
+                    final StringBuilder json = new StringBuilder(256).append('{');
+                    json.append("\"target\":\"").append(target.version()).append('\"');
+                    ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
+                    return json.append("}\n");
+                },
+                failures::increment);
     }
 
     /** Work counts only; no interaction benefit is inferred from them. */
