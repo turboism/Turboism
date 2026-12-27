@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -50,7 +51,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -185,10 +188,11 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals('O', mocBytes[1]);
         assertEquals('C', mocBytes[2]);
         assertEquals('3', mocBytes[3]);
-        assertTrue(Files.isRegularFile(tempDir.resolve("model.2048/texture_00.png")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("model.1/texture_00.png")));
         assertTrue(Files.readString(tempDir.resolve("model.model3.json")).contains("model.moc3"));
         assertTrue(Files.readString(tempDir.resolve("model.physics3.json")).contains("PhysicsSettingCount"));
         assertTrue(Files.readString(tempDir.resolve("model.cdi3.json")).contains("DisplayInfo"));
+        assertModelJsonReferencesExist(tempDir, tempDir.resolve("model.model3.json"));
 
         Path tplFile = tempDir.resolve("template.cmo3");
         assertEquals(
@@ -879,7 +883,7 @@ class VerifiedEditorFileCommandOperationsTest {
 
         Path symlinkDir = Files.createDirectory(tempDir.resolve("symlink-test"));
         Path outsideDir = Files.createDirectory(tempDir.resolve("outside"));
-        Path textureDirLink = symlinkDir.resolve("model.2048");
+        Path textureDirLink = symlinkDir.resolve("model.1");
         try {
             Files.createSymbolicLink(textureDirLink, outsideDir);
         } catch (UnsupportedOperationException | java.io.IOException e) {
@@ -892,6 +896,275 @@ class VerifiedEditorFileCommandOperationsTest {
                         .status());
         assertFalse(Files.exists(symlinkMoc), "symlinked bundle subdirectory must reject before writing .moc3");
         assertFalse(Files.exists(outsideDir.resolve("texture_00.png")));
+    }
+
+    @Test
+    void exportsEmbeddedModelWithNon2048ScaledNizimaAndAllSixCompanionJsons() throws Exception {
+        FakeHost host = new FakeHost();
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        // 1. SDK mode across 512, 1024, 2048, 4096 widths
+        for (int width : List.of(512, 1024, 2048, 4096)) {
+            host.modelSource.exportImages = List.of(new FakeHost.FakeImage(width, 1), new FakeHost.FakeImage(width, 1));
+            Path dir = Files.createDirectory(tempDir.resolve("sdk-" + width));
+            Path mocFile = dir.resolve("avatar.moc3");
+            var settings = new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
+                    0f,
+                    0f,
+                    100f,
+                    false,
+                    false,
+                    false,
+                    false,
+                    true,
+                    true,
+                    Optional.empty(),
+                    true,
+                    true,
+                    true,
+                    true,
+                    false,
+                    1,
+                    false,
+                    true,
+                    true,
+                    Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.SDK));
+            var cmd = resolvedBundle(
+                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                    mocFile,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(settings)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, ops.execute(cmd).status(), "width=" + width);
+
+            Path modelJsonPath = dir.resolve("avatar.model3.json");
+            Map<String, ?> fileRefs = assertModelJsonReferencesExist(dir, modelJsonPath);
+            assertEquals("avatar.moc3", fileRefs.get("Moc"));
+            assertEquals(
+                    List.of("avatar." + width + "/texture_00.png", "avatar." + width + "/texture_01.png"),
+                    fileRefs.get("Textures"));
+            assertEquals("avatar.physics3.json", fileRefs.get("Physics"));
+            assertEquals("avatar.cdi3.json", fileRefs.get("DisplayInfo"));
+            assertEquals("avatar.userdata3.json", fileRefs.get("UserData"));
+            assertEquals("avatar.motionsync3.json", fileRefs.get("MotionSync"));
+            assertEquals("avatar.ctc3.json", fileRefs.get("TrackCursorInfo"));
+        }
+
+        // 2. SDK mode with textureScale = 2 (2048 -> 1024)
+        host.modelSource.exportImages = List.of(new FakeHost.FakeImage(2048, 2));
+        Path scaledDir = Files.createDirectory(tempDir.resolve("sdk-scaled"));
+        Path scaledMoc = scaledDir.resolve("scaled.moc3");
+        var scaledSettings = new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                2,
+                false,
+                true,
+                true,
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.SDK));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolvedBundle(
+                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                scaledMoc,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
+                                        scaledSettings))))
+                        .status());
+        Map<String, ?> scaledRefs = assertModelJsonReferencesExist(scaledDir, scaledDir.resolve("scaled.model3.json"));
+        assertEquals(List.of("scaled.1024/texture_00.png"), scaledRefs.get("Textures"));
+
+        // 3. NIZIMA mode with arbitrary texture size and all 6 companion JSONs
+        host.modelSource.exportImages = List.of(new FakeHost.FakeImage(1024, 1), new FakeHost.FakeImage(512, 1));
+        Path nizimaDir = Files.createDirectory(tempDir.resolve("nizima-bundle"));
+        Path nizimaMoc = nizimaDir.resolve("live.moc3");
+        var nizimaSettings = new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolvedBundle(
+                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                nizimaMoc,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
+                                        nizimaSettings))))
+                        .status());
+        Map<String, ?> nizimaRefs = assertModelJsonReferencesExist(nizimaDir, nizimaDir.resolve("live.model3.json"));
+        assertEquals("live.moc3", nizimaRefs.get("Moc"));
+        assertEquals(List.of("textures/texture_00.png", "textures/texture_01.png"), nizimaRefs.get("Textures"));
+        assertEquals("live.physics3.json", nizimaRefs.get("Physics"));
+        assertEquals("live.cdi3.json", nizimaRefs.get("DisplayInfo"));
+        assertEquals("live.userdata3.json", nizimaRefs.get("UserData"));
+        assertEquals("live.motionsync3.json", nizimaRefs.get("MotionSync"));
+        assertEquals("live.ctc3.json", nizimaRefs.get("TrackCursorInfo"));
+        assertTrue(Files.readString(nizimaDir.resolve("live.userdata3.json")).contains("UserDataCount"));
+        assertTrue(Files.readString(nizimaDir.resolve("live.motionsync3.json")).contains("Default"));
+        assertTrue(Files.readString(nizimaDir.resolve("live.ctc3.json")).contains("ParamAngleX"));
+
+        // 4. EditorFileUsePointGuard rejects pre-existing new companion JSONs under REJECT_EXISTING
+        for (String existingName : List.of("guard.userdata3.json", "guard.motionsync3.json", "guard.ctc3.json")) {
+            Path guardDir = Files.createDirectory(tempDir.resolve("guard-" + existingName));
+            Path existing = guardDir.resolve(existingName);
+            Files.writeString(existing, "keep-existing");
+            Path guardMoc = guardDir.resolve("guard.moc3");
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    ops.execute(resolvedBundle(
+                                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                    guardMoc,
+                                    EditorOverwritePolicy.REJECT_EXISTING,
+                                    Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
+                                            nizimaSettings))))
+                            .status(),
+                    "must reject pre-existing " + existingName);
+            assertFalse(Files.exists(guardMoc), "must not write .moc3 when " + existingName + " conflicts");
+            assertEquals("keep-existing", Files.readString(existing));
+        }
+
+        // 5. EditorFileUsePointGuard rejects symlinked NIZIMA textures directory
+        Path nizimaSymlinkDir = Files.createDirectory(tempDir.resolve("nizima-symlink"));
+        Path outsideNizima = Files.createDirectory(tempDir.resolve("outside-nizima"));
+        try {
+            Files.createSymbolicLink(nizimaSymlinkDir.resolve("textures"), outsideNizima);
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            Assumptions.assumeTrue(false, "Filesystem does not support symlinks: " + e.getMessage());
+        }
+        Path nizimaSymlinkMoc = nizimaSymlinkDir.resolve("live.moc3");
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                ops.execute(resolvedBundle(
+                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                nizimaSymlinkMoc,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(
+                                        nizimaSettings))))
+                        .status());
+        assertFalse(Files.exists(nizimaSymlinkMoc));
+        assertFalse(Files.exists(outsideNizima.resolve("texture_00.png")));
+    }
+
+    @Test
+    void exportsEmbeddedModelWithSpacedUnicodeUppercaseAndSuffixlessTargetFilenames() throws Exception {
+        FakeHost host = new FakeHost();
+        host.modelSource.exportImages = List.of(new FakeHost.FakeImage(1024, 1));
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        var settings = new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.SDK));
+
+        Map<String, String> cases = new java.util.LinkedHashMap<>();
+        cases.put("My Model.moc3", "My_Model");
+        cases.put("avatar.MOC3", "avatar");
+        cases.put("foo", "foo");
+        cases.put("模型.moc3", "__");
+
+        int index = 0;
+        for (Map.Entry<String, String> entry : cases.entrySet()) {
+            String targetLeaf = entry.getKey();
+            String expectedBaseName = entry.getValue();
+            Path dir = Files.createDirectory(tempDir.resolve("non-canonical-" + (index++)));
+            Path mocFile;
+            try {
+                mocFile = dir.resolve(targetLeaf);
+            } catch (java.nio.file.InvalidPathException e) {
+                Assumptions.assumeTrue(
+                        !targetLeaf.equals("模型.moc3"),
+                        "Filesystem locale does not support Unicode filenames: " + e.getMessage());
+                throw e;
+            }
+            var cmd = resolvedBundle(
+                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                    mocFile,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(settings)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, ops.execute(cmd).status(), "target=" + targetLeaf);
+
+            Path modelJsonPath = dir.resolve(expectedBaseName + ".model3.json");
+            Map<String, ?> fileRefs = assertModelJsonReferencesExist(dir, modelJsonPath);
+            assertEquals(targetLeaf, fileRefs.get("Moc"), "FileReferences.Moc must match actual disk leaf filename");
+            assertTrue(Files.isRegularFile(dir.resolve(targetLeaf)), "target .moc3 file must exist on disk");
+            assertEquals(List.of(expectedBaseName + ".1024/texture_00.png"), fileRefs.get("Textures"));
+        }
+    }
+
+    private static Map<String, ?> assertModelJsonReferencesExist(final Path bundleRoot, final Path modelJsonPath)
+            throws Exception {
+        assertTrue(Files.isRegularFile(modelJsonPath), "missing .model3.json: " + modelJsonPath);
+        Map<String, ?> root = dev.turboism.sdk.json.Json.parseObject(Files.readString(modelJsonPath));
+        Object rawRefs = root.get("FileReferences");
+        assertInstanceOf(Map.class, rawRefs, "FileReferences must be a JSON object");
+        @SuppressWarnings("unchecked")
+        Map<String, ?> fileRefs = (Map<String, ?>) rawRefs;
+        for (Map.Entry<String, ?> entry : fileRefs.entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            if (value instanceof String relativePath) {
+                Path target = bundleRoot.resolve(relativePath).normalize();
+                assertTrue(
+                        Files.isRegularFile(target) && Files.size(target) > 0L,
+                        "FileReferences." + key + " points to missing or empty file: " + relativePath);
+            } else if (value instanceof List<?> list) {
+                assertFalse(list.isEmpty(), "FileReferences." + key + " must not be empty");
+                for (Object item : list) {
+                    assertInstanceOf(String.class, item);
+                    String relativePath = (String) item;
+                    Path target = bundleRoot.resolve(relativePath).normalize();
+                    assertTrue(
+                            Files.isRegularFile(target) && Files.size(target) > 0L,
+                            "FileReferences." + key + " entry points to missing or empty file: " + relativePath);
+                }
+            }
+        }
+        return fileRefs;
     }
 
     @Test
@@ -2256,6 +2529,14 @@ class VerifiedEditorFileCommandOperationsTest {
         return new ResolvedEditorFileCommand(cmd, file, EditorOverwritePolicy.REPLACE_EXISTING, true);
     }
 
+    private static ResolvedEditorFileCommand resolvedBundle(
+            final EditorFileCommand cmd,
+            final Path file,
+            final EditorOverwritePolicy overwritePolicy,
+            final java.util.Optional<dev.turboism.sdk.cubism.command.EditorFileCommandOptions> options) {
+        return new ResolvedEditorFileCommand(cmd, file, overwritePolicy, true, options);
+    }
+
     private static UserFileHandle fileHandle(final String id, final UserFileMode mode, final String displayName) {
         return new UserFileHandle() {
             @Override
@@ -2998,10 +3279,116 @@ class VerifiedEditorFileCommandOperationsTest {
                     "setDisplayInfo",
                     "(Ljava/lang/String;)V"));
             out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_JSON_SET_USER_DATA_ALIAS,
+                    FakeModelJsonBuilder.class,
+                    "setUserData",
+                    "(Ljava/lang/String;)V"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_JSON_SET_MOTION_SYNC_ALIAS,
+                    FakeModelJsonBuilder.class,
+                    "setMotionSync",
+                    "(Ljava/lang/String;)V"));
+            out.add(EditorTestFixtures.method(
                     EditorMocExportSelectorContract.MODEL_JSON_FORMAT_ALIAS,
                     FakeModelJsonBuilder.class,
                     "format",
                     "(Z)Ljava/lang/String;"));
+            out.add(StaticSelector.field(
+                    EditorMocExportSelectorContract.EXPORT_TYPE_SDK_ALIAS,
+                    EditorTestFixtures.internal(FakeExportType.class),
+                    "SDK",
+                    EditorTestFixtures.type(FakeExportType.class),
+                    9));
+            out.add(StaticSelector.field(
+                    EditorMocExportSelectorContract.EXPORT_TYPE_NIZIMA_ALIAS,
+                    EditorTestFixtures.internal(FakeExportType.class),
+                    "NIZIMA",
+                    EditorTestFixtures.type(FakeExportType.class),
+                    9));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.WRITABLE_IMAGE_CREATE_REDUCED_ALIAS,
+                    FakeImage.class,
+                    "createReduced",
+                    "(II)" + EditorTestFixtures.type(FakeImage.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.WRITABLE_IMAGE_FLUSH_ALIAS, FakeImage.class, "flush", "()V"));
+            out.add(StaticSelector.constructor(
+                    EditorMocExportSelectorContract.USER_DATA_JSON_CREATE_ALIAS,
+                    EditorTestFixtures.internal(FakeUserDataExporter.class),
+                    "()V",
+                    1));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.USER_DATA_JSON_FORMAT_ALIAS,
+                    FakeUserDataExporter.class,
+                    "format",
+                    "(" + EditorTestFixtures.type(FakeModelSource.class) + "Z)Ljava/lang/String;"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.model-source.motion-sync-setting-source-set",
+                    FakeModelSource.class,
+                    "motionSyncSet",
+                    "()" + EditorTestFixtures.type(FakeMotionSyncSet.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.motion-sync-set.verified-sources-for-sdk",
+                    FakeMotionSyncSet.class,
+                    "verifiedSources",
+                    "()Ljava/util/List;"));
+            out.add(StaticSelector.field(
+                    EditorMocExportSelectorContract.MOTION_SYNC_JSON_INSTANCE_ALIAS,
+                    EditorTestFixtures.internal(FakeMotionSyncExporter.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeMotionSyncExporter.class),
+                    9));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MOTION_SYNC_JSON_FORMAT_ALIAS,
+                    FakeMotionSyncExporter.class,
+                    "format",
+                    "(Ljava/util/List;)Ljava/lang/String;"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.MODEL_VIEWER_SETTING_ALIAS,
+                    FakeModelSource.class,
+                    "viewerSetting",
+                    "()" + EditorTestFixtures.type(FakeViewerSetting.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.TRACK_CURSOR_SETTINGS_ALIAS,
+                    FakeViewerSetting.class,
+                    "trackCursorSettings",
+                    "()Ljava/util/List;"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.TRACK_CURSOR_GUID_ALIAS,
+                    FakeTrackCursorSetting.class,
+                    "guid",
+                    "()" + EditorTestFixtures.type(FakeGuid.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.TRACK_CURSOR_VALUE_ALIAS,
+                    FakeTrackCursorSetting.class,
+                    "value",
+                    "()" + EditorTestFixtures.type(FakeTrackCursorValue.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.TRACK_CURSOR_WEIGHT_ALIAS,
+                    FakeTrackCursorSetting.class,
+                    "weight",
+                    "()D"));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_ALIAS,
+                    FakeModelSource.class,
+                    "parameterSourceSet",
+                    "()" + EditorTestFixtures.type(FakeParameterSourceSet.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_GET_ALIAS,
+                    FakeParameterSourceSet.class,
+                    "get",
+                    "(" + EditorTestFixtures.type(FakeGuid.class) + ")"
+                            + EditorTestFixtures.type(FakeParameterSource.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.PARAMETER_SOURCE_ID_ALIAS,
+                    FakeParameterSource.class,
+                    "id",
+                    "()" + EditorTestFixtures.type(FakeId.class)));
+            out.add(EditorTestFixtures.method(
+                    EditorMocExportSelectorContract.HIT_AREAS_ID_VALUE_ALIAS,
+                    FakeId.class,
+                    "value",
+                    "()Ljava/lang/String;"));
             out.add(EditorTestFixtures.method(
                     EditorMocExportSelectorContract.PHYSICS_SETTINGS_SET_ALIAS,
                     FakeModelSource.class,
@@ -3124,6 +3511,10 @@ class VerifiedEditorFileCommandOperationsTest {
             final List<Object> instances = new ArrayList<>(List.of(current));
             final FakeManager manager = new FakeManager();
             final FakePhysicsSet physicsSet = new FakePhysicsSet();
+            final FakeMotionSyncSet motionSyncSet = new FakeMotionSyncSet();
+            final FakeViewerSetting viewerSetting = new FakeViewerSetting();
+            final FakeParameterSourceSet parameterSourceSet = new FakeParameterSourceSet();
+            List<FakeImage> exportImages = List.of(new FakeImage());
             int paramUpdateCount;
 
             FakeModelSource(List<Object> objects, List<Object> params) {
@@ -3157,6 +3548,18 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public FakeManager manager() {
                 return manager;
+            }
+
+            public FakeMotionSyncSet motionSyncSet() {
+                return motionSyncSet;
+            }
+
+            public FakeViewerSetting viewerSetting() {
+                return viewerSetting;
+            }
+
+            public FakeParameterSourceSet parameterSourceSet() {
+                return parameterSourceSet;
             }
         }
 
@@ -3740,15 +4143,16 @@ class VerifiedEditorFileCommandOperationsTest {
             public void settings(FakeMocSettings s) {}
 
             public FakeMocResult export(FakeModelSource src, Object progress) {
-                return new FakeMocResult();
+                return new FakeMocResult(src.exportImages);
             }
         }
 
         public static final class FakeMocResult {
             final List<Object> bytes = new ArrayList<>();
-            final List<FakeImage> images = List.of(new FakeImage());
+            final List<FakeImage> images;
 
-            FakeMocResult() {
+            FakeMocResult(final List<FakeImage> images) {
+                this.images = List.copyOf(images);
                 for (int i = 0; i < 64; i++) bytes.add((byte) 0);
                 for (int i = 0; i < 4; i++) bytes.set(i, (byte) "MOC3".charAt(i));
             }
@@ -3776,11 +4180,98 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
+        public enum FakeExportType {
+            SDK,
+            NIZIMA
+        }
+
+        public enum FakeTrackCursorValue {
+            MouseX
+        }
+
+        public static final class FakeId {
+            final String value;
+
+            FakeId(final String value) {
+                this.value = value;
+            }
+
+            public String value() {
+                return value;
+            }
+        }
+
+        public static final class FakeParameterSource {
+            final FakeId id;
+
+            FakeParameterSource(final String id) {
+                this.id = new FakeId(id);
+            }
+
+            public FakeId id() {
+                return id;
+            }
+        }
+
+        public static final class FakeParameterSourceSet {
+            final FakeParameterSource param = new FakeParameterSource("ParamAngleX");
+
+            public FakeParameterSource get(final FakeGuid guid) {
+                return param;
+            }
+        }
+
+        public static final class FakeTrackCursorSetting {
+            final FakeGuid guid = new FakeGuid("guid-param-angle-x");
+
+            public FakeGuid guid() {
+                return guid;
+            }
+
+            public FakeTrackCursorValue value() {
+                return FakeTrackCursorValue.MouseX;
+            }
+
+            public double weight() {
+                return 1.0d;
+            }
+        }
+
+        public static final class FakeViewerSetting {
+            final List<FakeTrackCursorSetting> settings = List.of(new FakeTrackCursorSetting());
+
+            public List<FakeTrackCursorSetting> trackCursorSettings() {
+                return settings;
+            }
+        }
+
+        public static final class FakeUserDataExporter {
+            public String format(final FakeModelSource source, final boolean pretty) {
+                return "{\"Version\":3,\"Meta\":{\"UserDataCount\":1},\"UserData\":[]}";
+            }
+        }
+
+        public static final class FakeMotionSyncSet {
+            public List<Object> verifiedSources() {
+                return List.of(new Object());
+            }
+        }
+
+        public static final class FakeMotionSyncExporter {
+            public static final FakeMotionSyncExporter INSTANCE = new FakeMotionSyncExporter();
+
+            public String format(final List<?> sources) {
+                return "{\"Version\":3,\"Settings\":[{\"Id\":\"Default\"}]}";
+            }
+        }
+
         public static final class FakeModelJsonBuilder {
             String moc;
             final List<String> textures = new ArrayList<>();
             String physics;
             String displayInfo;
+            String userData;
+            String motionSync;
 
             public void setFormat(FakeModelJsonFormat format) {}
 
@@ -3800,8 +4291,34 @@ class VerifiedEditorFileCommandOperationsTest {
                 this.displayInfo = displayInfo;
             }
 
+            public void setUserData(String userData) {
+                this.userData = userData;
+            }
+
+            public void setMotionSync(String motionSync) {
+                this.motionSync = motionSync;
+            }
+
             public String format(boolean pretty) {
-                return "{\"Version\":3,\"FileReferences\":{\"Moc\":\"" + moc + "\"}}";
+                Map<String, Object> refs = new LinkedHashMap<>();
+                refs.put("Moc", moc);
+                refs.put("Textures", List.copyOf(textures));
+                if (physics != null) {
+                    refs.put("Physics", physics);
+                }
+                if (displayInfo != null) {
+                    refs.put("DisplayInfo", displayInfo);
+                }
+                if (userData != null) {
+                    refs.put("UserData", userData);
+                }
+                if (motionSync != null) {
+                    refs.put("MotionSync", motionSync);
+                }
+                Map<String, Object> root = new LinkedHashMap<>();
+                root.put("Version", 3);
+                root.put("FileReferences", refs);
+                return dev.turboism.sdk.json.Json.stringify(root);
             }
         }
 
@@ -3881,14 +4398,26 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakeImage {
-            final BufferedImage raster = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+            final int width;
+            final int height;
+            final BufferedImage raster;
+
+            FakeImage() {
+                this(1, 1);
+            }
+
+            FakeImage(final int width, final int height) {
+                this.width = width;
+                this.height = height;
+                this.raster = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            }
 
             public int width() {
-                return 1;
+                return width;
             }
 
             public int height() {
-                return 1;
+                return height;
             }
 
             public FakeImage image() {
@@ -3898,6 +4427,12 @@ class VerifiedEditorFileCommandOperationsTest {
             public BufferedImage raster() {
                 return raster;
             }
+
+            public FakeImage createReduced(final int scale, final int mode) {
+                return new FakeImage(Math.max(1, width / scale), Math.max(1, height / scale));
+            }
+
+            public void flush() {}
         }
 
         public static final class FakeTimelineHelper {

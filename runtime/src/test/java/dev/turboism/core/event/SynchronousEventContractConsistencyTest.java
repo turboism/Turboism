@@ -180,6 +180,12 @@ final class SynchronousEventContractConsistencyTest {
                 RuntimeEventContractCatalog.isPythonSynchronousEventType(CubismOperationLifecycleEvent.Before.class));
         assertFalse(RuntimeEventContractCatalog.isPythonSynchronousEventType(ModelUpdateEvent.Before.class));
         assertFalse(RuntimeEventContractCatalog.isPythonSynchronousEventType(PluginLifecycleEvent.Before.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(ExternalAppLinkLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(ExternalAppLinkLifecycleEvent.After.class));
 
         final Path coverageDoc = locateDoc("sdk/event-coverage.md");
         final String coverageText = Files.readString(coverageDoc);

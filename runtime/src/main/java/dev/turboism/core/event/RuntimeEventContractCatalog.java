@@ -96,7 +96,8 @@ public final class RuntimeEventContractCatalog {
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
-            AuthoringTransactionLifecycleEvent.class);
+            AuthoringTransactionLifecycleEvent.class,
+            ExternalAppLinkLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.

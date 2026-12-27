@@ -32483,6 +32483,24 @@
                 "COLLECTED_ANIMATION"
               ]
             },
+            "CSV_MODEL_IDS": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 11,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "CSV_MODEL_IDS"
+              ]
+            },
+            "CSV_PARAMETER_VALUES": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 12,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "CSV_PARAMETER_VALUES"
+              ]
+            },
             "EMBEDDED_MODEL": {
               "annotation": "ExportLifecycleEvent.Kind",
               "has_default": false,
@@ -32553,6 +32571,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
                 "TEMPLATE"
+              ]
+            },
+            "TEXTURE_PSD": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 13,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "TEXTURE_PSD"
               ]
             },
             "VIDEO": {
@@ -32631,6 +32658,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Origin",
                 "SDK_PARAMETERIZED_COMMAND"
+              ]
+            },
+            "SDK_PSD_EXPORT": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Origin",
+                "SDK_PSD_EXPORT"
               ]
             }
           },
