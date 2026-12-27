@@ -39,13 +39,15 @@ import java.util.Objects;
  * wrapper type the host may narrow, a helper declared with two overloads across the reviewed
  * families). The member is bound exactly as discovered; only the unreflection is shared.</p>
  *
- * <p>{@link #field(Class, String)} is the field half of the policy and, on purpose, the one tolerant
- * corner: a field is not a method. Its getter and setter resolve independently because the JVM
- * refuses a setter for a {@code final} field while its getter stays usable, the field type is only
- * known after the field is found, and a field whose module does not open it keeps the reflective
- * read/write path through {@link ReflectAccess#open(java.lang.reflect.AccessibleObject)} — that is
- * the behaviour both clipping-mask bridges already ship. Its only refusals are
- * {@link Refusal#MEMBER_ABSENT} and {@link Refusal#OWNER_UNLOADABLE}.</p>
+ * <p>{@link #field(Class, String)} and {@link #field(Class, String, String)} are the field half of
+ * the policy and, on purpose, the one tolerant corner: a field is not a method. Its getter and
+ * setter resolve independently because the JVM refuses a setter for a {@code final} field while its
+ * getter stays usable, an untyped lookup discovers the field type after lookup, and a field whose
+ * module does not open it keeps the reflective read/write path through
+ * {@link ReflectAccess#open(java.lang.reflect.AccessibleObject)} — that is the behaviour both
+ * clipping-mask bridges already ship. Its refusals are {@link Refusal#MEMBER_ABSENT},
+ * {@link Refusal#SHAPE_MISMATCH} (when a typed lookup finds a same-named field with a different
+ * descriptor), and {@link Refusal#OWNER_UNLOADABLE}.</p>
  */
 public final class HostHandles {
 
@@ -262,6 +264,24 @@ public final class HostHandles {
         return getter(LookupFactory.PRIVATE, owner, name, descriptor, shape);
     }
 
+    /**
+     * Opens an already-discovered field getter under the shared host lookup policy.
+     *
+     * @param field the already-discovered field
+     * @param shape the invocation type to adapt the handle to, receiver first for instance fields
+     * @return a handle of exactly {@code shape}
+     * @throws HostMemberRefused when the declaring class is closed or the shape cannot be produced
+     */
+    public static MethodHandle getter(final Field field, final MethodType shape) throws HostMemberRefused {
+        Objects.requireNonNull(field, "field");
+        final String declaration = declaration(
+                field.getDeclaringClass(), field.getName(), field.getType().descriptorString());
+        return adapt(
+                open(field, LookupFactory.PRIVATE, lookup -> lookup.unreflectGetter(field), declaration),
+                shape,
+                declaration);
+    }
+
     static MethodHandle getter(
             final LookupFactory lookups,
             final Class<?> owner,
@@ -316,6 +336,30 @@ public final class HostHandles {
         return construct(LookupFactory.PRIVATE, owner, descriptor, shape);
     }
 
+    /**
+     * Opens an already-discovered constructor under the shared host lookup policy.
+     *
+     * @param constructor the already-discovered constructor
+     * @param shape the invocation type to adapt the handle to; it carries no receiver
+     * @return a handle of exactly {@code shape}
+     * @throws HostMemberRefused when the declaring class is closed or the shape cannot be produced
+     */
+    public static MethodHandle construct(final Constructor<?> constructor, final MethodType shape)
+            throws HostMemberRefused {
+        Objects.requireNonNull(constructor, "constructor");
+        final String descriptor = MethodType.methodType(void.class, constructor.getParameterTypes())
+                .descriptorString();
+        final String declaration = constructor.getDeclaringClass().getName() + ".<init>" + descriptor;
+        return adapt(
+                open(
+                        constructor,
+                        LookupFactory.PRIVATE,
+                        lookup -> lookup.unreflectConstructor(constructor),
+                        declaration),
+                shape,
+                declaration);
+    }
+
     static MethodHandle construct(
             final LookupFactory lookups, final Class<?> owner, final String descriptor, final MethodType shape)
             throws HostMemberRefused {
@@ -357,6 +401,62 @@ public final class HostHandles {
         } catch (NoSuchFieldException absent) {
             throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration, absent);
         }
+        return field(declared);
+    }
+
+    /**
+     * Resolves a field by name and exact JVM descriptor, turning it into independent getter and
+     * setter accessors.
+     *
+     * <p>When {@code descriptor} is non-null, the resolved field's declared type must match
+     * {@code descriptor} exactly; a same-named field with a different type is refused with
+     * {@link Refusal#SHAPE_MISMATCH}.</p>
+     *
+     * @param owner the class that declares or inherits the field
+     * @param name the exact field name
+     * @param descriptor the exact JVM field descriptor, or {@code null} when untyped
+     * @return the accessor pair
+     * @throws HostMemberRefused when the field is absent or its type descriptor does not match
+     */
+    public static HostField field(final Class<?> owner, final String name, final String descriptor)
+            throws HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        if (descriptor == null) {
+            return field(owner, name);
+        }
+        try {
+            return field(findField(owner, name, descriptor));
+        } catch (final HostMemberRefused absent) {
+            try {
+                final Field declared = MethodHandleCache.declaredFieldUp(owner, name);
+                throw new HostMemberRefused(
+                        Refusal.SHAPE_MISMATCH,
+                        declaration(owner, name, descriptor)
+                                + " (actual "
+                                + declared.getType().descriptorString()
+                                + ")",
+                        absent);
+            } catch (final NoSuchFieldException reallyAbsent) {
+                throw absent;
+            }
+        }
+    }
+
+    /**
+     * Wraps an already-discovered {@link Field} into independent getter and setter accessors.
+     *
+     * <p>Intended for reflective type-based field scans (e.g. clearing dynamically discovered filter
+     * or listener fields) where the field cannot be named statically in a declarative host-binding
+     * table.</p>
+     *
+     * @param declared the already-discovered field
+     * @return the accessor pair
+     */
+    public static HostField field(final Field declared) {
+        Objects.requireNonNull(declared, "declared");
+        final Class<?> owner = declared.getDeclaringClass();
+        final String name = declared.getName();
         final boolean onInstance = !Modifier.isStatic(declared.getModifiers());
         final Class<?> type = declared.getType();
         MethodHandle getter = null;

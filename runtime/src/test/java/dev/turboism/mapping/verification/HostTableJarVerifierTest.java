@@ -1884,6 +1884,156 @@ final class HostTableJarVerifierTest {
                 offlineSummary);
     }
 
+    @Test
+    void hostBindingCrossCheckFailsClosedOnUnmatchedSidecarMemberAndDescriptorDrift() throws Exception {
+        final Path catalog = writeFile("host-class-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path targetDir = tempDir.resolve("target-classes");
+        final Path bindingsDir = tempDir.resolve("host-bindings");
+        Files.createDirectories(targetDir);
+        Files.createDirectories(bindingsDir);
+
+        final Path targetTable = targetDir.resolve("shared-drift.json");
+        Files.writeString(targetTable, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.3.05",
+                  "default": ["com/live2d/cubism/Sample"],
+                  "values": {
+                    "default": {
+                      "sampleOwner": "com/live2d/cubism/Sample",
+                      "alphaMethod": "run",
+                      "unmatchedMethod": "extra",
+                      "noDescMethod": "ping"
+                    }
+                  }
+                }
+                """);
+        final Path bindingTable = bindingsDir.resolve("shared-drift.json");
+        Files.writeString(bindingTable, """
+                {
+                  "format": "turboism.host-bindings/v1",
+                  "schemaVersion": 1,
+                  "supportedSince": "5.3.05",
+                  "classes": {
+                    "sample": "com/live2d/cubism/Sample"
+                  },
+                  "bindings": {
+                    "alpha": {
+                      "owner": "@class:sample",
+                      "kind": "virtual",
+                      "member": "run",
+                      "descriptor": "()I"
+                    },
+                    "noDesc": {
+                      "owner": "@class:sample",
+                      "kind": "virtual",
+                      "member": "ping",
+                      "descriptor": "()V"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("host-table-member-bindings.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "shared-drift.json": {
+                      "alphaMethod": {
+                        "owner": "@value:sampleOwner",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "unmatchedMethod": {
+                        "owner": "@value:sampleOwner",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "noDescMethod": {
+                        "owner": "@value:sampleOwner",
+                        "memberKind": "method"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final var result = HostTableJarVerifier.verifyHostBindingTablesOffline(
+                List.of("5.3.05"), List.of(bindingTable), catalog, null, List.of(targetTable), sidecar);
+        assertFalse(result.isSuccess(), "Expected shared-table sidecar drift and unmatched member to fail");
+        final String summary = result.formatFailureSummary();
+        assertTrue(
+                summary.contains("sidecar.unmatchedMethod") && summary.contains("unmatched shared sidecar member"),
+                summary);
+        assertTrue(
+                summary.contains("bindings.alpha") && summary.contains("drift vs target-classes/shared-drift.json"),
+                summary);
+        assertTrue(
+                summary.contains("bindings.noDesc")
+                        && summary.contains("drift vs target-classes/shared-drift.json")
+                        && summary.contains("<null>"),
+                summary);
+    }
+
+    @Test
+    void hostBindingCrossCheckFailsClosedOnModelUpdateTargetDependencyDrift() throws Exception {
+        final Path bindingsDir = tempDir.resolve("model-update-drift");
+        Files.createDirectories(bindingsDir);
+
+        final Path mutatedSkip = bindingsDir.resolve("model-update-skip.json");
+        Files.writeString(mutatedSkip, """
+                {
+                  "format": "turboism.host-bindings/v1",
+                  "schemaVersion": 1,
+                  "supportedSince": "5.3.05",
+                  "classes": {
+                    "cModel": "com/live2d/cubism/doc/model/CModel"
+                  },
+                  "bindings": {
+                    "getSource": {
+                      "owner": "@class:cModel",
+                      "kind": "virtual",
+                      "member": "getSource",
+                      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+                    }
+                  }
+                }
+                """);
+        final Path mutatedInc = bindingsDir.resolve("incremental-update.json");
+        Files.writeString(mutatedInc, """
+                {
+                  "format": "turboism.host-bindings/v1",
+                  "schemaVersion": 1,
+                  "supportedSince": "5.3.05",
+                  "classes": {
+                    "cModel": "com/live2d/cubism/doc/model/CModel"
+                  },
+                  "bindings": {
+                    "getSource": {
+                      "owner": "@class:cModel",
+                      "kind": "virtual",
+                      "member": "getSource",
+                      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+                    }
+                  }
+                }
+                """);
+
+        final var result = HostTableJarVerifier.verifyHostBindingTablesOffline(
+                List.of("5.3.05"), List.of(mutatedSkip, mutatedInc));
+        assertFalse(result.isSuccess(), "Expected missing ModelUpdate*Target dependencies to fail closed");
+        final String summary = result.formatFailureSummary();
+        assertTrue(summary.contains("missing ModelUpdateSkipTarget dependency"), summary);
+        assertTrue(summary.contains("missing IncrementalUpdateTarget dependency"), summary);
+    }
+
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {
         final Path jarPath = tempDir.resolve(fileName);
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {
