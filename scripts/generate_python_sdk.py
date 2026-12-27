@@ -2307,6 +2307,7 @@ def render_java_dispatcher(
 
     lines.append("package dev.turboism.script.gateway;")
     lines.append("")
+    lines.append("import java.util.Arrays;")
     lines.append("import java.util.LinkedHashMap;")
     lines.append("import java.util.List;")
     lines.append("import java.util.Map;")
@@ -2716,6 +2717,30 @@ def render_java_dispatcher(
     lines.append("            }")
     lines.append("        }")
     lines.append("        return bestId;")
+    lines.append("    }")
+    lines.append("")
+    lines.append("    @Override")
+    lines.append("    public int resolveMethodId(")
+    lines.append("            final String ownerBinaryName,")
+    lines.append("            final String memberName,")
+    lines.append("            final Class<?>... parameterTypes) {")
+    lines.append(
+        "        if (ownerBinaryName == null || memberName == null || parameterTypes == null) {"
+    )
+    lines.append("            return -1;")
+    lines.append("        }")
+    lines.append(
+        '        final Candidate[] candidates = OVERLOAD_INDEX.get(ownerBinaryName + "#" + memberName + "/" + parameterTypes.length);'
+    )
+    lines.append("        if (candidates == null) {")
+    lines.append("            return -1;")
+    lines.append("        }")
+    lines.append("        for (Candidate candidate : candidates) {")
+    lines.append("            if (Arrays.equals(candidate.paramTypes(), parameterTypes)) {")
+    lines.append("                return candidate.methodId();")
+    lines.append("            }")
+    lines.append("        }")
+    lines.append("        return -1;")
     lines.append("    }")
     lines.append("")
 

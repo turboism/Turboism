@@ -17,8 +17,8 @@ import java.util.function.UnaryOperator;
  * <p>Rather than stacking additional dynamic proxies around an already-guarded
  * {@code PluginContext} and its services, the gateway supplies this policy so a single boundary
  * proxy enforces permission filtering, service-directory visibility, direct context-accessor
- * unavailable sentinels, narrowed {@link EventBus} and {@link CubismFacade} enforcement, and
- * narrowed {@link ServiceGate} tables in one dispatch pass.</p>
+ * unavailable sentinels, narrowed {@link EventBus} enforcement, narrowed {@link CubismFacade}
+ * permission gates, and narrowed {@link ServiceGate} tables in one dispatch pass.</p>
  *
  * @param filteredPermissions effective permission list visible through
  *     {@code PluginContext.permissions()}
@@ -33,7 +33,7 @@ import java.util.function.UnaryOperator;
  * @param eventBusNarrower narrows the {@link EventBus} returned by {@code PluginContext.eventBus()}
  *     without mutating the parent plugin's broker permissions
  * @param cubismFacadeNarrower narrows the {@link CubismFacade} returned by
- *     {@code PluginContext.cubism()} without mutating the parent plugin's host facade
+ *     {@code PluginContext.cubism()} without mutating the parent plugin's permission gate
  */
 public record BoundaryNarrowingPolicy(
         List<PluginPermission> filteredPermissions,

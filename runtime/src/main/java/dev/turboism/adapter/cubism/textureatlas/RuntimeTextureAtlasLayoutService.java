@@ -29,7 +29,7 @@ public final class RuntimeTextureAtlasLayoutService
     public static final String WRITE_PERMISSION = PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
     private static final String CAPABILITY = "cubism.texture-atlas.layout";
 
-    private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
+    private final TextureAtlasLifecycleEvents lifecycleEvents;
     private final TextureAtlasLayoutCoordinator coordinator;
     private final CubismPermissionGate permissionGate;
     private final TextureAtlasNativeInvocationCoordinator nativeInvocations;
@@ -44,9 +44,29 @@ public final class RuntimeTextureAtlasLayoutService
             final TextureAtlasLayoutCoordinator coordinator,
             final CubismPermissionGate permissionGate,
             final TextureAtlasNativeInvocationCoordinator nativeInvocations) {
+        this(coordinator, permissionGate, nativeInvocations, new TextureAtlasLifecycleEvents());
+    }
+
+    private RuntimeTextureAtlasLayoutService(
+            final TextureAtlasLayoutCoordinator coordinator,
+            final CubismPermissionGate permissionGate,
+            final TextureAtlasNativeInvocationCoordinator nativeInvocations,
+            final TextureAtlasLifecycleEvents lifecycleEvents) {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.permissionGate = Objects.requireNonNull(permissionGate, "permissionGate");
         this.nativeInvocations = Objects.requireNonNull(nativeInvocations, "nativeInvocations");
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+    }
+
+    /**
+     * Derives a lightweight layout-service view sharing this service's coordinator, native
+     * invocations, and lifecycle event publisher while enforcing {@code narrowedGate}.
+     *
+     * @param narrowedGate narrowed Cubism permission gate; must not be null
+     * @return a derived layout service bound to {@code narrowedGate}
+     */
+    public RuntimeTextureAtlasLayoutService withPermissionGate(final CubismPermissionGate narrowedGate) {
+        return new RuntimeTextureAtlasLayoutService(coordinator, narrowedGate, nativeInvocations, lifecycleEvents);
     }
 
     /** Attaches the session broker used for runtime-owned texture-atlas observations. */
