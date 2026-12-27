@@ -98,22 +98,33 @@ final class MediaExportBytecodeSemanticVerificationTest {
             final JsonNode profile = findContractProfile(contractsRoot, version);
             assertNotNull(profile, "Missing media-export-contracts.json profile for Cubism " + version);
             final JsonNode gif = profile.path("gifExport");
+            assertEquals(0, gif.path("appCtrlArgIndex").asInt(-1));
+            assertEquals(1, gif.path("sceneDocArgIndex").asInt(-1));
             assertEquals(2, gif.path("startFrameArgIndex").asInt(-1));
             assertEquals(3, gif.path("endFrameArgIndex").asInt(-1));
+            assertEquals(4, gif.path("canvasArgIndex").asInt(-1));
             assertEquals(5, gif.path("widthArgIndex").asInt(-1));
             assertEquals(6, gif.path("heightArgIndex").asInt(-1));
+            assertEquals(7, gif.path("roundedFpsArgIndex").asInt(-1));
+            assertEquals(8, gif.path("outputFileArgIndex").asInt(-1));
+            assertEquals(9, gif.path("loopCountArgIndex").asInt(-1));
+            assertEquals(11, gif.path("qualityArgIndex").asInt(-1));
             final boolean extraBool = gif.path("hasExtraBooleanArg").asBoolean();
             assertEquals(extraBool ? 20 : 19, gif.path("parameterCount").asInt(-1));
+            assertEquals(extraBool ? 4 : 3, gif.path("falseFlagArgIndices").size());
             assertEquals(
                     extraBool ? 15 : 14,
                     gif.path("transparentBackgroundArgIndex").asInt(-1));
             assertEquals(
                     extraBool ? 15 : 14,
                     gif.path("transparentBackgroundLocalSlot").asInt(-1));
+            assertEquals(extraBool ? 16 : 15, gif.path("fpsArgIndex").asInt(-1));
             assertEquals(
                     extraBool ? 17 : 16, gif.path("progressMonitorArgIndex").asInt(-1));
             assertEquals(
                     extraBool ? 18 : 17, gif.path("progressMonitorLocalSlot").asInt(-1));
+            assertEquals(extraBool ? 18 : 17, gif.path("firstListArgIndex").asInt(-1));
+            assertEquals(extraBool ? 19 : 18, gif.path("secondListArgIndex").asInt(-1));
         }
     }
 
@@ -173,7 +184,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
                     }
                 }
 
-                // 3. Verify non-null default progress monitor factory com/live2d/util/a/a.e() exists.
+                // 3. Verify non-null default progress monitor factory exists.
                 final JsonNode progressSel =
                         selectorsByAlias.get("cubism.editor-command.file.media.progress-monitor.default");
                 if (progressSel != null) {
@@ -182,9 +193,9 @@ final class MediaExportBytecodeSemanticVerificationTest {
 
                 // 4. Verify GIF export bytecode parameter semantics match media-export-contracts.json.
                 final JsonNode gifSel = selectorsByAlias.get("cubism.editor-command.file.media.export-gif");
-                if (gifSel != null) {
+                if (gifSel != null && progressSel != null) {
                     verifyGifExportBytecodeSemantics(
-                            version, jar, classCache, gifSel, profile.path("gifExport"), failures);
+                            version, jar, classCache, gifSel, progressSel, profile.path("gifExport"), failures);
                 }
             }
         }
@@ -298,6 +309,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
             final JarFile jar,
             final Map<String, ParsedClass> classCache,
             final JsonNode gifSel,
+            final JsonNode progressSel,
             final JsonNode gifContract,
             final List<String> failures)
             throws IOException {
@@ -328,11 +340,13 @@ final class MediaExportBytecodeSemanticVerificationTest {
             return;
         }
 
-        // Check 1: frame count = iload 3 - iload 2 + 1 (arg 2 = startFrame, arg 3 = endFrame).
+        // Check 1: frame count = iload endFrame - iload startFrame + 1.
+        final int startFrameSlot = gifContract.path("startFrameArgIndex").asInt(-1);
+        final int endFrameSlot = gifContract.path("endFrameArgIndex").asInt(-1);
         boolean foundFrameCount = false;
         for (int i = 0; i + 4 < ops.size(); i++) {
-            if (isVarOp(ops.get(i), Opcodes.ILOAD, 3)
-                    && isVarOp(ops.get(i + 1), Opcodes.ILOAD, 2)
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, endFrameSlot)
+                    && isVarOp(ops.get(i + 1), Opcodes.ILOAD, startFrameSlot)
                     && ops.get(i + 2).opcode() == Opcodes.ISUB
                     && ops.get(i + 3).opcode() == Opcodes.ICONST_1
                     && ops.get(i + 4).opcode() == Opcodes.IADD) {
@@ -341,17 +355,20 @@ final class MediaExportBytecodeSemanticVerificationTest {
             }
         }
         if (!foundFrameCount) {
-            failures.add(version + ": GIF impl missing frame-range arithmetic (iload_3 - iload_2 + 1)");
+            failures.add(version + ": GIF impl missing frame-range arithmetic (iload " + endFrameSlot + " - iload "
+                    + startFrameSlot + " + 1)");
         }
 
-        // Check 2: width (iload 5) and height (iload 6) copied to locals and passed to new BufferedImage(w, h, 2).
+        // Check 2: width and height copied to locals and passed to new BufferedImage(w, h, 2).
+        final int widthSlot = gifContract.path("widthArgIndex").asInt(-1);
+        final int heightSlot = gifContract.path("heightArgIndex").asInt(-1);
         int widthCopyLocal = -1;
         int heightCopyLocal = -1;
         for (int i = 0; i + 1 < ops.size(); i++) {
-            if (isVarOp(ops.get(i), Opcodes.ILOAD, 5) && ops.get(i + 1).opcode() == Opcodes.ISTORE) {
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, widthSlot) && ops.get(i + 1).opcode() == Opcodes.ISTORE) {
                 widthCopyLocal = ops.get(i + 1).intArg();
             }
-            if (isVarOp(ops.get(i), Opcodes.ILOAD, 6) && ops.get(i + 1).opcode() == Opcodes.ISTORE) {
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, heightSlot) && ops.get(i + 1).opcode() == Opcodes.ISTORE) {
                 heightCopyLocal = ops.get(i + 1).intArg();
             }
         }
@@ -362,9 +379,9 @@ final class MediaExportBytecodeSemanticVerificationTest {
             if (newInsn.opcode() == Opcodes.NEW
                     && "java/awt/image/BufferedImage".equals(newInsn.owner())
                     && ops.get(i + 1).opcode() == Opcodes.DUP
-                    && (isVarOp(ops.get(i + 2), Opcodes.ILOAD, 5)
+                    && (isVarOp(ops.get(i + 2), Opcodes.ILOAD, widthSlot)
                             || (widthCopyLocal >= 0 && isVarOp(ops.get(i + 2), Opcodes.ILOAD, widthCopyLocal)))
-                    && (isVarOp(ops.get(i + 3), Opcodes.ILOAD, 6)
+                    && (isVarOp(ops.get(i + 3), Opcodes.ILOAD, heightSlot)
                             || (heightCopyLocal >= 0 && isVarOp(ops.get(i + 3), Opcodes.ILOAD, heightCopyLocal)))
                     && isIntConst(ops.get(i + 4), 2)
                     && "java/awt/image/BufferedImage".equals(initCall.owner())
@@ -375,7 +392,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
             }
         }
         if (!foundBufferedImage) {
-            failures.add(version + ": GIF impl missing BufferedImage(iload 5, iload 6, 2) allocation");
+            failures.add(version + ": GIF impl missing BufferedImage(iload " + widthSlot + ", iload " + heightSlot
+                    + ", 2) allocation");
         }
 
         // Check 3: transparentBackground slot (iload 14 or iload 15) copied to local and gates 0x00FFFFFF bg color.
@@ -407,16 +425,23 @@ final class MediaExportBytecodeSemanticVerificationTest {
                     + " did not guard transparent background branch (0x00FFFFFF)");
         }
 
-        // Check 4: progress monitor slot (aload 17 or aload 18) passed to com/live2d/util/*(Lcom/live2d/util/a/a;).
+        // Check 4: progress monitor slot passed to a helper in the progress monitor's parent package
+        // whose descriptor takes and returns the verified progress monitor type from the selector record.
         final int expectedProgressSlot =
                 gifContract.path("progressMonitorLocalSlot").asInt(-1);
+        final String progressMonitorOwner =
+                progressSel.path("ownerInternalName").asText("");
+        final String expectedProgressTypeDesc = "L" + progressMonitorOwner + ";";
+        final String expectedProgressWrapperDesc = "(" + expectedProgressTypeDesc + ")" + expectedProgressTypeDesc;
+        final String expectedOwnerPrefix = parentPackagePrefix(progressMonitorOwner);
         boolean foundProgressMonitor = false;
         for (int i = 0; i + 1 < ops.size(); i++) {
             final InsnEvent call = ops.get(i + 1);
             if (isVarOp(ops.get(i), Opcodes.ALOAD, expectedProgressSlot)
                     && call.owner() != null
-                    && call.owner().startsWith("com/live2d/util/")
-                    && "(Lcom/live2d/util/a/a;)Lcom/live2d/util/a/a;".equals(call.desc())) {
+                    && !expectedOwnerPrefix.isEmpty()
+                    && call.owner().startsWith(expectedOwnerPrefix)
+                    && expectedProgressWrapperDesc.equals(call.desc())) {
                 foundProgressMonitor = true;
                 break;
             }
@@ -424,6 +449,15 @@ final class MediaExportBytecodeSemanticVerificationTest {
         if (!foundProgressMonitor) {
             failures.add(version + ": GIF impl missing progress monitor load at aload " + expectedProgressSlot);
         }
+    }
+
+    private static String parentPackagePrefix(final String internalName) {
+        final int lastSlash = internalName.lastIndexOf('/');
+        if (lastSlash <= 0) {
+            return "";
+        }
+        final int parentSlash = internalName.lastIndexOf('/', lastSlash - 1);
+        return parentSlash > 0 ? internalName.substring(0, parentSlash + 1) : internalName.substring(0, lastSlash + 1);
     }
 
     private static boolean isVarOp(final InsnEvent insn, final int opcode, final int varIndex) {

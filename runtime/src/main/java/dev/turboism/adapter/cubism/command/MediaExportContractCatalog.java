@@ -54,14 +54,78 @@ final class MediaExportContractCatalog {
     record GifExportContract(
             int parameterCount,
             boolean hasExtraBooleanArg,
+            int appCtrlArgIndex,
+            int sceneDocArgIndex,
             int startFrameArgIndex,
             int endFrameArgIndex,
+            int canvasArgIndex,
             int widthArgIndex,
             int heightArgIndex,
+            int roundedFpsArgIndex,
+            int outputFileArgIndex,
+            int loopCountArgIndex,
+            int qualityArgIndex,
+            List<Integer> falseFlagArgIndices,
             int transparentBackgroundArgIndex,
             int transparentBackgroundLocalSlot,
+            int fpsArgIndex,
             int progressMonitorArgIndex,
-            int progressMonitorLocalSlot) {}
+            int progressMonitorLocalSlot,
+            int firstListArgIndex,
+            int secondListArgIndex) {
+
+        GifExportContract {
+            if (parameterCount <= 0) {
+                throw new IllegalArgumentException("parameterCount must be positive: " + parameterCount);
+            }
+            falseFlagArgIndices = List.copyOf(Objects.requireNonNull(falseFlagArgIndices, "falseFlagArgIndices"));
+            final boolean[] occupied = new boolean[parameterCount];
+            claimSlot(occupied, appCtrlArgIndex, "appCtrlArgIndex");
+            claimSlot(occupied, sceneDocArgIndex, "sceneDocArgIndex");
+            claimSlot(occupied, startFrameArgIndex, "startFrameArgIndex");
+            claimSlot(occupied, endFrameArgIndex, "endFrameArgIndex");
+            claimSlot(occupied, canvasArgIndex, "canvasArgIndex");
+            claimSlot(occupied, widthArgIndex, "widthArgIndex");
+            claimSlot(occupied, heightArgIndex, "heightArgIndex");
+            claimSlot(occupied, roundedFpsArgIndex, "roundedFpsArgIndex");
+            claimSlot(occupied, outputFileArgIndex, "outputFileArgIndex");
+            claimSlot(occupied, loopCountArgIndex, "loopCountArgIndex");
+            claimSlot(occupied, qualityArgIndex, "qualityArgIndex");
+            for (final Integer falseFlagIndex : falseFlagArgIndices) {
+                if (falseFlagIndex == null) {
+                    throw new IllegalArgumentException("Null entry in falseFlagArgIndices");
+                }
+                claimSlot(occupied, falseFlagIndex, "falseFlagArgIndices");
+            }
+            claimSlot(occupied, transparentBackgroundArgIndex, "transparentBackgroundArgIndex");
+            claimSlot(occupied, fpsArgIndex, "fpsArgIndex");
+            claimSlot(occupied, progressMonitorArgIndex, "progressMonitorArgIndex");
+            claimSlot(occupied, firstListArgIndex, "firstListArgIndex");
+            claimSlot(occupied, secondListArgIndex, "secondListArgIndex");
+            for (int i = 0; i < occupied.length; i++) {
+                if (!occupied[i]) {
+                    throw new IllegalArgumentException("Unassigned GIF arg index: " + i);
+                }
+            }
+            if (transparentBackgroundLocalSlot < 0 || progressMonitorLocalSlot < 0) {
+                throw new IllegalArgumentException("Local slots must be non-negative");
+            }
+            if (transparentBackgroundLocalSlot == progressMonitorLocalSlot) {
+                throw new IllegalArgumentException("Overlapping GIF local slots: " + transparentBackgroundLocalSlot);
+            }
+        }
+
+        private static void claimSlot(final boolean[] occupied, final int index, final String field) {
+            if (index < 0 || index >= occupied.length) {
+                throw new IllegalArgumentException("GIF arg index out of bounds for " + field + ": " + index
+                        + " (parameterCount=" + occupied.length + ")");
+            }
+            if (occupied[index]) {
+                throw new IllegalArgumentException("Overlapping GIF arg index for " + field + ": " + index);
+            }
+            occupied[index] = true;
+        }
+    }
 
     record MediaExportProfile(RenderContextContract renderContext, GifExportContract gifExport) {
         MediaExportProfile {
@@ -74,6 +138,11 @@ final class MediaExportContractCatalog {
         boolean matches(final int[] version) {
             return compareVersions(version, minVersion) >= 0 && compareVersions(version, maxVersion) <= 0;
         }
+
+        boolean overlaps(final VersionedProfile other) {
+            return compareVersions(minVersion, other.maxVersion) <= 0
+                    && compareVersions(other.minVersion, maxVersion) <= 0;
+        }
     }
 
     private static MediaExportContractCatalog load() {
@@ -81,13 +150,21 @@ final class MediaExportContractCatalog {
             if (stream == null) {
                 return new MediaExportContractCatalog(List.of());
             }
+            return parse(stream);
+        } catch (IOException failure) {
+            return new MediaExportContractCatalog(List.of());
+        }
+    }
+
+    static MediaExportContractCatalog parse(final InputStream stream) {
+        try {
             final JsonNode root = RuntimeJson.strict().readTree(stream);
             if (!EXPECTED_FORMAT.equals(root.path("format").asText(""))
                     || root.path("schemaVersion").asInt(-1) != EXPECTED_SCHEMA_VERSION) {
                 return new MediaExportContractCatalog(List.of());
             }
             final JsonNode profilesNode = root.path("profiles");
-            if (!profilesNode.isArray()) {
+            if (!profilesNode.isArray() || profilesNode.isEmpty()) {
                 return new MediaExportContractCatalog(List.of());
             }
             final List<VersionedProfile> parsed = new ArrayList<>();
@@ -112,21 +189,53 @@ final class MediaExportContractCatalog {
                 final GifExportContract gifExportContract = new GifExportContract(
                         requireInt(gifExport, "parameterCount"),
                         requireBoolean(gifExport, "hasExtraBooleanArg"),
+                        requireInt(gifExport, "appCtrlArgIndex"),
+                        requireInt(gifExport, "sceneDocArgIndex"),
                         requireInt(gifExport, "startFrameArgIndex"),
                         requireInt(gifExport, "endFrameArgIndex"),
+                        requireInt(gifExport, "canvasArgIndex"),
                         requireInt(gifExport, "widthArgIndex"),
                         requireInt(gifExport, "heightArgIndex"),
+                        requireInt(gifExport, "roundedFpsArgIndex"),
+                        requireInt(gifExport, "outputFileArgIndex"),
+                        requireInt(gifExport, "loopCountArgIndex"),
+                        requireInt(gifExport, "qualityArgIndex"),
+                        requireIntList(gifExport, "falseFlagArgIndices"),
                         requireInt(gifExport, "transparentBackgroundArgIndex"),
                         requireInt(gifExport, "transparentBackgroundLocalSlot"),
+                        requireInt(gifExport, "fpsArgIndex"),
                         requireInt(gifExport, "progressMonitorArgIndex"),
-                        requireInt(gifExport, "progressMonitorLocalSlot"));
-                parsed.add(new VersionedProfile(
-                        minVersion, maxVersion, new MediaExportProfile(renderContextContract, gifExportContract)));
+                        requireInt(gifExport, "progressMonitorLocalSlot"),
+                        requireInt(gifExport, "firstListArgIndex"),
+                        requireInt(gifExport, "secondListArgIndex"));
+                final VersionedProfile candidate = new VersionedProfile(
+                        minVersion, maxVersion, new MediaExportProfile(renderContextContract, gifExportContract));
+                for (final VersionedProfile existing : parsed) {
+                    if (existing.overlaps(candidate)) {
+                        return new MediaExportContractCatalog(List.of());
+                    }
+                }
+                parsed.add(candidate);
             }
             return new MediaExportContractCatalog(parsed);
         } catch (IOException | IllegalArgumentException failure) {
             return new MediaExportContractCatalog(List.of());
         }
+    }
+
+    private static List<Integer> requireIntList(final JsonNode node, final String field) {
+        final JsonNode child = node.get(field);
+        if (child == null || !child.isArray()) {
+            throw new IllegalArgumentException("Missing int array field: " + field);
+        }
+        final List<Integer> values = new ArrayList<>(child.size());
+        for (final JsonNode element : child) {
+            if (!element.isInt()) {
+                throw new IllegalArgumentException("Non-int element in array field: " + field);
+            }
+            values.add(element.asInt());
+        }
+        return values;
     }
 
     private static boolean requireBoolean(final JsonNode node, final String field) {

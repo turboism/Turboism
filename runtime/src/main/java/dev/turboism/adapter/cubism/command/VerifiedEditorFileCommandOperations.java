@@ -1397,28 +1397,25 @@ final class VerifiedEditorFileCommandOperations {
             final Object list2 = resolver.construct(MEDIA_ARRAY_LIST_CREATE);
             final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
             final Object[] gifArgs = new Object[gifContract.parameterCount()];
-            gifArgs[0] = appCtrlImpl;
-            gifArgs[1] = sceneDoc;
+            gifArgs[gifContract.appCtrlArgIndex()] = appCtrlImpl;
+            gifArgs[gifContract.sceneDocArgIndex()] = sceneDoc;
             gifArgs[gifContract.startFrameArgIndex()] = bounds.startFrame();
             gifArgs[gifContract.endFrameArgIndex()] = bounds.endFrame();
-            gifArgs[4] = canvas;
+            gifArgs[gifContract.canvasArgIndex()] = canvas;
             gifArgs[gifContract.widthArgIndex()] = bounds.width();
             gifArgs[gifContract.heightArgIndex()] = bounds.height();
-            gifArgs[7] = (int) Math.max(1L, Math.round(bounds.fps()));
-            gifArgs[8] = outputPath.toFile();
-            gifArgs[9] = options.loop() ? 0 : 1;
-            gifArgs[10] = Boolean.FALSE;
-            gifArgs[11] = options.quality();
-            gifArgs[12] = Boolean.FALSE;
-            gifArgs[13] = Boolean.FALSE;
-            if (gifContract.hasExtraBooleanArg()) {
-                gifArgs[14] = Boolean.FALSE;
+            gifArgs[gifContract.roundedFpsArgIndex()] = (int) Math.max(1L, Math.round(bounds.fps()));
+            gifArgs[gifContract.outputFileArgIndex()] = outputPath.toFile();
+            gifArgs[gifContract.loopCountArgIndex()] = options.loop() ? 0 : 1;
+            gifArgs[gifContract.qualityArgIndex()] = options.quality();
+            for (final int falseFlagIndex : gifContract.falseFlagArgIndices()) {
+                gifArgs[falseFlagIndex] = Boolean.FALSE;
             }
             gifArgs[gifContract.transparentBackgroundArgIndex()] = options.transparentBackground();
-            gifArgs[gifContract.progressMonitorArgIndex() - 1] = bounds.fps();
+            gifArgs[gifContract.fpsArgIndex()] = bounds.fps();
             gifArgs[gifContract.progressMonitorArgIndex()] = progressMonitor;
-            gifArgs[gifContract.progressMonitorArgIndex() + 1] = list1;
-            gifArgs[gifContract.progressMonitorArgIndex() + 2] = list2;
+            gifArgs[gifContract.firstListArgIndex()] = list1;
+            gifArgs[gifContract.secondListArgIndex()] = list2;
             final Object rawResult = resolver.invokeStatic(MEDIA_EXPORT_GIF, gifArgs);
             return Boolean.TRUE.equals(rawResult) ? executed(command) : failed(command);
         } catch (RuntimeException failure) {
