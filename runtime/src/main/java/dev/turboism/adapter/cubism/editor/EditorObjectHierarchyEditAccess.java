@@ -97,7 +97,8 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter authoringWriter;
-    private EditorObjectHierarchyEditCallSites callSites;
+    private volatile EditorObjectHierarchyEditCallSites callSites;
+    private volatile boolean closed;
 
     EditorObjectHierarchyEditAccess(final VerifiedMemberResolver resolver, final EditorModelGuard currentGuard) {
         this(resolver, currentGuard, null, null);
@@ -120,18 +121,34 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                 : new CoordinatorAuthoringWriter(authoringCoordinator, resolver, authoringBinding);
     }
 
-    private synchronized EditorObjectHierarchyEditCallSites handles() {
-        if (callSites == null) {
-            callSites = EditorObjectHierarchyEditCallSites.bind(resolver);
+    private EditorObjectHierarchyEditCallSites handles() {
+        if (closed) {
+            throw new IllegalStateException("EditorObjectHierarchyEditAccess is closed.");
         }
-        return callSites;
+        EditorObjectHierarchyEditCallSites current = callSites;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("EditorObjectHierarchyEditAccess is closed.");
+            }
+            current = callSites;
+            if (current == null) {
+                current = EditorObjectHierarchyEditCallSites.bind(resolver);
+                callSites = current;
+            }
+            return current;
+        }
     }
 
     @Override
     public synchronized void close() {
-        if (callSites != null) {
-            callSites.close();
-            callSites = null;
+        closed = true;
+        final EditorObjectHierarchyEditCallSites current = callSites;
+        callSites = null;
+        if (current != null) {
+            current.close();
         }
     }
 

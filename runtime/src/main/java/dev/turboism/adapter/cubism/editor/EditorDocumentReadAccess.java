@@ -60,6 +60,8 @@ final class EditorDocumentReadAccess implements AutoCloseable {
             authoringCoordinator;
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
     private final NativeParameterControllerBridge parameterControllerBridge;
+    private volatile EditorTimelineCallSites timelineCallSites;
+    private volatile boolean closed;
     private volatile dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents
             physicsSettingsLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents();
@@ -89,9 +91,36 @@ final class EditorDocumentReadAccess implements AutoCloseable {
         this.parameterControllerBridge = new NativeParameterControllerBridge(this.resolver);
     }
 
+    private EditorTimelineCallSites timelineHandles() {
+        if (closed) {
+            throw new IllegalStateException("EditorDocumentReadAccess is closed.");
+        }
+        EditorTimelineCallSites current = timelineCallSites;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("EditorDocumentReadAccess is closed.");
+            }
+            current = timelineCallSites;
+            if (current == null) {
+                current = EditorTimelineCallSites.bind(resolver);
+                timelineCallSites = current;
+            }
+            return current;
+        }
+    }
+
     @Override
-    public void close() {
+    public synchronized void close() {
+        closed = true;
         parameterControllerBridge.close();
+        final EditorTimelineCallSites currentTimelineCallSites = timelineCallSites;
+        timelineCallSites = null;
+        if (currentTimelineCallSites != null) {
+            currentTimelineCallSites.close();
+        }
     }
 
     void bindPhysicsSettingsLifecycleEvents(
@@ -549,7 +578,8 @@ final class EditorDocumentReadAccess implements AutoCloseable {
                 EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
                 EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES);
         final EditorAnimationTimelineAccess timelineAccess = timelineAuthorized
-                ? new EditorAnimationTimelineAccess(resolver, modelGuard, identity, model, authoringCoordinator)
+                ? new EditorAnimationTimelineAccess(
+                        resolver, modelGuard, identity, model, authoringCoordinator, this::timelineHandles)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
         for (Object content :

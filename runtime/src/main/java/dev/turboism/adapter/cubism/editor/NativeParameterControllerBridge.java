@@ -292,24 +292,41 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid";
 
     private final VerifiedMemberResolver resolver;
-    private NativeParameterControllerCallSites callSites;
+    private volatile NativeParameterControllerCallSites callSites;
+    private volatile boolean closed;
 
     NativeParameterControllerBridge(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }
 
-    private synchronized NativeParameterControllerCallSites handles() {
-        if (callSites == null) {
-            callSites = NativeParameterControllerCallSites.bind(resolver);
+    private NativeParameterControllerCallSites handles() {
+        if (closed) {
+            throw new IllegalStateException("NativeParameterControllerBridge is closed.");
         }
-        return callSites;
+        NativeParameterControllerCallSites current = callSites;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("NativeParameterControllerBridge is closed.");
+            }
+            current = callSites;
+            if (current == null) {
+                current = NativeParameterControllerCallSites.bind(resolver);
+                callSites = current;
+            }
+            return current;
+        }
     }
 
     @Override
     public synchronized void close() {
-        if (callSites != null) {
-            callSites.close();
-            callSites = null;
+        closed = true;
+        final NativeParameterControllerCallSites current = callSites;
+        callSites = null;
+        if (current != null) {
+            current.close();
         }
     }
 

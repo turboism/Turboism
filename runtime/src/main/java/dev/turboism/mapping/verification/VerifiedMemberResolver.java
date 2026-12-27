@@ -1397,10 +1397,17 @@ public final class VerifiedMemberResolver {
         }
         try {
             final Class<?> owner = Class.forName(ownerBinaryName(selector), false, hostClassLoader);
-            if (owner.getClassLoader() == hostClassLoader) {
+            final ClassLoader ownerLoader = owner.getClassLoader();
+            if (ownerLoader == hostClassLoader) {
                 ownerClasses.putIfAbsent(ownerInternalName, owner);
+                return owner;
             }
-            return owner;
+            if (ownerLoader == null) {
+                return owner;
+            }
+            throw resolutionFailure(selector.alias(), "Verified host classloader attestation no longer matches.");
+        } catch (VerifiedAccessException exception) {
+            throw exception;
         } catch (ClassNotFoundException | LinkageError | SecurityException exception) {
             throw resolutionFailure(selector.alias(), "Verified host selector resolution failed safely.");
         }

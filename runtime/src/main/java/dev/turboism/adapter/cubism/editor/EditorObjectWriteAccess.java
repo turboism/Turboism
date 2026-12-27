@@ -52,7 +52,8 @@ final class EditorObjectWriteAccess implements AutoCloseable {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter authoringWriter;
-    private EditorObjectWriteCallSites callSites;
+    private volatile EditorObjectWriteCallSites callSites;
+    private volatile boolean closed;
 
     EditorObjectWriteAccess(
             final VerifiedMemberResolver resolver,
@@ -69,18 +70,34 @@ final class EditorObjectWriteAccess implements AutoCloseable {
         this.authoringWriter = authoringWriter;
     }
 
-    private synchronized EditorObjectWriteCallSites handles() {
-        if (callSites == null) {
-            callSites = EditorObjectWriteCallSites.bind(resolver);
+    private EditorObjectWriteCallSites handles() {
+        if (closed) {
+            throw new IllegalStateException("EditorObjectWriteAccess is closed.");
         }
-        return callSites;
+        EditorObjectWriteCallSites current = callSites;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("EditorObjectWriteAccess is closed.");
+            }
+            current = callSites;
+            if (current == null) {
+                current = EditorObjectWriteCallSites.bind(resolver);
+                callSites = current;
+            }
+            return current;
+        }
     }
 
     @Override
     public synchronized void close() {
-        if (callSites != null) {
-            callSites.close();
-            callSites = null;
+        closed = true;
+        final EditorObjectWriteCallSites current = callSites;
+        callSites = null;
+        if (current != null) {
+            current.close();
         }
     }
 

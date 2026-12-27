@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Verified host plumbing shared by the animation timeline projection in
@@ -61,7 +62,9 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     private final Object model;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
             authoringCoordinator;
-    private EditorTimelineCallSites callSites;
+    private final Supplier<EditorTimelineCallSites> sharedHandles;
+    private volatile EditorTimelineCallSites callSites;
+    private volatile boolean closed;
 
     EditorTimelineAccessCore(
             final VerifiedMemberResolver resolver,
@@ -70,25 +73,56 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator) {
+        this(resolver, modelGuard, identity, model, authoringCoordinator, null);
+    }
+
+    EditorTimelineAccessCore(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final Supplier<EditorTimelineCallSites> sharedHandles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.identity = Objects.requireNonNull(identity, "identity");
         this.model = Objects.requireNonNull(model, "model");
         this.authoringCoordinator = authoringCoordinator;
+        this.sharedHandles = sharedHandles;
     }
 
-    synchronized EditorTimelineCallSites handles() {
-        if (callSites == null) {
-            callSites = EditorTimelineCallSites.bind(resolver);
+    EditorTimelineCallSites handles() {
+        if (closed) {
+            throw new IllegalStateException("EditorTimelineAccessCore is closed.");
         }
-        return callSites;
+        if (sharedHandles != null) {
+            return sharedHandles.get();
+        }
+        EditorTimelineCallSites current = callSites;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("EditorTimelineAccessCore is closed.");
+            }
+            current = callSites;
+            if (current == null) {
+                current = EditorTimelineCallSites.bind(resolver);
+                callSites = current;
+            }
+            return current;
+        }
     }
 
     @Override
     public synchronized void close() {
-        if (callSites != null) {
-            callSites.close();
-            callSites = null;
+        closed = true;
+        final EditorTimelineCallSites current = callSites;
+        callSites = null;
+        if (current != null) {
+            current.close();
         }
     }
 

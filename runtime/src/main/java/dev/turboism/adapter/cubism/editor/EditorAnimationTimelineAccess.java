@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.Supplier;
 
 /**
  * Verified projection of animation scene timelines: track trees, effect
@@ -71,8 +72,20 @@ final class EditorAnimationTimelineAccess implements AutoCloseable {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator) {
+        this(resolver, modelGuard, identity, model, authoringCoordinator, null);
+    }
+
+    EditorAnimationTimelineAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final Supplier<EditorTimelineCallSites> sharedHandles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.core = new EditorTimelineAccessCore(resolver, modelGuard, identity, model, authoringCoordinator);
+        this.core = new EditorTimelineAccessCore(
+                resolver, modelGuard, identity, model, authoringCoordinator, sharedHandles);
         this.resourceAccess = new EditorAnimationResourceAccess(this.core);
     }
 
