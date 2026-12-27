@@ -685,6 +685,48 @@ final class BytecodeContractJarVerifierTest {
                 summary);
     }
 
+    @Test
+    void rejectsExpectedShapeLengthAndInstructionDriftAcrossVersions() throws Exception {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/CoreHost", null, "java/lang/Object", null);
+        final var mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "apply", "()V", null, null);
+        mv.visitCode();
+        mv.visitInsn(Opcodes.NOP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 1);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/CoreHost"), Map.of("com/live2d/cubism/CoreHost", cw.toByteArray())));
+
+        final Path driftedContract = writeFile("shape-length-drift.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "shape-length-drift",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "apply": {
+                      "owner": "com/live2d/cubism/CoreHost",
+                      "method": "apply",
+                      "descriptor": "()V",
+                      "expectedShape": ["access:1", "op:177"]
+                    }
+                  }
+                }
+                """);
+
+        final var result = BytecodeContractJarVerifier.verifyInventories(jars, List.of(driftedContract));
+        assertFalse(result.isSuccess(), "Expected drifted expectedShape to fail verification");
+        final String summary = result.formatFailureSummary();
+        assertTrue(summary.contains("com/live2d/cubism/CoreHost.apply()V expectedShape mismatch at index 1"), summary);
+        assertTrue(summary.contains("expectedSize=2, observedSize=3"), summary);
+    }
+
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);

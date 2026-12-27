@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -55,6 +56,13 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
     private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";
     private static final String BI_CONSUMER_ACCEPT = "accept";
     private static final String BI_CONSUMER_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String PALETTE_HOST_TABLE = "palette-host";
+    private static final String PRIMARY_UNDO_MANAGER_OWNER =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoManagerOwner");
+    private static final String PRIMARY_UNDO_RECORDING_FIELD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoRecordingField");
+    private static final String PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "primaryUndoRecordingFieldDescriptor");
     private static final String ADD_EDIT_METHOD = "addEdit";
     private static final String ADD_EDIT_DESCRIPTOR = "(Ljavax/swing/undo/UndoableEdit;)Z";
 
@@ -418,6 +426,13 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
         if (!classTarget.ownerInternalName().equals(reader.getClassName())) {
             return new ScanResult(false, Map.of());
         }
+        if (classTarget.recordingEnabledFieldName() != null
+                && (!PRIMARY_UNDO_MANAGER_OWNER.equals(classTarget.ownerInternalName())
+                        || !PRIMARY_UNDO_RECORDING_FIELD.equals(classTarget.recordingEnabledFieldName())
+                        || !PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR.equals(
+                                classTarget.recordingEnabledFieldDescriptor()))) {
+            return new ScanResult(false, Map.of());
+        }
         final Map<String, Integer> methodEntryMatches = new LinkedHashMap<>();
         final Map<String, Boolean> methodHasCode = new LinkedHashMap<>();
         final Map<String, Set<String>> matchedCallSites = new LinkedHashMap<>();
@@ -566,12 +581,19 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             visitInsn(Opcodes.DUP);
             visitJumpInsn(Opcodes.IFEQ, done);
             if (classTarget.recordingEnabledFieldName() != null) {
+                if (!PRIMARY_UNDO_MANAGER_OWNER.equals(classTarget.ownerInternalName())
+                        || !PRIMARY_UNDO_RECORDING_FIELD.equals(classTarget.recordingEnabledFieldName())
+                        || !PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR.equals(
+                                classTarget.recordingEnabledFieldDescriptor())) {
+                    throw new IllegalStateException(
+                            "Unsupported recording-enabled field selector for " + classTarget.ownerInternalName());
+                }
                 visitVarInsn(Opcodes.ALOAD, 0);
                 visitFieldInsn(
                         Opcodes.GETFIELD,
-                        classTarget.ownerInternalName(),
-                        classTarget.recordingEnabledFieldName(),
-                        classTarget.recordingEnabledFieldDescriptor());
+                        PRIMARY_UNDO_MANAGER_OWNER,
+                        PRIMARY_UNDO_RECORDING_FIELD,
+                        PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR);
                 visitJumpInsn(Opcodes.IFEQ, done);
             }
             final Label fallback = new Label();
@@ -664,9 +686,13 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                 if (target != null) {
                     patchedCallSites.add(enclosingKey + "->" + callKey);
                     if (target.passesEditArgument()) {
-                        emitAddEditCallSite(opcode, owner, name, descriptor, isInterface);
+                        emitAddEditCallSiteBefore();
+                        super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+                        emitAddEditCallSiteAfter();
                     } else {
-                        emitVoidOpCallSite(opcode, owner, name, descriptor, isInterface, target.operationToken());
+                        emitVoidOpCallSiteBefore();
+                        super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+                        emitVoidOpCallSiteAfter(target.operationToken());
                     }
                     return;
                 }
@@ -674,20 +700,19 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
         }
 
-        private void emitAddEditCallSite(
-                final int opcode,
-                final String owner,
-                final String name,
-                final String descriptor,
-                final boolean isInterface) {
+        private void emitAddEditCallSiteBefore() {
             final int localEdit = baseLocal;
             final int localMgr = baseLocal + 1;
-            final int localResult = baseLocal + 2;
             visitVarInsn(Opcodes.ASTORE, localEdit);
             visitVarInsn(Opcodes.ASTORE, localMgr);
             visitVarInsn(Opcodes.ALOAD, localMgr);
             visitVarInsn(Opcodes.ALOAD, localEdit);
-            super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+        }
+
+        private void emitAddEditCallSiteAfter() {
+            final int localEdit = baseLocal;
+            final int localMgr = baseLocal + 1;
+            final int localResult = baseLocal + 2;
             visitVarInsn(Opcodes.ISTORE, localResult);
 
             final Label done = new Label();
@@ -717,18 +742,14 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             visitVarInsn(Opcodes.ILOAD, localResult);
         }
 
-        private void emitVoidOpCallSite(
-                final int opcode,
-                final String owner,
-                final String name,
-                final String descriptor,
-                final boolean isInterface,
-                final String operationToken) {
+        private void emitVoidOpCallSiteBefore() {
             final int localMgr = baseLocal;
             visitVarInsn(Opcodes.ASTORE, localMgr);
             visitVarInsn(Opcodes.ALOAD, localMgr);
-            super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+        }
 
+        private void emitVoidOpCallSiteAfter(final String operationToken) {
+            final int localMgr = baseLocal;
             final Label fallback = new Label();
             final Label done = new Label();
             final Label start = new Label();

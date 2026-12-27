@@ -7,8 +7,8 @@
   "methods": {
     "serializeToBytes": {
       "owner": "com/live2d/serialize/UUSerialize",
-      "method": "*",
-      "descriptor": "*",
+      "method": "serializeToBytes",
+      "descriptor": "(Ljava/lang/Object;ZLcom/live2d/serialize/CompressOption;Lcom/live2d/graphics/CWritableImage;Ljava/util/HashMap;ZI)[B",
       "hostSlots": {
         "this": 0,
         "target": 1,

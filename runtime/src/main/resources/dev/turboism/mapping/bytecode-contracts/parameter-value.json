@@ -9,18 +9,85 @@
       "owner": "com/live2d/cubism/view/palette/parameter/s",
       "method": "a",
       "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V",
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "method": "getId",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterId;"
+      }, {
+        "owner": "com/live2d/core/id/Id",
+        "method": "getIdString",
+        "descriptor": "()Ljava/lang/String;"
+      }, {
+        "owner": "com/live2d/cubism/view/palette/parameter/s",
+        "method": "c",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V"
+      }, {
+        "owner": "com/live2d/cubism/view/palette/parameter/s",
+        "method": "b",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V"
+      } ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       },
       "overrides": {
         "5.0.00..5.0.02": {
-          "owner": "com/live2d/cubism/view/palette/parameter/k"
+          "owner": "com/live2d/cubism/view/palette/parameter/k",
+          "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "field:178:Y29tL2xpdmUyZC9jdWJpc20vc2V0dGluZy9BcHBTZXR0aW5n:SU5TVEFOQ0U=:TGNvbS9saXZlMmQvY3ViaXNtL3NldHRpbmcvQXBwU2V0dGluZzs=", "call:182:Y29tL2xpdmUyZC9jdWJpc20vc2V0dGluZy9BcHBTZXR0aW5n:Z2V0UGFyYW0=:KClMY29tL2xpdmUyZC9jdWJpc20vc2V0dGluZy9BcHBTZXR0aW5nJGM7:false", "call:182:Y29tL2xpdmUyZC9jdWJpc20vc2V0dGluZy9BcHBTZXR0aW5nJGM=:Yg==:KCla:false", "jump:153:11", "var:25:0", "var:25:1", "var:23:2", "call:183:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9r:Yw==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "var:25:0", "var:25:1", "var:23:2", "call:182:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9r:Yg==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "op:177" ],
+          "referencedFields": [ {
+            "owner": "com/live2d/cubism/setting/AppSetting",
+            "name": "INSTANCE",
+            "descriptor": "Lcom/live2d/cubism/setting/AppSetting;"
+          } ],
+          "referencedCallees": [ {
+            "owner": "com/live2d/cubism/doc/model/param/CParameterSource",
+            "method": "getId",
+            "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterId;"
+          }, {
+            "owner": "com/live2d/core/id/Id",
+            "method": "getIdString",
+            "descriptor": "()Ljava/lang/String;"
+          }, {
+            "owner": "com/live2d/cubism/setting/AppSetting",
+            "method": "getParam",
+            "descriptor": "()Lcom/live2d/cubism/setting/AppSetting$c;"
+          }, {
+            "owner": "com/live2d/cubism/setting/AppSetting$c",
+            "method": "b",
+            "descriptor": "()Z"
+          }, {
+            "owner": "com/live2d/cubism/view/palette/parameter/k",
+            "method": "c",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V"
+          }, {
+            "owner": "com/live2d/cubism/view/palette/parameter/k",
+            "method": "b",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V"
+          } ]
         },
         "5.0.03..5.1.03": {
-          "owner": "com/live2d/cubism/view/palette/parameter/m"
+          "owner": "com/live2d/cubism/view/palette/parameter/m",
+          "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "var:25:1", "var:23:2", "call:183:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9t:Yw==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "var:25:0", "var:25:1", "var:23:2", "call:182:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9t:Yg==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "op:177" ],
+          "referencedCallees": [ {
+            "owner": "com/live2d/cubism/doc/model/param/CParameterSource",
+            "method": "getId",
+            "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterId;"
+          }, {
+            "owner": "com/live2d/core/id/Id",
+            "method": "getIdString",
+            "descriptor": "()Ljava/lang/String;"
+          }, {
+            "owner": "com/live2d/cubism/view/palette/parameter/m",
+            "method": "c",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V"
+          }, {
+            "owner": "com/live2d/cubism/view/palette/parameter/m",
+            "method": "b",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V"
+          } ]
         }
-      }
+      },
+      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "var:25:1", "var:23:2", "call:183:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9z:Yw==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "var:25:0", "var:25:1", "var:23:2", "call:182:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9wYWxldHRlL3BhcmFtZXRlci9z:Yg==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWwvcGFyYW0vQ1BhcmFtZXRlclNvdXJjZTtGKVY=:false", "op:177" ]
     }
   },
   "metadata": {

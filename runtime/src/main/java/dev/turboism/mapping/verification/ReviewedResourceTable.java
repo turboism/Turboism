@@ -357,6 +357,43 @@ public final class ReviewedResourceTable {
     }
 
     /**
+     * Loads a table and returns the single distinct non-null value declared for {@code id} across
+     * all reviewed versions.
+     *
+     * <p>Use this for version-gated keys whose override blocks only toggle presence ({@code null}
+     * outside their applicable version range) while keeping one constant value wherever present.
+     * Fails closed with an {@link IllegalStateException} if the key is absent in every version or
+     * resolves to more than one distinct non-null value.</p>
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @param id the value id the table declares
+     * @return the unique non-null value declared across reviewed versions
+     * @throws IllegalStateException if no reviewed version declares {@code id} or multiple distinct values exist
+     */
+    public static String uniqueValue(final String name, final String id) {
+        Objects.requireNonNull(id, "id");
+        final Map<String, Map<String, String>> byVersion = table(name).values();
+        String unique = null;
+        for (final Map<String, String> values : byVersion.values()) {
+            final String candidate = values.get(id);
+            if (candidate == null) {
+                continue;
+            }
+            if (unique == null) {
+                unique = candidate;
+            } else if (!unique.equals(candidate)) {
+                throw new IllegalStateException(
+                        "target class table '" + name + "' declares multiple values for '" + id + "'");
+            }
+        }
+        if (unique == null) {
+            throw new IllegalStateException(
+                    "target class table '" + name + "' declares no non-null value for '" + id + "'");
+        }
+        return unique;
+    }
+
+    /**
      * Resolves a canonical {@code host-class-catalog.json} symbol for one reviewed Cubism version.
      *
      * @param symbolId catalog symbol alias without leading {@code @}

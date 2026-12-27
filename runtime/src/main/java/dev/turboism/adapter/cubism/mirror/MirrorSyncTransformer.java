@@ -371,7 +371,11 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
             out.visitJumpInsn(Opcodes.IFEQ, discard);
             out.visitTypeInsn(Opcodes.CHECKCAST, BI_CONSUMER_OWNER);
             out.visitVarInsn(Opcodes.ALOAD, 0);
-            out.visitFieldInsn(Opcodes.GETSTATIC, BOOLEAN_OWNER, entering ? "TRUE" : "FALSE", "Ljava/lang/Boolean;");
+            if (entering) {
+                out.visitFieldInsn(Opcodes.GETSTATIC, BOOLEAN_OWNER, "TRUE", "Ljava/lang/Boolean;");
+            } else {
+                out.visitFieldInsn(Opcodes.GETSTATIC, BOOLEAN_OWNER, "FALSE", "Ljava/lang/Boolean;");
+            }
             out.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE,
                     BI_CONSUMER_OWNER,
