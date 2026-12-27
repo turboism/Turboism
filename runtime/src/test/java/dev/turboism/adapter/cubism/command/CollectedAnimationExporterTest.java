@@ -58,6 +58,8 @@ class CollectedAnimationExporterTest {
         Files.writeString(mocDir.resolve("char.pose3.json"), "{\"Type\":\"Live2D Pose\"}", StandardCharsets.UTF_8);
         Files.writeString(mocDir.resolve("char.cdi3.json"), "{\"Version\":3}", StandardCharsets.UTF_8);
         Files.writeString(mocDir.resolve("char.userdata3.json"), "{\"Version\":3}", StandardCharsets.UTF_8);
+        Files.writeString(mocDir.resolve("char.motionsync3.json"), "{\"Version\":3}", StandardCharsets.UTF_8);
+        Files.writeString(mocDir.resolve("char.ctc3.json"), "{\"Version\":3}", StandardCharsets.UTF_8);
         Files.writeString(
                 mocDir.resolve("expressions/smile.exp3.json"),
                 "{\"Type\":\"Live2D Expression\"}",
@@ -73,6 +75,8 @@ class CollectedAnimationExporterTest {
                     "Pose": "char.pose3.json",
                     "DisplayInfo": "char.cdi3.json",
                     "UserData": "char.userdata3.json",
+                    "MotionSync": "char.motionsync3.json",
+                    "TrackCursorInfo": "char.ctc3.json",
                     "Expressions": [{"Name": "Smile", "File": "expressions/smile.exp3.json"}],
                     "Motions": {
                       "Idle": [{"File": "motions/idle.motion3.json"}]
@@ -121,6 +125,8 @@ class CollectedAnimationExporterTest {
         assertTrue(Files.exists(outDir.resolve("src/char/char.pose3.json")));
         assertTrue(Files.exists(outDir.resolve("src/char/char.cdi3.json")));
         assertTrue(Files.exists(outDir.resolve("src/char/char.userdata3.json")));
+        assertTrue(Files.exists(outDir.resolve("src/char/char.motionsync3.json")));
+        assertTrue(Files.exists(outDir.resolve("src/char/char.ctc3.json")));
         assertTrue(Files.exists(outDir.resolve("src/char/expressions/smile.exp3.json")));
         assertTrue(Files.exists(outDir.resolve("src/char/motions/idle.motion3.json")));
 
@@ -218,6 +224,142 @@ class CollectedAnimationExporterTest {
 
         assertEquals(EditorCommandResult.Status.REJECTED, result.status());
         assertFalse(Files.exists(zipOut));
+    }
+
+    @Test
+    void exportsZipArchiveWithSubdirectoryMotionSyncAndTrackCursorInfoSidecars() throws Exception {
+        final Path workDir = tempDir.resolve("zip-sidecars");
+        final Path mocDir = workDir.resolve("character");
+        Files.createDirectories(mocDir.resolve("sync"));
+        Files.createDirectories(mocDir.resolve("cursor"));
+
+        final Path moc3 = mocDir.resolve("char.moc3");
+        Files.writeString(moc3, "MOC3-BYTES", StandardCharsets.UTF_8);
+        Files.writeString(
+                mocDir.resolve("sync/char.motionsync3.json"), "{\"MotionSync\":true}", StandardCharsets.UTF_8);
+        Files.writeString(mocDir.resolve("cursor/char.ctc3.json"), "{\"TrackCursor\":true}", StandardCharsets.UTF_8);
+        Files.writeString(mocDir.resolve("char.model3.json"), """
+                {
+                  "Version": 3,
+                  "FileReferences": {
+                    "Moc": "char.moc3",
+                    "MotionSync": "sync/char.motionsync3.json",
+                    "TrackCursorInfo": "cursor/char.ctc3.json"
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+
+        final FakeAnimation liveAnimation = new FakeAnimation(
+                "ZipSidecars",
+                workDir.resolve("ZipSidecars.can3").toFile(),
+                List.of(new FakeResourceData(new FakeMoc3Resource(moc3.toFile()))));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+
+        final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+        final Path zipOut = tempDir.resolve("sidecars.zip");
+        final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                zipOut,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        final Map<String, byte[]> entries = unzip(Files.readAllBytes(zipOut));
+        assertTrue(entries.containsKey("src/char/char.moc3"));
+        assertTrue(entries.containsKey("src/char/char.model3.json"));
+        assertEquals(
+                "{\"MotionSync\":true}",
+                new String(entries.get("src/char/sync/char.motionsync3.json"), StandardCharsets.UTF_8));
+        assertEquals(
+                "{\"TrackCursor\":true}",
+                new String(entries.get("src/char/cursor/char.ctc3.json"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void silentlySkipsMissingMotionSyncAndTrackCursorInfoSidecarFiles() throws Exception {
+        final Path workDir = tempDir.resolve("missing-sidecars");
+        final Path mocDir = workDir.resolve("character");
+        Files.createDirectories(mocDir);
+
+        final Path moc3 = mocDir.resolve("char.moc3");
+        Files.writeString(moc3, "MOC3-BYTES", StandardCharsets.UTF_8);
+        Files.writeString(mocDir.resolve("char.model3.json"), """
+                {
+                  "Version": 3,
+                  "FileReferences": {
+                    "Moc": "char.moc3",
+                    "MotionSync": "missing.motionsync3.json",
+                    "TrackCursorInfo": "missing.ctc3.json"
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+
+        final FakeAnimation liveAnimation = new FakeAnimation(
+                "MissingSidecars",
+                workDir.resolve("MissingSidecars.can3").toFile(),
+                List.of(new FakeResourceData(new FakeMoc3Resource(moc3.toFile()))));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+
+        final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+        final Path zipOut = tempDir.resolve("missing-sidecars.zip");
+        final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                zipOut,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        final Map<String, byte[]> entries = unzip(Files.readAllBytes(zipOut));
+        assertTrue(entries.containsKey("src/char/char.moc3"));
+        assertTrue(entries.containsKey("src/char/char.model3.json"));
+        assertFalse(entries.containsKey("src/char/missing.motionsync3.json"));
+        assertFalse(entries.containsKey("src/char/missing.ctc3.json"));
+    }
+
+    @Test
+    void rejectsPathTraversalInMotionSyncAndTrackCursorInfoSidecars() throws Exception {
+        for (String field : List.of("MotionSync", "TrackCursorInfo")) {
+            final Path workDir = tempDir.resolve("traversal-" + field);
+            Files.createDirectories(workDir);
+            final Path secret = tempDir.resolve("secret-" + field + ".json");
+            Files.writeString(secret, "SECRET", StandardCharsets.UTF_8);
+
+            final Path moc3 = workDir.resolve("bad.moc3");
+            Files.writeString(moc3, "MOC3", StandardCharsets.UTF_8);
+            Files.writeString(workDir.resolve("bad.model3.json"), """
+                    {
+                      "Version": 3,
+                      "FileReferences": {
+                        "Moc": "bad.moc3",
+                        "%s": "../secret-%s.json"
+                      }
+                    }
+                    """.formatted(field, field), StandardCharsets.UTF_8);
+
+            final FakeAnimation liveAnimation = new FakeAnimation(
+                    "Bad-" + field,
+                    workDir.resolve("Bad.can3").toFile(),
+                    List.of(new FakeResourceData(new FakeMoc3Resource(moc3.toFile()))));
+            FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+
+            final CollectedAnimationExporter exporter =
+                    new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+            final Path zipOut = tempDir.resolve("bad-" + field + ".zip");
+            final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                    zipOut,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    false,
+                    Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
+
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    result.status(),
+                    "Expected REJECTED for path traversal in " + field);
+            assertFalse(Files.exists(zipOut));
+        }
     }
 
     @Test

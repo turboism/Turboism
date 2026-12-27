@@ -35,7 +35,7 @@ import java.util.zip.ZipOutputStream;
  * <p>Clones the active {@code CAnimation} via {@code UUSerialize.INSTANCE.writeXml} / {@code readXml}
  * into an isolated in-memory copy, copies all linked files, {@code CResource_Linked_GuideImages}
  * directories, and {@code CResource_Linked_Moc3} sidecars ({@code .model3.json} and its referenced
- * textures/physics/pose/userdata/expressions/motions) into {@code <staging>/src/}, rewrites
+ * textures/physics/pose/userdata/expressions/motions/MotionSync/TrackCursorInfo) into {@code <staging>/src/}, rewrites
  * {@code ACResource_File#setSrcFile} ONLY on the isolated copy, invokes
  * {@code CAnimation#saveAnimation(File, boolean)}, and publishes either a self-contained directory
  * bundle or a deterministic ZIP archive. The live open document is never mutated.</p>
@@ -396,6 +396,8 @@ final class CollectedAnimationExporter {
         addStringField(fileRefs, "Pose", relativePaths);
         addStringField(fileRefs, "DisplayInfo", relativePaths);
         addStringField(fileRefs, "UserData", relativePaths);
+        addStringField(fileRefs, "MotionSync", relativePaths);
+        addStringField(fileRefs, "TrackCursorInfo", relativePaths);
         addStringArray(fileRefs.get("Textures"), relativePaths);
         addObjectFileArray(fileRefs.get("Expressions"), relativePaths);
         final Object rawMotions = fileRefs.get("Motions");
