@@ -2267,6 +2267,27 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 bake_members[0].params[0].internal_name,
                 "dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest",
             )
+            track_bake_req = sdk_by_name[
+                "dev/turboism/sdk/cubism/model/MotionSyncSettings$TrackBakeRequest"
+            ]
+            user_track_bake_req = sdk_by_name[
+                "dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileTrackBakeRequest"
+            ]
+            self.assertFalse(gen.descriptor_allowed_for_record(track_bake_req, admitted))
+            self.assertTrue(gen.descriptor_allowed_for_record(user_track_bake_req, admitted))
+            self.assertNotIn(track_bake_req.name, kinds)
+            self.assertEqual(kinds[user_track_bake_req.name], "rec")
+            track_bake_members = [
+                m
+                for m in members
+                if m.owner_internal == "dev/turboism/sdk/cubism/model/AnimationTrack"
+                and m.name == "bakeMotionSyncAsync"
+            ]
+            self.assertEqual(len(track_bake_members), 1)
+            self.assertEqual(
+                track_bake_members[0].params[0].internal_name,
+                "dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileTrackBakeRequest",
+            )
 
     def test_value_type_receivers_typed_enums_and_exception_field_accessors(
         self,

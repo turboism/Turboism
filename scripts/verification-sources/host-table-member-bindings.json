@@ -15226,6 +15226,71 @@
         "descriptor": "()V"
       }
     },
+    "temporary-motion-sync.json": {
+      "sceneSourceClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "getTemporaryMotionSyncSettingMap",
+          "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap;"
+        } ]
+      },
+      "temporaryMapClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "getAccessibleSource",
+          "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;"
+        } ]
+      },
+      "sceneTemporaryMotionSyncMapGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap;"
+      },
+      "temporaryMapAccessibleSourceMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;"
+      },
+      "temporaryMapReferredSourcesMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Ljava/util/List;"
+      },
+      "temporaryMapRemoveAllTemporarySourcesMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)V"
+      },
+      "temporaryMapLoadSourcesMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Ljava/util/List;)Z"
+      },
+      "temporaryMapCurrentTemporarySettingMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet;"
+      },
+      "temporaryMapResetSourceListAndUpdateTargetIdMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;)Ljava/lang/String;"
+      },
+      "temporaryMapIsTemporaryMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;)Z"
+      },
+      "temporaryMapTempoInfoListUndoMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/undo/ListUndo;"
+      }
+    },
     "texture-upload-preparation.json": { },
     "ui-host-readiness.json": {
       "glEventListenerClass": {

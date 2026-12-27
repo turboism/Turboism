@@ -9889,6 +9889,66 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.scene-source.temporary-motion-sync-setting-map": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.accessible-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.referred-sources": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.current-temporary-setting": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.is-temporary": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.load-sources": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.reset-source-list-and-update-target-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.remove-all-temporary-sources": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.temp-motion-sync-map.tempo-info-list-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.motion-sync-set.class": [
       {
         "versions": "5.0.00-5.3.05",

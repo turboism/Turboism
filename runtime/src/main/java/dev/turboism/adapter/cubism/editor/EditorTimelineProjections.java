@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -34,8 +35,10 @@ import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
@@ -62,6 +65,8 @@ import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -3077,6 +3082,211 @@ final class EditorTimelineProjections {
                                 == enabled);
                 return null;
             });
+        }
+
+        @Override
+        public Optional<AnimationTrackMotionSyncState> motionSyncState() {
+            if (kind != AnimationTrackKind.LIVE2D_MODEL && kind != AnimationTrackKind.MOC3) {
+                return Optional.empty();
+            }
+            core.requireTemporaryMotionSyncReadAuthorization();
+            return EditorHostThread.dispatch("Read track MotionSync state", () -> {
+                core.requireCurrent();
+                return Optional.of(
+                        NativeMotionSyncBridge.readTrackMotionSyncState(core.resolver, sceneSource, trackGuidObject()));
+            });
+        }
+
+        @Override
+        public AnimationTrackMotionSyncState loadTemporaryMotionSyncSettings(
+                final List<MotionSyncSettings.Setting> settings) {
+            Objects.requireNonNull(settings, "settings");
+            if (settings.isEmpty()) {
+                throw new IllegalArgumentException("settings must be non-empty");
+            }
+            new MotionSyncSettings.DocumentSpec(settings);
+            requireTemporaryMotionSyncTrack();
+            return EditorHostThread.dispatch("Load temporary MotionSync settings", () -> {
+                core.requireTemporaryMotionSyncWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object trackGuid = trackGuidObject();
+                final Object temporaryMap =
+                        NativeMotionSyncBridge.resolveTemporaryMotionSyncMap(core.resolver, sceneSource);
+                final AnimationTrackMotionSyncState before =
+                        NativeMotionSyncBridge.readTrackMotionSyncState(core.resolver, sceneSource, trackGuid);
+                final Set<String> existingIds = new HashSet<>();
+                for (final MotionSyncSettings.Setting existing : before.referredSettings()) {
+                    existingIds.add(existing.id());
+                }
+                final Set<String> expectedUncollidedIds = new HashSet<>();
+                for (final MotionSyncSettings.Setting requested : settings) {
+                    if (!existingIds.contains(requested.id())) {
+                        expectedUncollidedIds.add(requested.id());
+                    }
+                }
+                final int expectedMinTemporaryCount = before.temporarySettings().size() + settings.size();
+                final List<Object> nativeSettings = NativeMotionSyncBridge.toNativeSettings(core.resolver, settings);
+                final String label = "Turboism: Load Temporary MotionSync Settings";
+                core.writeWithUndos(
+                        sceneDocument,
+                        label,
+                        List.of(
+                                () -> core.resolver.construct(
+                                        "cubism.editor-model.simple-undo.create", label, temporaryMap, null),
+                                () -> core.handles()
+                                        .tempMotionSyncMapTempoInfoListUndo()
+                                        .invoke(temporaryMap)),
+                        () -> core.handles()
+                                .tempMotionSyncMapLoadSources()
+                                .invoke(temporaryMap, trackGuid, nativeSettings),
+                        () -> {
+                            final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
+                                    core.resolver, sceneSource, trackGuid);
+                            if (!after.hasTemporarySettings()
+                                    || after.temporarySettings().size() < expectedMinTemporaryCount) {
+                                return false;
+                            }
+                            final Set<String> afterTempIds = new HashSet<>();
+                            for (final MotionSyncSettings.Setting temp : after.temporarySettings()) {
+                                afterTempIds.add(temp.id());
+                            }
+                            return afterTempIds.containsAll(expectedUncollidedIds);
+                        });
+                return NativeMotionSyncBridge.readTrackMotionSyncState(core.resolver, sceneSource, trackGuid);
+            });
+        }
+
+        @Override
+        public Optional<String> resetTemporaryMotionSyncTarget(final String settingId) {
+            if (settingId == null || settingId.isBlank()) {
+                throw new IllegalArgumentException("settingId must be non-blank");
+            }
+            requireTemporaryMotionSyncTrack();
+            return EditorHostThread.dispatch("Reset temporary MotionSync target", () -> {
+                core.requireTemporaryMotionSyncWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object trackGuid = trackGuidObject();
+                final Object temporaryMap =
+                        NativeMotionSyncBridge.resolveTemporaryMotionSyncMap(core.resolver, sceneSource);
+                final Object nativeSource = NativeMotionSyncBridge.findTemporaryTrackSettingById(
+                        core.resolver, temporaryMap, trackGuid, settingId);
+                if (nativeSource == null) {
+                    throw new IllegalArgumentException("Unknown track MotionSync setting id: " + settingId);
+                }
+                final boolean wasTemporary = Boolean.TRUE.equals(
+                        core.handles().tempMotionSyncMapIsTemporary().invoke(temporaryMap, trackGuid, nativeSource));
+                final AtomicReference<String> updatedId = new AtomicReference<>();
+                final String label = "Turboism: Reset Temporary MotionSync Target";
+                core.writeWithUndos(
+                        sceneDocument,
+                        label,
+                        List.of(
+                                () -> core.resolver.construct(
+                                        "cubism.editor-model.simple-undo.create", label, temporaryMap, null),
+                                () -> core.handles()
+                                        .tempMotionSyncMapTempoInfoListUndo()
+                                        .invoke(temporaryMap)),
+                        () -> {
+                            final Object raw = core.handles()
+                                    .tempMotionSyncMapResetSourceListAndUpdateTargetId()
+                                    .invoke(temporaryMap, trackGuid, nativeSource);
+                            updatedId.set(raw instanceof String s && !s.isBlank() ? s : null);
+                        },
+                        () -> {
+                            final String targetId = updatedId.get();
+                            if (targetId == null) {
+                                return false;
+                            }
+                            final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
+                                    core.resolver, sceneSource, trackGuid);
+                            final boolean targetInReferred =
+                                    after.referredSettings().stream().anyMatch(s -> targetId.equals(s.id()));
+                            if (!targetInReferred) {
+                                return false;
+                            }
+                            if (!targetId.equals(settingId)) {
+                                final boolean targetIsTemporary =
+                                        after.temporarySettings().stream().anyMatch(s -> targetId.equals(s.id()));
+                                final boolean originalStillReferred =
+                                        after.referredSettings().stream().anyMatch(s -> settingId.equals(s.id()));
+                                return targetIsTemporary && originalStillReferred;
+                            }
+                            return !wasTemporary
+                                    || after.temporarySettings().stream().anyMatch(s -> targetId.equals(s.id()));
+                        });
+                return Optional.ofNullable(updatedId.get());
+            });
+        }
+
+        @Override
+        public void clearTemporaryMotionSyncSettings() {
+            requireTemporaryMotionSyncTrack();
+            EditorHostThread.dispatch("Clear temporary MotionSync settings", () -> {
+                core.requireTemporaryMotionSyncWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object trackGuid = trackGuidObject();
+                final Object temporaryMap =
+                        NativeMotionSyncBridge.resolveTemporaryMotionSyncMap(core.resolver, sceneSource);
+                final String label = "Turboism: Clear Temporary MotionSync Settings";
+                core.writeWithUndos(
+                        sceneDocument,
+                        label,
+                        List.of(
+                                () -> core.resolver.construct(
+                                        "cubism.editor-model.simple-undo.create", label, temporaryMap, null),
+                                () -> core.handles()
+                                        .tempMotionSyncMapTempoInfoListUndo()
+                                        .invoke(temporaryMap)),
+                        () -> core.handles()
+                                .tempMotionSyncMapRemoveAllTemporarySources()
+                                .invoke(temporaryMap, trackGuid),
+                        () -> {
+                            final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
+                                    core.resolver, sceneSource, trackGuid);
+                            return !after.hasTemporarySettings() && !after.accessibleSettingTemporary();
+                        });
+                return null;
+            });
+        }
+
+        @Override
+        public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+                final MotionSyncSettings.TrackBakeRequest request) {
+            Objects.requireNonNull(request, "request");
+            requireTemporaryMotionSyncTrack();
+            core.requireTrackMotionSyncBakeAuthorization(request.commitToTrack());
+            final Object trackGuid = EditorHostThread.dispatch("Bake MotionSync curves", () -> {
+                core.requireCurrent();
+                return trackGuidObject();
+            });
+            return NativeMotionSyncBridge.bakeTrackAsync(
+                    core.resolver,
+                    core.modelGuard(),
+                    core.identity(),
+                    core.model(),
+                    sceneSource,
+                    trackGuid,
+                    this,
+                    request);
+        }
+
+        private void requireTemporaryMotionSyncTrack() {
+            if (kind != AnimationTrackKind.LIVE2D_MODEL && kind != AnimationTrackKind.MOC3) {
+                throw new IllegalArgumentException(
+                        "Temporary MotionSync settings are only supported on LIVE2D_MODEL and MOC3 tracks, not "
+                                + kind);
+            }
+        }
+
+        private Object trackGuidObject() {
+            final Object rawGuid = core.handles().trackSourceGuid().invoke(trackSource);
+            if (rawGuid == null) {
+                throw core.unavailable("Editor animation track guid is unavailable.");
+            }
+            return rawGuid;
         }
 
         private void requireTextTrack() {

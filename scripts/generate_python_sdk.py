@@ -1050,7 +1050,15 @@ def is_admitted_class(info: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
         return False
     if info.access & (ACC_SYNTHETIC | ACC_ANNOTATION):
         return False
-    return is_globally_public(info, by_name)
+    if not is_globally_public(info, by_name):
+        return False
+    if (
+        info.is_record
+        and info.name not in LEGACY_PYTHON_COMPAT_RECORDS
+        and _record_contains_forbidden_param_type(info, by_name)
+    ):
+        return False
+    return True
 
 
 def _sig_contains_forbidden_param_type(

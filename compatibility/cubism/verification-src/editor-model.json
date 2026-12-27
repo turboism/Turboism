@@ -142,7 +142,9 @@
       "cubism.editor-model.art-path.default-brush.write",
       "cubism.editor-model.art-path.line-info-pick.read",
       "cubism.editor-model.animation-resource.read",
-      "cubism.editor-model.animation-resource.write"
+      "cubism.editor-model.animation-resource.write",
+      "cubism.editor-model.temp-motion-sync.read",
+      "cubism.editor-model.temp-motion-sync.write"
     ],
     "evidenceType": "JAR_METADATA",
     "owner": "runtime-editor-model-adapter",
@@ -561,6 +563,12 @@
       ],
       "cubism.editor-model.animation-resource.write": [
         "declaredGeneration"
+      ],
+      "cubism.editor-model.temp-motion-sync.read": [
+        "structure"
+      ],
+      "cubism.editor-model.temp-motion-sync.write": [
+        "structure"
       ]
     }
   },
@@ -711,7 +719,9 @@
         "cubism.editor-model.art-path.default-brush.write",
         "cubism.editor-model.art-path.line-info-pick.read",
         "cubism.editor-model.animation-resource.read",
-        "cubism.editor-model.animation-resource.write"
+        "cubism.editor-model.animation-resource.write",
+        "cubism.editor-model.temp-motion-sync.read",
+        "cubism.editor-model.temp-motion-sync.write"
       ]
     },
     {
@@ -860,7 +870,9 @@
         "cubism.editor-model.art-path.default-brush.write",
         "cubism.editor-model.art-path.line-info-pick.read",
         "cubism.editor-model.animation-resource.read",
-        "cubism.editor-model.animation-resource.write"
+        "cubism.editor-model.animation-resource.write",
+        "cubism.editor-model.temp-motion-sync.read",
+        "cubism.editor-model.temp-motion-sync.write"
       ]
     },
     {
@@ -1012,7 +1024,9 @@
         "cubism.editor-model.art-path.default-brush.write",
         "cubism.editor-model.art-path.line-info-pick.read",
         "cubism.editor-model.animation-resource.read",
-        "cubism.editor-model.animation-resource.write"
+        "cubism.editor-model.animation-resource.write",
+        "cubism.editor-model.temp-motion-sync.read",
+        "cubism.editor-model.temp-motion-sync.write"
       ]
     },
     {
@@ -1170,7 +1184,9 @@
         "cubism.editor-model.art-path.default-brush.write",
         "cubism.editor-model.art-path.line-info-pick.read",
         "cubism.editor-model.animation-resource.read",
-        "cubism.editor-model.animation-resource.write"
+        "cubism.editor-model.animation-resource.write",
+        "cubism.editor-model.temp-motion-sync.read",
+        "cubism.editor-model.temp-motion-sync.write"
       ]
     },
     {
@@ -1616,6 +1632,12 @@
         ],
         "cubism.editor-model.animation-resource.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.temp-motion-sync.read": [
+          "structure"
+        ],
+        "cubism.editor-model.temp-motion-sync.write": [
+          "structure"
         ]
       }
     },
@@ -2052,6 +2074,12 @@
         ],
         "cubism.editor-model.animation-resource.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.temp-motion-sync.read": [
+          "structure"
+        ],
+        "cubism.editor-model.temp-motion-sync.write": [
+          "structure"
         ]
       }
     },
@@ -2497,6 +2525,12 @@
         ],
         "cubism.editor-model.parameter-controller.timeline": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.temp-motion-sync.read": [
+          "structure"
+        ],
+        "cubism.editor-model.temp-motion-sync.write": [
+          "structure"
         ]
       }
     },
@@ -2960,6 +2994,12 @@
         ],
         "cubism.editor-model.parameter-controller.group-blend": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.temp-motion-sync.read": [
+          "structure"
+        ],
+        "cubism.editor-model.temp-motion-sync.write": [
+          "structure"
         ]
       }
     }
@@ -96337,6 +96377,386 @@
           "id": "cubism.mapping.v5_3_00.editor_model.method.param-ctrl-group-effect_find-blend-attr"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.scene-source.temporary-motion-sync-setting-map",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberName": "getTemporaryMotionSyncSettingMap",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.scene_source_temporary_motion_sync_setting_map"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.scene_source_temporary_motion_sync_setting_map"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.scene_source_temporary_motion_sync_setting_map"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.temp_motion_sync_map_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.temp_motion_sync_map_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.temp_motion_sync_map_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.accessible-source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": "getAccessibleSource",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.temp_motion_sync_map_accessible_source"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.temp_motion_sync_map_accessible_source"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_accessible_source"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.referred-sources",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": "getReferredSources",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.temp_motion_sync_map_referred_sources"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.temp_motion_sync_map_referred_sources"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_referred_sources"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.current-temporary-setting",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": "getCurrentTemporarySetting",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.temp_motion_sync_map_current_temporary_setting"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.temp_motion_sync_map_current_temporary_setting"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_current_temporary_setting"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.is-temporary",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": "isTemporary$cubism",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;)Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.temp_motion_sync_map_is_temporary"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.temp_motion_sync_map_is_temporary"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_is_temporary"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.load-sources",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": "loadSourcesToTemporarySetting",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Ljava/util/List;)Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.temp_motion_sync_map_load_sources"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.temp_motion_sync_map_load_sources"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_load_sources"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.reset-source-list-and-update-target-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": "resetSourceListAndUpdateTargetId",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;)Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.temp_motion_sync_map_reset_source_list_and_update_target_id"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.temp_motion_sync_map_reset_source_list_and_update_target_id"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_reset_source_list_and_update_target_id"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.remove-all-temporary-sources",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": "removeAllTemporarySources",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.temp_motion_sync_map_remove_all_temporary_sources"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.temp_motion_sync_map_remove_all_temporary_sources"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_remove_all_temporary_sources"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.temp-motion-sync-map.tempo-info-list-undo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberName": "getTempoInfoListUndo",
+        "descriptor": "()Lcom/live2d/undo/ListUndo;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.temp_motion_sync_map_tempo_info_list_undo"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.temp_motion_sync_map_tempo_info_list_undo"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_tempo_info_list_undo"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -98397,7 +98817,17 @@
         2586,
         2587,
         2588,
-        2589
+        2589,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -100459,7 +100889,17 @@
         2586,
         2587,
         2588,
-        2589
+        2589,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -102522,7 +102962,17 @@
         2586,
         2587,
         2588,
-        2589
+        2589,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -104586,7 +105036,17 @@
         2586,
         2587,
         2588,
-        2589
+        2589,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -106746,7 +107206,17 @@
         2586,
         2587,
         2588,
-        2589
+        2589,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -108911,7 +109381,17 @@
         2586,
         2587,
         2588,
-        2589
+        2589,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -111076,7 +111556,17 @@
         2586,
         2587,
         2588,
-        2589
+        2589,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -113381,7 +113871,17 @@
         2595,
         2596,
         2597,
-        2598
+        2598,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -115686,7 +116186,17 @@
         2595,
         2596,
         2597,
-        2598
+        2598,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -118083,7 +118593,17 @@
         2596,
         2597,
         2598,
-        2599
+        2599,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -120488,7 +121008,17 @@
         2596,
         2597,
         2598,
-        2599
+        2599,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -122893,7 +123423,17 @@
         2596,
         2597,
         2598,
-        2599
+        2599,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -125298,7 +125838,17 @@
         2596,
         2597,
         2598,
-        2599
+        2599,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     },
     {
@@ -127703,7 +128253,17 @@
         2596,
         2597,
         2598,
-        2599
+        2599,
+        2600,
+        2601,
+        2602,
+        2603,
+        2604,
+        2605,
+        2606,
+        2607,
+        2608,
+        2609
       ]
     }
   ],
