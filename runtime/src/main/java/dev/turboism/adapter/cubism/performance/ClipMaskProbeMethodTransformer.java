@@ -263,36 +263,11 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
         public void visitCode() {
             super.visitCode();
             switch (slot.kind()) {
-                case FRAME ->
-                    emitConsult(ClipMaskProbeBridge.FRAME_PROPERTY, "java/lang/Runnable", "run", "()V", () -> {});
-                case MASK_SET ->
-                    emitConsult(
-                            ClipMaskProbeBridge.MASK_SET_PROPERTY,
-                            "java/util/function/Consumer",
-                            "accept",
-                            "(Ljava/lang/Object;)V",
-                            () -> visitVarInsn(Opcodes.ALOAD, 0));
-                case RENDER_TARGET_BIND ->
-                    emitConsult(
-                            ClipMaskProbeBridge.BIND_PROPERTY,
-                            "java/util/function/Consumer",
-                            "accept",
-                            "(Ljava/lang/Object;)V",
-                            () -> visitVarInsn(Opcodes.ALOAD, 0));
-                case MASK_DISPATCH ->
-                    emitConsult(
-                            ClipMaskProbeBridge.MASK_DISPATCH_ENTER_PROPERTY,
-                            "java/util/function/LongSupplier",
-                            "getAsLong",
-                            "()J",
-                            () -> {});
-                case GROUP_RENDER ->
-                    emitConsult(
-                            ClipMaskProbeBridge.GROUP_ENTER_PROPERTY,
-                            "java/util/function/LongSupplier",
-                            "getAsLong",
-                            "()J",
-                            () -> {});
+                case FRAME -> emitRunnableConsult(ClipMaskProbeBridge.FRAME_PROPERTY);
+                case MASK_SET -> emitConsumerOnThisConsult(ClipMaskProbeBridge.MASK_SET_PROPERTY);
+                case RENDER_TARGET_BIND -> emitConsumerOnThisConsult(ClipMaskProbeBridge.BIND_PROPERTY);
+                case MASK_DISPATCH -> emitLongSupplierConsult(ClipMaskProbeBridge.MASK_DISPATCH_ENTER_PROPERTY);
+                case GROUP_RENDER -> emitLongSupplierConsult(ClipMaskProbeBridge.GROUP_ENTER_PROPERTY);
                 default -> throw new IllegalStateException("unhandled clip mask probe kind");
             }
             if (timed) visitVarInsn(Opcodes.LSTORE, tokenLocal);
@@ -331,30 +306,13 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
          * operand stack exactly as they found it, so a pending return value survives.
          */
         private void emitExit() {
-            emitConsult(
+            emitLongConsumerConsult(
                     slot.kind() == ClipMaskProbeTargets.Kind.GROUP_RENDER
                             ? ClipMaskProbeBridge.GROUP_EXIT_PROPERTY
-                            : ClipMaskProbeBridge.MASK_DISPATCH_EXIT_PROPERTY,
-                    "java/util/function/LongConsumer",
-                    "accept",
-                    "(J)V",
-                    () -> visitVarInsn(Opcodes.LLOAD, tokenLocal));
+                            : ClipMaskProbeBridge.MASK_DISPATCH_EXIT_PROPERTY);
         }
 
-        /**
-         * Emits {@code if (System.getProperties().get(KEY) instanceof IFACE) { IFACE.method(args) }}
-         * inside a {@code Throwable} handler that pops the throwable and continues. When the
-         * interface method returns a value, every path pushes one so the fall-through frame
-         * merges: a mistyped or absent slot yields {@code 0L}, which the bridge reads as
-         * "not measuring".
-         */
-        private void emitConsult(
-                final String key,
-                final String iface,
-                final String method,
-                final String descriptor,
-                final Runnable arguments) {
-            final boolean valueReturning = descriptor.endsWith(")J");
+        private void emitRunnableConsult(final String key) {
             final Label start = new Label();
             final Label end = new Label();
             final Label handler = new Label();
@@ -364,20 +322,94 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
             visitLabel(start);
             SlotBridgeEmitter.emitGetSlot(mv, classVersion, key);
             visitInsn(Opcodes.DUP);
-            visitTypeInsn(Opcodes.INSTANCEOF, iface);
+            visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/Runnable");
             visitJumpInsn(Opcodes.IFEQ, discard);
-            visitTypeInsn(Opcodes.CHECKCAST, iface);
-            arguments.run();
-            visitMethodInsn(Opcodes.INVOKEINTERFACE, iface, method, descriptor, true);
+            visitTypeInsn(Opcodes.CHECKCAST, "java/lang/Runnable");
+            visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
             visitLabel(end);
             visitJumpInsn(Opcodes.GOTO, done);
             visitLabel(discard);
             visitInsn(Opcodes.POP);
-            if (valueReturning) visitInsn(Opcodes.LCONST_0);
             visitJumpInsn(Opcodes.GOTO, done);
             visitLabel(handler);
             visitInsn(Opcodes.POP);
-            if (valueReturning) visitInsn(Opcodes.LCONST_0);
+            visitLabel(done);
+        }
+
+        private void emitConsumerOnThisConsult(final String key) {
+            final Label start = new Label();
+            final Label end = new Label();
+            final Label handler = new Label();
+            final Label discard = new Label();
+            final Label done = new Label();
+            super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
+            visitLabel(start);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, key);
+            visitInsn(Opcodes.DUP);
+            visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
+            visitJumpInsn(Opcodes.IFEQ, discard);
+            visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Consumer");
+            visitVarInsn(Opcodes.ALOAD, 0);
+            visitMethodInsn(
+                    Opcodes.INVOKEINTERFACE, "java/util/function/Consumer", "accept", "(Ljava/lang/Object;)V", true);
+            visitLabel(end);
+            visitJumpInsn(Opcodes.GOTO, done);
+            visitLabel(discard);
+            visitInsn(Opcodes.POP);
+            visitJumpInsn(Opcodes.GOTO, done);
+            visitLabel(handler);
+            visitInsn(Opcodes.POP);
+            visitLabel(done);
+        }
+
+        private void emitLongSupplierConsult(final String key) {
+            final Label start = new Label();
+            final Label end = new Label();
+            final Label handler = new Label();
+            final Label discard = new Label();
+            final Label done = new Label();
+            super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
+            visitLabel(start);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, key);
+            visitInsn(Opcodes.DUP);
+            visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/LongSupplier");
+            visitJumpInsn(Opcodes.IFEQ, discard);
+            visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/LongSupplier");
+            visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/function/LongSupplier", "getAsLong", "()J", true);
+            visitLabel(end);
+            visitJumpInsn(Opcodes.GOTO, done);
+            visitLabel(discard);
+            visitInsn(Opcodes.POP);
+            visitInsn(Opcodes.LCONST_0);
+            visitJumpInsn(Opcodes.GOTO, done);
+            visitLabel(handler);
+            visitInsn(Opcodes.POP);
+            visitInsn(Opcodes.LCONST_0);
+            visitLabel(done);
+        }
+
+        private void emitLongConsumerConsult(final String key) {
+            final Label start = new Label();
+            final Label end = new Label();
+            final Label handler = new Label();
+            final Label discard = new Label();
+            final Label done = new Label();
+            super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
+            visitLabel(start);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, key);
+            visitInsn(Opcodes.DUP);
+            visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/LongConsumer");
+            visitJumpInsn(Opcodes.IFEQ, discard);
+            visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/LongConsumer");
+            visitVarInsn(Opcodes.LLOAD, tokenLocal);
+            visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/function/LongConsumer", "accept", "(J)V", true);
+            visitLabel(end);
+            visitJumpInsn(Opcodes.GOTO, done);
+            visitLabel(discard);
+            visitInsn(Opcodes.POP);
+            visitJumpInsn(Opcodes.GOTO, done);
+            visitLabel(handler);
+            visitInsn(Opcodes.POP);
             visitLabel(done);
         }
     }

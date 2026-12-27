@@ -152,8 +152,122 @@ class EditorAnimationResourceAccessTest {
         assertEquals(2, onEdt(() -> access.resources(host.animation)).groups().size());
     }
 
+    @Test
+    void relinkModelResourceValidatesCmo3UsesReloadContextAndRefreshesSymmetricallyOnUndoRedo() throws Exception {
+        final FakeHost host = new FakeHost(tempDir);
+        final EditorAnimationResourceAccess access = createAccess(host);
+        final File originalFile = host.resModelRef.getSrcFile();
+
+        final Path replacementCmo3 = tempDir.resolve("hero-v2.cmo3");
+        writeValidCmo3(replacementCmo3);
+        final Path corruptCmo3 = tempDir.resolve("corrupt.cmo3");
+        Files.writeString(corruptCmo3, "NOT_CAFF", StandardCharsets.UTF_8);
+
+        final UserFileHandle validHandle = stubHandle(UserFileMode.READ, "hero-v2.cmo3");
+        final UserFileHandle corruptHandle = stubHandle(UserFileMode.READ, "corrupt.cmo3");
+        withReadHandleResolver(Map.of(validHandle, replacementCmo3, corruptHandle, corruptCmo3), () -> {
+            // Corrupted .cmo3 is rejected synchronously before touching host reload(d)
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> EditorTrackAssetGrantBridge.withCallerPlugin(
+                            "test-plugin",
+                            () -> onEdt(() -> access.relinkResource(
+                                    host.fileContent, host.animation, "res-model", corruptHandle))));
+            assertEquals(originalFile, host.resModelRef.getSrcFile());
+            assertEquals(0, host.resModelRef.reloadWithContextCount);
+            assertEquals(0, host.resModelRef.fireReloadCount);
+
+            // Valid CAFF .cmo3 relinks via reload(d) and refreshes view context & modified state
+            final AnimationResourceEntry relinked = EditorTrackAssetGrantBridge.withCallerPlugin(
+                    "test-plugin",
+                    () -> onEdt(
+                            () -> access.relinkResource(host.fileContent, host.animation, "res-model", validHandle)));
+            assertEquals(
+                    replacementCmo3.toFile().getAbsolutePath(),
+                    relinked.sourcePath().orElseThrow());
+            assertEquals(1, host.resModelRef.reloadWithContextCount);
+            assertEquals(0, host.resModelRef.fireReloadCount);
+            assertEquals(1, host.resourceManager.updateMapCount);
+            assertEquals(1, host.sceneDoc.resetAllViewContextCount);
+            assertTrue(host.sceneDoc.updateModifiedCount >= 1);
+
+            // Undo restores original file and invokes reload(d) + view refresh symmetrically
+            final int modifiedBeforeUndo = host.sceneDoc.updateModifiedCount;
+            host.undoLast();
+            assertEquals(originalFile, host.resModelRef.getSrcFile());
+            assertEquals(2, host.resModelRef.reloadWithContextCount);
+            assertEquals(0, host.resModelRef.fireReloadCount);
+            assertEquals(2, host.resourceManager.updateMapCount);
+            assertEquals(2, host.sceneDoc.resetAllViewContextCount);
+            assertTrue(host.sceneDoc.updateModifiedCount > modifiedBeforeUndo);
+
+            // Redo re-applies replacement file and invokes reload(d) + view refresh symmetrically
+            final int modifiedBeforeRedo = host.sceneDoc.updateModifiedCount;
+            host.redoLast();
+            assertEquals(replacementCmo3.toFile(), host.resModelRef.getSrcFile());
+            assertEquals(3, host.resModelRef.reloadWithContextCount);
+            assertEquals(0, host.resModelRef.fireReloadCount);
+            assertEquals(3, host.resourceManager.updateMapCount);
+            assertEquals(3, host.sceneDoc.resetAllViewContextCount);
+            assertTrue(host.sceneDoc.updateModifiedCount > modifiedBeforeRedo);
+        });
+    }
+
+    @Test
+    void relinkResourceWorksOnPre52HostWithoutResetAllViewContext() throws Exception {
+        final FakeHost host = new FakeHost(tempDir);
+        final EditorAnimationResourceAccess access = createAccess(host, false);
+
+        final Path replacementCmo3 = tempDir.resolve("hero-51.cmo3");
+        writeValidCmo3(replacementCmo3);
+        final UserFileHandle validHandle = stubHandle(UserFileMode.READ, "hero-51.cmo3");
+        withReadHandleResolver(Map.of(validHandle, replacementCmo3), () -> {
+            final AnimationResourceEntry relinked = EditorTrackAssetGrantBridge.withCallerPlugin(
+                    "test-plugin",
+                    () -> onEdt(
+                            () -> access.relinkResource(host.fileContent, host.animation, "res-model", validHandle)));
+            assertEquals(
+                    replacementCmo3.toFile().getAbsolutePath(),
+                    relinked.sourcePath().orElseThrow());
+            assertEquals(1, host.resModelRef.reloadWithContextCount);
+            assertEquals(0, host.resModelRef.fireReloadCount);
+            assertEquals(0, host.sceneDoc.resetAllViewContextCount);
+            assertTrue(host.sceneDoc.updateModifiedCount >= 1);
+        });
+    }
+
+    private static void writeValidCmo3(final Path path) throws Exception {
+        final byte[] caff = new byte[64];
+        caff[0] = 'C';
+        caff[1] = 'A';
+        caff[2] = 'F';
+        caff[3] = 'F';
+        Files.write(path, caff);
+    }
+
+    private static void withReadHandleResolver(final Map<UserFileHandle, Path> mappings, final Runnable action)
+            throws Exception {
+        final var resolverField = EditorTrackAssetGrantBridge.class.getDeclaredField("readFileResolver");
+        resolverField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        final var previousResolver =
+                (java.util.function.BiFunction<String, UserFileHandle, Path>) resolverField.get(null);
+        EditorTrackAssetGrantBridge.registerReadFileResolver((pluginId, handle) ->
+                mappings.containsKey(handle) ? mappings.get(handle) : previousResolver.apply(pluginId, handle));
+        try {
+            action.run();
+        } finally {
+            EditorTrackAssetGrantBridge.registerReadFileResolver(previousResolver);
+        }
+    }
+
     private static EditorAnimationResourceAccess createAccess(final FakeHost host) {
-        final VerifiedMemberResolver resolver = host.buildResolver();
+        return createAccess(host, true);
+    }
+
+    private static EditorAnimationResourceAccess createAccess(
+            final FakeHost host, final boolean includeResetAllViewContext) {
+        final VerifiedMemberResolver resolver = host.buildResolver(includeResetAllViewContext);
         final EditorTimelineAccessCore core =
                 new EditorTimelineAccessCore(resolver, (id, m) -> {}, "model-1", new Object(), null);
         return new EditorAnimationResourceAccess(core);
@@ -213,6 +327,7 @@ class EditorAnimationResourceAccessTest {
         final FakeResourceGroup rootGroup = new FakeResourceGroup("root-grp", "Root", null);
         final FakeResourceGroup subGroup = new FakeResourceGroup("sub-grp", "Sub", rootGroup);
         final FakeResourceData resModel;
+        final FakeModelRef resModelRef;
         final FakeResourceData resSound;
         final FakeSoundRef resSoundRef;
         final List<FakeLambdaUndo> undoStack = new ArrayList<>();
@@ -225,7 +340,7 @@ class EditorAnimationResourceAccessTest {
             final Path img = tempDir.resolve("bg.png");
             final Path guideDir = tempDir.resolve("guides");
             final Path qt = tempDir.resolve("clip.mov");
-            Files.writeString(cmo3, "cmo3", StandardCharsets.UTF_8);
+            writeValidCmo3(cmo3);
             Files.writeString(moc3, "moc3", StandardCharsets.UTF_8);
             Files.writeString(img, "png", StandardCharsets.UTF_8);
             Files.createDirectories(guideDir);
@@ -234,14 +349,14 @@ class EditorAnimationResourceAccessTest {
             final FakeTrack track = new FakeTrack("track-1", "Hero Track");
             final FakeScene scene = new FakeScene("scene-1", "Scene 1", List.of(track));
 
-            final FakeModelRef modelRef = new FakeModelRef(cmo3.toFile(), List.of(track));
+            this.resModelRef = new FakeModelRef(cmo3.toFile(), List.of(track));
             final FakeMoc3Ref moc3Ref = new FakeMoc3Ref(moc3.toFile());
             this.resSoundRef = new FakeSoundRef(missingWav.toFile());
             final FakeImageRef imageRef = new FakeImageRef(img.toFile());
             final FakeGuideRef guideRef = new FakeGuideRef(guideDir.toFile());
             final FakeQtRef qtRef = new FakeQtRef(qt.toFile());
 
-            this.resModel = new FakeResourceData("res-model", "hero.cmo3", modelRef, rootGroup);
+            this.resModel = new FakeResourceData("res-model", "hero.cmo3", resModelRef, rootGroup);
             final FakeResourceData resMoc3 = new FakeResourceData("res-moc3", "char.moc3", moc3Ref, rootGroup);
             this.resSound = new FakeResourceData("res-sound", "missing.wav", resSoundRef, subGroup);
             final FakeResourceData resImage = new FakeResourceData("res-image", "bg.png", imageRef, subGroup);
@@ -287,7 +402,7 @@ class EditorAnimationResourceAccessTest {
             undoStack.get(undoStack.size() - 1).redo();
         }
 
-        VerifiedMemberResolver buildResolver() {
+        VerifiedMemberResolver buildResolver(final boolean includeResetAllViewContext) {
             final List<StaticSelector> selectors = new ArrayList<>();
             // Animation + scene + track read aliases
             selectors.add(EditorTestFixtures.method(
@@ -418,7 +533,26 @@ class EditorAnimationResourceAccessTest {
                     "setSrcFile",
                     "(Ljava/io/File;)V"));
             selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.resource-file.fire-reload", FakeResourceRef.class, "fireReload", "()V"));
+                    "cubism.editor-model.resource-ref.reload",
+                    FakeResourceRef.class,
+                    "reload",
+                    "(" + EditorTestFixtures.type(FakeReloadContext.class) + ")V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-linked-model.reload",
+                    FakeModelRef.class,
+                    "reload",
+                    "(" + EditorTestFixtures.type(FakeReloadContext.class) + ")V"));
+            selectors.add(StaticSelector.field(
+                    "cubism.editor-model.resource-reload-context.companion",
+                    EditorTestFixtures.internal(FakeReloadContextCompanion.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeReloadContextCompanion.class),
+                    25));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-reload-context.create",
+                    FakeReloadContextCompanion.class,
+                    "create",
+                    "()" + EditorTestFixtures.type(FakeReloadContext.class)));
             selectors.add(StaticSelector.classSelector(
                     "cubism.editor-model.resource-linked-model.class",
                     EditorTestFixtures.internal(FakeModelRef.class)));
@@ -468,6 +602,13 @@ class EditorAnimationResourceAccessTest {
                     FakeSceneDocument.class,
                     "updateModified",
                     "()V"));
+            if (includeResetAllViewContext) {
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.scene-document.reset-all-view-context",
+                        FakeSceneDocument.class,
+                        "resetAllViewContext",
+                        "()V"));
+            }
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.edit-mode-base.begin",
                     FakeEditMode.class,
@@ -622,6 +763,8 @@ class EditorAnimationResourceAccessTest {
     public static final class FakeSceneDocument {
         private final FakeEditMode editMode = new FakeEditMode();
         private final FakeCompletePack completePack = new FakeCompletePack();
+        int resetAllViewContextCount = 0;
+        int updateModifiedCount = 0;
 
         public FakeEditMode editMode() {
             return editMode;
@@ -631,7 +774,13 @@ class EditorAnimationResourceAccessTest {
             return completePack;
         }
 
-        public void updateModified() {}
+        public void resetAllViewContext() {
+            resetAllViewContextCount++;
+        }
+
+        public void updateModified() {
+            updateModifiedCount++;
+        }
     }
 
     public static final class FakeAnimation {
@@ -706,6 +855,7 @@ class EditorAnimationResourceAccessTest {
 
     public static final class FakeResourceManager {
         private final FakeResourceGroup rootGroup;
+        int updateMapCount = 0;
 
         FakeResourceManager(final FakeResourceGroup rootGroup) {
             this.rootGroup = rootGroup;
@@ -715,7 +865,9 @@ class EditorAnimationResourceAccessTest {
             return rootGroup;
         }
 
-        public void updateMap() {}
+        public void updateMap() {
+            updateMapCount++;
+        }
     }
 
     public abstract static class FakeResourceEntry {
@@ -816,10 +968,22 @@ class EditorAnimationResourceAccessTest {
         }
     }
 
+    public static final class FakeReloadContext {}
+
+    public static final class FakeReloadContextCompanion {
+        public static final FakeReloadContextCompanion INSTANCE = new FakeReloadContextCompanion();
+
+        public FakeReloadContext create() {
+            return new FakeReloadContext();
+        }
+    }
+
     public static class FakeResourceRef {
         private File srcFile;
         private final List<Object> users;
         int reloadCount = 0;
+        int reloadWithContextCount = 0;
+        int fireReloadCount = 0;
 
         FakeResourceRef(final File srcFile, final List<Object> users) {
             this.srcFile = srcFile;
@@ -846,7 +1010,16 @@ class EditorAnimationResourceAccessTest {
             return users;
         }
 
+        public void reload(final FakeReloadContext context) {
+            if (context == null) {
+                throw new IllegalArgumentException("reload context must not be null");
+            }
+            reloadWithContextCount++;
+            reloadCount++;
+        }
+
         public void fireReload() {
+            fireReloadCount++;
             reloadCount++;
         }
     }
@@ -854,6 +1027,11 @@ class EditorAnimationResourceAccessTest {
     public static final class FakeModelRef extends FakeResourceRef {
         FakeModelRef(final File srcFile, final List<Object> users) {
             super(srcFile, users);
+        }
+
+        @Override
+        public void reload(final FakeReloadContext context) {
+            super.reload(context);
         }
     }
 

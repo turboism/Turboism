@@ -62,8 +62,11 @@ final class ExportSettingsHookContributor implements HookContributor {
                         ExportSettingsHostProfile::forArtifact,
                         ExportSettingsHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported export-settings host artifact"));
+        final var authority = runtime.exportSettingsAuthority();
+        authority.hostGeneration(
+                runtime.hostAccess().editorUiLifecycle().snapshot().generation());
         final VerifiedExportSettingsHookInstaller installer = VerifiedExportSettingsHookInstaller.fromHostProfile(
-                environment.instrumentation(), profile, runtime.exportSettingsAuthority(), host.classLoader());
+                environment.instrumentation(), profile, authority, host.classLoader());
         try {
             installer.install();
         } catch (Throwable failure) {
@@ -80,7 +83,11 @@ final class ExportSettingsHookContributor implements HookContributor {
                     protectedExportHook.close();
                 }
             } finally {
-                installer.close();
+                try {
+                    installer.close();
+                } finally {
+                    authority.resetHost();
+                }
             }
         };
     }

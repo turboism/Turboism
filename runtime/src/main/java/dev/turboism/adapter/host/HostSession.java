@@ -609,7 +609,19 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 textureAtlasEditorSession(),
                 textureAtlasAlgorithms(),
                 textureAtlasAutoLayoutDispatch(),
+                modelObjectLifecycleEvents(),
+                meshEditLifecycleEvents(),
                 coordinators::attachEventBroker);
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents() {
+        return coordinators.modelObjectLifecycleEvents();
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents() {
+        return coordinators.meshEditLifecycleEvents();
     }
 
     /**

@@ -219,7 +219,7 @@ final class SwingUndoTransformerTest {
 
     @Test
     void addEditGuardSkipsCallbackWhenRecordingDisabledOrReturningFalseAndHooksEndGroup() throws Exception {
-        final String ownerInternal = "dev/turboism/test/GuardedSwingUndoManager";
+        final String ownerInternal = "jp/noids/ui/l/n";
         final byte[] originalBytes = generateSwingUndoManagerClass(ownerInternal);
 
         final List<SwingUndoTransformer.MethodTarget> targets = List.of(
@@ -286,8 +286,20 @@ final class SwingUndoTransformerTest {
     }
 
     @Test
+    void rejectsMismatchedRecordingEnabledFieldSelectorFailClosed() {
+        final String ownerInternal = "jp/noids/ui/l/n";
+        final byte[] originalBytes = generateSwingUndoManagerClass(ownerInternal);
+        final List<SwingUndoTransformer.MethodTarget> targets = List.of(new SwingUndoTransformer.MethodTarget(
+                "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", SwingUndoBridge.OP_ADD_EDIT));
+        final ByteArrayClassLoader loader = new ByteArrayClassLoader();
+        final SwingUndoTransformer mismatchedField =
+                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY, "wrongField", "Z");
+        assertNull(mismatchedField.transform(null, loader, ownerInternal, null, null, originalBytes));
+    }
+
+    @Test
     void normalReturnHooksSkipCallbacksWhenUndoRedoThrowExceptions() throws Exception {
-        final String ownerInternal = "dev/turboism/test/ExceptionSwingUndoManager";
+        final String ownerInternal = "jp/noids/ui/l/n";
         final byte[] originalBytes = generateSwingUndoManagerClass(ownerInternal);
 
         final List<SwingUndoTransformer.MethodTarget> targets = List.of(

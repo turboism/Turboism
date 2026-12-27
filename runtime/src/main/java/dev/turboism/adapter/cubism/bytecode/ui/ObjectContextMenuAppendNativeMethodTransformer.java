@@ -18,7 +18,6 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Cla
 
     private static final String CONTRACT_ID = "object-context-menu";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
-    private static final String PROPERTY_PREFIX = "turboism.object-context-menu.";
 
     private final String ownerInternalName;
     private final String methodName;

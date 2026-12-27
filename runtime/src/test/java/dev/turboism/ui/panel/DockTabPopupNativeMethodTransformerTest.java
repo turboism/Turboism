@@ -21,26 +21,29 @@ class DockTabPopupNativeMethodTransformerTest {
     void augmentsOnlyTheExactPopupAppendPointAfterTheNativeItemWasAdded() throws Exception {
         final FixtureLoader loader = new FixtureLoader();
         final DockTabPopupNativeMethodTransformer transformer = new DockTabPopupNativeMethodTransformer(
-                "fixture/Popup",
+                "com/live2d/ui/dock/tab/c",
                 "open",
                 "(Ljava/lang/Object;)V",
                 loader,
                 "fixture/Menu",
                 "append",
                 "(Ljava/lang/Object;)V",
-                "palette",
-                "Ljava/lang/Object;");
+                "b",
+                "Lcom/live2d/ui/dock/CPMPalette;");
 
-        assertNull(transformer.transform(null, getClass().getClassLoader(), "fixture/Popup", null, null, popupClass()));
+        assertNull(transformer.transform(
+                null, getClass().getClassLoader(), "com/live2d/ui/dock/tab/c", null, null, popupClass()));
         assertNull(transformer.transform(null, loader, "fixture/Other", null, null, popupClass()));
 
-        final byte[] transformed = transformer.transform(null, loader, "fixture/Popup", null, null, popupClass());
+        final byte[] transformed =
+                transformer.transform(null, loader, "com/live2d/ui/dock/tab/c", null, null, popupClass());
         assertNotNull(transformed);
 
+        final Class<?> paletteType = loader.define("com.live2d.ui.dock.CPMPalette", paletteClass());
         final Class<?> menuType = loader.define("fixture.Menu", menuClass());
-        final Class<?> popupType = loader.define("fixture.Popup", transformed);
-        final Object palette = new Object();
-        final Object popup = popupType.getConstructor(Object.class).newInstance(palette);
+        final Class<?> popupType = loader.define("com.live2d.ui.dock.tab.c", transformed);
+        final Object palette = paletteType.getConstructor().newInstance();
+        final Object popup = popupType.getConstructor(paletteType).newInstance(palette);
         final List<Object> observed = new ArrayList<>();
 
         try (Registration ignored = NativeDockTabPopupBridge.install((menu, actualPalette) -> {
@@ -59,20 +62,51 @@ class DockTabPopupNativeMethodTransformerTest {
         assertSame(palette, observed.get(1));
     }
 
+    @Test
+    void rejectsMismatchedPaletteFieldSelectorFailClosed() {
+        final FixtureLoader loader = new FixtureLoader();
+        final DockTabPopupNativeMethodTransformer mismatched = new DockTabPopupNativeMethodTransformer(
+                "com/live2d/ui/dock/tab/c",
+                "open",
+                "(Ljava/lang/Object;)V",
+                loader,
+                "fixture/Menu",
+                "append",
+                "(Ljava/lang/Object;)V",
+                "wrongField",
+                "Lcom/live2d/ui/dock/CPMPalette;");
+        assertNull(mismatched.transform(null, loader, "com/live2d/ui/dock/tab/c", null, null, popupClass()));
+    }
+
+    private static byte[] paletteClass() {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/ui/dock/CPMPalette", null, "java/lang/Object", null);
+        final MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(1, 1);
+        constructor.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     private static byte[] popupClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Popup", null, "java/lang/Object", null);
-        writer.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "palette", "Ljava/lang/Object;", null, null)
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/ui/dock/tab/c", null, "java/lang/Object", null);
+        writer.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "b", "Lcom/live2d/ui/dock/CPMPalette;", null, null)
                 .visitEnd();
 
         final MethodVisitor constructor =
-                writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/Object;)V", null, null);
+                writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Lcom/live2d/ui/dock/CPMPalette;)V", null, null);
         constructor.visitCode();
         constructor.visitVarInsn(Opcodes.ALOAD, 0);
         constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
         constructor.visitVarInsn(Opcodes.ALOAD, 0);
         constructor.visitVarInsn(Opcodes.ALOAD, 1);
-        constructor.visitFieldInsn(Opcodes.PUTFIELD, "fixture/Popup", "palette", "Ljava/lang/Object;");
+        constructor.visitFieldInsn(
+                Opcodes.PUTFIELD, "com/live2d/ui/dock/tab/c", "b", "Lcom/live2d/ui/dock/CPMPalette;");
         constructor.visitInsn(Opcodes.RETURN);
         constructor.visitMaxs(0, 0);
         constructor.visitEnd();

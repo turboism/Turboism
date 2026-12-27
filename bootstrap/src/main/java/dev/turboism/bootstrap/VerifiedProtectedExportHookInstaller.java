@@ -22,6 +22,7 @@ final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
     VerifiedProtectedExportHookInstaller(
             final Instrumentation instrumentation,
             final StaticSelector exporterOwner,
+            final StaticSelector exportEntry,
             final StaticSelector moc3Continuation,
             final StaticSelector moc3Chooser,
             final StaticSelector gatedContinuation,
@@ -29,10 +30,12 @@ final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
             final ClassLoader hostClassLoader) {
         Objects.requireNonNull(instrumentation, "instrumentation");
         final String targetClassName = requireExactExporterShape(
-                exporterOwner, moc3Continuation, moc3Chooser, gatedContinuation, gatedChooser);
+                exporterOwner, exportEntry, moc3Continuation, moc3Chooser, gatedContinuation, gatedChooser);
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         final ProtectedExportChooserRedirectTransformer transformer = new ProtectedExportChooserRedirectTransformer(
                 exporterOwner.ownerInternalName(),
+                exportEntry.memberName(),
+                exportEntry.descriptor(),
                 moc3Continuation.memberName(),
                 moc3Continuation.descriptor(),
                 moc3Chooser.memberName(),
@@ -70,6 +73,7 @@ final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
         return new VerifiedProtectedExportHookInstaller(
                 instrumentation,
                 requested.exporterOwner(),
+                requested.exportEntry(),
                 requested.moc3Continuation(),
                 requested.moc3Chooser(),
                 requested.gatedContinuation(),
@@ -79,17 +83,21 @@ final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
 
     private static String requireExactExporterShape(
             final StaticSelector exporterOwner,
+            final StaticSelector exportEntry,
             final StaticSelector moc3Continuation,
             final StaticSelector moc3Chooser,
             final StaticSelector gatedContinuation,
             final StaticSelector gatedChooser) {
         Objects.requireNonNull(exporterOwner, "exporterOwner");
+        Objects.requireNonNull(exportEntry, "exportEntry");
         Objects.requireNonNull(moc3Continuation, "moc3Continuation");
         Objects.requireNonNull(moc3Chooser, "moc3Chooser");
         Objects.requireNonNull(gatedContinuation, "gatedContinuation");
         Objects.requireNonNull(gatedChooser, "gatedChooser");
         final String owner = exporterOwner.ownerInternalName();
         if (exporterOwner.kind() != StaticSelector.Kind.CLASS
+                || !isPublicInstance(exportEntry)
+                || !ownedBy(exportEntry, owner)
                 || !isPrivateInstance(moc3Continuation)
                 || !ownedBy(moc3Continuation, owner)
                 || !isPrivateInstance(moc3Chooser)
@@ -102,6 +110,12 @@ final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
                     "Verified protected-export selectors do not match the exact exporter shape.");
         }
         return VerifiedHookInstallerSupport.toBinaryName(owner);
+    }
+
+    private static boolean isPublicInstance(final StaticSelector selector) {
+        return selector.kind() == StaticSelector.Kind.METHOD
+                && (selector.requiredAccessFlags() & Modifier.PUBLIC) != 0
+                && (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) != 0;
     }
 
     private static boolean isPrivateInstance(final StaticSelector selector) {

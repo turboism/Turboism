@@ -427,8 +427,365 @@ class TemporaryDeformCoordinatorTest {
         }
     }
 
+    @Test
+    void deactivateAndUnregisterPublishAfterFalseOnCleanupFailureAndToolSwitchDeactivatesPreviousFirst()
+            throws Exception {
+        final JFrame frame = EdtDispatch.call("create test frame", () -> {
+            final JFrame created = new JFrame();
+            created.setJMenuBar(new JMenuBar());
+            return created;
+        });
+        final AtomicBoolean throwOnReconcile = new AtomicBoolean(false);
+        final NativeTemporaryDeformMenuAdapter menuAdapter =
+                new NativeTemporaryDeformMenuAdapter(() -> new Window[] {frame});
+        final TemporaryDeformCoordinator coordinator =
+                new TemporaryDeformCoordinator(menuAdapter, new NativeTemporaryDeformToolDetailAdapter());
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        coordinator.attachEventBroker(broker);
+        final var owner = broker.admit("observer.tempdeform.failure");
+        owner.activate();
+        final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+        final List<TemporaryDeformLifecycleEvent> observed = new CopyOnWriteArrayList<>();
+        bus.subscribe(TemporaryDeformLifecycleEvent.class, event -> {
+            if (!(event instanceof TemporaryDeformLifecycleEvent.BeforeVeto)) {
+                observed.add(event);
+            }
+        });
+        try {
+            final PermissionChecker permissions = allPermissions("plugin.a");
+            final var regA = coordinator.register("plugin.a", 1L, dummyTool("tool-a", "Tool A"), permissions);
+            final TemporaryDeformTool throwingToolB = new TemporaryDeformTool() {
+                @Override
+                public String id() {
+                    return "tool-b";
+                }
+
+                @Override
+                public String label() {
+                    if (throwOnReconcile.get()) {
+                        throw new IllegalStateException("cleanup boom");
+                    }
+                    return "Tool B";
+                }
+
+                @Override
+                public TemporaryDeformSession createSession(final TemporaryDeformContext context) {
+                    return dummyTool("tool-b", "Tool B").createSession(context);
+                }
+            };
+            final var regB = coordinator.register("plugin.a", 1L, throwingToolB, permissions);
+
+            final String selfInternal =
+                    TemporaryDeformCoordinatorTest.class.getName().replace('.', '/');
+            final List<StaticSelector> selectors = ModelingSelectionSelectorContract.REQUIRED_ALIASES.stream()
+                    .map(alias -> ModelingSelectionSelectorContract.APP.equals(alias)
+                            ? new StaticSelector(
+                                    alias,
+                                    alias,
+                                    StaticSelector.Kind.METHOD,
+                                    selfInternal,
+                                    "nullHostApp",
+                                    "()Ljava/lang/Object;",
+                                    9,
+                                    0)
+                            : StaticSelector.classSelector(alias, selfInternal))
+                    .toList();
+            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                    "5.3.03",
+                    ModelingSelectionSelectorContract.ADAPTER_SLICE_ID,
+                    Set.of(ModelingSelectionSelectorContract.CAPABILITY_ID),
+                    selectors,
+                    TemporaryDeformCoordinatorTest.class.getClassLoader());
+            coordinator.connect(resolver, 1L);
+            coordinator.lifecycleReady(1L, true);
+
+            // Seed an active session for tool-a via reflection to test Req 5 (tool-a -> tool-b switch)
+            // and Req 4 (exception during deactivate cleanup emits After(DEACTIVATE, false)).
+            final java.lang.reflect.Field activeField = TemporaryDeformCoordinator.class.getDeclaredField("active");
+            activeField.setAccessible(true);
+            final Class<?> toolKeyClass =
+                    Class.forName("dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator$ToolKey");
+            final var toolKeyCtor = toolKeyClass.getDeclaredConstructor(String.class, long.class, String.class);
+            toolKeyCtor.setAccessible(true);
+            final Object keyA = toolKeyCtor.newInstance("plugin.a", 1L, "tool-a");
+
+            final Class<?> activeSessionClass = Class.forName(
+                    "dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator$ActiveSession");
+            final var activeSessionCtor = activeSessionClass.getDeclaredConstructors()[0];
+            activeSessionCtor.setAccessible(true);
+
+            // Req 5a: when no live modeling target exists, activating tool-b leaves tool-a active
+            // (does not drop the user's active tool) and pairs Before(ACTIVATE) with After(ACTIVATE, false).
+            observed.clear();
+            EdtDispatch.call("seed active tool-a", () -> {
+                try {
+                    activeField.set(
+                            coordinator, activeSessionCtor.newInstance(keyA, "plugin.a:1:tool-a", null, null, null));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                return null;
+            });
+            assertEquals(false, coordinator.activate("plugin.a", 1L, "tool-b"));
+            assertEquals(
+                    java.util.Optional.of("tool-a"),
+                    coordinator.activeToolId("plugin.a", 1L),
+                    "failed target resolution must not deactivate the previous active tool");
+            assertEquals(
+                    List.of("Before:ACTIVATE:tool-b", "After:ACTIVATE:tool-b:false"),
+                    observed.stream()
+                            .map(e -> e.getClass().getSimpleName() + ":" + e.kind() + ":" + e.toolId()
+                                    + (e instanceof TemporaryDeformLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                            .toList());
+
+            // Req 5b + Req 4b: with a live modeling target, activating tool-b deactivates tool-a first,
+            // and even if activation fails AND deactivateOnEdt(false, null) cleanup throws, After(ACTIVATE, false)
+            // is still emitted (strictly paired with Before(ACTIVATE)).
+            final ClassLoader fakeHostLoader = buildFakeLiveTargetHostLoader();
+            final Class<?> fakeHostAppClass = fakeHostLoader.loadClass("dev.turboism.test.FakeTempDeformHostApp");
+            final String fakeHostAppInternal = fakeHostAppClass.getName().replace('.', '/');
+            final List<StaticSelector> liveSelectors = ModelingSelectionSelectorContract.REQUIRED_ALIASES.stream()
+                    .map(alias -> switch (alias) {
+                        case ModelingSelectionSelectorContract.APP ->
+                            new StaticSelector(
+                                    alias,
+                                    alias,
+                                    StaticSelector.Kind.METHOD,
+                                    fakeHostAppInternal,
+                                    "app",
+                                    "()Ljava/lang/Object;",
+                                    9,
+                                    0);
+                        case ModelingSelectionSelectorContract.CURRENT_VIEW ->
+                            new StaticSelector(
+                                    alias,
+                                    alias,
+                                    StaticSelector.Kind.METHOD,
+                                    fakeHostAppInternal,
+                                    "currentView",
+                                    "()Ljava/lang/Object;",
+                                    1,
+                                    StaticSelector.ACCESS_STATIC);
+                        case ModelingSelectionSelectorContract.VIEW_CLASS ->
+                            StaticSelector.classSelector(alias, fakeHostAppInternal);
+                        case ModelingSelectionSelectorContract.PACK ->
+                            new StaticSelector(
+                                    alias,
+                                    alias,
+                                    StaticSelector.Kind.METHOD,
+                                    fakeHostAppInternal,
+                                    "pack",
+                                    "()Ljava/lang/Object;",
+                                    1,
+                                    StaticSelector.ACCESS_STATIC);
+                        default -> StaticSelector.classSelector(alias, fakeHostAppInternal);
+                    })
+                    .toList();
+            final VerifiedMemberResolver liveResolver = TestVerifiedResolvers.create(
+                    "5.3.03",
+                    ModelingSelectionSelectorContract.ADAPTER_SLICE_ID,
+                    Set.of(ModelingSelectionSelectorContract.CAPABILITY_ID),
+                    liveSelectors,
+                    fakeHostLoader);
+            coordinator.connect(liveResolver, 2L);
+            coordinator.lifecycleReady(2L, true);
+            assertTrue(coordinator.isAvailable());
+
+            observed.clear();
+            EdtDispatch.call("seed active tool-a for live switch", () -> {
+                try {
+                    activeField.set(
+                            coordinator, activeSessionCtor.newInstance(keyA, "plugin.a:1:tool-a", null, null, null));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                return null;
+            });
+            assertEquals(false, coordinator.activate("plugin.a", 1L, "tool-b"));
+            assertEquals(
+                    List.of(
+                            "Before:DEACTIVATE:tool-a",
+                            "On:DEACTIVATE:tool-a",
+                            "After:DEACTIVATE:tool-a:true",
+                            "Before:ACTIVATE:tool-b",
+                            "After:ACTIVATE:tool-b:false"),
+                    observed.stream()
+                            .map(e -> e.getClass().getSimpleName() + ":" + e.kind() + ":" + e.toolId()
+                                    + (e instanceof TemporaryDeformLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                            .toList());
+
+            // Now force cleanup (reconcileToolDetailsOnEdt) to throw during activate's catch block:
+            // Before(ACTIVATE) must still be paired with After(ACTIVATE, false).
+            observed.clear();
+            throwOnReconcile.set(true);
+            try {
+                assertEquals(false, coordinator.activate("plugin.a", 1L, "tool-b"));
+            } finally {
+                throwOnReconcile.set(false);
+            }
+            assertEquals(
+                    List.of("Before:ACTIVATE:tool-b", "After:ACTIVATE:tool-b:false"),
+                    observed.stream()
+                            .map(e -> e.getClass().getSimpleName() + ":" + e.kind() + ":" + e.toolId()
+                                    + (e instanceof TemporaryDeformLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                            .toList(),
+                    "cleanup exception during activate failure must not orphan Before(ACTIVATE)");
+
+            // Req 4: when deactivate cleanup throws during unregister, paired After(DEACTIVATE, false)
+            // and After(UNREGISTER, false) are both published (no orphaned Before).
+            observed.clear();
+            EdtDispatch.call("seed throwing active tool-a", () -> {
+                try {
+                    activeField.set(
+                            coordinator, activeSessionCtor.newInstance(keyA, "plugin.a:1:tool-a", null, null, null));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                return null;
+            });
+            throwOnReconcile.set(true);
+            try {
+                regA.close();
+                EdtDispatch.call("flush edt", () -> null);
+            } catch (RuntimeException ignored) {
+                // Expected rethrow from cleanup boom
+            } finally {
+                throwOnReconcile.set(false);
+            }
+            assertTrue(
+                    observed.stream()
+                            .anyMatch(e -> e instanceof TemporaryDeformLifecycleEvent.After a
+                                    && a.kind() == TemporaryDeformLifecycleEvent.Kind.DEACTIVATE
+                                    && !a.succeeded()),
+                    "failed deactivate must publish After(DEACTIVATE, false): " + observed);
+            assertTrue(
+                    observed.stream()
+                            .anyMatch(e -> e instanceof TemporaryDeformLifecycleEvent.After a
+                                    && a.kind() == TemporaryDeformLifecycleEvent.Kind.UNREGISTER
+                                    && !a.succeeded()),
+                    "failed unregister must publish After(UNREGISTER, false): " + observed);
+            regB.close();
+        } finally {
+            coordinator.close();
+            EdtDispatch.runEventually("dispose test frame", frame::dispose);
+        }
+    }
+
     public static Object nullHostApp() {
         return null;
+    }
+
+    private static ClassLoader buildFakeLiveTargetHostLoader() {
+        final String packInternal = "com/live2d/cubism/pack/CECompletePack";
+        final String appInternal = "dev/turboism/test/FakeTempDeformHostApp";
+        final String actionPackHelper =
+                dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol("managerActionPackHelper");
+
+        final org.objectweb.asm.ClassWriter packCw = new org.objectweb.asm.ClassWriter(
+                org.objectweb.asm.ClassWriter.COMPUTE_FRAMES | org.objectweb.asm.ClassWriter.COMPUTE_MAXS);
+        packCw.visit(
+                org.objectweb.asm.Opcodes.V17,
+                org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                packInternal,
+                null,
+                "java/lang/Object",
+                null);
+        final var packInit = packCw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        packInit.visitCode();
+        packInit.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        packInit.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        packInit.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        packInit.visitMaxs(0, 0);
+        packInit.visitEnd();
+        packCw.visitEnd();
+        final byte[] packBytes = packCw.toByteArray();
+
+        final org.objectweb.asm.ClassWriter appCw = new org.objectweb.asm.ClassWriter(
+                org.objectweb.asm.ClassWriter.COMPUTE_FRAMES | org.objectweb.asm.ClassWriter.COMPUTE_MAXS);
+        appCw.visit(
+                org.objectweb.asm.Opcodes.V17,
+                org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                appInternal,
+                null,
+                "java/lang/Object",
+                null);
+        final var appInit = appCw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        appInit.visitCode();
+        appInit.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        appInit.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        appInit.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        appInit.visitMaxs(0, 0);
+        appInit.visitEnd();
+
+        final var appMethod = appCw.visitMethod(
+                org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_STATIC,
+                "app",
+                "()Ljava/lang/Object;",
+                null,
+                null);
+        appMethod.visitCode();
+        appMethod.visitTypeInsn(org.objectweb.asm.Opcodes.NEW, appInternal);
+        appMethod.visitInsn(org.objectweb.asm.Opcodes.DUP);
+        appMethod.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, appInternal, "<init>", "()V", false);
+        appMethod.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        appMethod.visitMaxs(0, 0);
+        appMethod.visitEnd();
+
+        final var viewMethod = appCw.visitMethod(
+                org.objectweb.asm.Opcodes.ACC_PUBLIC, "currentView", "()Ljava/lang/Object;", null, null);
+        viewMethod.visitCode();
+        viewMethod.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        viewMethod.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        viewMethod.visitMaxs(0, 0);
+        viewMethod.visitEnd();
+
+        final var managerMethod = appCw.visitMethod(
+                org.objectweb.asm.Opcodes.ACC_PUBLIC, "getTemporaryHandlerManager", "()Ljava/lang/Object;", null, null);
+        managerMethod.visitCode();
+        managerMethod.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        managerMethod.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        managerMethod.visitMaxs(0, 0);
+        managerMethod.visitEnd();
+
+        final var packMethod =
+                appCw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "pack", "()Ljava/lang/Object;", null, null);
+        packMethod.visitCode();
+        packMethod.visitTypeInsn(org.objectweb.asm.Opcodes.NEW, packInternal);
+        packMethod.visitInsn(org.objectweb.asm.Opcodes.DUP);
+        packMethod.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, packInternal, "<init>", "()V", false);
+        packMethod.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        packMethod.visitMaxs(0, 0);
+        packMethod.visitEnd();
+
+        final var helperMethod = appCw.visitMethod(
+                org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_STATIC,
+                actionPackHelper,
+                "(L" + packInternal + ";)Ljava/lang/Object;",
+                null,
+                null);
+        helperMethod.visitCode();
+        helperMethod.visitTypeInsn(org.objectweb.asm.Opcodes.NEW, "java/lang/Object");
+        helperMethod.visitInsn(org.objectweb.asm.Opcodes.DUP);
+        helperMethod.visitMethodInsn(
+                org.objectweb.asm.Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        helperMethod.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        helperMethod.visitMaxs(0, 0);
+        helperMethod.visitEnd();
+        appCw.visitEnd();
+        final byte[] appBytes = appCw.toByteArray();
+
+        return new ClassLoader(TemporaryDeformCoordinatorTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if ("com.live2d.cubism.pack.CECompletePack".equals(name)) {
+                    return defineClass(name, packBytes, 0, packBytes.length);
+                }
+                if ("dev.turboism.test.FakeTempDeformHostApp".equals(name)) {
+                    return defineClass(name, appBytes, 0, appBytes.length);
+                }
+                throw new ClassNotFoundException(name);
+            }
+        };
     }
 
     private static PermissionChecker allPermissions(final String owner) {

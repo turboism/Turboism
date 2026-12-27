@@ -1388,11 +1388,37 @@ class PreSigningVerifyTest(unittest.TestCase):
                 release.verify(dist, version, roster, stage, "beta", include_installer=False)
 
 
-def write_framework_java_fixture(target: Path):
+def write_framework_java_fixture(
+    target: Path,
+    *,
+    version: str | None = None,
+    channel: str | None = None,
+    build_number: int | None = None,
+):
     """Called by the existing Java verifier test: real Python/OpenSSL production-tool output."""
     fixture = FrameworkUpdateToolTest("test_complete_framework_payload_and_explicit_exclusions")
     fixture.setUp()
     try:
+        if version is not None or channel is not None or build_number is not None:
+            previous_version = fixture.identity["version"]
+            next_version = version or previous_version
+            next_channel = channel or fixture.identity["channel"]
+            next_build = (
+                build_number if build_number is not None else fixture.identity["buildNumber"]
+            )
+            fixture.identity = {
+                **fixture.identity,
+                "version": next_version,
+                "channel": next_channel,
+                "buildNumber": next_build,
+            }
+            fixture.archive = fixture.home / f"turboism-{next_version}.zip"
+            fixture.payloads["turboism-agent.jar"] = fixture.agent()
+            if next_version != previous_version:
+                fixture.payloads[f"graal/lib/sdk-{next_version}.jar"] = fixture.payloads.pop(
+                    f"graal/lib/sdk-{previous_version}.jar"
+                )
+            fixture.rebuild()
         fixture.generate(target)
         (target / "public-keys.json").write_bytes(fixture.keyring.read_bytes())
     finally:

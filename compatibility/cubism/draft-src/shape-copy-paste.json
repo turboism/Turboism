@@ -50,6 +50,18 @@
     }
   ],
   "entries": {
+    "shape.copypaste.controllable-handler.create-undo-keyform-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.controllable-source.get-handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "shape.copypaste.controllable.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -62,6 +74,30 @@
         "template": 1
       }
     ],
+    "shape.copypaste.controllable.get-current-keyform": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.controllable.get-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.controllable.get-interpolated-form": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.controllable.get-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "shape.copypaste.copy-data.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -69,6 +105,12 @@
       }
     ],
     "shape.copypaste.copy-data.weight-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.copyable.copy-default": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

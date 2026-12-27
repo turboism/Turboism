@@ -67,7 +67,6 @@ final class Utf8XmlPullScanner {
     private static final byte BYTE_QUESTION = '?';
     private static final byte BYTE_BANG = '!';
     private static final byte BYTE_DASH = '-';
-    private static final byte BYTE_LBRACKET = '[';
     private static final byte BYTE_RBRACKET = ']';
     private static final byte BYTE_EQ = '=';
     private static final byte BYTE_DQUOTE = '"';

@@ -1055,12 +1055,32 @@ final class UpdateManifestVerifierTest {
                                 () -> verifier.verify(stableBytes, stableEnvelope, betaDowngradeBuild, Instant.EPOCH))
                         .errorCode());
 
-        // Nightly cross-channel remains inadmissible even when switch flag is set.
+        // Opted-in Stable -> Nightly and Nightly -> Stable cross-channel updates are admitted with higher builds.
         final byte[] nightlyBytes = validManifestJson()
                 .replace("\"version\": \"0.68.0\"", "\"version\": \"0.68.0-0.nightly.50\"")
                 .replace("\"channel\": \"stable\"", "\"channel\": \"nightly\"")
                 .getBytes(StandardCharsets.UTF_8);
         final byte[] nightlyEnvelope = createEnvelope("test-key-v1", nightlyBytes, testKeyPair);
+        final var stableToNightlyUnopted = new UpdateVerificationContext(
+                "0.68.0-0.nightly.50",
+                "nightly",
+                50L,
+                defaultContextSource(),
+                "0.67.4",
+                "windows-x64",
+                InstalledBuild.of("0.67.4", "stable", OptionalLong.of(49L), "0.67.4"),
+                Map.of(),
+                "",
+                () -> {},
+                false);
+        assertEquals(
+                "INSTALLED_CHANNEL_MISMATCH",
+                assertThrows(
+                                UpdateManifestVerifier.UpdateManifestVerificationException.class,
+                                () -> verifier.verify(
+                                        nightlyBytes, nightlyEnvelope, stableToNightlyUnopted, Instant.EPOCH))
+                        .errorCode());
+
         final var stableToNightly = new UpdateVerificationContext(
                 "0.68.0-0.nightly.50",
                 "nightly",
@@ -1074,11 +1094,26 @@ final class UpdateManifestVerifierTest {
                 () -> {},
                 true);
         assertEquals(
-                "INSTALLED_CHANNEL_MISMATCH",
-                assertThrows(
-                                UpdateManifestVerifier.UpdateManifestVerificationException.class,
-                                () -> verifier.verify(nightlyBytes, nightlyEnvelope, stableToNightly, Instant.EPOCH))
-                        .errorCode());
+                "nightly",
+                verifier.verify(nightlyBytes, nightlyEnvelope, stableToNightly, Instant.EPOCH)
+                        .channel());
+
+        final var nightlyToStable = new UpdateVerificationContext(
+                "0.68.0",
+                "stable",
+                50L,
+                defaultContextSource(),
+                "0.68.0-0.nightly.49",
+                "windows-x64",
+                InstalledBuild.of("0.68.0-0.nightly.49", "nightly", OptionalLong.of(49L), "0.68.0-0.nightly.49"),
+                Map.of(),
+                "",
+                () -> {},
+                true);
+        assertEquals(
+                "stable",
+                verifier.verify(stableBytes, stableEnvelope, nightlyToStable, Instant.EPOCH)
+                        .channel());
     }
 
     @Test

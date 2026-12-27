@@ -549,6 +549,47 @@ class RuntimeEditorCommandServiceTest {
     }
 
     @Test
+    void replaceModelCommandsRequireModelWriteInAdditionToFileRead() {
+        for (EditorFileCommand command :
+                List.of(EditorFileCommand.REPLACE_MODEL, EditorFileCommand.REPLACE_MODEL_RESOURCE)) {
+            AtomicInteger calls = new AtomicInteger();
+            AtomicInteger resolutions = new AtomicInteger();
+            var readOnlyService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    request -> {
+                        resolutions.incrementAndGet();
+                        return new ResolvedEditorFileCommand(
+                                request.command(), Path.of("fixture.cmo3"), request.overwritePolicy());
+                    });
+            var request = new EditorFileCommandRequest(
+                    command, handle(UserFileMode.READ), EditorOverwritePolicy.REJECT_EXISTING);
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    readOnlyService.execute(request).status(),
+                    command.id() + " must require cubism.write");
+            assertEquals(0, resolutions.get(), command.id() + " must not consume file handle on permission denial");
+            assertEquals(0, calls.get());
+
+            var writeService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    req -> new ResolvedEditorFileCommand(
+                            req.command(), Path.of("fixture.cmo3"), req.overwritePolicy()));
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    writeService.execute(request).status(),
+                    command.id() + " must execute when cubism.write and file.read are granted");
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
     void fileRequestsRequireModelAndMatchingFilePermission() {
         AtomicInteger calls = new AtomicInteger();
         EditorFileCommandRequest open = new EditorFileCommandRequest(
@@ -1318,5 +1359,107 @@ class RuntimeEditorCommandServiceTest {
                                 new dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest())
                         .commandResult()
                         .status());
+    }
+
+    @Test
+    void csvExportFileCommandsPublishFourPhaseExportLifecycleAndHonorBeforeVeto() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator exportCoordinator =
+                new dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            exportCoordinator.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner vetoOwner = broker.admit("csv.export.veto");
+            final RuntimeEventBroker.Owner observer = broker.admit("csv.export.observe");
+            final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final java.util.concurrent.atomic.AtomicReference<CountDownLatch> settled =
+                    new java.util.concurrent.atomic.AtomicReference<>(new CountDownLatch(1));
+            broker.subscribe(
+                    vetoOwner.key(), dev.turboism.sdk.cubism.export.ExportLifecycleEvent.BeforeVeto.class, e -> {
+                        phases.add("BeforeVeto:" + e.descriptor().kind() + ":"
+                                + e.descriptor().targetName().orElse(""));
+                        if (shouldVeto.get()) {
+                            e.cancel("csv blocked");
+                        }
+                    });
+            broker.subscribe(observer.key(), dev.turboism.sdk.cubism.export.ExportLifecycleEvent.Before.class, e -> {
+                phases.add("Before:" + e.descriptor().kind());
+            });
+            broker.subscribe(observer.key(), dev.turboism.sdk.cubism.export.ExportLifecycleEvent.On.class, e -> {
+                phases.add("On:" + e.descriptor().kind());
+            });
+            broker.subscribe(observer.key(), dev.turboism.sdk.cubism.export.ExportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.descriptor().kind() + ":" + e.succeeded());
+                settled.get().countDown();
+            });
+            vetoOwner.activate();
+            observer.activate();
+
+            final AtomicInteger calls = new AtomicInteger();
+            final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    fullFileAndModelGate(),
+                    request -> new ResolvedEditorFileCommand(
+                            request.command(),
+                            Path.of("/secret/dir/" + request.file().displayName()),
+                            request.overwritePolicy(),
+                            false),
+                    () -> true,
+                    null,
+                    exportCoordinator);
+
+            // 1. CSV_EXPORT_MODEL_IDS -> Kind.CSV_MODEL_IDS
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_EXPORT_MODEL_IDS,
+                                    handle(UserFileMode.WRITE, "ids.csv", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+            assertTrue(settled.get().await(3, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:CSV_MODEL_IDS:ids.csv",
+                            "Before:CSV_MODEL_IDS",
+                            "On:CSV_MODEL_IDS",
+                            "After:CSV_MODEL_IDS:true"),
+                    phases);
+
+            // 2. CSV_EXPORT_MODEL_IDS_PARAMETER -> Kind.CSV_PARAMETER_VALUES
+            phases.clear();
+            settled.set(new CountDownLatch(1));
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
+                                    handle(UserFileMode.WRITE, "params.csv", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+            assertTrue(settled.get().await(3, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:CSV_PARAMETER_VALUES:params.csv",
+                            "Before:CSV_PARAMETER_VALUES",
+                            "On:CSV_PARAMETER_VALUES",
+                            "After:CSV_PARAMETER_VALUES:true"),
+                    phases);
+
+            // 3. BeforeVeto cancels CSV export without calling adapter or publishing Before/On/After
+            phases.clear();
+            shouldVeto.set(true);
+            final int beforeCalls = calls.get();
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_EXPORT_MODEL_IDS,
+                                    handle(UserFileMode.WRITE, "blocked.csv", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+            assertEquals(beforeCalls, calls.get());
+            assertEquals(List.of("BeforeVeto:CSV_MODEL_IDS:blocked.csv"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
     }
 }

@@ -7,8 +7,8 @@
   "methods": {
     "groupTrack": {
       "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
-      "method": "*",
-      "descriptor": "*",
+      "method": "updateTrackInstance_testImpl_forFA",
+      "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/F;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
       "hostSlots": {
         "faPredicate": 4,
         "faEnabledPredicate": 5
@@ -199,12 +199,20 @@
         "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
         "name": "paintComp",
         "descriptor": "Lcom/live2d/ui/control/CCustomPaintComponent;"
-      } ]
+      } ],
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/H;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        }
+      }
     },
     "movieInfoSubframe": {
       "owner": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
-      "method": "*",
-      "descriptor": "*",
+      "method": "getDisplayTimeSubFrameString",
+      "descriptor": "(I)Ljava/lang/String;",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -212,12 +220,26 @@
     },
     "timelineStatusTimecode": {
       "owner": "@cubism.view.palette.timeline.utils",
-      "method": "*",
+      "method": "ar",
       "descriptor": "()V",
       "scratchSlots": {
         "budget": 10,
         "safetyMargin": 2,
         "names": [ "scene", "movie", "frame", "sec", "sub", "isNeg", "tcHandle", "padHandle", "timeStr", "frameStr" ]
+      },
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "method": "ak"
+        },
+        "5.0.03..5.1.03": {
+          "method": "al"
+        },
+        "5.2.00..5.2.03": {
+          "method": "an"
+        },
+        "5.3.00..5.3.02": {
+          "method": "ap"
+        }
       }
     },
     "headerRowEdit": {
@@ -267,6 +289,24 @@
       "scratchSlots": {
         "budget": 45,
         "safetyMargin": 2
+      }
+    },
+    "groupTrackTestImpl": {
+      "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
+      "method": "updateTrackInstance_testImpl",
+      "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/F;)V",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;)V"
+        },
+        "5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/H;)V"
+        }
+      },
+      "scratchSlots": {
+        "budget": 4,
+        "safetyMargin": 2,
+        "names": [ "list", "idx", "size", "child" ]
       }
     }
   },

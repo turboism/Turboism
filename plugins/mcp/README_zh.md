@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.41` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 212 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 215 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -325,7 +325,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 212 个类型化工具工作流。 |
+| `mcp.tools` | 发布 215 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -401,6 +401,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.41
 
+- 新增由 `PartPackageService` 与 `UserFileAccessService` 文件授权支持的无弹窗 `.cmp3` Cubism 部件包检查、导出和导入工具（`turboism.documents.inspect_part_package`、`turboism.documents.export_part_package`、`turboism.documents.import_part_package`）。
 - 与 `ExternalAppLinkStateChangedEvent` 一同订阅 `ExternalAppLinkLifecycleEvent.After`，在外部应用程序链接生命周期变更时推送 MCP 资源更新通知。
 
 ### 0.68.40

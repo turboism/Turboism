@@ -39,6 +39,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -113,6 +115,13 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(ExternalAppLinkLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(EditSessionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.BeforeVeto.class);
 
         final Set<Class<?>> expectedLifecycleBarriers = Set.of(
                 EditorExitEvent.Before.class,
@@ -125,6 +134,7 @@ final class SynchronousEventContractConsistencyTest {
         final Set<Class<?>> expectedSyncObservations = Set.of(
                 ActionInvocationEvent.Before.class,
                 dev.turboism.sdk.appearance.AppearanceChangedEvent.Before.class,
+                dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Before.class,
                 BackupLifecycleEvent.Before.class,
                 CubismOperationLifecycleEvent.Before.class,
                 EditSessionLifecycleEvent.Before.class,
@@ -133,9 +143,15 @@ final class SynchronousEventContractConsistencyTest {
                 ExportLifecycleEvent.Before.class,
                 ExternalAppLinkLifecycleEvent.Before.class,
                 HistoryLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
+                dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.Before.class,
                 PluginLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.Before.class,
                 TemporaryDeformLifecycleEvent.Before.class,
                 TextureAtlasLifecycleEvent.Before.class);
 
@@ -149,9 +165,9 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(expectedLifecycleBarriers, discoveredLifecycleBarrierEvents);
         assertEquals(expectedSyncObservations, discoveredSyncObservationEvents);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
-        assertEquals(46, discoveredSyncEvents.size());
+        assertEquals(60, discoveredSyncEvents.size());
         assertEquals(expectedPythonSyncEvents, discoveredPythonSyncEvents);
-        assertEquals(31, discoveredPythonSyncEvents.size());
+        assertEquals(38, discoveredPythonSyncEvents.size());
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
         assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(dev.turboism.sdk.event.TurboismEvent.class));
@@ -164,6 +180,12 @@ final class SynchronousEventContractConsistencyTest {
                 RuntimeEventContractCatalog.isPythonSynchronousEventType(CubismOperationLifecycleEvent.Before.class));
         assertFalse(RuntimeEventContractCatalog.isPythonSynchronousEventType(ModelUpdateEvent.Before.class));
         assertFalse(RuntimeEventContractCatalog.isPythonSynchronousEventType(PluginLifecycleEvent.Before.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(ExternalAppLinkLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(ExternalAppLinkLifecycleEvent.After.class));
 
         final Path coverageDoc = locateDoc("sdk/event-coverage.md");
         final String coverageText = Files.readString(coverageDoc);
@@ -186,6 +208,27 @@ final class SynchronousEventContractConsistencyTest {
                 coverageText.contains("`TemporaryDeformLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document TemporaryDeformLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
+                coverageText.contains("`ModelObjectLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelObjectLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`AuthoringTransactionLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document AuthoringTransactionLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`PhysicsSettingsLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document PhysicsSettingsLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`PhysicsBakeLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document PhysicsBakeLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`ModelTemplateLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelTemplateLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`MeshEditLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document MeshEditLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`PsdTextureReplaceLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document PsdTextureReplaceLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
                 coverageText.contains("SYNCHRONOUS_LIFECYCLE_BARRIER"),
                 "sdk/event-coverage.md must document SYNCHRONOUS_LIFECYCLE_BARRIER");
         assertTrue(
@@ -203,6 +246,46 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 contractsText.contains("EventThreadAffinity.UI"),
                 "docs/architecture/EVENT_CONTRACTS.md must document EventThreadAffinity.UI rules");
+
+        for (final Class<?> interceptEvent : expectedInterceptEvents) {
+            if (!"BeforeVeto".equals(interceptEvent.getSimpleName())) {
+                continue;
+            }
+            final String familySimpleName = interceptEvent.getEnclosingClass().getSimpleName();
+            final String rowPrefix = "| `" + familySimpleName + "` |";
+            final String tableRow = contractsText
+                    .lines()
+                    .filter(line -> line.startsWith(rowPrefix))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError(
+                            "docs/architecture/EVENT_CONTRACTS.md Tier 1 table missing row for " + familySimpleName));
+            assertTrue(
+                    tableRow.contains("BeforeVeto") && tableRow.contains("SYNCHRONOUS_INTERCEPT"),
+                    () -> "docs/architecture/EVENT_CONTRACTS.md Tier 1 table row for "
+                            + familySimpleName
+                            + " must document BeforeVeto as SYNCHRONOUS_INTERCEPT: "
+                            + tableRow);
+        }
+
+        final Pattern tier2HeadingPattern = Pattern.compile(
+                "^#### EventBus-Deliverable Single-Point Events \\(`implements TurboismEvent`, (\\d+) types\\)$",
+                Pattern.MULTILINE);
+        final Matcher tier2Matcher = tier2HeadingPattern.matcher(contractsText);
+        assertTrue(
+                tier2Matcher.find(),
+                "docs/architecture/EVENT_CONTRACTS.md must declare Tier 2 EventBus-deliverable event count");
+        final int declaredTier2Count = Integer.parseInt(tier2Matcher.group(1));
+        final int sectionStart = tier2Matcher.end();
+        final int nextSection = contractsText.indexOf("\n#### ", sectionStart);
+        final String tier2Section = nextSection >= 0
+                ? contractsText.substring(sectionStart, nextSection)
+                : contractsText.substring(sectionStart);
+        final long listedTier2Count =
+                tier2Section.lines().filter(line -> line.startsWith("  - `")).count();
+        assertEquals(
+                declaredTier2Count,
+                listedTier2Count,
+                "docs/architecture/EVENT_CONTRACTS.md Tier 2 heading count must match listed event count");
     }
 
     private static Set<Class<?>> collectConcreteEventTypes(final Class<?> root) {

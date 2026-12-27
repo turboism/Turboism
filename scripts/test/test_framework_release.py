@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 
 from turboism_release import framework_release, framework_update  # noqa: E402
+from turboism_release.artifact_layout import pep440_version  # noqa: E402
 from turboism_release.contracts import ReleaseError, canonical_bytes  # noqa: E402
 from turboism_release.framework_client import CLIENT_RESOURCE, ENDPOINT, KEYS_RESOURCE  # noqa: E402
 
@@ -67,17 +68,22 @@ def compatibility_shim_jar() -> bytes:
     return data.getvalue()
 
 
-def agent_jar(public: bytes, policy: dict | None = None, keyring: dict | None = None) -> bytes:
+def agent_jar(
+    public: bytes,
+    policy: dict | None = None,
+    keyring: dict | None = None,
+    identity: dict = IDENTITY,
+) -> bytes:
     data = io.BytesIO()
     fields = {
         "Manifest-Version": "1.0",
-        "Implementation-Version": IDENTITY["version"],
-        "Turboism-Version": IDENTITY["version"],
-        "Turboism-Channel": IDENTITY["channel"],
-        "Turboism-Build-Number": str(IDENTITY["buildNumber"]),
-        "Turboism-Source-Revision": IDENTITY["sourceRevision"],
+        "Implementation-Version": identity["version"],
+        "Turboism-Version": identity["version"],
+        "Turboism-Channel": identity["channel"],
+        "Turboism-Build-Number": str(identity["buildNumber"]),
+        "Turboism-Source-Revision": identity["sourceRevision"],
     }
-    properties = {**IDENTITY, "buildKind": "ci", "dirty": "false"}
+    properties = {**identity, "buildKind": "ci", "dirty": "false"}
     with zipfile.ZipFile(data, "w") as jar:
         jar.writestr(
             "META-INF/MANIFEST.MF",
@@ -122,8 +128,10 @@ def plugin_jar(module: str) -> bytes:
 class Workspace:
     """A throwaway repository tree whose release shell paths are real."""
 
-    def __init__(self, root: Path, agent: bytes):
+    def __init__(self, root: Path, agent: bytes, version: str = VERSION, identity: dict = IDENTITY):
         self.root = root
+        self.version = version
+        self.identity = identity
         self.staging = root / "build/windows-installer/staging"
         self.dist = root / "build/windows-installer/dist"
         self.generated = root / "build/windows-installer/generated"
@@ -154,7 +162,7 @@ class Workspace:
         gradlew.write_bytes(b"#!/usr/bin/env bash\nexit 0\n")
         gradlew.chmod(0o755)
         (root / "gradle/common-java.gradle.kts").write_text(
-            'rootProject.extra["turboismFrameworkVersion"] = "%s"\n' % VERSION,
+            'rootProject.extra["turboismFrameworkVersion"] = "%s"\n' % self.version,
             encoding="utf-8",
         )
         self.agent = agent
@@ -167,9 +175,9 @@ class Workspace:
         for name in POLICY.get("compatibilityRootFiles", []):
             payload[name] = (ROOT / "packaging/windows-installer/compatibility" / name).read_bytes()
         payload["turboism-agent.jar"] = self.agent
-        sdk_name = "sdk-%s.jar" % VERSION
+        sdk_name = "sdk-%s.jar" % self.version
         payload["graal/lib/" + sdk_name] = b"lib:" + sdk_name.encode("ascii") + b"\n"
-        payload["graal/lib/graal-host-%s-turboism.jar" % VERSION] = compatibility_shim_jar()
+        payload["graal/lib/graal-host-%s-turboism.jar" % self.version] = compatibility_shim_jar()
         (self.root / "gradle/verification-metadata.xml").write_text(
             "<verification-metadata>\n  <components/>\n</verification-metadata>\n",
             encoding="utf-8",
@@ -200,7 +208,7 @@ class Workspace:
                     "format": "turboism.framework-payload-inventory",
                     "schemaVersion": 1,
                     "layout": POLICY["layout"],
-                    "identity": IDENTITY,
+                    "identity": self.identity,
                     "files": entries,
                     "excludedPaths": sorted([*POLICY["excludedStateFiles"], *self.plugins]),
                 }
@@ -216,7 +224,7 @@ class Workspace:
             canonical_bytes(
                 {
                     "schemaVersion": 1,
-                    **IDENTITY,
+                    **self.identity,
                     "runId": RUN_ID,
                     "runAttempt": RUN_ATTEMPT,
                 }
@@ -226,7 +234,7 @@ class Workspace:
         return path
 
     def candidate(self) -> Path:
-        archive = self.dist / f"turboism-{VERSION}.zip"
+        archive = self.dist / f"turboism-{self.version}.zip"
         path = self.bundle / "candidate.json"
         path.write_bytes(
             canonical_bytes(
@@ -235,12 +243,12 @@ class Workspace:
                     "schemaVersion": 1,
                     "source": {
                         "repository": "turboism/Turboism",
-                        "revision": IDENTITY["sourceRevision"],
+                        "revision": self.identity["sourceRevision"],
                         "tag": None,
                     },
                     "framework": {
                         "eligible": True,
-                        "version": VERSION,
+                        "version": self.version,
                         "artifacts": [
                             {
                                 "name": archive.name,
@@ -256,7 +264,7 @@ class Workspace:
         return path
 
     def prerelease_candidate(self) -> Path:
-        archive = self.dist / f"turboism-{VERSION}.zip"
+        archive = self.dist / f"turboism-{self.version}.zip"
         path = self.bundle / "prerelease-candidate.json"
         path.write_bytes(
             canonical_bytes(
@@ -265,14 +273,14 @@ class Workspace:
                     "type": "turboism.prerelease-candidate",
                     "receipt": {
                         "schemaVersion": 1,
-                        **IDENTITY,
+                        **self.identity,
                         "runId": RUN_ID,
                         "runAttempt": RUN_ATTEMPT,
                     },
                     "manifest": {
                         "format": "turboism.framework-artifacts",
                         "schemaVersion": 1,
-                        "version": VERSION,
+                        "version": self.version,
                         "artifacts": [
                             {
                                 "name": archive.name,
@@ -293,7 +301,7 @@ class Workspace:
         command = [
             "bash",
             "packaging/windows-installer/assemble-release.sh",
-            VERSION,
+            self.version,
             "--skip-gradle",
             "--skip-nsis",
             *extra,
@@ -312,7 +320,7 @@ class Workspace:
         command = [
             "bash",
             "packaging/windows-installer/assemble-release.sh",
-            VERSION,
+            self.version,
             "--skip-nsis",
         ]
         return subprocess.run(
@@ -325,16 +333,16 @@ class Workspace:
         )
 
     def publish_developer_assets(self) -> None:
-        build_output = self.developer / f"event-processor-{VERSION}.jar"
+        build_output = self.developer / f"event-processor-{self.version}.jar"
         build_output.parent.mkdir(parents=True, exist_ok=True)
-        build_output.write_bytes(b"event-processor:" + VERSION.encode("ascii") + b"\n")
-        (self.dist / f"turboism-event-processor-{VERSION}.jar").write_bytes(
+        build_output.write_bytes(b"event-processor:" + self.version.encode("ascii") + b"\n")
+        (self.dist / f"turboism-event-processor-{self.version}.jar").write_bytes(
             build_output.read_bytes()
         )
-        wheel_name = f"turboism_sdk-{VERSION}-py3-none-any.whl"
+        wheel_name = f"turboism_sdk-{pep440_version(self.version)}-py3-none-any.whl"
         wheel_output = self.root / "build/worktree/test-worktree/python-sdk-dist/dist" / wheel_name
         wheel_output.parent.mkdir(parents=True, exist_ok=True)
-        wheel_output.write_bytes(b"python-sdk-wheel:" + VERSION.encode("ascii") + b"\n")
+        wheel_output.write_bytes(b"python-sdk-wheel:" + self.version.encode("ascii") + b"\n")
         (self.dist / wheel_name).write_bytes(wheel_output.read_bytes())
 
 
@@ -604,14 +612,62 @@ class VerificationContractTest(FrameworkReleaseFixture):
         stock = self.sign(evidence=None, prerelease_evidence=self.workspace.prerelease_candidate())
         self.assertEqual(stock["identity"], IDENTITY)
 
-    def test_nightly_is_refused_by_the_signing_channels(self):
+    def test_nightly_candidate_is_signed_and_verified_while_unknown_channel_is_refused(self):
+        nightly_version = "0.69.0-0.nightly.77"
+        nightly_identity = {
+            **IDENTITY,
+            "version": nightly_version,
+            "channel": "nightly",
+        }
+        nightly_ws = Workspace(
+            self.home / "repo-nightly",
+            agent_jar(self.public, client_policy(), self.keyring, identity=nightly_identity),
+            version=nightly_version,
+            identity=nightly_identity,
+        )
+        nightly_ws.populate_payload()
+        nightly_inventory = nightly_ws.inventory()
+        nightly_receipt = nightly_ws.receipt()
+        nightly_ws.publish_developer_assets()
+        first = nightly_ws.assemble()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+
+        stock = framework_release.sign(
+            dist=nightly_ws.dist,
+            identity_path=nightly_receipt,
+            inventory=nightly_inventory,
+            evidence=None,
+            prerelease_evidence=nightly_ws.prerelease_candidate(),
+            key_id="framework-test",
+            private_key_env=self.key_variable,
+            minimum_updater="0.68.0",
+            output=nightly_ws.documents,
+        )
+        self.assertEqual(stock["identity"], nightly_identity)
+        repackaged = nightly_ws.assemble(
+            "--bootstrap-receipt-dir", "build/release-orchestrator/framework-update"
+        )
+        self.assertEqual(repackaged.returncode, 0, repackaged.stdout + repackaged.stderr)
+        evidence = framework_release.verify(
+            dist=nightly_ws.dist,
+            documents=nightly_ws.documents,
+            inventory=nightly_inventory,
+            identity_path=nightly_receipt,
+            evidence_output=nightly_ws.bundle / "framework-bootstrap-evidence.json",
+        )
+        self.assertEqual(evidence["identity"], nightly_identity)
+        self.assertEqual(
+            evidence["archive"]["sha256"],
+            sha256(nightly_ws.dist / f"turboism-{nightly_version}.zip"),
+        )
+
         self.first_pass()
-        receipt = self.workspace.bundle / "nightly-identity.json"
-        receipt.write_bytes(
+        unknown_receipt = self.workspace.bundle / "canary-identity.json"
+        unknown_receipt.write_bytes(
             canonical_bytes(
                 {
                     "schemaVersion": 1,
-                    **{**IDENTITY, "channel": "nightly"},
+                    **{**IDENTITY, "channel": "canary"},
                     "runId": RUN_ID,
                     "runAttempt": RUN_ATTEMPT,
                 }
@@ -619,7 +675,7 @@ class VerificationContractTest(FrameworkReleaseFixture):
             + b"\n"
         )
         with self.assertRaises(ReleaseError):
-            self.sign(identity_path=receipt)
+            self.sign(identity_path=unknown_receipt)
 
     def test_no_key_material_is_written_anywhere(self):
         self.final_package()
@@ -821,9 +877,9 @@ class WorkflowContractTest(unittest.TestCase):
         workflow = self.text("release.yml")
         self.assertNotIn("secrets.", workflow)
         self.assertIn("vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true'", workflow)
-        self.assertIn("needs.preflight.outputs.channel != 'nightly'", workflow)
         self.assertIn("uses: ./.github/workflows/framework-release-signing.yml", workflow)
-        # Nightly keeps the ordinary full-package path and never reaches the feed publisher.
+        self.assertIn("uses: ./.github/workflows/framework-nightly-publish.yml", workflow)
+        # Candidate workflow stays secretless; Nightly feed admission lives in the protected reusable workflow.
         self.assertNotIn("publish-framework.mjs", workflow)
         self.assertLess(
             workflow.index("Assemble release archives and Windows installer"),
@@ -859,6 +915,8 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("github.repository == 'turboism/Turboism'", job["if"])
         self.assertIn("inputs.source_sha == github.sha", job["if"])
         self.assertIn("inputs.channel == 'stable'", job["if"])
+        self.assertIn("inputs.channel == 'beta'", job["if"])
+        self.assertIn("inputs.channel == 'nightly'", job["if"])
         self.assertEqual(job["environment"], "framework-release-signing")
         self.assertEqual(workflow.count("secrets.FRAMEWORK_UPDATE_SIGNING_KEY_B64"), 1)
         self.assertIn("--private-key-env FRAMEWORK_UPDATE_SIGNING_KEY_B64", workflow)
@@ -994,7 +1052,23 @@ class WorkflowContractTest(unittest.TestCase):
         sha_action_re = r"^actions/attest-build-provenance@[0-9a-f]{40}$"
 
         release_doc = yaml.safe_load(self.text("release.yml"))
-        nightly = release_doc["jobs"]["publish-nightly"]
+        nightly_call = release_doc["jobs"]["publish-nightly"]
+        self.assertEqual(
+            nightly_call.get("uses"), "./.github/workflows/framework-nightly-publish.yml"
+        )
+        self.assertEqual(nightly_call.get("secrets"), "inherit")
+        self.assertEqual(
+            nightly_call["permissions"],
+            {
+                "contents": "write",
+                "actions": "read",
+                "attestations": "write",
+                "id-token": "write",
+            },
+        )
+        nightly_doc = yaml.safe_load(self.text("framework-nightly-publish.yml"))
+        nightly = nightly_doc["jobs"]["publish"]
+        self.assertEqual(nightly["environment"], "production-release")
         self.assertEqual(
             nightly["permissions"],
             {
@@ -1005,17 +1079,51 @@ class WorkflowContractTest(unittest.TestCase):
             },
         )
         nightly_steps = nightly["steps"]
+        preflight_idx = next(
+            i for i, step in enumerate(nightly_steps) if step.get("id") == "preflight"
+        )
+        reject_idx = next(
+            i for i, step in enumerate(nightly_steps) if step.get("id") == "framework"
+        )
+        reverify_idx = next(
+            i
+            for i, step in enumerate(nightly_steps)
+            if "prepare-framework-release.py verify" in str(step.get("run", ""))
+        )
+        feed_idx = next(i for i, step in enumerate(nightly_steps) if step.get("id") == "feed")
         publish_idx = next(
             i
             for i, step in enumerate(nightly_steps)
             if "publish-nightly" in str(step.get("run", ""))
+            and "--verify-only" not in str(step.get("run", ""))
+        )
+        withdraw_idx = next(
+            i
+            for i, step in enumerate(nightly_steps)
+            if "withdrawCandidate" in str(step.get("run", ""))
         )
         attest_idx = next(
             i
             for i, step in enumerate(nightly_steps)
             if str(step.get("uses", "")).startswith("actions/attest-build-provenance@")
         )
+        self.assertLess(preflight_idx, reject_idx)
+        self.assertLess(reject_idx, reverify_idx)
+        self.assertLess(reverify_idx, feed_idx)
+        self.assertLess(feed_idx, publish_idx)
+        self.assertLess(publish_idx, withdraw_idx)
         self.assertLess(publish_idx, attest_idx)
+        self.assertIn("--verify-only", nightly_steps[preflight_idx]["run"])
+        self.assertIn("node distribution/publish-framework.mjs", nightly_steps[feed_idx]["run"])
+        self.assertIn("--initialize", nightly_steps[feed_idx]["run"])
+        self.assertIn("failure()", str(nightly_steps[withdraw_idx].get("if", "")))
+        nightly_token_steps = [
+            step.get("name") for step in nightly_steps if "CLOUDFLARE_API_TOKEN" in json.dumps(step)
+        ]
+        self.assertEqual(
+            nightly_token_steps,
+            ["Stage immutable framework objects and request Nightly feed admission"],
+        )
         self.assertRegex(nightly_steps[attest_idx]["uses"], sha_action_re)
         nightly_subjects = nightly_steps[attest_idx]["with"]["subject-path"]
         for pattern in expected_patterns:

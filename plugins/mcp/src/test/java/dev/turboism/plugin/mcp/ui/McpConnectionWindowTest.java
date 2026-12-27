@@ -1,0 +1,487 @@
+package dev.turboism.plugin.mcp.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures;
+import dev.turboism.sdk.i18n.PluginLocalization;
+import java.awt.HeadlessException;
+import java.awt.event.WindowEvent;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import org.junit.jupiter.api.Test;
+
+final class McpConnectionWindowTest {
+
+    private static final String STDIO_CONFIG = "{\"command\":\"java\",\"args\":[\"/bridge.java\"]}";
+
+    @Test
+    void createsAndShowsLocalizedHistoryTableOnEdt() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final var window =
+                    new McpConnectionWindow(localization("unused"), new McpHttpServerTestFixtures.CapturingLogger());
+            try {
+                window.bind(() -> new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of()));
+                window.showAndFront();
+                final var frame = java.util.Arrays.stream(java.awt.Frame.getFrames())
+                        .filter(value -> value.isVisible() && value.getTitle().equals("window.connection-title"))
+                        .findFirst()
+                        .orElseThrow();
+                final var table = findTable(frame);
+                assertEquals(4, table.getColumnCount());
+                assertEquals("history.time", table.getColumnName(0));
+                assertEquals("history.detail", table.getColumnName(3));
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void agentPromptViewportReservesThreeTextRows() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final var window =
+                    new McpConnectionWindow(localization("unused"), new McpHttpServerTestFixtures.CapturingLogger());
+            try {
+                window.bind(() -> new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of()));
+                window.showAndFront();
+                final var frame = java.util.Arrays.stream(java.awt.Frame.getFrames())
+                        .filter(value -> value.isVisible() && value.getTitle().equals("window.connection-title"))
+                        .findFirst()
+                        .orElseThrow();
+                final var prompt = findByName(frame, javax.swing.JTextArea.class, "turboism-mcp.agent-prompt");
+                final var scroll = findByName(frame, javax.swing.JScrollPane.class, "turboism-mcp.agent-prompt-scroll");
+                assertEquals(3, prompt.getRows());
+                assertTrue(prompt.getLineWrap());
+                final int threeRows = prompt.getFontMetrics(prompt.getFont()).getHeight() * prompt.getRows()
+                        + scroll.getInsets().top
+                        + scroll.getInsets().bottom;
+                assertEquals(threeRows, scroll.getPreferredSize().height);
+                assertEquals(threeRows, scroll.getMinimumSize().height);
+                // A scroll pane alone minimums at one row, so a shorter parent used to collapse the
+                // prompt into a single narrow line. The three-row floor must survive that shrink.
+                final var credentials = scroll.getParent();
+                credentials.setSize(credentials.getWidth(), credentials.getPreferredSize().height - threeRows / 2);
+                credentials.validate();
+                assertEquals(threeRows, scroll.getHeight());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    private static <T extends java.awt.Component> T findByName(
+            final java.awt.Container parent, final Class<T> type, final String name) {
+        for (var child : parent.getComponents()) {
+            if (type.isInstance(child) && name.equals(child.getName())) return type.cast(child);
+            if (child instanceof java.awt.Container container) {
+                final var found = findByName(container, type, name);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static javax.swing.JTable findTable(final java.awt.Container parent) {
+        for (var child : parent.getComponents()) {
+            if (child instanceof javax.swing.JTable table) return table;
+            if (child instanceof java.awt.Container container) {
+                final var found = findTable(container);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void agentPromptCarriesEndpointAndStdioConfig() {
+        final var snapshot = new McpConnectionWindow.McpConnectionSnapshot(
+                URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of());
+
+        final String prompt = McpConnectionWindow.agentPrompt(localization("端点 {0} 配置 {1}"), snapshot);
+
+        assertEquals("端点 http://127.0.0.1:43123/mcp 配置 " + STDIO_CONFIG, prompt);
+    }
+
+    @Test
+    void agentPromptFallsBackToACompleteEnglishInstruction() {
+        final var snapshot = new McpConnectionWindow.McpConnectionSnapshot(
+                URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of());
+
+        final String prompt = McpConnectionWindow.agentPrompt(localization("⟦prompt.agent⟧"), snapshot);
+
+        assertTrue(prompt.startsWith("This is the Turboism MCP server."));
+        assertTrue(prompt.contains("http://127.0.0.1:43123/mcp"));
+        assertTrue(prompt.contains(STDIO_CONFIG));
+        assertTrue(prompt.contains("Bearer"));
+        assertFalse(prompt.contains("mcp.token value"));
+    }
+
+    @Test
+    void agentPromptReturnsEmptyWhenEndpointOrStdioConfigIsMissing() {
+        assertEquals(
+                "",
+                McpConnectionWindow.agentPrompt(
+                        localization("端点 {0} 配置 {1}"),
+                        new McpConnectionWindow.McpConnectionSnapshot(null, STDIO_CONFIG, List.of())));
+        assertEquals(
+                "",
+                McpConnectionWindow.agentPrompt(
+                        localization("端点 {0} 配置 {1}"),
+                        new McpConnectionWindow.McpConnectionSnapshot(
+                                URI.create("http://127.0.0.1:43123/mcp"), null, List.of())));
+        assertEquals(
+                "",
+                McpConnectionWindow.agentPrompt(
+                        localization("端点 {0} 配置 {1}"),
+                        new McpConnectionWindow.McpConnectionSnapshot(
+                                URI.create("http://127.0.0.1:43123/mcp"), "   ", List.of())));
+        assertEquals(
+                "",
+                McpConnectionWindow.agentPrompt(
+                        localization("端点 {0} 配置 {1}"),
+                        new McpConnectionWindow.McpConnectionSnapshot(null, null, List.of())));
+    }
+
+    @Test
+    void unavailableSnapshotShowsBannerDisablesCopyButtonsAndRecoversOnRefresh() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final var currentSnapshot =
+                    new AtomicReference<>(new McpConnectionWindow.McpConnectionSnapshot(null, null, List.of()));
+            final var window = new McpConnectionWindow(
+                    keyAwareLocalization(),
+                    new McpHttpServerTestFixtures.CapturingLogger(),
+                    ignored -> {},
+                    Clock.fixed(Instant.parse("2026-12-22T10:15:30Z"), ZoneId.systemDefault()));
+            try {
+                window.bind(currentSnapshot::get);
+                window.showAndFront();
+                final var frame = findVisibleFrame();
+                final var banner = findByName(frame, JLabel.class, "turboism-mcp.unavailable-banner");
+                final var copyEndpoint = findByName(frame, JButton.class, "turboism-mcp.copy-endpoint");
+                final var copyStdio = findByName(frame, JButton.class, "turboism-mcp.copy-stdio-config");
+                final var copyPrompt = findByName(frame, JButton.class, "turboism-mcp.copy-agent-prompt");
+                final var prompt = findByName(frame, JTextArea.class, "turboism-mcp.agent-prompt");
+                final var refreshButton = findButtonByText(frame, "button.refresh");
+
+                assertTrue(banner.isVisible());
+                assertEquals("status.server-unavailable", banner.getText());
+                assertFalse(copyEndpoint.isEnabled());
+                assertFalse(copyStdio.isEnabled());
+                assertFalse(copyPrompt.isEnabled());
+                assertEquals("", prompt.getText());
+
+                // Partial availability: endpoint present, stdio missing -> banner stays visible, only endpoint enabled
+                currentSnapshot.set(new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"), " ", List.of()));
+                refreshButton.doClick();
+                assertTrue(banner.isVisible());
+                assertTrue(copyEndpoint.isEnabled());
+                assertFalse(copyStdio.isEnabled());
+                assertFalse(copyPrompt.isEnabled());
+                assertEquals("", prompt.getText());
+
+                // Full availability: banner hides and all copy buttons enable
+                currentSnapshot.set(new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of()));
+                refreshButton.doClick();
+                assertFalse(banner.isVisible());
+                assertTrue(copyEndpoint.isEnabled());
+                assertTrue(copyStdio.isEnabled());
+                assertTrue(copyPrompt.isEnabled());
+                assertFalse(prompt.getText().isBlank());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void historySwitchesBetweenEmptyStateAndTableAndUpdatesRefreshTimestamp() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final Instant t1 = Instant.parse("2026-12-22T10:15:30Z");
+            final Instant t2 = Instant.parse("2026-12-22T10:16:45Z");
+            final Instant t3 = Instant.parse("2026-12-22T10:17:00Z");
+            final var now = new AtomicReference<>(t1);
+            final Clock mutableClock = new Clock() {
+                @Override
+                public ZoneId getZone() {
+                    return ZoneId.systemDefault();
+                }
+
+                @Override
+                public Clock withZone(final ZoneId zone) {
+                    return this;
+                }
+
+                @Override
+                public Instant instant() {
+                    return now.get();
+                }
+            };
+            final DateTimeFormatter formatter =
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+            final var currentSnapshot = new AtomicReference<>(new McpConnectionWindow.McpConnectionSnapshot(
+                    URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of()));
+            final var window = new McpConnectionWindow(
+                    keyAwareLocalization(),
+                    new McpHttpServerTestFixtures.CapturingLogger(),
+                    ignored -> {},
+                    mutableClock);
+            try {
+                window.bind(currentSnapshot::get);
+                window.showAndFront();
+                final var frame = findVisibleFrame();
+                final var emptyCard = findByName(frame, JPanel.class, "turboism-mcp.history-empty");
+                final var tableScroll = findByName(frame, JScrollPane.class, "turboism-mcp.history-scroll");
+                final var lastRefreshed = findByName(frame, JLabel.class, "turboism-mcp.last-refreshed");
+                final var refreshButton = findButtonByText(frame, "button.refresh");
+
+                assertTrue(emptyCard.isVisible());
+                assertFalse(tableScroll.isVisible());
+                assertEquals("Last refreshed: " + formatter.format(t1), lastRefreshed.getText());
+
+                now.set(t2);
+                currentSnapshot.set(new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"),
+                        STDIO_CONFIG,
+                        List.of(new McpConnectionHistory.Entry(
+                                t2, McpConnectionHistory.Event.SESSION_CREATED, "claude-code", "initialized"))));
+                refreshButton.doClick();
+
+                assertFalse(emptyCard.isVisible());
+                assertTrue(tableScroll.isVisible());
+                assertEquals(1, findTable(frame).getRowCount());
+                assertEquals("Last refreshed: " + formatter.format(t2), lastRefreshed.getText());
+
+                now.set(t3);
+                currentSnapshot.set(new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of()));
+                refreshButton.doClick();
+
+                assertTrue(emptyCard.isVisible());
+                assertFalse(tableScroll.isVisible());
+                assertEquals("Last refreshed: " + formatter.format(t3), lastRefreshed.getText());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void copyShowsInlineFeedbackRestartsTimerHandlesErrorsAndStopsTimerOnCloseAndDispose() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final List<String> copied = new ArrayList<>();
+            final var window = new McpConnectionWindow(
+                    keyAwareLocalization(),
+                    new McpHttpServerTestFixtures.CapturingLogger(),
+                    copied::add,
+                    Clock.fixed(Instant.parse("2026-12-22T10:15:30Z"), ZoneId.systemDefault()));
+            try {
+                window.bind(() -> new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of()));
+                window.showAndFront();
+                final var frame = findVisibleFrame();
+                final var copyEndpoint = findByName(frame, JButton.class, "turboism-mcp.copy-endpoint");
+                final var copyStdio = findByName(frame, JButton.class, "turboism-mcp.copy-stdio-config");
+                final var copyPrompt = findByName(frame, JButton.class, "turboism-mcp.copy-agent-prompt");
+                final var feedback = findByName(frame, JLabel.class, "turboism-mcp.copy-feedback");
+
+                copyEndpoint.doClick();
+                assertEquals(List.of("http://127.0.0.1:43123/mcp"), copied);
+                assertEquals("status.endpoint-copied", feedback.getText());
+                assertTrue(window.copyFeedbackTimerRunning());
+
+                // Rapid subsequent click updates message and keeps the single timer active
+                copyStdio.doClick();
+                assertEquals(2, copied.size());
+                assertEquals(STDIO_CONFIG, copied.get(1));
+                assertEquals("status.stdio-config-copied", feedback.getText());
+                assertTrue(window.copyFeedbackTimerRunning());
+
+                copyPrompt.doClick();
+                assertEquals(3, copied.size());
+                assertEquals("status.agent-prompt-copied", feedback.getText());
+                assertTrue(window.copyFeedbackTimerRunning());
+
+                // Closing the window stops the timer and clears the feedback label
+                frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
+                assertFalse(window.copyFeedbackTimerRunning());
+                assertEquals(" ", feedback.getText());
+
+                // Starting timer again and disposing stops it cleanly
+                copyEndpoint.doClick();
+                assertTrue(window.copyFeedbackTimerRunning());
+                window.dispose();
+                assertFalse(window.copyFeedbackTimerRunning());
+            } finally {
+                window.dispose();
+            }
+        });
+
+        for (final RuntimeException failure : List.of(
+                new IllegalStateException("clipboard busy"),
+                new HeadlessException("headless"),
+                new SecurityException("denied"))) {
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final var window = new McpConnectionWindow(
+                        keyAwareLocalization(),
+                        new McpHttpServerTestFixtures.CapturingLogger(),
+                        ignored -> {
+                            throw failure;
+                        },
+                        Clock.fixed(Instant.parse("2026-12-22T10:15:30Z"), ZoneId.systemDefault()));
+                try {
+                    window.bind(() -> new McpConnectionWindow.McpConnectionSnapshot(
+                            URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of()));
+                    window.showAndFront();
+                    final var frame = findVisibleFrame();
+                    final var copyEndpoint = findByName(frame, JButton.class, "turboism-mcp.copy-endpoint");
+                    final var feedback = findByName(frame, JLabel.class, "turboism-mcp.copy-feedback");
+
+                    copyEndpoint.doClick();
+                    assertEquals("status.copy-failed", feedback.getText());
+                    assertTrue(window.copyFeedbackTimerRunning());
+                } finally {
+                    window.dispose();
+                    assertFalse(window.copyFeedbackTimerRunning());
+                }
+            });
+        }
+    }
+
+    @Test
+    void i18nBundlesMatchBaselineKeysWithNoBlankValues() throws Exception {
+        final Set<String> baseline = new TreeSet<>();
+        try (var stream = getClass().getResourceAsStream("/META-INF/turboism/i18n/baseline-keys.txt");
+                var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.isBlank()) {
+                    assertTrue(baseline.add(line.trim()), "Duplicate key in baseline-keys.txt: " + line);
+                }
+            }
+        }
+        assertTrue(baseline.contains("history.empty.title"));
+        assertTrue(baseline.contains("history.empty.guidance"));
+        assertTrue(baseline.contains("status.copy-failed"));
+        assertTrue(baseline.contains("status.last-refreshed"));
+        assertTrue(baseline.contains("status.server-unavailable"));
+
+        for (final String bundle : List.of(
+                "messages.properties",
+                "messages_en.properties",
+                "messages_ja.properties",
+                "messages_ko.properties",
+                "messages_zh_Hans.properties",
+                "messages_zh_Hant.properties")) {
+            final Properties props = new Properties();
+            try (var stream = getClass().getResourceAsStream("/META-INF/turboism/i18n/" + bundle);
+                    var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                props.load(reader);
+            }
+            assertEquals(baseline, new TreeSet<>(props.stringPropertyNames()), "Key mismatch in " + bundle);
+            for (final String key : baseline) {
+                assertFalse(props.getProperty(key, "").isBlank(), "Blank value for " + key + " in " + bundle);
+            }
+        }
+    }
+
+    private static java.awt.Frame findVisibleFrame() {
+        return java.util.Arrays.stream(java.awt.Frame.getFrames())
+                .filter(value -> value.isVisible() && value.getTitle().equals("window.connection-title"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static JButton findButtonByText(final java.awt.Container parent, final String text) {
+        for (var child : parent.getComponents()) {
+            if (child instanceof JButton button && text.equals(button.getText())) return button;
+            if (child instanceof java.awt.Container container) {
+                final var found = findButtonByText(container, text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static PluginLocalization keyAwareLocalization() {
+        return new PluginLocalization() {
+            @Override
+            public Locale locale() {
+                return Locale.ENGLISH;
+            }
+
+            @Override
+            public String text(final String key) {
+                return key;
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                if ("status.last-refreshed".equals(key)) {
+                    return java.text.MessageFormat.format("Last refreshed: {0}", arguments);
+                }
+                if ("prompt.agent".equals(key)) {
+                    return java.text.MessageFormat.format("Prompt {0} {1}", arguments);
+                }
+                return key;
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return true;
+            }
+        };
+    }
+
+    private static PluginLocalization localization(final String pattern) {
+        return new PluginLocalization() {
+            @Override
+            public Locale locale() {
+                return Locale.SIMPLIFIED_CHINESE;
+            }
+
+            @Override
+            public String text(final String key) {
+                return key;
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                return java.text.MessageFormat.format(pattern, arguments);
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return true;
+            }
+        };
+    }
+}

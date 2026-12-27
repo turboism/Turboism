@@ -11,12 +11,12 @@
       "max_matches": 4,
       "rationale": "Explicit user-enabled performance probe periodic reporter scheduling and deadline-bounded target admission wait."
     },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java": {
+    "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/AcpMotion.java": {
       "category": "animation",
       "max_matches": 2,
       "rationale": "UI motion frame interpolation timer in ACP plugin."
     },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/TaskbarAttention.java": {
+    "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/TaskbarAttention.java": {
       "category": "animation",
       "max_matches": 2,
       "rationale": "Taskbar attention flash interval timer in ACP plugin."
@@ -26,7 +26,7 @@
       "max_matches": 2,
       "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
     },
-    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpConnectionWindow.java": {
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/ui/McpConnectionWindow.java": {
       "category": "plugin-legacy",
       "max_matches": 2,
       "rationale": "Existing plugin connection window refresh timer; tracked separately."

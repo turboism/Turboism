@@ -68,7 +68,6 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     /** Classpath location of the bundled managed-Graal pin (packaging/managed-graal.json). */
     private static final String MANAGED_GRAAL_RESOURCE = "/META-INF/turboism/managed-graal.json";
 
-    private static final String JAVA_ARCHIVE_SUFFIX = ".jar";
     private static final String JAVA_VERSION_OPTION = "-version";
 
     private static final JsonNode MANAGED_GRAAL_MANIFEST = loadManagedGraalManifest();
@@ -111,9 +110,6 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(20);
     private static final Duration REQUEST_TIMEOUT = Duration.ofHours(4);
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(30);
-    private static final int PROBE_STREAM_WORKERS = 2;
-    private static final int PROBE_STREAM_QUEUE_CAPACITY = 2;
-    private static final String PROBE_STREAM_THREAD_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-graal-probe-stream";
     private static final String ACTIVATION_MARKER_NAME = ".runtime-activation";
     private static final String PREVIOUS_RUNTIME_NAME = ".runtime-previous";
     private static final ObjectMapper PROTOCOL_JSON = RuntimeJson.standard();

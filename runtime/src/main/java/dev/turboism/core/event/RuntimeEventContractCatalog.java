@@ -6,6 +6,7 @@ import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
@@ -22,12 +23,18 @@ import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
@@ -51,10 +58,14 @@ import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
 import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Runtime authority for event ownership, lane classification, publication rules, and synchronous
@@ -83,7 +94,10 @@ public final class RuntimeEventContractCatalog {
             BackupCompletedEvent.class,
             ExportLifecycleEvent.class,
             EditSessionLifecycleEvent.class,
-            TemporaryDeformLifecycleEvent.class);
+            TemporaryDeformLifecycleEvent.class,
+            ModelObjectLifecycleEvent.class,
+            AuthoringTransactionLifecycleEvent.class,
+            ExternalAppLinkLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -138,6 +152,13 @@ public final class RuntimeEventContractCatalog {
             TextureAtlasLifecycleEvent.class,
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
+            ModelObjectLifecycleEvent.class,
+            AuthoringTransactionLifecycleEvent.class,
+            PhysicsSettingsLifecycleEvent.class,
+            PhysicsBakeLifecycleEvent.class,
+            ModelTemplateLifecycleEvent.class,
+            MeshEditLifecycleEvent.class,
+            PsdTextureReplaceLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,
@@ -187,7 +208,107 @@ public final class RuntimeEventContractCatalog {
             RotationDeformerBaseAngleEvent.Before.class,
             RotationDeformerFormEvent.Before.class);
 
+    private static final Set<Class<? extends EventBus.TurboismEvent>> BEFORE_VETO_EVENT_TYPES =
+            collectRuntimeOwnedConcreteSubtypes(
+                    type -> CancellableEvent.class.isAssignableFrom(type) && "BeforeVeto".equals(type.getSimpleName()));
+
+    private static final Set<Class<? extends EventBus.TurboismEvent>> READ_ONLY_BEFORE_OBSERVATION_TYPES =
+            collectRuntimeOwnedConcreteSubtypes(type -> "Before".equals(type.getSimpleName())
+                    && TurboismEvent.declaredDeliveryMode(type)
+                            .filter(mode -> mode == TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
+                            .isPresent());
+
+    private static final int MAX_DYNAMIC_EVENT_TYPE_CACHE_SIZE = 512;
+    private static final Class<?> UNRESOLVED_EVENT_TYPE = Void.class;
+
+    private static final Map<String, Class<?>> KNOWN_EVENT_TYPES_BY_NAME = buildKnownEventTypesByName();
+
+    private static final ConcurrentMap<String, Class<?>> RESOLVED_EVENT_TYPE_CACHE = new ConcurrentHashMap<>();
+
     RuntimeEventContractCatalog() {}
+
+    private static Map<String, Class<?>> buildKnownEventTypesByName() {
+        final Map<String, Class<?>> types = new HashMap<>();
+        for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
+            collectEventHierarchyTypes(family, types);
+        }
+        for (Class<? extends EventBus.TurboismEvent> family : RUNTIME_OWNED_FAMILIES) {
+            collectEventHierarchyTypes(family, types);
+        }
+        return Map.copyOf(types);
+    }
+
+    private static void collectEventHierarchyTypes(final Class<?> type, final Map<String, Class<?>> out) {
+        if (type == null || out.putIfAbsent(type.getName(), type) != null) {
+            return;
+        }
+        final Class<?>[] permitted = type.getPermittedSubclasses();
+        if (permitted != null) {
+            for (Class<?> sub : permitted) {
+                collectEventHierarchyTypes(sub, out);
+            }
+        }
+        for (Class<?> nested : type.getDeclaredClasses()) {
+            if (EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
+                collectEventHierarchyTypes(nested, out);
+            }
+        }
+    }
+
+    /**
+     * Returns the authoritative unmodifiable set of all Runtime-owned {@code BeforeVeto} event
+     * types discovered from {@link #RUNTIME_OWNED_FAMILIES}.
+     *
+     * @return immutable set of all {@code BeforeVeto} event classes
+     */
+    public static Set<Class<? extends EventBus.TurboismEvent>> beforeVetoEventTypes() {
+        return BEFORE_VETO_EVENT_TYPES;
+    }
+
+    /**
+     * Returns the authoritative unmodifiable set of all Runtime-owned read-only {@code Before}
+     * observation event types declaring {@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION}.
+     *
+     * @return immutable set of all read-only {@code Before} observation event classes
+     */
+    public static Set<Class<? extends EventBus.TurboismEvent>> readOnlyBeforeObservationTypes() {
+        return READ_ONLY_BEFORE_OBSERVATION_TYPES;
+    }
+
+    private static Set<Class<? extends EventBus.TurboismEvent>> collectRuntimeOwnedConcreteSubtypes(
+            final java.util.function.Predicate<Class<? extends EventBus.TurboismEvent>> filter) {
+        final java.util.LinkedHashSet<Class<? extends EventBus.TurboismEvent>> found = new java.util.LinkedHashSet<>();
+        final java.util.Set<Class<?>> visited = new java.util.HashSet<>();
+        for (Class<? extends EventBus.TurboismEvent> family : RUNTIME_OWNED_FAMILIES) {
+            collectConcreteSubtypes(family, visited, found, filter);
+        }
+        return Set.copyOf(found);
+    }
+
+    private static void collectConcreteSubtypes(
+            final Class<?> candidate,
+            final java.util.Set<Class<?>> visited,
+            final java.util.Set<Class<? extends EventBus.TurboismEvent>> found,
+            final java.util.function.Predicate<Class<? extends EventBus.TurboismEvent>> filter) {
+        if (candidate == null || !visited.add(candidate)) {
+            return;
+        }
+        if (EventBus.TurboismEvent.class.isAssignableFrom(candidate)
+                && !candidate.isInterface()
+                && !java.lang.reflect.Modifier.isAbstract(candidate.getModifiers())) {
+            final Class<? extends EventBus.TurboismEvent> eventClass =
+                    candidate.asSubclass(EventBus.TurboismEvent.class);
+            if (filter.test(eventClass)) {
+                found.add(eventClass);
+            }
+        }
+        final Class<?>[] permitted = candidate.getPermittedSubclasses();
+        if (permitted != null) {
+            for (Class<?> sub : permitted) {
+                collectConcreteSubtypes(sub, visited, found, filter);
+            }
+        }
+    }
 
     /**
      * Returns the authoritative unmodifiable set of the 13 mutable object-state {@code Before}
@@ -269,6 +390,65 @@ public final class RuntimeEventContractCatalog {
     /** Reports whether {@code eventType} belongs to the critical lifecycle lane. */
     static boolean isCritical(final Class<?> eventType) {
         return deliveryLane(eventType) == DeliveryLane.CRITICAL;
+    }
+
+    /**
+     * Resolves {@code eventTypeName} to a concrete {@link EventBus.TurboismEvent} class that is
+     * assignable to {@code routeType}, falling back to {@code routeType} whenever the reported name
+     * is blank, unresolvable, not a {@code TurboismEvent}, or incompatible with {@code routeType}.
+     */
+    static Class<?> resolveCompatibleEventType(final String eventTypeName, final Class<?> routeType) {
+        final Class<?> fallback = Objects.requireNonNull(routeType, "routeType");
+        if (eventTypeName == null
+                || eventTypeName.isBlank()
+                || fallback.getName().equals(eventTypeName)) {
+            return fallback;
+        }
+        Class<?> resolved = KNOWN_EVENT_TYPES_BY_NAME.get(eventTypeName);
+        if (resolved == null) {
+            resolved = RESOLVED_EVENT_TYPE_CACHE.get(eventTypeName);
+            if (resolved == null) {
+                resolved = loadTurboismEventType(eventTypeName);
+                if (RESOLVED_EVENT_TYPE_CACHE.size() < MAX_DYNAMIC_EVENT_TYPE_CACHE_SIZE) {
+                    RESOLVED_EVENT_TYPE_CACHE.putIfAbsent(eventTypeName, resolved);
+                }
+            }
+        }
+        if (resolved != UNRESOLVED_EVENT_TYPE && fallback.isAssignableFrom(resolved)) {
+            return resolved;
+        }
+        return fallback;
+    }
+
+    private static Class<?> loadTurboismEventType(final String eventTypeName) {
+        try {
+            final Class<?> candidate =
+                    Class.forName(eventTypeName, false, RuntimeEventContractCatalog.class.getClassLoader());
+            if (EventBus.TurboismEvent.class.isAssignableFrom(candidate)) {
+                return candidate;
+            }
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            // Unresolved plugin-private or external event class name; fall back to route type.
+        }
+        return UNRESOLVED_EVENT_TYPE;
+    }
+
+    /**
+     * Reports whether the concrete event identified by binary class name {@code eventTypeName}
+     * belongs to the critical lifecycle lane for a route subscribed to {@code routeType}.
+     *
+     * <p>A critical {@code routeType} is never downgraded regardless of {@code eventTypeName}, and
+     * a non-critical {@code routeType} is only treated as critical when {@code eventTypeName}
+     * resolves to a {@link EventBus.TurboismEvent} subtype assignable to {@code routeType}.</p>
+     */
+    static boolean isCritical(final String eventTypeName, final Class<?> routeType) {
+        if (routeType == null) {
+            return false;
+        }
+        if (isCritical(routeType)) {
+            return true;
+        }
+        return isCritical(resolveCompatibleEventType(eventTypeName, routeType));
     }
 
     /** Reports whether {@code eventType} is a synchronous delivery contract. */

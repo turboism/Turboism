@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -52,6 +53,12 @@ class NativeExportSettingsDialogBridgeTest {
                 calls.add("decide");
                 return Boolean.TRUE;
             }
+
+            @Override
+            public void settleNativeExport(final Boolean succeeded, final Throwable failure) {
+                calls.add("settle:" + succeeded + ":"
+                        + (failure == null ? "none" : failure.getClass().getSimpleName()));
+            }
         });
 
         final Object owner = new Object();
@@ -59,9 +66,11 @@ class NativeExportSettingsDialogBridgeTest {
         assertNotNull(System.getProperties().get(NativeExportSettingsDialogBridge.ATTACH_KEY));
         assertNotNull(System.getProperties().get(NativeExportSettingsDialogBridge.CANCEL_KEY));
         assertNotNull(System.getProperties().get(NativeExportSettingsDialogBridge.DECIDE_KEY));
+        assertNotNull(System.getProperties().get(NativeExportSettingsDialogBridge.SETTLE_KEY));
         assertTrue(System.getProperties().get(NativeExportSettingsDialogBridge.ATTACH_KEY) instanceof BiFunction);
         assertTrue(System.getProperties().get(NativeExportSettingsDialogBridge.CANCEL_KEY) instanceof Consumer);
         assertTrue(System.getProperties().get(NativeExportSettingsDialogBridge.DECIDE_KEY) instanceof Function);
+        assertTrue(System.getProperties().get(NativeExportSettingsDialogBridge.SETTLE_KEY) instanceof BiConsumer);
 
         @SuppressWarnings("unchecked")
         final BiFunction<Object, Object, Object> attach = (BiFunction<Object, Object, Object>)
@@ -81,11 +90,18 @@ class NativeExportSettingsDialogBridgeTest {
         assertSame(Boolean.TRUE, decide.apply(owner));
         assertEquals(List.of("attach", "cancel", "decide"), calls);
 
+        @SuppressWarnings("unchecked")
+        final BiConsumer<Object, Object> settle =
+                (BiConsumer<Object, Object>) System.getProperties().get(NativeExportSettingsDialogBridge.SETTLE_KEY);
+        settle.accept(Boolean.TRUE, null);
+        assertEquals(List.of("attach", "cancel", "decide", "settle:true:none"), calls);
+
         installed.close();
         installed = null;
         assertNull(System.getProperties().get(NativeExportSettingsDialogBridge.ATTACH_KEY));
         assertNull(System.getProperties().get(NativeExportSettingsDialogBridge.CANCEL_KEY));
         assertNull(System.getProperties().get(NativeExportSettingsDialogBridge.DECIDE_KEY));
+        assertNull(System.getProperties().get(NativeExportSettingsDialogBridge.SETTLE_KEY));
 
         // Reinstall after teardown must succeed and carry the new handler.
         installed = NativeExportSettingsDialogBridge.install((owner2, container2) -> null);

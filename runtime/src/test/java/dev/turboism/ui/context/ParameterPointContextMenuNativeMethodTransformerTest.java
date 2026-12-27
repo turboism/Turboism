@@ -16,17 +16,19 @@ import org.objectweb.asm.Opcodes;
 
 class ParameterPointContextMenuNativeMethodTransformerTest {
 
+    private static final String OWNER = "com/live2d/cubism/view/palette/parameter/ui/ac";
+
     @Test
     void reportsExactCurrentContextAfterTheNativeShowMethod() throws Exception {
         final Loader loader = new Loader();
         final ParameterPointContextMenuNativeMethodTransformer transformer =
                 new ParameterPointContextMenuNativeMethodTransformer(
-                        "fixture/Q", "a", "(Ljava/lang/Object;II)V", "i", loader);
-        assertNull(transformer.transform(null, loader, "fixture/Q", null, null, qClass(2)));
-        final byte[] transformed = transformer.transform(null, loader, "fixture/Q", null, null, qClass(1));
+                        OWNER, "a", "(Ljava/lang/Object;II)V", "i", loader);
+        assertNull(transformer.transform(null, loader, OWNER, null, null, qClass(2)));
+        final byte[] transformed = transformer.transform(null, loader, OWNER, null, null, qClass(1));
         assertNotNull(transformed);
         loader.define("com.live2d.ui.menu.k", menuClass());
-        final Class<?> type = loader.define("fixture.Q", transformed);
+        final Class<?> type = loader.define(OWNER.replace('/', '.'), transformed);
         final Object q = type.getConstructor().newInstance();
         final Object context = new Object();
         final List<Object> observed = new ArrayList<>();
@@ -42,9 +44,23 @@ class ParameterPointContextMenuNativeMethodTransformerTest {
         assertSame(context, observed.get(2));
     }
 
+    @Test
+    void rejectsUnsupportedOwnerOrMenuGetterFailClosed() {
+        final Loader loader = new Loader();
+        final ParameterPointContextMenuNativeMethodTransformer wrongGetter =
+                new ParameterPointContextMenuNativeMethodTransformer(
+                        OWNER, "a", "(Ljava/lang/Object;II)V", "wrongGetter", loader);
+        assertNull(wrongGetter.transform(null, loader, OWNER, null, null, qClass(1)));
+
+        final ParameterPointContextMenuNativeMethodTransformer wrongOwner =
+                new ParameterPointContextMenuNativeMethodTransformer(
+                        "fixture/WrongOwner", "a", "(Ljava/lang/Object;II)V", "i", loader);
+        assertNull(wrongOwner.transform(null, loader, "fixture/WrongOwner", null, null, qClass(1)));
+    }
+
     private static byte[] qClass(final int matchingMethods) {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Q", null, "java/lang/Object", null);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, OWNER, null, "java/lang/Object", null);
         writer.visitField(
                         Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
                         "MENU",
@@ -64,14 +80,14 @@ class ParameterPointContextMenuNativeMethodTransformerTest {
         staticInit.visitTypeInsn(Opcodes.NEW, "com/live2d/ui/menu/k");
         staticInit.visitInsn(Opcodes.DUP);
         staticInit.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/ui/menu/k", "<init>", "()V", false);
-        staticInit.visitFieldInsn(Opcodes.PUTSTATIC, "fixture/Q", "MENU", "Lcom/live2d/ui/menu/k;");
+        staticInit.visitFieldInsn(Opcodes.PUTSTATIC, OWNER, "MENU", "Lcom/live2d/ui/menu/k;");
         staticInit.visitInsn(Opcodes.RETURN);
         staticInit.visitMaxs(0, 0);
         staticInit.visitEnd();
         final MethodVisitor getter = writer.visitMethod(
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "i", "()Lcom/live2d/ui/menu/k;", null, null);
         getter.visitCode();
-        getter.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Q", "MENU", "Lcom/live2d/ui/menu/k;");
+        getter.visitFieldInsn(Opcodes.GETSTATIC, OWNER, "MENU", "Lcom/live2d/ui/menu/k;");
         getter.visitInsn(Opcodes.ARETURN);
         getter.visitMaxs(0, 0);
         getter.visitEnd();

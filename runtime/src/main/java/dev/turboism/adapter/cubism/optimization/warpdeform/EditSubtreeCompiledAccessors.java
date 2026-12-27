@@ -29,7 +29,6 @@ public final class EditSubtreeCompiledAccessors {
     private static final String OVERLAY_OPS_INTERNAL =
             OverlayOps.class.getName().replace('.', '/');
     private static final String OBJECT_INTERNAL = "java/lang/Object";
-    private static final String LIST_INTERNAL = "java/util/List";
     private static final String OBJECT_CTORS_DESC = "()V";
 
     // Host owners have exactly one declaration in this family; the compiler only names them here.

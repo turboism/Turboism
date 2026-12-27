@@ -46,9 +46,9 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
 
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    private static final String FUNCTION2_DESC = "Lkotlin/jvm/functions/Function2;";
-
     private final String ownerInternalName;
+    private final String exportEntryMethod;
+    private final String exportEntryDescriptor;
     private final String moc3HostMethod;
     private final String moc3HostDescriptor;
     private final String moc3ChooserName;
@@ -61,6 +61,8 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
 
     public ProtectedExportChooserRedirectTransformer(
             final String ownerInternalName,
+            final String exportEntryMethod,
+            final String exportEntryDescriptor,
             final String moc3HostMethod,
             final String moc3HostDescriptor,
             final String moc3ChooserName,
@@ -71,6 +73,8 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
             final String gatedChooserDescriptor,
             final ClassLoader expectedClassLoader) {
         this.ownerInternalName = Requirements.text(ownerInternalName, "ownerInternalName");
+        this.exportEntryMethod = Requirements.text(exportEntryMethod, "exportEntryMethod");
+        this.exportEntryDescriptor = Requirements.text(exportEntryDescriptor, "exportEntryDescriptor");
         this.moc3HostMethod = Requirements.text(moc3HostMethod, "moc3HostMethod");
         this.moc3HostDescriptor = Requirements.text(moc3HostDescriptor, "moc3HostDescriptor");
         this.moc3ChooserName = Requirements.text(moc3ChooserName, "moc3ChooserName");
@@ -95,6 +99,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
             return null;
         }
         final boolean[] markerFound = {false};
+        final boolean[] entryShape = {false};
         final boolean[] moc3Shape = {false};
         final boolean[] gatedShape = {false};
         return AdapterBytecode.rewriteClass(
@@ -124,6 +129,9 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
                             final String[] exceptions) {
                         final MethodVisitor delegate =
                                 super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (exportEntryMethod.equals(name) && exportEntryDescriptor.equals(descriptor)) {
+                            return new EntrySettlementMethodVisitor(delegate, classVersion, markerFound, entryShape);
+                        }
                         if (moc3HostMethod.equals(name) && moc3HostDescriptor.equals(descriptor)) {
                             return new RedirectMethodVisitor(
                                     delegate,
@@ -145,7 +153,152 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
                         return delegate;
                     }
                 },
-                () -> !markerFound[0] && moc3Shape[0] && gatedShape[0]);
+                () -> !markerFound[0] && entryShape[0] && moc3Shape[0] && gatedShape[0]);
+    }
+
+    private static boolean isBridgeMarker(final Object value) {
+        return SlotBridgeEmitter.matchesSlotLdc(value, CubismExportHostProfile.CHOOSER_REDIRECT_KEY)
+                || SlotBridgeEmitter.matchesSlotLdc(value, CubismExportHostProfile.EXPORT_SETTLE_KEY);
+    }
+
+    private static void emitSettleVoidReturn(final MethodVisitor mv, final int classVersion) {
+        final Label skip = new Label();
+        final Label done = new Label();
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, CubismExportHostProfile.EXPORT_SETTLE_KEY);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiConsumer");
+        mv.visitJumpInsn(Opcodes.IFEQ, skip);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiConsumer");
+        mv.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Boolean", "FALSE", "Ljava/lang/Boolean;");
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                "java/util/function/BiConsumer",
+                "accept",
+                "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                true);
+        mv.visitJumpInsn(Opcodes.GOTO, done);
+        mv.visitLabel(skip);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitLabel(done);
+    }
+
+    private static void emitSettleBooleanReturn(final MethodVisitor mv, final int classVersion) {
+        final Label skip = new Label();
+        final Label done = new Label();
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Boolean", "valueOf", "(Z)Ljava/lang/Boolean;", false);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, CubismExportHostProfile.EXPORT_SETTLE_KEY);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiConsumer");
+        mv.visitJumpInsn(Opcodes.IFEQ, skip);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiConsumer");
+        mv.visitInsn(Opcodes.SWAP);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                "java/util/function/BiConsumer",
+                "accept",
+                "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                true);
+        mv.visitJumpInsn(Opcodes.GOTO, done);
+        mv.visitLabel(skip);
+        mv.visitInsn(Opcodes.POP2);
+        mv.visitLabel(done);
+    }
+
+    private static void emitSettleThrowable(final MethodVisitor mv, final int classVersion) {
+        final Label skip = new Label();
+        final Label done = new Label();
+        mv.visitInsn(Opcodes.DUP);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, CubismExportHostProfile.EXPORT_SETTLE_KEY);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiConsumer");
+        mv.visitJumpInsn(Opcodes.IFEQ, skip);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiConsumer");
+        mv.visitInsn(Opcodes.SWAP);
+        mv.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Boolean", "FALSE", "Ljava/lang/Boolean;");
+        mv.visitInsn(Opcodes.SWAP);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                "java/util/function/BiConsumer",
+                "accept",
+                "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                true);
+        mv.visitJumpInsn(Opcodes.GOTO, done);
+        mv.visitLabel(skip);
+        mv.visitInsn(Opcodes.POP2);
+        mv.visitLabel(done);
+    }
+
+    private static final class EntrySettlementMethodVisitor extends MethodVisitor {
+        private final int classVersion;
+        private final boolean[] markerFound;
+        private final boolean[] shape;
+        private final Label methodStart = new Label();
+        private final Label methodEnd = new Label();
+        private final Label throwHandler = new Label();
+        private boolean sawMarker;
+        private boolean emitting;
+        private boolean sawReturn;
+
+        private EntrySettlementMethodVisitor(
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean[] markerFound,
+                final boolean[] shape) {
+            super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
+            this.markerFound = markerFound;
+            this.shape = shape;
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            super.visitLabel(methodStart);
+        }
+
+        @Override
+        public void visitLdcInsn(final Object value) {
+            if (!emitting && isBridgeMarker(value)) {
+                sawMarker = true;
+                markerFound[0] = true;
+            }
+            super.visitLdcInsn(value);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (!sawMarker && !emitting && opcode == Opcodes.RETURN) {
+                sawReturn = true;
+                emitting = true;
+                try {
+                    emitSettleVoidReturn(mv, classVersion);
+                } finally {
+                    emitting = false;
+                }
+            }
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(final int maxStack, final int maxLocals) {
+            if (!sawMarker && sawReturn) {
+                emitting = true;
+                try {
+                    super.visitLabel(methodEnd);
+                    super.visitLabel(throwHandler);
+                    emitSettleThrowable(mv, classVersion);
+                    super.visitInsn(Opcodes.ATHROW);
+                    super.visitTryCatchBlock(methodStart, methodEnd, throwHandler, "java/lang/Throwable");
+                } finally {
+                    emitting = false;
+                }
+                shape[0] = true;
+            }
+            super.visitMaxs(maxStack, maxLocals);
+        }
     }
 
     private final class RedirectMethodVisitor extends MethodVisitor {
@@ -154,9 +307,13 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
         private final boolean[] shape;
         private final String chooserName;
         private final String chooserDescriptor;
+        private final Label methodStart = new Label();
+        private final Label methodEnd = new Label();
+        private final Label throwHandler = new Label();
         private boolean sawMarker;
         private boolean emitting;
         private boolean callsiteFound;
+        private boolean sawReturn;
         private boolean invalid;
 
         private RedirectMethodVisitor(
@@ -175,10 +332,16 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
         }
 
         @Override
+        public void visitCode() {
+            super.visitCode();
+            super.visitLabel(methodStart);
+        }
+
+        @Override
         public void visitLdcInsn(final Object value) {
             // Only an LDC already present in the original bytes (a previous transform)
             // marks the class as redirected; our own emission is guarded.
-            if (!emitting && SlotBridgeEmitter.matchesSlotLdc(value, CubismExportHostProfile.CHOOSER_REDIRECT_KEY)) {
+            if (!emitting && isBridgeMarker(value)) {
                 sawMarker = true;
                 markerFound[0] = true;
             }
@@ -212,8 +375,32 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
         }
 
         @Override
+        public void visitInsn(final int opcode) {
+            if (!sawMarker && !emitting && !invalid && opcode == Opcodes.IRETURN) {
+                sawReturn = true;
+                emitting = true;
+                try {
+                    emitSettleBooleanReturn(mv, classVersion);
+                } finally {
+                    emitting = false;
+                }
+            }
+            super.visitInsn(opcode);
+        }
+
+        @Override
         public void visitMaxs(final int maxStack, final int maxLocals) {
-            if (!sawMarker && callsiteFound && !invalid) {
+            if (!sawMarker && callsiteFound && sawReturn && !invalid) {
+                emitting = true;
+                try {
+                    super.visitLabel(methodEnd);
+                    super.visitLabel(throwHandler);
+                    emitSettleThrowable(mv, classVersion);
+                    super.visitInsn(Opcodes.ATHROW);
+                    super.visitTryCatchBlock(methodStart, methodEnd, throwHandler, "java/lang/Throwable");
+                } finally {
+                    emitting = false;
+                }
                 shape[0] = true;
             }
             super.visitMaxs(maxStack, maxLocals);

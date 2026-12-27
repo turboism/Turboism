@@ -39,7 +39,6 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     private static final String METHOD_SIZE = "size";
     private static final String METHOD_HAS_NEXT = "hasNext";
     private static final String DESC_INT_VOID = "()I";
-    private static final String DESC_BOOL_VOID = "()Z";
     private static final String METHOD_GET_DISPLAY_FRAME = "getDisplayFrame";
     private static final String DESC_GET_DISPLAY_FRAME = "(I)I";
     private static final String MAKE_CONCAT = "makeConcatWithConstants";
@@ -108,7 +107,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         this.target = Objects.requireNonNull(target, "target");
 
         groupTestImplShape = requireShape(
-                "groupTrack",
+                "groupTrackTestImpl",
                 AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                 AnimationAccelerationTarget.updateTrackInstanceTestImplMethod(),
                 target.updateTrackInstanceTestImplDescriptor());
@@ -408,7 +407,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                         classVersion,
                         target,
                         false,
-                        scratchAllocator(ownerBytes, name, descriptor, "groupTrack"),
+                        scratchAllocator(ownerBytes, name, descriptor, "groupTrackTestImpl"),
                         applied);
             }
             if (AnimationAccelerationTarget.updateTrackInstanceForFaMethod().equals(name)
@@ -489,7 +488,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     private boolean matchesExpectedShapes(final String owner, final byte[] bytes) {
         if (AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER.equals(owner)) {
             return matchesShape(
-                            "groupTrack",
+                            "groupTrackTestImpl",
                             bytes,
                             owner,
                             AnimationAccelerationTarget.updateTrackInstanceTestImplMethod(),

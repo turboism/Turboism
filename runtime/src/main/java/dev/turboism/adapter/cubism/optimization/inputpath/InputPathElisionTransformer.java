@@ -71,14 +71,14 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         focusShape = ReviewedMethodShape.resolveExpected(
                 CONTRACT_ID,
-                "default",
+                "requestFocus",
                 reference,
                 InputPathElisionTarget.OWNER,
                 InputPathElisionTarget.FOCUS_METHOD,
                 InputPathElisionTarget.FOCUS_DESCRIPTOR);
         cursorShape = ReviewedMethodShape.resolveExpected(
                 CONTRACT_ID,
-                "default",
+                "setCursor",
                 reference,
                 InputPathElisionTarget.OWNER,
                 InputPathElisionTarget.CURSOR_METHOD,
@@ -115,7 +115,7 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
         try {
             final List<String> cursorShape = ReviewedMethodShape.resolveExpected(
                     CONTRACT_ID,
-                    "default",
+                    "setCursor",
                     reference,
                     InputPathElisionTarget.OWNER,
                     InputPathElisionTarget.CURSOR_METHOD,
@@ -171,7 +171,7 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             }
             return ReviewedMethodShape.resolveExpected(
                     CONTRACT_ID,
-                    "default",
+                    "setCursor",
                     writer.toByteArray(),
                     InputPathElisionTarget.OWNER,
                     InputPathElisionTarget.CURSOR_METHOD,
@@ -199,14 +199,14 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             }
             if (!focusShape.equals(ReviewedMethodShape.readObserved(
                             CONTRACT_ID,
-                            "default",
+                            "requestFocus",
                             bytes,
                             InputPathElisionTarget.OWNER,
                             InputPathElisionTarget.FOCUS_METHOD,
                             InputPathElisionTarget.FOCUS_DESCRIPTOR))
                     || !cursorShape.equals(ReviewedMethodShape.readObserved(
                             CONTRACT_ID,
-                            "default",
+                            "setCursor",
                             bytes,
                             InputPathElisionTarget.OWNER,
                             InputPathElisionTarget.CURSOR_METHOD,

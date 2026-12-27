@@ -49,9 +49,15 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
     /** Metadata key naming the JVM descriptor of the decision method. */
     static final String CALLBACK_DESCRIPTOR_METADATA = "callbackDescriptor";
 
-    private static final String CALLBACK_OWNER = callbackMetadata(CALLBACK_TYPE_METADATA);
-    private static final String CALLBACK_METHOD = callbackMetadata(CALLBACK_METHOD_METADATA);
-    private static final String CALLBACK_DESCRIPTOR = callbackMetadata(CALLBACK_DESCRIPTOR_METADATA);
+    private static final String CALLBACK_OWNER = "java/util/function/BiPredicate";
+    private static final String CALLBACK_METHOD = "test";
+    private static final String CALLBACK_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
+
+    static {
+        verifyCallbackMetadata(CALLBACK_TYPE_METADATA, CALLBACK_OWNER);
+        verifyCallbackMetadata(CALLBACK_METHOD_METADATA, CALLBACK_METHOD);
+        verifyCallbackMetadata(CALLBACK_DESCRIPTOR_METADATA, CALLBACK_DESCRIPTOR);
+    }
 
     /**
      * One verified state-mutation method target on {@code CUndoManager}.
@@ -296,12 +302,15 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
         return true;
     }
 
-    private static String callbackMetadata(final String key) {
+    private static void verifyCallbackMetadata(final String key, final String expected) {
         final String value = CONTRACT.metadata().get(key);
         if (value == null || value.isBlank()) {
             throw new IllegalStateException("bytecode contract '" + CONTRACT_ID + "' declares no metadata." + key);
         }
-        return value;
+        if (!expected.equals(value)) {
+            throw new IllegalStateException(
+                    "bytecode contract '" + CONTRACT_ID + "' metadata." + key + " mismatch: " + value);
+        }
     }
 
     private static String methodKey(final String name, final String descriptor) {

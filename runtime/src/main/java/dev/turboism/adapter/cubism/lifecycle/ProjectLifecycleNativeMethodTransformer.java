@@ -152,12 +152,12 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
                 visitTryCatchBlock(start, end, handler, null);
                 visitLabel(handler);
                 visitInsn(Opcodes.DUP);
-                visitMethodInsn(
-                        Opcodes.INVOKESTATIC,
-                        BRIDGE,
-                        binding.shape() == HookShape.EDITOR_EXIT ? "failedEditorExit" : "failedFile",
-                        "(Ljava/lang/Throwable;)V",
-                        false);
+                if (binding.shape() == HookShape.EDITOR_EXIT) {
+                    visitMethodInsn(
+                            Opcodes.INVOKESTATIC, BRIDGE, "failedEditorExit", "(Ljava/lang/Throwable;)V", false);
+                } else {
+                    visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "failedFile", "(Ljava/lang/Throwable;)V", false);
+                }
                 visitInsn(Opcodes.ATHROW);
                 super.visitMaxs(maxStack, maxLocals);
             }

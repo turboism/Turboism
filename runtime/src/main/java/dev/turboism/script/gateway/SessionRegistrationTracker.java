@@ -40,13 +40,28 @@ final class SessionRegistrationTracker {
      *     the caller must release the handle immediately
      */
     boolean track(final AutoCloseable closeable) {
+        return track(closeable, List.of());
+    }
+
+    /**
+     * Starts tracking {@code closeable} along with any Python callback IDs associated with it
+     * unless the owning session is already closed.
+     *
+     * @param closeable exported session-owned closeable handle
+     * @param callbackIds Python callback IDs bound to {@code closeable}, may be empty
+     * @return {@code true} when the handle is tracked; {@code false} when the session is closing and
+     *     the caller must release the handle immediately
+     */
+    boolean track(final AutoCloseable closeable, final List<Integer> callbackIds) {
         Objects.requireNonNull(closeable, "closeable");
+        final List<Integer> normalizedCallbacks =
+                callbackIds == null || callbackIds.isEmpty() ? List.of() : List.copyOf(callbackIds);
         synchronized (lock) {
             if (closed) {
                 return false;
             }
             if (!entriesByCloseable.containsKey(closeable)) {
-                final Entry entry = new Entry(nextSequence++, closeable);
+                final Entry entry = new Entry(nextSequence++, closeable, normalizedCallbacks);
                 entries.add(entry);
                 entriesByCloseable.put(closeable, entry);
             }
@@ -63,16 +78,27 @@ final class SessionRegistrationTracker {
      *     already untracked or drained
      */
     boolean untrack(final AutoCloseable closeable) {
+        return untrackEntry(closeable) != null;
+    }
+
+    /**
+     * Stops tracking {@code closeable} and returns its tracked entry (including associated Python
+     * callback IDs), or {@code null} if it was already untracked or drained.
+     *
+     * @param closeable closeable handle to remove, or {@code null}
+     * @return removed entry, or {@code null} if not tracked
+     */
+    TrackedEntry untrackEntry(final AutoCloseable closeable) {
         if (closeable == null) {
-            return false;
+            return null;
         }
         synchronized (lock) {
             final Entry entry = entriesByCloseable.remove(closeable);
             if (entry != null) {
                 entries.remove(entry);
-                return true;
+                return new TrackedEntry(entry.closeable(), entry.callbackIds());
             }
-            return false;
+            return null;
         }
     }
 
@@ -86,18 +112,18 @@ final class SessionRegistrationTracker {
     /**
      * Removes and returns every tracked handle created since the last {@link #beginEnablePhase()}.
      *
-     * @return handles to close, in last-in-first-out close order
+     * @return tracked entries to close, in last-in-first-out close order
      */
-    List<AutoCloseable> drainEnablePhase() {
+    List<TrackedEntry> drainEnablePhase() {
         synchronized (lock) {
             if (enablePhaseSequence < 0L) {
                 return List.of();
             }
-            final List<AutoCloseable> drained = new ArrayList<>();
+            final List<TrackedEntry> drained = new ArrayList<>();
             for (int index = entries.size() - 1; index >= 0; index--) {
                 final Entry entry = entries.get(index);
                 if (entry.sequence() >= enablePhaseSequence) {
-                    drained.add(entry.closeable());
+                    drained.add(new TrackedEntry(entry.closeable(), entry.callbackIds()));
                     entries.remove(index);
                     entriesByCloseable.remove(entry.closeable());
                 }
@@ -110,14 +136,15 @@ final class SessionRegistrationTracker {
     /**
      * Removes and returns every tracked handle and refuses any later tracking.
      *
-     * @return handles to close, in last-in-first-out close order
+     * @return tracked entries to close, in last-in-first-out close order
      */
-    List<AutoCloseable> drainAll() {
+    List<TrackedEntry> drainAll() {
         synchronized (lock) {
             closed = true;
-            final List<AutoCloseable> drained = new ArrayList<>(entries.size());
+            final List<TrackedEntry> drained = new ArrayList<>(entries.size());
             for (int index = entries.size() - 1; index >= 0; index--) {
-                drained.add(entries.get(index).closeable());
+                final Entry entry = entries.get(index);
+                drained.add(new TrackedEntry(entry.closeable(), entry.callbackIds()));
             }
             entries.clear();
             entriesByCloseable.clear();
@@ -136,5 +163,7 @@ final class SessionRegistrationTracker {
         }
     }
 
-    private record Entry(long sequence, AutoCloseable closeable) {}
+    record TrackedEntry(AutoCloseable closeable, List<Integer> callbackIds) {}
+
+    private record Entry(long sequence, AutoCloseable closeable, List<Integer> callbackIds) {}
 }

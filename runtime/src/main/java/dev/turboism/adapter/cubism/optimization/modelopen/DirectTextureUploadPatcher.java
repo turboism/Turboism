@@ -82,7 +82,6 @@ final class DirectTextureUploadPatcher {
     private static final String INTEGER_OWNER = "java/lang/Integer";
     private static final String INTEGER_VALUE_OF_DESC = "(I)Ljava/lang/Integer;";
 
-    private static final int RESULT_ARRAY_SIZE = 3;
     private static final int PACKED_ID_SHIFT = 32;
     private static final SingleTargetPatchTracker COMPLETION = new SingleTargetPatchTracker();
 

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.model;
 
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -44,15 +45,33 @@ public final class RuntimeModelObjectService implements ModelObjectService {
     private final PermissionChecker permissions;
     private final BooleanSupplier activeScope;
     private final RuntimeModelObjectCreateProvider createProvider;
+    private final ModelObjectLifecycleEvents lifecycleEvents;
 
     public RuntimeModelObjectService(
             final CubismModelAccess modelAccess,
             final PermissionChecker permissions,
             final BooleanSupplier activeScope) {
+        this(modelAccess, permissions, activeScope, new ModelObjectLifecycleEvents());
+    }
+
+    /**
+     * Creates a model-object service with an explicit lifecycle event publisher.
+     *
+     * @param modelAccess backing Cubism model access
+     * @param permissions permission checker for model-object operations
+     * @param activeScope supplier indicating whether the plugin scope is active
+     * @param lifecycleEvents lifecycle event publisher for model-object mutations
+     */
+    public RuntimeModelObjectService(
+            final CubismModelAccess modelAccess,
+            final PermissionChecker permissions,
+            final BooleanSupplier activeScope,
+            final ModelObjectLifecycleEvents lifecycleEvents) {
         this.modelAccess = Objects.requireNonNull(modelAccess, "modelAccess");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
         this.createProvider = modelAccess instanceof RuntimeModelObjectCreateProvider provider ? provider : null;
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
     }
 
     @Override
@@ -71,28 +90,77 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         requireWrite("modelObjects.rename");
         final ModelObjectReference checkedTarget = Objects.requireNonNull(target, "target");
         final String checkedName = normalizeName(name);
-        return translate("Rename model object", () -> {
-            final CubismModel model = activeModel();
-            switch (checkedTarget.kind()) {
-                case PART -> model.parts().find(new PartId(checkedTarget.id())).setName(checkedName);
-                case ART_MESH ->
-                    model.drawables().find(new ArtMeshId(checkedTarget.id())).setName(checkedName);
-                case WARP_DEFORMER ->
-                    model.warpDeformers()
-                            .find(new DeformerId(checkedTarget.id()))
-                            .setName(checkedName);
-                case ROTATION_DEFORMER ->
-                    model.rotationDeformers()
-                            .find(new DeformerId(checkedTarget.id()))
-                            .setName(checkedName);
-                case GLUE -> model.glues().find(new GlueId(checkedTarget.id())).setName(checkedName);
-                case ART_PATH ->
-                    model.artPaths().find(new ArtPathId(checkedTarget.id())).setName(checkedName);
-                case ALIAS ->
-                    model.aliases().find(new AliasId(checkedTarget.id())).setName(checkedName);
-            }
-            return describe(model, checkedTarget);
-        });
+        final Optional<ModelObjectReference> targetOpt = Optional.of(checkedTarget);
+        final Optional<String> requestedName = Optional.of(checkedName);
+        final Optional<String> vetoReason = lifecycleEvents.veto(
+                ModelObjectLifecycleEvent.Operation.RENAME,
+                checkedTarget.kind(),
+                targetOpt,
+                Optional.empty(),
+                Optional.empty(),
+                requestedName);
+        if (vetoReason.isPresent()) {
+            throw vetoed("Rename model object", vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(
+                ModelObjectLifecycleEvent.Operation.RENAME,
+                checkedTarget.kind(),
+                targetOpt,
+                Optional.empty(),
+                Optional.empty(),
+                requestedName);
+        boolean succeeded = false;
+        String summary = null;
+        try {
+            final ModelObjectDescriptor descriptor = translate("Rename model object", () -> {
+                final CubismModel model = activeModel();
+                switch (checkedTarget.kind()) {
+                    case PART ->
+                        model.parts().find(new PartId(checkedTarget.id())).setName(checkedName);
+                    case ART_MESH ->
+                        model.drawables()
+                                .find(new ArtMeshId(checkedTarget.id()))
+                                .setName(checkedName);
+                    case WARP_DEFORMER ->
+                        model.warpDeformers()
+                                .find(new DeformerId(checkedTarget.id()))
+                                .setName(checkedName);
+                    case ROTATION_DEFORMER ->
+                        model.rotationDeformers()
+                                .find(new DeformerId(checkedTarget.id()))
+                                .setName(checkedName);
+                    case GLUE ->
+                        model.glues().find(new GlueId(checkedTarget.id())).setName(checkedName);
+                    case ART_PATH ->
+                        model.artPaths().find(new ArtPathId(checkedTarget.id())).setName(checkedName);
+                    case ALIAS ->
+                        model.aliases().find(new AliasId(checkedTarget.id())).setName(checkedName);
+                }
+                return describe(model, checkedTarget);
+            });
+            succeeded = true;
+            summary = descriptor.name();
+            lifecycleEvents.on(
+                    ModelObjectLifecycleEvent.Operation.RENAME,
+                    checkedTarget.kind(),
+                    targetOpt,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(summary));
+            return descriptor;
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            lifecycleEvents.after(
+                    ModelObjectLifecycleEvent.Operation.RENAME,
+                    checkedTarget.kind(),
+                    targetOpt,
+                    Optional.empty(),
+                    Optional.empty(),
+                    succeeded,
+                    Optional.ofNullable(summary));
+        }
     }
 
     @Override
@@ -101,19 +169,113 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         requireWrite("modelObjects.reparent");
         final ModelObjectReference checkedTarget = Objects.requireNonNull(target, "target");
         final ModelObjectReference checkedParent = Objects.requireNonNull(parent, "parent");
-        return translate("Reparent model object", () -> reparent(activeModel(), checkedTarget, checkedParent, index));
+        final Optional<ModelObjectReference> targetOpt = Optional.of(checkedTarget);
+        final Optional<ModelObjectReference> parentOpt = Optional.of(checkedParent);
+        final Optional<String> vetoReason = lifecycleEvents.veto(
+                ModelObjectLifecycleEvent.Operation.REPARENT,
+                checkedTarget.kind(),
+                targetOpt,
+                parentOpt,
+                Optional.empty(),
+                Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw vetoed("Reparent model object", vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(
+                ModelObjectLifecycleEvent.Operation.REPARENT,
+                checkedTarget.kind(),
+                targetOpt,
+                parentOpt,
+                Optional.empty(),
+                Optional.empty());
+        boolean succeeded = false;
+        String summary = null;
+        try {
+            final ModelObjectDescriptor descriptor = translate(
+                    "Reparent model object", () -> reparent(activeModel(), checkedTarget, checkedParent, index));
+            succeeded = true;
+            summary = descriptor.name();
+            lifecycleEvents.on(
+                    ModelObjectLifecycleEvent.Operation.REPARENT,
+                    checkedTarget.kind(),
+                    targetOpt,
+                    descriptor.parent(),
+                    Optional.empty(),
+                    Optional.of(summary));
+            return descriptor;
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            lifecycleEvents.after(
+                    ModelObjectLifecycleEvent.Operation.REPARENT,
+                    checkedTarget.kind(),
+                    targetOpt,
+                    parentOpt,
+                    Optional.empty(),
+                    succeeded,
+                    Optional.ofNullable(summary));
+        }
     }
 
     @Override
     public ModelObjectDescriptor create(final ModelObjectCreateRequest request) {
         requireWrite("modelObjects.create");
         final ModelObjectCreateRequest checked = Objects.requireNonNull(request, "request");
-        return translate("Create model object", () -> {
-            if (createProvider != null) {
-                createProvider.requireCreateSupported(checked);
-            }
-            return create(activeModel(), checked);
-        });
+        final Optional<String> requestedName = Optional.of(checked.name());
+        final Optional<String> vetoReason = lifecycleEvents.veto(
+                ModelObjectLifecycleEvent.Operation.CREATE,
+                checked.kind(),
+                Optional.empty(),
+                checked.parent(),
+                Optional.empty(),
+                requestedName);
+        if (vetoReason.isPresent()) {
+            throw vetoed("Create model object", vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(
+                ModelObjectLifecycleEvent.Operation.CREATE,
+                checked.kind(),
+                Optional.empty(),
+                checked.parent(),
+                Optional.empty(),
+                requestedName);
+        boolean succeeded = false;
+        Optional<ModelObjectReference> createdRef = Optional.empty();
+        Optional<ModelObjectReference> settledParent = checked.parent();
+        String summary = null;
+        try {
+            final ModelObjectDescriptor descriptor = translate("Create model object", () -> {
+                if (createProvider != null) {
+                    createProvider.requireCreateSupported(checked);
+                }
+                return create(activeModel(), checked);
+            });
+            succeeded = true;
+            createdRef = Optional.of(descriptor.reference());
+            settledParent = descriptor.parent();
+            summary = descriptor.name();
+            lifecycleEvents.on(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    checked.kind(),
+                    createdRef,
+                    settledParent,
+                    Optional.empty(),
+                    Optional.of(summary));
+            return descriptor;
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            lifecycleEvents.after(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    checked.kind(),
+                    createdRef,
+                    settledParent,
+                    Optional.empty(),
+                    succeeded,
+                    Optional.ofNullable(summary));
+        }
     }
 
     @Override
@@ -121,61 +283,93 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         requireWrite("modelObjects.delete");
         final ModelObjectReference checkedTarget = Objects.requireNonNull(target, "target");
         final ModelObjectDeletePolicy checkedPolicy = Objects.requireNonNull(policy, "policy");
-        translate("Delete model object", () -> {
-            final CubismModel model = activeModel();
-            if (checkedPolicy == ModelObjectDeletePolicy.REFLECT_TO_CHILDREN) {
+        final ModelObjectLifecycleEvent.Operation operation =
+                checkedPolicy == ModelObjectDeletePolicy.REFLECT_TO_CHILDREN
+                        ? ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN
+                        : ModelObjectLifecycleEvent.Operation.DELETE;
+        final Optional<ModelObjectReference> targetOpt = Optional.of(checkedTarget);
+        final Optional<ModelObjectDeletePolicy> policyOpt = Optional.of(checkedPolicy);
+        final Optional<String> vetoReason = lifecycleEvents.veto(
+                operation, checkedTarget.kind(), targetOpt, Optional.empty(), policyOpt, Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw vetoed("Delete model object", vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(
+                operation, checkedTarget.kind(), targetOpt, Optional.empty(), policyOpt, Optional.empty());
+        boolean succeeded = false;
+        String summary = null;
+        try {
+            translate("Delete model object", () -> {
+                final CubismModel model = activeModel();
+                if (checkedPolicy == ModelObjectDeletePolicy.REFLECT_TO_CHILDREN) {
+                    switch (checkedTarget.kind()) {
+                        case WARP_DEFORMER ->
+                            model.warpDeformers()
+                                    .find(new DeformerId(checkedTarget.id()))
+                                    .deleteAndReflectToChildren();
+                        case ROTATION_DEFORMER ->
+                            model.rotationDeformers()
+                                    .find(new DeformerId(checkedTarget.id()))
+                                    .deleteAndReflectToChildren();
+                        default ->
+                            throw new IllegalArgumentException(
+                                    "REFLECT_TO_CHILDREN delete policy is only supported for deformers: "
+                                            + checkedTarget.kind());
+                    }
+                    return null;
+                }
+                if (checkedPolicy == ModelObjectDeletePolicy.REJECT_REFERENCED) {
+                    ensureUnreferenced(model, checkedTarget);
+                }
                 switch (checkedTarget.kind()) {
-                    case WARP_DEFORMER ->
-                        model.warpDeformers()
-                                .find(new DeformerId(checkedTarget.id()))
-                                .deleteAndReflectToChildren();
-                    case ROTATION_DEFORMER ->
-                        model.rotationDeformers()
-                                .find(new DeformerId(checkedTarget.id()))
-                                .deleteAndReflectToChildren();
-                    default ->
-                        throw new IllegalArgumentException(
-                                "REFLECT_TO_CHILDREN delete policy is only supported for deformers: "
-                                        + checkedTarget.kind());
+                    case PART -> {
+                        final Part part = model.parts().find(new PartId(checkedTarget.id()));
+                        model.parts().remove(part);
+                    }
+                    case ART_MESH -> {
+                        final Drawable drawable = model.drawables().find(new ArtMeshId(checkedTarget.id()));
+                        model.drawables().remove(drawable);
+                    }
+                    case WARP_DEFORMER -> {
+                        final WarpDeformer deformer = model.warpDeformers().find(new DeformerId(checkedTarget.id()));
+                        model.deformers().remove(deformer);
+                    }
+                    case ROTATION_DEFORMER -> {
+                        final RotationDeformer deformer =
+                                model.rotationDeformers().find(new DeformerId(checkedTarget.id()));
+                        model.deformers().remove(deformer);
+                    }
+                    case GLUE -> {
+                        final Glue glue = model.glues().find(new GlueId(checkedTarget.id()));
+                        model.glues().remove(glue);
+                    }
+                    case ART_PATH -> {
+                        final ArtPath artPath = model.artPaths().find(new ArtPathId(checkedTarget.id()));
+                        model.artPaths().remove(artPath);
+                    }
+                    case ALIAS -> {
+                        final Alias alias = model.aliases().find(new AliasId(checkedTarget.id()));
+                        model.aliases().remove(alias);
+                    }
                 }
                 return null;
-            }
-            if (checkedPolicy == ModelObjectDeletePolicy.REJECT_REFERENCED) {
-                ensureUnreferenced(model, checkedTarget);
-            }
-            switch (checkedTarget.kind()) {
-                case PART -> {
-                    final Part part = model.parts().find(new PartId(checkedTarget.id()));
-                    model.parts().remove(part);
-                }
-                case ART_MESH -> {
-                    final Drawable drawable = model.drawables().find(new ArtMeshId(checkedTarget.id()));
-                    model.drawables().remove(drawable);
-                }
-                case WARP_DEFORMER -> {
-                    final WarpDeformer deformer = model.warpDeformers().find(new DeformerId(checkedTarget.id()));
-                    model.deformers().remove(deformer);
-                }
-                case ROTATION_DEFORMER -> {
-                    final RotationDeformer deformer =
-                            model.rotationDeformers().find(new DeformerId(checkedTarget.id()));
-                    model.deformers().remove(deformer);
-                }
-                case GLUE -> {
-                    final Glue glue = model.glues().find(new GlueId(checkedTarget.id()));
-                    model.glues().remove(glue);
-                }
-                case ART_PATH -> {
-                    final ArtPath artPath = model.artPaths().find(new ArtPathId(checkedTarget.id()));
-                    model.artPaths().remove(artPath);
-                }
-                case ALIAS -> {
-                    final Alias alias = model.aliases().find(new AliasId(checkedTarget.id()));
-                    model.aliases().remove(alias);
-                }
-            }
-            return null;
-        });
+            });
+            succeeded = true;
+            lifecycleEvents.on(
+                    operation, checkedTarget.kind(), targetOpt, Optional.empty(), policyOpt, Optional.empty());
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            lifecycleEvents.after(
+                    operation,
+                    checkedTarget.kind(),
+                    targetOpt,
+                    Optional.empty(),
+                    policyOpt,
+                    succeeded,
+                    Optional.ofNullable(summary));
+        }
     }
 
     private ModelObjectDescriptor reparent(
@@ -546,6 +740,11 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                     ModelObjectOperationException.Code.INVALID_REQUEST, "name must not exceed 256 characters");
         }
         return result;
+    }
+
+    private static ModelObjectOperationException vetoed(final String action, final String reason) {
+        return new ModelObjectOperationException(
+                ModelObjectOperationException.Code.CONFLICT, action + " was vetoed: " + reason);
     }
 
     private static ModelObjectOperationException conflict(final ModelObjectReference target, final String reference) {

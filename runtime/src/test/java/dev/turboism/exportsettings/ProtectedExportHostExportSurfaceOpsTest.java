@@ -127,8 +127,8 @@ class ProtectedExportHostExportSurfaceOpsTest {
                 List.of(new CubismExportTexture(w, h, page0), new CubismExportTexture(w, h, page1)),
                 settings,
                 Optional.empty(),
-                Optional.of("{\"FileReferences\":{\"Moc\":\"demo.moc3\",\"Textures\":[\"demo.2048/texture_00.png\","
-                        + "\"demo.2048/texture_01.png\"]}}"),
+                Optional.of("{\"FileReferences\":{\"Moc\":\"demo.moc3\",\"Textures\":[\"demo.16/texture_00.png\","
+                        + "\"demo.16/texture_01.png\"]}}"),
                 Optional.empty());
 
         final Path stagedMoc = tempDir.resolve("demo.moc3");
@@ -137,8 +137,8 @@ class ProtectedExportHostExportSurfaceOpsTest {
 
         assertTrue(Files.isRegularFile(stagedMoc), ".moc3 must be written immediately during staging");
         assertTrue(Files.isRegularFile(tempDir.resolve("demo.model3.json")), ".model3.json must be written");
-        final Path tex0 = tempDir.resolve("demo.2048/texture_00.png");
-        final Path tex1 = tempDir.resolve("demo.2048/texture_01.png");
+        final Path tex0 = tempDir.resolve("demo.16/texture_00.png");
+        final Path tex1 = tempDir.resolve("demo.16/texture_01.png");
         assertFalse(Files.exists(tex0), "PNG encoding must be deferred until parallel flush");
         assertFalse(Files.exists(tex1), "PNG encoding must be deferred until parallel flush");
         assertEquals(2, bundle.texturePages().size());
@@ -155,6 +155,190 @@ class ProtectedExportHostExportSurfaceOpsTest {
         final BufferedImage img1 = ImageIO.read(tex1.toFile());
         assertArrayEquals(page0, img0.getRGB(0, 0, w, h, null, 0, w));
         assertArrayEquals(page1, img1.getRGB(0, 0, w, h, null, 0, w));
+    }
+
+    @Test
+    void stageInMemoryExportUsesNizimaLayoutAndWritesAllSixCompanionJsons(@TempDir final Path tempDir)
+            throws Exception {
+        final int w = 32;
+        final int h = 16;
+        final int[] page0 = new int[w * h];
+        final byte[] mocBytes = Moc3HardeningAndWatermarkTest.buildMinimalValidMoc3();
+        final CubismMocExportSettings settings = new CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                false,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA));
+        final CubismMocExport export = new CubismMocExport(
+                mocBytes,
+                List.of(new CubismExportTexture(w, h, page0)),
+                settings,
+                Optional.of("{\"Version\":3,\"DisplayInfo\":true}"),
+                Optional.of("{\"FileReferences\":{\"Moc\":\"demo.moc3\",\"Textures\":[\"textures/texture_00.png\"]}}"),
+                Optional.of("{\"Version\":3,\"Meta\":{\"PhysicsSettingCount\":1}}"),
+                Optional.of("{\"Version\":3,\"Settings\":[{\"Id\":\"Default\"}]}"),
+                Optional.of("{\"Version\":3,\"Meta\":{\"UserDataCount\":1}}"),
+                Optional.of("{\"ParameterSetting\":[{\"Id\":\"ParamAngleX\",\"Setting\":\"MouseX\",\"Weight\":1.0}]}"));
+
+        final Path stagedMoc = tempDir.resolve("demo.moc3");
+        final ProtectedExportHostExportSurfaceOps.StagedMocBundle bundle =
+                ProtectedExportHostExportSurfaceOps.stageInMemoryExport(export, stagedMoc.toFile());
+
+        final Path tex0 = tempDir.resolve("textures/texture_00.png");
+        assertEquals(1, bundle.texturePages().size());
+        assertEquals(
+                tex0.toAbsolutePath().normalize(), bundle.texturePages().get(0).path());
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.model3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.physics3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.cdi3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.userdata3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.motionsync3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.ctc3.json")));
+        assertTrue(bundle.stagedPaths()
+                .contains(tempDir.resolve("demo.userdata3.json").toString()));
+        assertTrue(bundle.stagedPaths()
+                .contains(tempDir.resolve("demo.motionsync3.json").toString()));
+        assertTrue(
+                bundle.stagedPaths().contains(tempDir.resolve("demo.ctc3.json").toString()));
+    }
+
+    @Test
+    void stageInMemoryExportAndStagingValidationSupportSpacedUnicodeAndUppercaseMocFilenames(
+            @TempDir final Path tempDir) throws Exception {
+        final int w = 32;
+        final int h = 16;
+        final int[] page0 = new int[w * h];
+        final byte[] mocBytes = Moc3HardeningAndWatermarkTest.buildMinimalValidMoc3();
+        final CubismMocExportSettings settings = new CubismMocExportSettings(
+                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, false);
+
+        final dev.turboism.sdk.cubism.core.OwnedModel emptyModel =
+                (dev.turboism.sdk.cubism.core.OwnedModel) java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.cubism.core.OwnedModel.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.core.OwnedModel.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "drawables", "parameters", "parts", "deformers", "glues" -> List.of();
+                            case "close" -> null;
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        });
+        final dev.turboism.sdk.cubism.core.MocLoader stubLoader = data -> new dev.turboism.sdk.cubism.core.OwnedMoc() {
+            @Override
+            public dev.turboism.sdk.cubism.core.MocVersion version() {
+                return dev.turboism.sdk.cubism.core.MocVersion.V5_0;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.core.MocConsistency consistency() {
+                return dev.turboism.sdk.cubism.core.MocConsistency.CONSISTENT;
+            }
+
+            @Override
+            public long nativeHandle() {
+                return 1L;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.core.OwnedModel instantiateModel() {
+                return emptyModel;
+            }
+
+            @Override
+            public void close() {}
+        };
+        final ProtectedExportStaging staging = new ProtectedExportStaging(stubLoader);
+
+        final java.util.Map<String, String> cases = new java.util.LinkedHashMap<>();
+        cases.put("My Model.moc3", "My_Model");
+        cases.put("avatar.MOC3", "avatar");
+        cases.put("模型.moc3", "__");
+
+        int index = 0;
+        for (java.util.Map.Entry<String, String> entry : cases.entrySet()) {
+            final String targetLeaf = entry.getKey();
+            final String expectedStem = entry.getValue();
+            final Path caseDir = Files.createDirectory(tempDir.resolve("case-" + (index++)));
+            final Path stagedMoc;
+            try {
+                stagedMoc = caseDir.resolve(targetLeaf);
+            } catch (java.nio.file.InvalidPathException e) {
+                org.junit.jupiter.api.Assumptions.assumeTrue(
+                        !targetLeaf.equals("模型.moc3"),
+                        "Filesystem locale does not support Unicode filenames: " + e.getMessage());
+                throw e;
+            }
+
+            assertEquals(
+                    expectedStem,
+                    ProtectedExportHostExportSurfaceOps.modelStemFromMocFile(stagedMoc.toFile()),
+                    "modelStemFromMocFile must derive sanitized stem for " + targetLeaf);
+
+            final List<CubismExportTexture> textures = List.of(new CubismExportTexture(w, h, page0));
+            final dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout layout =
+                    dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout.of(
+                            expectedStem, targetLeaf, settings, textures, true, false, false, false, false, false);
+            assertEquals(targetLeaf, layout.mocFileName());
+
+            final String modelJson = dev.turboism.sdk.json.Json.stringify(java.util.Map.of(
+                    "Version",
+                    3,
+                    "FileReferences",
+                    java.util.Map.of("Moc", layout.mocFileName(), "Textures", layout.texturePaths())));
+            final CubismMocExport export = new CubismMocExport(
+                    mocBytes,
+                    textures,
+                    settings,
+                    Optional.empty(),
+                    Optional.of(modelJson),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
+
+            final ProtectedExportHostExportSurfaceOps.StagedMocBundle bundle =
+                    ProtectedExportHostExportSurfaceOps.stageInMemoryExport(export, stagedMoc.toFile());
+            ProtectedExportTextureEncoder.writeDirtyPages(bundle.texturePages());
+
+            final Path modelJsonPath = caseDir.resolve(expectedStem + ".model3.json");
+            assertTrue(Files.isRegularFile(modelJsonPath), "missing model3.json for " + targetLeaf);
+            assertTrue(Files.isRegularFile(stagedMoc), "missing staged moc3 for " + targetLeaf);
+            final java.util.Map<String, ?> parsed =
+                    dev.turboism.sdk.json.Json.parseObject(Files.readString(modelJsonPath));
+            @SuppressWarnings("unchecked")
+            final java.util.Map<String, ?> fileRefs = (java.util.Map<String, ?>) parsed.get("FileReferences");
+            assertEquals(targetLeaf, fileRefs.get("Moc"));
+            assertTrue(Files.isRegularFile(caseDir.resolve((String) fileRefs.get("Moc"))));
+
+            final ProtectedExportStaging.Validation validation = staging.validate(
+                    stagedMoc.toFile(),
+                    bundle.stagedPaths(),
+                    java.util.Set.of(),
+                    java.util.Map.of(),
+                    java.util.Set.of(),
+                    java.util.Set.of(),
+                    List.of(),
+                    List.of(),
+                    null);
+            assertTrue(
+                    validation.valid(),
+                    "ProtectedExportStaging.validate must accept " + targetLeaf + " but got: " + validation.failureKey()
+                            + " (" + validation.failureDetail() + ")");
+        }
     }
 
     private static ProtectedExportHostExportSurfaceOps ops() {
