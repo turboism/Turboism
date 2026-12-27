@@ -1,8 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
@@ -17,21 +16,7 @@ import java.util.concurrent.atomic.LongAdder;
  */
 final class ExtensionBezierSupport {
 
-    private static final String EXT_C_OWNER = OptimizationDeformHostNames.extCOwnerDefault();
-    private static final String EXT_D_OWNER = WarpDeformEditTarget.EXTENSION_BEZIER_EVAL_OWNER;
-    private static final String EXT_I_OWNER = OptimizationDeformHostNames.extIOwnerDefault();
-    private static final String EXT_J_OWNER = OptimizationDeformHostNames.extJOwnerDefault();
-    private static final String EXT_K_OWNER = OptimizationDeformHostNames.extKOwnerDefault();
-
-    private static final String VEC2_DESCRIPTOR = "L" + WarpDeformEditTarget.GVECTOR2_OWNER + ";";
-    private static final String GET_VEC2_DESCRIPTOR = "()" + VEC2_DESCRIPTOR;
-    private static final String GET_LIST_DESCRIPTOR = "()Ljava/util/List;";
-    private static final String LIST_DESCRIPTOR = "Ljava/util/List;";
-    private static final String INT_DESCRIPTOR = "I";
-    private static final String FLOAT_GET_DESCRIPTOR = "()F";
-    private static final String FLOAT_SET_DESCRIPTOR = "(F)V";
-    private static final String FLOAT2_INIT_DESCRIPTOR = "(FF)V";
-    private static final String EXT_J_INIT_DESCRIPTOR = "(L" + EXT_K_OWNER + ";" + VEC2_DESCRIPTOR + ")V";
+    private static final String BINDING_TABLE = "extension-bezier";
 
     private static final int NODE_FLOAT_STRIDE = 10;
     private static final int COONS_PATCH_NODES = 4;
@@ -69,12 +54,12 @@ final class ExtensionBezierSupport {
     private final ThreadLocal<ScratchBuffers> scratch = ThreadLocal.withInitial(ScratchBuffers::new);
 
     private ExtensionBezierSupport(
+            final HostHandleBinder binder,
             final Class<?> extCClass,
             final Class<?> extDClass,
             final Class<?> extIClass,
             final Class<?> extJClass,
             final Class<?> extKClass,
-            final Class<?> vec2Class,
             final MethodHandle vec2GetX,
             final MethodHandle vec2GetY)
             throws ReflectiveOperationException {
@@ -89,52 +74,25 @@ final class ExtensionBezierSupport {
         final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
         final MethodType floatUnary = MethodType.methodType(float.class, Object.class);
 
-        this.vec2CtorFloats = HostHandles.construct(
-                vec2Class, FLOAT2_INIT_DESCRIPTOR, MethodType.methodType(Object.class, float.class, float.class));
-        this.extCGetAnchor = HostHandles.virtual(
-                extCClass, OptimizationDeformHostNames.EXT_C_GET_ANCHOR, GET_VEC2_DESCRIPTOR, objUnary);
-        this.extCGetCn =
-                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CN, GET_VEC2_DESCRIPTOR, objUnary);
-        this.extCGetCs =
-                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CS, GET_VEC2_DESCRIPTOR, objUnary);
-        this.extCGetCw =
-                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CW, GET_VEC2_DESCRIPTOR, objUnary);
-        this.extCGetCe =
-                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CE, GET_VEC2_DESCRIPTOR, objUnary);
+        this.vec2CtorFloats =
+                binder.construct("vec2CtorFloats", MethodType.methodType(Object.class, float.class, float.class));
+        this.extCGetAnchor = binder.virtual("extCGetAnchor", objUnary);
+        this.extCGetCn = binder.virtual("extCGetCn", objUnary);
+        this.extCGetCs = binder.virtual("extCGetCs", objUnary);
+        this.extCGetCw = binder.virtual("extCGetCw", objUnary);
+        this.extCGetCe = binder.virtual("extCGetCe", objUnary);
 
-        this.extDGetCol = HostHandles.getter(
-                extDClass,
-                OptimizationDeformHostNames.EXT_D_GET_COL,
-                INT_DESCRIPTOR,
-                MethodType.methodType(int.class, Object.class));
-        this.extDGetRow = HostHandles.getter(
-                extDClass,
-                OptimizationDeformHostNames.EXT_D_GET_ROW,
-                INT_DESCRIPTOR,
-                MethodType.methodType(int.class, Object.class));
-        this.extDGetNodes =
-                HostHandles.getter(extDClass, OptimizationDeformHostNames.EXT_D_GET_NODES, LIST_DESCRIPTOR, objUnary);
+        this.extDGetCol = binder.getter("extDGetCol", MethodType.methodType(int.class, Object.class));
+        this.extDGetRow = binder.getter("extDGetRow", MethodType.methodType(int.class, Object.class));
+        this.extDGetNodes = binder.getter("extDGetNodes", objUnary);
 
-        this.extIGetParams = HostHandles.virtual(
-                extIClass, OptimizationDeformHostNames.EXT_I_GET_PARAMS, GET_LIST_DESCRIPTOR, objUnary);
-        this.extKGetU = HostHandles.virtual(
-                extKClass, OptimizationDeformHostNames.EXT_K_GET_U, FLOAT_GET_DESCRIPTOR, floatUnary);
-        this.extKGetV = HostHandles.virtual(
-                extKClass, OptimizationDeformHostNames.EXT_K_GET_V, FLOAT_GET_DESCRIPTOR, floatUnary);
-        this.extKSetU = HostHandles.virtual(
-                extKClass,
-                OptimizationDeformHostNames.EXT_K_SET_U,
-                FLOAT_SET_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, float.class));
-        this.extKSetV = HostHandles.virtual(
-                extKClass,
-                OptimizationDeformHostNames.EXT_K_SET_V,
-                FLOAT_SET_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, float.class));
-        this.extKCtor = HostHandles.construct(
-                extKClass, FLOAT2_INIT_DESCRIPTOR, MethodType.methodType(Object.class, float.class, float.class));
-        this.extJCtor = HostHandles.construct(
-                extJClass, EXT_J_INIT_DESCRIPTOR, MethodType.methodType(Object.class, Object.class, Object.class));
+        this.extIGetParams = binder.virtual("extIGetParams", objUnary);
+        this.extKGetU = binder.virtual("extKGetU", floatUnary);
+        this.extKGetV = binder.virtual("extKGetV", floatUnary);
+        this.extKSetU = binder.virtual("extKSetU", MethodType.methodType(void.class, Object.class, float.class));
+        this.extKSetV = binder.virtual("extKSetV", MethodType.methodType(void.class, Object.class, float.class));
+        this.extKCtor = binder.construct("extKCtor", MethodType.methodType(Object.class, float.class, float.class));
+        this.extJCtor = binder.construct("extJCtor", MethodType.methodType(Object.class, Object.class, Object.class));
     }
 
     /** Loads extension handles on Cubism 5.3+ hosts or returns {@code null} when absent. */
@@ -144,15 +102,16 @@ final class ExtensionBezierSupport {
             final MethodHandle vec2GetX,
             final MethodHandle vec2GetY)
             throws ReflectiveOperationException {
-        final Class<?> cClass = tryLoad(loader, EXT_C_OWNER);
-        final Class<?> dClass = tryLoad(loader, EXT_D_OWNER);
-        final Class<?> iClass = tryLoad(loader, EXT_I_OWNER);
-        final Class<?> jClass = tryLoad(loader, EXT_J_OWNER);
-        final Class<?> kClass = tryLoad(loader, EXT_K_OWNER);
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final Class<?> cClass = binder.optionalClass("extC");
+        final Class<?> dClass = binder.optionalClass("extD");
+        final Class<?> iClass = binder.optionalClass("extI");
+        final Class<?> jClass = binder.optionalClass("extJ");
+        final Class<?> kClass = binder.optionalClass("extK");
         if (cClass == null || dClass == null || iClass == null || jClass == null || kClass == null) {
             return null;
         }
-        return new ExtensionBezierSupport(cClass, dClass, iClass, jClass, kClass, vec2Class, vec2GetX, vec2GetY);
+        return new ExtensionBezierSupport(binder, cClass, dClass, iClass, jClass, kClass, vec2GetX, vec2GetY);
     }
 
     void clearCaches() {
@@ -397,14 +356,6 @@ final class ExtensionBezierSupport {
         dst[off + 8] = (float) vec2GetX.invokeExact(ce);
         dst[off + 9] = (float) vec2GetY.invokeExact(ce);
         return true;
-    }
-
-    private static Class<?> tryLoad(final ClassLoader loader, final String internalName) {
-        try {
-            return Class.forName(internalName.replace('/', '.'), false, loader);
-        } catch (ClassNotFoundException | LinkageError ignored) {
-            return null;
-        }
     }
 
     private static final class ScratchBuffers {

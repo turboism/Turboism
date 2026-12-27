@@ -1,15 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.modelupdate.DrawableFormDigest;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateBridgeSupport;
-import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget.Dep;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
@@ -77,16 +76,16 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     /** Probe mismatch report path (JSON lines, appended). */
     public static final String RESULT_PROPERTY = "turboism.incremental-update.probe.result";
 
-    private static final String CM = "com.live2d.cubism.doc.model.CModel";
-    private static final String PS = "com.live2d.cubism.doc.model.param.CParameterSet";
-    private static final String CP = "com.live2d.cubism.doc.model.param.CParameter";
-    private static final String CX = "com.live2d.cubism.view.context.CEViewContext";
-    private static final String SOURCE = "com.live2d.cubism.doc.model.CModelSource";
-    private static final String DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
-    private static final String EM = "com.live2d.cubism.doc.ACEditMode";
-    private static final String ACD = "com.live2d.cubism.doc.model.deformer.ACDeformer";
-    private static final String CAM = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh";
-    private static final String DR = "com.live2d.cubism.doc.model.drawable.ACDrawable";
+    private static final String BINDING_TABLE = "incremental-update";
+    private static final MethodType OBJECT_UNARY = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType OBJECT_BINARY = MethodType.methodType(Object.class, Object.class, Object.class);
+    private static final MethodType OBJECT_TERNARY =
+            MethodType.methodType(Object.class, Object.class, Object.class, Object.class);
+    private static final MethodType BOOLEAN_UNARY = MethodType.methodType(boolean.class, Object.class);
+    private static final MethodType VOID_BINARY = MethodType.methodType(void.class, Object.class, Object.class);
+    private static final MethodType INT_UNARY = MethodType.methodType(int.class, Object.class);
+    private static final MethodType FLOAT_UNARY = MethodType.methodType(float.class, Object.class);
+    private static final MethodType LONG_UNARY = MethodType.methodType(long.class, Object.class);
 
     private static volatile boolean configuredDefault = false;
     private static volatile boolean configuredAffecterDefault = true;
@@ -211,67 +210,61 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     public IncrementalUpdateBridge(final IncrementalUpdateTarget target, final ClassLoader loader)
             throws ReflectiveOperationException {
         this.target = target;
-        modelingDocumentType = Class.forName(DOC, false, loader);
-        editModeType = Class.forName(EM, false, loader);
-        final Class<?> meshFormType = Class.forName(ModelUpdateBridgeSupport.ART_MESH_FORM, false, loader);
-        final Class<?> pathFormType = Class.forName(ModelUpdateBridgeSupport.ART_PATH_FORM, false, loader);
-        final Map<Dep, MethodHandle> handles = ModelUpdateBridgeSupport.resolveVirtualHandles(
-                target.dependencies(), Dep::owner, Dep::name, Dep::descriptor, loader);
-        final String up = target.updater().replace('/', '.');
-        getSkipInterpolation = handles.get(dep(up, OptimizationModelHostNames.GET_SKIP_INTERPOLATION, "()Z"));
-        setSkipInterpolation = handles.get(dep(up, OptimizationModelHostNames.SET_SKIP_INTERPOLATION, "(Z)V"));
-        getAllDeformers = handles.get(dep(CM, "getAllDeformers"));
-        getAllArtPaths = handles.get(dep(CM, "getAllArtPaths"));
-        getAllAffecters = handles.get(dep(CM, "getAllAffecters"));
-        getDeformer = handles.get(dep(CM, "getDeformer"));
-        getParameterSet = handles.get(dep(CM, "getParameterSet"));
-        getAllDrawables = handles.get(dep(CM, "getAllDrawables"));
-        getParameters = handles.get(dep(PS, "getParameters"));
-        getUpdateVersion = handles.get(dep(PS, "getUpdateVersion"));
-        paramValue = handles.get(dep(CP, "getValue"));
-        getLastModifiedTime = handles.get(dep(DOC, "getLastModifiedTime"));
-        getDoc = handles.get(dep(CX, "getDoc"));
-        getSource = handles.get(dep(CM, "getSource"));
-        isModelEditing = handles.get(dep(SOURCE, "isModelEditing"));
-        getCurrentEditMode = handles.get(dep(CX, "getCurrentEditMode"));
-        isEditModeEditing = handles.get(dep(EM, "isEditing"));
-        getDirty = handles.get(dep(ACD, "getDirtyDeformedForm"));
-        setDirty = handles.get(dep(ACD, "setDirtyDeformedForm"));
-        deformerInterpolatedForm = handles.get(dep(ACD, "getInterpolatedForm"));
-        deformerAnimatedForm = handles.get(dep(ACD, "getLocalAnimatedForm"));
-        getTargetDeformerGuid = handles.get(dep(ACD, "getTargetDeformerGuid"));
-        getDeformerGuid = handles.get(dep(ACD, "getGuid"));
-        createTransform = handles.get(dep(ACD, "getCreateLocalToCanvasTransform"));
-        meshInterpolatedForm = handles.get(dep(CAM, "getInterpolatedForm"));
-        meshAnimatedForm = handles.get(dep(CAM, "getLocalAnimatedForm"));
-        meshTransform = handles.get(dep(ModelUpdateBridgeSupport.ART_MESH_FORM, "transform"));
-        getDeformedForm = handles.get(dep(DR, "getDeformedForm"));
-        getAffectedForm = handles.get(dep(DR, "getAffectedForm"));
-        getDrawOrder = handles.get(dep(DR, "getDrawOrder"));
-        formDigest = ModelUpdateBridgeSupport.createFormDigest(
-                meshFormType, pathFormType, (owner, name) -> handles.get(dep(owner, name)));
-        updaterInstance = ReflectAccess.publicField(
-                        Class.forName(up, false, loader), OptimizationModelHostNames.UPDATER_INSTANCE)
-                .get(null);
-        glueType = optionalClass(loader, "com.live2d.cubism.doc.model.affecter.glue.CGlue");
-    }
-
-    /** Optional host type; a missing class only narrows which models may reuse. */
-    private static Class<?> optionalClass(final ClassLoader loader, final String name) {
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        modelingDocumentType = binder.loadClass("modelingDocument");
+        editModeType = binder.loadClass("editMode");
+        final Class<?> meshFormType = binder.loadClass("meshForm");
+        final Class<?> pathFormType = binder.loadClass("pathForm");
+        getSkipInterpolation = binder.virtual("getSkipInterpolation", BOOLEAN_UNARY);
+        setSkipInterpolation = binder.virtual("setSkipInterpolation", VOID_BINARY);
+        getAllDeformers = binder.virtual("getAllDeformers", OBJECT_UNARY);
+        getAllArtPaths = binder.virtual("getAllArtPaths", OBJECT_UNARY);
+        getAllAffecters = binder.virtual("getAllAffecters", OBJECT_UNARY);
+        getDeformer = binder.virtual("getDeformer", OBJECT_BINARY);
+        getParameterSet = binder.virtual("getParameterSet", OBJECT_UNARY);
+        getAllDrawables = binder.virtual("getAllDrawables", OBJECT_UNARY);
+        getParameters = binder.virtual("getParameters", OBJECT_UNARY);
+        getUpdateVersion = binder.virtual("getUpdateVersion", INT_UNARY);
+        paramValue = binder.virtual("paramValue", FLOAT_UNARY);
+        getLastModifiedTime = binder.virtual("getLastModifiedTime", LONG_UNARY);
+        getDoc = binder.virtual("getDoc", OBJECT_UNARY);
+        getSource = binder.virtual("getSource", OBJECT_UNARY);
+        isModelEditing = binder.virtual("isModelEditing", BOOLEAN_UNARY);
+        getCurrentEditMode = binder.virtual("getCurrentEditMode", OBJECT_UNARY);
+        isEditModeEditing = binder.virtual("isEditModeEditing", BOOLEAN_UNARY);
+        getDirty = binder.virtual("getDirty", BOOLEAN_UNARY);
+        setDirty = binder.virtual("setDirty", VOID_BINARY);
+        deformerInterpolatedForm = binder.virtual("deformerInterpolatedForm", OBJECT_UNARY);
+        deformerAnimatedForm = binder.virtual("deformerAnimatedForm", OBJECT_UNARY);
+        getTargetDeformerGuid = binder.virtual("getTargetDeformerGuid", OBJECT_UNARY);
+        getDeformerGuid = binder.virtual("getDeformerGuid", OBJECT_UNARY);
+        createTransform = binder.virtual("createTransform", OBJECT_UNARY);
+        meshInterpolatedForm = binder.virtual("meshInterpolatedForm", OBJECT_UNARY);
+        meshAnimatedForm = binder.virtual("meshAnimatedForm", OBJECT_UNARY);
+        meshTransform = binder.virtual("meshTransform", OBJECT_TERNARY);
+        getDeformedForm = binder.virtual("getDeformedForm", OBJECT_UNARY);
+        getAffectedForm = binder.virtual("getAffectedForm", OBJECT_UNARY);
+        getDrawOrder = binder.virtual("getDrawOrder", INT_UNARY);
+        formDigest = new DrawableFormDigest(
+                meshFormType,
+                pathFormType,
+                binder.virtual("meshPositions", OBJECT_UNARY),
+                binder.virtual("pathPositions", OBJECT_UNARY),
+                binder.virtual("curvePointPosition", OBJECT_UNARY),
+                binder.virtual("pathPointWidth", FLOAT_UNARY),
+                binder.virtual("pathPointOpacity", FLOAT_UNARY),
+                binder.virtual("splinePoint", OBJECT_UNARY),
+                binder.virtual("splineStartVelocity", OBJECT_UNARY),
+                binder.virtual("splineEndVelocity", OBJECT_UNARY),
+                binder.virtual("vectorX", FLOAT_UNARY),
+                binder.virtual("vectorY", FLOAT_UNARY));
         try {
-            return Class.forName(name, false, loader);
-        } catch (ClassNotFoundException | LinkageError absent) {
-            return null;
+            updaterInstance = binder.field("updaterInstance").get(null);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new ReflectiveOperationException("updater singleton unavailable", failure);
         }
-    }
-
-    private Dep dep(final String owner, final String name, final String descriptor) {
-        return ModelUpdateBridgeSupport.findDep(
-                target.dependencies(), Dep::owner, Dep::name, Dep::descriptor, owner, name, descriptor);
-    }
-
-    private Dep dep(final String owner, final String name) {
-        return ModelUpdateBridgeSupport.findDep(target.dependencies(), Dep::owner, Dep::name, owner, name, true);
+        glueType = binder.optionalClass("glue");
     }
 
     /** Occupies the callback slots and keeps native interpolation until a completed baseline; refuses double install. */

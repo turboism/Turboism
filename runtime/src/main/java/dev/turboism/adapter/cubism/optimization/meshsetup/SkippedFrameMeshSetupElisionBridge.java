@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.meshsetup;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -54,9 +53,6 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     public static final String FAILURE_PROPERTY = "turboism.mesh-setup-elision.failure";
     /** Slot for the payload-free statistics supplier. */
     public static final String STATS_PROPERTY = "turboism.mesh-setup-elision.stats";
-
-    /** {@code getContext()} and {@code static getCurrent()} both answer {@code GLContext}. */
-    private static final String GL_CONTEXT_DESCRIPTOR = "()Lcom/jogamp/opengl/GLContext;";
 
     private static final long EMPTY_GENERATION = 0L;
     private static final long INITIAL_GENERATION = 1L;
@@ -112,45 +108,22 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when a reviewed member is absent
      */
     public SkippedFrameMeshSetupElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final Class<?> mesh = HostHandles.load(loader, SkippedFrameMeshSetupElisionTarget.OWNER);
+        final HostHandleBinder binder = HostHandleBinder.forLoader("skipped-frame-mesh-setup", loader);
+        final Class<?> mesh = binder.loadClass("mesh");
+        final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
         bufferGetters = new MethodHandle[SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS.size()];
         for (int i = 0; i < bufferGetters.length; i++) {
-            // The reviewed buffer wrappers differ per attribute, so the getter is discovered by name and
-            // opened on its discovered descriptor.
-            bufferGetters[i] = HostHandles.virtual(
-                    ReflectAccess.publicMethod(mesh, SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS.get(i)),
-                    MethodType.methodType(Object.class, Object.class));
+            bufferGetters[i] =
+                    binder.virtual(mesh, SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS.get(i), objectUnary);
         }
 
-        final Class<?> base = HostHandles.load(loader, SkippedFrameMeshSetupElisionTarget.BASE_OWNER);
-        nameHandle = HostHandles.virtual(
-                base,
-                SkippedFrameMeshSetupElisionTarget.NAME_METHOD,
-                SkippedFrameMeshSetupElisionTarget.NAME_DESCRIPTOR,
-                MethodType.methodType(IntBuffer.class, Object.class));
-        dirtyHandle = HostHandles.virtual(
-                base,
-                SkippedFrameMeshSetupElisionTarget.DIRTY_METHOD,
-                SkippedFrameMeshSetupElisionTarget.DIRTY_DESCRIPTOR,
-                MethodType.methodType(boolean.class, Object.class));
-
-        final Class<?> frame = HostHandles.load(loader, SkippedFrameMeshSetupElisionTarget.FRAME_OWNER);
-        frameGl = HostHandles.virtual(
-                frame,
-                SkippedFrameMeshSetupElisionTarget.FRAME_METHOD,
-                SkippedFrameMeshSetupElisionTarget.FRAME_DESCRIPTOR,
-                MethodType.methodType(Object.class, Object.class));
-
-        final Class<?> gl = HostHandles.load(loader, "com/jogamp/opengl/GL");
-        final Class<?> context = HostHandles.load(loader, "com/jogamp/opengl/GLContext");
-        glContext = HostHandles.virtual(
-                gl, "getContext", GL_CONTEXT_DESCRIPTOR, MethodType.methodType(Object.class, Object.class));
-        currentContext = HostHandles.staticCall(
-                context, "getCurrent", GL_CONTEXT_DESCRIPTOR, MethodType.methodType(Object.class));
-        contextCreated =
-                HostHandles.virtual(context, "isCreated", "()Z", MethodType.methodType(boolean.class, Object.class));
-        contextHandle =
-                HostHandles.virtual(context, "getHandle", "()J", MethodType.methodType(long.class, Object.class));
+        nameHandle = binder.virtual("bufferName", MethodType.methodType(IntBuffer.class, Object.class));
+        dirtyHandle = binder.virtual("bufferDirty", MethodType.methodType(boolean.class, Object.class));
+        frameGl = binder.virtual("frameGl", objectUnary);
+        glContext = binder.virtual("glContext", objectUnary);
+        currentContext = binder.staticCall("currentContext", MethodType.methodType(Object.class));
+        contextCreated = binder.virtual("contextCreated", MethodType.methodType(boolean.class, Object.class));
+        contextHandle = binder.virtual("contextHandle", MethodType.methodType(long.class, Object.class));
     }
 
     /** Occupies the predicate/complete/failure/stats slots; refuses another installation. */

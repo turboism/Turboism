@@ -1,13 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -174,100 +172,50 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(cubismVersion, "cubismVersion");
-        final String renderSystemOwner = ClipMaskDeduplicationTarget.renderSystemOwner(cubismVersion);
-        final Class<?> renderSystemType = HostHandles.load(loader, renderSystemOwner);
-        renderSystemLease = HostHandles.field(renderSystemType, OptimizationRenderHostNames.RENDER_SYSTEM_LEASE2);
+        final HostHandleBinder binder = HostHandleBinder.forVersion("clip-mask-scissor", cubismVersion, loader);
+        final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
+        final MethodType intUnary = MethodType.methodType(int.class, Object.class);
+        final MethodType floatArrayUnary = MethodType.methodType(float[].class, Object.class);
 
-        final Class<?> contextType = HostHandles.load(loader, OptimizationRenderHostNames.CONTEXT_TYPE);
-        contextCamera = accessor(
-                contextType,
-                OptimizationRenderHostNames.CONTEXT_CAMERA,
-                MethodType.methodType(Object.class, Object.class));
+        renderSystemLease = binder.field("renderSystemLease");
+        contextCamera = binder.virtual("contextCamera", objectUnary);
+        rendererEntity = binder.virtual("rendererEntity", objectUnary);
+        final Class<?> entityType = binder.loadClass("entity");
+        entityComponents = binder.virtual(entityType, "entityComponents", objectUnary);
+        entityRenderer = binder.virtual(entityType, "entityRenderer", objectUnary);
+        entityTransform = binder.virtual(entityType, "entityTransform", objectUnary);
 
-        final Class<?> rendererType = HostHandles.load(loader, "com/live2d/graphics3d/component/AGRenderer");
-        rendererEntity = accessor(rendererType, "getEntity", MethodType.methodType(Object.class, Object.class));
+        clippingType = binder.loadClass("clipping");
+        clippingValidMasks = binder.virtual(clippingType, "clippingValidMasks", objectUnary);
+        transformLocalToWorld = binder.virtual("transformLocalToWorld", objectUnary);
 
-        final Class<?> entityType = HostHandles.load(loader, "com/live2d/graphics3d/entity/GEntity");
-        final Method componentsGetter = ClipMaskHostHandles.findComponentsGetter(entityType);
-        entityComponents = HostHandles.virtual(componentsGetter, MethodType.methodType(Object.class, Object.class));
-        entityRenderer = accessor(entityType, "getRenderer", MethodType.methodType(Object.class, Object.class));
-        entityTransform = accessor(entityType, "getTransform", MethodType.methodType(Object.class, Object.class));
+        meshRendererType = binder.loadClass("meshRenderer");
+        meshContainer = binder.virtual(meshRendererType, "meshContainer", objectUnary);
+        mesh = binder.virtual("mesh", objectUnary);
+        meshPositions = binder.virtual("meshPositions", floatArrayUnary);
+        meshStep = binder.virtual("meshStep", intUnary);
 
-        clippingType = HostHandles.load(loader, "com/live2d/graphics3d/component/GClipping");
-        clippingValidMasks =
-                accessor(clippingType, "getClippingVaildMasks", MethodType.methodType(Object.class, Object.class));
-
-        final Class<?> transformType = HostHandles.load(loader, "com/live2d/graphics3d/component/GTransform");
-        transformLocalToWorld =
-                accessor(transformType, "getLocalToWorldMatrix", MethodType.methodType(Object.class, Object.class));
-
-        meshRendererType = HostHandles.load(loader, "com/live2d/graphics3d/component/GMeshRenderer");
-        meshContainer =
-                accessor(meshRendererType, "getMeshContainer", MethodType.methodType(Object.class, Object.class));
-        final Class<?> meshContainerType = HostHandles.load(loader, "com/live2d/graphics3d/component/GMeshContainer");
-        mesh = accessor(meshContainerType, "getMesh", MethodType.methodType(Object.class, Object.class));
-        final Class<?> meshType = HostHandles.load(loader, OptimizationRenderHostNames.MESH_TYPE);
-        meshPositions = accessor(meshType, "getPositions", MethodType.methodType(float[].class, Object.class));
-        meshStep = accessor(meshType, "getStep", MethodType.methodType(int.class, Object.class));
-
-        final Class<?> cameraType = HostHandles.load(loader, "com/live2d/graphics3d/GCamera");
-        cameraProjection =
-                accessor(cameraType, "getProjectionMatrix", MethodType.methodType(Object.class, Object.class));
-        cameraWorldToCamera =
-                accessor(cameraType, "getWorldToCameraMatrix", MethodType.methodType(Object.class, Object.class));
-        final Class<?> matrixType = HostHandles.load(loader, "com/live2d/graphics3d/type/GMatrix44");
-        matrixValues = accessor(
-                matrixType,
-                OptimizationRenderHostNames.MATRIX_VALUES,
-                MethodType.methodType(float[].class, Object.class));
+        final Class<?> cameraType = binder.loadClass("camera");
+        cameraProjection = binder.virtual(cameraType, "cameraProjection", objectUnary);
+        cameraWorldToCamera = binder.virtual(cameraType, "cameraWorldToCamera", objectUnary);
+        matrixValues = binder.virtual("matrixValues", floatArrayUnary);
 
         final Class<?> leaseType = renderSystemLease.type();
-        leaseGl = accessor(
-                leaseType, OptimizationRenderHostNames.LEASE_GL, MethodType.methodType(Object.class, Object.class));
-        leaseTexture = accessor(
-                leaseType,
-                OptimizationRenderHostNames.LEASE_TEXTURE,
-                MethodType.methodType(Object.class, Object.class));
-        final Class<?> textureType = HostHandles.load(loader, "com/live2d/graphics3d/texture/GRenderTexture");
-        textureWidth = accessor(textureType, "getWidth", MethodType.methodType(int.class, Object.class));
-        textureHeight = accessor(textureType, "getHeight", MethodType.methodType(int.class, Object.class));
-        textureGlName = accessor(textureType, "getGlTextureName", MethodType.methodType(int.class, Object.class));
+        leaseGl = binder.virtual(leaseType, "leaseGl", objectUnary);
+        leaseTexture = binder.virtual(leaseType, "leaseTexture", objectUnary);
+        final Class<?> textureType = binder.loadClass("renderTexture");
+        textureWidth = binder.virtual(textureType, "textureWidth", intUnary);
+        textureHeight = binder.virtual(textureType, "textureHeight", intUnary);
+        textureGlName = binder.virtual(textureType, "textureGlName", intUnary);
 
-        final Class<?> glType = HostHandles.load(loader, "com/jogamp/opengl/GL");
-        glGetIntegerv = accessor(
-                glType,
-                "glGetIntegerv",
-                MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class),
-                int.class,
-                int[].class,
-                int.class);
-        glIsEnabled = accessor(
-                glType, "glIsEnabled", MethodType.methodType(boolean.class, Object.class, int.class), int.class);
-        glEnable = accessor(glType, "glEnable", MethodType.methodType(void.class, Object.class, int.class), int.class);
-        glDisable =
-                accessor(glType, "glDisable", MethodType.methodType(void.class, Object.class, int.class), int.class);
-        glScissor = accessor(
-                glType,
+        glGetIntegerv = binder.virtual(
+                "glGetIntegerv", MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+        glIsEnabled = binder.virtual("glIsEnabled", MethodType.methodType(boolean.class, Object.class, int.class));
+        glEnable = binder.virtual("glEnable", MethodType.methodType(void.class, Object.class, int.class));
+        glDisable = binder.virtual("glDisable", MethodType.methodType(void.class, Object.class, int.class));
+        glScissor = binder.virtual(
                 "glScissor",
-                MethodType.methodType(void.class, Object.class, int.class, int.class, int.class, int.class),
-                int.class,
-                int.class,
-                int.class,
-                int.class);
-    }
-
-    /**
-     * Resolves one reviewed member whose parameter types are pinned but whose return type is checked by
-     * the bridge's call shape.
-     *
-     * <p>The member is discovered by name and exact parameter types (as the reviewed layout declares it)
-     * and opened through {@link HostHandles}, so the discovered descriptor decides which overload is
-     * bound and the unreflection is the one opening policy.</p>
-     */
-    private static MethodHandle accessor(
-            final Class<?> owner, final String name, final MethodType shape, final Class<?>... parameters)
-            throws ReflectiveOperationException {
-        return HostHandles.virtual(ReflectAccess.publicMethod(owner, name, parameters), shape);
+                MethodType.methodType(void.class, Object.class, int.class, int.class, int.class, int.class));
     }
 
     /** Sets the startup-configured default when the diagnostic property is absent. */

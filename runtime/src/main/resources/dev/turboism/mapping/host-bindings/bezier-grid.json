@@ -1,0 +1,248 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "warpForm": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+    "warpDeformer": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
+    "warpSource": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
+    "simpleGrid": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
+    "gridTransform": "com/live2d/cubism/doc/model/deformer/warp/grid/CGridTransform",
+    "icGrid": "com/live2d/cubism/doc/model/deformer/warp/grid/ICGrid",
+    "rectangleGrid": "com/live2d/cubism/doc/model/deformer/warp/grid/boxGrid/CRectangleGrid",
+    "bezierGrid": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid",
+    "bezierPt": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt",
+    "rect": "com/live2d/graphics3d/type/GRectF",
+    "vec2": "com/live2d/graphics3d/type/GVector2",
+    "legacyGrid": "jp/noids/grid/bezierGrid/SimpleGrid",
+    "debugFlag": "jp/live2d/cubism/aE"
+  },
+  "bindings": {
+    "formGetGridTestImpl": {
+      "owner": "@class:warpForm",
+      "member": "getGrid_testImpl",
+      "descriptor": "()Ljp/noids/grid/bezierGrid/SimpleGrid;",
+      "kind": "virtual"
+    },
+    "formGetPositions": {
+      "owner": "@class:warpForm",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "legacySimpleGridGet01": {
+      "owner": "@class:legacyGrid",
+      "member": "get01",
+      "descriptor": "(DD[D)[D",
+      "kind": "virtual"
+    },
+    "debugFlagGetter": {
+      "owner": "@class:debugFlag",
+      "member": "b",
+      "descriptor": "()Z",
+      "kind": "staticCall"
+    },
+    "warpDeformerGetSource": {
+      "owner": "@class:warpDeformer",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;",
+      "kind": "virtual"
+    },
+    "warpDeformerGetCalculatedForm": {
+      "owner": "@class:warpDeformer",
+      "member": "getCalculatedForm",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm;",
+      "kind": "virtual"
+    },
+    "warpSourceIsQuadTransform": {
+      "owner": "@class:warpSource",
+      "member": "isQuadTransform",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "warpSourceGetCol": {
+      "owner": "@class:warpSource",
+      "member": "getCol",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpSourceGetRow": {
+      "owner": "@class:warpSource",
+      "member": "getRow",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "simpleGridGetCol": {
+      "owner": "@class:simpleGrid",
+      "member": "getCol",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "simpleGridGetRow": {
+      "owner": "@class:simpleGrid",
+      "member": "getRow",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "simpleGridGetPoints": {
+      "owner": "@class:simpleGrid",
+      "member": "getPoints",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "simpleGridGetBoundsRect": {
+      "owner": "@class:simpleGrid",
+      "member": "getBoundsRect",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;",
+      "kind": "virtual"
+    },
+    "gridTransformGetSrcGrid": {
+      "owner": "@class:gridTransform",
+      "member": "getSrcGrid",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/grid/ICGrid;",
+      "kind": "virtual"
+    },
+    "gridTransformGetDstGrid": {
+      "owner": "@class:gridTransform",
+      "member": "getDstGrid",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/grid/ICGrid;",
+      "kind": "virtual"
+    },
+    "icGridGet01": {
+      "owner": "@class:icGrid",
+      "member": "get01",
+      "descriptor": "(FF[F)[F",
+      "kind": "virtual"
+    },
+    "rectangleGridGetRect": {
+      "owner": "@class:rectangleGrid",
+      "member": "getRect$cubism",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;",
+      "kind": "virtual"
+    },
+    "grectfGetX": {
+      "owner": "@class:rect",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "grectfGetY": {
+      "owner": "@class:rect",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "grectfGetWidth": {
+      "owner": "@class:rect",
+      "member": "getWidth",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "grectfGetHeight": {
+      "owner": "@class:rect",
+      "member": "getHeight",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "grectfContains": {
+      "owner": "@class:rect",
+      "member": "contains",
+      "descriptor": "(FF)Z",
+      "kind": "virtual"
+    },
+    "vec2CtorNoArgs": {
+      "owner": "@class:vec2",
+      "descriptor": "()V",
+      "kind": "construct"
+    },
+    "vec2GetX": {
+      "owner": "@class:vec2",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vec2GetY": {
+      "owner": "@class:vec2",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vec2SetX": {
+      "owner": "@class:vec2",
+      "member": "setX",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "vec2SetY": {
+      "owner": "@class:vec2",
+      "member": "setY",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "bezierGridGetBezierCol": {
+      "owner": "@class:bezierGrid",
+      "member": "getBezierCol",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "bezierGridGetBezierRow": {
+      "owner": "@class:bezierGrid",
+      "member": "getBezierRow",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "bezierGridGetBezierPtRef": {
+      "owner": "@class:bezierGrid",
+      "member": "getBezierPtRef",
+      "descriptor": "()[[Lcom/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt;",
+      "kind": "virtual"
+    },
+    "bezierPtGetAnchor": {
+      "owner": "@class:bezierPt",
+      "member": "getAnchor",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtGetCn": {
+      "owner": "@class:bezierPt",
+      "member": "getCn",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtGetCs": {
+      "owner": "@class:bezierPt",
+      "member": "getCs",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtGetCw": {
+      "owner": "@class:bezierPt",
+      "member": "getCw",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierPtGetCe": {
+      "owner": "@class:bezierPt",
+      "member": "getCe",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "bezierGridOffsetField": {
+      "owner": "@class:bezierGrid",
+      "member": "OFF_SET",
+      "kind": "field",
+      "descriptor": "I"
+    },
+    "bezierGridMinDivField": {
+      "owner": "@class:bezierGrid",
+      "member": "MIN_DIV",
+      "kind": "field",
+      "descriptor": "I"
+    },
+    "bezierGridMaxDivField": {
+      "owner": "@class:bezierGrid",
+      "member": "MAX_DIV",
+      "kind": "field",
+      "descriptor": "I"
+    }
+  }
+}

@@ -501,6 +501,32 @@
       "alias": "cubism.editor-model.model-image.name"
     } ]
   }, {
+    "targetType": "MODEL_IMAGE",
+    "classAlias": "cubism.editor-model.project-tree-model-image-wrapper.class",
+    "featureGroup": "TEXTURE_RESOURCES",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.project-tree-model-image-wrapper.guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "nameAlias": "cubism.editor-model.project-tree-model-image-wrapper.name",
+    "fallbackId": "model-image",
+    "defaultProperty": "textureImage",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_NAME",
+      "alias": "cubism.editor-model.project-tree-model-image-wrapper.name"
+    } ]
+  }, {
+    "targetType": "MODEL_IMAGE_GROUP",
+    "classAlias": "cubism.editor-model.project-tree-model-image-group-wrapper.class",
+    "featureGroup": "TEXTURE_RESOURCES",
+    "idStrategy": "NAME_OR_FALLBACK",
+    "nameAlias": "cubism.editor-model.project-tree-model-image-group-wrapper.name",
+    "fallbackId": "model-image-group",
+    "defaultProperty": "name",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_NAME",
+      "alias": "cubism.editor-model.project-tree-model-image-group-wrapper.name"
+    } ]
+  }, {
     "targetType": "RAW_IMAGE_WRAPPER",
     "classAlias": "cubism.editor-model.layered-image-wrapper.class",
     "featureGroup": "TEXTURE_RESOURCES",
@@ -817,6 +843,21 @@
     "valueKind": "TEXT",
     "operation": "UPDATE_MODEL_TEXTURES"
   }, {
+    "targetType": "MODEL_IMAGE",
+    "property": "name",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "property": "memo",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_GROUP",
+    "property": "name",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
     "targetType": "RAW_IMAGE_WRAPPER",
     "property": "rawImage",
     "valueKind": "TEXT",
@@ -875,6 +916,7 @@
     "marker": "scene",
     "track": "track",
     "trackname": "track",
-    "attribute": "attribute"
+    "attribute": "attribute",
+    "memo": "memo"
   }
 }

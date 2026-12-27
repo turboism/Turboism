@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -82,16 +82,10 @@ public final class EditSubtreeBridge implements AutoCloseable {
     /** Sentinel object returned by {@link #KEYFORM_FIND_PROPERTY} to fall through to host code. */
     public static final String KEYFORM_UNHANDLED_PROPERTY = "turboism.warp-deform-edit.keyform-unhandled";
 
+    private static final String TABLE = "edit-subtree-keyform";
     private static final String SLOT_PREFIX = "edit subtree";
     private static final String ALREADY_INSTALLED_MESSAGE = "edit subtree bridge already installed";
     private static final String FALLBACK_FAILURE_MESSAGE = "keyform fallback invocation failed";
-    private static final String PARAM_SOURCE_CLASS = "com.live2d.cubism.doc.model.param.CParameterSource";
-    private static final String PARAM_SET_CLASS = "com.live2d.cubism.doc.model.param.CParameterSet";
-    private static final String PARAM_CLASS = "com.live2d.cubism.doc.model.param.CParameter";
-    private static final String PARAM_GUID_CLASS = "com.live2d.type.CParameterGuid";
-    private static final String GET_LIST_DESCRIPTOR = "()Ljava/util/List;";
-    private static final String BOOLEAN_DESCRIPTOR = "()Z";
-    private static final String FLOAT_DESCRIPTOR = "()F";
     private static final String STAT_ACTIVE = "active";
     private static final String STAT_FAST_MODEL_UPDATES = "fastModelUpdates";
     private static final String STAT_FALLBACK_MODEL_UPDATES = "fallbackModelUpdates";
@@ -235,7 +229,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(sharedHandles, "sharedHandles");
         this.topologyEpochGatingReady = topologyEpochGatingReady == null ? () -> false : topologyEpochGatingReady;
-        this.warpDeformerClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_DEFORMER_OWNER);
+        this.warpDeformerClass = HostHandleBinder.forLoader(TABLE, loader).loadClass("warpDeformer");
         final SubtreeParallelExecutor executor = new SubtreeParallelExecutor();
         try {
             this.subtreeHandles = sharedHandles;
@@ -999,46 +993,22 @@ public final class EditSubtreeBridge implements AutoCloseable {
 
     private static EditSubtreeCompiledAccessors.KeyformOps tryCreateFallbackKeyformOps(final ClassLoader loader) {
         try {
-            final Class<?> gridClass =
-                    Class.forName(WarpDeformEditTarget.KEYFORM_GRID_SOURCE_OWNER.replace('/', '.'), false, loader);
-            final Class<?> bindingClass =
-                    Class.forName(WarpDeformEditTarget.KEYFORM_BINDING_SOURCE_OWNER.replace('/', '.'), false, loader);
-            final Class<?> paramSrcClass = Class.forName(PARAM_SOURCE_CLASS, false, loader);
-            final Class<?> paramSetClass = Class.forName(PARAM_SET_CLASS, false, loader);
-            final Class<?> paramClass = Class.forName(PARAM_CLASS, false, loader);
-            final Class<?> paramGuidClass = Class.forName(PARAM_GUID_CLASS, false, loader);
+            final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
             final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
             final MethodType boolUnary = MethodType.methodType(boolean.class, Object.class);
             final MethodType floatUnary = MethodType.methodType(float.class, Object.class);
             final MethodType objBinary = MethodType.methodType(Object.class, Object.class, Object.class);
-            final MethodHandle gridBindings =
-                    HostHandles.virtual(gridClass, "getKeyformBindings", GET_LIST_DESCRIPTOR, objUnary);
-            final MethodHandle gridKeyforms =
-                    HostHandles.virtual(gridClass, "getKeyformsOnGrid", GET_LIST_DESCRIPTOR, objUnary);
-            final MethodHandle bindGuid = HostHandles.virtual(
-                    bindingClass,
-                    "getParameterGuid",
-                    "()L" + paramGuidClass.getName().replace('.', '/') + ";",
-                    objUnary);
-            final MethodHandle bindParam = HostHandles.virtual(
-                    bindingClass,
-                    "getParameter",
-                    "()L" + paramSrcClass.getName().replace('.', '/') + ";",
-                    objUnary);
-            final MethodHandle bindKeys = HostHandles.virtual(bindingClass, "getKeys", GET_LIST_DESCRIPTOR, objUnary);
-            final MethodHandle srcRepeat =
-                    HostHandles.virtual(paramSrcClass, "isRepeat", BOOLEAN_DESCRIPTOR, boolUnary);
-            final MethodHandle srcMin = HostHandles.virtual(paramSrcClass, "getRangeMin", FLOAT_DESCRIPTOR, floatUnary);
-            final MethodHandle srcMax = HostHandles.virtual(paramSrcClass, "getRangeMax", FLOAT_DESCRIPTOR, floatUnary);
-            final MethodHandle srcSnap =
-                    HostHandles.virtual(paramSrcClass, "getSnapEpsilon", FLOAT_DESCRIPTOR, floatUnary);
-            final MethodHandle setGet = HostHandles.virtual(
-                    paramSetClass,
-                    "get",
-                    "(L" + paramGuidClass.getName().replace('.', '/') + ";)L"
-                            + paramClass.getName().replace('.', '/') + ";",
-                    objBinary);
-            final MethodHandle paramVal = HostHandles.virtual(paramClass, "getValue", FLOAT_DESCRIPTOR, floatUnary);
+            final MethodHandle gridBindings = binder.virtual("gridBindings", objUnary);
+            final MethodHandle gridKeyforms = binder.virtual("gridKeyforms", objUnary);
+            final MethodHandle bindGuid = binder.virtual("bindGuid", objUnary);
+            final MethodHandle bindParam = binder.virtual("bindParam", objUnary);
+            final MethodHandle bindKeys = binder.virtual("bindKeys", objUnary);
+            final MethodHandle srcRepeat = binder.virtual("srcRepeat", boolUnary);
+            final MethodHandle srcMin = binder.virtual("srcMin", floatUnary);
+            final MethodHandle srcMax = binder.virtual("srcMax", floatUnary);
+            final MethodHandle srcSnap = binder.virtual("srcSnap", floatUnary);
+            final MethodHandle setGet = binder.virtual("setGet", objBinary);
+            final MethodHandle paramVal = binder.virtual("paramVal", floatUnary);
             return new FallbackKeyformOps(
                     gridBindings,
                     gridKeyforms,

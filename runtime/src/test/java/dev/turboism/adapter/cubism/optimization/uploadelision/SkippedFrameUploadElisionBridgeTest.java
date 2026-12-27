@@ -82,6 +82,9 @@ class SkippedFrameUploadElisionBridgeTest {
                         package com.live2d.graphics3d.mesh.a;
                         public class a {
                             public int nameCalls;
+                            public java.nio.Buffer b() {
+                                return null;
+                            }
                             public java.nio.IntBuffer i() {
                                 nameCalls++;
                                 return java.nio.IntBuffer.wrap(new int[] {7});

@@ -1,0 +1,96 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "warpDeformer": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer"
+    },
+    "keyformGridSource": {
+      "default": "com/live2d/cubism/doc/model/interpolator/KeyformGridSource"
+    },
+    "keyformBindingSource": {
+      "default": "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource"
+    },
+    "paramSource": {
+      "default": "com/live2d/cubism/doc/model/param/CParameterSource"
+    },
+    "paramSet": {
+      "default": "com/live2d/cubism/doc/model/param/CParameterSet"
+    },
+    "param": {
+      "default": "com/live2d/cubism/doc/model/param/CParameter"
+    },
+    "paramGuid": {
+      "default": "com/live2d/type/CParameterGuid"
+    }
+  },
+  "bindings": {
+    "gridBindings": {
+      "owner": "@class:keyformGridSource",
+      "kind": "virtual",
+      "member": "getKeyformBindings",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "gridKeyforms": {
+      "owner": "@class:keyformGridSource",
+      "kind": "virtual",
+      "member": "getKeyformsOnGrid",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "bindGuid": {
+      "owner": "@class:keyformBindingSource",
+      "kind": "virtual",
+      "member": "getParameterGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;"
+    },
+    "bindParam": {
+      "owner": "@class:keyformBindingSource",
+      "kind": "virtual",
+      "member": "getParameter",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSource;"
+    },
+    "bindKeys": {
+      "owner": "@class:keyformBindingSource",
+      "kind": "virtual",
+      "member": "getKeys",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "srcRepeat": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "isRepeat",
+      "descriptor": "()Z"
+    },
+    "srcMin": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "getRangeMin",
+      "descriptor": "()F"
+    },
+    "srcMax": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "getRangeMax",
+      "descriptor": "()F"
+    },
+    "srcSnap": {
+      "owner": "@class:paramSource",
+      "kind": "virtual",
+      "member": "getSnapEpsilon",
+      "descriptor": "()F"
+    },
+    "setGet": {
+      "owner": "@class:paramSet",
+      "kind": "virtual",
+      "member": "get",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameter;"
+    },
+    "paramVal": {
+      "owner": "@class:param",
+      "kind": "virtual",
+      "member": "getValue",
+      "descriptor": "()F"
+    }
+  }
+}

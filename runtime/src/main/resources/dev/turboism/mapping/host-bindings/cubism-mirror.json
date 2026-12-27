@@ -1,0 +1,1035 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "appCtrl": "com/live2d/cubism/CEAppCtrl",
+    "updateManager": "com/live2d/cubism/CEUpdateManager",
+    "completePack": "com/live2d/cubism/pack/CECompletePack",
+    "editMode": "com/live2d/cubism/doc/ACEditMode",
+    "modelingDocument": "com/live2d/cubism/doc/modeling/CModelingDocument",
+    "modelSource": "com/live2d/cubism/doc/model/CModelSource",
+    "imageCanvas": "com/live2d/graphics/CImageCanvas",
+    "model": "com/live2d/cubism/doc/model/CModel",
+    "modelHandler": "com/live2d/cubism/doc/model/ModelHandler",
+    "controllableSource": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+    "controllable": "com/live2d/cubism/doc/model/ACParameterControllable",
+    "controllableHandler": "com/live2d/cubism/doc/model/ACParameterControllableHandler",
+    "artMeshSource": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+    "artMeshForm": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+    "drawableSource": "com/live2d/cubism/doc/model/drawable/ACDrawableSource",
+    "drawableForm": "com/live2d/cubism/doc/model/drawable/ACDrawableForm",
+    "deformerSource": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+    "deformerForm": "com/live2d/cubism/doc/model/deformer/ACDeformerForm",
+    "warpSource": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
+    "warpForm": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+    "rotationSource": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource",
+    "rotationForm": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
+    "formBase": "com/live2d/cubism/doc/model/ACForm",
+    "partSource": "com/live2d/cubism/doc/model/parts/CPartSource",
+    "partHandler": "com/live2d/cubism/doc/model/parts/PartHandler",
+    "paramSource": "com/live2d/cubism/doc/model/param/CParameterSource",
+    "paramSourceSet": "com/live2d/cubism/doc/model/param/CParameterSourceSet",
+    "paramSet": "com/live2d/cubism/doc/model/param/CParameterSet",
+    "param": "com/live2d/cubism/doc/model/param/CParameter",
+    "gridSource": "com/live2d/cubism/doc/model/interpolator/KeyformGridSource",
+    "keyformOnGrid": "com/live2d/cubism/doc/model/interpolator/KeyformOnGrid",
+    "gridAccessKey": "com/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey",
+    "keyOnParam": "com/live2d/cubism/doc/model/interpolator/KeyOnParameter",
+    "bindingSource": "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource",
+    "morphSet": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
+    "morphTarget": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget",
+    "transform": "com/live2d/doc/selection/ITransformBetweenLocalAndCanvas",
+    "gVector2": "com/live2d/graphics3d/type/GVector2",
+    "groupUndo": "com/live2d/undo/GroupUndo",
+    "copyParam": "@core.a",
+    "copyMode": "@core.a.c",
+    "guid": "com/live2d/type/Guid",
+    "paramGuid": "com/live2d/type/CParameterGuid",
+    "idBase": "@core.id.Id",
+    "drawableId": "com/live2d/cubism/doc/model/id/CDrawableId",
+    "deformerId": "com/live2d/cubism/doc/model/id/CDeformerId",
+    "paramId": "com/live2d/cubism/doc/model/id/CParameterId",
+    "function0": {
+      "default": "kotlin/jvm/functions/Function0",
+      "external": true
+    }
+  },
+  "bindings": {
+    "appCtrlInstance": {
+      "owner": "@class:appCtrl",
+      "member": "access$get_instance$cp",
+      "descriptor": "()Lcom/live2d/cubism/CEAppCtrl;",
+      "kind": "staticCall"
+    },
+    "appCtrlGetAllModelDocs": {
+      "owner": "@class:appCtrl",
+      "member": "getAllModelDocs",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "appCtrlGetCurrentDoc": {
+      "owner": "@class:appCtrl",
+      "member": "getCurrentDoc",
+      "descriptor": "()Lcom/live2d/cubism/doc/IDocument;",
+      "kind": "virtual"
+    },
+    "appCtrlGetCompletePack": {
+      "owner": "@class:appCtrl",
+      "member": "getCompletePack",
+      "descriptor": "()Lcom/live2d/cubism/pack/CECompletePack;",
+      "kind": "virtual"
+    },
+    "appCtrlGetUpdateManager": {
+      "owner": "@class:appCtrl",
+      "member": "getUpdateManager",
+      "descriptor": "()Lcom/live2d/cubism/CEUpdateManager;",
+      "kind": "virtual"
+    },
+    "updateManagerGetSelectionGuids": {
+      "owner": "@class:updateManager",
+      "member": "getSelectionGuidList",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "updateManagerSetSelection": {
+      "owner": "@class:updateManager",
+      "member": "setSelection",
+      "descriptor": "(Ljava/lang/Object;Ljava/util/List;ZZ)V",
+      "kind": "virtual"
+    },
+    "packUpdatePartPalette": {
+      "owner": "@class:completePack",
+      "member": "updatePartPalette",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "packUpdateDeformerPalette": {
+      "owner": "@class:completePack",
+      "member": "updateDeformerPalette",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "packUpdateParameter": {
+      "owner": "@class:completePack",
+      "member": "updateParameter",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "packRepaintCanvas": {
+      "owner": "@class:completePack",
+      "member": "repaintCanvas",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "docGetModelSource": {
+      "owner": "@class:modelingDocument",
+      "member": "getModelSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;",
+      "kind": "virtual"
+    },
+    "docGetCurrentEditMode": {
+      "owner": "@class:modelingDocument",
+      "member": "getCurrentEditMode",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Base;",
+      "kind": "virtual"
+    },
+    "editModeGetDoc": {
+      "owner": "@class:editMode",
+      "member": "getDoc",
+      "descriptor": "()Lcom/live2d/cubism/doc/IDocument;",
+      "kind": "virtual"
+    },
+    "editModeIsEditing": {
+      "owner": "@class:editMode",
+      "member": "isEditing",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "editModeGetCurrentUndo": {
+      "owner": "@class:editMode",
+      "member": "getCurrentUndo",
+      "descriptor": "()Lcom/live2d/undo/GroupUndo;",
+      "kind": "virtual"
+    },
+    "editModeBeginEdit": {
+      "owner": "@class:editMode",
+      "member": "beginEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "kind": "virtual"
+    },
+    "editModeEndEdit": {
+      "owner": "@class:editMode",
+      "member": "endEdit",
+      "descriptor": "(ZLkotlin/jvm/functions/Function1;)Z",
+      "kind": "virtual"
+    },
+    "groupUndoPlusAssign": {
+      "owner": "@class:groupUndo",
+      "member": "plusAssign",
+      "descriptor": "(Lcom/live2d/undo/ACUndoable;)V",
+      "kind": "virtual"
+    },
+    "groupUndoGetEditCount": {
+      "owner": "@class:groupUndo",
+      "member": "getEditCount",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "groupUndoUndo": {
+      "owner": "@class:groupUndo",
+      "member": "undo",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "modelSourceGetGuid": {
+      "owner": "@class:modelSource",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CModelGuid;",
+      "kind": "virtual"
+    },
+    "modelSourceGetCanvas": {
+      "owner": "@class:modelSource",
+      "member": "getCanvas",
+      "descriptor": "()Lcom/live2d/graphics/CImageCanvas;",
+      "kind": "virtual"
+    },
+    "canvasGetPixelWidth": {
+      "owner": "@class:imageCanvas",
+      "member": "getPixelWidth",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "canvasGetPixelHeight": {
+      "owner": "@class:imageCanvas",
+      "member": "getPixelHeight",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "modelSourceGetDocument": {
+      "owner": "@class:modelSource",
+      "member": "getDocument",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
+      "kind": "virtual"
+    },
+    "modelSourceGetCurrentInstance": {
+      "owner": "@class:modelSource",
+      "member": "getCurrentInstance",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;",
+      "kind": "virtual"
+    },
+    "modelSourceGetAllObjects": {
+      "owner": "@class:modelSource",
+      "member": "getAllObjects",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "modelSourceGetAllParts": {
+      "owner": "@class:modelSource",
+      "member": "getAllParts",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "modelSourceGetRootPart": {
+      "owner": "@class:modelSource",
+      "member": "getRootPart",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSource;",
+      "kind": "virtual"
+    },
+    "modelSourceGetRootParameterGroup": {
+      "owner": "@class:modelSource",
+      "member": "getRootParameterGroup",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;",
+      "kind": "virtual"
+    },
+    "modelSourceGetParameterSourceSet": {
+      "owner": "@class:modelSource",
+      "member": "getParameterSourceSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSourceSet;",
+      "kind": "virtual"
+    },
+    "modelSourceGetHandler": {
+      "owner": "@class:modelSource",
+      "member": "getHandler",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ModelHandler;",
+      "kind": "virtual"
+    },
+    "modelSourceUpdateModelInstances": {
+      "owner": "@class:modelSource",
+      "member": "updateModelInstances",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "modelSourceUpdateParamInstanceKeepValue": {
+      "owner": "@class:modelSource",
+      "member": "updateParamInstanceKeepValue",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "modelHandlerAddControllable": {
+      "owner": "@class:modelHandler",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;I)Lcom/live2d/undo/ACUndoable;",
+      "kind": "virtual"
+    },
+    "modelHandlerAddParameter": {
+      "owner": "@class:modelHandler",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/doc/model/param/CParameterSource;I)Lcom/live2d/undo/ACUndoable;",
+      "kind": "virtual"
+    },
+    "modelGetObjectByGuid": {
+      "owner": "@class:model",
+      "member": "getObject",
+      "descriptor": "(Lcom/live2d/type/Guid;)Lcom/live2d/cubism/doc/model/ACParameterControllable;",
+      "kind": "virtual"
+    },
+    "modelGetDeformerTransform": {
+      "owner": "@class:model",
+      "member": "getDeformerTransform",
+      "descriptor": "(Lcom/live2d/type/CDeformerGuid;)Lcom/live2d/doc/selection/ITransformBetweenLocalAndCanvas;",
+      "kind": "virtual"
+    },
+    "modelGetParameterSet": {
+      "owner": "@class:model",
+      "member": "getParameterSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSet;",
+      "kind": "virtual"
+    },
+    "controllableGetGuid": {
+      "owner": "@class:controllableSource",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterControllableGuid;",
+      "kind": "virtual"
+    },
+    "controllableGetId": {
+      "owner": "@class:controllableSource",
+      "member": "getId",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterControllableId;",
+      "kind": "virtual"
+    },
+    "controllableGetLocalName": {
+      "owner": "@class:controllableSource",
+      "member": "getLocalName",
+      "descriptor": "()Ljava/lang/String;",
+      "kind": "virtual"
+    },
+    "controllableSetLocalName": {
+      "owner": "@class:controllableSource",
+      "member": "setLocalName",
+      "descriptor": "(Ljava/lang/String;)V",
+      "kind": "virtual"
+    },
+    "controllableGetParent": {
+      "owner": "@class:controllableSource",
+      "member": "getParent",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSource;",
+      "kind": "virtual"
+    },
+    "controllableGetTargetDeformerGuid": {
+      "owner": "@class:controllableSource",
+      "member": "getTargetDeformerGuid",
+      "descriptor": "()Lcom/live2d/type/CDeformerGuid;",
+      "kind": "virtual"
+    },
+    "controllableGetKeyforms": {
+      "owner": "@class:controllableSource",
+      "member": "getKeyforms",
+      "descriptor": "()Lcom/live2d/type/CArrayList;",
+      "kind": "virtual"
+    },
+    "controllableGetDefaultKeyForm": {
+      "owner": "@class:controllableSource",
+      "member": "getDefaultKeyForm",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;",
+      "kind": "virtual"
+    },
+    "controllableGetKeyFormByGuid": {
+      "owner": "@class:controllableSource",
+      "member": "getKeyForm",
+      "descriptor": "(Lcom/live2d/type/CFormGuid;)Lcom/live2d/cubism/doc/model/ACForm;",
+      "kind": "virtual"
+    },
+    "controllableGetKeyformGridSource": {
+      "owner": "@class:controllableSource",
+      "member": "getKeyformGridSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;",
+      "kind": "virtual"
+    },
+    "controllableGetKeyformMorphTargetSet": {
+      "owner": "@class:controllableSource",
+      "member": "getKeyformMorphTargetSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet;",
+      "kind": "virtual"
+    },
+    "controllableGetHandler": {
+      "owner": "@class:controllableSource",
+      "member": "getHandler",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;",
+      "kind": "virtual"
+    },
+    "controllableDeepCopy": {
+      "owner": "@class:controllableSource",
+      "member": "deepCopy",
+      "descriptor": "(Lcom/live2d/core/a;)Lcom/live2d/cubism/doc/model/ACParameterControllableSource;",
+      "kind": "virtual"
+    },
+    "formDeepCopy": {
+      "owner": "@class:formBase",
+      "member": "deepCopy",
+      "descriptor": "(Lcom/live2d/core/a;)Lcom/live2d/cubism/doc/model/ACForm;",
+      "kind": "virtual"
+    },
+    "morphTargetSetup": {
+      "owner": "@class:morphTarget",
+      "member": "setup",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V",
+      "kind": "virtual"
+    },
+    "controllableSetChildrensDirtyFlags": {
+      "owner": "@class:controllableSource",
+      "member": "setChildrensDirtyFlags",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "drawableSetId": {
+      "owner": "@class:drawableSource",
+      "member": "setId",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CDrawableId;)V",
+      "kind": "virtual"
+    },
+    "deformerSetId": {
+      "owner": "@class:deformerSource",
+      "member": "setId",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CDeformerId;)V",
+      "kind": "virtual"
+    },
+    "deformerSetUpdatedFlag": {
+      "owner": "@class:deformerSource",
+      "member": "setUpdatedFlag",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "instanceGetCurrentKeyform": {
+      "owner": "@class:controllable",
+      "member": "getCurrentKeyform",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;",
+      "kind": "virtual"
+    },
+    "instanceGetCurrentGridKeyform": {
+      "owner": "@class:controllable",
+      "member": "getCurrentGridKeyform",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;",
+      "kind": "virtual"
+    },
+    "handlerCreateUndoAll": {
+      "owner": "@class:controllableHandler",
+      "member": "createUndo_forAllEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
+      "kind": "virtual"
+    },
+    "handlerCreateUndoKeyform": {
+      "owner": "@class:controllableHandler",
+      "member": "createUndo_forKeyformEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
+      "kind": "virtual"
+    },
+    "handlerCreateUndoGrid": {
+      "owner": "@class:controllableHandler",
+      "member": "createUndo_forKeyformGridSourceEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
+      "kind": "virtual"
+    },
+    "handlerCreateUndoMorph": {
+      "owner": "@class:controllableHandler",
+      "member": "createUndo_forKeyformMorphTargetSetEdit",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
+      "kind": "virtual"
+    },
+    "artMeshGetPositions": {
+      "owner": "@class:artMeshSource",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "artMeshGetIndices": {
+      "owner": "@class:artMeshSource",
+      "member": "getIndices",
+      "descriptor": "()[I",
+      "kind": "virtual"
+    },
+    "artMeshSetIndices": {
+      "owner": "@class:artMeshSource",
+      "member": "setIndices",
+      "descriptor": "([I)V",
+      "kind": "virtual"
+    },
+    "artMeshFormGetPositions": {
+      "owner": "@class:artMeshForm",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "artMeshFormSetPositions": {
+      "owner": "@class:artMeshForm",
+      "member": "setPositions",
+      "descriptor": "([F)V",
+      "kind": "virtual"
+    },
+    "warpGetRow": {
+      "owner": "@class:warpSource",
+      "member": "getRow",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpGetCol": {
+      "owner": "@class:warpSource",
+      "member": "getCol",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpIsQuadTransform": {
+      "owner": "@class:warpSource",
+      "member": "isQuadTransform",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "warpFormGetPositions": {
+      "owner": "@class:warpForm",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "warpFormSetPositions": {
+      "owner": "@class:warpForm",
+      "member": "setPositions",
+      "descriptor": "([F)V",
+      "kind": "virtual"
+    },
+    "rotationGetBaseAngle": {
+      "owner": "@class:rotationSource",
+      "member": "getBaseAngle",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationSetBaseAngle": {
+      "owner": "@class:rotationSource",
+      "member": "setBaseAngle",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "rotationFormGetOriginX": {
+      "owner": "@class:rotationForm",
+      "member": "getOriginX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationFormSetOriginX": {
+      "owner": "@class:rotationForm",
+      "member": "setOriginX",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "rotationFormGetOriginY": {
+      "owner": "@class:rotationForm",
+      "member": "getOriginY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationFormSetOriginY": {
+      "owner": "@class:rotationForm",
+      "member": "setOriginY",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "rotationFormGetAngle": {
+      "owner": "@class:rotationForm",
+      "member": "getAngle",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationFormSetAngle": {
+      "owner": "@class:rotationForm",
+      "member": "setAngle",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "rotationFormGetScale": {
+      "owner": "@class:rotationForm",
+      "member": "getScale",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "rotationFormSetScale": {
+      "owner": "@class:rotationForm",
+      "member": "setScale",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "rotationFormIsReflectX": {
+      "owner": "@class:rotationForm",
+      "member": "isReflectX",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "rotationFormSetReflectX": {
+      "owner": "@class:rotationForm",
+      "member": "setReflectX",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "rotationFormIsReflectY": {
+      "owner": "@class:rotationForm",
+      "member": "isReflectY",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "rotationFormSetReflectY": {
+      "owner": "@class:rotationForm",
+      "member": "setReflectY",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "formGetGuid": {
+      "owner": "@class:formBase",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CFormGuid;",
+      "kind": "virtual"
+    },
+    "formGetEditVersion": {
+      "owner": "@class:formBase",
+      "member": "getEditVersion",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "formSetUpdated": {
+      "owner": "@class:formBase",
+      "member": "setUpdated",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "drawableFormGetOpacity": {
+      "owner": "@class:drawableForm",
+      "member": "getOpacity",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "drawableFormSetOpacity": {
+      "owner": "@class:drawableForm",
+      "member": "setOpacity",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "drawableFormGetDrawOrder": {
+      "owner": "@class:drawableForm",
+      "member": "getDrawOrder",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "drawableFormSetDrawOrder": {
+      "owner": "@class:drawableForm",
+      "member": "setDrawOrder",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "deformerFormGetOpacity": {
+      "owner": "@class:deformerForm",
+      "member": "getOpacity",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "deformerFormSetOpacity": {
+      "owner": "@class:deformerForm",
+      "member": "setOpacity",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "partGetId": {
+      "owner": "@class:partSource",
+      "member": "getId",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CPartId;",
+      "kind": "virtual"
+    },
+    "partGetGuid": {
+      "owner": "@class:partSource",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CPartGuid;",
+      "kind": "virtual"
+    },
+    "partGetHandler": {
+      "owner": "@class:partSource",
+      "member": "getHandler",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/parts/PartHandler;",
+      "kind": "virtual"
+    },
+    "partHandlerAddChild": {
+      "owner": "@class:partHandler",
+      "member": "addPartChild",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;I)Lcom/live2d/undo/ACUndoable;",
+      "kind": "virtual"
+    },
+    "paramSetGetSources": {
+      "owner": "@class:paramSourceSet",
+      "member": "getSources",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "paramSetGetByGuid": {
+      "owner": "@class:paramSourceSet",
+      "member": "get",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameterSource;",
+      "kind": "virtual"
+    },
+    "paramSourceGetId": {
+      "owner": "@class:paramSource",
+      "member": "getId",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterId;",
+      "kind": "virtual"
+    },
+    "paramSourceSetId": {
+      "owner": "@class:paramSource",
+      "member": "setId",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CParameterId;)V",
+      "kind": "virtual"
+    },
+    "paramSourceGetGuid": {
+      "owner": "@class:paramSource",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;",
+      "kind": "virtual"
+    },
+    "paramSourceSetGuid": {
+      "owner": "@class:paramSource",
+      "member": "setGuid",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)V",
+      "kind": "virtual"
+    },
+    "paramSourceGetName": {
+      "owner": "@class:paramSource",
+      "member": "getName",
+      "descriptor": "()Ljava/lang/String;",
+      "kind": "virtual"
+    },
+    "paramSourceSetName": {
+      "owner": "@class:paramSource",
+      "member": "setName",
+      "descriptor": "(Ljava/lang/String;)V",
+      "kind": "virtual"
+    },
+    "paramSourceGetMin": {
+      "owner": "@class:paramSource",
+      "member": "getMinValue",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "paramSourceSetMin": {
+      "owner": "@class:paramSource",
+      "member": "setMinValue",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "paramSourceGetMax": {
+      "owner": "@class:paramSource",
+      "member": "getMaxValue",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "paramSourceSetMax": {
+      "owner": "@class:paramSource",
+      "member": "setMaxValue",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "paramSourceGetDefault": {
+      "owner": "@class:paramSource",
+      "member": "getDefaultValue",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "paramSourceSetDefault": {
+      "owner": "@class:paramSource",
+      "member": "setDefaultValue",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "paramSourceIsRepeat": {
+      "owner": "@class:paramSource",
+      "member": "isRepeat",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "paramSourceSetRepeat": {
+      "owner": "@class:paramSource",
+      "member": "setRepeat",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "paramSourceIsMorphTarget": {
+      "owner": "@class:paramSource",
+      "member": "isMorphTarget",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "paramSourceGetParamType": {
+      "owner": "@class:paramSource",
+      "member": "getParamType",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSource$Type;",
+      "kind": "virtual"
+    },
+    "paramSourceSetParamType": {
+      "owner": "@class:paramSource",
+      "member": "setParamType",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource$Type;)V",
+      "kind": "virtual"
+    },
+    "paramSourceGetParentGroup": {
+      "owner": "@class:paramSource",
+      "member": "getParentGroup",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;",
+      "kind": "virtual"
+    },
+    "runtimeParamSetGetByGuid": {
+      "owner": "@class:paramSet",
+      "member": "get",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameter;",
+      "kind": "virtual"
+    },
+    "runtimeParamSetGetUpdateVersion": {
+      "owner": "@class:paramSet",
+      "member": "getUpdateVersion",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "runtimeParamSetSetUpdateVersion": {
+      "owner": "@class:paramSet",
+      "member": "updateVersion",
+      "descriptor": "I",
+      "kind": "setter"
+    },
+    "runtimeParamGetValue": {
+      "owner": "@class:param",
+      "member": "getValue",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "runtimeParamSetValue": {
+      "owner": "@class:param",
+      "member": "setValue",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "gridGetBindings": {
+      "owner": "@class:gridSource",
+      "member": "getKeyformBindings",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "gridGetKeyformsOnGrid": {
+      "owner": "@class:gridSource",
+      "member": "getKeyformsOnGrid",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "gridFindBinding": {
+      "owner": "@class:gridSource",
+      "member": "findKeyformBinding",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/interpolator/KeyformBindingSource;",
+      "kind": "virtual"
+    },
+    "gridFindKeyformByAccessKey": {
+      "owner": "@class:gridSource",
+      "member": "findKeyform",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey;)Lcom/live2d/cubism/doc/model/interpolator/KeyformOnGrid;",
+      "kind": "virtual"
+    },
+    "gridAddKey": {
+      "owner": "@class:gridSource",
+      "member": "addKey",
+      "descriptor": "(FLcom/live2d/type/CParameterGuid;)V",
+      "kind": "virtual"
+    },
+    "gridRemoveKey": {
+      "owner": "@class:gridSource",
+      "member": "removeKey",
+      "descriptor": "(FLcom/live2d/type/CParameterGuid;)V",
+      "kind": "virtual"
+    },
+    "gridRemoveAllKey": {
+      "owner": "@class:gridSource",
+      "member": "removeAllKey",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/type/CParameterGuid;)V",
+      "kind": "virtual"
+    },
+    "gridChangeParameter": {
+      "owner": "@class:gridSource",
+      "member": "changeKeyformsOnParameter",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;)V",
+      "kind": "virtual"
+    },
+    "gridRearrangeKeys": {
+      "owner": "@class:gridSource",
+      "member": "rearrangeKeyformsOnParameter",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;Ljava/util/List;Ljava/util/List;)V",
+      "kind": "virtual"
+    },
+    "gridReverseKeys": {
+      "owner": "@class:gridSource",
+      "member": "reverseKeyformsOnParameter",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)V",
+      "kind": "virtual"
+    },
+    "gridSetDirtyFlag": {
+      "owner": "@class:gridSource",
+      "member": "setDirtyFlag",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "keyformOnGridGetAccessKey": {
+      "owner": "@class:keyformOnGrid",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey;",
+      "kind": "virtual"
+    },
+    "keyformOnGridGetFormGuid": {
+      "owner": "@class:keyformOnGrid",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/type/CFormGuid;",
+      "kind": "virtual"
+    },
+    "accessKeyGetList": {
+      "owner": "@class:gridAccessKey",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "keyOnParamGetParamGuid": {
+      "owner": "@class:keyOnParam",
+      "member": "getParameterGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;",
+      "kind": "virtual"
+    },
+    "keyOnParamGetValue": {
+      "owner": "@class:keyOnParam",
+      "member": "getValue",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "bindingGetParamGuid": {
+      "owner": "@class:bindingSource",
+      "member": "getParameterGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;",
+      "kind": "virtual"
+    },
+    "bindingGetKeys": {
+      "owner": "@class:bindingSource",
+      "member": "getKeys",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "morphSetGetTargets": {
+      "owner": "@class:morphSet",
+      "member": "getMorphTargets",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "morphSetReplaceParameter": {
+      "owner": "@class:morphSet",
+      "member": "replaceParameter",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;)V",
+      "kind": "virtual"
+    },
+    "morphSetFindKeyform": {
+      "owner": "@class:morphSet",
+      "member": "findKeyform",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;F)Lcom/live2d/cubism/doc/model/ACForm;",
+      "kind": "virtual"
+    },
+    "morphSetAdd": {
+      "owner": "@class:morphSet",
+      "member": "add",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;)V",
+      "kind": "virtual"
+    },
+    "morphSetRemove": {
+      "owner": "@class:morphSet",
+      "member": "remove",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;)V",
+      "kind": "virtual"
+    },
+    "morphTargetGetParamGuid": {
+      "owner": "@class:morphTarget",
+      "member": "getParameterGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;",
+      "kind": "virtual"
+    },
+    "morphTargetGetKeyValue": {
+      "owner": "@class:morphTarget",
+      "member": "getKeyValue",
+      "descriptor": "()Ljava/lang/Float;",
+      "kind": "virtual"
+    },
+    "morphTargetGetKeyform": {
+      "owner": "@class:morphTarget",
+      "member": "getKeyform",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;",
+      "kind": "virtual"
+    },
+    "morphTargetSetParamAndKey": {
+      "owner": "@class:morphTarget",
+      "member": "setParameterAndKeyValue",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;Ljava/lang/Float;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedSince": "5.0.01"
+    },
+    "morphTargetBind5000": {
+      "owner": "@class:morphTarget",
+      "member": "bind",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;Ljava/lang/Float;Lcom/live2d/cubism/doc/model/ACForm;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedUntil": "5.0.00"
+    },
+    "transformLocalToCanvas": {
+      "owner": "@class:transform",
+      "member": "transformLocalToCanvas",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "transformCanvasToLocal": {
+      "owner": "@class:transform",
+      "member": "transformCanvasToLocal",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "vectorGetX": {
+      "owner": "@class:gVector2",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vectorGetY": {
+      "owner": "@class:gVector2",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "guidGetUuidString": {
+      "owner": "@class:guid",
+      "member": "getUuidString",
+      "descriptor": "()Ljava/lang/String;",
+      "kind": "virtual"
+    },
+    "idGetIdString": {
+      "owner": "@class:idBase",
+      "member": "getIdString",
+      "descriptor": "()Ljava/lang/String;",
+      "kind": "virtual"
+    },
+    "copyParamDoCopy": {
+      "owner": "@class:copyParam",
+      "member": "a",
+      "descriptor": "(Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;",
+      "kind": "virtual"
+    }
+  }
+}
