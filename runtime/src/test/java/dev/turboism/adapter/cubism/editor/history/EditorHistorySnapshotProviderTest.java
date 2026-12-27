@@ -1896,4 +1896,404 @@ class EditorHistorySnapshotProviderTest {
     public static final class TestCompoundEdit extends AbstractUndoableEdit {
         public final List<UndoableEdit> edits = new ArrayList<>();
     }
+
+    @Test
+    void standardSwingShadowStackHandlesAbsorbAndReplaceMergesWithoutDuplicates() {
+        final String prevDir = configureVerificationDirForSwingTest();
+        try {
+            final VerifiedMemberResolver swingResolver = EditorSwingHistorySliceLoader.loadForVersion(
+                            "5.3.05", EditorHistorySnapshotProviderTest.class.getClassLoader())
+                    .orElseThrow();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 31L);
+
+            // 1. Absorption merge: lastEdit.addEdit(anEdit) returns true and calls anEdit.die()
+            final UndoManager absorbManager = new UndoManager();
+            final UndoableEdit absorbedSecond = new AbstractUndoableEdit() {
+                @Override
+                public String getPresentationName() {
+                    return "Absorbed Delta";
+                }
+            };
+            final UndoableEdit absorbingFirst = new AbstractUndoableEdit() {
+                @Override
+                public boolean addEdit(final UndoableEdit anEdit) {
+                    if (anEdit == absorbedSecond) {
+                        anEdit.die();
+                        return true;
+                    }
+                    return false;
+                }
+
+                @Override
+                public String getPresentationName() {
+                    return "Absorb Base";
+                }
+            };
+            final UndoableEdit separateThird = new AbstractUndoableEdit() {
+                @Override
+                public String getPresentationName() {
+                    return "After Absorb";
+                }
+            };
+            EditorHistoryMetadataRegistry.registerTransaction(absorbingFirst, "tx-absorb-base");
+            EditorHistoryMetadataRegistry.registerTransaction(absorbedSecond, "tx-absorbed-delta");
+            EditorHistoryMetadataRegistry.registerTransaction(separateThird, "tx-after-absorb");
+
+            absorbManager.addEdit(absorbingFirst);
+            provider.recordShadowSwingAddEdit(absorbManager, absorbingFirst);
+            absorbManager.addEdit(absorbedSecond);
+            provider.recordShadowSwingAddEdit(absorbManager, absorbedSecond);
+            absorbManager.addEdit(separateThird);
+            provider.recordShadowSwingAddEdit(absorbManager, separateThird);
+
+            final HistorySnapshot absorbSnap = provider.swingSnapshot(absorbManager, swingResolver);
+            assertEquals(HistorySnapshot.Availability.AVAILABLE, absorbSnap.availability());
+            assertEquals(2, absorbSnap.entries().size(), "absorbed edit must not create duplicate shadow entry");
+            assertEquals(2, absorbSnap.position());
+            assertEquals(absorbManager.canUndo(), absorbSnap.canUndo());
+            assertEquals(absorbManager.canRedo(), absorbSnap.canRedo());
+            assertEquals(
+                    Optional.of("tx-absorb-base"), absorbSnap.entries().get(0).transactionId());
+            assertEquals(
+                    Optional.of("tx-after-absorb"), absorbSnap.entries().get(1).transactionId());
+
+            // 2. Replacement merge: anEdit.replaceEdit(lastEdit) returns true and calls lastEdit.die()
+            final UndoManager replaceManager = new UndoManager();
+            final UndoableEdit replaceableFirst = new AbstractUndoableEdit() {
+                @Override
+                public String getPresentationName() {
+                    return "Replaced Old";
+                }
+            };
+            final UndoableEdit replacingSecond = new AbstractUndoableEdit() {
+                @Override
+                public boolean replaceEdit(final UndoableEdit anEdit) {
+                    if (anEdit == replaceableFirst) {
+                        anEdit.die();
+                        return true;
+                    }
+                    return false;
+                }
+
+                @Override
+                public String getPresentationName() {
+                    return "Replacing New";
+                }
+            };
+            final UndoableEdit afterReplace = new AbstractUndoableEdit() {
+                @Override
+                public String getPresentationName() {
+                    return "After Replace";
+                }
+            };
+            EditorHistoryMetadataRegistry.registerTransaction(replaceableFirst, "tx-replaced-old");
+            EditorHistoryMetadataRegistry.registerTransaction(replacingSecond, "tx-replacing-new");
+            EditorHistoryMetadataRegistry.registerTransaction(afterReplace, "tx-after-replace");
+
+            replaceManager.addEdit(replaceableFirst);
+            provider.recordShadowSwingAddEdit(replaceManager, replaceableFirst);
+            replaceManager.addEdit(replacingSecond);
+            provider.recordShadowSwingAddEdit(replaceManager, replacingSecond);
+            replaceManager.addEdit(afterReplace);
+            provider.recordShadowSwingAddEdit(replaceManager, afterReplace);
+
+            final HistorySnapshot replaceSnap = provider.swingSnapshot(replaceManager, swingResolver);
+            assertEquals(HistorySnapshot.Availability.AVAILABLE, replaceSnap.availability());
+            assertEquals(2, replaceSnap.entries().size(), "replaced edit must replace tail in place");
+            assertEquals(2, replaceSnap.position());
+            assertEquals(replaceManager.canUndo(), replaceSnap.canUndo());
+            assertEquals(replaceManager.canRedo(), replaceSnap.canRedo());
+            assertEquals(
+                    Optional.of("tx-replacing-new"),
+                    replaceSnap.entries().get(0).transactionId());
+            assertEquals(
+                    Optional.of("tx-after-replace"),
+                    replaceSnap.entries().get(1).transactionId());
+        } finally {
+            restoreVerificationDirForSwingTest(prevDir);
+        }
+    }
+
+    @Test
+    void standardSwingShadowStackEnforcesDynamicUndoManagerLimit() {
+        final String prevDir = configureVerificationDirForSwingTest();
+        try {
+            final VerifiedMemberResolver swingResolver = EditorSwingHistorySliceLoader.loadForVersion(
+                            "5.3.05", EditorHistorySnapshotProviderTest.class.getClassLoader())
+                    .orElseThrow();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 32L);
+
+            // 1. Default limit (100): push 120 edits
+            final UndoManager defaultLimitManager = new UndoManager();
+            assertEquals(100, defaultLimitManager.getLimit());
+            for (int i = 0; i < 120; i++) {
+                final String name = "Edit " + i;
+                final UndoableEdit edit = new AbstractUndoableEdit() {
+                    @Override
+                    public String getPresentationName() {
+                        return name;
+                    }
+                };
+                EditorHistoryMetadataRegistry.registerTransaction(edit, "tx-default-" + i);
+                defaultLimitManager.addEdit(edit);
+                provider.recordShadowSwingAddEdit(defaultLimitManager, edit);
+            }
+            final HistorySnapshot defaultSnap = provider.swingSnapshot(defaultLimitManager, swingResolver);
+            assertEquals(100, defaultSnap.entries().size());
+            assertEquals(100, defaultSnap.position());
+            assertEquals(defaultLimitManager.canUndo(), defaultSnap.canUndo());
+            assertEquals(defaultLimitManager.canRedo(), defaultSnap.canRedo());
+            assertEquals(
+                    Optional.of("tx-default-20"), defaultSnap.entries().get(0).transactionId());
+            assertEquals(
+                    Optional.of("tx-default-119"), defaultSnap.entries().get(99).transactionId());
+
+            // 2. Custom positive limit (10): push 15 edits
+            final UndoManager smallLimitManager = new UndoManager();
+            smallLimitManager.setLimit(10);
+            for (int i = 0; i < 15; i++) {
+                final String name = "Small " + i;
+                final UndoableEdit edit = new AbstractUndoableEdit() {
+                    @Override
+                    public String getPresentationName() {
+                        return name;
+                    }
+                };
+                EditorHistoryMetadataRegistry.registerTransaction(edit, "tx-small-" + i);
+                smallLimitManager.addEdit(edit);
+                provider.recordShadowSwingAddEdit(smallLimitManager, edit);
+            }
+            final HistorySnapshot smallSnap = provider.swingSnapshot(smallLimitManager, swingResolver);
+            assertEquals(10, smallSnap.entries().size());
+            assertEquals(10, smallSnap.position());
+            assertEquals(smallLimitManager.canUndo(), smallSnap.canUndo());
+            assertEquals(smallLimitManager.canRedo(), smallSnap.canRedo());
+            assertEquals(Optional.of("tx-small-5"), smallSnap.entries().get(0).transactionId());
+            assertEquals(Optional.of("tx-small-14"), smallSnap.entries().get(9).transactionId());
+
+            // 3. Zero limit (0): clears shadow entries
+            final UndoManager zeroLimitManager = new UndoManager();
+            zeroLimitManager.setLimit(0);
+            for (int i = 0; i < 3; i++) {
+                final UndoableEdit edit = new AbstractUndoableEdit() {};
+                zeroLimitManager.addEdit(edit);
+                provider.recordShadowSwingAddEdit(zeroLimitManager, edit);
+            }
+            final HistorySnapshot zeroSnap = provider.swingSnapshot(zeroLimitManager, swingResolver);
+            assertEquals(0, zeroSnap.entries().size());
+            assertEquals(0, zeroSnap.position());
+            assertFalse(zeroSnap.canUndo());
+            assertFalse(zeroSnap.canRedo());
+
+            // 4. Negative limit (-1, unlimited): enforces safety memory cap (256)
+            final UndoManager unboundedManager = new UndoManager();
+            unboundedManager.setLimit(-1);
+            for (int i = 0; i < 270; i++) {
+                final UndoableEdit edit = new AbstractUndoableEdit() {};
+                unboundedManager.addEdit(edit);
+                provider.recordShadowSwingAddEdit(unboundedManager, edit);
+            }
+            final HistorySnapshot unboundedSnap = provider.swingSnapshot(unboundedManager, swingResolver);
+            assertEquals(256, unboundedSnap.entries().size());
+            assertEquals(256, unboundedSnap.position());
+            assertTrue(unboundedSnap.canUndo());
+            assertFalse(unboundedSnap.canRedo());
+        } finally {
+            restoreVerificationDirForSwingTest(prevDir);
+        }
+    }
+
+    @Test
+    void standardSwingShadowStackSkipsInsignificantEditsAcrossUndoRedoAndUndoOrRedo() {
+        final String prevDir = configureVerificationDirForSwingTest();
+        try {
+            final VerifiedMemberResolver swingResolver = EditorSwingHistorySliceLoader.loadForVersion(
+                            "5.3.05", EditorHistorySnapshotProviderTest.class.getClassLoader())
+                    .orElseThrow();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 33L);
+            final UndoManager manager = new UndoManager();
+
+            final UndoableEdit sig0 = swingNamedEdit("Sig 0", true);
+            final UndoableEdit insig1 = swingNamedEdit("Insig 1", false);
+            final UndoableEdit sig2 = swingNamedEdit("Sig 2", true);
+            final UndoableEdit insig3 = swingNamedEdit("Insig 3", false);
+            for (final UndoableEdit edit : List.of(sig0, insig1, sig2, insig3)) {
+                manager.addEdit(edit);
+                provider.recordShadowSwingAddEdit(manager, edit);
+            }
+
+            // Undo skips insig3 and undoes sig2 -> position 2
+            manager.undo();
+            provider.recordShadowSwingUndo(manager);
+            final HistorySnapshot afterFirstUndo = provider.swingSnapshot(manager, swingResolver);
+            assertEquals(2, afterFirstUndo.position());
+            assertTrue(afterFirstUndo.canUndo());
+            assertTrue(afterFirstUndo.canRedo());
+
+            // Undo skips insig1 and undoes sig0 -> position 0
+            manager.undo();
+            provider.recordShadowSwingUndo(manager);
+            final HistorySnapshot afterSecondUndo = provider.swingSnapshot(manager, swingResolver);
+            assertEquals(0, afterSecondUndo.position());
+            assertFalse(afterSecondUndo.canUndo());
+            assertTrue(afterSecondUndo.canRedo());
+
+            // Redo redoes sig0 -> position 1
+            manager.redo();
+            provider.recordShadowSwingRedo(manager);
+            final HistorySnapshot afterFirstRedo = provider.swingSnapshot(manager, swingResolver);
+            assertEquals(1, afterFirstRedo.position());
+            assertTrue(afterFirstRedo.canUndo());
+            assertTrue(afterFirstRedo.canRedo());
+
+            // undoOrRedo from position 1 (< 4) skips insig1 and redoes sig2 -> position 3
+            manager.undoOrRedo();
+            final int delta = provider.recordShadowSwingUndoOrRedo(manager);
+            assertTrue(delta > 0, "undoOrRedo from mid-stack must advance cursor");
+            final HistorySnapshot afterUndoOrRedo = provider.swingSnapshot(manager, swingResolver);
+            assertEquals(3, afterUndoOrRedo.position());
+            assertEquals(manager.canUndo(), afterUndoOrRedo.canUndo());
+            assertEquals(manager.canRedo(), afterUndoOrRedo.canRedo());
+        } finally {
+            restoreVerificationDirForSwingTest(prevDir);
+        }
+    }
+
+    @Test
+    void standardSwingShadowStackHandlesHostileEditsAndBoundsDriftPresentationLookupsToLinear() {
+        final String prevDir = configureVerificationDirForSwingTest();
+        try {
+            final VerifiedMemberResolver swingResolver = EditorSwingHistorySliceLoader.loadForVersion(
+                            "5.3.05", EditorHistorySnapshotProviderTest.class.getClassLoader())
+                    .orElseThrow();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 34L);
+            final UndoManager manager = new UndoManager();
+
+            // 1. Hostile edit throwing on canUndo/canRedo/getUndoPresentationName must not corrupt shadow stack
+            final UndoableEdit safeEdit = swingNamedEdit("Safe 1", true);
+            final java.util.concurrent.atomic.AtomicBoolean throwOnLiveness =
+                    new java.util.concurrent.atomic.AtomicBoolean(true);
+            final UndoableEdit hostileEdit = new AbstractUndoableEdit() {
+                @Override
+                public boolean canUndo() {
+                    if (throwOnLiveness.get()) {
+                        throw new IllegalStateException("hostile canUndo");
+                    }
+                    return super.canUndo();
+                }
+
+                @Override
+                public boolean canRedo() {
+                    if (throwOnLiveness.get()) {
+                        throw new IllegalStateException("hostile canRedo");
+                    }
+                    return super.canRedo();
+                }
+
+                @Override
+                public String getUndoPresentationName() {
+                    if (throwOnLiveness.get()) {
+                        throw new IllegalStateException("hostile presentation");
+                    }
+                    return super.getUndoPresentationName();
+                }
+            };
+            manager.addEdit(safeEdit);
+            provider.recordShadowSwingAddEdit(manager, safeEdit);
+            manager.addEdit(hostileEdit);
+            provider.recordShadowSwingAddEdit(manager, hostileEdit);
+
+            throwOnLiveness.set(false);
+            final HistorySnapshot afterHostile = provider.swingSnapshot(manager, swingResolver);
+            assertEquals(2, afterHostile.entries().size());
+            assertEquals(2, afterHostile.position());
+
+            // 2. Drift reconciliation calls each edit's getUndoPresentationName at most once (O(N), not O(N^2))
+            final UndoManager driftManager = new UndoManager();
+            final java.util.concurrent.atomic.AtomicInteger[] undoNameCalls =
+                    new java.util.concurrent.atomic.AtomicInteger[12];
+            for (int i = 0; i < undoNameCalls.length; i++) {
+                final int index = i;
+                undoNameCalls[i] = new java.util.concurrent.atomic.AtomicInteger();
+                final UndoableEdit edit = new AbstractUndoableEdit() {
+                    @Override
+                    public String getPresentationName() {
+                        return "Drift " + index;
+                    }
+
+                    @Override
+                    public String getUndoPresentationName() {
+                        undoNameCalls[index].incrementAndGet();
+                        return "Undo Drift " + index;
+                    }
+                };
+                driftManager.addEdit(edit);
+                provider.recordShadowSwingAddEdit(driftManager, edit);
+            }
+            // Move real manager far away from shadow cursor without notifying shadow, then trigger undoOrRedo drift
+            for (int i = 0; i < 9; i++) {
+                driftManager.undo();
+            }
+            for (final java.util.concurrent.atomic.AtomicInteger counter : undoNameCalls) {
+                counter.set(0);
+            }
+            driftManager.undoOrRedo(); // redoes from 3 -> 4
+            provider.recordShadowSwingUndoOrRedo(driftManager);
+
+            final HistorySnapshot reconciled = provider.swingSnapshot(driftManager, swingResolver);
+            assertEquals(4, reconciled.position());
+            for (int i = 0; i < undoNameCalls.length; i++) {
+                assertTrue(
+                        undoNameCalls[i].get() <= 2,
+                        "Expected at most O(1) presentation name lookups per edit during drift, saw "
+                                + undoNameCalls[i].get()
+                                + " for edit "
+                                + i);
+            }
+        } finally {
+            restoreVerificationDirForSwingTest(prevDir);
+        }
+    }
+
+    private static UndoableEdit swingNamedEdit(final String name, final boolean significant) {
+        return new AbstractUndoableEdit() {
+            @Override
+            public String getPresentationName() {
+                return name;
+            }
+
+            @Override
+            public boolean isSignificant() {
+                return significant;
+            }
+        };
+    }
+
+    private static String configureVerificationDirForSwingTest() {
+        final String prevDir = System.getProperty("turboism.test.verificationDir");
+        if (prevDir == null || prevDir.isBlank()) {
+            java.nio.file.Path dir = java.nio.file.Path.of("build/generated/verification")
+                    .toAbsolutePath()
+                    .normalize();
+            if (!java.nio.file.Files.isDirectory(dir)) {
+                dir = java.nio.file.Path.of("../build/generated/verification")
+                        .toAbsolutePath()
+                        .normalize();
+            }
+            System.setProperty("turboism.test.verificationDir", dir.toString());
+        }
+        return prevDir;
+    }
+
+    private static void restoreVerificationDirForSwingTest(final String prevDir) {
+        if (prevDir == null) {
+            System.clearProperty("turboism.test.verificationDir");
+        } else {
+            System.setProperty("turboism.test.verificationDir", prevDir);
+        }
+    }
 }
