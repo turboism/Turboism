@@ -28,10 +28,7 @@ public final class RuntimeExportScope {
     /** XML attribute key storing opaque writable-image tokens inside the export clone archive. */
     public static final String WRITABLE_IMAGE_TOKEN_ATTR = "turboismWritableToken";
 
-    private static final String IMAGE_RESOURCE_CLASS = "com.live2d.graphics.CImageResource";
-    private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
     private static final String CIMAGE_CLASS = "com.live2d.graphics.CImage";
-    private static final String COLOR_TYPE_CLASS = OptimizationCommonHostNames.COLOR_TYPE_CLASS2;
     private static final String EXTENDED_INTERP_EXT_SIMPLE = "CExtendedInterpolationExtension";
     private static final String ATTR_WIDTH = "width";
     private static final String ATTR_HEIGHT = "height";

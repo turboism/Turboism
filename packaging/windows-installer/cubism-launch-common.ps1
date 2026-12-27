@@ -2963,9 +2963,33 @@ function Read-CubismGraalVmPath {
     return $value.Trim()
 }
 
+function Test-CubismLocalJavaExecutable {
+    param([string]$JavaPath)
+    if ([string]::IsNullOrWhiteSpace($JavaPath)) { return $false }
+    if ($JavaPath.Trim() -match '^[\\/]{2}') { return $false }
+    if (-not (Test-CubismNormalFile $JavaPath)) { return $false }
+    try {
+        $fullPath = [System.IO.Path]::GetFullPath($JavaPath)
+        if ($fullPath -notmatch '^[A-Za-z]:\\') { return $false }
+        $leaf = Split-Path -Leaf $fullPath
+        if ($leaf -ine "java.exe" -and $leaf -ine "javaw.exe") { return $false }
+        $bin = Split-Path -Parent $fullPath
+        if ([string]::IsNullOrWhiteSpace($bin) -or (Split-Path -Leaf $bin) -ine "bin") { return $false }
+        $javaHome = Split-Path -Parent $bin
+        if ([string]::IsNullOrWhiteSpace($javaHome)) { return $false }
+        $release = Join-Path $javaHome "release"
+        if (-not (Test-CubismNormalFile $release)) { return $false }
+        $item = Get-Item -LiteralPath $release -Force -ErrorAction Stop
+        if ($item.Length -gt 65536) { return $false }
+        $metadata = Get-Content -LiteralPath $release -Raw -Encoding UTF8 -ErrorAction Stop
+        return $metadata -match '(?m)^JAVA_VERSION="[^"\r\n]+"\s*$'
+    }
+    catch { return $false }
+}
+
 function Test-CubismCompatibleGraalJava {
     param([string]$JavaPath)
-    if (-not (Test-CubismNormalFile $JavaPath)) { return $false }
+    if (-not (Test-CubismLocalJavaExecutable $JavaPath)) { return $false }
     try {
         $bin = Split-Path -Parent ([System.IO.Path]::GetFullPath($JavaPath))
         $graalHome = Split-Path -Parent $bin
@@ -2983,7 +3007,8 @@ function Test-CubismCompatibleGraalJava {
 function Find-CubismGraalJava {
     param([string]$TurboismHome, [string]$ExplicitJava = "")
     if (-not [string]::IsNullOrWhiteSpace($ExplicitJava)) {
-        $explicit = $ExplicitJava
+        $explicit = $ExplicitJava.Trim()
+        if ($explicit -match '^[\\/]{2}') { return "" }
         if (Test-Path -LiteralPath $explicit -PathType Container) {
             $explicit = if ((Split-Path -Leaf $explicit) -ieq "bin") {
                 Join-Path $explicit "java.exe"
@@ -2992,6 +3017,7 @@ function Find-CubismGraalJava {
             }
         }
         if (-not (Test-CubismNormalFile $explicit)) { return "" }
+        if (-not (Test-CubismCompatibleGraalJava $explicit) -and -not (Test-CubismLocalJavaExecutable $explicit)) { return "" }
         return [System.IO.Path]::GetFullPath($explicit)
     }
     $candidates = @()

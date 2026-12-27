@@ -56,9 +56,6 @@ final class GlDeleteQueue {
     private static final String G_MESH_RENDERER_CLASS = MemoryLeakMitigationTarget.G_MESH_RENDERER_OWNER;
     private static final String MESH_CONTAINER_CLASS = "com/live2d/graphics3d/component/GMeshContainer";
     private static final String RENDER_TEXTURE_CLASS = OptimizationPersistenceHostNames.RENDER_TEXTURE_CLASS;
-    private static final String LINE_RENDERER_CLASS = MemoryLeakMitigationTarget.G_LINE_RENDERER_OWNER;
-    private static final String POINT_RENDERER_CLASS = MemoryLeakMitigationTarget.G_POINT_RENDERER_OWNER;
-    private static final String GROUP_RENDERER_CLASS = MemoryLeakMitigationTarget.G_GROUP_RENDERER_OWNER;
 
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicInteger pendingQueueCount = new AtomicInteger(0);

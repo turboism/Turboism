@@ -38,8 +38,10 @@ public @interface SubscribeEvent {
     /**
      * Declares the thread context used for asynchronous observation deliveries.
      *
-     * <p>Defaults to {@link EventThreadAffinity#ASYNC}. Synchronous transform and
-     * cancellable event contracts must not declare {@link EventThreadAffinity#UI}.</p>
+     * <p>Defaults to {@link EventThreadAffinity#ASYNC}. Any synchronous event contract
+     * ({@link TurboismEvent.DeliveryMode#isSynchronous()}) and any event supertype or sealed
+     * family root containing synchronous subtypes must not declare
+     * {@link EventThreadAffinity#UI}.</p>
      *
      * @return the subscriber thread affinity
      */
