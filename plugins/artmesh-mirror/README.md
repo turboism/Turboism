@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.artmesh-mirror
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Independent mirror editing for ArtMesh vertices in ordinary modeling mode. The a
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.artmesh-mirror` |
 | Category | `modeling` |
 | Tags | mesh, artmesh, editing, symmetry |
@@ -34,7 +34,7 @@ Independent mirror editing for ArtMesh vertices in ordinary modeling mode. The a
 
 ## Requirements and compatibility
 
-Turboism API: `[0.70.0,)`. Cubism Editor: [0.70.0,)0–[0.70.0,)4.
+Turboism API: `[0.70.0,)`. Cubism Editor: see the auto-generated compatibility block below.
 
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
@@ -77,6 +77,10 @@ Preview. Matching searches within approximately 20 screen pixels of the reflecti
 If the axis is absent, enable the plugin and its canvas button, select an ArtMesh in ordinary modeling mode, and check runtime hook availability. If no counterpart moves, check that a corresponding vertex exists near the reflected position.
 
 ## Changelog
+
+### 0.68.8
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.7
 

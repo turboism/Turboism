@@ -1519,7 +1519,34 @@ public final class CubismFacadeImpl implements CubismFacade {
             public CameraScaleSubscription onCameraScaleChanged(final CameraScaleListener listener) {
                 requireModelRead(OW_PREVIEW_READ);
                 if (!source.isHostPresent()) return unavailable.onCameraScaleChanged(listener);
-                return live.onCameraScaleChanged(listener);
+                final CameraScaleSubscription subscription = live.onCameraScaleChanged(listener);
+                final dev.turboism.sdk.plugin.DisposableScope scope = pluginScope;
+                if (scope == null || subscription == null) {
+                    return subscription;
+                }
+                final dev.turboism.sdk.plugin.Registration scopeRegistration;
+                try {
+                    scopeRegistration = scope.register(subscription);
+                } catch (IllegalStateException scopeClosed) {
+                    subscription.close();
+                    throw scopeClosed;
+                }
+                return new CameraScaleSubscription() {
+                    @Override
+                    public boolean active() {
+                        return subscription.active();
+                    }
+
+                    @Override
+                    public String unavailableReason() {
+                        return subscription.unavailableReason();
+                    }
+
+                    @Override
+                    public void close() {
+                        scopeRegistration.close();
+                    }
+                };
             }
         };
     }

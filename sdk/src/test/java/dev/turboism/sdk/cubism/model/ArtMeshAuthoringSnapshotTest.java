@@ -149,6 +149,100 @@ class ArtMeshAuthoringSnapshotTest {
         assertEquals(0, method.getParameterCount());
     }
 
+    @Test
+    void preservesExactExceptionMessagesAcrossGridAndAxisInvariants() {
+        assertEquals(
+                "duplicate axis GUID",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> snapshot(List.of(AXIS, AXIS), List.of(CELL), List.of(FORM), List.of()))
+                        .getMessage());
+        assertEquals(
+                "duplicate form GUID",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> snapshot(List.of(AXIS), List.of(CELL), List.of(FORM, FORM), List.of()))
+                        .getMessage());
+        assertEquals(
+                "stored form vertex count differs from source",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> snapshot(
+                                        List.of(AXIS),
+                                        List.of(),
+                                        List.of(new ArtMeshAuthoringSnapshot.Form("f", List.of(), 0)),
+                                        List.of()))
+                        .getMessage());
+        assertEquals(
+                "missing stored form: f",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> snapshot(List.of(AXIS), List.of(CELL), List.of(), List.of()))
+                        .getMessage());
+        assertEquals(
+                "unknown or duplicate cell dimension",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> snapshot(
+                                        List.of(AXIS),
+                                        List.of(new ArtMeshAuthoringSnapshot.Cell(
+                                                "f", List.of(new ArtMeshAuthoringSnapshot.Coordinate("unknown", 0)))),
+                                        List.of(FORM),
+                                        List.of()))
+                        .getMessage());
+        assertEquals(
+                "cell coordinate is not a declared key",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> snapshot(
+                                        List.of(AXIS),
+                                        List.of(new ArtMeshAuthoringSnapshot.Cell(
+                                                "f", List.of(new ArtMeshAuthoringSnapshot.Coordinate("p", 0.5F)))),
+                                        List.of(FORM),
+                                        List.of()))
+                        .getMessage());
+        assertEquals(
+                "incomplete cell coordinates",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> snapshot(
+                                        List.of(AXIS),
+                                        List.of(new ArtMeshAuthoringSnapshot.Cell("f", List.of())),
+                                        List.of(FORM),
+                                        List.of()))
+                        .getMessage());
+        assertEquals(
+                "missing stored form: missing",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> snapshot(
+                                        List.of(AXIS),
+                                        List.of(),
+                                        List.of(FORM),
+                                        List.of(new ArtMeshAuthoringSnapshot.MorphKey(
+                                                "m", "missing", Optional.of(1F)))))
+                        .getMessage());
+        assertEquals(
+                "invalid parameter range",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> new ArtMeshAuthoringSnapshot.Axis(
+                                        "p", new ParameterId("id"), 1, 0, -1, List.of()))
+                        .getMessage());
+        assertEquals(
+                "identity must not be blank",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> new ArtMeshAuthoringSnapshot.Form("  ", List.of(), 0))
+                        .getMessage());
+        assertEquals(
+                "value must be finite",
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> new ArtMeshAuthoringSnapshot.Coordinate("p", Float.NaN))
+                        .getMessage());
+    }
+
     private static ArtMeshAuthoringSnapshot snapshot(
             final List<ArtMeshAuthoringSnapshot.Axis> axes,
             final List<ArtMeshAuthoringSnapshot.Cell> cells,
