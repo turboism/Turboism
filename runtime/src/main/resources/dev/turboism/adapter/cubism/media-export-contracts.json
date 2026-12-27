@@ -1,0 +1,39 @@
+{
+  "format": "turboism.media-export-contracts/v1",
+  "schemaVersion": 1,
+  "profiles": [ {
+    "versions": "5.0.00..5.1.03",
+    "renderContext": {
+      "hasExtraBooleanArg": false
+    },
+    "gifExport": {
+      "parameterCount": 19,
+      "hasExtraBooleanArg": false,
+      "startFrameArgIndex": 2,
+      "endFrameArgIndex": 3,
+      "widthArgIndex": 5,
+      "heightArgIndex": 6,
+      "transparentBackgroundArgIndex": 14,
+      "transparentBackgroundLocalSlot": 14,
+      "progressMonitorArgIndex": 16,
+      "progressMonitorLocalSlot": 17
+    }
+  }, {
+    "versions": "5.2.00..5.3.05",
+    "renderContext": {
+      "hasExtraBooleanArg": true
+    },
+    "gifExport": {
+      "parameterCount": 20,
+      "hasExtraBooleanArg": true,
+      "startFrameArgIndex": 2,
+      "endFrameArgIndex": 3,
+      "widthArgIndex": 5,
+      "heightArgIndex": 6,
+      "transparentBackgroundArgIndex": 15,
+      "transparentBackgroundLocalSlot": 15,
+      "progressMonitorArgIndex": 17,
+      "progressMonitorLocalSlot": 18
+    }
+  } ]
+}
