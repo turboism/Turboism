@@ -82,9 +82,7 @@ class DocumentPolicyTest(unittest.TestCase):
         document = (
             "# Glossary\n\n"
             "| Challenge | English | Chinese | Japanese |\n"
-            "| :--- | :--- | :--- | :--- |\n"
-            + row_eye
-            + row_body
+            "| :--- | :--- | :--- | :--- |\n" + row_eye + row_body
         )
         with TreeFixture(**{"rigging.md": document}) as tree:
             self.assertEqual([], scanned(tree))

@@ -77,7 +77,9 @@ LOCALIZED_FILES = frozenset(
 _PROSE_RATIO = 0.3
 _MIN_PROSE_CHARS_DOC = 8
 _MIN_PROSE_CHARS_COMMENT = 4
-_CJK_CLASS = r"\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6"
+_CJK_CLASS = (
+    r"\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6"
+)
 _QUOTED_CAPTION = re.compile(
     rf"`[^`\n]*[{_CJK_CLASS}][^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』"
 )
