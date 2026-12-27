@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
+import dev.turboism.permissions.CubismFacadeNarrowable;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
@@ -47,7 +48,7 @@ import java.util.function.Supplier;
  * track later host changes. Calls are expected to originate on the Cubism host thread. Where the host
  * offers no capability, the facade degrades to empty snapshots and no-op services instead of throwing.
  */
-public final class CubismFacadeImpl implements CubismFacade {
+public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowable {
 
     private static final String SKINNING_INSPECT = "skinning.inspect";
     private static final String SKINNING_APPLY = "skinning.apply";
@@ -1761,6 +1762,7 @@ public final class CubismFacadeImpl implements CubismFacade {
      * @param allowedPermissions narrowed permission grants for the derived view; must not be null
      * @return a new facade view bound to the narrowed permission gate
      */
+    @Override
     public CubismFacadeImpl narrowPermissions(final List<PluginPermission> allowedPermissions) {
         return new CubismFacadeImpl(this, permissionGate.narrow(allowedPermissions));
     }

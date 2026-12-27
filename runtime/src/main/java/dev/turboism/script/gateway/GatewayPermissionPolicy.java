@@ -1,9 +1,9 @@
 package dev.turboism.script.gateway;
 
-import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
+import dev.turboism.permissions.CubismFacadeNarrowable;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.SdkBoundaryNarrowable;
 import dev.turboism.permissions.ServiceGate;
@@ -1461,14 +1461,14 @@ final class GatewayPermissionPolicy {
             final CubismFacade delegateCubism,
             final List<PluginPermission> filteredPermissions,
             final AtomicReference<NarrowedCubismFacadeEntry> cache) {
-        if (!(delegateCubism instanceof CubismFacadeImpl facadeImpl)) {
+        if (!(delegateCubism instanceof CubismFacadeNarrowable narrowable)) {
             return delegateCubism;
         }
         final NarrowedCubismFacadeEntry cached = cache.get();
         if (cached != null && cached.delegate == delegateCubism) {
             return cached.narrowed;
         }
-        final CubismFacadeImpl narrowedFacade = facadeImpl.narrowPermissions(filteredPermissions);
+        final CubismFacade narrowedFacade = narrowable.narrowPermissions(filteredPermissions);
         final NarrowedCubismFacadeEntry entry = new NarrowedCubismFacadeEntry(delegateCubism, narrowedFacade);
         if (cache.compareAndSet(cached, entry)) {
             return narrowedFacade;
@@ -1477,7 +1477,7 @@ final class GatewayPermissionPolicy {
         return winner != null && winner.delegate == delegateCubism ? winner.narrowed : narrowedFacade;
     }
 
-    private record NarrowedCubismFacadeEntry(CubismFacade delegate, CubismFacadeImpl narrowed) {}
+    private record NarrowedCubismFacadeEntry(CubismFacade delegate, CubismFacade narrowed) {}
 
     private static final class NarrowedEventBus implements EventBus {
 
