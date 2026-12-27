@@ -21,4 +21,14 @@ public interface EditorAuthoringWriter {
      *     (see {@code EditorAmbientTransactionRejection})
      */
     void apply(EditorAuthoringWrite write);
+
+    /**
+     * Returns the underlying authoring transaction coordinator when backed by one, or {@code null}
+     * when no coordinator is attached (for example, in lightweight test doubles).
+     *
+     * @return the session's authoring transaction coordinator, or {@code null}
+     */
+    default EditorAuthoringTransactionCoordinator coordinator() {
+        return null;
+    }
 }

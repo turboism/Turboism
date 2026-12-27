@@ -270,6 +270,42 @@
                     "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "owner_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": true,
+                    "kind": "pos_or_kw",
+                    "name": "phase"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "release_callback": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "callback_id"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "release_callbacks": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Iterable[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "callback_ids"
                   }
                 ],
                 "return_annotation": "int"
@@ -285,6 +321,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "owner_id"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "release_owner_phase_callbacks": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "owner_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "phase"
                   }
                 ],
                 "return_annotation": "int"
@@ -29975,6 +30032,24 @@
                 "COLLECTED_ANIMATION"
               ]
             },
+            "CSV_MODEL_IDS": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 11,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "CSV_MODEL_IDS"
+              ]
+            },
+            "CSV_PARAMETER_VALUES": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 12,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "CSV_PARAMETER_VALUES"
+              ]
+            },
             "EMBEDDED_MODEL": {
               "annotation": "ExportLifecycleEvent.Kind",
               "has_default": false,
@@ -30045,6 +30120,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
                 "TEMPLATE"
+              ]
+            },
+            "TEXTURE_PSD": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 13,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "TEXTURE_PSD"
               ]
             },
             "VIDEO": {
@@ -30123,6 +30207,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Origin",
                 "SDK_PARAMETERIZED_COMMAND"
+              ]
+            },
+            "SDK_PSD_EXPORT": {
+              "annotation": "ExportLifecycleEvent.Origin",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Origin",
+                "SDK_PSD_EXPORT"
               ]
             }
           },

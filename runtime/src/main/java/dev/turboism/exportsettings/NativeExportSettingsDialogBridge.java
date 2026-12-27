@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -33,11 +34,14 @@ public final class NativeExportSettingsDialogBridge {
     /** Property key publishing the picked-file redirect callback; host bytecode reads it by name. */
     public static final String REDIRECT_KEY = CubismExportHostProfile.CHOOSER_REDIRECT_KEY;
 
+    /** Property key publishing the native export settlement callback; host bytecode reads it by name. */
+    public static final String SETTLE_KEY = CubismExportHostProfile.EXPORT_SETTLE_KEY;
+
     private static final AtomicReference<Handler> HANDLER = new AtomicReference<>();
 
     private NativeExportSettingsDialogBridge() {}
 
-    /** Installs one handler and publishes the three loader-neutral JDK callbacks. */
+    /** Installs one handler and publishes the loader-neutral JDK callbacks. */
     public static Registration install(final Handler handler) {
         final Handler requested = Objects.requireNonNull(handler, "handler");
         if (!HANDLER.compareAndSet(null, requested)) {
@@ -49,9 +53,10 @@ public final class NativeExportSettingsDialogBridge {
         final Consumer<Object> cancelCallback = NativeExportSettingsDialogBridge::dispatchCancel;
         final Function<Object, Object> decideCallback = NativeExportSettingsDialogBridge::dispatchDecide;
         final Function<Object, Object> redirectCallback = NativeExportSettingsDialogBridge::dispatchRedirect;
+        final BiConsumer<Object, Object> settleCallback = NativeExportSettingsDialogBridge::dispatchSettle;
         try {
             synchronized (properties) {
-                for (String key : new String[] {ATTACH_KEY, CANCEL_KEY, DECIDE_KEY, REDIRECT_KEY}) {
+                for (String key : new String[] {ATTACH_KEY, CANCEL_KEY, DECIDE_KEY, REDIRECT_KEY, SETTLE_KEY}) {
                     if (properties.containsKey(key)) {
                         throw new IllegalStateException(
                                 "export settings dialog callback property is already installed");
@@ -61,6 +66,7 @@ public final class NativeExportSettingsDialogBridge {
                 HostSlotRegistry.put(properties, CANCEL_KEY, cancelCallback);
                 HostSlotRegistry.put(properties, DECIDE_KEY, decideCallback);
                 HostSlotRegistry.put(properties, REDIRECT_KEY, redirectCallback);
+                HostSlotRegistry.put(properties, SETTLE_KEY, settleCallback);
             }
         } catch (RuntimeException | Error failure) {
             HANDLER.compareAndSet(requested, null);
@@ -69,6 +75,7 @@ public final class NativeExportSettingsDialogBridge {
                 HostSlotRegistry.remove(properties, CANCEL_KEY, cancelCallback);
                 HostSlotRegistry.remove(properties, DECIDE_KEY, decideCallback);
                 HostSlotRegistry.remove(properties, REDIRECT_KEY, redirectCallback);
+                HostSlotRegistry.remove(properties, SETTLE_KEY, settleCallback);
             }
             throw failure;
         }
@@ -86,6 +93,7 @@ public final class NativeExportSettingsDialogBridge {
                     HostSlotRegistry.remove(properties, CANCEL_KEY, cancelCallback);
                     HostSlotRegistry.remove(properties, DECIDE_KEY, decideCallback);
                     HostSlotRegistry.remove(properties, REDIRECT_KEY, redirectCallback);
+                    HostSlotRegistry.remove(properties, SETTLE_KEY, settleCallback);
                 }
                 HANDLER.compareAndSet(requested, null);
             }
@@ -157,6 +165,22 @@ public final class NativeExportSettingsDialogBridge {
         }
     }
 
+    /** Fail-open native export settlement dispatch. */
+    private static void dispatchSettle(final Object succeeded, final Object failure) {
+        final Handler handler = HANDLER.get();
+        if (handler == null) {
+            return;
+        }
+        try {
+            final Boolean outcome = succeeded instanceof Boolean value ? value : null;
+            final Throwable throwable = failure instanceof Throwable error ? error : null;
+            handler.settleNativeExport(outcome, throwable);
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            // Native export settlement must never alter the host export outcome.
+        }
+    }
+
     /** Runtime policy entry called from transformed host bytecode. */
     @FunctionalInterface
     public interface Handler {
@@ -175,5 +199,14 @@ public final class NativeExportSettingsDialogBridge {
         default Object redirectChooser(final Object picked) {
             return picked;
         }
+
+        /**
+         * Settles a permitted native embedded-model export after host execution finishes or aborts.
+         *
+         * @param succeeded native continuation outcome ({@code true} for success, {@code false} for failure/cancel,
+         *     or {@code null} when the entry method returned before reaching a continuation)
+         * @param failure uncaught host exception when the exporter threw, or {@code null} otherwise
+         */
+        default void settleNativeExport(final Boolean succeeded, final Throwable failure) {}
     }
 }

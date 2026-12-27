@@ -273,8 +273,8 @@ class EventFamilyPermissionContractTest {
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(MirrorConflictEvent.class));
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(MirrorRelationHealthEvent.class));
         assertEquals(Set.of(PermissionIds.VIEWPORT_READ), requiredPermissions(PreviewFocusEvent.class));
-        assertEquals(Set.of(PermissionIds.MODEL_WRITE), requiredPermissions(HostPanelSurfaceEvent.class));
-        assertEquals(Set.of(PermissionIds.MODEL_WRITE), requiredPermissions(HostTableEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HostPanelSurfaceEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HostTableEvent.class));
 
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
@@ -531,7 +531,6 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE;
         private static final String MODEL_OBSERVE =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE;
-        private static final String MODEL_WRITE = dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
         private static final String VIEWPORT_READ = dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_VIEWPORT_READ;
         private static final String PROJECT_READ =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PROJECT_READ;

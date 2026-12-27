@@ -30,11 +30,14 @@ import java.util.Optional;
 public record ProtectedExportChooserProfile(
         String hostVersion,
         StaticSelector exporterOwner,
+        StaticSelector exportEntry,
         StaticSelector moc3Continuation,
         StaticSelector moc3Chooser,
         StaticSelector gatedContinuation,
         StaticSelector gatedChooser) {
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_EXPORT_ENTRY_METHOD = hostSymbol("exportEntryMethod");
+
     private static final String HOST_GATED_CHOOSER_METHOD = hostSymbol("gatedChooserMethod");
 
     private static final String HOST_GATED_CONTINUATION_METHOD = hostSymbol("gatedContinuationMethod");
@@ -48,6 +51,8 @@ public record ProtectedExportChooserProfile(
 
     /** Alias of the exporter owner class selector. */
     public static final String EXPORTER_OWNER_ALIAS = "cubism.protected-export.exporter.owner";
+    /** Alias of the exporter entry method selector. */
+    public static final String EXPORTER_ENTRY_ALIAS = "cubism.protected-export.exporter.entry";
     /** Alias of the moc3 export continuation selector. */
     public static final String MOC3_CONTINUATION_ALIAS = "cubism.protected-export.exporter.moc3-continuation";
     /** Alias of the moc3 chooser selector. */
@@ -57,6 +62,7 @@ public record ProtectedExportChooserProfile(
     /** Alias of the save-gated chooser selector. */
     public static final String GATED_CHOOSER_ALIAS = "cubism.protected-export.exporter.gated-chooser";
 
+    private static final int ACCESS_PUBLIC = 0x0001;
     private static final int ACCESS_PRIVATE = 0x0002;
     private static final int FORBID_STATIC = StaticSelector.ACCESS_STATIC;
 
@@ -90,6 +96,15 @@ public record ProtectedExportChooserProfile(
                         "",
                         0,
                         0),
+                new StaticSelector(
+                        mappingIdPrefix + "exporter_entry",
+                        EXPORTER_ENTRY_ALIAS,
+                        StaticSelector.Kind.METHOD,
+                        EXPORTER,
+                        HOST_EXPORT_ENTRY_METHOD,
+                        "(" + descriptor(windowPanel) + descriptor(MODEL_SOURCE) + descriptor(exportCallback) + ")V",
+                        ACCESS_PUBLIC,
+                        FORBID_STATIC),
                 new StaticSelector(
                         mappingIdPrefix + "exporter_moc3_continuation",
                         MOC3_CONTINUATION_ALIAS,
@@ -131,6 +146,7 @@ public record ProtectedExportChooserProfile(
     public ProtectedExportChooserProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         exporterOwner = Objects.requireNonNull(exporterOwner, "exporterOwner");
+        exportEntry = Objects.requireNonNull(exportEntry, "exportEntry");
         moc3Continuation = Objects.requireNonNull(moc3Continuation, "moc3Continuation");
         moc3Chooser = Objects.requireNonNull(moc3Chooser, "moc3Chooser");
         gatedContinuation = Objects.requireNonNull(gatedContinuation, "gatedContinuation");
@@ -139,7 +155,7 @@ public record ProtectedExportChooserProfile(
 
     /** @return every pinned selector of this profile in installer order */
     public List<StaticSelector> selectors() {
-        return List.of(exporterOwner, moc3Continuation, moc3Chooser, gatedContinuation, gatedChooser);
+        return List.of(exporterOwner, exportEntry, moc3Continuation, moc3Chooser, gatedContinuation, gatedChooser);
     }
 
     /**

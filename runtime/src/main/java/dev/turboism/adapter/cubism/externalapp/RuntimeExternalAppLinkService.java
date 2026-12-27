@@ -257,35 +257,50 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     @Override
     public ExternalAppOperationResult start(final ExternalAppLinkConfig config) {
         Objects.requireNonNull(config, "config");
-        synchronized (lifecycleLock) {
-            if (!isAuthorized()) {
-                return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
-            }
-            final Descriptor descriptor = serverDescriptor(Operation.START, config);
-            return executeLifecycle(descriptor, () -> executeStartHost(config));
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
         }
+        final Descriptor descriptor = serverDescriptor(Operation.START, config);
+        return executeLifecycle(descriptor, () -> {
+            synchronized (lifecycleLock) {
+                if (!isAuthorized()) {
+                    return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+                }
+                return executeStartHost(config);
+            }
+        });
     }
 
     @Override
     public ExternalAppOperationResult stop() {
-        synchronized (lifecycleLock) {
-            if (!isAuthorized()) {
-                return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
-            }
-            return executeLifecycle(Descriptor.simple(Operation.STOP), this::executeStopHost);
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
         }
+        return executeLifecycle(Descriptor.simple(Operation.STOP), () -> {
+            synchronized (lifecycleLock) {
+                if (!isAuthorized()) {
+                    return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+                }
+                return executeStopHost();
+            }
+        });
     }
 
     @Override
     public ExternalAppOperationResult restart(final ExternalAppLinkConfig config) {
         Objects.requireNonNull(config, "config");
-        synchronized (lifecycleLock) {
-            if (!isAuthorized()) {
-                return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
-            }
-            final Descriptor descriptor = serverDescriptor(Operation.RESTART, config);
-            return executeLifecycle(descriptor, () -> executeRestartHost(config));
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
         }
+        final Descriptor descriptor = serverDescriptor(Operation.RESTART, config);
+        return executeLifecycle(descriptor, () -> {
+            synchronized (lifecycleLock) {
+                if (!isAuthorized()) {
+                    return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+                }
+                return executeRestartHost(config);
+            }
+        });
     }
 
     @Override
