@@ -16,7 +16,12 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedFields": [ {
+        "owner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c",
+        "name": "a",
+        "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
+      } ]
     },
     "mouseDragged": {
       "owner": "com/live2d/ui/m$b",

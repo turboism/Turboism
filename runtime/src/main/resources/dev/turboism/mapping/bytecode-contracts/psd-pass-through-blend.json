@@ -12,7 +12,12 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics/psd/blend/CBlend_PassThrough",
+        "method": "<init>",
+        "descriptor": "()V"
+      } ]
     }
   },
   "metadata": {

@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -180,9 +181,7 @@ public final class BytecodeContractTable {
         Objects.requireNonNull(json, "json");
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(allowedAllWildcardKeys, "allowedAllWildcardKeys");
-        final JsonReader reader = new JsonReader(json, source);
-        final Map<String, Object> root = reader.readObject();
-        reader.expectEnd();
+        final Map<String, Object> root = parseJsonObject(json, source);
         return toContract(root, source, allowedAllWildcardKeys);
     }
 
@@ -199,9 +198,7 @@ public final class BytecodeContractTable {
                 bundledAllowedWildcardKeys = Set.of();
                 return Set.of();
             }
-            final JsonReader reader = new JsonReader(readFully(input), BASELINE_RESOURCE);
-            final Map<String, Object> root = reader.readObject();
-            reader.expectEnd();
+            final Map<String, Object> root = parseJsonObject(readFully(input), BASELINE_RESOURCE);
             final Set<String> keys = new LinkedHashSet<>();
             final Object raw = root.get("wildcardOwnerEntries");
             if (raw instanceof List<?> list) {
@@ -1302,187 +1299,11 @@ public final class BytecodeContractTable {
         throw new IllegalStateException("expected non-negative integer at " + path + " in " + source);
     }
 
-    // ---- minimal zero-dependency strict JSON reader ----
-
-    private static final class JsonReader {
-
-        private final String json;
-        private final String source;
-        private int pos;
-
-        private JsonReader(final String json, final String source) {
-            this.json = json;
-            this.source = source;
-        }
-
-        private Map<String, Object> readObject() {
-            skipWhitespace();
-            expect('{');
-            final Map<String, Object> result = new LinkedHashMap<>();
-            skipWhitespace();
-            if (pos < json.length() && json.charAt(pos) == '}') {
-                pos++;
-                return result;
-            }
-            while (true) {
-                skipWhitespace();
-                final String key = readString();
-                skipWhitespace();
-                expect(':');
-                skipWhitespace();
-                final Object value = readValue();
-                if (result.containsKey(key)) {
-                    throw new IllegalStateException("duplicate JSON key '" + key + "' in " + source);
-                }
-                result.put(key, value);
-                skipWhitespace();
-                if (pos >= json.length()) {
-                    throw new IllegalStateException("unexpected end of JSON in " + source);
-                }
-                if (json.charAt(pos) == '}') {
-                    pos++;
-                    return result;
-                }
-                expect(',');
-            }
-        }
-
-        private List<Object> readArray() {
-            expect('[');
-            final List<Object> items = new ArrayList<>();
-            skipWhitespace();
-            if (pos < json.length() && json.charAt(pos) == ']') {
-                pos++;
-                return items;
-            }
-            while (true) {
-                skipWhitespace();
-                items.add(readValue());
-                skipWhitespace();
-                if (pos >= json.length()) {
-                    throw new IllegalStateException("unexpected end of JSON in " + source);
-                }
-                if (json.charAt(pos) == ']') {
-                    pos++;
-                    return items;
-                }
-                expect(',');
-            }
-        }
-
-        private Object readValue() {
-            skipWhitespace();
-            if (pos >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            final char ch = json.charAt(pos);
-            return switch (ch) {
-                case '{' -> readObject();
-                case '[' -> readArray();
-                case '"' -> readString();
-                case 't' -> readLiteral("true", Boolean.TRUE);
-                case 'f' -> readLiteral("false", Boolean.FALSE);
-                case 'n' -> readLiteral("null", null);
-                default -> {
-                    if (ch == '-' || (ch >= '0' && ch <= '9')) {
-                        yield readInteger();
-                    }
-                    throw new IllegalStateException("unexpected token '" + ch + "' at " + pos + " in " + source);
-                }
-            };
-        }
-
-        private Object readLiteral(final String literal, final Object value) {
-            if (json.startsWith(literal, pos)) {
-                pos += literal.length();
-                return value;
-            }
-            throw new IllegalStateException("invalid literal at " + pos + " in " + source);
-        }
-
-        private Long readInteger() {
-            final int start = pos;
-            if (json.charAt(pos) == '-') {
-                pos++;
-            }
-            if (pos >= json.length() || json.charAt(pos) < '0' || json.charAt(pos) > '9') {
-                throw new IllegalStateException("invalid number at " + start + " in " + source);
-            }
-            while (pos < json.length() && json.charAt(pos) >= '0' && json.charAt(pos) <= '9') {
-                pos++;
-            }
-            try {
-                return Long.parseLong(json.substring(start, pos));
-            } catch (final NumberFormatException failure) {
-                throw new IllegalStateException("integer out of range at " + start + " in " + source, failure);
-            }
-        }
-
-        private String readString() {
-            expect('"');
-            final StringBuilder out = new StringBuilder();
-            while (pos < json.length()) {
-                final char ch = json.charAt(pos++);
-                if (ch == '"') {
-                    return out.toString();
-                }
-                if (ch == '\\') {
-                    if (pos >= json.length()) {
-                        throw new IllegalStateException("unterminated escape in " + source);
-                    }
-                    final char esc = json.charAt(pos++);
-                    switch (esc) {
-                        case '"', '\\', '/' -> out.append(esc);
-                        case 'b' -> out.append('\b');
-                        case 'f' -> out.append('\f');
-                        case 'n' -> out.append('\n');
-                        case 'r' -> out.append('\r');
-                        case 't' -> out.append('\t');
-                        case 'u' -> {
-                            if (pos + 4 > json.length()) {
-                                throw new IllegalStateException("unterminated unicode escape in " + source);
-                            }
-                            final String hex = json.substring(pos, pos + 4);
-                            pos += 4;
-                            try {
-                                out.append((char) Integer.parseInt(hex, 16));
-                            } catch (final NumberFormatException failure) {
-                                throw new IllegalStateException("invalid unicode escape in " + source, failure);
-                            }
-                        }
-                        default -> throw new IllegalStateException("invalid escape '\\" + esc + "' in " + source);
-                    }
-                } else {
-                    out.append(ch);
-                }
-            }
-            throw new IllegalStateException("unterminated string in " + source);
-        }
-
-        private void expect(final char expected) {
-            if (pos >= json.length() || json.charAt(pos) != expected) {
-                final String actual = pos < json.length() ? "'" + json.charAt(pos) + "'" : "end of input";
-                throw new IllegalStateException(
-                        "expected '" + expected + "' but found " + actual + " at " + pos + " in " + source);
-            }
-            pos++;
-        }
-
-        private void expectEnd() {
-            skipWhitespace();
-            if (pos != json.length()) {
-                throw new IllegalStateException("trailing content at " + pos + " in " + source);
-            }
-        }
-
-        private void skipWhitespace() {
-            while (pos < json.length()) {
-                final char ch = json.charAt(pos);
-                if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') {
-                    break;
-                }
-                pos++;
-            }
+    private static Map<String, Object> parseJsonObject(final String json, final String source) {
+        try {
+            return asObject(Json.parseObject(json), "root", source);
+        } catch (final IllegalArgumentException failure) {
+            throw new IllegalStateException(failure.getMessage() + " in " + source, failure);
         }
     }
 }

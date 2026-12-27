@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
+import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.core.io.Sha256;
@@ -15,6 +16,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 final class PluginJarInspector {
     private static final String DESCRIPTOR = "META-INF/turboism/plugin.json";
@@ -29,6 +31,11 @@ final class PluginJarInspector {
             PluginArchiveLimits.TOTAL_MAX,
             PluginArchiveLimits.ENTRY_COUNT_MAX,
             PluginArchiveLimits.RATIO_MAX);
+    private static final AtomicLong INSPECT_COUNT = new AtomicLong();
+
+    static long inspectCount() {
+        return INSPECT_COUNT.get();
+    }
 
     Inspected inspect(final Path path, final String logicalPath) throws Exception {
         return scan(path, logicalPath, true);
@@ -56,7 +63,10 @@ final class PluginJarInspector {
 
     private static Inspected strictScan(final Path path, final String logicalPath, final boolean main)
             throws Exception {
+        INSPECT_COUNT.incrementAndGet();
         byte[] descriptor = null;
+        byte[] sidecarBytes = null;
+        boolean sidecarTooLarge = false;
         int descriptors = 0;
         final List<String> content = new ArrayList<>();
         try (StrictZipArchive archive = StrictZipArchive.open(path, LIMITS, PluginPathPolicy.ARCHIVE)) {
@@ -81,6 +91,19 @@ final class PluginJarInspector {
                             "Embedded public-event-contract artifacts were never shipped and are not supported;"
                                     + " remove " + entry.name() + " from the plugin JAR",
                             logicalPath + "!/" + entry.name());
+                } else if (main && entry.name().equals(CubismVersionSidecar.ENTRY)) {
+                    require(
+                            !PluginPathPolicy.contamination(entry.name(), false),
+                            "PLUGIN_CONTENT_CONTAMINATION",
+                            logicalPath + "!/" + entry.name());
+                    if (entry.expanded() > CubismVersionSidecar.MAX_SIDECAR_BYTES) {
+                        archive.consume(entry, null);
+                        sidecarTooLarge = true;
+                    } else {
+                        final ByteArrayOutputStream sidecarOut = new ByteArrayOutputStream((int) entry.expanded());
+                        archive.consume(entry, sidecarOut);
+                        sidecarBytes = sidecarOut.toByteArray();
+                    }
                 } else {
                     inspectContent(archive, entry, logicalPath);
                 }
@@ -105,7 +128,16 @@ final class PluginJarInspector {
         } catch (PluginJarContract.PluginJarContractException exception) {
             throw ArchivePolicy.problem(exception.code(), exception.getMessage(), exception.path());
         }
-        return new Inspected(parsed, Sha256.hex(descriptor));
+        final CubismVersionSidecar.Read cubismSidecar;
+        if (sidecarTooLarge) {
+            cubismSidecar =
+                    CubismVersionSidecar.read(new byte[CubismVersionSidecar.MAX_SIDECAR_BYTES + 1], parsed.id());
+        } else if (sidecarBytes != null) {
+            cubismSidecar = CubismVersionSidecar.read(sidecarBytes, parsed.id());
+        } else {
+            cubismSidecar = new CubismVersionSidecar.Read.Absent();
+        }
+        return new Inspected(parsed, Sha256.hex(descriptor), cubismSidecar);
     }
 
     private static void inspectContent(
@@ -150,5 +182,9 @@ final class PluginJarInspector {
         throw ArchivePolicy.problem(code, "Invalid plugin JAR content", path);
     }
 
-    record Inspected(PluginDescriptor descriptor, String descriptorSha256) {}
+    record Inspected(PluginDescriptor descriptor, String descriptorSha256, CubismVersionSidecar.Read cubismSidecar) {
+        Inspected(final PluginDescriptor descriptor, final String descriptorSha256) {
+            this(descriptor, descriptorSha256, new CubismVersionSidecar.Read.Absent());
+        }
+    }
 }

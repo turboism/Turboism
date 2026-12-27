@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTarget;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
 import dev.turboism.adapter.cubism.optimization.geometry.RenderMatrixTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
@@ -424,7 +425,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
      * against the definitions the host is running now.
      */
     private void publish() throws Exception {
-        properties = System.getProperties();
+        properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(MatrixScratchTransformer.ADMISSION_PROPERTY)
                     || properties.containsKey(MatrixScratchBridge.CALLBACK_PROPERTY)
@@ -435,13 +436,15 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                     || properties.containsKey(MatrixScratchBridge.STATS_PROPERTY)) {
                 throw new IllegalStateException("matrix admission slot is occupied");
             }
-            properties.put(MatrixScratchTransformer.ADMISSION_PROPERTY, admission);
-            properties.put(MatrixScratchBridge.CALLBACK_PROPERTY, bridge.callback());
-            properties.put(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY, bridge.renderCallback());
-            properties.put(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY, bridge.sortingCallback());
-            properties.put(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY, bridge.sortBatchBeginCallback());
-            properties.put(MatrixScratchBridge.SORT_BATCH_END_PROPERTY, bridge.sortBatchEndCallback());
-            properties.put(MatrixScratchBridge.STATS_PROPERTY, bridge.statistics());
+            HostSlotRegistry.put(properties, MatrixScratchTransformer.ADMISSION_PROPERTY, admission);
+            HostSlotRegistry.put(properties, MatrixScratchBridge.CALLBACK_PROPERTY, bridge.callback());
+            HostSlotRegistry.put(properties, MatrixScratchBridge.RENDER_CALLBACK_PROPERTY, bridge.renderCallback());
+            HostSlotRegistry.put(properties, MatrixScratchBridge.SORTING_CALLBACK_PROPERTY, bridge.sortingCallback());
+            HostSlotRegistry.put(
+                    properties, MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY, bridge.sortBatchBeginCallback());
+            HostSlotRegistry.put(
+                    properties, MatrixScratchBridge.SORT_BATCH_END_PROPERTY, bridge.sortBatchEndCallback());
+            HostSlotRegistry.put(properties, MatrixScratchBridge.STATS_PROPERTY, bridge.statistics());
         }
         final Map<Class<?>, byte[]> recheck = VerifiedHookInstallerSupport.captureLoadedBytes(
                 context.instrumentation(),
@@ -462,25 +465,25 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         if (installed == null) return;
         synchronized (installed) {
             if (installed.get(MatrixScratchTransformer.ADMISSION_PROPERTY) == admission) {
-                installed.remove(MatrixScratchTransformer.ADMISSION_PROPERTY);
+                HostSlotRegistry.remove(installed, MatrixScratchTransformer.ADMISSION_PROPERTY);
             }
             if (installed.get(MatrixScratchBridge.CALLBACK_PROPERTY) == bridge.callback()) {
-                installed.remove(MatrixScratchBridge.CALLBACK_PROPERTY);
+                HostSlotRegistry.remove(installed, MatrixScratchBridge.CALLBACK_PROPERTY);
             }
             if (installed.get(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY) == bridge.renderCallback()) {
-                installed.remove(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY);
+                HostSlotRegistry.remove(installed, MatrixScratchBridge.RENDER_CALLBACK_PROPERTY);
             }
             if (installed.get(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY) == bridge.sortingCallback()) {
-                installed.remove(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY);
+                HostSlotRegistry.remove(installed, MatrixScratchBridge.SORTING_CALLBACK_PROPERTY);
             }
             if (installed.get(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY) == bridge.sortBatchBeginCallback()) {
-                installed.remove(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY);
+                HostSlotRegistry.remove(installed, MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY);
             }
             if (installed.get(MatrixScratchBridge.SORT_BATCH_END_PROPERTY) == bridge.sortBatchEndCallback()) {
-                installed.remove(MatrixScratchBridge.SORT_BATCH_END_PROPERTY);
+                HostSlotRegistry.remove(installed, MatrixScratchBridge.SORT_BATCH_END_PROPERTY);
             }
             if (installed.get(MatrixScratchBridge.STATS_PROPERTY) == bridge.statistics()) {
-                installed.remove(MatrixScratchBridge.STATS_PROPERTY);
+                HostSlotRegistry.remove(installed, MatrixScratchBridge.STATS_PROPERTY);
             }
         }
     }

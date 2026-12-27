@@ -22,7 +22,28 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "method": "getJBufferedImage",
+        "descriptor": "()Ljava/awt/image/BufferedImage;"
+      }, {
+        "owner": "com/live2d/serialize/UUSerialize",
+        "method": "deserializeDoc_exe",
+        "descriptor": "(Lorg/jdom/Document;Lcom/live2d/serialize/XmlReader;)Ljava/lang/Object;"
+      }, {
+        "owner": "com/live2d/serialize/UUSerialize",
+        "method": "serializeToDoc_exe",
+        "descriptor": "(Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Document;"
+      }, {
+        "owner": "com/live2d/serialize/XmlReader",
+        "method": "<init>",
+        "descriptor": "(Lcom/live2d/serialize/archiver/ArchiveReader;Ljava/util/HashMap;)V"
+      }, {
+        "owner": "com/live2d/serialize/XmlWriter",
+        "method": "<init>",
+        "descriptor": "(Z[C[ILjava/util/HashMap;ILkotlin/jvm/internal/DefaultConstructorMarker;)V"
+      } ]
     }
   },
   "metadata": {

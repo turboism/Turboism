@@ -1,6 +1,7 @@
 package dev.turboism.plugin.settingsbinding;
 
 import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.ui.settings.SettingsBinding;
 import dev.turboism.sdk.ui.settings.SettingsChangeDecision;
 import dev.turboism.sdk.ui.settings.SettingsChangeValidator;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
@@ -8,14 +9,18 @@ import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsTab;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Shared factory helpers for building typed {@link SettingsContribution} controls backed by a
- * {@link ConfigRevisionBridge}.
+ * Shared factory helpers for building {@link SettingsContribution} controls backed either by a
+ * {@link ConfigRevisionBridge} or by explicit {@link SettingsBinding} callbacks.
  */
 public final class SettingsContributionSupport {
 
@@ -25,6 +30,19 @@ public final class SettingsContributionSupport {
     private final SettingsTab tab;
     private final String controlIdPrefix;
     private final ConfigRevisionBridge bridge;
+
+    /**
+     * Creates a helper bound to a target settings tab and control ID prefix for direct
+     * {@link SettingsBinding}-backed controls.
+     *
+     * @param tab target settings tab for generated contributions
+     * @param controlIdPrefix prefix prepended to control suffixes by {@link #controlId(String)}
+     */
+    public SettingsContributionSupport(final SettingsTab tab, final String controlIdPrefix) {
+        this.tab = Objects.requireNonNull(tab, "tab");
+        this.controlIdPrefix = Objects.requireNonNull(controlIdPrefix, "controlIdPrefix");
+        this.bridge = null;
+    }
 
     /**
      * Creates a helper bound to a target settings tab, control ID prefix, and revision bridge.
@@ -51,6 +69,16 @@ public final class SettingsContributionSupport {
     }
 
     /**
+     * Returns the stable control identifier derived from the configured prefix and suffix.
+     *
+     * @param suffix control identifier suffix
+     * @return control identifier composed of the configured prefix and {@code suffix}
+     */
+    public String controlId(final String suffix) {
+        return controlIdPrefix + Objects.requireNonNull(suffix, "suffix");
+    }
+
+    /**
      * Builds a section heading note contribution.
      *
      * @param order display order within the settings tab
@@ -63,6 +91,17 @@ public final class SettingsContributionSupport {
     }
 
     /**
+     * Builds an unordered supporting note contribution.
+     *
+     * @param id stable contribution and control identifier
+     * @param text localized note text
+     * @return unordered note contribution
+     */
+    public SettingsContribution note(final String id, final String text) {
+        return new SettingsContribution(id, tab, new SettingsControl.Note(id, text));
+    }
+
+    /**
      * Builds a supporting note contribution.
      *
      * @param order display order within the settings tab
@@ -72,6 +111,32 @@ public final class SettingsContributionSupport {
      */
     public SettingsContribution note(final int order, final String id, final String text) {
         return new SettingsContribution(id, tab, OptionalInt.of(order), new SettingsControl.Note(id, text));
+    }
+
+    /**
+     * Builds an unordered boolean toggle control backed by an explicit {@link SettingsBinding}.
+     *
+     * @param id stable contribution and control identifier
+     * @param label localized toggle label
+     * @param binding live binding reading and writing the boolean preference
+     * @return unordered toggle contribution
+     */
+    public SettingsContribution toggle(final String id, final String label, final SettingsBinding<Boolean> binding) {
+        return new SettingsContribution(id, tab, new SettingsControl.Toggle(id, label, binding));
+    }
+
+    /**
+     * Builds an ordered boolean toggle control backed by an explicit {@link SettingsBinding}.
+     *
+     * @param order display order within the settings tab
+     * @param id stable contribution and control identifier
+     * @param label localized toggle label
+     * @param binding live binding reading and writing the boolean preference
+     * @return ordered toggle contribution
+     */
+    public SettingsContribution toggle(
+            final int order, final String id, final String label, final SettingsBinding<Boolean> binding) {
+        return new SettingsContribution(id, tab, OptionalInt.of(order), new SettingsControl.Toggle(id, label, binding));
     }
 
     /**
@@ -89,7 +154,46 @@ public final class SettingsContributionSupport {
                 tab,
                 OptionalInt.of(order),
                 new SettingsControl.Toggle(
-                        id, label, new ConfigKeyBinding<>(key, bridge, Function.identity(), Boolean.TRUE::equals)));
+                        id,
+                        label,
+                        new ConfigKeyBinding<>(key, requireBridge(), Function.identity(), Boolean.TRUE::equals)));
+    }
+
+    /**
+     * Builds an unordered single-select choice control backed by an explicit {@link SettingsBinding}.
+     *
+     * @param id stable contribution and control identifier
+     * @param label localized choice label
+     * @param options selectable choice options
+     * @param binding live binding reading and writing the selected option value
+     * @return unordered choice contribution
+     */
+    public SettingsContribution choice(
+            final String id,
+            final String label,
+            final List<SettingsControl.Option> options,
+            final SettingsBinding<String> binding) {
+        return new SettingsContribution(id, tab, new SettingsControl.Choice(id, label, options, binding));
+    }
+
+    /**
+     * Builds an ordered single-select choice control backed by an explicit {@link SettingsBinding}.
+     *
+     * @param order display order within the settings tab
+     * @param id stable contribution and control identifier
+     * @param label localized choice label
+     * @param options selectable choice options
+     * @param binding live binding reading and writing the selected option value
+     * @return ordered choice contribution
+     */
+    public SettingsContribution choice(
+            final int order,
+            final String id,
+            final String label,
+            final List<SettingsControl.Option> options,
+            final SettingsBinding<String> binding) {
+        return new SettingsContribution(
+                id, tab, OptionalInt.of(order), new SettingsControl.Choice(id, label, options, binding));
     }
 
     /**
@@ -120,9 +224,31 @@ public final class SettingsContributionSupport {
                         options,
                         new ConfigKeyBinding<>(
                                 key,
-                                bridge,
+                                requireBridge(),
                                 value -> allowed.contains(value) ? value : fallback,
                                 value -> allowed.contains(value) ? value : fallback)));
+    }
+
+    /**
+     * Builds an unordered editable file-path control with an explicit browse action.
+     *
+     * @param id stable contribution and control identifier
+     * @param label localized field label
+     * @param columns visible text field column width
+     * @param binding live binding reading and writing the path string
+     * @param browseLabel localized browse button label
+     * @param browse chooser callback returning the selected path when confirmed
+     * @return unordered file-path contribution
+     */
+    public SettingsContribution filePath(
+            final String id,
+            final String label,
+            final int columns,
+            final SettingsBinding<String> binding,
+            final String browseLabel,
+            final Supplier<Optional<String>> browse) {
+        return new SettingsContribution(
+                id, tab, new SettingsControl.FilePath(id, label, columns, binding, browseLabel, browse));
     }
 
     /**
@@ -193,7 +319,56 @@ public final class SettingsContributionSupport {
                 tab,
                 OptionalInt.of(order),
                 new SettingsControl.Text(
-                        id, label, columns, new ConfigKeyBinding<>(key, bridge, display, parse), validator));
+                        id, label, columns, new ConfigKeyBinding<>(key, requireBridge(), display, parse), validator));
+    }
+
+    /**
+     * Builds a validated integer text control bounded to {@code [min, max]} backed by explicit callbacks.
+     *
+     * @param order display order within the settings tab
+     * @param id stable contribution and control identifier
+     * @param label localized field label
+     * @param columns visible text field column width
+     * @param min inclusive minimum allowed value
+     * @param max inclusive maximum allowed value
+     * @param errorTitle localized validation error dialog title
+     * @param errorMessage localized validation error dialog message
+     * @param getter reads the current integer value
+     * @param setter persists a validated integer value
+     * @return validated text contribution for a bounded integer setting
+     */
+    public SettingsContribution boundedIntText(
+            final int order,
+            final String id,
+            final String label,
+            final int columns,
+            final int min,
+            final int max,
+            final String errorTitle,
+            final String errorMessage,
+            final IntSupplier getter,
+            final IntConsumer setter) {
+        Objects.requireNonNull(getter, "getter");
+        Objects.requireNonNull(setter, "setter");
+        final SettingsChangeValidator<String> validator =
+                (previous, proposed) -> parseBoundedIntOrNull(proposed, min, max) != null
+                        ? SettingsChangeDecision.allow()
+                        : SettingsChangeDecision.rejected(errorTitle, errorMessage);
+        return new SettingsContribution(
+                id,
+                tab,
+                OptionalInt.of(order),
+                new SettingsControl.Text(
+                        id,
+                        label,
+                        columns,
+                        SettingsBinding.of(() -> Integer.toString(getter.getAsInt()), raw -> {
+                            final Integer parsed = parseBoundedIntOrNull(raw, min, max);
+                            if (parsed != null) {
+                                setter.accept(parsed);
+                            }
+                        }),
+                        validator));
     }
 
     /**
@@ -231,13 +406,20 @@ public final class SettingsContributionSupport {
                         DEFAULT_BOUNDED_INT_COLUMNS,
                         new ConfigKeyBinding<>(
                                 key,
-                                bridge,
+                                requireBridge(),
                                 value -> Integer.toString(value == null ? key.defaultValue() : value),
                                 value -> {
                                     final Integer parsed = parseBoundedIntOrNull(value, min, max);
                                     return parsed != null ? parsed : key.defaultValue();
                                 }),
                         validator));
+    }
+
+    private ConfigRevisionBridge requireBridge() {
+        if (bridge == null) {
+            throw new IllegalStateException("ConfigRevisionBridge is required for ConfigKey-backed controls");
+        }
+        return bridge;
     }
 
     /**

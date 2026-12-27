@@ -7,6 +7,7 @@
       "exports": [
         "DeferredAuthoringTransaction",
         "SdkEnum",
+        "SdkEnumValue",
         "SdkException",
         "SdkFuture",
         "SdkInputStream",
@@ -54046,7 +54047,144 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "encode_png": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bytes | bytearray | memoryview"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "write_png": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "CubismExportTexture.PngEncoder": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "encode_argb_to_bytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "encode_argb_to_stream": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  },
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
         },
         "CubismMocExport": {
           "bases": [
@@ -70909,6 +71047,9 @@
         "PhysicsBakeTarget": {
           "annotation": null
         },
+        "PngEncoder": {
+          "annotation": null
+        },
         "PointPosition": {
           "annotation": null
         },
@@ -71230,6 +71371,7 @@
         "PhysicsBakeTarget",
         "PhysicsSettings",
         "PhysicsSettingsSource",
+        "PngEncoder",
         "Point2",
         "PointPosition",
         "PointSpec",
@@ -92548,6 +92690,12 @@
               "annotation": "str",
               "has_default": false,
               "order": 1
+            },
+            "severity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": "error"
             }
           },
           "is_dataclass": true,
@@ -92555,6 +92703,12 @@
         }
       },
       "constants": {
+        "ALLOWED_DEPENDENCY_FIELDS": {
+          "annotation": null
+        },
+        "ALLOWED_DEPENDENCY_FIELDS_V2": {
+          "annotation": null
+        },
         "ALLOWED_DEPENDENCY_ORDERINGS": {
           "annotation": null
         },
@@ -92567,7 +92721,10 @@
         "ALLOWED_ENV_UI": {
           "annotation": null
         },
-        "ALLOWED_LANGUAGES": {
+        "ALLOWED_FIELDS_BY_SCHEMA": {
+          "annotation": "dict[int, frozenset[str]]"
+        },
+        "ALLOWED_I18N_FIELDS": {
           "annotation": null
         },
         "ALLOWED_LIFECYCLE_FIELDS": {
@@ -92579,7 +92736,7 @@
         "ALLOWED_PYTHON_FIELDS": {
           "annotation": null
         },
-        "ALLOWED_SCHEMA_VERSIONS": {
+        "ALL_KNOWN_FIELDS": {
           "annotation": null
         },
         "CANONICAL_FORMAT": {
@@ -92593,6 +92750,30 @@
         "CUBISM_SIDECAR_FORMAT": {
           "annotation": null,
           "value": "turboism.plugin-cubism-versions/v1"
+        },
+        "DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH": {
+          "annotation": "str",
+          "value": "META-INF/turboism/cubism-versions.json"
+        },
+        "DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS": {
+          "annotation": "frozenset[str]"
+        },
+        "DEFAULT_MAX_COMPRESSION_RATIO": {
+          "annotation": "float",
+          "value": 100.0
+        },
+        "DEFAULT_MAX_SIDECAR_VERSIONS": {
+          "annotation": "int",
+          "value": 100
+        },
+        "DEFAULT_NATIVE_EXTENSION_SUFFIXES": {
+          "annotation": "tuple[str, ...]",
+          "value": [
+            ".so",
+            ".pyd",
+            ".dll",
+            ".dylib"
+          ]
         },
         "DETERMINISTIC_ZIP_TIMESTAMP": {
           "annotation": null,
@@ -92614,33 +92795,28 @@
         "EXCLUDED_TOP_LEVEL": {
           "annotation": null
         },
+        "JAVA_MAX_INT": {
+          "annotation": null,
+          "value": 2147483647
+        },
+        "LEGACY_EVENT_FIELDS": {
+          "annotation": null
+        },
         "MANIFEST_FILE": {
           "annotation": null,
           "value": "plugin.json"
-        },
-        "MAX_COMPRESSION_RATIO": {
-          "annotation": null,
-          "value": 200.0
-        },
-        "MAX_ENTRIES": {
-          "annotation": null,
-          "value": 2048
-        },
-        "MAX_MANIFEST_BYTES": {
-          "annotation": null,
-          "value": 65536
         },
         "MAX_PERMISSIONS": {
           "annotation": null,
           "value": 64
         },
+        "MAX_PROPERTIES_BYTES": {
+          "annotation": null,
+          "value": 262144
+        },
         "MAX_SIDECAR_BYTES": {
           "annotation": null,
           "value": 65536
-        },
-        "MAX_SIDECAR_VERSIONS": {
-          "annotation": null,
-          "value": 256
         },
         "MAX_SIDECAR_VERSION_LENGTH": {
           "annotation": null,
@@ -92650,16 +92826,12 @@
           "annotation": null,
           "value": 12
         },
-        "MAX_UNCOMPRESSED_BYTES": {
-          "annotation": null,
-          "value": 134217728
-        },
-        "MAX_ZIP_BYTES": {
-          "annotation": null,
-          "value": 33554432
-        },
         "OFFICIAL_CATEGORIES": {
           "annotation": null
+        },
+        "PLUGIN_CUSTOM_EVENT_TYPE": {
+          "annotation": null,
+          "value": "dev.turboism.sdk.event.PluginCustomEvent"
         },
         "POSIX_DIR_MODE": {
           "annotation": null,
@@ -92669,7 +92841,17 @@
           "annotation": null,
           "value": 2175008768
         },
+        "PYTHON_BASE_FIELDS": {
+          "annotation": null
+        },
         "RESERVED_PLUGIN_IDS": {
+          "annotation": null
+        },
+        "RESERVED_RESOURCE_PREFIX": {
+          "annotation": null,
+          "value": "meta-inf/turboism/"
+        },
+        "RE_BINARY_TYPE": {
           "annotation": null
         },
         "RE_CLASS_NAME": {
@@ -92678,7 +92860,13 @@
         "RE_CUBISM_VERSION": {
           "annotation": null
         },
+        "RE_EVENT_ID": {
+          "annotation": null
+        },
         "RE_KEBAB_TOKEN": {
+          "annotation": null
+        },
+        "RE_LOCALE_ID": {
           "annotation": null
         },
         "RE_MODULE_SEGMENT": {
@@ -92699,55 +92887,71 @@
         "RE_SEMVER": {
           "annotation": null
         },
+        "RE_VERSIONED_SO": {
+          "annotation": null
+        },
         "RE_VERSION_RANGE_INTERVAL": {
           "annotation": null
         }
       },
       "exports": [
+        "ALLOWED_DEPENDENCY_FIELDS",
+        "ALLOWED_DEPENDENCY_FIELDS_V2",
         "ALLOWED_DEPENDENCY_ORDERINGS",
         "ALLOWED_DEPENDENCY_TYPES",
         "ALLOWED_ENVIRONMENT_FIELDS",
         "ALLOWED_ENV_UI",
-        "ALLOWED_LANGUAGES",
+        "ALLOWED_FIELDS_BY_SCHEMA",
+        "ALLOWED_I18N_FIELDS",
         "ALLOWED_LIFECYCLE_FIELDS",
         "ALLOWED_PERMISSION_SCOPES",
         "ALLOWED_PYTHON_FIELDS",
-        "ALLOWED_SCHEMA_VERSIONS",
+        "ALL_KNOWN_FIELDS",
         "CANONICAL_FORMAT",
         "CUBISM_SIDECAR_FILE",
         "CUBISM_SIDECAR_FORMAT",
+        "DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH",
+        "DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS",
+        "DEFAULT_MAX_COMPRESSION_RATIO",
+        "DEFAULT_MAX_SIDECAR_VERSIONS",
+        "DEFAULT_NATIVE_EXTENSION_SUFFIXES",
         "DETERMINISTIC_ZIP_TIMESTAMP",
         "EXCLUDED_DIR_NAMES",
         "EXCLUDED_FILE_SUFFIXES",
         "EXCLUDED_TOP_LEVEL",
+        "JAVA_MAX_INT",
+        "LEGACY_EVENT_FIELDS",
         "MANIFEST_FILE",
-        "MAX_COMPRESSION_RATIO",
-        "MAX_ENTRIES",
-        "MAX_MANIFEST_BYTES",
         "MAX_PERMISSIONS",
+        "MAX_PROPERTIES_BYTES",
         "MAX_SIDECAR_BYTES",
-        "MAX_SIDECAR_VERSIONS",
         "MAX_SIDECAR_VERSION_LENGTH",
         "MAX_TAGS",
-        "MAX_UNCOMPRESSED_BYTES",
-        "MAX_ZIP_BYTES",
         "OFFICIAL_CATEGORIES",
+        "PLUGIN_CUSTOM_EVENT_TYPE",
         "POSIX_DIR_MODE",
         "POSIX_FILE_MODE",
+        "PYTHON_BASE_FIELDS",
         "RESERVED_PLUGIN_IDS",
+        "RESERVED_RESOURCE_PREFIX",
+        "RE_BINARY_TYPE",
         "RE_CLASS_NAME",
         "RE_CUBISM_VERSION",
+        "RE_EVENT_ID",
         "RE_KEBAB_TOKEN",
+        "RE_LOCALE_ID",
         "RE_MODULE_SEGMENT",
         "RE_PEP440_CLAUSE",
         "RE_PEP440_VERSION",
         "RE_PEP440_WILDCARD",
         "RE_PLUGIN_ID",
         "RE_SEMVER",
+        "RE_VERSIONED_SO",
         "RE_VERSION_RANGE_INTERVAL",
         "ValidationIssue",
         "build_parser",
         "init_project",
+        "is_blocking_issue",
         "is_valid_version_range",
         "main",
         "package_plugin",
@@ -92871,6 +93075,21 @@
             "return_annotation": "Path"
           }
         ],
+        "is_blocking_issue": [
+          {
+            "is_async": false,
+            "kind": "function",
+            "params": [
+              {
+                "annotation": "ValidationIssue",
+                "has_default": false,
+                "kind": "pos_or_kw",
+                "name": "issue"
+              }
+            ],
+            "return_annotation": "bool"
+          }
+        ],
         "is_valid_version_range": [
           {
             "is_async": false,
@@ -92971,6 +93190,12 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "require_turboism_api"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "allow_excluded_package_files"
               }
             ],
             "return_annotation": "list[ValidationIssue]"
@@ -101801,6 +102026,27 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "call_on_ui_thread": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[], Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "work"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "timeout"
+                  }
+                ],
+                "return_annotation": "Any"
+              }
+            ],
             "run_on_ui_thread": [
               {
                 "is_async": false,

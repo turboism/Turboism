@@ -954,21 +954,26 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
 
     static JarCheckResult inspectDownloadedZip(
             final PlannedUpdate update, final Path tempZip, final Optional<String> activeCubism, final Path home) {
+        return inspectDownloadedZipDetailed(update, tempZip, activeCubism, home).check();
+    }
+
+    static ZipInspectionResult inspectDownloadedZipDetailed(
+            final PlannedUpdate update, final Path tempZip, final Optional<String> activeCubism, final Path home) {
         final CatalogRelease release = update.release();
         final CatalogArtifact artifact = release.artifact();
         try {
             if (Files.size(tempZip) != artifact.size()) {
-                return JarCheckResult.INVALID;
+                return new ZipInspectionResult(JarCheckResult.INVALID, null);
             }
             final PythonPluginZipInstaller.InspectionResult inspected = PythonPluginZipInstaller.inspectZip(tempZip);
             if (!inspected.valid() || inspected.value() == null) {
-                return JarCheckResult.INVALID;
+                return new ZipInspectionResult(JarCheckResult.INVALID, null);
             }
             final PythonPluginZipInstaller.ValidatedPythonZip validated = inspected.value();
             final byte[] actualDescHash = java.util.HexFormat.of().parseHex(validated.descriptorSha256());
             final byte[] expectedDescHash = java.util.HexFormat.of().parseHex(artifact.descriptorSha256());
             if (!MessageDigest.isEqual(expectedDescHash, actualDescHash)) {
-                return JarCheckResult.INVALID;
+                return new ZipInspectionResult(JarCheckResult.INVALID, null);
             }
             final PluginDescriptor descriptor = validated.descriptor();
             if (!descriptor.id().equals(update.pluginId())
@@ -979,26 +984,70 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                     || descriptor.environment().requiresCubism() != release.requiresCubism()
                     || !VersionRange.parse(descriptor.turboismApi())
                             .contains(FrameworkBuildInfo.current().apiVersion())) {
-                return JarCheckResult.INVALID;
+                return new ZipInspectionResult(JarCheckResult.INVALID, null);
             }
             if (release.requiresCubism()) {
                 if (activeCubism.isEmpty()) {
-                    return JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE;
+                    return new ZipInspectionResult(JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE, null);
                 }
                 final Read sidecar = validated.cubismSidecar();
                 if (sidecar instanceof Read.Malformed) {
-                    return JarCheckResult.INVALID;
+                    return new ZipInspectionResult(JarCheckResult.INVALID, null);
                 }
                 if (sidecar instanceof Read.Declared declared
                         && !declared.declaration().supportedVersions().contains(activeCubism.orElseThrow())) {
-                    return JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE;
+                    return new ZipInspectionResult(JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE, null);
                 }
             }
             if (validated.requiresPython().isPresent()) {
                 final PythonInterpreterPreflight.CheckResult pyCheck =
                         PythonInterpreterPreflight.checkRequiresPython(home, validated.requiresPython());
                 if (!pyCheck.compatible()) {
+                    return new ZipInspectionResult(JarCheckResult.INVALID, null);
+                }
+            }
+            return new ZipInspectionResult(JarCheckResult.VALID, validated);
+        } catch (IOException | RuntimeException failure) {
+            return new ZipInspectionResult(JarCheckResult.INVALID, null);
+        }
+    }
+
+    static JarCheckResult verifyInspectedJar(
+            final PlannedUpdate update,
+            final Path tempJar,
+            final PluginDescriptor descriptor,
+            final String actualDescriptorSha256,
+            final Read cubismSidecar,
+            final Optional<String> activeCubism) {
+        final CatalogRelease release = update.release();
+        final CatalogArtifact artifact = release.artifact();
+        try {
+            if (Files.size(tempJar) != artifact.size()) {
+                return JarCheckResult.INVALID;
+            }
+            final byte[] actualDescHash = java.util.HexFormat.of().parseHex(actualDescriptorSha256);
+            final byte[] expectedDescHash = java.util.HexFormat.of().parseHex(artifact.descriptorSha256());
+            if (!MessageDigest.isEqual(expectedDescHash, actualDescHash)) {
+                return JarCheckResult.INVALID;
+            }
+            if (!descriptor.id().equals(update.pluginId())
+                    || !descriptor.version().equals(release.version())
+                    || !descriptor.category().orElse("").equals(release.category())
+                    || !descriptor.tags().equals(release.tags())
+                    || !descriptor.turboismApi().equals(release.turboismApi())
+                    || descriptor.environment().requiresCubism() != release.requiresCubism()) {
+                return JarCheckResult.INVALID;
+            }
+            if (release.requiresCubism()) {
+                if (activeCubism.isEmpty()) {
+                    return JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE;
+                }
+                if (cubismSidecar instanceof Read.Malformed) {
                     return JarCheckResult.INVALID;
+                }
+                if (cubismSidecar instanceof Read.Declared declared
+                        && !declared.declaration().supportedVersions().contains(activeCubism.orElseThrow())) {
+                    return JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE;
                 }
             }
             return JarCheckResult.VALID;
@@ -1389,6 +1438,8 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         CUBISM_SIDECAR_INCOMPATIBLE,
         INVALID
     }
+
+    record ZipInspectionResult(JarCheckResult check, PythonPluginZipInstaller.ValidatedPythonZip validated) {}
 
     private record InstalledState(
             Map<String, PluginVersion> effectiveVersions,

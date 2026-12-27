@@ -6,9 +6,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -436,14 +433,8 @@ final class ProtectedExportWatermarkInspector {
     static String computeTagHex(final String payload, final String secret) {
         final String cleanPayload = payload == null ? "" : payload.strip();
         final String cleanSecret = secret == null ? "" : secret.strip();
-        final MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
         final byte[] hash =
-                digest.digest((TAG_DOMAIN + cleanSecret + ":" + cleanPayload).getBytes(StandardCharsets.UTF_8));
+                dev.turboism.plugin.ioutils.PluginSha256.bytes(TAG_DOMAIN + cleanSecret + ":" + cleanPayload);
         return HexFormat.of().formatHex(hash, 0, TAG_BYTES);
     }
 

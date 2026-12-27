@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
-import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import java.io.File;
@@ -16,7 +15,7 @@ import java.util.Optional;
 
 /**
  * Reusable standalone {@code .motionsync3.json} formatting and parsing accessor decoupled from
- * {@link EditorMocExportAccess}'s full MOC3 export flow.
+ * {@code EditorMocExportAccess}'s full MOC3 export flow.
  *
  * <p>Uses {@link MotionSyncPresetsOwHostProfile} for all host codec symbols, handling both the
  * legacy 2-argument parser ({@code 5.0.00–5.3.03}) and the logger-aware 3-argument parser

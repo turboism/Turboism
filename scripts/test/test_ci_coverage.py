@@ -14,6 +14,7 @@ import fnmatch
 import json
 import re
 import shlex
+import subprocess
 import sys
 import textwrap
 import unittest
@@ -296,9 +297,12 @@ PR_FAST_GATE = "devCheck"
 BUILDSRC_TEST_TASK = ":buildSrc:test"
 BUILDSRC_SPOTLESS_TASK = ":buildSrc:spotlessCheck"
 PR_EVENT_CONDITION = "github.event_name == 'pull_request'"
-MAIN_PUSH_EVENT_CONDITION = "github.event_name == 'push'"
+COMPLETED_COMMIT_EVENT_CONDITION = (
+    "github.event_name == 'push' || github.event_name == 'merge_group'"
+)
 NON_PR_EVENT_CONDITION = "github.event_name != 'pull_request'"
 PR_CONCURRENCY_CANCEL = "${{ github.event_name == 'pull_request' }}"
+PUSH_SHA_CONCURRENCY_TOKEN = "github.event_name == 'push' && github.sha || github.ref"
 AFFECTED_TEST_SELECTOR = "scripts/select_affected_tests.py"
 MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
     "ci.yml",
@@ -306,13 +310,17 @@ MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
     "remote-hygiene.yml",
     "unified-channel-checks.yml",
 )
+SHA_ISOLATED_PUSH_CONCURRENCY_WORKFLOWS = (
+    "ci.yml",
+    "remote-hygiene.yml",
+)
 HISTORY_BOUNDARY_WORKFLOWS = (
     ("remote-hygiene.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
     ("release.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
     ("publish-selected-plugins.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
     ("release-github-only.yml", "hashFiles('release-tools/scripts/check_remote_hygiene.py')"),
 )
-CI_EVENT_PARTITIONS = frozenset({PR_EVENT_CONDITION, MAIN_PUSH_EVENT_CONDITION})
+CI_EVENT_PARTITIONS = frozenset({PR_EVENT_CONDITION, COMPLETED_COMMIT_EVENT_CONDITION})
 FORBIDDEN_BROAD_CHANNEL_PATHS = frozenset({"release-notes/**", "runtime/**", "scripts/test/**"})
 PACKAGING_GATE = "checkReleasePackaging"
 FORMAL_RELEASE_GATE = "checkRelease"
@@ -510,8 +518,11 @@ CHANNEL_SWITCH_CHAIN = ["beta", "nightly", "stable"]
 def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     workflow = workflow_document(root, "ci.yml")
     triggers = workflow.get("on", workflow.get(True, {}))
-    assert "pull_request" in triggers and "push" in triggers, "missing ordinary CI event"
+    assert "pull_request" in triggers and "merge_group" in triggers and "push" in triggers, (
+        "missing ordinary CI event (expected pull_request, merge_group, and push)"
+    )
     assert not triggers["pull_request"], "pull requests must not be path/branch filtered"
+    assert not triggers["merge_group"], "merge queue groups must not be filtered"
     assert triggers["push"] == {"branches": ["main"]}, "main pushes must run CI"
     assert workflow.get("permissions") == {"contents": "read"}, "CI must be read-only"
     assert "secrets." not in str(workflow["jobs"]["dev-check"]), (
@@ -533,11 +544,11 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         for step in job.get("steps", [])
         if step.get("if") == PR_EVENT_CONDITION and "./gradlew" in step.get("run", "")
     ]
-    main_steps = [
+    completed_steps = [
         step
         for job in workflow["jobs"].values()
         for step in job.get("steps", [])
-        if step.get("if") == MAIN_PUSH_EVENT_CONDITION and "./gradlew" in step.get("run", "")
+        if step.get("if") == COMPLETED_COMMIT_EVENT_CONDITION and "./gradlew" in step.get("run", "")
     ]
     pr_fast_steps = [
         step
@@ -569,11 +580,25 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     ), (
         "CI checkout must set fetch-depth: 0 so PR base commits are reachable for affected-module diffing"
     )
-    assert len(main_steps) == 1 and all(
-        t in main_steps[0]["run"]
+    assert len(completed_steps) == 1 and all(
+        t in completed_steps[0]["run"]
         for t in (*ORDINARY_GATES, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK)
     ), (
-        "main push CI must run :buildSrc:test, :buildSrc:spotlessCheck, devCheck and checkCompletedCommit in one invocation"
+        "merge_group and main push CI must run :buildSrc:test, :buildSrc:spotlessCheck, devCheck and checkCompletedCommit in one invocation"
+    )
+    completed_env = completed_steps[0].get("env") or {}
+    sdk_base_ref = str(completed_env.get("TURBOISM_SDK_API_BASE_REF", ""))
+    assert "github.event.merge_group.base_sha" in sdk_base_ref, (
+        "completed-commit CI step must bind TURBOISM_SDK_API_BASE_REF to github.event.merge_group.base_sha on merge_group"
+    )
+    gifsicle_steps = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("if") == COMPLETED_COMMIT_EVENT_CONDITION and "gifsicle" in step.get("run", "")
+    ]
+    assert len(gifsicle_steps) == 1, (
+        "merge_group and main push CI must install gifsicle before running checkCompletedCommit"
     )
     guard_runs = [
         step
@@ -967,6 +992,12 @@ def check_host_table_jar_verification_gate(
     assert "github.repository == 'turboism/Turboism'" in ci_if, (
         "ci.yml host-table-jar-verification must be restricted to turboism/Turboism"
     )
+    assert "github.event_name == 'push'" in ci_if, (
+        "ci.yml host-table-jar-verification must run on main pushes"
+    )
+    assert "github.event_name == 'merge_group'" in ci_if, (
+        "ci.yml host-table-jar-verification must run on merge_group events"
+    )
     assert "github.event.pull_request.head.repo.full_name == github.repository" in ci_if, (
         "ci.yml host-table-jar-verification must skip fork pull requests"
     )
@@ -1059,7 +1090,7 @@ def check_channel_topology(document: dict) -> None:
 
 
 def check_main_concurrency(root: Path) -> None:
-    """PR-and-main workflows must cancel superseded PR runs only, never main pushes."""
+    """PR-and-main workflows must cancel superseded PR runs only, and isolate main pushes per commit."""
     for name in MAIN_SAFE_CONCURRENCY_WORKFLOWS:
         document = workflow_document(root, name)
         concurrency = document.get("concurrency") or {}
@@ -1067,6 +1098,13 @@ def check_main_concurrency(root: Path) -> None:
             f"{name} must set concurrency.cancel-in-progress to {PR_CONCURRENCY_CANCEL!r} "
             f"so main push builds queue instead of cancelling; got {concurrency.get('cancel-in-progress')!r}"
         )
+        if name in SHA_ISOLATED_PUSH_CONCURRENCY_WORKFLOWS:
+            group = str(concurrency.get("group", ""))
+            assert PUSH_SHA_CONCURRENCY_TOKEN in group, (
+                f"{name} must isolate main push concurrency per github.sha "
+                f"({PUSH_SHA_CONCURRENCY_TOKEN!r}) so rapid merges cannot evict queued runs; "
+                f"got {group!r}"
+            )
 
 
 def check_job_timeouts(root: Path) -> None:
@@ -1090,6 +1128,9 @@ def check_history_gate(root: Path) -> None:
     document = workflow_document(root, "remote-hygiene.yml")
     triggers = document.get("on", document.get(True)) or {}
     assert "pull_request" in triggers, "history hygiene must gate every pull request"
+    assert "merge_group" in triggers and not triggers["merge_group"], (
+        "history hygiene must gate every merge_group without filters"
+    )
     assert triggers.get("push") == {"branches": ["main"]}, (
         "history hygiene push trigger must target main only to avoid duplicate PR branch runs"
     )
@@ -1751,6 +1792,22 @@ def self_test() -> None:
         PR_FAST_GATE,
         allow_event_partition=True,
     ) == [["--no-daemon", PR_FAST_GATE]]
+    assert gate_commands(
+        {
+            "jobs": {
+                "ci": {
+                    "steps": [
+                        {
+                            "if": COMPLETED_COMMIT_EVENT_CONDITION,
+                            "run": "./gradlew --no-daemon devCheck checkCompletedCommit",
+                        }
+                    ]
+                }
+            }
+        },
+        "checkCompletedCommit",
+        allow_event_partition=True,
+    ) == [["--no-daemon", "devCheck", "checkCompletedCommit"]]
     packaging = {
         "run": "./gradlew --no-daemon checkReleasePackaging " + identity + " --console=plain"
     }
@@ -1852,12 +1909,33 @@ def completed_commit_only_root_gates(manifest: Manifest) -> set[str]:
     }
 
 
+def _git_tracked_files(root: Path = ROOT) -> set[str]:
+    """Return normalized repo-relative POSIX paths tracked by git (fail closed)."""
+    result = subprocess.run(
+        ["git", "ls-files"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, f"git ls-files failed in {root}: {result.stderr.strip()}"
+    tracked = {
+        line.strip().replace("\\", "/").removeprefix("./")
+        for line in result.stdout.splitlines()
+        if line.strip()
+    }
+    assert tracked, f"git ls-files returned no tracked files in {root}"
+    return tracked
+
+
 def check_affected_selector_root_gate_coverage(
     manifest: Manifest,
     rules: dict[str, object],
     exclusions: dict[str, str],
+    tracked_files: set[str] | None = None,
 ) -> None:
-    """Assert every `checkCompletedCommit`-only root `check*` gate is mapped or explicitly excluded."""
+    """Assert every `checkCompletedCommit`-only root `check*` gate is mapped or explicitly excluded,
+    and every `ROOT_GATE_RULES` path matcher hits at least one tracked file."""
     overlap = sorted(set(rules) & set(exclusions))
     assert not overlap, (
         f"select_affected_tests.py cannot both map and exclude the same root gate(s): {overlap}"
@@ -1896,6 +1974,29 @@ def check_affected_selector_root_gate_coverage(
         "scripts/select_affected_tests.py ROOT_GATE_RULES / ROOT_GATE_EXCLUSIONS lists "
         "stale gate(s) not exclusive to checkCompletedCommit in gradle/gates.txt: "
         f"{stale}"
+    )
+
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts import select_affected_tests
+
+    tracked = _git_tracked_files(ROOT) if tracked_files is None else tracked_files
+    dead_matchers: list[str] = []
+    for gate_name, rule in sorted(rules.items()):
+        for exact_path in sorted(getattr(rule, "exact", ())):
+            normalized = select_affected_tests._normalize_repo_path(exact_path)
+            if normalized not in tracked:
+                dead_matchers.append(f"{gate_name}: exact '{exact_path}'")
+        for prefix in getattr(rule, "prefixes", ()):
+            bare = select_affected_tests._normalize_repo_path(prefix)
+            if not any(path == bare or path.startswith(bare + "/") for path in tracked):
+                dead_matchers.append(f"{gate_name}: prefix '{prefix}'")
+        for pattern in getattr(rule, "globs", ()):
+            if not any(select_affected_tests._glob_matches(pattern, path) for path in tracked):
+                dead_matchers.append(f"{gate_name}: glob '{pattern}'")
+    assert not dead_matchers, (
+        "scripts/select_affected_tests.py ROOT_GATE_RULES contains stale path matcher(s) "
+        f"matching 0 tracked files (update ROOT_GATE_RULES): {dead_matchers}"
     )
 
 
@@ -1974,9 +2075,29 @@ def self_test_affected_selector() -> None:
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/settings-binding/src/main/java/Baz.java"]) == [
+        ":plugins:external-psd-edit:test",
+        ":plugins:main-view-ime-lock:test",
+        ":plugins:mcp:test",
+        ":plugins:palette-flyout:test",
         ":plugins:protected-export:test",
         ":plugins:shared:settings-binding:test",
         ":plugins:webdav-backup:test",
+        ":testing:integration-tests:test",
+    ]
+    assert select(["plugins/shared/io-utils/src/main/java/Qux.java"]) == [
+        ":plugins:acp:test",
+        ":plugins:atlas-dalsoo-polygon:test",
+        ":plugins:atlas-folder-layout:test",
+        ":plugins:mcp:test",
+        ":plugins:model-import-3d:test",
+        ":plugins:modeling-guide:test",
+        ":plugins:parameter-lock:test",
+        ":plugins:parameter-sync:test",
+        ":plugins:physics-gif-recorder:test",
+        ":plugins:protected-export:test",
+        ":plugins:recent-preview:test",
+        ":plugins:shared:io-utils:test",
+        ":testing:integration-tests:test",
     ]
     # External rootProject.file(...) java.srcDir consumer.
     assert select(["validation/shared/src/dev/turboism/validation/shared/Foo.java"]) == [
@@ -2004,9 +2125,7 @@ def self_test_affected_selector() -> None:
         "checkBootstrapReceipt",
         "checkFrameworkUpdateTooling",
     ]
-    assert select(["docs/cubism-version-matrix/verification-table.md"]) == [
-        "checkHostToolingSelfTest"
-    ]
+    assert select(["compatibility/cubism/capabilities.md"]) == ["checkHostToolingSelfTest"]
     assert select(["scripts/test/test_host_validation_static_gates.py"]) == [
         "checkHostToolingSelfTest"
     ]
@@ -2257,6 +2376,53 @@ def self_test_affected_selector() -> None:
         assert "checkUnmappedExampleGate" in str(err), str(err)
     else:
         raise AssertionError("unmapped checkCompletedCommit root gate was silently accepted")
+
+    # Negative contract checks: stale exact, prefix, and glob matchers matching 0 tracked files must fail loudly.
+    real_manifest = parse_manifest(manifest_text, str(GATES_MANIFEST))
+    tracked = _git_tracked_files(ROOT)
+    base_rule = select_affected_tests.ROOT_GATE_RULES["checkHostToolingSelfTest"]
+    for label, stale_rule, expected_token in (
+        (
+            "exact",
+            select_affected_tests.RootGateRule(
+                exact=base_rule.exact | frozenset({"scripts/does-not-exist-selftest.py"}),
+                prefixes=base_rule.prefixes,
+                globs=base_rule.globs,
+            ),
+            "scripts/does-not-exist-selftest.py",
+        ),
+        (
+            "prefix",
+            select_affected_tests.RootGateRule(
+                exact=base_rule.exact,
+                prefixes=base_rule.prefixes + ("scripts/nonexistent-prefix/",),
+                globs=base_rule.globs,
+            ),
+            "scripts/nonexistent-prefix/",
+        ),
+        (
+            "glob",
+            select_affected_tests.RootGateRule(
+                exact=base_rule.exact,
+                prefixes=base_rule.prefixes,
+                globs=base_rule.globs + ("scripts/nonexistent_*.py",),
+            ),
+            "scripts/nonexistent_*.py",
+        ),
+    ):
+        mutated_rules = dict(select_affected_tests.ROOT_GATE_RULES)
+        mutated_rules["checkHostToolingSelfTest"] = stale_rule
+        try:
+            check_affected_selector_root_gate_coverage(
+                real_manifest,
+                mutated_rules,
+                select_affected_tests.ROOT_GATE_EXCLUSIONS,
+                tracked_files=tracked,
+            )
+        except AssertionError as err:
+            assert expected_token in str(err), f"{label} stale check missing token: {err}"
+        else:
+            raise AssertionError(f"stale {label} matcher in ROOT_GATE_RULES was silently accepted")
 
 
 def contract(root: Path) -> None:

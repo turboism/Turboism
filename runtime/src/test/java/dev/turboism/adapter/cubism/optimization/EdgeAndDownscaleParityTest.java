@@ -661,6 +661,15 @@ final class EdgeAndDownscaleParityTest {
             assertTrue(
                     EdgeCleanFastOp.cachedSemiStripHeightForTest() <= MAX_CACHED_STRIP_HEIGHT,
                     "Oversized semi-transparent strip must not be retained in ThreadLocal scratch");
+            for (final Class<?> nested : EdgeCleanFastOp.class.getDeclaredClasses()) {
+                if ("SemiCompositeScratch".equals(nested.getSimpleName())) {
+                    for (final Field field : nested.getDeclaredFields()) {
+                        assertFalse(
+                                Graphics2D.class.isAssignableFrom(field.getType()),
+                                "SemiCompositeScratch must not retain an open Graphics2D field: " + field.getName());
+                    }
+                }
+            }
         } finally {
             EdgeCleanFastOp.clearSemiCompositeScratchForTest();
         }
@@ -719,6 +728,61 @@ final class EdgeAndDownscaleParityTest {
                         "1025x1027 serial vs parallel mismatch r=" + radius + " greyFill=" + greyFill);
             }
         }
+    }
+
+    @Test
+    void edgeCleanAndEdgeExtendRejectSubimagesWithoutMutatingParent() {
+        final BufferedImage parent = createRandomArgbImage(16, 14, new Random(TEST_SEED + 23));
+        final int[] snapshot = pixelsOf(parent).clone();
+        final BufferedImage[] subimages = {
+            parent.getSubimage(0, 2, 16, 6),
+            parent.getSubimage(3, 0, 8, 14),
+            parent.getSubimage(2, 3, 9, 7),
+            parent.getSubimage(0, 0, 8, 6)
+        };
+        for (final BufferedImage subimage : subimages) {
+            assertEquals(
+                    null,
+                    EdgeCleanFastOp.fastCleanEdges(subimage, 3, false, false),
+                    "Subimage must fall back in EdgeCleanFastOp");
+            assertFalse(
+                    EdgeExtendFastOp.tryExtendEdgeColor(subimage, 8, null, false, false),
+                    "Subimage must fall back in EdgeExtendFastOp");
+        }
+        assertArrayEquals(snapshot, pixelsOf(parent), "Rejected subimages must never mutate parent pixels");
+    }
+
+    @Test
+    void edgeCleanWhiteParallelReusesWorkerScratchWithBitIdenticalOutput() throws Exception {
+        final int width = 256;
+        final int height = 514;
+        final BufferedImage atlas = createSparseAtlasImage(width, height, new Random(TEST_SEED + 24));
+        final int[] src = pixelsOf(atlas);
+        final int[] serialOut = new int[src.length];
+        final int[] parallelOut = new int[src.length];
+
+        EdgeCleanFastOp.cleanPixels(src, width, height, 3, false, serialOut, false, false);
+
+        final int poolParallelism = 2;
+        final ForkJoinPool boundedPool = new ForkJoinPool(poolParallelism);
+        final long allocsBefore;
+        final long allocsAfter;
+        try {
+            allocsBefore = EdgeCleanFastOp.whiteBandScratchAllocationCountForTest();
+            boundedPool
+                    .submit(() -> EdgeCleanFastOp.cleanPixels(src, width, height, 3, false, parallelOut, true, false))
+                    .get();
+            allocsAfter = EdgeCleanFastOp.whiteBandScratchAllocationCountForTest();
+        } finally {
+            boundedPool.shutdownNow();
+        }
+
+        final long scratchAllocs = allocsAfter - allocsBefore;
+        assertArrayEquals(serialOut, parallelOut, "Worker-reused parallel output must match serial bit-for-bit");
+        assertTrue(
+                scratchAllocs >= 1 && scratchAllocs <= poolParallelism + 1,
+                "Expected at most " + (poolParallelism + 1) + " WhiteBandScratch allocations across 8 bands, got "
+                        + scratchAllocs);
     }
 
     @Test

@@ -42,6 +42,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -78,6 +81,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -189,6 +195,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -237,6 +246,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -251,7 +263,9 @@
       ],
       "pluginShared": [
         ":plugins:shared:declarative-mesh",
-        ":plugins:shared:psd"
+        ":plugins:shared:io-utils",
+        ":plugins:shared:psd",
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -289,6 +303,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -301,6 +318,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -312,6 +332,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -361,6 +384,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -372,6 +398,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -420,6 +449,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -470,6 +502,7 @@
         ":sdk"
       ],
       "pluginShared": [
+        ":plugins:shared:io-utils",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
@@ -498,6 +531,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -546,6 +582,11 @@
       ],
       "testImplementation": [
         ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:shared:io-utils": {
+      "testImplementation": [
         ":testing:test-support"
       ]
     },
@@ -679,30 +720,8 @@
     }
   },
   "runtime": {
-    "packageCycles": [
-      [
-        "dev.turboism.adapter.cubism.editor",
-        "dev.turboism.adapter.cubism.editor.ow",
-        "dev.turboism.adapter.cubism.editor.physics"
-      ]
-    ],
-    "topPackageCycles": [
-      [
-        "dev.turboism.adapter",
-        "dev.turboism.automesh",
-        "dev.turboism.config",
-        "dev.turboism.core",
-        "dev.turboism.graal",
-        "dev.turboism.home",
-        "dev.turboism.hostread",
-        "dev.turboism.i18n",
-        "dev.turboism.mapping",
-        "dev.turboism.psd",
-        "dev.turboism.runtime",
-        "dev.turboism.task",
-        "dev.turboism.ui"
-      ]
-    ],
+    "packageCycles": [],
+    "topPackageCycles": [],
     "topPackageEdges": [
       [
         "dev.turboism.adapter",
@@ -905,6 +924,26 @@
         "dev.turboism.internal"
       ],
       [
+        "dev.turboism.ingress",
+        "dev.turboism.adapter"
+      ],
+      [
+        "dev.turboism.ingress",
+        "dev.turboism.diagnostics"
+      ],
+      [
+        "dev.turboism.ingress",
+        "dev.turboism.i18n"
+      ],
+      [
+        "dev.turboism.ingress",
+        "dev.turboism.mapping"
+      ],
+      [
+        "dev.turboism.ingress",
+        "dev.turboism.ui"
+      ],
+      [
         "dev.turboism.kernel",
         "dev.turboism.adapter"
       ],
@@ -951,6 +990,10 @@
       [
         "dev.turboism.kernel",
         "dev.turboism.i18n"
+      ],
+      [
+        "dev.turboism.kernel",
+        "dev.turboism.ingress"
       ],
       [
         "dev.turboism.kernel",
@@ -1174,27 +1217,7 @@
       ],
       [
         "dev.turboism.runtime",
-        "dev.turboism.adapter"
-      ],
-      [
-        "dev.turboism.runtime",
-        "dev.turboism.diagnostics"
-      ],
-      [
-        "dev.turboism.runtime",
-        "dev.turboism.i18n"
-      ],
-      [
-        "dev.turboism.runtime",
         "dev.turboism.internal"
-      ],
-      [
-        "dev.turboism.runtime",
-        "dev.turboism.mapping"
-      ],
-      [
-        "dev.turboism.runtime",
-        "dev.turboism.ui"
       ],
       [
         "dev.turboism.screenshot",
@@ -1428,6 +1451,7 @@
       "dev.turboism.home",
       "dev.turboism.hostread",
       "dev.turboism.i18n",
+      "dev.turboism.ingress",
       "dev.turboism.internal",
       "dev.turboism.kernel",
       "dev.turboism.keybinding",

@@ -205,9 +205,9 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
                     || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException("camera matrix cache slots occupied");
             }
-            properties.put(GET_PROPERTY, getCallback);
-            properties.put(PUT_PROPERTY, putCallback);
-            properties.put(STATS_PROPERTY, statistics);
+            HostSlotRegistry.put(properties, GET_PROPERTY, getCallback);
+            HostSlotRegistry.put(properties, PUT_PROPERTY, putCallback);
+            HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
             installedProperties = properties;
             clearEntries();
             OptimizationRuntimeSignals.setCameraMatrixCacheGetter(getCallback);
@@ -226,9 +226,9 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null) {
             synchronized (properties) {
-                properties.remove(GET_PROPERTY, getCallback);
-                properties.remove(PUT_PROPERTY, putCallback);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, GET_PROPERTY, getCallback);
+                HostSlotRegistry.remove(properties, PUT_PROPERTY, putCallback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
         }
     }

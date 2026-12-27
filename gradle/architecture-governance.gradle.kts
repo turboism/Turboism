@@ -18,7 +18,9 @@ tasks.register<Exec>("checkArchitectureRules") {
     description = "Runs ast-grep rule tests and enforces production AST guardrails."
     workingDir(rootDir)
     inputs.file("scripts/check_ast_grep.py")
+    inputs.file("scripts/turboism_dev/plugin_sources.py")
     inputs.file(astGrepConfig)
+    inputs.file("tooling/ast-grep/ignore-allowlist.json")
     inputs.files(fileTree("tooling/ast-grep/rules") { include("**/*.yml") })
     inputs.files(fileTree("tooling/ast-grep/tests") { include("**/*.yml") })
     inputs.files(fileTree("plugins") { include("**/src/main/java/**/*.java") })

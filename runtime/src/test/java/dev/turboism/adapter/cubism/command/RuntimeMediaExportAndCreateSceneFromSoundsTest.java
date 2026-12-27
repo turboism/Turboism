@@ -204,6 +204,87 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
     }
 
     @Test
+    void createSceneFromSoundsThroughVerifiedOperationsPassesLinkedSoundResourcesAndReusesRegisteredOnes()
+            throws Exception {
+        final Path wav = tempDir.resolve("dialogue.wav");
+        Files.writeString(wav, "RIFF");
+        final DisposableScope scope = new DisposableScope();
+        final RuntimeScheduler scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(),
+                new PluginWorkExecutorRegistry(1, 32, ignored -> {}, Clock.systemUTC()),
+                ignored -> {});
+        try {
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host.app.viewContext = host.sceneView;
+            final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+            final EditorCommandAdapter verifiedAdapter = new EditorCommandAdapter() {
+                @Override
+                public Set<EditorCommand> available() {
+                    return Set.of();
+                }
+
+                @Override
+                public EditorCommandResult execute(final EditorCommand command) {
+                    return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
+                }
+
+                @Override
+                public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+                    return ops.execute(command);
+                }
+
+                @Override
+                public EditorCommandResult execute(final EditorParameterizedRequest command) {
+                    return ops.execute(command);
+                }
+
+                @Override
+                public EditorCommandResult executeCreateSceneFromSounds(
+                        final List<File> soundFiles, final Optional<String> targetModelName) {
+                    return ops.executeCreateSceneFromSounds(soundFiles, targetModelName);
+                }
+            };
+            final CubismPermissionGate gate = new CubismPermissionGate(
+                    "test.plugin",
+                    List.of(
+                            Stubs.permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "plugin", "test"),
+                            Stubs.permission(PermissionIds.TURBOISM_FILE_READ, "plugin", "test")),
+                    ignored -> {},
+                    Clock.systemUTC());
+            final RuntimeUserFileAccessService files = fileService(wav, scheduler, scope);
+            final RuntimeEditorCommandService service = new RuntimeEditorCommandService(verifiedAdapter, gate, files);
+
+            final UserFileHandle readGrant = requestGrant(files, "dialogue", UserFileMode.READ);
+            final EditorCreateSceneFromSoundsRequest request =
+                    new EditorCreateSceneFromSoundsRequest(List.of(readGrant));
+
+            final EditorCommandResult first = service.execute(request);
+            assertEquals(EditorCommandResult.Status.EXECUTED, first.status());
+            assertEquals(
+                    1, VerifiedEditorFileCommandOperationsTest.FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.size());
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound firstSound =
+                    VerifiedEditorFileCommandOperationsTest.FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.get(0);
+            assertEquals(wav.toRealPath().toFile(), firstSound.srcFile);
+            assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            assertEquals(-1, host.sceneDoc.animation.resourceManager.rootGroup.lastInsertIndex);
+
+            // Second call with the same audio file must reuse the registered CResource_Linked_Sound
+            final EditorCommandResult second = service.execute(request);
+            assertEquals(EditorCommandResult.Status.EXECUTED, second.status());
+            assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            org.junit.jupiter.api.Assertions.assertSame(
+                    firstSound,
+                    VerifiedEditorFileCommandOperationsTest.FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.get(0));
+        } finally {
+            scope.close();
+            if (!scheduler.isClosed()) {
+                scheduler.shutdown();
+            }
+        }
+    }
+
+    @Test
     void userFileGrantResolverRejectsCrossPluginHandlesAndMissingCaller() throws Exception {
         final Path wav = tempDir.resolve("owned.wav");
         Files.writeString(wav, "RIFF");
