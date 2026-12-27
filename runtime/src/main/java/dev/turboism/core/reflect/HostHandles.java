@@ -310,6 +310,24 @@ public final class HostHandles {
         return setter(LookupFactory.PRIVATE, owner, name, descriptor, shape);
     }
 
+    /**
+     * Opens an already-discovered field setter under the shared host lookup policy.
+     *
+     * @param field the already-discovered non-final field
+     * @param shape the invocation type to adapt the handle to, receiver first for instance fields
+     * @return a handle of exactly {@code shape}
+     * @throws HostMemberRefused when the declaring class is closed, the field is final, or the shape cannot be produced
+     */
+    public static MethodHandle setter(final Field field, final MethodType shape) throws HostMemberRefused {
+        Objects.requireNonNull(field, "field");
+        final String declaration = declaration(
+                field.getDeclaringClass(), field.getName(), field.getType().descriptorString());
+        return adapt(
+                open(field, LookupFactory.PRIVATE, lookup -> lookup.unreflectSetter(field), declaration),
+                shape,
+                declaration);
+    }
+
     static MethodHandle setter(
             final LookupFactory lookups,
             final Class<?> owner,

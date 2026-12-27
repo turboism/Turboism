@@ -1,6 +1,10 @@
 package dev.turboism.kernel;
 
-import java.lang.reflect.InvocationTargetException;
+import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.util.Locale;
 import java.util.Objects;
@@ -9,20 +13,22 @@ import java.util.Objects;
 final class CubismLoggerBridge {
 
     private static final String LOGGER_NAME = "dev.turboism";
+    private static final MethodType PLAIN_SHAPE = MethodType.methodType(void.class, Object.class, String.class);
+    private static final MethodType FAILURE_SHAPE =
+            MethodType.methodType(void.class, Object.class, String.class, Throwable.class);
 
-    private final Object logger;
-    private final Method[] plainMethods;
-    private final Method[] failureMethods;
+    private final MethodHandle[] plainHandles;
+    private final MethodHandle[] failureHandles;
     private final Runnable cleanup;
 
     CubismLoggerBridge(final Object logger) {
-        this(logger, resolveUnchecked(Objects.requireNonNull(logger, "logger").getClass()), () -> {});
+        this(Objects.requireNonNull(logger, "logger"), resolveUnchecked(logger.getClass()), () -> {});
     }
 
-    private CubismLoggerBridge(final Object logger, final Methods methods, final Runnable cleanup) {
-        this.logger = Objects.requireNonNull(logger, "logger");
-        plainMethods = methods.plain();
-        failureMethods = methods.failure();
+    private CubismLoggerBridge(final Object logger, final Handles handles, final Runnable cleanup) {
+        Objects.requireNonNull(logger, "logger");
+        plainHandles = bindAll(handles.plain(), logger);
+        failureHandles = bindAll(handles.failure(), logger);
         this.cleanup = Objects.requireNonNull(cleanup, "cleanup");
     }
 
@@ -30,32 +36,35 @@ final class CubismLoggerBridge {
         final ClassLoader loader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         final Class<?> loggerApi = Class.forName("org.apache.logging.log4j.Logger", true, loader);
         final Class<?> logManager = Class.forName("org.apache.logging.log4j.LogManager", true, loader);
-        final Object logger = logManager.getMethod("getLogger", String.class).invoke(null, LOGGER_NAME);
-        final Methods methods = resolve(loggerApi);
+        final Object logger = ReflectAccess.publicMethod(logManager, "getLogger", String.class)
+                .invoke(null, LOGGER_NAME);
+        final Handles handles = resolve(loggerApi);
 
         final Class<?> levelType = Class.forName("org.apache.logging.log4j.Level", true, loader);
         final Class<?> configurator = Class.forName("org.apache.logging.log4j.core.config.Configurator", true, loader);
-        final Method setLevel = configurator.getMethod("setLevel", String.class, levelType);
-        final Object previousLevel = loggerApi.getMethod("getLevel").invoke(logger);
+        final Method setLevel = ReflectAccess.publicMethod(configurator, "setLevel", String.class, levelType);
+        final Object previousLevel =
+                ReflectAccess.publicMethod(loggerApi, "getLevel").invoke(logger);
         final Runnable cleanup = () -> invokeLevel(setLevel, previousLevel);
 
-        setLevel.invoke(null, LOGGER_NAME, levelType.getField("ALL").get(null));
-        return new CubismLoggerBridge(logger, methods, cleanup);
+        setLevel.invoke(
+                null, LOGGER_NAME, ReflectAccess.publicField(levelType, "ALL").get(null));
+        return new CubismLoggerBridge(logger, handles, cleanup);
     }
 
     void write(final KernelLog.Level level, final String component, final String message, final Throwable failure) {
-        final Method method = failure == null ? plainMethods[level.ordinal()] : failureMethods[level.ordinal()];
         final String hostMessage = "[" + component + "] " + message;
         try {
             if (failure == null) {
-                method.invoke(logger, hostMessage);
+                plainHandles[level.ordinal()].invokeExact(hostMessage);
             } else {
-                method.invoke(logger, hostMessage, failure);
+                failureHandles[level.ordinal()].invokeExact(hostMessage, failure);
             }
-        } catch (IllegalAccessException exception) {
-            throw new IllegalStateException("Cubism logger method is inaccessible", exception);
-        } catch (InvocationTargetException exception) {
-            throw new IllegalStateException("Cubism logger rejected a Turboism record", exception.getCause());
+        } catch (Error error) {
+            throw error;
+        } catch (Throwable thrown) {
+            FatalErrors.rethrowIfFatal(thrown);
+            throw new IllegalStateException("Cubism logger rejected a Turboism record", thrown);
         }
     }
 
@@ -63,24 +72,34 @@ final class CubismLoggerBridge {
         cleanup.run();
     }
 
-    private static Methods resolveUnchecked(final Class<?> loggerType) {
+    private static Handles resolveUnchecked(final Class<?> loggerType) {
         try {
             return resolve(loggerType);
-        } catch (NoSuchMethodException exception) {
+        } catch (ReflectiveOperationException exception) {
             throw new IllegalArgumentException("logger does not expose every supported level", exception);
         }
     }
 
-    private static Methods resolve(final Class<?> loggerType) throws NoSuchMethodException {
+    private static Handles resolve(final Class<?> loggerType) throws ReflectiveOperationException {
         final KernelLog.Level[] levels = KernelLog.Level.values();
-        final Method[] plain = new Method[levels.length];
-        final Method[] failure = new Method[levels.length];
+        final MethodHandle[] plain = new MethodHandle[levels.length];
+        final MethodHandle[] failure = new MethodHandle[levels.length];
         for (KernelLog.Level level : levels) {
             final String name = level.name().toLowerCase(Locale.ROOT);
-            plain[level.ordinal()] = loggerType.getMethod(name, String.class);
-            failure[level.ordinal()] = loggerType.getMethod(name, String.class, Throwable.class);
+            plain[level.ordinal()] =
+                    HostHandles.virtual(ReflectAccess.publicMethod(loggerType, name, String.class), PLAIN_SHAPE);
+            failure[level.ordinal()] = HostHandles.virtual(
+                    ReflectAccess.publicMethod(loggerType, name, String.class, Throwable.class), FAILURE_SHAPE);
         }
-        return new Methods(plain, failure);
+        return new Handles(plain, failure);
+    }
+
+    private static MethodHandle[] bindAll(final MethodHandle[] unbound, final Object logger) {
+        final MethodHandle[] bound = new MethodHandle[unbound.length];
+        for (int i = 0; i < unbound.length; i++) {
+            bound[i] = unbound[i].bindTo(logger);
+        }
+        return bound;
     }
 
     private static void invokeLevel(final Method setLevel, final Object level) {
@@ -92,5 +111,5 @@ final class CubismLoggerBridge {
         }
     }
 
-    private record Methods(Method[] plain, Method[] failure) {}
+    private record Handles(MethodHandle[] plain, MethodHandle[] failure) {}
 }

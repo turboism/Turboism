@@ -6013,6 +6013,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasLayoutAlgorithmRegistry",
+    "method": "dialogOptions",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TextureAtlasLayoutAlgorithmRegistry",
     "method": "find",
     "readOnly": true
   }, {
