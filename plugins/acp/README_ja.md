@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.35
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Agent 会話ウィンドウと Agent 設定ウィンドウを開き、ユーザ�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.35` |
+| バージョン | `0.68.36` |
 | プラグイン ID | `dev.turboism.plugin.acp` |
 | カテゴリ | `integration` |
 | タグ | automation, acp, agent |
@@ -144,6 +144,11 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 - **セッションを読み込めない**：保存された永続セッションが古い可能性があります。プラグインは自動で新規セッションへフォールバックします。
 
 ## 変更履歴
+
+### 0.68.36
+
+- ツールカードの 1 行目を MCP ツールのローカライズ名に変更し、ステータスラベルの左に元の `turboism.*` ツール ID を表示するようにしました。
+- 215 個の MCP ツールすべてに英語・簡体字中国語・繁体字中国語・日本語・韓国語の短縮名を追加しました。
 
 ### 0.68.35
 

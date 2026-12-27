@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.35
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.35` |
+| 版本 | `0.68.36` |
 | 插件 ID | `dev.turboism.plugin.acp` |
 | 分类 | `integration` |
 | 标签 | automation, acp, agent |
@@ -159,6 +159,11 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 - **无法加载会话**：保存的持久会话可能已失效；插件会自动回退到新会话。
 
 ## 更新日志
+
+### 0.68.36
+
+- 工具卡首行改用 MCP 工具的本地化简称，并在状态标签左侧保留原始的 `turboism.*` 工具 ID。
+- 为全部 215 个 MCP 工具补齐英文、简体中文、繁体中文、日文与韩文简称。
 
 ### 0.68.35
 

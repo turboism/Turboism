@@ -43,6 +43,8 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
     static final String TOOL_STATUS_COLOR = "acp.tool-status-color";
     /** Paragraph attribute: String status label painted right-aligned on the title line. */
     static final String TOOL_STATUS_TEXT = "acp.tool-status-text";
+    /** Paragraph attribute: String raw MCP tool id painted muted beside the status label. */
+    static final String TOOL_CARD_RAW_NAME = "acp.tool-card-raw-name";
     /** Paragraph attribute: identity shared by every paragraph line of one tool card. */
     static final String TOOL_CARD_ID = "acp.tool-card-id";
     /** Paragraph attribute: identity shared by every card of one activity group. */
@@ -64,6 +66,9 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
     private static final int TOOL_CARD_STATUS_RIGHT_PAD = 8;
     private static final int TOOL_CARD_SEAM_OVERLAP = 2;
     private static final int TOOL_STATUS_FONT_SIZE = 11;
+    private static final int TOOL_RAW_NAME_FONT_SIZE = 10;
+    private static final int TOOL_RAW_NAME_GAP = 10;
+    private static final int TOOL_RAW_NAME_MIN_WIDTH = 48;
     private static final int SPINNER_DOT_COUNT = 6;
     private static final double SPINNER_COL_SPACING = 4.0;
     private static final double SPINNER_ROW_SPACING = 3.8;
@@ -349,11 +354,70 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
                 AcpIcons.toolStatusIcon(status, iconColor, TOOL_CARD_ICON_SIZE, spinnerPhase.getAsDouble())
                         .paintIcon(null, g, bounds.x + TOOL_CARD_ICON_LEFT, centerY - TOOL_CARD_ICON_SIZE / 2);
             }
+            int rightEdge = bounds.x + bounds.width - TOOL_CARD_STATUS_RIGHT_PAD;
             if (firstAttrs.getAttribute(TOOL_STATUS_TEXT) instanceof String statusText
                     && !statusText.isEmpty()
                     && firstAttrs.getAttribute(TOOL_STATUS_COLOR) instanceof Color statusColor) {
-                paintStatusLabel(g, bounds, centerY, statusText, statusColor);
+                rightEdge = paintStatusLabel(g, bounds, centerY, statusText, statusColor);
             }
+            if (firstAttrs.getAttribute(TOOL_CARD_RAW_NAME) instanceof String rawName && !rawName.isBlank()) {
+                paintRawToolName(g, bounds, centerY, rawName, rightEdge, firstAttrs, titleWidth(firstView));
+            }
+        }
+
+        /** Width of the card title run: the only text the first line inserts before the badges. */
+        private static float titleWidth(final View firstLine) {
+            if (firstLine == null || firstLine.getViewCount() == 0) {
+                return 0F;
+            }
+            return firstLine.getView(0).getPreferredSpan(X_AXIS);
+        }
+
+        /**
+         * Paints the raw MCP tool id muted at the right of the title line, left of the status
+         * label. The id is trimmed from the front — its trailing segments name the action — and the
+         * painting is skipped when the line leaves no room beside the localized title.
+         */
+        private void paintRawToolName(
+                final Graphics2D g,
+                final Rectangle bounds,
+                final int centerY,
+                final String rawName,
+                final int rightEdge,
+                final javax.swing.text.AttributeSet firstAttrs,
+                final float titleWidth) {
+            final Font font = new Font(Font.MONOSPACED, Font.PLAIN, TOOL_RAW_NAME_FONT_SIZE);
+            final var metrics = g.getFontMetrics(font);
+            final int cardLeft = bounds.x
+                    + Math.round(StyleConstants.getLeftIndent(firstAttrs))
+                    + Math.round(titleWidth)
+                    + TOOL_RAW_NAME_GAP;
+            final int textRight = rightEdge - TOOL_RAW_NAME_GAP;
+            if (textRight - cardLeft < TOOL_RAW_NAME_MIN_WIDTH) {
+                return;
+            }
+            final String text = fittingTail(metrics, rawName, textRight - cardLeft);
+            if (text.isEmpty()) {
+                return;
+            }
+            final int width = metrics.stringWidth(text);
+            final int baseline = centerY - metrics.getHeight() / 2 + metrics.getAscent();
+            g.setFont(font);
+            g.setColor(AcpChatTheme.toolCardDetail());
+            g.drawString(text, textRight - width, baseline);
+        }
+
+        /** Shortens {@code text} from the front with a leading ellipsis until it fits the width. */
+        private static String fittingTail(final java.awt.FontMetrics metrics, final String text, final int available) {
+            if (metrics.stringWidth(text) <= available) {
+                return text;
+            }
+            final String ellipsis = "…";
+            int start = 0;
+            while (start < text.length() && metrics.stringWidth(ellipsis + text.substring(start)) > available) {
+                start += Character.charCount(text.codePointAt(start));
+            }
+            return start >= text.length() ? "" : ellipsis + text.substring(start);
         }
 
         private static Object cardId(final View view) {
@@ -433,7 +497,7 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
             }
         }
 
-        private void paintStatusLabel(
+        private int paintStatusLabel(
                 final Graphics2D g, final Rectangle bounds, final int centerY, final String text, final Color color) {
             final Font font = statusFont();
             g.setFont(font);
@@ -443,6 +507,7 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
             final int baseline = centerY - metrics.getHeight() / 2 + metrics.getAscent();
             g.setColor(color);
             g.drawString(text, x, baseline);
+            return x;
         }
 
         private Font statusFont() {
