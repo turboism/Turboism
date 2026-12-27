@@ -233,11 +233,14 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
             try {
                 schemas.put(candidate.schema().configId(), candidate);
                 paths.put(candidate.schema().relativePath(), candidate.schema().configId());
+                PortablePluginConfigRegistry.shared().registerSchema(pluginId, candidate.schema());
                 return io.submit(() -> materializeDefaults(candidate), () -> Materialization.UNAVAILABLE)
                         .thenCompose(this::completeRegistration);
             } catch (RuntimeException exception) {
                 schemas.remove(candidate.schema().configId());
                 paths.remove(candidate.schema().relativePath());
+                PortablePluginConfigRegistry.shared()
+                        .unregisterSchema(pluginId, candidate.schema().relativePath());
                 return registrationFailure(ConfigRegistrationError.REGISTRATION_FAILED, null);
             }
         }
@@ -342,6 +345,9 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
         io.close();
         synchronized (lifecycleLock) {
             final int removed = schemas.size();
+            for (String registeredPath : paths.keySet()) {
+                PortablePluginConfigRegistry.shared().unregisterSchema(pluginId, registeredPath);
+            }
             schemas.clear();
             paths.clear();
             cleanupEvidence.configSchemasUnregistered(removed);
@@ -560,6 +566,8 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
         synchronized (lifecycleLock) {
             schemas.remove(schema.schema().configId());
             paths.remove(schema.schema().relativePath());
+            PortablePluginConfigRegistry.shared()
+                    .unregisterSchema(pluginId, schema.schema().relativePath());
         }
     }
 

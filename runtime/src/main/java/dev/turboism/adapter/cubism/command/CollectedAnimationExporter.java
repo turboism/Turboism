@@ -59,11 +59,12 @@ final class CollectedAnimationExporter {
     private static final FileTime DETERMINISTIC_ZIP_TIME = FileTime.fromMillis(0L);
 
     private final VerifiedMemberResolver resolver;
-    private final String appInstanceAlias;
+    private final ActiveSceneContextResolver sceneContext;
 
     CollectedAnimationExporter(final VerifiedMemberResolver resolver, final String appInstanceAlias) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
+        this.sceneContext = new ActiveSceneContextResolver(
+                this.resolver, Objects.requireNonNull(appInstanceAlias, "appInstanceAlias"));
     }
 
     record CollectedAnimationStaging(
@@ -200,26 +201,22 @@ final class CollectedAnimationExporter {
     }
 
     private boolean hasRequiredAliases() {
-        return hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_CONTENT,
-                VerifiedEditorFileCommandOperations.SCENE_ANIMATION,
-                ANIMATION_RESOURCE_MANAGER,
-                ANIMATION_SAVE_ANIMATION,
-                ANIMATION_NAME,
-                ANIMATION_FILE,
-                RESOURCE_MANAGER_REF_LIST,
-                RESOURCE_DATA_REF,
-                VerifiedEditorFileCommandOperations.RESOURCE_FILE_BASE,
-                RESOURCE_GET_SRC_FILE,
-                VerifiedEditorFileCommandOperations.RESOURCE_SET_SRC_FILE,
-                RESOURCE_LINKED_GUIDE_IMAGES,
-                RESOURCE_LINKED_MOC3,
-                SERIALIZE_INSTANCE,
-                SERIALIZE_WRITE_XML,
-                SERIALIZE_READ_XML);
+        return sceneContext.hasSceneAnimationAliases()
+                && hasAll(
+                        ANIMATION_RESOURCE_MANAGER,
+                        ANIMATION_SAVE_ANIMATION,
+                        ANIMATION_NAME,
+                        ANIMATION_FILE,
+                        RESOURCE_MANAGER_REF_LIST,
+                        RESOURCE_DATA_REF,
+                        VerifiedEditorFileCommandOperations.RESOURCE_FILE_BASE,
+                        RESOURCE_GET_SRC_FILE,
+                        VerifiedEditorFileCommandOperations.RESOURCE_SET_SRC_FILE,
+                        RESOURCE_LINKED_GUIDE_IMAGES,
+                        RESOURCE_LINKED_MOC3,
+                        SERIALIZE_INSTANCE,
+                        SERIALIZE_WRITE_XML,
+                        SERIALIZE_READ_XML);
     }
 
     private boolean hasAll(final String... aliases) {
@@ -232,23 +229,7 @@ final class CollectedAnimationExporter {
     }
 
     private Object activeAnimation() {
-        final Object app = resolver.invokeStatic(appInstanceAlias);
-        if (app == null) {
-            return null;
-        }
-        final Object viewContext =
-                resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
-        if (viewContext == null
-                || !resolver.isInstance(
-                        VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT, viewContext)) {
-            return null;
-        }
-        final Object sceneContent =
-                resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_CONTENT, viewContext);
-        if (sceneContent == null) {
-            return null;
-        }
-        return resolver.invoke(VerifiedEditorFileCommandOperations.SCENE_ANIMATION, sceneContent);
+        return sceneContext.activeAnimation();
     }
 
     private Object cloneAnimationIsolated(final Object liveAnimation) {

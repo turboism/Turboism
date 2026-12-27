@@ -73,12 +73,24 @@ final class ProfileTransferController {
     private static final String PREVIEW_SECTION_KEYBINDINGS_KEY = "settings.profile.preview.section.keybindings";
     private static final String PREVIEW_SECTION_PLUGINS_KEY = "settings.profile.preview.section.plugins";
     private static final String PREVIEW_SECTION_PLUGIN_FILES_KEY = "settings.profile.preview.section.plugin-files";
+    private static final String PREVIEW_SECTION_SKIPPED_PLUGIN_ITEMS_KEY =
+            "settings.profile.preview.section.skipped-plugin-items";
     private static final String PREVIEW_SECTION_MISSING_KEY = "settings.profile.preview.section.missing-plugins";
+    private static final String PREVIEW_SKIPPED_REASON_UNDECLARED_KEY =
+            "settings.profile.preview.skipped.reason.undeclared";
+    private static final String PREVIEW_SKIPPED_REASON_NON_PORTABLE_KEY =
+            "settings.profile.preview.skipped.reason.non-portable";
+    private static final String PREVIEW_SKIPPED_REASON_SENSITIVE_KEY =
+            "settings.profile.preview.skipped.reason.sensitive";
+    private static final String PREVIEW_SKIPPED_REASON_MALFORMED_KEY =
+            "settings.profile.preview.skipped.reason.malformed";
     private static final String PREVIEW_STATE_ENABLED_KEY = "settings.profile.preview.state.enabled";
     private static final String PREVIEW_STATE_DISABLED_KEY = "settings.profile.preview.state.disabled";
     private static final String PREVIEW_UNSET_KEY = "settings.profile.preview.value.unset";
+    private static final String PREVIEW_REDACTED_KEY = "settings.profile.preview.value.redacted";
     private static final String PREVIEW_FILE_ADD_KEY = "settings.profile.preview.file.add";
     private static final String PREVIEW_FILE_UPDATE_KEY = "settings.profile.preview.file.update";
+    private static final int MAX_PREVIEW_TEXT_LENGTH = 120;
     private static final String DEFAULT_EXPORT_FILENAME = "turboism-profile.zip";
     private static final int PREVIEW_WIDTH = 640;
     private static final int PREVIEW_HEIGHT = 480;
@@ -631,7 +643,9 @@ final class ProfileTransferController {
     /** Formats a human-readable localized conflict preview summary for the modal text area. */
     String formatPreviewSummary(final ProfileBundle.ImportPreview preview) {
         final StringBuilder out = new StringBuilder();
-        if (!preview.hasChanges() && preview.missingPlugins().isEmpty()) {
+        if (!preview.hasChanges()
+                && preview.missingPlugins().isEmpty()
+                && preview.skippedPluginEntries().isEmpty()) {
             out.append(text(PREVIEW_NO_CHANGES_KEY));
             return out.toString();
         }
@@ -642,7 +656,7 @@ final class ProfileTransferController {
                             + preview.settingChanges().size() + ")");
             for (ProfileBundle.SettingDiff diff : preview.settingChanges()) {
                 out.append("  • ")
-                        .append(localizeSettingKey(diff.key()))
+                        .append(sanitizePreviewText(localizeSettingKey(diff.key())))
                         .append(": ")
                         .append(displayValue(diff.currentValue()))
                         .append(" → ")
@@ -659,7 +673,7 @@ final class ProfileTransferController {
                             + preview.keybindingChanges().size() + ")");
             for (ProfileBundle.KeybindingDiff diff : preview.keybindingChanges()) {
                 out.append("  • ")
-                        .append(keybindingResolver.resolve(diff.key()))
+                        .append(sanitizePreviewText(keybindingResolver.resolve(diff.key())))
                         .append(": ")
                         .append(displayKeybindingValue(diff.currentValue()))
                         .append(" → ")
@@ -675,9 +689,9 @@ final class ProfileTransferController {
                             + preview.pluginStateChanges().size() + ")");
             for (ProfileBundle.PluginStateDiff diff : preview.pluginStateChanges()) {
                 out.append("  • ")
-                        .append(diff.displayName())
+                        .append(sanitizePreviewText(diff.displayName()))
                         .append(" (")
-                        .append(diff.pluginId())
+                        .append(sanitizePreviewText(diff.pluginId()))
                         .append("): ")
                         .append(stateLabel(diff.currentEnabled()))
                         .append(" → ")
@@ -698,8 +712,34 @@ final class ProfileTransferController {
                 out.append("  • [")
                         .append(actionLabel)
                         .append("] ")
-                        .append(diff.relativePath())
+                        .append(sanitizePreviewText(diff.relativePath()))
                         .append('\n');
+                for (ProfileBundle.PluginFileKeyDiff keyDiff : diff.keyChanges()) {
+                    out.append("      - ")
+                            .append(sanitizePreviewText(keyDiff.key()))
+                            .append(": ")
+                            .append(displayPluginKeyValue(keyDiff.key(), keyDiff.currentValue()))
+                            .append(" → ")
+                            .append(displayPluginKeyValue(keyDiff.key(), keyDiff.incomingValue()))
+                            .append('\n');
+                }
+            }
+            out.append('\n');
+        }
+        if (!preview.skippedPluginEntries().isEmpty()) {
+            appendHeading(
+                    out,
+                    resolveLocalizedOrFallback(
+                                    PREVIEW_SECTION_SKIPPED_PLUGIN_ITEMS_KEY, "Skipped Non-Portable / Sensitive Items")
+                            + " ("
+                            + preview.skippedPluginEntries().size()
+                            + ")");
+            for (ProfileBundle.SkippedPluginEntry skipped : preview.skippedPluginEntries()) {
+                out.append("  • ").append(sanitizePreviewText(skipped.relativePath()));
+                if (!skipped.key().isEmpty()) {
+                    out.append(" [").append(sanitizePreviewText(skipped.key())).append(']');
+                }
+                out.append(" (").append(localizeSkippedReason(skipped.reason())).append(")\n");
             }
             out.append('\n');
         }
@@ -709,7 +749,7 @@ final class ProfileTransferController {
                     text(PREVIEW_SECTION_MISSING_KEY) + " ("
                             + preview.missingPlugins().size() + ")");
             for (String pluginId : preview.missingPlugins()) {
-                out.append("  • ").append(pluginId).append('\n');
+                out.append("  • ").append(sanitizePreviewText(pluginId)).append('\n');
             }
         }
         return out.toString().trim();
@@ -805,7 +845,31 @@ final class ProfileTransferController {
     }
 
     private String displayValue(final String value) {
-        return value == null || value.isBlank() ? text(PREVIEW_UNSET_KEY) : value;
+        return value == null || value.isBlank() ? text(PREVIEW_UNSET_KEY) : sanitizePreviewText(value);
+    }
+
+    private String displayPluginKeyValue(final String key, final String value) {
+        if (value == null || value.isBlank()) {
+            return text(PREVIEW_UNSET_KEY);
+        }
+        if (ProfileBundleService.isSecretKeyName(key)) {
+            return resolveLocalizedOrFallback(PREVIEW_REDACTED_KEY, "[redacted]");
+        }
+        return sanitizePreviewText(value);
+    }
+
+    private String localizeSkippedReason(final String reason) {
+        return switch (reason) {
+            case ProfileBundle.SkippedPluginEntry.REASON_UNDECLARED_FILE ->
+                resolveLocalizedOrFallback(PREVIEW_SKIPPED_REASON_UNDECLARED_KEY, "undeclared non-portable file");
+            case ProfileBundle.SkippedPluginEntry.REASON_NON_PORTABLE_KEY ->
+                resolveLocalizedOrFallback(PREVIEW_SKIPPED_REASON_NON_PORTABLE_KEY, "non-portable setting");
+            case ProfileBundle.SkippedPluginEntry.REASON_SENSITIVE_KEY ->
+                resolveLocalizedOrFallback(PREVIEW_SKIPPED_REASON_SENSITIVE_KEY, "sensitive or high-risk setting");
+            case ProfileBundle.SkippedPluginEntry.REASON_MALFORMED_FILE ->
+                resolveLocalizedOrFallback(PREVIEW_SKIPPED_REASON_MALFORMED_KEY, "unreadable configuration file");
+            default -> sanitizePreviewText(reason);
+        };
     }
 
     private String displayKeybindingValue(final String value) {
@@ -816,9 +880,37 @@ final class ProfileTransferController {
             return resolveLocalizedOrFallback(KEYBINDING_DISABLED_KEY, value);
         }
         if (value.startsWith(BOUND_VALUE_PREFIX) && value.length() > BOUND_VALUE_PREFIX.length()) {
-            return value.substring(BOUND_VALUE_PREFIX.length());
+            return sanitizePreviewText(value.substring(BOUND_VALUE_PREFIX.length()));
         }
-        return value;
+        return sanitizePreviewText(value);
+    }
+
+    /** Escapes control characters and bounds text length so hostile or huge values cannot break preview layout. */
+    static String sanitizePreviewText(final String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        final StringBuilder escaped = new StringBuilder(Math.min(raw.length(), MAX_PREVIEW_TEXT_LENGTH + 8));
+        for (int i = 0; i < raw.length(); i++) {
+            final char ch = raw.charAt(i);
+            if (ch == '\r') {
+                escaped.append("\\r");
+            } else if (ch == '\n') {
+                escaped.append("\\n");
+            } else if (ch == '\t') {
+                escaped.append("\\t");
+            } else if (Character.isISOControl(ch)) {
+                escaped.append('?');
+            } else {
+                escaped.append(ch);
+            }
+            if (escaped.length() > MAX_PREVIEW_TEXT_LENGTH) {
+                escaped.setLength(MAX_PREVIEW_TEXT_LENGTH);
+                escaped.append('…');
+                break;
+            }
+        }
+        return escaped.toString();
     }
 
     private String resolveLocalizedOrFallback(final String i18nKey, final String fallback) {

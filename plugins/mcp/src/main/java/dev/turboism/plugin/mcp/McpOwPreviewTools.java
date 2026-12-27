@@ -69,6 +69,7 @@ final class McpOwPreviewTools {
     }
 
     McpToolCatalog tools() {
+        final List<String> versions = McpVersionMatrix.capability("cubism.ow.preview-diagnostics");
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
@@ -82,6 +83,94 @@ final class McpOwPreviewTools {
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        "cubism.ow.preview-diagnostics",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_CAPABILITIES,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads Original Workflow preview capability flags."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_READ_STATE,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads current preview state snapshot."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_GET_CAMERA_SCALE,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.camera_scale_read"),
+                                        "Direct preview camera scale getter is present only on Cubism 5.3.05."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SET_CAMERA_SCALE,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.camera_scale_write"),
+                                        "Sets preview camera scale (direct method on 5.2.03+, camera manager fallback on earlier releases)."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SHOW_FULL_MODEL,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.show_full_model"),
+                                        "Fits the full model in the preview viewport on Cubism 5.2.03+."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_CENTER_CAMERA,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.center_camera"),
+                                        "Centers the preview camera on the canvas."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_CLEAR_MOUSE_MOTION,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.clear_mouse_motion"),
+                                        "Clears live mouse tracking motion in the preview viewport."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_READ_BACKGROUND_COLOR,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.background_color"),
+                                        "Reads normal, translucent, and active preview background colors."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SET_BACKGROUND_COLOR,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.background_color"),
+                                        "Updates the normal preview background color."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SET_TRANSLUCENT_BACKGROUND_COLOR,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.translucent_background_color"),
+                                        "Updates the translucent preview background color."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SET_TRANSLUCENT,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.translucent_mode"),
+                                        "Toggles translucent preview mode."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SET_FPS,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.preview.set_fps"),
+                                        "Updates preview target FPS on Cubism 5.0.00..5.0.06 and 5.2.03..5.3.05."))),
                 execution,
                 this::dispatch)));
     }

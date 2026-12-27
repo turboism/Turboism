@@ -1,11 +1,16 @@
 package dev.turboism.update;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.internal.core.CoreFrameworkUpdates;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -22,12 +27,21 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
         PreparedDownload prepare(String version) throws Exception;
     }
 
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.framework-updates";
+
+    private record SnapshotEvent(RuntimeFrameworkUpdates source, Snapshot snapshot) implements EventBus.TurboismEvent {}
+
+    private record ListenerBinding(long id, Consumer<Snapshot> listener, Registration registration) {}
+
     private final FrameworkUpdateCoordinator coordinator;
     private final Executor io;
     private final Admission admission;
     private final Runnable unsubscribe;
     private final Object gate = new Object();
-    private final CopyOnWriteArrayList<Consumer<Snapshot>> listeners = new CopyOnWriteArrayList<>();
+    private final List<ListenerBinding> listenerBindings = new ArrayList<>();
+    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
+    private long nextListenerId;
     private volatile Snapshot state = new Snapshot(Phase.IDLE, "", 0, 0, "");
     private CompletableFuture<Snapshot> pending;
     private long generation;
@@ -249,15 +263,48 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
         return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message;
     }
 
+    /**
+     * Attaches the session event broker used to dispatch framework update snapshots and coordinator
+     * status transitions. Existing subscriptions are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        coordinator.attachEventBroker(target);
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (gate) {
+            if (closed || eventBroker == target) {
+                return;
+            }
+            final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            final List<ListenerBinding> existing = List.copyOf(listenerBindings);
+            listenerBindings.clear();
+            for (ListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                listenerBindings.add(bindListenerLocked(binding.id(), binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
+    }
+
     @Override
     public void cancel() {
+        final Snapshot cancelled;
+        final CompletableFuture<Snapshot> pendingToComplete;
         synchronized (gate) {
             if (closed || state.phase() != Phase.DOWNLOADING) return;
             ++generation;
-            coordinator.cancel();
-            publish(new Snapshot(Phase.CANCELLED, state.version(), 0, 0, ""));
-            if (pending != null) pending.complete(state);
+            cancelled = new Snapshot(Phase.CANCELLED, state.version(), 0, 0, "");
+            pendingToComplete = pending;
         }
+        coordinator.cancel();
+        publish(cancelled);
+        if (pendingToComplete != null) pendingToComplete.complete(state);
     }
 
     @Override
@@ -270,9 +317,46 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
 
     @Override
     public Registration subscribe(final Consumer<Snapshot> listener) {
-        listeners.add(Objects.requireNonNull(listener, "listener"));
-        listener.accept(snapshot());
-        return () -> listeners.remove(listener);
+        final Consumer<Snapshot> target = Objects.requireNonNull(listener, "listener");
+        final long id;
+        synchronized (gate) {
+            if (closed) {
+                id = -1L;
+            } else {
+                id = ++nextListenerId;
+                listenerBindings.add(bindListenerLocked(id, target));
+            }
+        }
+        target.accept(snapshot());
+        if (id < 0L) {
+            return () -> {};
+        }
+        return () -> removeListener(id);
+    }
+
+    private ListenerBinding bindListenerLocked(final long id, final Consumer<Snapshot> listener) {
+        final Registration registration =
+                eventBroker.subscribeInternal(internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
+                    if (event.source() == this) {
+                        listener.accept(event.snapshot());
+                    }
+                });
+        return new ListenerBinding(id, listener, registration);
+    }
+
+    private void removeListener(final long id) {
+        Registration toClose = null;
+        synchronized (gate) {
+            for (int i = 0; i < listenerBindings.size(); i++) {
+                if (listenerBindings.get(i).id() == id) {
+                    toClose = listenerBindings.remove(i).registration();
+                    break;
+                }
+            }
+        }
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 
     private void publish(final Snapshot next) {
@@ -282,13 +366,11 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
                 && (previous.phase() != Phase.FAILED || !next.detail().equals(previous.detail()))) {
             emitFailureDiagnostic(next);
         }
-        for (final Consumer<Snapshot> listener : listeners) {
-            try {
-                listener.accept(snapshot());
-            } catch (RuntimeException ignored) {
-                /* UI must not break the transfer. */
-            }
+        final RuntimeEventBroker broker;
+        synchronized (gate) {
+            broker = eventBroker;
         }
+        broker.publishRuntimeSync(new SnapshotEvent(this, snapshot()));
     }
 
     private void emitFailureDiagnostic(final Snapshot failed) {
@@ -315,9 +397,14 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
     @Override
     public void close() {
         cancel();
+        final List<Registration> toClose = new ArrayList<>();
         synchronized (gate) {
             closed = true;
             ++generation;
+            for (ListenerBinding binding : listenerBindings) {
+                toClose.add(binding.registration());
+            }
+            listenerBindings.clear();
         }
         unsubscribe.run();
         discoverySubscription.close();
@@ -326,7 +413,9 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
         } finally {
             ownedShutdown.run();
         }
-        listeners.clear();
+        for (Registration registration : toClose) {
+            registration.close();
+        }
     }
 
     /** Prepares the preferred self-update area, falling back to system temp if the home cache is unwritable. */

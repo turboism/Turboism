@@ -108,6 +108,16 @@ final class McpMirrorDomain {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                McpVersionMatrix.capability("cubism.editor-model.objects.read"),
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "inspect",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.capability("cubism.editor-model.objects.read"),
+                                        "Inspects mirror pair candidates and symmetry state"))),
                         execution,
                         this::inspect),
                 McpRegisteredTool.typed(
@@ -140,6 +150,16 @@ final class McpMirrorDomain {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                McpVersionMatrix.capability("cubism.editor-model.objects.read"),
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "art_mesh_mirror_read",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.capability("cubism.editor-model.objects.read"),
+                                        "Reads active ArtMesh mirror editing mode state"))),
                         execution,
                         args -> readArtMeshMirror()),
                 McpRegisteredTool.typed(
@@ -147,6 +167,16 @@ final class McpMirrorDomain {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "art_mesh_mirror_control",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Controls active ArtMesh mirror editing mode"))),
                         execution,
                         this::controlArtMeshMirror)));
     }

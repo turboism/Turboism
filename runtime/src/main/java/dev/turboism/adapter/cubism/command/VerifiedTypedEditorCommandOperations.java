@@ -95,6 +95,8 @@ final class VerifiedTypedEditorCommandOperations {
         static final String CANVAS_CURRENT_VIEW_CONTEXT = "cubism.editor-command.canvas.current-view-context";
         static final String CANVAS_MODELING_VIEW = "cubism.editor-command.canvas.modeling-view";
         static final String CANVAS_MODELING_DOC = "cubism.editor-command.canvas.modeling-doc";
+        static final String CANVAS_SCENE_VIEW = "cubism.editor-command.canvas.scene-view";
+        static final String CANVAS_SCENE_DOC = "cubism.editor-command.canvas.scene-doc";
         static final String CANVAS_EDIT_MODE = "cubism.editor-command.canvas.edit-mode";
         static final String CANVAS_EDIT_MODE_MAIN = "cubism.editor-command.canvas.edit-mode-main";
         static final String CANVAS_MODEL_SOURCE = "cubism.editor-command.canvas.model-source";
@@ -254,6 +256,24 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.modeling.model.get-rotation-deformer";
         static final String MODELING_DRAWABLE_SOURCE_CLASS = "cubism.editor-command.modeling.drawable-source.class";
         static final String MODELING_ART_PATH_SOURCE_CLASS = "cubism.editor-command.modeling.art-path-source.class";
+        static final String MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS =
+                "cubism.editor-command.modeling.parameter-controllable-source.class";
+        static final String MODELING_ART_MESH_SOURCE_CLASS = "cubism.editor-command.modeling.art-mesh-source.class";
+        static final String MODELING_CONTROLLABLE_ID = "cubism.editor-command.modeling.controllable.id";
+        static final String MODELING_CONTROLLABLE_KEYFORM = "cubism.editor-command.modeling.controllable.keyform";
+        static final String MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID =
+                "cubism.editor-command.modeling.keyform-grid.keyforms-on-grid";
+        static final String MODELING_KEYFORM_ON_GRID_ACCESS_KEY =
+                "cubism.editor-command.modeling.keyform-on-grid.access-key";
+        static final String MODELING_KEYFORM_ON_GRID_FORM_GUID =
+                "cubism.editor-command.modeling.keyform-on-grid.form-guid";
+        static final String MODELING_KEYFORM_GRID_ACCESS_KEY_KEYS =
+                "cubism.editor-command.modeling.keyform-grid-access-key.keys";
+        static final String MODELING_KEY_ON_PARAMETER_GUID = "cubism.editor-command.modeling.key-on-parameter.guid";
+        static final String MODELING_KEY_ON_PARAMETER_VALUE = "cubism.editor-command.modeling.key-on-parameter.value";
+        static final String MODELING_PARAMETER_MIN_VALUE = "cubism.editor-command.modeling.parameter.min-value";
+        static final String MODELING_PARAMETER_MAX_VALUE = "cubism.editor-command.modeling.parameter.max-value";
+        static final String MODELING_PARAMETER_DEFAULT_VALUE = "cubism.editor-command.modeling.parameter.default-value";
         static final String MODELING_ART_MESH_CLASS = "cubism.editor-command.modeling.art-mesh.class";
         static final String MODELING_ART_MESH_FORM_GET_POSITIONS =
                 "cubism.editor-command.modeling.art-mesh-form.get-positions";
@@ -334,6 +354,23 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.animation.lipsync.get-effect-parameter-attr-ids";
         static final String ANIMATION_LIPSYNC_SET_EFFECT_PARAMETER_ATTR_IDS =
                 "cubism.editor-command.animation.lipsync.set-effect-parameter-attr-ids";
+        static final String ANIMATION_GROUP_UNDO_ADD_EDIT = "cubism.editor-command.animation.group-undo.add-edit";
+        static final String ANIMATION_UNDO_FACTORY_INSTANCE = "cubism.editor-command.animation.undo-factory.instance";
+        static final String ANIMATION_UNDO_FACTORY_CREATE = "cubism.editor-command.animation.undo-factory.create";
+        static final String ANIMATION_SOUND_TRACK_CLASS = "cubism.editor-command.animation.sound-track.class";
+        static final String ANIMATION_TRACK_GET_GUID = "cubism.editor-command.animation.track.get-guid";
+        static final String ANIMATION_LIPSYNC_SYNC_TRACK_GUID =
+                "cubism.editor-command.animation.lipsync.sync-track-guid";
+        static final String ANIMATION_LIPSYNC_COMPANION = "cubism.editor-command.animation.lipsync.companion";
+        static final String ANIMATION_LIPSYNC_ATTR_EFFECT_LEVEL =
+                "cubism.editor-command.animation.lipsync.attr-effect-level";
+        static final String ANIMATION_LIPSYNC_ATTR_BASE = "cubism.editor-command.animation.lipsync.attr-base";
+        static final String ANIMATION_LIPSYNC_ATTR_SCALE = "cubism.editor-command.animation.lipsync.attr-scale";
+        static final String ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL =
+                "cubism.editor-command.animation.lipsync.attr-sound-level";
+        static final String ANIMATION_EFFECT_GET_ATTR = "cubism.editor-command.animation.effect.get-attr";
+        static final String ANIMATION_ATTR_GET_VALUE = "cubism.editor-command.animation.attr.get-value";
+        static final String ANIMATION_ATTR_SET_VALUE_AUTO = "cubism.editor-command.animation.attr.set-value-auto";
 
         static final String EXPORT_VIEW_MODEL = "cubism.editor-command.export.view-model";
         static final String EXPORT_PARAMETER_SET = "cubism.editor-command.export.parameter-set";
@@ -480,6 +517,7 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.multi-paste-shape.get-enabled";
         static final String EXTENDED_MULTI_PASTE_SET_ENABLED =
                 "cubism.editor-command.extended.multi-paste-shape.set-enabled";
+        static final String EXTENDED_CONTROLLABLE_GET_ID = "cubism.editor-command.extended.controllable.get-id";
         static final String EXTENDED_ID_CONVERTER_ENGINE_INSTANCE =
                 "cubism.editor-command.extended.id-converter.engine.instance";
         static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID =
@@ -625,7 +663,9 @@ final class VerifiedTypedEditorCommandOperations {
                 authoringWriter,
                 templateApplier,
                 null,
-                GraphicsEnvironment::isHeadless);
+                GraphicsEnvironment::isHeadless,
+                null,
+                null);
     }
 
     VerifiedTypedEditorCommandOperations(
@@ -640,7 +680,12 @@ final class VerifiedTypedEditorCommandOperations {
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<File> templateApplier,
             final Supplier<CubismModel> activeModelSupplier,
-            final BooleanSupplier headlessChecker) {
+            final BooleanSupplier headlessChecker,
+            final java.util.function.Function<
+                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
@@ -662,11 +707,12 @@ final class VerifiedTypedEditorCommandOperations {
                 new VerifiedParamControllerDisplaySettingsCommandExecutor(support),
                 new VerifiedModelingCommandExecutor(support, editorModelResolver, modelingCommandResolver),
                 new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver),
-                new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver),
+                new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver, autoDeformerCreator),
                 new VerifiedAnimationCommandExecutor(support, animationCommandResolver),
                 new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
                 new VerifiedExportCommandExecutor(support, exportCommandResolver),
-                new VerifiedWave2ModelingCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
+                new VerifiedWave2ModelingCommandExecutor(
+                        support, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
                 new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
                 validationAndToolsExecutor));
     }
@@ -1043,21 +1089,20 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     private EditorCommandResult saveAs(final ResolvedEditorFileCommand command) {
-        support.requireResolvable(
-                Aliases.FILE_SCENE_DOCUMENT,
-                Aliases.FILE_SCENE_CONTENT,
-                Aliases.FILE_SAVE_SCENE,
-                Aliases.FILE_SAVE_MODEL,
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                appInstanceAlias);
+        support.sceneContext().requireSceneContentSelectors();
+        support.requireResolvable(Aliases.FILE_SAVE_SCENE, Aliases.FILE_SAVE_MODEL);
         final EditorFileUsePointGuard.Result admission = EditorFileUsePointGuard.admit(command);
         if (!admission.allowed()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
         }
         final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
         final File target = command.file().toFile();
-        if (resolver.isInstance(Aliases.FILE_SCENE_DOCUMENT, viewContext)) {
-            final Object content = resolver.invoke(Aliases.FILE_SCENE_CONTENT, viewContext);
+        final Object sceneDoc = support.sceneContext().sceneDocument(viewContext);
+        if (sceneDoc != null) {
+            final Object content = support.sceneContext().animationContent(sceneDoc);
+            if (content == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+            }
             final boolean saved = (Boolean) resolver.invoke(Aliases.FILE_SAVE_SCENE, content, target, false);
             return saved
                     ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId())

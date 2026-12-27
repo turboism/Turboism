@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.39
+version: 0.68.40
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.39` |
+| バージョン | `0.68.40` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 207 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -37,14 +37,14 @@ interface: swing
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.70.20,)`。
-- **Cubism:** Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。ホスト向けリソースは、その公開 SDK 機能を利用できないとき、クローズドに失敗します。空の成功結果を捏造することはありません。
+- **Cubism:** Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクトを受け入れます。ホスト向けリソースは、その公開 SDK 機能を利用できないとき、クローズドに失敗します。空の成功結果を捏造することはありません。
 - **トランスポート:** プロトコル `2025-11-25` を使用する MCP Streamable HTTP。サポート対象の以前のプロトコルバージョンについては互換性ネゴシエーションを行います。
 - **インターフェースモード:** `swing`。ローカル MCP 接続情報ウィンドウを提供します。
 - **プラグイン依存関係:** 宣言されていません。
 
 <!-- compatibility:begin -->
 **Cubism Editor バージョン対応（自動生成）：** 全審査済みバージョン（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05、21 個の正確なバージョン）.
-全機能（審査済みバージョン）：5.3.00–5.3.05。
+全機能（審査済みバージョン）：5.3.05。
 - アルファ合成（ブレンドモード） のみ 5.3.00–5.3.05（[Cubism 5.3.00 でBlend modes (independent RGB & Alpha composition)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 描画オブジェクトアルファ合成書き込み のみ 5.3.00–5.3.05（[Cubism 5.3.00 でBlend modes (independent RGB & Alpha composition)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - パーツクリッピングマスク ID のみ 5.3.00–5.3.05（[Cubism 5.3.00 でPart offscreen drawing (part opacity and clipping masks)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
@@ -55,8 +55,6 @@ interface: swing
 - 自動揺れバインド 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自動揺れ設定 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 揺れ変形設定 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
-- MCP Editor コマンド実行 対象外 5.0.00–5.0.06
-- MCP Editor コマンド一覧 対象外 5.0.00–5.0.06
 完全なマトリクス: [compatibility matrix](../../compatibility/cubism/plugins_ja.md)
 <!-- compatibility:end -->
 
@@ -119,7 +117,7 @@ claude mcp add --transport http turboism \
 url = "http://127.0.0.1:43123/mcp"
 ```
 
-### 公開 MCP カタログ
+## 公開 MCP カタログ
 
 #### ツール
 
@@ -209,6 +207,23 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect_result` | I/O を待たずに保持されたファイル観測を照会。 |
 | `turboism.capabilities.read` | 操作効果、バージョン対応、トランザクション適格性、SDK カバレッジを読み取ります。 |
 | `turboism.editor_commands.execute` | 検出可能な直接 Editor コマンドと型付き非ファイル Editor コマンドを実行します。 |
+| `turboism.templates.list` | ホストライブラリ内のローカルおよび公式 Cubism モデルテンプレートを一覧表示します（Cubism `5.1.00+`）。 |
+| `turboism.templates.create` | アクティブなモデリング文書をダイアログなしでローカルモデルテンプレートとして保存します（Cubism `5.1.00+`）。 |
+| `turboism.templates.import` | ユーザー承認済み `.cmo3` ファイルグラントをローカルモデルテンプレートライブラリへインポートします（Cubism `5.1.00+`）。 |
+| `turboism.templates.delete` | `templateId` 指定でローカルユーザーテンプレートを削除します（公式テンプレートは読み取り専用、Cubism `5.1.00+`）。 |
+| `turboism.templates.preview` | テンプレートの ArtMesh・デフォーマ・パラメーターを確認し、モデルを変更せず自動対応付けをプレビューします（Cubism `5.1.00+`）。 |
+| `turboism.templates.apply` | 独立したネイティブ Undo グループで Cubism モデルテンプレートをアクティブ文書へ適用します（Cubism `5.1.00+`）。 |
+| `turboism.export.preflight` | 副作用なしで `moc3`・テクスチャ・`motion3`・`exp3`・`pose3`・`userdata3`・`fade`・`cdi3`・`model3`・`physics3` の多段階エクスポート事前検査を実行します。 |
+| `turboism.external_app.read` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの状態、アクティブセッション、認可済みクライアント情報を読み取ります（トークンはマスク済み）。 |
+| `turboism.external_app.write` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの起動・停止・再起動およびクライアント認可エントリの管理を行います。 |
+| `turboism.ow.hit_areas` | OWViewer のネイティブ HitArea エントリを一覧・検査・作成・名前変更・再バインド・削除します。 |
+| `turboism.ow.motions` | OWViewer で `.motion3.json` モーションおよび UserData イベントの一覧・インポート（グラント経由）・グループ化・設定・プレビューを行います。 |
+| `turboism.ow.user_data` | OWViewer で読み込み済み `.userdata3.json` の一覧表示、承認済みインポート、アンロードを行います。 |
+| `turboism.ow.model_settings` | OWViewer でモデル/パーツ・テクスチャ設定の読み書きとライブ物理ステップ評価を行います。 |
+| `turboism.ow.preview` | OWViewer のカメラ倍率・フレーミング・中央揃え・背景色・半透明モード・目標 FPS を制御します。 |
+| `turboism.ow.project` | `OWData_Project` 状態の照会・更新およびヘッドレス保存／グラント経由の別名保存を実行します。 |
+| `turboism.ow.diagnostics` | OWViewer からモデル統計および Cubism `5.3.00+` 描画順スナップショットを取得します。 |
+| `turboism.animation.keyframe.batch_write` | 1 つのネイティブ Undo ステップでアニメーションキーフレーム・カーブ・属性を一括書き込みします。 |
 
 最初の書き込み前にバッチ全体の入力 Schema を検証します。後続要素の形式が不正な場合、先行要素も実行しません。形式が正しいバッチでも実行時エラーによって部分成功することはありますが、完了済みの結果は保持し、`stopOnError` に従って後続処理を止めます。単一のネイティブ操作がアトミックでも、MCP バッチ全体がトランザクションになるわけではありません。
 
@@ -236,7 +251,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 `turboism.textures.read` を `{"operation":"list"}` で呼び出し、返された **`state` オブジェクト** をそのまま書き込みの `expectedState` に渡します。別の `stateToken` 文字列は読み取りの関連付け用であり、書き込みの前提条件や認可トークンではありません。書き込みや Undo／Redo の後は状態を再取得してください。ネイティブ履歴が利用できない場合、書き込みを拒否します。
 
-正確な対象バージョンは `5.2.03 / 5.3.00–5.3.04` です。操作は `add_model_image_group`（`name`）、`remove_model_image`（`id`）、`add_texture_atlas`（`name`、`widthPixels`、`heightPixels`）、`remove_texture_atlas`（`id`）、`remove_raw_image`（`id`）です。すべての削除には明示的な `confirmDelete: true` が必要です。モデル画像グループは名前で識別し、架空の GUID は作成しません。同名グループの作成は変更前に拒否します。
+対象バージョンの詳細は下記の互換性ブロックを参照してください。操作は `add_model_image_group`（`name`）、`remove_model_image`（`id`）、`add_texture_atlas`（`name`、`widthPixels`、`heightPixels`）、`remove_texture_atlas`（`id`）、`remove_raw_image`（`id`）です。すべての削除には明示的な `confirmDelete: true` が必要です。モデル画像グループは名前で識別し、架空の GUID は作成しません。同名グループの作成は変更前に拒否します。
 
 名前と ID は 256 Unicode コードポイント以内、アトラスの各辺は 1–16384 ピクセルです。読み取りは各トップレベル集合を 1024 件、入れ子のモデル画像の合計を 1024 件に制限し、超過時には黙って省略せずエラーを返します。確定した書き込み後の読み戻し失敗では識別子を保持し、`APPLIED_WITH_READBACK_WARNING` と `postState: null` を返します。結果を証明できないネイティブ例外は `OUTCOME_UNKNOWN` であり、`NOT_APPLIED` と誤って報告せず、自動再試行も促しません。ホスト例外中のパスは公開しません。
 
@@ -263,6 +278,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/diagnostics` | 範囲が限定され、パスが伏せられた Turboism 起動診断問題。 |
 | `turboism://environment/runtime-diagnostics` | 最近の、範囲が限定されサニタイズ済みの MCP ランタイム結果。 |
 | `turboism://host/editor-commands` | 現在利用できる対応 Editor コマンドと型付きリクエストスキーマ。 |
+| `turboism://external-app/status` | Cubism 5.1.00+ 外部アプリケーション WebSocket サーバーのライブ状態、アクティブセッション、認可済みクライアント概要（トークンはマスク済み）。 |
 
 リソースはある時点のスナップショットです。サーバーは現在、サブスクリプションまたはリソース更新通知を宣言していません。
 
@@ -293,7 +309,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 136 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 207 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -366,6 +382,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.40
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.68.39
 

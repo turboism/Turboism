@@ -2,6 +2,7 @@ package dev.turboism.ui.filter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -27,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -99,12 +101,113 @@ class PaletteFilterHostOperationsTest {
         final AtomicReference<String> lastText = new AtomicReference<>();
         final FilterBox box = onEdt(() -> PaletteToolbarSupport.createFilterBox("placeholder", "", lastText::set));
 
+        onEdt(() -> {
+            assertFalse(box.clearButton.isVisible(), "clear button must stay hidden when input is empty");
+            box.panel.setSize(180, PaletteToolbarSupport.FILTER_PANEL_HEIGHT);
+            box.panel.doLayout();
+            final Container overlay = box.clearButton.getParent();
+            overlay.doLayout();
+            assertFalse(
+                    ((JComponent) overlay).isOptimizedDrawingEnabled(),
+                    "overlapping overlay must disable optimized drawing");
+            assertEquals(PaletteToolbarSupport.CLEAR_BUTTON_WIDTH, box.clearButton.getWidth());
+            assertEquals(overlay.getHeight(), box.clearButton.getHeight());
+            assertEquals(overlay.getWidth(), box.clearButton.getX() + box.clearButton.getWidth());
+            final int hitX = box.clearButton.getX() + box.clearButton.getWidth() / 2;
+            final int hitY = box.clearButton.getHeight() / 2;
+            assertTrue(box.field.contains(hitX, hitY), "empty field must accept pointer hits across its full width");
+        });
+
         onEdt(() -> box.field.setText("eye"));
         assertEquals("eye", lastText.get());
+        assertTrue(onEdt(box.clearButton::isVisible), "clear button must appear when input has text");
+        onEdt(() -> {
+            final Container overlay = box.clearButton.getParent();
+            final int hitX = box.clearButton.getX() + box.clearButton.getWidth() / 2;
+            final int hitY = box.clearButton.getHeight() / 2;
+            assertFalse(
+                    box.field.contains(hitX, hitY),
+                    "field must yield hit-testing and cursor dispatch over visible clear button");
+            assertSame(box.clearButton, SwingUtilities.getDeepestComponentAt(overlay, hitX, hitY));
+        });
+
+        onEdt(() -> {
+            final AtomicInteger visibilityEvents = new AtomicInteger();
+            box.clearButton.addComponentListener(new java.awt.event.ComponentAdapter() {
+                @Override
+                public void componentHidden(final java.awt.event.ComponentEvent event) {
+                    visibilityEvents.incrementAndGet();
+                }
+
+                @Override
+                public void componentShown(final java.awt.event.ComponentEvent event) {
+                    visibilityEvents.incrementAndGet();
+                }
+            });
+            box.setTransientRenderText("");
+            assertTrue(
+                    box.clearButton.isVisible(),
+                    "empty passive mirror must suppress clear button painting without toggling component visibility");
+            assertEquals(
+                    0, visibilityEvents.get(), "passive mirror override must not fire component visibility events");
+            final var hiddenMirror = paintPanel(box.panel);
+            box.setTransientRenderText(null);
+            final var liveShown = paintPanel(box.panel);
+            assertTrue(
+                    countDifferingPixels(hiddenMirror, liveShown, box.clearButton.getBounds()) > 0,
+                    "empty passive mirror must omit clear glyph while live view paints it");
+            assertTrue(box.clearButton.isVisible(), "restoring live view must keep clear button visible");
+            assertEquals(0, visibilityEvents.get(), "restoring live view must not toggle clear button visibility");
+        });
 
         onEdt(() -> box.clearButton.doClick());
         assertEquals("", box.field.getText());
         assertEquals("", lastText.get());
+        assertFalse(onEdt(box.clearButton::isVisible), "clear button must hide again once cleared");
+
+        onEdt(() -> {
+            final var liveEmpty = paintPanel(box.panel);
+            box.setTransientRenderText("eye");
+            assertFalse(
+                    box.clearButton.isVisible(),
+                    "non-empty passive mirror must paint clear glyph without mutating live button visibility");
+            final var nonEmptyMirror = paintPanel(box.panel);
+            box.setTransientRenderText(null);
+            assertTrue(
+                    countDifferingPixels(liveEmpty, nonEmptyMirror, box.clearButton.getBounds()) > 0,
+                    "non-empty passive mirror must paint clear glyph even when live field is empty");
+        });
+    }
+
+    private static java.awt.image.BufferedImage paintPanel(final JPanel panel) {
+        final var image = new java.awt.image.BufferedImage(
+                Math.max(1, panel.getWidth()),
+                Math.max(1, panel.getHeight()),
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        final var graphics = image.createGraphics();
+        try {
+            panel.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        return image;
+    }
+
+    private static int countDifferingPixels(
+            final java.awt.image.BufferedImage first,
+            final java.awt.image.BufferedImage second,
+            final java.awt.Rectangle bounds) {
+        int differing = 0;
+        final int maxX = Math.min(Math.min(first.getWidth(), second.getWidth()), bounds.x + bounds.width);
+        final int maxY = Math.min(Math.min(first.getHeight(), second.getHeight()), bounds.y + bounds.height);
+        for (int y = Math.max(0, bounds.y); y < maxY; y++) {
+            for (int x = Math.max(0, bounds.x); x < maxX; x++) {
+                if (first.getRGB(x, y) != second.getRGB(x, y)) {
+                    differing++;
+                }
+            }
+        }
+        return differing;
     }
 
     @Test
@@ -1686,6 +1789,248 @@ class PaletteFilterHostOperationsTest {
                     return condition.getAsBoolean();
                 },
                 java.time.Duration.ofSeconds(5));
+    }
+
+    @Test
+    void parameterToolbarStillMatchesWhenNativeToolbarHasExtraButtons() {
+        onEdt(() -> {
+            final JPanel toolbar = new JPanel();
+            final JButton add = new JButton();
+            add.setActionCommand("CMD_PARAMETER_PALETTE_ADD_NEW_PARAMETER");
+            final JButton folder = new JButton();
+            folder.setActionCommand("CMD_PARAMETER_PALETTE_NEW_FOLDER");
+            final JButton delete = new JButton();
+            delete.setActionCommand("CMD_PARAMETER_PALETTE_DELETE_OBJECT");
+            toolbar.add(add);
+            toolbar.add(folder);
+            toolbar.add(delete);
+            for (int index = 0; index < 4; index++) {
+                toolbar.add(new JButton("extra-" + index));
+            }
+            assertTrue(PaletteComponentFinder.isParameterToolbar(toolbar));
+        });
+    }
+
+    @Test
+    void parameterToolbarMatchesLocalizedCubism5304Tooltips() {
+        onEdt(() -> {
+            final String[][] tooltipSets = {
+                {"Create new parameter", "Create new folder", "Delete selected element"},
+                {
+                    "\u65b0\u898f\u30d1\u30e9\u30e1\u30fc\u30bf\u306e\u4f5c\u6210",
+                    "\u65b0\u898f\u30d5\u30a9\u30eb\u30c0\u306e\u4f5c\u6210",
+                    "\u9078\u629e\u3057\u3066\u3044\u308b\u8981\u7d20\u306e\u524a\u9664"
+                },
+                {
+                    "\uc0c8 \ud30c\ub77c\ubbf8\ud130 \uc0dd\uc131",
+                    "\uc0c8 \ud3f4\ub354 \ub9cc\ub4e4\uae30",
+                    "\uc120\ud0dd\ud55c \uc694\uc18c \uc0ad\uc81c"
+                },
+                {
+                    "\u521b\u5efa\u65b0\u53c2\u6570",
+                    "\u521b\u5efa\u65b0\u6587\u4ef6\u5939",
+                    "\u5220\u9664\u9009\u5b9a\u7684\u5143\u7d20"
+                }
+            };
+            for (final String[] tips : tooltipSets) {
+                final JPanel toolbar = new JPanel();
+                for (final String tip : tips) {
+                    final JButton button = new JButton();
+                    button.setToolTipText(tip);
+                    toolbar.add(button);
+                }
+                assertTrue(PaletteComponentFinder.isParameterToolbar(toolbar), "expected match for " + tips[0]);
+            }
+
+            // Parameter filter box must anchor at the top keyform toolbar (matching Deformer) when present.
+            final JPanel topToolbar = new JPanel();
+            topToolbar.add(new JButton("Keyform"));
+            final JPanel rowsPanel = new JPanel();
+            final JScrollPane rowsScroll = new JScrollPane(rowsPanel);
+            final JPanel bottomToolbar = new JPanel();
+            bottomToolbar.add(new JButton("Create new parameter"));
+            bottomToolbar.add(new JButton("Create new folder"));
+            bottomToolbar.add(new JButton("Delete selected element"));
+
+            final JPanel paramPalette = new JPanel();
+            paramPalette.setLayout(new javax.swing.BoxLayout(paramPalette, javax.swing.BoxLayout.Y_AXIS));
+            paramPalette.add(topToolbar);
+            paramPalette.add(rowsScroll);
+            paramPalette.add(bottomToolbar);
+            assertSame(
+                    topToolbar,
+                    PaletteComponentFinder.findParameterFilterAnchor(rowsPanel, bottomToolbar),
+                    "Parameter filter box must anchor above the top keyform toolbar");
+
+            final JPanel singleToolbarPalette = new JPanel(new BorderLayout());
+            singleToolbarPalette.add(rowsScroll, BorderLayout.CENTER);
+            singleToolbarPalette.add(bottomToolbar, BorderLayout.SOUTH);
+            assertSame(
+                    bottomToolbar,
+                    PaletteComponentFinder.findParameterFilterAnchor(rowsPanel, bottomToolbar),
+                    "Without a distinct top toolbar, anchor falls back safely to the bottom toolbar");
+        });
+    }
+
+    @Test
+    void partsNativeSearchAdapterReusesNativeFieldAndToggleButtonsWithoutHidingBar() {
+        onEdt(() -> {
+            final PaletteFilterHostOperations host = new PaletteFilterHostOperations();
+            final javax.swing.Icon offIcon = new javax.swing.ImageIcon();
+            final javax.swing.Icon onIcon = new javax.swing.ImageIcon();
+            final AtomicInteger filterTriggerCount = new AtomicInteger();
+            final javax.swing.JButton searchToggle = new javax.swing.JButton(offIcon);
+            searchToggle.addActionListener(ignored -> {
+                searchToggle.setIcon(searchToggle.getIcon() == offIcon ? onIcon : offIcon);
+                filterTriggerCount.incrementAndGet();
+            });
+            final javax.swing.JTextField nativeSearch = new javax.swing.JTextField();
+            nativeSearch.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                private void onEdit() {
+                    if (!Boolean.TRUE.equals(nativeSearch.getClientProperty("IS_IN_TEXT_SETTER"))
+                            && searchToggle.getIcon() == onIcon) {
+                        filterTriggerCount.incrementAndGet();
+                    }
+                }
+
+                @Override
+                public void insertUpdate(final javax.swing.event.DocumentEvent event) {
+                    onEdit();
+                }
+
+                @Override
+                public void removeUpdate(final javax.swing.event.DocumentEvent event) {
+                    onEdit();
+                }
+
+                @Override
+                public void changedUpdate(final javax.swing.event.DocumentEvent event) {
+                    onEdit();
+                }
+            });
+
+            final JPanel fieldWrap = new JPanel(new BorderLayout());
+            fieldWrap.add(nativeSearch, BorderLayout.CENTER);
+            final JPanel nativeSearchRow = new JPanel(new BorderLayout());
+            nativeSearchRow.add(searchToggle, BorderLayout.WEST);
+            nativeSearchRow.add(fieldWrap, BorderLayout.CENTER);
+            final JPanel partsRoot = new JPanel(new BorderLayout());
+            partsRoot.add(nativeSearchRow, BorderLayout.NORTH);
+
+            assertNull(
+                    host.createViewStateAdapter(dev.turboism.sdk.ui.PaletteTabInfo.Kind.PARTS, partsRoot, false),
+                    "syncFilter=true must not create a Parts view-state adapter");
+            assertTrue(nativeSearchRow.isVisible());
+
+            final var adapter =
+                    host.createViewStateAdapter(dev.turboism.sdk.ui.PaletteTabInfo.Kind.PARTS, partsRoot, true);
+            assertNotNull(adapter);
+            assertFalse(
+                    adapter.supportsTransientMirror(),
+                    "native Parts search adapter must opt into snapshot fallback instead of mirror-time tree rebuilds");
+            assertTrue(nativeSearchRow.isVisible(), "Parts adapter must keep native search bar visible in place");
+            assertNull(
+                    adapter.createViewChrome(partsRoot, adapter.captureViewState(partsRoot), ignored -> {}),
+                    "Parts adapter must reuse native search bar instead of injecting duplicate chrome");
+
+            final Object dockSnapshot = adapter.captureViewState(partsRoot);
+            searchToggle.doClick(0);
+            nativeSearch.setText("eye");
+            final Object flyoutSnapshot = adapter.captureViewState(partsRoot);
+            assertNotEquals(dockSnapshot, flyoutSnapshot);
+
+            filterTriggerCount.set(0);
+            adapter.applyViewState(partsRoot, dockSnapshot);
+            assertEquals("", nativeSearch.getText(), "switching back to dock must restore empty search text");
+            assertSame(offIcon, searchToggle.getIcon(), "switching back to dock must restore search toggle icon");
+            assertEquals(1, filterTriggerCount.get(), "switching text + toggle must trigger native Parts filter once");
+
+            filterTriggerCount.set(0);
+            adapter.applyViewState(partsRoot, flyoutSnapshot);
+            assertEquals("eye", nativeSearch.getText(), "switching to flyout must restore flyout search text");
+            assertSame(onIcon, searchToggle.getIcon(), "switching to flyout must restore active search toggle icon");
+            assertEquals(
+                    1, filterTriggerCount.get(), "restoring flyout search + toggle must trigger native filter once");
+
+            // Missing native search field must fail closed.
+            assertNull(
+                    host.createViewStateAdapter(
+                            dev.turboism.sdk.ui.PaletteTabInfo.Kind.PARTS, new JPanel(new BorderLayout()), true),
+                    "Parts adapter must fail closed when native search field is absent");
+        });
+    }
+
+    @Test
+    void viewStateAdapterKeepsInPlaceFilterBoxVisibleAndFailsClosedOnUnboundHosts() {
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations();
+        host.setFilterContributions(List.of(
+                new PaletteFilterRegistry.PaletteFilterContribution("f.param", "PARAMETER", "p", 1),
+                new PaletteFilterRegistry.PaletteFilterContribution("f.deformer", "DEFORMER", "d", 1),
+                new PaletteFilterRegistry.PaletteFilterContribution("f.scene", "SCENE", "s", 1),
+                new PaletteFilterRegistry.PaletteFilterContribution("f.log", "LOG", "l", 1)));
+
+        onEdt(() -> {
+            final JPanel genericTarget = new JPanel(new BorderLayout());
+            assertNull(
+                    host.createViewStateAdapter(dev.turboism.sdk.ui.PaletteTabInfo.Kind.DEFORMER, genericTarget, true),
+                    "deformer adapter must fail closed when node-source resolver is unbound");
+            assertNull(
+                    host.createViewStateAdapter(dev.turboism.sdk.ui.PaletteTabInfo.Kind.PARAMETER, genericTarget, true),
+                    "parameter adapter must fail closed when parameter-row catalog is unbound");
+            assertNull(
+                    host.createViewStateAdapter(dev.turboism.sdk.ui.PaletteTabInfo.Kind.SCENE, genericTarget, true),
+                    "scene adapter must fail closed when scene filter sink is unbound");
+
+            final JTextPane logPane = new JTextPane();
+            logPane.setEditable(false);
+            logPane.setText("INFO first\nERROR boom\n");
+            final JScrollPane scroll = new JScrollPane(logPane);
+            final JPanel logRoot = new JPanel(new BorderLayout());
+            logRoot.add(scroll, BorderLayout.CENTER);
+            final var logAdapter =
+                    host.createViewStateAdapter(dev.turboism.sdk.ui.PaletteTabInfo.Kind.LOG, logRoot, true);
+            assertNotNull(logAdapter, "pure Swing log adapter remains available without host reflection");
+            assertNull(
+                    logAdapter.createViewChrome(logRoot, logAdapter.captureViewState(logRoot), ignored -> {}),
+                    "in-place filter adapter must not inject duplicate top chrome");
+
+            // Transient mirror text override must not mutate the live FilterBox Document or caret.
+            final AtomicInteger docChanges = new AtomicInteger();
+            final FilterBox filterBox = PaletteToolbarSupport.createFilterBox("Filter...", "live-query", ignored -> {});
+            filterBox.field.setSize(160, 26);
+            filterBox.field.setCaretPosition(4);
+            filterBox.field.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                @Override
+                public void insertUpdate(final javax.swing.event.DocumentEvent event) {
+                    docChanges.incrementAndGet();
+                }
+
+                @Override
+                public void removeUpdate(final javax.swing.event.DocumentEvent event) {
+                    docChanges.incrementAndGet();
+                }
+
+                @Override
+                public void changedUpdate(final javax.swing.event.DocumentEvent event) {
+                    docChanges.incrementAndGet();
+                }
+            });
+            filterBox.setTransientRenderText("passive-text");
+            final java.awt.image.BufferedImage image =
+                    new java.awt.image.BufferedImage(160, 26, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            final java.awt.Graphics2D g2 = image.createGraphics();
+            try {
+                filterBox.field.paint(g2);
+            } finally {
+                g2.dispose();
+            }
+            filterBox.setTransientRenderText(null);
+            assertEquals("live-query", filterBox.field.getText());
+            assertEquals(4, filterBox.field.getCaretPosition(), "transient mirror paint must preserve live caret");
+            assertEquals(0, docChanges.get(), "transient mirror paint must not mutate live Document");
+
+            logAdapter.closeViewStateAdapter(logRoot);
+        });
     }
 
     @Test

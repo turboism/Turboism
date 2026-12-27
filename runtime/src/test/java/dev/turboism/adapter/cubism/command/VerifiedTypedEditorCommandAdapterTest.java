@@ -700,6 +700,13 @@ class VerifiedTypedEditorCommandAdapterTest {
                 adapter.execute(new ResolvedEditorFileCommand(
                                 EditorFileCommand.SAVE_AS, target, EditorOverwritePolicy.REJECT_EXISTING))
                         .status());
+
+        host.viewKind = "raw-scene-doc";
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.SAVE_AS, target, EditorOverwritePolicy.REJECT_EXISTING))
+                        .status());
     }
 
     @Test
@@ -797,6 +804,7 @@ class VerifiedTypedEditorCommandAdapterTest {
         final FakeUUConfig config = new FakeUUConfig();
         final FakeFileOps fileOps = new FakeFileOps();
         final FakeSceneDocument sceneDocument = new FakeSceneDocument();
+        final FakeSceneView sceneView = new FakeSceneView();
         final AtomicBoolean onEdt = new AtomicBoolean();
         String viewKind = "modeling";
         String editModeKind = "main";
@@ -839,9 +847,10 @@ class VerifiedTypedEditorCommandAdapterTest {
             FakeFileOps.a = fileOps;
         }
 
-        FakeView currentView() {
+        Object currentView() {
             return switch (viewKind) {
-                case "scene" -> sceneDocument;
+                case "scene" -> sceneView;
+                case "raw-scene-doc" -> sceneDocument;
                 case "modeling" -> view;
                 default -> new FakeView();
             };
@@ -950,6 +959,7 @@ class VerifiedTypedEditorCommandAdapterTest {
             String wsL = internal(FakeWebSocketL.class);
             String config = internal(FakeUUConfig.class);
             String fileOps = internal(FakeFileOps.class);
+            String sceneView = internal(FakeSceneView.class);
             String sceneDoc = internal(FakeSceneDocument.class);
             String sceneContent = internal(FakeAnimationFileContent.class);
             String copyable = internal(FakeCopyable.class);
@@ -963,7 +973,7 @@ class VerifiedTypedEditorCommandAdapterTest {
                     "cubism.editor-command.canvas.current-view-context",
                     host,
                     "getCurrentViewContext",
-                    "()L" + internal(FakeView.class) + ";",
+                    "()Ljava/lang/Object;",
                     StaticSelector.ACCESS_PUBLIC));
             selectors.add(StaticSelector.method(
                     "cubism.editor-command.canvas.doc-size",
@@ -1293,6 +1303,13 @@ class VerifiedTypedEditorCommandAdapterTest {
                     "b",
                     "(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
                     StaticSelector.ACCESS_PUBLIC));
+            selectors.add(StaticSelector.classSelector("cubism.editor-command.canvas.scene-view", sceneView));
+            selectors.add(StaticSelector.method(
+                    "cubism.editor-command.canvas.scene-doc",
+                    sceneView,
+                    "getDoc",
+                    "()L" + sceneDoc + ";",
+                    StaticSelector.ACCESS_PUBLIC));
             selectors.add(StaticSelector.classSelector("cubism.editor-command.file.scene-document", sceneDoc));
             selectors.add(StaticSelector.method(
                     "cubism.editor-command.file.scene-content",
@@ -1332,7 +1349,7 @@ class VerifiedTypedEditorCommandAdapterTest {
                 return INSTANCE;
             }
 
-            public FakeView getCurrentViewContext() {
+            public Object getCurrentViewContext() {
                 host.onEdt.set(javax.swing.SwingUtilities.isEventDispatchThread());
                 return host.currentView();
             }
@@ -1390,7 +1407,13 @@ class VerifiedTypedEditorCommandAdapterTest {
             }
         }
 
-        final class FakeSceneDocument extends FakeView {
+        final class FakeSceneView extends FakeView {
+            public FakeSceneDocument getDoc() {
+                return FakeHost.this.sceneDocument;
+            }
+        }
+
+        final class FakeSceneDocument {
             File lastSavedTo;
             boolean revealSavedFile;
 

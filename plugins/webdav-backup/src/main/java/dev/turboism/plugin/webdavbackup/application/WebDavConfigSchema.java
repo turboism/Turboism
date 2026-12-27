@@ -23,32 +23,37 @@ public final class WebDavConfigSchema {
     public static final int DEFAULT_TIMEOUT_SECONDS = 30;
 
     public static final ConfigKey<Boolean> ENABLED =
-            new ConfigKey<>(CONFIG_ID, "enabled", false, ConfigCodecs.booleanValue());
+            new ConfigKey<>(CONFIG_ID, "enabled", false, ConfigCodecs.booleanValue(), false);
     public static final ConfigKey<String> URL =
-            new ConfigKey<>(CONFIG_ID, "url", DEFAULT_URL, ConfigCodecs.stringValue(512));
+            new ConfigKey<>(CONFIG_ID, "url", DEFAULT_URL, ConfigCodecs.stringValue(512), false);
     public static final ConfigKey<String> USERNAME =
-            new ConfigKey<>(CONFIG_ID, "username", "", ConfigCodecs.stringValue(256));
+            new ConfigKey<>(CONFIG_ID, "username", "", ConfigCodecs.stringValue(256), false);
     // Stored as plaintext inside backup/webdav.cfg: the config store offers no
     // stronger credential primitive, so owner-only file permissions (POSIX/ACL)
     // are the protection boundary. The README and the settings hint carry the
     // same trade-off note; the value is never logged.
     public static final ConfigKey<String> PASSWORD =
-            new ConfigKey<>(CONFIG_ID, "password", "", ConfigCodecs.stringValue(512));
+            new ConfigKey<>(CONFIG_ID, "password", "", ConfigCodecs.stringValue(512), false);
     public static final ConfigKey<String> REMOTE_PATH =
-            new ConfigKey<>(CONFIG_ID, "remote.path", DEFAULT_REMOTE_PATH, ConfigCodecs.stringValue(512));
+            new ConfigKey<>(CONFIG_ID, "remote.path", DEFAULT_REMOTE_PATH, ConfigCodecs.stringValue(512), false);
     public static final ConfigKey<Boolean> VERIFY_TLS =
-            new ConfigKey<>(CONFIG_ID, "verify.tls", true, ConfigCodecs.booleanValue());
+            new ConfigKey<>(CONFIG_ID, "verify.tls", true, ConfigCodecs.booleanValue(), false);
     public static final ConfigKey<Integer> RETRY_MAX =
-            new ConfigKey<>(CONFIG_ID, "retry.max", DEFAULT_RETRY_MAX, ConfigCodecs.boundedInt(0, 10));
+            new ConfigKey<>(CONFIG_ID, "retry.max", DEFAULT_RETRY_MAX, ConfigCodecs.boundedInt(0, 10), true);
     public static final ConfigKey<Integer> RETRY_BASE_DELAY_MS = new ConfigKey<>(
-            CONFIG_ID, "retry.base-delay-ms", (int) DEFAULT_RETRY_BASE_DELAY_MS, ConfigCodecs.boundedInt(0, 60_000));
-    public static final ConfigKey<Integer> TIMEOUT_SECONDS =
-            new ConfigKey<>(CONFIG_ID, "timeout.seconds", DEFAULT_TIMEOUT_SECONDS, ConfigCodecs.boundedInt(1, 300));
+            CONFIG_ID,
+            "retry.base-delay-ms",
+            (int) DEFAULT_RETRY_BASE_DELAY_MS,
+            ConfigCodecs.boundedInt(0, 60_000),
+            true);
+    public static final ConfigKey<Integer> TIMEOUT_SECONDS = new ConfigKey<>(
+            CONFIG_ID, "timeout.seconds", DEFAULT_TIMEOUT_SECONDS, ConfigCodecs.boundedInt(1, 300), true);
     public static final ConfigKey<String> REMOTE_TRIGGER = new ConfigKey<>(
             CONFIG_ID,
             "remote.trigger",
             WebDavConfig.RemoteTrigger.SAVE_TRIGGERED.name(),
-            ConfigCodecs.stringValue(32));
+            ConfigCodecs.stringValue(32),
+            true);
 
     public static final ConfigSchema SCHEMA = new ConfigSchema(
             CONFIG_ID,
