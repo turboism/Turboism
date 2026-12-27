@@ -132,11 +132,9 @@ ROOT_GATE_RULES: dict[str, RootGateRule] = {
     ),
     "checkHostToolingSelfTest": RootGateRule(
         prefixes=(
-            "scripts/host-validation/",
             "scripts/dev/",
             "scripts/test/",
             "scripts/turboism_dev/",
-            "docs/cubism-version-matrix/",
             "compatibility/",
             "scripts/preview/",
             "scripts/python_sdk_template/",

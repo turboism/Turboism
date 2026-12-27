@@ -46,10 +46,56 @@
         "budget": 0,
         "safetyMargin": 0
       }
+    },
+    "materialSetColor": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setColor",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;Ljava/lang/Integer;)V",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;)V"
+        }
+      }
+    },
+    "materialSetVector4": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setVector4",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;Ljava/lang/Integer;)V",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;)V"
+        }
+      }
+    },
+    "bezierCacheKeyInit": {
+      "owner": "@targetTable:temporary-deform#bezierCacheKeyInternalName",
+      "method": "<init>",
+      "descriptor": "(IIIIII)V",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ]
+    },
+    "warpBezierSetup": {
+      "owner": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension",
+      "method": "setupBezier",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformer;Lcom/live2d/cubism/doc/model/extension/warpBezier/g;Lcom/live2d/cubism/doc/model/extension/warpBezier/d;)Lcom/live2d/cubism/doc/model/extension/warpBezier/g;",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.1.01": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformer;Lcom/live2d/cubism/doc/model/extension/warpBezier/d;Lcom/live2d/cubism/doc/model/extension/warpBezier/a;)Lcom/live2d/cubism/doc/model/extension/warpBezier/d;"
+        },
+        "5.1.02..5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformer;Lcom/live2d/cubism/doc/model/extension/warpBezier/f;Lcom/live2d/cubism/doc/model/extension/warpBezier/c;)Lcom/live2d/cubism/doc/model/extension/warpBezier/f;"
+        }
+      }
     }
   },
   "metadata": {
     "transformer": "dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformNativeTransformer",
-    "description": "Reviewed temporary-deform manager and tool-detail contracts across Cubism 5.0.00-5.3.05."
+    "description": "Reviewed temporary-deform manager, tool-detail, point material, and warp Bezier contracts across Cubism 5.0.00-5.3.05."
   }
 }

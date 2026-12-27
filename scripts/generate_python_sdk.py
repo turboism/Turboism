@@ -2062,6 +2062,7 @@ def render_java_dispatcher(
 
     lines.append("package dev.turboism.script.gateway;")
     lines.append("")
+    lines.append("import java.util.Arrays;")
     lines.append("import java.util.LinkedHashMap;")
     lines.append("import java.util.List;")
     lines.append("import java.util.Map;")
@@ -2417,6 +2418,30 @@ def render_java_dispatcher(
     lines.append("            }")
     lines.append("        }")
     lines.append("        return bestId;")
+    lines.append("    }")
+    lines.append("")
+    lines.append("    @Override")
+    lines.append("    public int resolveMethodId(")
+    lines.append("            final String ownerBinaryName,")
+    lines.append("            final String memberName,")
+    lines.append("            final Class<?>... parameterTypes) {")
+    lines.append(
+        "        if (ownerBinaryName == null || memberName == null || parameterTypes == null) {"
+    )
+    lines.append("            return -1;")
+    lines.append("        }")
+    lines.append(
+        '        final Candidate[] candidates = OVERLOAD_INDEX.get(ownerBinaryName + "#" + memberName + "/" + parameterTypes.length);'
+    )
+    lines.append("        if (candidates == null) {")
+    lines.append("            return -1;")
+    lines.append("        }")
+    lines.append("        for (Candidate candidate : candidates) {")
+    lines.append("            if (Arrays.equals(candidate.paramTypes(), parameterTypes)) {")
+    lines.append("                return candidate.methodId();")
+    lines.append("            }")
+    lines.append("        }")
+    lines.append("        return -1;")
     lines.append("    }")
     lines.append("")
 
@@ -3479,9 +3504,49 @@ def _format_docstring_lines(text: str | None, indent: str) -> list[str]:
     return out
 
 
+_ROOT_MODULE_DOCSTRING = """Python SDK for Turboism plugins and automation scripts.
+
+The ``turboism`` package provides typed bindings organized into submodules such as
+``turboism.plugin``, ``turboism.cubism``, ``turboism.event``, ``turboism.ui``,
+``turboism.task``, and ``turboism.script``.
+
+Top-level exports expose the core runtime helpers and SDK base classes shared by
+both plugin entrypoints and standalone automation scripts:
+
+- Runtime context and script arguments: ``active_context()``, ``script_args()``
+- Atomic authoring batches: ``authoring_transaction()``, ``DeferredAuthoringTransaction``
+- Event subscriptions: ``subscribe_event()``, ``register_event_subscribers()``
+- Async futures, host streams, and shared numerical buffers: ``SdkFuture``,
+  ``SdkInputStream``, ``SharedArrayView``
+- SDK proxy and value base types: ``SdkObject``, ``SdkRecord``, ``SdkEnum``,
+  ``SdkEnumValue``, ``SdkException``"""
+
+_ROOT_PUBLIC_BASE_EXPORTS: tuple[str, ...] = (
+    "SdkEnum",
+    "SdkEnumValue",
+    "SdkException",
+    "SdkObject",
+    "SdkRecord",
+)
+
+_ROOT_PUBLIC_RUNTIME_EXPORTS: tuple[str, ...] = (
+    "DeferredAuthoringTransaction",
+    "SdkFuture",
+    "SdkInputStream",
+    "SharedArrayView",
+    "active_context",
+    "authoring_transaction",
+    "register_event_subscribers",
+    "script_args",
+    "subscribe_event",
+)
+
+
 def _format_module_docstring(mod_key: str, javadoc_catalog: dict[str, Any] | None) -> str:
+    if not mod_key:
+        return _ROOT_MODULE_DOCSTRING
     if javadoc_catalog:
-        pkg_name = f"dev.turboism.sdk.{mod_key}" if mod_key else "dev.turboism.sdk"
+        pkg_name = f"dev.turboism.sdk.{mod_key}"
         pkg_doc = (javadoc_catalog.get("packages") or {}).get(pkg_name)
         if isinstance(pkg_doc, dict):
             desc = (pkg_doc.get("description") or pkg_doc.get("summary") or "").strip()
@@ -4892,39 +4957,27 @@ def render_module_files(
         "from __future__ import annotations",
         "from dataclasses import dataclass",
         "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
-        "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord",
     ]
 
     if not mod_key:
         py_lines.extend(
             [
                 "from turboism._runtime import (",
-                "    DeferredAuthoringTransaction,",
-                "    SdkFuture,",
-                "    SdkInputStream,",
-                "    SharedArrayView,",
-                "    active_context,",
-                "    authoring_transaction,",
-                "    register_event_subscribers,",
-                "    script_args,",
-                "    subscribe_event,",
+                *(f"    {name}," for name in _ROOT_PUBLIC_RUNTIME_EXPORTS),
                 ")",
             ]
         )
+        root_pyi_reexports = sorted({*_ROOT_PUBLIC_BASE_EXPORTS, *_ROOT_PUBLIC_RUNTIME_EXPORTS})
         pyi_lines.extend(
             [
                 "from turboism._runtime import (",
-                "    DeferredAuthoringTransaction as DeferredAuthoringTransaction,",
-                "    SdkFuture as SdkFuture,",
-                "    SdkInputStream as SdkInputStream,",
-                "    SharedArrayView as SharedArrayView,",
-                "    active_context as active_context,",
-                "    authoring_transaction as authoring_transaction,",
-                "    register_event_subscribers as register_event_subscribers,",
-                "    script_args as script_args,",
-                "    subscribe_event as subscribe_event,",
+                *(f"    {name} as {name}," for name in root_pyi_reexports),
                 ")",
             ]
+        )
+    else:
+        pyi_lines.append(
+            "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord"
         )
 
     # Collect explicit cross-module base imports needed by top-level or nested classes in this module
@@ -5130,6 +5183,24 @@ def render_module_files(
         pyi_lines.append(f"from {full_mod} import *")
         pyi_lines.append(f"import {full_mod} as {sub}")
 
+    if not mod_key:
+        root_all_names = sorted(
+            {
+                *_ROOT_PUBLIC_BASE_EXPORTS,
+                *_ROOT_PUBLIC_RUNTIME_EXPORTS,
+                *(_simple_py_name(c.name) for c in sorted_classes),
+                *child_submodules,
+            }
+        )
+        all_block = [
+            "",
+            "__all__ = [",
+            *(f'    "{name}",' for name in root_all_names),
+            "]",
+        ]
+        py_lines.extend(all_block)
+        pyi_lines.extend(all_block)
+
     py_lines.append("")
     pyi_lines.append("")
     return "\n".join(py_lines), "\n".join(pyi_lines)
@@ -5283,6 +5354,39 @@ def render_pyproject_dist(
                 ver = release["version"].strip()
                 if ver and ver not in reviewed_cubism_versions:
                     reviewed_cubism_versions.append(ver)
+    publish_contract_path = ROOT / "scripts/python_sdk_template/publish-contract.json"
+    if not publish_contract_path.is_file():
+        raise FileNotFoundError(f"Missing shared publish contract: {publish_contract_path}")
+    contract_doc = json.loads(publish_contract_path.read_text(encoding="utf-8"))
+    artifacts = contract_doc.get("artifacts") if isinstance(contract_doc, dict) else None
+    python_contract = artifacts.get("python") if isinstance(artifacts, dict) else None
+    if not isinstance(python_contract, dict):
+        raise ValueError(
+            f"Malformed publish contract (missing artifacts.python object): {publish_contract_path}"
+        )
+
+    required_contract_keys = (
+        "maxDescriptorBytes",
+        "maxCompressedBytes",
+        "maxUncompressedBytes",
+        "maxEntries",
+        "admittedSchemaVersions",
+        "allowedLanguages",
+    )
+    missing_contract_keys = [key for key in required_contract_keys if key not in python_contract]
+    if missing_contract_keys:
+        raise ValueError(
+            f"Malformed publish contract ({publish_contract_path}): "
+            f"missing artifacts.python keys {', '.join(missing_contract_keys)}"
+        )
+
+    max_manifest_bytes = int(python_contract["maxDescriptorBytes"])
+    max_zip_bytes = int(python_contract["maxCompressedBytes"])
+    max_uncompressed_bytes = int(python_contract["maxUncompressedBytes"])
+    max_entries = int(python_contract["maxEntries"])
+    allowed_schema_versions = tuple(int(ver) for ver in python_contract["admittedSchemaVersions"])
+    allowed_languages = tuple(str(lang) for lang in python_contract["allowedLanguages"])
+
     cli_data_lines = [
         '"""Build-time metadata for the ``turboism-plugin`` CLI."""',
         "from __future__ import annotations",
@@ -5296,8 +5400,35 @@ def render_pyproject_dist(
         "REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = (",
         *[f"    {ver!r}," for ver in reviewed_cubism_versions],
         ")",
-        "",
+        f"MAX_MANIFEST_BYTES: int = {max_manifest_bytes!r}",
+        f"MAX_ZIP_BYTES: int = {max_zip_bytes!r}",
+        f"MAX_UNCOMPRESSED_BYTES: int = {max_uncompressed_bytes!r}",
+        f"MAX_ENTRIES: int = {max_entries!r}",
+        f"ALLOWED_SCHEMA_VERSIONS: tuple[int, ...] = {allowed_schema_versions!r}",
+        f"ALLOWED_LANGUAGES: tuple[str, ...] = {allowed_languages!r}",
     ]
+    if "maxCubismVersions" in python_contract:
+        cli_data_lines.append(
+            f"MAX_SIDECAR_VERSIONS: int = {int(python_contract['maxCubismVersions'])!r}"
+        )
+    if "maxCompressionRatio" in python_contract:
+        cli_data_lines.append(
+            f"MAX_COMPRESSION_RATIO: float = {float(python_contract['maxCompressionRatio'])!r}"
+        )
+    if "cubismSidecarFallbackPath" in python_contract:
+        cli_data_lines.append(
+            "CUBISM_SIDECAR_FALLBACK_PATH: str = "
+            f"{str(python_contract['cubismSidecarFallbackPath'])!r}"
+        )
+    if "disallowedArchiveExtensions" in python_contract:
+        disallowed_exts = tuple(str(ext) for ext in python_contract["disallowedArchiveExtensions"])
+        cli_data_lines.append(
+            f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_exts!r}"
+        )
+    if "nativeExtensionSuffixes" in python_contract:
+        native_exts = tuple(str(ext) for ext in python_contract["nativeExtensionSuffixes"])
+        cli_data_lines.append(f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_exts!r}")
+    cli_data_lines.append("")
     (src_pkg / "_plugin_cli_data.py").write_text("\n".join(cli_data_lines), encoding="utf-8")
 
     pep440_version = to_pep440_version(version)

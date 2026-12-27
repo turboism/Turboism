@@ -13,7 +13,12 @@
         "budget": 3,
         "safetyMargin": 2,
         "names": [ "extension", "scopeToken", "pendingException" ]
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+        "method": "setupFormStructure$default",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension;ZZILjava/lang/Object;)V"
+      } ]
     }
   },
   "metadata": {

@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CellView
 import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CoordinateView;
 import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -63,7 +64,7 @@ final class EditorAliasAccess {
     private static final int MAX_BATCH_TARGETS = 4096;
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
     private final EditorObjectBindingReadAccess bindingReads;
     private final EditorAuthoringWriter authoringWriter;
 
@@ -81,7 +82,7 @@ final class EditorAliasAccess {
 
     EditorAliasAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorObjectBindingReadAccess bindingReads,
             final EditorAuthoringWriter authoringWriter) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");

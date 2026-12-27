@@ -49,7 +49,7 @@
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",
-    "reason": "Restore persisted Mirror Relations on model open and clean up on model close."
+    "reason": "Observe editor startup lifecycle events to restore persisted Mirror Relations for the active model."
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",

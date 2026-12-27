@@ -586,6 +586,105 @@ final class BytecodeContractJarVerifierTest {
         assertTrue(failSummary.contains("referencedCallee com/live2d/cubism/HelperCallee.drawLine(II)V"), failSummary);
     }
 
+    @Test
+    void verifiesExpectedShapeAgainstMethodBytecodeAndVersionOverrides() throws Exception {
+        final ClassWriter v52Cw = new ClassWriter(0);
+        v52Cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/ShapeHost", null, "java/lang/Object", null);
+        final var v52Mv = v52Cw.visitMethod(Opcodes.ACC_PUBLIC, "compute", "()I", null, null);
+        v52Mv.visitCode();
+        v52Mv.visitInsn(Opcodes.ICONST_1);
+        v52Mv.visitInsn(Opcodes.IRETURN);
+        v52Mv.visitMaxs(1, 1);
+        v52Mv.visitEnd();
+        v52Cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "abstractOp", "()V", null, null)
+                .visitEnd();
+        v52Cw.visitEnd();
+
+        final ClassWriter v53Cw = new ClassWriter(0);
+        v53Cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/ShapeHost", null, "java/lang/Object", null);
+        final var v53Mv = v53Cw.visitMethod(Opcodes.ACC_PUBLIC, "compute", "()I", null, null);
+        v53Mv.visitCode();
+        v53Mv.visitInsn(Opcodes.ICONST_2);
+        v53Mv.visitInsn(Opcodes.IRETURN);
+        v53Mv.visitMaxs(1, 1);
+        v53Mv.visitEnd();
+        v53Cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "abstractOp", "()V", null, null)
+                .visitEnd();
+        v53Cw.visitEnd();
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = new LinkedHashMap<>();
+        jars.put(
+                "5.2.03",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/ShapeHost"),
+                        Map.of("com/live2d/cubism/ShapeHost", v52Cw.toByteArray())));
+        jars.put(
+                "5.3.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/ShapeHost"),
+                        Map.of("com/live2d/cubism/ShapeHost", v53Cw.toByteArray())));
+
+        final Path validShapeContract = writeFile("shape-valid.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "shape-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.2-5.3",
+                  "methods": {
+                    "compute": {
+                      "owner": "com/live2d/cubism/ShapeHost",
+                      "method": "compute",
+                      "descriptor": "()I",
+                      "expectedShape": ["access:1", "op:5", "op:172"],
+                      "overrides": {
+                        "5.2.03": {
+                          "expectedShape": ["access:1", "op:4", "op:172"]
+                        }
+                      }
+                    }
+                  }
+                }
+                """);
+        final var validResult = BytecodeContractJarVerifier.verifyInventories(jars, List.of(validShapeContract));
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+
+        final Path invalidShapeContract = writeFile("shape-invalid.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "shape-invalid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.2-5.3",
+                  "methods": {
+                    "driftedShape": {
+                      "owner": "com/live2d/cubism/ShapeHost",
+                      "method": "compute",
+                      "descriptor": "()I",
+                      "expectedShape": ["access:1", "op:5", "op:172"]
+                    },
+                    "abstractShape": {
+                      "owner": "com/live2d/cubism/ShapeHost",
+                      "method": "abstractOp",
+                      "descriptor": "()V",
+                      "expectedShape": ["access:1", "op:177"]
+                    }
+                  }
+                }
+                """);
+        final var invalidResult = BytecodeContractJarVerifier.verifyInventories(jars, List.of(invalidShapeContract));
+        assertFalse(invalidResult.isSuccess());
+        final String summary = invalidResult.formatFailureSummary();
+        assertTrue(
+                summary.contains(
+                        "com/live2d/cubism/ShapeHost.compute()I expectedShape mismatch at index 1 (expected=op:5, observed=op:4"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "com/live2d/cubism/ShapeHost.abstractOp()V expectedShape declared but method has no concrete bytecode shape"),
+                summary);
+    }
+
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
