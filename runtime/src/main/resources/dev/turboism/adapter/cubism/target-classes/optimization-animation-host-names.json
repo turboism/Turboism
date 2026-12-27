@@ -1,0 +1,87 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "supportedSince": "5.0.00",
+  "default": [ "com/live2d/cubism/doc/animation/movie/core/a", "com/live2d/cubism/doc/animation/movie/track/E", "com/live2d/cubism/doc/animation/movie/track/F", "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a", "com/live2d/cubism/doc/gameData/physics/b", "com/live2d/cubism/doc/gameData/physics/d", "com/live2d/cubism/doc/modeling/ui/viewer/c", "com/live2d/cubism/view/palette/timeline/Utils/s", "com/live2d/cubism/view/palette/timeline/Utils/v", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m", "com/live2d/ui/g", "com/live2d/util/K", "com/live2d/util/L" ],
+  "overrides": {
+    "5.0.00..5.1.03": [ "com/live2d/cubism/doc/animation/movie/core/a", "com/live2d/cubism/doc/animation/movie/track/E", "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a", "com/live2d/cubism/doc/gameData/physics/b", "com/live2d/cubism/doc/gameData/physics/d", "com/live2d/cubism/doc/modeling/ui/viewer/c", "com/live2d/cubism/view/palette/timeline/Utils/s", "com/live2d/cubism/view/palette/timeline/Utils/v", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m", "com/live2d/ui/g", "com/live2d/util/K", "com/live2d/util/L" ],
+    "5.2.03": [ "com/live2d/cubism/doc/animation/movie/core/a", "com/live2d/cubism/doc/animation/movie/track/E", "com/live2d/cubism/doc/animation/movie/track/F", "com/live2d/cubism/doc/animation/movie/track/H", "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a", "com/live2d/cubism/doc/gameData/physics/b", "com/live2d/cubism/doc/gameData/physics/d", "com/live2d/cubism/doc/modeling/ui/viewer/c", "com/live2d/cubism/view/palette/timeline/Utils/s", "com/live2d/cubism/view/palette/timeline/Utils/v", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m", "com/live2d/ui/g", "com/live2d/util/K", "com/live2d/util/L" ]
+  },
+  "values": {
+    "default": {
+      "frameTimeOwner": "com/live2d/cubism/doc/animation/movie/core/a",
+      "graphHandleOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e",
+      "graphSwitchMapOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m",
+      "trackContextEOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+      "trackContextFOwner": "com/live2d/cubism/doc/animation/movie/track/F",
+      "trackContextHOwner": "com/live2d/cubism/doc/animation/movie/track/H",
+      "timelineUtilsSOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+      "timelineUtilsVOwner": "com/live2d/cubism/view/palette/timeline/Utils/v",
+      "descPaintExe": "(Lcom/live2d/ui/g;)V",
+      "descDrawCurve": "(Lcom/live2d/ui/g;Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence;Z)V",
+      "methodTimelineFrameB": "b",
+      "methodTimelineFrameC": "c",
+      "coreTimelineOwner": "com/live2d/cubism/doc/animation/movie/core/b",
+      "logInvokeMethod": "c",
+      "graphicsWrapperOwner": "com/live2d/ui/g",
+      "coreTimelineInfoOwner": "com/live2d/cubism/doc/animation/movie/core/b",
+      "fieldSingletonA": "a",
+      "logInvokeMethod2": "c",
+      "compareStubA": "a",
+      "drawLineMethod": "a",
+      "drawTextMethod": "a",
+      "drawColorMethod": "b",
+      "drawShapeMethod": "b",
+      "drawStrokeMethod": "a",
+      "drawFillRectMethod": "c",
+      "drawRectMethod": "f",
+      "fontQueryMethod": "j",
+      "legacyEvaluatorOwner": "com/live2d/cubism/doc/gameData/physics/d",
+      "currentEvaluatorOwner": "com/live2d/cubism/doc/gameData/physics/b",
+      "legacyMathOwner": "com/live2d/util/K",
+      "currentMathOwner": "com/live2d/util/L",
+      "controllerCompanionOwner": "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a",
+      "viewerMaskOwner": "com/live2d/cubism/doc/modeling/ui/viewer/c",
+      "targetMethodName3": "a",
+      "evaluateSourceDescriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/c;",
+      "logFieldA": "a",
+      "logMethodC": "c",
+      "graphicsWrapperColorMethodB": "b",
+      "graphicsWrapperShapeMethodB": "b",
+      "graphicsWrapperStrokeMethodA": "a",
+      "graphicsWrapperInt4FloatVoidMethodA": "a",
+      "graphicsWrapperInt4VoidMethodA": "a",
+      "graphicsWrapperInt4VoidMethodF": "f",
+      "graphicsWrapperInt4VoidMethodC": "c",
+      "graphicsWrapperFontMethodJ": "j",
+      "graphEditorClassDescriptorSuffix": "$g;",
+      "graphEditorMovieInfoClassSuffix": "$g",
+      "graphEditorMovieInfoMethodA": "a",
+      "graphEditorMovieInfoClassDescriptorContinuation": "$g;L"
+    },
+    "overrides": {
+      "5.0.00..5.0.02": {
+        "trackContextFOwner": null,
+        "trackContextHOwner": null
+      },
+      "5.0.03..5.0.05": {
+        "trackContextFOwner": null,
+        "trackContextHOwner": null
+      },
+      "5.0.06": {
+        "trackContextFOwner": null,
+        "trackContextHOwner": null
+      },
+      "5.1.00..5.1.03": {
+        "trackContextFOwner": null,
+        "trackContextHOwner": null
+      },
+      "5.2.00..5.2.02": {
+        "trackContextHOwner": null
+      },
+      "5.3.00..5.3.05": {
+        "trackContextHOwner": null
+      }
+    }
+  }
+}

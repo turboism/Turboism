@@ -367,6 +367,8 @@ def _validate_manifest_dict(
     manifest: Any,
     relative_files: dict[str, bytes],
     relative_dirs: set[str],
+    *,
+    require_turboism_api: bool = False,
 ) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
 
@@ -521,7 +523,7 @@ def _validate_manifest_dict(
                     f"Invalid turboismApi version range: {turboism_api!r}",
                 )
             )
-    elif effective_schema >= 3:
+    elif effective_schema >= 3 or require_turboism_api:
         issues.append(
             ValidationIssue(
                 "PLUGIN_META_MISSING", "turboismApi", "Missing required string field: turboismApi"
@@ -1033,7 +1035,11 @@ def _validate_optional_cubism_sidecar(
     return validate_cubism_sidecar_bytes(sidecar_bytes, expected_plugin_id)
 
 
-def validate_directory(plugin_dir: Path) -> list[ValidationIssue]:
+def validate_directory(
+    plugin_dir: Path,
+    *,
+    require_turboism_api: bool = False,
+) -> list[ValidationIssue]:
     """Validate an unpacked Python plugin source directory."""
     if not plugin_dir.exists() or not plugin_dir.is_dir():
         return [
@@ -1136,12 +1142,23 @@ def validate_directory(plugin_dir: Path) -> list[ValidationIssue]:
             )
         )
 
-    issues.extend(_validate_manifest_dict(manifest, relative_files, relative_dirs))
+    issues.extend(
+        _validate_manifest_dict(
+            manifest,
+            relative_files,
+            relative_dirs,
+            require_turboism_api=require_turboism_api,
+        )
+    )
     issues.extend(_validate_optional_cubism_sidecar(manifest, relative_files, relative_dirs))
     return issues
 
 
-def validate_zip(zip_path: Path) -> list[ValidationIssue]:
+def validate_zip(
+    zip_path: Path,
+    *,
+    require_turboism_api: bool = False,
+) -> list[ValidationIssue]:
     """Validate a packaged Python plugin ``.zip`` archive."""
     if not zip_path.exists() or not zip_path.is_file() or zip_path.is_symlink():
         return [
@@ -1340,7 +1357,14 @@ def validate_zip(zip_path: Path) -> list[ValidationIssue]:
             ValidationIssue("PLUGIN_META_INVALID_JSON", MANIFEST_FILE, f"Invalid UTF-8 JSON: {exc}")
         ]
 
-    issues.extend(_validate_manifest_dict(manifest, relative_files, relative_dirs))
+    issues.extend(
+        _validate_manifest_dict(
+            manifest,
+            relative_files,
+            relative_dirs,
+            require_turboism_api=require_turboism_api,
+        )
+    )
     issues.extend(_validate_optional_cubism_sidecar(manifest, relative_files, relative_dirs))
     return issues
 
@@ -1469,7 +1493,7 @@ def package_plugin(
         elif not vendor_dir.exists():
             vendor_dir.mkdir(parents=True, exist_ok=True)
 
-    issues = validate_directory(project_root)
+    issues = validate_directory(project_root, require_turboism_api=True)
     if issues:
         formatted = "\n".join(f"  [{i.code}] {i.path}: {i.message}" for i in issues)
         raise ValueError(f"Plugin validation failed before packaging:\n{formatted}")
@@ -1505,7 +1529,7 @@ def package_plugin(
                 info.external_attr = POSIX_FILE_MODE
                 zf.writestr(info, payload)
 
-    zip_issues = validate_zip(tmp_path)
+    zip_issues = validate_zip(tmp_path, require_turboism_api=True)
     if zip_issues:
         tmp_path.unlink(missing_ok=True)
         formatted = "\n".join(f"  [{i.code}] {i.path}: {i.message}" for i in zip_issues)

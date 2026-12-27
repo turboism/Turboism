@@ -1218,6 +1218,116 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.texture-input-binding"
   }, {
+    "name": "lockedInHierarchy",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.locked-in-hierarchy"
+  }, {
+    "name": "enableDrawOrderGroup",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.enable-draw-order-group"
+  }, {
+    "name": "defaultOrder",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.default-order"
+  }, {
+    "name": "sketch",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.sketch"
+  }, {
+    "name": "partsEditColor",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.parts-edit-color"
+  }, {
+    "name": "bindVertexUids",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bind-vertex-uids"
+  }, {
+    "name": "weights",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.weights"
+  }, {
+    "name": "editing",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.editing"
+  }, {
+    "name": "tabPosOnCanvas",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.tab-pos-on-canvas"
+  }, {
+    "name": "baseAngle",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.base-angle"
+  }, {
+    "name": "useBoneUi",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.use-bone-ui"
+  }, {
+    "name": "handleLengthOnCanvas",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.handle-length-on-canvas"
+  }, {
+    "name": "circleRadiusOnCanvas",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.circle-radius-on-canvas"
+  }, {
+    "name": "quadTransform",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.quad-transform"
+  }, {
+    "name": "canvas",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.canvas"
+  }, {
+    "name": "onionSkinMarker",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.onion-skin-marker"
+  }, {
+    "name": "movieInfo",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.movie-info"
+  }, {
+    "name": "loopMotionEditAssist",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.loop-motion-edit-assist"
+  }, {
+    "name": "startFrame",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.start-frame"
+  }, {
+    "name": "textureUvData",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.texture-uv-data"
+  }, {
+    "name": "fixWidthData",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.fix-width-data"
+  }, {
+    "name": "spriteData",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.sprite-data"
+  }, {
     "name": "defaultValue",
     "category": "CORE",
     "operations": [ "SET" ],

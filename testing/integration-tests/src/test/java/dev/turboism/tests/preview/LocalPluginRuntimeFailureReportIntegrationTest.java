@@ -6,11 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.host.HostSession;
-import dev.turboism.bootstrap.HostRuntimeIngress;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.kernel.report.KernelReportType;
 import dev.turboism.kernel.report.KernelReportValidator;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;

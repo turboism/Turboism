@@ -23,16 +23,16 @@ dev.turboism.bootstrap.MeshToolSessionHookContributor
 dev.turboism.bootstrap.ModelingToolHookContributor
 dev.turboism.bootstrap.TemporaryDeformHookContributor
 dev.turboism.bootstrap.WarpAltMirrorHookContributor
-dev.turboism.bootstrap.MeshTriangulationHashHookContributor
+dev.turboism.bootstrap.contributor.MeshTriangulationHashHookContributor
 # The scoped atlas transformer checks native TriangleList bytes before the general edge weave.
-dev.turboism.bootstrap.TextureAtlasLoadingHookContributor
-dev.turboism.bootstrap.TriangulationEdgeIndexHookContributor
-dev.turboism.bootstrap.TriangulationSpatialIndexHookContributor
-dev.turboism.bootstrap.MeshEditAccelerationHookContributor
-dev.turboism.bootstrap.AtlasTileBboxHookContributor
-dev.turboism.bootstrap.AtlasCacheReuseHookContributor
-dev.turboism.bootstrap.ModelOpenAccelerationHookContributor
-dev.turboism.bootstrap.RuntimeExportAccelerationHookContributor
+dev.turboism.bootstrap.contributor.TextureAtlasLoadingHookContributor
+dev.turboism.bootstrap.contributor.TriangulationEdgeIndexHookContributor
+dev.turboism.bootstrap.contributor.TriangulationSpatialIndexHookContributor
+dev.turboism.bootstrap.contributor.MeshEditAccelerationHookContributor
+dev.turboism.bootstrap.contributor.AtlasTileBboxHookContributor
+dev.turboism.bootstrap.contributor.AtlasCacheReuseHookContributor
+dev.turboism.bootstrap.contributor.ModelOpenAccelerationHookContributor
+dev.turboism.bootstrap.contributor.RuntimeExportAccelerationHookContributor
 # Mesh interpolation and shader uniform installed in the hand-wired agent's
 # premain window after the atlas cache-reuse transformer. Their position among
 # the premain transformers is not load-bearing: no other premain transformer
@@ -97,12 +97,12 @@ dev.turboism.bootstrap.AutoMeshGuardHookContributor
 @verified-state-elision
 @verified-matrix-scratch
 @verified-reinit-pair-elision
-dev.turboism.bootstrap.NativeEditBeginHookContributor
-dev.turboism.bootstrap.NativeUndoManagerHookContributor
-dev.turboism.bootstrap.SwingUndoHookContributor
-dev.turboism.bootstrap.EditApiDispatchHookContributor
-dev.turboism.bootstrap.TextureAtlasDataModelHookContributor
-dev.turboism.bootstrap.TextureAtlasAutoLayoutHookContributor
+dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor
+dev.turboism.bootstrap.contributor.NativeUndoManagerHookContributor
+dev.turboism.bootstrap.contributor.SwingUndoHookContributor
+dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor
+dev.turboism.bootstrap.contributor.TextureAtlasDataModelHookContributor
+dev.turboism.bootstrap.contributor.TextureAtlasAutoLayoutHookContributor
 dev.turboism.bootstrap.PerformanceProbeHookContributor
 dev.turboism.bootstrap.DockTabPopupHookContributor
 dev.turboism.bootstrap.FloatingFrameDisposeHookContributor
@@ -172,11 +172,11 @@ dev.turboism.bootstrap.ControlAppearanceHookContributor
 # Accelerate Clipping Mask object-picker tree popup layout, leaf expansion, and async thumbnail loading.
 @verified-clip-mask-picker
 # Synthetic custom objects inside the Cubism Parts tree without mutating native model sources.
-dev.turboism.bootstrap.PartsTreeCustomObjectHookContributor
+dev.turboism.bootstrap.contributor.PartsTreeCustomObjectHookContributor
 # Near-real-time bidirectional object Mirror Relations with unified undo and conflict blocking.
-dev.turboism.bootstrap.MirrorSyncHookContributor
-dev.turboism.bootstrap.DeformerColorHookContributor
-dev.turboism.bootstrap.SlidableIntDragHookContributor
+dev.turboism.bootstrap.contributor.MirrorSyncHookContributor
+dev.turboism.bootstrap.contributor.DeformerColorHookContributor
+dev.turboism.bootstrap.contributor.SlidableIntDragHookContributor
 dev.turboism.bootstrap.ModelingGuideHookContributor
 # Signals early theme bootstrap as soon as Cubism's dark or light theme setup()Z succeeds.
 dev.turboism.bootstrap.HostDefaultsReadyHookContributor
