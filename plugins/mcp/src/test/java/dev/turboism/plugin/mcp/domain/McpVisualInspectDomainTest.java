@@ -1,0 +1,1356 @@
+package dev.turboism.plugin.mcp.domain;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.DocumentSnapshot;
+import dev.turboism.sdk.cubism.ModelSnapshot;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ModelId;
+import dev.turboism.sdk.cubism.id.TextureAtlasId;
+import dev.turboism.sdk.cubism.model.*;
+import dev.turboism.test.ui.FakeDirectUiScheduler;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.lang.reflect.Proxy;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+
+final class McpVisualInspectDomainTest {
+
+    @Test
+    void rendersArtMeshTextureWithMaskAndDeformedMode() throws Exception {
+        final Fixture fixture = new Fixture();
+        final Map<String, Object> texResult = fixture.tools.call(
+                McpVisualInspectDomain.ART_MESH,
+                Map.of("artMeshId", "mesh_upper", "mode", "texture", "maxDimension", 64, "padding", 4));
+        assertEquals(false, texResult.get("isError"), texResult.toString());
+        final Map<?, ?> payload = (Map<?, ?>) texResult.get("structuredContent");
+        assertEquals(true, payload.get("ok"));
+        assertEquals("mesh_upper", payload.get("artMeshId"));
+        assertEquals("Upper Arm", payload.get("name"));
+        assertEquals("TEXTURE_ATLAS_REGION", payload.get("textureSourceKind"));
+        assertEquals("atlas-0", payload.get("textureAtlasId"));
+
+        final BufferedImage texImage = decodePng(texResult);
+        assertEquals(payload.get("width"), texImage.getWidth());
+        assertEquals(payload.get("height"), texImage.getHeight());
+        // Center pixel of mesh_upper's red quadrant must be opaque red.
+        final int centerArgb = texImage.getRGB(texImage.getWidth() / 2, texImage.getHeight() / 2);
+        assertTrue(((centerArgb >>> 24) & 0xFF) > 200, "masked mesh interior must be opaque");
+        assertTrue(((centerArgb >>> 16) & 0xFF) > 200, "mesh_upper samples red quadrant");
+        assertTrue((centerArgb & 0xFF) < 40, "mesh_upper must not sample blue quadrant");
+
+        final Map<String, Object> deformedResult = fixture.tools.call(
+                McpVisualInspectDomain.ART_MESH,
+                Map.of("artMeshId", "mesh_upper", "mode", "deformed", "maxDimension", 64, "padding", 4));
+        assertEquals(false, deformedResult.get("isError"), deformedResult.toString());
+        final Map<?, ?> deformedPayload = (Map<?, ?>) deformedResult.get("structuredContent");
+        assertEquals("deformed", deformedPayload.get("mode"));
+        assertNotNull(deformedPayload.get("modelToPixelTransform"));
+        assertNotNull(decodePng(deformedResult));
+    }
+
+    @Test
+    void rendersTextureAtlasAndRejectsWhenModelHasNoAtlas() throws Exception {
+        final Fixture fixture = new Fixture();
+        final Map<String, Object> result = fixture.tools.call(
+                McpVisualInspectDomain.TEXTURE_ATLAS,
+                Map.of("atlasId", "atlas-0", "maxDimension", 16, "showMeshBounds", true));
+        assertEquals(false, result.get("isError"), result.toString());
+        final Map<?, ?> payload = (Map<?, ?>) result.get("structuredContent");
+        assertEquals("atlas-0", payload.get("atlasId"));
+        assertEquals(3, payload.get("meshCount"));
+        final BufferedImage atlasImage = decodePng(result);
+        assertEquals(16, atlasImage.getWidth());
+        assertEquals(16, atlasImage.getHeight());
+
+        fixture.atlases = List.of();
+        final Map<String, Object> empty = fixture.tools.call(McpVisualInspectDomain.TEXTURE_ATLAS, Map.of());
+        assertEquals(true, empty.get("isError"));
+        assertEquals(
+                "NO_TEXTURE_ATLAS",
+                ((Map<?, ?>) ((Map<?, ?>) empty.get("structuredContent")).get("error")).get("code"));
+    }
+
+    @Test
+    void rendersDeformerSubtreeInCurrentKeyframeDrawOrderAndHonorsVisibility() throws Exception {
+        final Fixture fixture = new Fixture();
+        final Map<String, Object> result = fixture.tools.call(
+                McpVisualInspectDomain.DEFORMER,
+                Map.of("deformerId", "arm_root", "maxDimension", 128, "padding", 8, "showBounds", true));
+        assertEquals(false, result.get("isError"), result.toString());
+        final Map<?, ?> payload = (Map<?, ?>) result.get("structuredContent");
+        assertEquals("arm_root", payload.get("deformerId"));
+        assertEquals("warp_deformer", payload.get("deformerKind"));
+        assertEquals(List.of("hand_rot"), payload.get("childDeformerIds"));
+        assertEquals(3, payload.get("matchedMeshCount"));
+        assertEquals(2, payload.get("renderedMeshCount"));
+        assertEquals(1, payload.get("skippedHiddenCount"));
+        assertNotNull(payload.get("modelToPixelTransform"));
+
+        final List<?> meshes = (List<?>) payload.get("meshes");
+        assertEquals(2, meshes.size());
+        assertEquals("mesh_upper", ((Map<?, ?>) meshes.get(0)).get("id"));
+        assertEquals("mesh_hand", ((Map<?, ?>) meshes.get(1)).get("id"));
+        assertEquals(1, ((Map<?, ?>) meshes.get(0)).get("overlayIndex"));
+        assertEquals(2, ((Map<?, ?>) meshes.get(1)).get("overlayIndex"));
+
+        final BufferedImage composite = decodePng(result);
+        // Overlap center (model 0,0) has mesh_hand (drawOrder=200, blue) over mesh_upper (drawOrder=100, red).
+        final int overlapArgb = composite.getRGB(composite.getWidth() / 2, composite.getHeight() / 2);
+        assertTrue((overlapArgb & 0xFF) > 180, "higher drawOrder blue mesh must win in overlap");
+        assertTrue(((overlapArgb >>> 16) & 0xFF) < 60, "lower drawOrder red mesh must be occluded in overlap");
+
+        final Map<String, Object> withHidden = fixture.tools.call(
+                McpVisualInspectDomain.DEFORMER,
+                Map.of("deformerId", "arm_root", "includeHidden", true, "includeChildDeformers", false));
+        assertEquals(false, withHidden.get("isError"), withHidden.toString());
+        final Map<?, ?> hiddenPayload = (Map<?, ?>) withHidden.get("structuredContent");
+        assertEquals(List.of(), hiddenPayload.get("childDeformerIds"));
+        assertEquals(2, hiddenPayload.get("renderedMeshCount"));
+    }
+
+    @Test
+    void inspectFramesExplicitRoiWithExactReversibleTransformAndPicksPixelRoundTrip() throws Exception {
+        final Fixture fixture = new Fixture();
+        final Map<String, Object> inspectRes = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "roi",
+                        Map.of("minX", -0.6, "minY", -0.6, "maxX", 0.6, "maxY", 0.6),
+                        "paddingModel",
+                        0.1,
+                        "width",
+                        200,
+                        "height",
+                        160));
+        assertEquals(false, inspectRes.get("isError"), inspectRes.toString());
+        final Map<?, ?> payload = (Map<?, ?>) inspectRes.get("structuredContent");
+        assertEquals(true, payload.get("ok"));
+        assertEquals("roi", payload.get("framingMode"));
+        assertEquals(200, payload.get("width"));
+        assertEquals(160, payload.get("height"));
+        assertEquals(2, payload.get("renderedMeshCount"));
+        assertEquals(1, payload.get("skippedHiddenCount"));
+
+        final BufferedImage img = decodePng(inspectRes);
+        assertEquals(200, img.getWidth());
+        assertEquals(160, img.getHeight());
+
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> transform = (Map<String, Object>) payload.get("modelToPixelTransform");
+        assertNotNull(transform);
+        assertNotNull(transform.get("visibleRoi"));
+        assertNotNull(transform.get("formula"));
+        assertNotNull(transform.get("inverseFormula"));
+        final double scale = ((Number) transform.get("scale")).doubleValue();
+        final double offsetX = ((Number) transform.get("offsetX")).doubleValue();
+        final double offsetY = ((Number) transform.get("offsetY")).doubleValue();
+        final double minModelX = ((Number) transform.get("minModelX")).doubleValue();
+        final double minModelY = ((Number) transform.get("minModelY")).doubleValue();
+
+        // Exact sub-pixel round-trip check for model (0.0, 0.0) and (0.25, -0.25)
+        final double px0 = offsetX + (0.0 - minModelX) * scale;
+        final double py0 = offsetY + (0.0 - minModelY) * scale;
+        assertEquals(0.0, minModelX + (px0 - offsetX) / scale, 1e-9);
+        assertEquals(0.0, minModelY + (py0 - offsetY) / scale, 1e-9);
+
+        final double px1 = offsetX + (0.25 - minModelX) * scale;
+        final double py1 = offsetY + (-0.25 - minModelY) * scale;
+        assertEquals(0.25, minModelX + (px1 - offsetX) / scale, 1e-9);
+        assertEquals(-0.25, minModelY + (py1 - offsetY) / scale, 1e-9);
+
+        // Pass pixel coordinates + modelToPixelTransform straight into turboism.render.pick
+        final Map<String, Object> pickRes = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "pixel",
+                        "modelToPixelTransform",
+                        transform,
+                        "points",
+                        List.of(
+                                Map.of("x", px0, "y", py0),
+                                Map.of("x", offsetX + (0.75 - minModelX) * scale, "y", py0))));
+        assertEquals(false, pickRes.get("isError"), pickRes.toString());
+        final Map<?, ?> pickPayload = (Map<?, ?>) pickRes.get("structuredContent");
+        assertEquals(true, pickPayload.get("ok"));
+        assertEquals("pixel", pickPayload.get("coordinateSpace"));
+
+        final List<?> results = (List<?>) pickPayload.get("results");
+        assertEquals(2, results.size());
+
+        // Point 0 at model (0,0): hits mesh_hand (drawOrder 200) first, then mesh_upper (drawOrder 100)
+        final Map<?, ?> point0 = (Map<?, ?>) results.get(0);
+        final List<?> hits0 = (List<?>) point0.get("hits");
+        assertEquals(2, hits0.size());
+        final Map<?, ?> topHit = (Map<?, ?>) hits0.get(0);
+        assertEquals("mesh_hand", topHit.get("artMeshId"));
+        assertEquals(200, topHit.get("drawOrder"));
+        assertEquals(0.0, ((Number) topHit.get("distancePx")).doubleValue(), 1e-6);
+        assertEquals(1.0, ((Number) topHit.get("sampledAlpha")).doubleValue(), 1e-3);
+        assertEquals(1.0, ((Number) topHit.get("effectiveAlpha")).doubleValue(), 1e-3);
+        final List<?> bary = (List<?>) topHit.get("barycentric");
+        assertEquals(3, bary.size());
+        final double barySum = ((Number) bary.get(0)).doubleValue()
+                + ((Number) bary.get(1)).doubleValue()
+                + ((Number) bary.get(2)).doubleValue();
+        assertEquals(1.0, barySum, 1e-5);
+        final List<?> deformerChain = (List<?>) topHit.get("deformerChain");
+        assertEquals(2, deformerChain.size());
+        assertEquals("hand_rot", ((Map<?, ?>) deformerChain.get(0)).get("id"));
+        assertEquals("rotation_deformer", ((Map<?, ?>) deformerChain.get(0)).get("kind"));
+        assertEquals("arm_root", ((Map<?, ?>) deformerChain.get(1)).get("id"));
+        assertEquals("warp_deformer", ((Map<?, ?>) deformerChain.get(1)).get("kind"));
+        final List<?> partChain = (List<?>) topHit.get("partChain");
+        assertEquals(2, partChain.size());
+        assertEquals("part_arm", ((Map<?, ?>) partChain.get(0)).get("id"));
+        assertEquals("part_body", ((Map<?, ?>) partChain.get(1)).get("id"));
+
+        final Map<?, ?> secondHit = (Map<?, ?>) hits0.get(1);
+        assertEquals("mesh_upper", secondHit.get("artMeshId"));
+        assertEquals(100, secondHit.get("drawOrder"));
+
+        // Point 1 at model (0.75, 0): only hits mesh_upper
+        final List<?> hits1 = (List<?>) ((Map<?, ?>) results.get(1)).get("hits");
+        assertEquals(1, hits1.size());
+        assertEquals("mesh_upper", ((Map<?, ?>) hits1.get(0)).get("artMeshId"));
+    }
+
+    @Test
+    void inspectTargetFramingByArtMeshDeformerAndPartWithIsolateDimAndDeformers() throws Exception {
+        final Fixture fixture = new Fixture();
+
+        // 1. Target artMeshIds with dimBackground + bounds
+        final Map<String, Object> fullRes = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "roi",
+                        Map.of("minX", -1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0),
+                        "width",
+                        128,
+                        "height",
+                        128));
+        final Map<String, Object> dimRes = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "roi",
+                        Map.of("minX", -1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0),
+                        "width",
+                        128,
+                        "height",
+                        128,
+                        "artMeshIds",
+                        List.of("mesh_hand"),
+                        "overlays",
+                        Map.of("dimBackground", true, "backgroundDimOpacity", 0.2, "bounds", true)));
+        assertEquals(false, dimRes.get("isError"), dimRes.toString());
+        final Map<?, ?> dimPayload = (Map<?, ?>) dimRes.get("structuredContent");
+        assertEquals("roi", dimPayload.get("framingMode"));
+        assertEquals(List.of("mesh_hand"), dimPayload.get("targetArtMeshIds"));
+        final BufferedImage fullImg = decodePng(fullRes);
+        final BufferedImage dimImg = decodePng(dimRes);
+        // Sample background-only pixel at (x=110, y=64 -> model x~0.72, y~0 -> mesh_upper only)
+        final int fullAlpha = (fullImg.getRGB(110, 64) >>> 24) & 0xFF;
+        final int dimAlpha = (dimImg.getRGB(110, 64) >>> 24) & 0xFF;
+        assertTrue(fullAlpha > 200, "full render background should be opaque");
+        assertTrue(dimAlpha > 0 && dimAlpha < 100, "dimBackground should dim non-target mesh alpha, got " + dimAlpha);
+        // Target pixel at center (64, 64) remains opaque blue
+        final int targetArgb = dimImg.getRGB(64, 64);
+        assertTrue(((targetArgb >>> 24) & 0xFF) > 200);
+        assertTrue((targetArgb & 0xFF) > 180);
+
+        // 2. Target partIds with isolate=true and targetOnly=true
+        final Map<String, Object> partRes = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "partIds",
+                        List.of("part_arm"),
+                        "maxDimension",
+                        128,
+                        "overlays",
+                        Map.of("isolate", true, "targetOnly", true)));
+        assertEquals(false, partRes.get("isError"), partRes.toString());
+        final Map<?, ?> partPayload = (Map<?, ?>) partRes.get("structuredContent");
+        assertEquals("targets", partPayload.get("framingMode"));
+        assertEquals(List.of("part_arm"), partPayload.get("targetPartIds"));
+        assertEquals(1, partPayload.get("renderedMeshCount"));
+        final List<?> partMeshes = (List<?>) partPayload.get("meshes");
+        assertEquals("mesh_hand", ((Map<?, ?>) partMeshes.get(0)).get("id"));
+
+        // 3. Target deformerIds with deformers + wireframe overlays
+        final Map<String, Object> defRes = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "deformerIds",
+                        List.of("arm_root"),
+                        "maxDimension",
+                        160,
+                        "overlays",
+                        Map.of("deformers", true, "wireframe", true)));
+        assertEquals(false, defRes.get("isError"), defRes.toString());
+        final Map<?, ?> defPayload = (Map<?, ?>) defRes.get("structuredContent");
+        assertEquals("targets", defPayload.get("framingMode"));
+        assertEquals(2, defPayload.get("renderedDeformerCount"));
+        assertNotNull(decodePng(defRes));
+
+        // 4. Unknown artMeshId -> NOT_FOUND
+        final Map<String, Object> missing =
+                fixture.tools.call(McpVisualInspectDomain.INSPECT, Map.of("artMeshIds", List.of("no_such_mesh")));
+        assertEquals(true, missing.get("isError"));
+        assertEquals(
+                "NOT_FOUND", ((Map<?, ?>) ((Map<?, ?>) missing.get("structuredContent")).get("error")).get("code"));
+    }
+
+    @Test
+    void inspectStrainOverlayUsesEvaluatedAndRestPositionsAndReportsInvertedAndStretchedTriangles() throws Exception {
+        final Fixture fixture = new Fixture();
+        // Replace mesh_upper with a mesh whose evaluated form stretches triangle 0 and inverts triangle 1
+        final float[] restPos = {-1, -1, 1, -1, 1, 1, -1, 1};
+        // Move vertex 3 across the diagonal (0-2) so triangle (0,2,3) inverts, and stretch vertex 1 outward
+        final float[] evalPos = {-1, -1, 2.2F, -1, 1, 1, 1.5F, -0.5F};
+        fixture.drawables.put(
+                "mesh_upper",
+                fixture.drawableWithForms(
+                        "mesh_upper",
+                        "Upper Arm",
+                        "arm_root",
+                        "part_body",
+                        100,
+                        1.0F,
+                        true,
+                        restPos,
+                        evalPos,
+                        restPos,
+                        new float[] {0.0F, 0.0F, 0.45F, 0.0F, 0.45F, 1.0F, 0.0F, 1.0F},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+
+        final Map<String, Object> strainRes = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "artMeshIds",
+                        List.of("mesh_upper"),
+                        "maxDimension",
+                        160,
+                        "overlays",
+                        Map.of("strain", true, "wireframe", true, "isolate", true)));
+        assertEquals(false, strainRes.get("isError"), strainRes.toString());
+        final Map<?, ?> payload = (Map<?, ?>) strainRes.get("structuredContent");
+        final Map<?, ?> strainSummary = (Map<?, ?>) payload.get("strainSummary");
+        assertNotNull(strainSummary);
+        assertEquals(2, strainSummary.get("evaluatedTriangleCount"));
+        assertEquals(1, strainSummary.get("invertedTriangleCount"));
+        assertTrue(((Number) strainSummary.get("maxStrain")).doubleValue() > 0.2);
+        assertTrue(((Number) strainSummary.get("meanStrain")).doubleValue() > 0.1);
+        assertNotNull(decodePng(strainRes));
+    }
+
+    @Test
+    void pickHandlesTransparentPixelsRadiusSearchHiddenMeshesAndModelSpace() {
+        final Fixture fixture = new Fixture();
+
+        // 1. Transparent corner of mesh_upper: UV (0.05, 0.05) -> atlas pixel (1, 1) which is alpha=0.
+        // Model (-0.95, -0.95) maps to UV ~(0.01125, 0.025) on mesh_upper.
+        final Map<String, Object> opaqueOnly = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "includeTransparent",
+                        false,
+                        "points",
+                        List.of(Map.of("x", -0.95, "y", -0.95))));
+        assertEquals(false, opaqueOnly.get("isError"), opaqueOnly.toString());
+        final List<?> opaqueHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) opaqueOnly.get("structuredContent")).get("results")).get(0))
+                .get("hits");
+        assertEquals(0, opaqueHits.size(), "transparent pixel should be skipped when includeTransparent=false");
+
+        final Map<String, Object> withTransparent = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "includeTransparent",
+                        true,
+                        "points",
+                        List.of(Map.of("x", -0.95, "y", -0.95))));
+        assertEquals(false, withTransparent.get("isError"), withTransparent.toString());
+        final List<?> transHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) withTransparent.get("structuredContent")).get("results")).get(0))
+                .get("hits");
+        assertEquals(1, transHits.size());
+        assertEquals("mesh_upper", ((Map<?, ?>) transHits.get(0)).get("artMeshId"));
+        assertEquals(0.0, ((Number) ((Map<?, ?>) transHits.get(0)).get("sampledAlpha")).doubleValue(), 1e-6);
+        assertEquals(0.0, ((Number) ((Map<?, ?>) transHits.get(0)).get("effectiveAlpha")).doubleValue(), 1e-6);
+
+        // 2. Radius search just outside mesh_upper boundary (model x = 1.08, y = 0.0)
+        final Map<String, Object> noRadius = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("coordinateSpace", "model", "points", List.of(Map.of("x", 1.08, "y", 0.0))));
+        final List<?> noRadiusHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) noRadius.get("structuredContent")).get("results")).get(0))
+                .get("hits");
+        assertEquals(0, noRadiusHits.size());
+
+        final Map<String, Object> withRadius = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "radiusModel",
+                        0.15,
+                        "points",
+                        List.of(Map.of("x", 1.08, "y", 0.0))));
+        assertEquals(false, withRadius.get("isError"), withRadius.toString());
+        final List<?> radiusHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) withRadius.get("structuredContent")).get("results")).get(0))
+                .get("hits");
+        assertEquals(1, radiusHits.size());
+        assertEquals("mesh_upper", ((Map<?, ?>) radiusHits.get(0)).get("artMeshId"));
+        assertEquals(0.08, ((Number) ((Map<?, ?>) radiusHits.get(0)).get("distanceModel")).doubleValue(), 1e-4);
+
+        // 3. includeHidden=true exposes mesh_hidden at (-0.25, -0.25)
+        final Map<String, Object> hiddenPick = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "includeHidden",
+                        true,
+                        "points",
+                        List.of(Map.of("x", -0.25, "y", -0.25))));
+        assertEquals(false, hiddenPick.get("isError"), hiddenPick.toString());
+        final List<?> hiddenHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) hiddenPick.get("structuredContent")).get("results")).get(0))
+                .get("hits");
+        assertEquals(3, hiddenHits.size());
+        assertEquals("mesh_hand", ((Map<?, ?>) hiddenHits.get(0)).get("artMeshId"));
+        assertEquals("mesh_upper", ((Map<?, ?>) hiddenHits.get(1)).get("artMeshId"));
+        assertEquals("mesh_hidden", ((Map<?, ?>) hiddenHits.get(2)).get("artMeshId"));
+    }
+
+    @Test
+    void inspectAndPickEnforceExpectedStateAndBudgets() {
+        final Fixture fixture = new Fixture();
+        final Map<String, Object> staleState = Map.of(
+                "documentId",
+                "doc",
+                "modelId",
+                "model",
+                "historyGeneration",
+                999,
+                "historyRevision",
+                1,
+                "poseHash",
+                "stale");
+
+        final Map<String, Object> staleInspect =
+                fixture.tools.call(McpVisualInspectDomain.INSPECT, Map.of("expectedState", staleState));
+        assertEquals(true, staleInspect.get("isError"));
+        assertEquals(
+                "STALE_STATE",
+                ((Map<?, ?>) ((Map<?, ?>) staleInspect.get("structuredContent")).get("error")).get("code"));
+
+        final Map<String, Object> stalePick = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "points",
+                        List.of(Map.of("x", 0.0, "y", 0.0)),
+                        "expectedState",
+                        staleState));
+        assertEquals(true, stalePick.get("isError"));
+        assertEquals(
+                "STALE_STATE", ((Map<?, ?>) ((Map<?, ?>) stalePick.get("structuredContent")).get("error")).get("code"));
+
+        // Invalid width without height
+        final Map<String, Object> badDim = fixture.tools.call(McpVisualInspectDomain.INSPECT, Map.of("width", 256));
+        assertEquals(true, badDim.get("isError"));
+
+        // Invalid ROI (minX >= maxX)
+        final Map<String, Object> badRoi = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of("roi", Map.of("minX", 1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0)));
+        assertEquals(true, badRoi.get("isError"));
+
+        // Pixel pick without modelToPixelTransform
+        final Map<String, Object> missingTransform = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("coordinateSpace", "pixel", "points", List.of(Map.of("x", 10.0, "y", 10.0))));
+        assertEquals(true, missingTransform.get("isError"));
+
+        // Budget exceeded: > 64 points rejected by input schema
+        final List<Map<String, Object>> tooManyPoints = new ArrayList<>();
+        for (int i = 0; i < 65; i++) {
+            tooManyPoints.add(Map.of("x", 0.0, "y", 0.0));
+        }
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> fixture.tools.call(
+                        McpVisualInspectDomain.PICK, Map.of("coordinateSpace", "model", "points", tooManyPoints)));
+    }
+
+    private static BufferedImage decodePng(final Map<String, Object> envelope) throws Exception {
+        final List<?> content = (List<?>) envelope.get("content");
+        assertEquals(2, content.size(), "expected text + image content blocks");
+        final Map<?, ?> imageBlock = (Map<?, ?>) content.get(1);
+        assertEquals("image", imageBlock.get("type"));
+        assertEquals("image/png", imageBlock.get("mimeType"));
+        final byte[] png = Base64.getDecoder().decode((String) imageBlock.get("data"));
+        final BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
+        assertNotNull(image);
+        return image;
+    }
+
+    @Test
+    void inspectAndDeformerDeduplicateSharedAtlasReadsWithIdenticalPngOutput() {
+        final Fixture dedup = new Fixture();
+        final Fixture fallback = new Fixture();
+        fallback.enableTextureInput = false;
+
+        // Add a second visible mesh on a distinct atlas to verify independent atlases still read once each.
+        final TexturePixels atlas1Raster = new TexturePixels(32, 32, new int[32 * 32]);
+        Arrays.fill(atlas1Raster.argb(), 0xFF20CC40);
+        for (Fixture f : List.of(dedup, fallback)) {
+            f.atlasByMesh.put("mesh_extra_atlas", "atlas-1");
+            f.rasterByMesh.put("mesh_extra_atlas", atlas1Raster);
+            f.drawables.put(
+                    "mesh_extra_atlas",
+                    f.drawable(
+                            "mesh_extra_atlas",
+                            "Extra Atlas Mesh",
+                            "arm_root",
+                            "part_body",
+                            150,
+                            1.0F,
+                            true,
+                            new float[] {1.5F, -0.5F, 2.5F, -0.5F, 2.5F, 0.5F, 1.5F, 0.5F},
+                            new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F},
+                            new int[] {0, 1, 2, 0, 2, 3}));
+        }
+
+        final Map<String, Object> inspectArgs = Map.of("maxDimension", 128, "padding", 8);
+        final Map<String, Object> dedupInspect = dedup.tools.call(McpVisualInspectDomain.INSPECT, inspectArgs);
+        final Map<String, Object> fallbackInspect = fallback.tools.call(McpVisualInspectDomain.INSPECT, inspectArgs);
+        assertEquals(false, dedupInspect.get("isError"), dedupInspect.toString());
+        assertEquals(
+                1,
+                dedup.textureReadsFor("mesh_upper") + dedup.textureReadsFor("mesh_hand"),
+                "inspect must read shared atlas-0 once across all visible meshes bound to it");
+        assertEquals(1, dedup.textureReadsFor("mesh_extra_atlas"), "inspect must read distinct atlas-1 once");
+        assertEquals(0, dedup.textureReadsFor("mesh_hidden"), "hidden mesh must not read texturePixels");
+        assertEquals(
+                ((Map<?, ?>) fallbackInspect.get("structuredContent")).get("sha256"),
+                ((Map<?, ?>) dedupInspect.get("structuredContent")).get("sha256"),
+                "inspect PNG must be byte-identical with deduplication enabled");
+
+        dedup.resetTextureReads();
+        fallback.resetTextureReads();
+
+        final Map<String, Object> deformerArgs =
+                Map.of("deformerId", "arm_root", "maxDimension", 128, "padding", 8, "showBounds", true);
+        final Map<String, Object> dedupDeformer = dedup.tools.call(McpVisualInspectDomain.DEFORMER, deformerArgs);
+        final Map<String, Object> fallbackDeformer = fallback.tools.call(McpVisualInspectDomain.DEFORMER, deformerArgs);
+        assertEquals(false, dedupDeformer.get("isError"), dedupDeformer.toString());
+        assertEquals(
+                1,
+                dedup.textureReadsFor("mesh_upper") + dedup.textureReadsFor("mesh_hand"),
+                "deformer must read shared atlas-0 once across subtree meshes");
+        assertEquals(1, dedup.textureReadsFor("mesh_extra_atlas"), "deformer must read distinct atlas-1 once");
+        assertEquals(0, dedup.textureReadsFor("mesh_hidden"));
+        assertEquals(
+                ((Map<?, ?>) fallbackDeformer.get("structuredContent")).get("sha256"),
+                ((Map<?, ?>) dedupDeformer.get("structuredContent")).get("sha256"),
+                "deformer PNG must be byte-identical with deduplication enabled");
+    }
+
+    @Test
+    void pickPreCullsNonIntersectingMeshesAndPreservesHitsAndSampledAlpha() {
+        final Fixture dedup = new Fixture();
+        final Fixture fallback = new Fixture();
+        fallback.enableTextureInput = false;
+
+        // Add a far-away visible mesh on a distinct atlas whose AABB never intersects queries near (0,0).
+        final TexturePixels farRaster = new TexturePixels(32, 32, new int[32 * 32]);
+        Arrays.fill(farRaster.argb(), 0xFF33AA44);
+        for (Fixture f : List.of(dedup, fallback)) {
+            f.atlasByMesh.put("mesh_far", "atlas-far");
+            f.rasterByMesh.put("mesh_far", farRaster);
+            f.drawables.put(
+                    "mesh_far",
+                    f.drawable(
+                            "mesh_far",
+                            "Far Mesh",
+                            "arm_root",
+                            "part_body",
+                            300,
+                            1.0F,
+                            true,
+                            new float[] {10.0F, 10.0F, 11.0F, 10.0F, 11.0F, 11.0F, 10.0F, 11.0F},
+                            new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F},
+                            new int[] {0, 1, 2, 0, 2, 3}));
+        }
+
+        // Query hits overlap at (0,0) and transparent top-left corner of mesh_upper at (-0.95, -0.95).
+        for (boolean includeTransparent : List.of(false, true)) {
+            dedup.resetTextureReads();
+            fallback.resetTextureReads();
+            final Map<String, Object> pickArgs = Map.of(
+                    "points",
+                    List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", -0.95, "y", -0.95)),
+                    "coordinateSpace",
+                    "model",
+                    "includeTransparent",
+                    includeTransparent);
+            final Map<String, Object> dedupPick = dedup.tools.call(McpVisualInspectDomain.PICK, pickArgs);
+            final Map<String, Object> fallbackPick = fallback.tools.call(McpVisualInspectDomain.PICK, pickArgs);
+            assertEquals(false, dedupPick.get("isError"), dedupPick.toString());
+
+            assertEquals(
+                    0,
+                    dedup.textureReadsFor("mesh_far"),
+                    "non-intersecting mesh_far must have 0 texturePixels() reads (includeTransparent="
+                            + includeTransparent
+                            + ")");
+            assertEquals(
+                    1,
+                    dedup.textureReadsFor("mesh_upper") + dedup.textureReadsFor("mesh_hand"),
+                    "intersecting meshes sharing atlas-0 must read once (includeTransparent="
+                            + includeTransparent
+                            + ")");
+
+            final Map<?, ?> dedupContent = (Map<?, ?>) dedupPick.get("structuredContent");
+            final Map<?, ?> fallbackContent = (Map<?, ?>) fallbackPick.get("structuredContent");
+            assertEquals(3, dedupContent.get("evaluatedMeshCount"), "pre-culled mesh must still count as evaluated");
+            assertEquals(fallbackContent.get("evaluatedMeshCount"), dedupContent.get("evaluatedMeshCount"));
+            assertEquals(fallbackContent.get("results"), dedupContent.get("results"));
+        }
+
+        // Radius tolerance check: (9.9, 9.9) is outside mesh_far [10..11] with radiusModel=0.05 (0 reads),
+        // but inside with radiusModel=0.2 (1 read + hit).
+        dedup.resetTextureReads();
+        final Map<String, Object> missByRadius = dedup.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", List.of(Map.of("x", 9.9, "y", 9.9)), "coordinateSpace", "model", "radiusModel", 0.05));
+        assertEquals(false, missByRadius.get("isError"));
+        assertEquals(0, dedup.textureReadsFor("mesh_far"));
+
+        dedup.resetTextureReads();
+        final Map<String, Object> hitByRadius = dedup.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", List.of(Map.of("x", 9.9, "y", 9.9)), "coordinateSpace", "model", "radiusModel", 0.2));
+        assertEquals(false, hitByRadius.get("isError"));
+        assertEquals(1, dedup.textureReadsFor("mesh_far"));
+        assertEquals(0, dedup.textureReadsFor("mesh_upper") + dedup.textureReadsFor("mesh_hand"));
+        final List<?> results = (List<?>) ((Map<?, ?>) hitByRadius.get("structuredContent")).get("results");
+        final List<?> hits = (List<?>) ((Map<?, ?>) results.get(0)).get("hits");
+        assertEquals(1, hits.size());
+        assertEquals("mesh_far", ((Map<?, ?>) hits.get(0)).get("artMeshId"));
+    }
+
+    @Test
+    void pickDoesNotEarlyBreakOnSemiTransparentExactHitWhenOverlappingOpaqueTriangleExists() {
+        // 32x32 texture: left half (u < 0.5) is semi-transparent (alpha ~ 0.5),
+        // right half (u >= 0.5) is fully opaque (alpha = 1.0), top-left corner is fully transparent (alpha = 0).
+        final int size = 32;
+        final int[] argb = new int[size * size];
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                if (x < 4 && y < 4) {
+                    argb[y * size + x] = 0x00000000;
+                } else if (x < size / 2) {
+                    argb[y * size + x] = 0x80FF4040;
+                } else {
+                    argb[y * size + x] = 0xFF40FF40;
+                }
+            }
+        }
+        final TexturePixels pixels = new TexturePixels(size, size, argb);
+
+        // Single mesh with three overlapping triangles covering (0, 0):
+        // tri 0 -> fully transparent UV (0.05, 0.05)
+        // tri 1 -> semi-transparent UV (0.25, 0.5)
+        // tri 2 -> fully opaque UV (0.75, 0.5)
+        final float[] positions = new float[] {
+            -1.0F, -1.0F, 1.0F, -1.0F, 0.0F, 1.0F,
+            -1.0F, -1.0F, 1.0F, -1.0F, 0.0F, 1.0F,
+            -1.0F, -1.0F, 1.0F, -1.0F, 0.0F, 1.0F
+        };
+        final float[] uvs = new float[] {
+            0.02F, 0.02F, 0.08F, 0.02F, 0.05F, 0.08F,
+            0.20F, 0.45F, 0.30F, 0.45F, 0.25F, 0.55F,
+            0.70F, 0.45F, 0.80F, 0.45F, 0.75F, 0.55F
+        };
+        final int[] indices = new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8};
+
+        final McpMeshRasterizer.PickMesh mesh = new McpMeshRasterizer.PickMesh(
+                "mesh_overlap",
+                "Overlap",
+                null,
+                null,
+                100,
+                0,
+                0.8F,
+                true,
+                positions,
+                uvs,
+                indices,
+                pixels,
+                McpMeshRasterizer.computePositionAabb(positions));
+
+        for (boolean includeTransparent : List.of(false, true)) {
+            final List<McpMeshRasterizer.PickPointResult> results = McpMeshRasterizer.pickPoints(
+                    List.of(mesh),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                    null,
+                    0.0,
+                    includeTransparent,
+                    5);
+            assertEquals(1, results.size());
+            final List<McpMeshRasterizer.PickHit> hits = results.get(0).hits();
+            assertEquals(1, hits.size(), "includeTransparent=" + includeTransparent);
+            final McpMeshRasterizer.PickHit hit = hits.get(0);
+            assertEquals(2, hit.triangleIndex(), "must continue scanning past semi-transparent exact hit");
+            assertEquals(0.0, hit.distanceModel(), 1.0e-9);
+            assertEquals(0.8, hit.effectiveAlpha(), 1.0e-5);
+        }
+    }
+
+    @Test
+    void pickRespectsMaxHitsPerPointAndExactVsRadiusOrdering() {
+        // 4 meshes:
+        // m_radius_high: drawOrder=400, outside (0,0) by 0.05 -> radius hit
+        // m_exact_top:   drawOrder=300, covers (0,0) -> exact hit
+        // m_exact_mid:   drawOrder=200, covers (0,0) -> exact hit
+        // m_exact_low:   drawOrder=100, covers (0,0) -> exact hit
+        final float[] centered = new float[] {-1.0F, -1.0F, 1.0F, -1.0F, 1.0F, 1.0F, -1.0F, 1.0F};
+        final float[] shiftedFar = new float[] {0.05F, -1.0F, 1.05F, -1.0F, 1.05F, 1.0F, 0.05F, 1.0F};
+        final float[] shiftedNear = new float[] {0.02F, -1.0F, 1.02F, -1.0F, 1.02F, 1.0F, 0.02F, 1.0F};
+        final float[] uvs = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
+        final int[] quad = new int[] {0, 1, 2, 0, 2, 3};
+
+        final List<McpMeshRasterizer.PickMesh> meshes = List.of(
+                new McpMeshRasterizer.PickMesh(
+                        "m_exact_low", "Low", null, null, 100, 0, 1.0F, true, centered, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_exact_mid", "Mid", null, null, 200, 1, 1.0F, true, centered, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_exact_top", "Top", null, null, 300, 2, 1.0F, true, centered, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_radius_high", "RadHigh", null, null, 400, 3, 1.0F, true, shiftedFar, uvs, quad, null));
+
+        final List<McpMeshRasterizer.PickHit> top2 = McpMeshRasterizer.pickPoints(
+                        meshes,
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        null,
+                        0.1,
+                        false,
+                        2)
+                .get(0)
+                .hits();
+        assertEquals(
+                List.of("m_exact_top", "m_exact_mid"),
+                top2.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+
+        final List<McpMeshRasterizer.PickHit> all4 = McpMeshRasterizer.pickPoints(
+                        meshes,
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        null,
+                        0.1,
+                        false,
+                        4)
+                .get(0)
+                .hits();
+        assertEquals(
+                List.of("m_exact_top", "m_exact_mid", "m_exact_low", "m_radius_high"),
+                all4.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+
+        // Mixed: 1 exact hit (low drawOrder) + 2 radius hits (higher drawOrder, different distances).
+        // Must not early-exit on radius hits; exact hit sorts first, followed by closer radius hit.
+        final List<McpMeshRasterizer.PickMesh> mixed = List.of(
+                new McpMeshRasterizer.PickMesh(
+                        "m_exact", "Exact", null, null, 100, 0, 1.0F, true, centered, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_rad_near", "Near", null, null, 200, 1, 1.0F, true, shiftedNear, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_rad_far", "Far", null, null, 300, 2, 1.0F, true, shiftedFar, uvs, quad, null));
+        final List<McpMeshRasterizer.PickHit> mixedTop2 = McpMeshRasterizer.pickPoints(
+                        mixed,
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        null,
+                        0.1,
+                        false,
+                        2)
+                .get(0)
+                .hits();
+        assertEquals(
+                List.of("m_exact", "m_rad_near"),
+                mixedTop2.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+        assertEquals(0.0, mixedTop2.get(0).distanceModel(), 1.0e-9);
+        assertEquals(0.02, mixedTop2.get(1).distanceModel(), 1.0e-5);
+    }
+
+    @Test
+    void pickHandlesDegenerateNanTrianglesBoundaryToleranceAndEquidistantEdges() {
+        // Triangle 0: contains NaN vertex (must be skipped safely)
+        // Triangle 1: collinear zero-area triangle anchoring mesh AABB at (0, 0) (must be skipped safely)
+        // Triangle 2: large valid triangle [100..1100] x [100..1100] for per-triangle boundary tolerance check
+        final float[] positions = new float[] {
+            Float.NaN, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 5.0F, 5.0F, 10.0F, 10.0F, 100.0F, 100.0F, 1100.0F,
+            100.0F, 100.0F, 1100.0F
+        };
+        final float[] uvs = new float[] {
+            0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F,
+            0.0F, 0.0F, 0.5F, 0.5F, 1.0F, 1.0F,
+            0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F
+        };
+        final int[] indices = new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8};
+        final McpMeshRasterizer.PickMesh mesh = new McpMeshRasterizer.PickMesh(
+                "mesh_edge", "Edge", null, null, 100, 0, 1.0F, true, positions, uvs, indices, null);
+
+        // Point slightly below y=100 edge of the 1000-wide triangle: w2 = -5e-8 (inside -MIN_AREA_EPSILON = -1e-7),
+        // even though distance to edge is 5e-5 > MIN_EXTENT_EPSILON (1e-5). The span-scaled AABB margin must NOT reject
+        // it.
+        final List<McpMeshRasterizer.PickHit> boundaryHits = McpMeshRasterizer.pickPoints(
+                        List.of(mesh),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(600.0, 100.0 - 5.0e-5)),
+                        null,
+                        0.0,
+                        false,
+                        5)
+                .get(0)
+                .hits();
+        assertEquals(1, boundaryHits.size(), "boundary point within barycentric tolerance must hit");
+        assertEquals(2, boundaryHits.get(0).triangleIndex());
+        assertEquals(0.0, boundaryHits.get(0).distanceModel(), 1.0e-9);
+
+        // Equidistant edge tie-breaking: right triangle A(0,0), B(1,0), C(0,1); query at (-0.1, -0.1)
+        // is equidistant to vertex A on edge AB (t=0 -> w0=1, w1=0, w2=0) and edge CA (t=1 -> w0=1, w1=0, w2=0).
+        // Query at (1.1, -0.1) is equidistant to vertex B on edge AB (t=1) and edge BC (t=0).
+        // Edge AB must win with exact barycentric (0, 1, 0) and hit (1, 0).
+        final float[] unitTri = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
+        final float[] unitUv = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
+        final McpMeshRasterizer.PickMesh unitMesh = new McpMeshRasterizer.PickMesh(
+                "mesh_unit", "Unit", null, null, 100, 0, 1.0F, true, unitTri, unitUv, new int[] {0, 1, 2}, null);
+        final List<McpMeshRasterizer.PickHit> radiusHits = McpMeshRasterizer.pickPoints(
+                        List.of(unitMesh),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(1.1, -0.1)),
+                        null,
+                        0.2,
+                        false,
+                        5)
+                .get(0)
+                .hits();
+        assertEquals(1, radiusHits.size());
+        final McpMeshRasterizer.PickHit hit = radiusHits.get(0);
+        assertEquals(Math.hypot(0.1, 0.1), hit.distanceModel(), 1.0e-9);
+        assertEquals(1.0, hit.hitModelX(), 1.0e-9);
+        assertEquals(0.0, hit.hitModelY(), 1.0e-9);
+        assertEquals(0.0, hit.w0(), 1.0e-9);
+        assertEquals(1.0, hit.w1(), 1.0e-9);
+        assertEquals(0.0, hit.w2(), 1.0e-9);
+    }
+
+    @Test
+    void pickHandlesHighTriangleCountMultiMeshBatchQueries() {
+        // 16 meshes on a 4x4 grid, each subdivided into 32x32 quads (2048 triangles/mesh = 32,768 triangles total),
+        // queried with 64 points (MAX_PICK_POINTS) in both exact and radius modes.
+        final int gridN = 32;
+        final List<McpMeshRasterizer.PickMesh> meshes = new ArrayList<>();
+        int stable = 0;
+        for (int gy = 0; gy < 4; gy++) {
+            for (int gx = 0; gx < 4; gx++) {
+                final float[] pos = new float[(gridN + 1) * (gridN + 1) * 2];
+                final float[] uv = new float[pos.length];
+                for (int y = 0; y <= gridN; y++) {
+                    for (int x = 0; x <= gridN; x++) {
+                        final int vIdx = (y * (gridN + 1) + x) * 2;
+                        pos[vIdx] = gx * 2.0F + (float) x / gridN;
+                        pos[vIdx + 1] = gy * 2.0F + (float) y / gridN;
+                        uv[vIdx] = (float) x / gridN;
+                        uv[vIdx + 1] = (float) y / gridN;
+                    }
+                }
+                final int[] idx = new int[gridN * gridN * 6];
+                int p = 0;
+                for (int y = 0; y < gridN; y++) {
+                    for (int x = 0; x < gridN; x++) {
+                        final int v00 = y * (gridN + 1) + x;
+                        final int v10 = v00 + 1;
+                        final int v01 = v00 + (gridN + 1);
+                        final int v11 = v01 + 1;
+                        idx[p++] = v00;
+                        idx[p++] = v10;
+                        idx[p++] = v11;
+                        idx[p++] = v00;
+                        idx[p++] = v11;
+                        idx[p++] = v01;
+                    }
+                }
+                final String id = "grid_" + gx + "_" + gy;
+                meshes.add(new McpMeshRasterizer.PickMesh(
+                        id,
+                        id,
+                        null,
+                        null,
+                        100 + stable,
+                        stable,
+                        1.0F,
+                        true,
+                        pos,
+                        uv,
+                        idx,
+                        null,
+                        McpMeshRasterizer.computePositionAabb(pos)));
+                stable++;
+            }
+        }
+
+        final List<McpMeshRasterizer.PickQueryPoint> queries = new ArrayList<>(64);
+        for (int i = 0; i < 64; i++) {
+            final int gx = i % 4;
+            final int gy = (i / 4) % 4;
+            // Alternate between interior points (exact hits) and slight-margin points (radius hits).
+            final double offset = (i / 16) % 2 == 0 ? 0.5 : -0.02;
+            queries.add(new McpMeshRasterizer.PickQueryPoint(gx * 2.0 + offset, gy * 2.0 + 0.5));
+        }
+
+        final List<McpMeshRasterizer.PickPointResult> exactResults = McpMeshRasterizer.pickPoints(
+                meshes, Map.of(), Map.of(), Map.of(), Map.of(), queries, null, 0.0, false, 4);
+        assertEquals(64, exactResults.size());
+        for (int i = 0; i < 64; i++) {
+            final int gx = i % 4;
+            final int gy = (i / 4) % 4;
+            final boolean expectExact = (i / 16) % 2 == 0;
+            final List<McpMeshRasterizer.PickHit> hits = exactResults.get(i).hits();
+            if (expectExact) {
+                assertEquals(1, hits.size(), "query " + i + " should hit exact mesh");
+                assertEquals("grid_" + gx + "_" + gy, hits.get(0).artMeshId());
+                assertEquals(0.0, hits.get(0).distanceModel(), 1.0e-9);
+            } else {
+                assertTrue(hits.isEmpty(), "query " + i + " should miss at radius=0");
+            }
+        }
+
+        final List<McpMeshRasterizer.PickPointResult> radiusResults = McpMeshRasterizer.pickPoints(
+                meshes, Map.of(), Map.of(), Map.of(), Map.of(), queries, null, 0.05, false, 4);
+        assertEquals(64, radiusResults.size());
+        for (int i = 0; i < 64; i++) {
+            final int gx = i % 4;
+            final int gy = (i / 4) % 4;
+            final boolean expectExact = (i / 16) % 2 == 0;
+            final List<McpMeshRasterizer.PickHit> hits = radiusResults.get(i).hits();
+            assertEquals(1, hits.size(), "query " + i + " should hit within radius=0.05");
+            assertEquals("grid_" + gx + "_" + gy, hits.get(0).artMeshId());
+            if (expectExact) {
+                assertEquals(0.0, hits.get(0).distanceModel(), 1.0e-9);
+            } else {
+                assertEquals(0.02, hits.get(0).distanceModel(), 1.0e-5);
+            }
+        }
+    }
+
+    private static final class Fixture {
+        final TexturePixels atlasRaster;
+        final Map<String, Drawable> drawables = new LinkedHashMap<>();
+        final Map<String, Deformer> deformers = new LinkedHashMap<>();
+        final Map<String, Part> parts = new LinkedHashMap<>();
+        final Map<String, AtomicInteger> textureReadCounts = new LinkedHashMap<>();
+        final Map<String, String> atlasByMesh = new LinkedHashMap<>();
+        final Map<String, TexturePixels> rasterByMesh = new LinkedHashMap<>();
+        boolean enableTextureInput = true;
+        List<AtlasTexture> atlases;
+        final McpToolCatalog tools;
+
+        Fixture() {
+            final int size = 32;
+            final int[] argb = new int[size * size];
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    // Top-left corner (x < 4, y < 4) is transparent for alpha-picking tests;
+                    // Left half = opaque red, right half = opaque blue.
+                    if (x < 4 && y < 4) {
+                        argb[y * size + x] = 0x00000000;
+                    } else {
+                        argb[y * size + x] = x < size / 2 ? 0xFFFF2020 : 0xFF2040FF;
+                    }
+                }
+            }
+            this.atlasRaster = new TexturePixels(size, size, argb);
+            this.atlases = List.of(proxy(AtlasTexture.class, (m, a) -> switch (m) {
+                case "id" -> new TextureAtlasId("atlas-0");
+                case "name" -> "texture_00";
+                case "width" -> size;
+                case "height" -> size;
+                case "atlasVersion" -> 1;
+                case "modelImageCount" -> 2;
+                default -> throw new AssertionError(m);
+            }));
+
+            parts.put("part_body", part("part_body", "Body", null));
+            parts.put("part_arm", part("part_arm", "Arm", "part_body"));
+
+            deformers.put("arm_root", deformer("arm_root", "Arm Root", null, "part_body", WarpDeformer.class));
+            deformers.put(
+                    "hand_rot", deformer("hand_rot", "Hand Rotation", "arm_root", "part_arm", RotationDeformer.class));
+
+            // mesh_upper: covers [-1..1, -1..1], red left half of atlas, drawOrder 100
+            drawables.put(
+                    "mesh_upper",
+                    drawable(
+                            "mesh_upper",
+                            "Upper Arm",
+                            "arm_root",
+                            "part_body",
+                            100,
+                            1.0F,
+                            true,
+                            new float[] {-1, -1, 1, -1, 1, 1, -1, 1},
+                            new float[] {0.0F, 0.0F, 0.45F, 0.0F, 0.45F, 1.0F, 0.0F, 1.0F},
+                            new int[] {0, 1, 2, 0, 2, 3}));
+            // mesh_hand: covers [-0.5..0.5, -0.5..0.5] overlapping center, blue right half of atlas, drawOrder 200
+            drawables.put(
+                    "mesh_hand",
+                    drawable(
+                            "mesh_hand",
+                            "Hand",
+                            "hand_rot",
+                            "part_arm",
+                            200,
+                            1.0F,
+                            true,
+                            new float[] {-0.5F, -0.5F, 0.5F, -0.5F, 0.5F, 0.5F, -0.5F, 0.5F},
+                            new float[] {0.55F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.55F, 1.0F},
+                            new int[] {0, 1, 2, 0, 2, 3}));
+            // mesh_hidden: under arm_root but hidden
+            drawables.put(
+                    "mesh_hidden",
+                    drawable(
+                            "mesh_hidden",
+                            "Hidden Sleeve",
+                            "arm_root",
+                            "part_body",
+                            50,
+                            1.0F,
+                            false,
+                            new float[] {-1, -1, 0, -1, 0, 0, -1, 0},
+                            new float[] {0.0F, 0.0F, 0.45F, 0.0F, 0.45F, 1.0F, 0.0F, 1.0F},
+                            new int[] {0, 1, 2, 0, 2, 3}));
+
+            final ModelTextures textures = proxy(ModelTextures.class, (m, a) -> switch (m) {
+                case "textureAtlases" -> atlases;
+                case "textureInput" -> {
+                    final ArtMeshId id = (ArtMeshId) a[0];
+                    if (!enableTextureInput || atlases.isEmpty()) {
+                        yield Optional.empty();
+                    }
+                    final String atlasId = atlasByMesh.getOrDefault(id.value(), "atlas-0");
+                    yield Optional.of(new ArtMeshTextureInput(
+                            id,
+                            new ModelId("model"),
+                            1L,
+                            ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                            Optional.empty(),
+                            Optional.of(new TextureAtlasId(atlasId))));
+                }
+                default -> throw new AssertionError("Unexpected ModelTextures call: " + m);
+            });
+
+            final CubismModel model = proxy(CubismModel.class, (m, a) -> switch (m) {
+                case "id" -> new ModelId("model");
+                case "parameters" -> proxy(Parameters.class, (pm, pa) -> List.of());
+                case "textures" -> textures;
+                case "parts" ->
+                    proxy(Parts.class, (pm, pa) -> switch (pm) {
+                        case "all" -> List.copyOf(parts.values());
+                        case "find" -> {
+                            final Part found = parts.get(((PartId) pa[0]).value());
+                            if (found == null) throw new NoSuchElementException("missing part");
+                            yield found;
+                        }
+                        default -> throw new AssertionError(pm);
+                    });
+                case "drawables" ->
+                    proxy(Drawables.class, (dm, da) -> switch (dm) {
+                        case "all" -> List.copyOf(drawables.values());
+                        case "find" -> {
+                            final Drawable found = drawables.get(((ArtMeshId) da[0]).value());
+                            if (found == null) throw new NoSuchElementException("missing mesh");
+                            yield found;
+                        }
+                        default -> throw new AssertionError(dm);
+                    });
+                case "deformers" ->
+                    proxy(Deformers.class, (dm, da) -> switch (dm) {
+                        case "all" -> List.copyOf(deformers.values());
+                        case "find" -> {
+                            final Deformer found = deformers.get(((DeformerId) da[0]).value());
+                            if (found == null) throw new NoSuchElementException("missing deformer");
+                            yield found;
+                        }
+                        default -> throw new AssertionError(dm);
+                    });
+                case "aliases" -> proxy(dev.turboism.sdk.cubism.model.Aliases.class, (am, aa) -> List.of());
+                case "artPaths" -> proxy(dev.turboism.sdk.cubism.model.ArtPaths.class, (am, aa) -> List.of());
+                default -> throw new AssertionError("Unexpected CubismModel call: " + m);
+            });
+
+            final ModelSnapshot modelSnap =
+                    new ModelSnapshot("model", "Model", List.of(), List.of(), List.of(), List.of());
+            final DocumentSnapshot docSnap =
+                    new DocumentSnapshot("doc", "Model", "Model.cmo3", Optional.empty(), Optional.of(modelSnap));
+            final HistorySnapshot historySnap =
+                    new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 1, 1, 0, List.of(), false, false);
+
+            final CubismFacade cubism = proxy(CubismFacade.class, (m, a) -> switch (m) {
+                case "activeModelDocument" -> Optional.of(docSnap);
+                case "activeModel" -> Optional.of(modelSnap);
+                case "model" -> proxy(dev.turboism.sdk.cubism.model.CubismModelAccess.class, (mm, ma) -> model);
+                case "history" -> proxy(dev.turboism.sdk.cubism.history.CubismHistory.class, (hm, ha) -> historySnap);
+                default -> throw new AssertionError("Unexpected CubismFacade call: " + m);
+            });
+
+            final McpExecutionBridge execution =
+                    new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
+            final McpRenderDomain renderDomain = new McpRenderDomain(cubism, execution);
+            this.tools = new McpVisualInspectDomain(cubism, execution, renderDomain).tools();
+        }
+
+        private Part part(final String id, final String name, final String parentId) {
+            return proxy(Part.class, (m, a) -> switch (m) {
+                case "id" -> new PartId(id);
+                case "name" -> name;
+                case "parentId", "parentPartId" ->
+                    parentId == null ? Optional.empty() : Optional.of(new PartId(parentId));
+                case "visible", "visibleInHierarchy" -> true;
+                case "getOpacity" -> 1.0F;
+                case "multiplyColor", "screenColor" -> null;
+                case "maskIds" -> List.of();
+                case "invertClippingMask" -> false;
+                default -> throw new AssertionError("Unexpected Part call: " + m);
+            });
+        }
+
+        private Deformer deformer(
+                final String id,
+                final String name,
+                final String parentId,
+                final String parentPartId,
+                final Class<? extends Deformer> type) {
+            return proxy(type, (m, a) -> switch (m) {
+                case "id" -> new DeformerId(id);
+                case "name" -> name;
+                case "parentDeformerId" -> parentId == null ? Optional.empty() : Optional.of(new DeformerId(parentId));
+                case "parentPartId" -> parentPartId == null ? Optional.empty() : Optional.of(new PartId(parentPartId));
+                case "visible", "visibleInHierarchy" -> true;
+                case "evaluationSnapshot" -> {
+                    if (type == WarpDeformer.class) {
+                        final List<Point2> pts = List.of(
+                                new Point2(-1.1F, -1.1F),
+                                new Point2(1.1F, -1.1F),
+                                new Point2(-1.1F, 1.1F),
+                                new Point2(1.1F, 1.1F));
+                        yield new WarpEvaluationSnapshot(
+                                new DeformerId(id),
+                                "guid-" + id,
+                                1,
+                                1,
+                                false,
+                                pts,
+                                pts,
+                                Optional.empty(),
+                                false,
+                                true,
+                                false,
+                                false);
+                    }
+                    final RotationDeformerForm form = new RotationDeformerForm(25.0F, 0.0F, 0.0F, 1.0F, false, false);
+                    yield new RotationEvaluationSnapshot(
+                            new DeformerId(id),
+                            "guid-" + id,
+                            0.0F,
+                            form,
+                            form,
+                            Optional.empty(),
+                            false,
+                            true,
+                            false,
+                            false);
+                }
+                default -> throw new AssertionError("Unexpected Deformer call: " + m);
+            });
+        }
+
+        private Drawable drawable(
+                final String id,
+                final String name,
+                final String parentDeformerId,
+                final String parentPartId,
+                final int drawOrder,
+                final float opacity,
+                final boolean visible,
+                final float[] positions,
+                final float[] uvs,
+                final int[] indices) {
+            return drawableWithForms(
+                    id,
+                    name,
+                    parentDeformerId,
+                    parentPartId,
+                    drawOrder,
+                    opacity,
+                    visible,
+                    positions,
+                    positions,
+                    positions,
+                    uvs,
+                    indices);
+        }
+
+        Drawable drawableWithForms(
+                final String id,
+                final String name,
+                final String parentDeformerId,
+                final String parentPartId,
+                final int drawOrder,
+                final float opacity,
+                final boolean visible,
+                final float[] vertexPositions,
+                final float[] evaluatedPositions,
+                final float[] restPositions,
+                final float[] uvs,
+                final int[] indices) {
+            final List<Point2> restPoints = toPoints(restPositions);
+            final List<Point2> evalPoints = toPoints(evaluatedPositions);
+            final List<Point2> uvPoints = toPoints(uvs);
+            final List<Integer> idxList = Arrays.stream(indices).boxed().toList();
+            final ArtMeshGeometry restGeometry = new ArtMeshGeometry(restPoints, uvPoints, idxList);
+            final ArtMeshAuthoringSnapshot authoringSnapshot = new ArtMeshAuthoringSnapshot(
+                    new ArtMeshId(id), "guid-" + id, restGeometry, List.of(), List.of(), List.of(), List.of());
+            final ArtMeshEvaluationSnapshot.ParameterState emptyParams =
+                    new ArtMeshEvaluationSnapshot.ParameterState(0, List.of());
+            final ArtMeshEvaluationSnapshot evaluationSnapshot = new ArtMeshEvaluationSnapshot(
+                    new ArtMeshId(id),
+                    "guid-" + id,
+                    Optional.of(new ArtMeshEvaluationSnapshot.Form(evalPoints, drawOrder, "CANVAS", true)),
+                    emptyParams,
+                    emptyParams,
+                    0L);
+            return proxy(Drawable.class, (m, a) -> switch (m) {
+                case "id" -> new ArtMeshId(id);
+                case "name" -> name;
+                case "guid" -> "guid-" + id;
+                case "parentDeformerId" ->
+                    parentDeformerId == null ? Optional.empty() : Optional.of(new DeformerId(parentDeformerId));
+                case "parentPartId" -> parentPartId == null ? Optional.empty() : Optional.of(new PartId(parentPartId));
+                case "drawOrder" -> drawOrder;
+                case "getOpacity" -> opacity;
+                case "visible", "visibleInHierarchy" -> visible;
+                case "blendMode" -> BlendMode.NORMAL;
+                case "multiplyColor" -> new Color(1, 1, 1, 1);
+                case "screenColor" -> new Color(0, 0, 0, 1);
+                case "maskIds" -> List.of();
+                case "invertedMask" -> false;
+                case "textureIndex" -> 0;
+                case "texturePixels" -> {
+                    textureReadCounts
+                            .computeIfAbsent(id, k -> new AtomicInteger())
+                            .incrementAndGet();
+                    yield Optional.of(rasterByMesh.getOrDefault(id, atlasRaster));
+                }
+                case "vertexPositions" -> floatSeq(vertexPositions);
+                case "vertexUvs" -> floatSeq(uvs);
+                case "indices" -> intSeq(indices);
+                case "geometry" -> restGeometry;
+                case "authoringSnapshot" -> authoringSnapshot;
+                case "evaluationSnapshot" -> evaluationSnapshot;
+                default -> throw new AssertionError("Unexpected Drawable call: " + m);
+            });
+        }
+
+        int textureReadsFor(final String meshId) {
+            final AtomicInteger counter = textureReadCounts.get(meshId);
+            return counter == null ? 0 : counter.get();
+        }
+
+        void resetTextureReads() {
+            textureReadCounts.values().forEach(counter -> counter.set(0));
+        }
+
+        private static List<Point2> toPoints(final float[] coords) {
+            final List<Point2> list = new ArrayList<>(coords.length / 2);
+            for (int i = 0; i + 1 < coords.length; i += 2) {
+                list.add(new Point2(coords[i], coords[i + 1]));
+            }
+            return list;
+        }
+
+        private static FloatSequence floatSeq(final float[] values) {
+            return new FloatSequence() {
+                @Override
+                public int size() {
+                    return values.length;
+                }
+
+                @Override
+                public float get(final int index) {
+                    return values[index];
+                }
+            };
+        }
+
+        private static IntSequence intSeq(final int[] values) {
+            return new IntSequence() {
+                @Override
+                public int size() {
+                    return values.length;
+                }
+
+                @Override
+                public int get(final int index) {
+                    return values[index];
+                }
+            };
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> T proxy(final Class<T> type, final BiFunction<String, Object[], Object> fn) {
+            return (T) Proxy.newProxyInstance(
+                    type.getClassLoader(), new Class<?>[] {type}, (p, m, a) -> fn.apply(m.getName(), a));
+        }
+    }
+}

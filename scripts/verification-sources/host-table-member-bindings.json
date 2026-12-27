@@ -725,6 +725,22 @@
         "owner": "@core.a",
         "memberKind": "field"
       },
+      "exportEntryMethod": {
+        "owner": "com/live2d/cubism/doc/model/exporter/b",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/ui/window/V;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function2;)V",
+        "overrides": {
+          "5.0.00..5.0.02": {
+            "descriptor": "(Lcom/live2d/ui/window/Y;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function1;)V"
+          },
+          "5.0.03..5.0.06": {
+            "descriptor": "(Lcom/live2d/ui/window/X;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function1;)V"
+          },
+          "5.1.00..5.2.03": {
+            "descriptor": "(Lcom/live2d/ui/window/X;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function2;)V"
+          }
+        }
+      },
       "factoryMethod": {
         "owner": "com/live2d/graphics3d/a",
         "memberKind": "method"
@@ -1651,6 +1667,31 @@
       "pageStateSecondaryAccessor": {
         "owner": "com/live2d/core/a",
         "memberKind": "method"
+      },
+      "partPackageCompanionExportMethod": {
+        "owner": "@value:partPackageCompanionClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;)Lcom/live2d/cubism/doc/selection/clipboard/PartExportData;"
+      },
+      "partPackageCompanionImportMethod": {
+        "owner": "@value:partPackageCompanionClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/selection/clipboard/PartExportData;Lcom/live2d/cubism/doc/selection/clipboard/b;)V"
+      },
+      "partPackageConstantsSingletonField": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "field",
+        "descriptor": "@value:partPackageConstantsSingletonDescriptor"
+      },
+      "partPackageFileExtensionMethod": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
+      "partPackageFormatVersionMethod": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "method",
+        "descriptor": "()I"
       },
       "partsMethod": {
         "owner": "com/live2d/cubism/view/context/actionManager/N",

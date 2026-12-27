@@ -8,9 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.event.failure.ExceptionAdvice;
+import dev.turboism.core.event.failure.FailureContext;
+import dev.turboism.core.event.failure.HandlesException;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.core.OwnedModel;
+import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
 import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
@@ -19,13 +23,16 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.PluginCustomEvent;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -36,6 +43,8 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -607,6 +616,312 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
         }
     }
 
+    @Test
+    void closingRegistrationsNotifiesCallbackReleaseAcrossExplicitEnableAndSessionClose() throws Exception {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final Harness harness = new Harness(broker, new RecordingDispatcher());
+        try {
+            final long busHandle = harness.handleFor(harness.bus);
+            harness.session.handleOverload(EventBus.class.getName(), "subscribe", busHandle, subscribeArgs(101));
+            harness.session.beginEnablePhase();
+            final long enableHandle102 = harness.handleOf(harness.session.handleOverload(
+                    EventBus.class.getName(), "subscribe", busHandle, subscribeArgs(102)));
+            harness.session.handleOverload(EventBus.class.getName(), "subscribe", busHandle, subscribeArgs(103));
+
+            assertTrue(harness.releasedCallbacks.isEmpty());
+
+            // Explicit close via AutoCloseable fallback immediately notifies CB_RELEASE for 102
+            harness.session.handleOverload(Registration.class.getName(), "close", enableHandle102, List.of());
+            assertEquals(List.of(List.of(102)), harness.releasedCallbacks);
+
+            // Enable-phase drain notifies CB_RELEASE for remaining enable callback 103
+            harness.session.closeEnablePhaseRegistrations();
+            assertEquals(List.of(List.of(102), List.of(103)), harness.releasedCallbacks);
+
+            // Session close notifies CB_RELEASE for init-phase callback 101
+            harness.session.close();
+            assertEquals(List.of(List.of(102), List.of(103), List.of(101)), harness.releasedCallbacks);
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void subscribeDescriptorPreservesFailureBoundaryAndNoFailureInterceptionOnPluginEventBus() throws Exception {
+        final List<RuntimeEventBroker.SubscriberFailure> recordedFailures = new CopyOnWriteArrayList<>();
+        final List<FailureContext> adviceContexts = new CopyOnWriteArrayList<>();
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final RuntimeEventBroker broker =
+                new RuntimeEventBroker(scheduler, 64, ignored -> {}, recordedFailures::add, Duration.ofMillis(75));
+        final var owner = broker.admit(PLUGIN_ID);
+        owner.activate();
+        final DescriptorFailureAdvice advice = new DescriptorFailureAdvice(adviceContexts);
+        broker.registerAnnotated(owner.key(), List.of(), List.of(advice));
+
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final PythonSdkGatewaySession.CallbackSender failingSender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                    throw new IllegalStateException("handler boom " + callbackId);
+                }
+
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId,
+                        final String methodName,
+                        final long rootContextHandleId,
+                        final List<Object> wireArgs,
+                        final String eventTypeName,
+                        final long slowThresholdNanos) {
+                    throw new IllegalStateException("handler boom " + callbackId);
+                }
+            };
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    FakePluginContext.builder()
+                            .eventBus(bus)
+                            .permissions(List.of(permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                            .build(),
+                    null,
+                    handles,
+                    new RecordingDispatcher(),
+                    null,
+                    failingSender,
+                    Duration.ofSeconds(5));
+
+            final long busHandle = ((Number) ((Map<?, ?>) session.toWire(bus)).get("$h")).longValue();
+            // Handler A: intercepted by @ExceptionAdvice (noFailureInterception = false)
+            final Map<String, Object> descMapA = Map.of(
+                    "eventType", ScriptEvent.class.getName(),
+                    "priority", Map.of("v", "NORMAL"),
+                    "threadAffinity", Map.of("v", "ASYNC"),
+                    "failureBoundary", "boundary.intercepted",
+                    "noFailureInterception", Boolean.FALSE,
+                    "signature", "plugin#handler_a",
+                    "listener", Map.of("$cb", 201));
+            session.handleOverload(EventBus.class.getName(), "subscribeDescriptor", busHandle, List.of(descMapA));
+
+            // Handler B: bypasses @ExceptionAdvice (noFailureInterception = true)
+            final Map<String, Object> descMapB = Map.of(
+                    "eventType", ScriptEvent.class.getName(),
+                    "priority", Map.of("v", "NORMAL"),
+                    "threadAffinity", Map.of("v", "ASYNC"),
+                    "failureBoundary", "boundary.unintercepted",
+                    "noFailureInterception", Boolean.TRUE,
+                    "signature", "plugin#handler_b",
+                    "listener", Map.of("$cb", 202));
+            session.handleOverload(EventBus.class.getName(), "subscribeDescriptor", busHandle, List.of(descMapB));
+
+            assertEquals(2, session.liveRegistrationCount());
+            broker.publish(owner.key(), new ScriptEvent("trigger"));
+
+            final long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while ((adviceContexts.size() < 1 || recordedFailures.size() < 2) && System.nanoTime() < deadline) {
+                Thread.sleep(10L);
+            }
+
+            assertEquals(1, adviceContexts.size(), "Only handler A should be intercepted by @ExceptionAdvice");
+            assertEquals("boundary.intercepted", adviceContexts.get(0).operationId());
+            assertEquals(2, recordedFailures.size());
+            final long advisedCount = recordedFailures.stream()
+                    .filter(RuntimeEventBroker.SubscriberFailure::advised)
+                    .count();
+            final long unadvisedCount =
+                    recordedFailures.stream().filter(f -> !f.advised()).count();
+            assertEquals(1L, advisedCount, "Handler A failure must be marked advised");
+            assertEquals(1L, unadvisedCount, "Handler B failure must bypass @ExceptionAdvice");
+
+            session.close();
+            assertEquals(0, session.liveRegistrationCount());
+            assertFalse(broker.hasObserversFor(ScriptEvent.class));
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @ExceptionAdvice
+    public static final class DescriptorFailureAdvice {
+        private final List<FailureContext> contexts;
+
+        DescriptorFailureAdvice(final List<FailureContext> contexts) {
+            this.contexts = contexts;
+        }
+
+        @HandlesException(IllegalStateException.class)
+        public void onFailure(final IllegalStateException failure, final FailureContext context) {
+            contexts.add(context);
+        }
+    }
+
+    @Test
+    void subscribeDescriptorFallsBackCleanlyForNonPluginEventBus() throws Exception {
+        final RecordingGatewayEventBus bus = new RecordingGatewayEventBus();
+        final Harness harness = new Harness(bus, new RecordingDispatcher());
+        try {
+            final long busHandle = harness.handleFor(bus);
+            final Map<String, Object> customDesc = Map.of(
+                    "providerId",
+                    "dev.test.provider",
+                    "eventId",
+                    "demo.topic",
+                    "priority",
+                    Map.of("v", "NORMAL"),
+                    "threadAffinity",
+                    Map.of("v", "ASYNC"),
+                    "failureBoundary",
+                    "boundary.custom",
+                    "noFailureInterception",
+                    Boolean.TRUE,
+                    "signature",
+                    "plugin#on_custom",
+                    "listener",
+                    Map.of("$cb", 301));
+            harness.session.handleOverload(
+                    EventBus.class.getName(), "subscribeDescriptor", busHandle, List.of(customDesc));
+
+            assertEquals(1, bus.liveSubscriptions());
+            assertEquals(1, harness.session.liveRegistrationCount());
+
+            harness.session.close();
+            assertEquals(0, bus.liveSubscriptions());
+            assertEquals(List.of(List.of(301)), harness.releasedCallbacks);
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void narrowedSessionSubscribeDescriptorFiltersRestrictedSubtypesOnRootEvent() throws Exception {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final PluginEventBus hostBus =
+                new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll());
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final List<Integer> deliveredCallbacks = new CopyOnWriteArrayList<>();
+        final List<List<Integer>> releasedCallbacks = new CopyOnWriteArrayList<>();
+        final PythonSdkGatewaySession.CallbackSender callbackSender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                deliveredCallbacks.add(callbackId);
+            }
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                releasedCallbacks.add(List.copyOf(callbackIds));
+            }
+        };
+        final PluginContext hostContext = FakePluginContext.builder()
+                .eventBus(hostBus)
+                .permissions(List.of(
+                        permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                        permission(PermissionIds.TURBOISM_EVENT_PUBLISH),
+                        permission(PermissionIds.TURBOISM_CUBISM_MODEL_READ)))
+                .build();
+        final PythonSdkGatewaySession narrowedSession = new PythonSdkGatewaySession(
+                OWNER_ID,
+                hostContext,
+                Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                handles,
+                new RecordingDispatcher(),
+                null,
+                callbackSender,
+                Duration.ofSeconds(5));
+        try {
+            final PluginContext effectiveContext =
+                    (PluginContext) handles.resolve(OWNER_ID, narrowedSession.rootContextHandleId());
+            final long narrowedBusHandle =
+                    handles.register(OWNER_ID, effectiveContext.eventBus(), EventBus.class.getName());
+
+            // Subscribing directly to a restricted Cubism event via subscribeDescriptor must fail closed
+            // and release the wire callback ID allocated for that failed call.
+            final Map<String, Object> deniedDesc = Map.of(
+                    "eventType",
+                    SelectionChangedEvent.class.getName(),
+                    "priority",
+                    Map.of("v", "NORMAL"),
+                    "threadAffinity",
+                    Map.of("v", "ASYNC"),
+                    "listener",
+                    Map.of("$cb", 401));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedSession.handleOverload(
+                            EventBus.class.getName(), "subscribeDescriptor", narrowedBusHandle, List.of(deniedDesc)));
+            assertEquals(List.of(List.of(401)), releasedCallbacks);
+
+            // Subscribing to root EventBus.TurboismEvent via subscribeDescriptor must succeed,
+            // deliver permitted events, and filter out restricted Cubism subtypes outside the narrowed grant.
+            final Map<String, Object> rootDesc = Map.of(
+                    "eventType",
+                    EventBus.TurboismEvent.class.getName(),
+                    "priority",
+                    Map.of("v", "NORMAL"),
+                    "threadAffinity",
+                    Map.of("v", "ASYNC"),
+                    "failureBoundary",
+                    "narrowed.root.boundary",
+                    "signature",
+                    "script#on_root",
+                    "listener",
+                    Map.of("$cb", 402));
+            narrowedSession.handleOverload(
+                    EventBus.class.getName(), "subscribeDescriptor", narrowedBusHandle, List.of(rootDesc));
+
+            // Publish a restricted Cubism event: must be filtered out by NarrowedEventBus per-event enforcement.
+            final SelectionSummary emptySelection = new SelectionSummary(
+                    Optional.empty(), Optional.empty(), Optional.empty(), List.of(), List.of(), List.of(), List.of());
+            broker.publishRuntime(new SelectionChangedEvent(emptySelection, emptySelection));
+            assertTrue(
+                    deliveredCallbacks.isEmpty(),
+                    "narrowed subscribeDescriptor on TurboismEvent must not receive restricted Cubism subtypes");
+
+            // Publish an unrestricted runtime event: must still be delivered to root TurboismEvent subscriber.
+            broker.publishRuntime(new ScriptEvent("allowed"));
+            assertEquals(List.of(402), deliveredCallbacks);
+
+            narrowedSession.close();
+            assertEquals(List.of(List.of(401), List.of(402)), releasedCallbacks);
+        } finally {
+            narrowedSession.close();
+            scope.close();
+        }
+    }
+
+    @Test
+    void failedInvokeAndOverloadCallsEmitCbReleaseForWireCallbacks() throws Exception {
+        final RecordingDispatcher dispatcher = new RecordingDispatcher();
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), dispatcher);
+        try {
+            final long busHandle = harness.handleFor(harness.bus);
+            final int failingMethodId = dispatcher.registerMethod(EventBus.class.getName(), "failingOp");
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> harness.session.handleInvoke(
+                            failingMethodId,
+                            busHandle,
+                            List.of(Map.of("$cb", 501), Map.of("$cbm", Map.of("onEvent", 502, "onError", 503)))));
+            assertEquals(1, harness.releasedCallbacks.size());
+            assertEquals(Set.of(501, 502, 503), Set.copyOf(harness.releasedCallbacks.get(0)));
+
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> harness.session.handleOverload(
+                            EventBus.class.getName(), "unknownOverload", busHandle, List.of(Map.of("$cb", 504))));
+            assertEquals(2, harness.releasedCallbacks.size());
+            assertEquals(List.of(504), harness.releasedCallbacks.get(1));
+        } finally {
+            harness.close();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static <T extends AutoCloseable> T recordingCloseableProxy(
             final Class<T> iface,
@@ -699,6 +1014,7 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
         private final EventBus bus;
         private final PythonSdkGatewaySession session;
         private final List<String> closeOrder = new CopyOnWriteArrayList<>();
+        private final List<List<Integer>> releasedCallbacks = new CopyOnWriteArrayList<>();
 
         private Harness(final RuntimeEventBroker broker, final RecordingDispatcher dispatcher) {
             this(new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll()), dispatcher);
@@ -709,6 +1025,16 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             this.handles = new ObjectHandleRegistry();
             this.handles.openBucket(OWNER_ID, scope);
             this.bus = bus;
+            final PythonSdkGatewaySession.CallbackSender callbackSender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+                @Override
+                public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                    releasedCallbacks.add(List.copyOf(callbackIds));
+                }
+            };
             this.session = new PythonSdkGatewaySession(
                     OWNER_ID,
                     FakePluginContext.builder()
@@ -722,7 +1048,7 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
                     handles,
                     dispatcher,
                     null,
-                    (callbackId, rootContextHandleId, wireArgs) -> {},
+                    callbackSender,
                     Duration.ofSeconds(5));
         }
 
@@ -801,6 +1127,8 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             } else if ("unregister".equals(memberName(methodId))
                     && receiver instanceof FileChooserHistoryService.Registration registration) {
                 registration.unregister();
+            } else if ("failingOp".equals(memberName(methodId))) {
+                throw new IllegalArgumentException("simulated host rejection");
             }
             return null;
         }

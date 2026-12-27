@@ -12,7 +12,11 @@ import dev.turboism.core.event.RuntimeEventContractCatalog;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
+import dev.turboism.sdk.appearance.AppearanceBase;
+import dev.turboism.sdk.appearance.AppearanceChangedEvent;
+import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
@@ -26,16 +30,23 @@ import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
+import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
+import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus;
 import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.DeformerHooks;
 import dev.turboism.sdk.cubism.hook.DrawableHooks;
@@ -107,27 +118,11 @@ final class PythonSdkSyncContractDispatchTest {
 
             final CubismOperationEvent op = new CubismOperationEvent(
                     1L, CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
-            final CubismOperationEvent updateOp = new CubismOperationEvent(
-                    2L,
-                    CubismOperation.UPDATE_MODEL,
-                    CubismOperationOrigin.UNKNOWN,
-                    Optional.empty(),
-                    Optional.empty());
-            final List<EventBus.TurboismEvent> immutableBeforeEvents = List.of(
-                    new CubismOperationLifecycleEvent.Before(op),
-                    new ModelUpdateEvent.Before(updateOp),
-                    new PluginLifecycleEvent.Before("test.plugin", 1L, PluginLifecycleEvent.Phase.ENABLE),
-                    new BackupLifecycleEvent.Before("manual"),
-                    new HistoryLifecycleEvent.Before(HistoryLifecycleEvent.Kind.UNDO, Optional.empty()),
-                    new EditSessionLifecycleEvent.Before(
-                            EditSessionLifecycleEvent.Kind.OPEN,
-                            new DocumentId("doc-1"),
-                            "test.plugin",
-                            Optional.empty()),
-                    new TemporaryDeformLifecycleEvent.Before(
-                            TemporaryDeformLifecycleEvent.Kind.ACTIVATE, "test.plugin", "brush", "test.plugin#1:brush"),
-                    new ActionInvocationEvent.Before(
-                            new ActionInvocationEvent("action.id", "ctx", Optional.empty(), true, false)));
+            final List<EventBus.TurboismEvent> immutableBeforeEvents = allReadOnlyBeforeObservationEvents();
+            final Set<Class<? extends EventBus.TurboismEvent>> testedBeforeTypes = immutableBeforeEvents.stream()
+                    .map(EventBus.TurboismEvent::getClass)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            assertEquals(RuntimeEventContractCatalog.readOnlyBeforeObservationTypes(), testedBeforeTypes);
 
             for (final EventBus.TurboismEvent event : immutableBeforeEvents) {
                 listener.accept(event);
@@ -313,7 +308,7 @@ final class PythonSdkSyncContractDispatchTest {
     }
 
     @Test
-    void allFourBeforeVetoEventsDispatchSynchronouslyWithinCallbackScopeAndRejectPostCloseCancel() throws Exception {
+    void allBeforeVetoEventsDispatchSynchronouslyWithinCallbackScopeAndRejectPostCloseCancel() throws Exception {
         final DisposableScope scope = new DisposableScope();
         try {
             final ObjectHandleRegistry handles = new ObjectHandleRegistry();
@@ -367,21 +362,11 @@ final class PythonSdkSyncContractDispatchTest {
 
             @SuppressWarnings("unchecked")
             final Consumer<EventBus.TurboismEvent> consumer = session.fromWire(Map.of("$cb", 901), Consumer.class);
-
-            final List<Class<? extends EventBus.TurboismEvent>> vetoTypes = List.of(
-                    dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class,
-                    dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class,
-                    BackupLifecycleEvent.BeforeVeto.class,
-                    ActionInvocationEvent.BeforeVeto.class);
-            for (final Class<? extends EventBus.TurboismEvent> vetoType : vetoTypes) {
-                assertTrue(
-                        RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
-                        () -> "Expected synchronous classification for " + vetoType.getName());
-            }
-
+            final Set<Class<? extends EventBus.TurboismEvent>> testedVetoTypes = new java.util.LinkedHashSet<>();
             final Thread callerThread = Thread.currentThread();
 
             // 1. ProjectFileLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class);
             final var projectOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
                     dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
                     dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
@@ -395,12 +380,11 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("project-save-vetoed"), cb.event().cancellationReason());
             }
-            org.junit.jupiter.api.Assertions.assertThrows(
-                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 2. EditorExitEvent.BeforeVeto
-            final var editorSnapshot =
-                    new dev.turboism.sdk.cubism.EditorLifecycleSnapshot("test-host", java.time.Instant.EPOCH);
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class);
+            final var editorSnapshot = new EditorLifecycleSnapshot("test-host", java.time.Instant.EPOCH);
             cancelReasonToApply.set("editor-exit-vetoed");
             try (var cb = dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.openCallback(editorSnapshot)) {
                 consumer.accept(cb.event());
@@ -408,10 +392,10 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("editor-exit-vetoed"), cb.event().cancellationReason());
             }
-            org.junit.jupiter.api.Assertions.assertThrows(
-                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 3. BackupLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(BackupLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("backup-pass-vetoed");
             try (var cb = BackupLifecycleEvent.BeforeVeto.openCallback("backupNow")) {
                 consumer.accept(cb.event());
@@ -419,10 +403,10 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("backup-pass-vetoed"), cb.event().cancellationReason());
             }
-            org.junit.jupiter.api.Assertions.assertThrows(
-                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 4. ActionInvocationEvent.BeforeVeto
+            testedVetoTypes.add(ActionInvocationEvent.BeforeVeto.class);
             final var actionInvocation =
                     new ActionInvocationEvent("dev.example.p", "act.1", Optional.empty(), false, false);
             cancelReasonToApply.set("action-invoke-vetoed");
@@ -432,14 +416,10 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("action-invoke-vetoed"), cb.event().cancellationReason());
             }
-            org.junit.jupiter.api.Assertions.assertThrows(
-                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
-
-            assertEquals(4, syncCalls.get(), "All 4 BeforeVeto events must dispatch synchronously");
-            assertEquals(0, asyncCalls.size(), "BeforeVeto events must never dispatch asynchronously");
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 5. EditSessionLifecycleEvent.BeforeVeto
-            assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(EditSessionLifecycleEvent.BeforeVeto.class));
+            testedVetoTypes.add(EditSessionLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("edit-session-vetoed");
             try (var cb = EditSessionLifecycleEvent.BeforeVeto.openCallback(
                     EditSessionLifecycleEvent.Kind.OPEN, new DocumentId("doc-1"), "dev.example.p", Optional.empty())) {
@@ -448,12 +428,10 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("edit-session-vetoed"), cb.event().cancellationReason());
             }
-            org.junit.jupiter.api.Assertions.assertThrows(
-                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 6. TemporaryDeformLifecycleEvent.BeforeVeto
-            assertTrue(
-                    RuntimeEventContractCatalog.isSynchronousEventType(TemporaryDeformLifecycleEvent.BeforeVeto.class));
+            testedVetoTypes.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("temporary-deform-vetoed");
             try (var cb = TemporaryDeformLifecycleEvent.BeforeVeto.openCallback(
                     TemporaryDeformLifecycleEvent.Kind.ACTIVATE, "dev.example.p", "brush", "dev.example.p#1:brush")) {
@@ -462,10 +440,83 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("temporary-deform-vetoed"), cb.event().cancellationReason());
             }
-            org.junit.jupiter.api.Assertions.assertThrows(
-                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
-            assertEquals(6, syncCalls.get(), "All 6 BeforeVeto events must dispatch synchronously");
+            // 7. ExportLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ExportLifecycleEvent.BeforeVeto.class);
+            final var exportDescriptor = new ExportLifecycleEvent.Descriptor(
+                    ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                    ExportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                    Optional.of("doc-1"),
+                    Optional.of("model-1"),
+                    Optional.of("hero.moc3"),
+                    Optional.empty());
+            cancelReasonToApply.set("export-vetoed");
+            try (var cb = ExportLifecycleEvent.BeforeVeto.openCallback(exportDescriptor)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("export-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 8. ExternalAppLinkLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ExternalAppLinkLifecycleEvent.BeforeVeto.class);
+            final var externalAppDescriptor =
+                    ExternalAppLinkLifecycleEvent.Descriptor.simple(ExternalAppLinkLifecycleEvent.Operation.STOP);
+            cancelReasonToApply.set("external-app-link-vetoed");
+            try (var cb = ExternalAppLinkLifecycleEvent.BeforeVeto.openCallback(
+                    externalAppDescriptor, ExternalAppLinkStatus.unavailable())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("external-app-link-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 9. HistoryLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(HistoryLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("history-vetoed");
+            try (var cb =
+                    HistoryLifecycleEvent.BeforeVeto.openCallback(HistoryLifecycleEvent.Kind.UNDO, Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("history-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 10. EditorClipboardLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("clipboard-vetoed");
+            try (var cb = EditorClipboardLifecycleEvent.BeforeVeto.openCallback(
+                    EditorClipboardLifecycleEvent.Operation.COPY)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("clipboard-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 11. TextureAtlasLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("texture-atlas-vetoed");
+            try (var cb = TextureAtlasLifecycleEvent.BeforeVeto.openCallback(
+                    TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("texture-atlas-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
+                assertTrue(
+                        RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
+                        () -> "Expected synchronous classification for " + vetoType.getName());
+            }
+            assertEquals(RuntimeEventContractCatalog.beforeVetoEventTypes(), testedVetoTypes);
+            assertEquals(testedVetoTypes.size(), syncCalls.get(), "All BeforeVeto events must dispatch synchronously");
             assertEquals(0, asyncCalls.size(), "BeforeVeto events must never dispatch asynchronously");
         } finally {
             scope.close();
@@ -497,21 +548,11 @@ final class PythonSdkSyncContractDispatchTest {
                     CubismOperationOrigin.UNKNOWN,
                     Optional.empty(),
                     Optional.empty());
-            final List<EventBus.TurboismEvent> immutableBeforeEvents = List.of(
-                    new CubismOperationLifecycleEvent.Before(op),
-                    new ModelUpdateEvent.Before(updateOp),
-                    new PluginLifecycleEvent.Before("test.plugin", 1L, PluginLifecycleEvent.Phase.ENABLE),
-                    new BackupLifecycleEvent.Before("manual"),
-                    new HistoryLifecycleEvent.Before(HistoryLifecycleEvent.Kind.UNDO, Optional.empty()),
-                    new EditSessionLifecycleEvent.Before(
-                            EditSessionLifecycleEvent.Kind.OPEN,
-                            new DocumentId("doc-1"),
-                            "test.plugin",
-                            Optional.empty()),
-                    new TemporaryDeformLifecycleEvent.Before(
-                            TemporaryDeformLifecycleEvent.Kind.ACTIVATE, "test.plugin", "brush", "test.plugin#1:brush"),
-                    new ActionInvocationEvent.Before(
-                            new ActionInvocationEvent("action.id", "ctx", Optional.empty(), true, false)));
+            final List<EventBus.TurboismEvent> immutableBeforeEvents = allReadOnlyBeforeObservationEvents();
+            final Set<Class<? extends EventBus.TurboismEvent>> testedBeforeTypes = immutableBeforeEvents.stream()
+                    .map(EventBus.TurboismEvent::getClass)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            assertEquals(RuntimeEventContractCatalog.readOnlyBeforeObservationTypes(), testedBeforeTypes);
 
             for (int i = 0; i < immutableBeforeEvents.size(); i++) {
                 session.invokeEventSubscriberCallback(900 + i, "plugin#on_before_" + i, immutableBeforeEvents.get(i));
@@ -835,6 +876,58 @@ final class PythonSdkSyncContractDispatchTest {
         } finally {
             scope.close();
         }
+    }
+
+    private static List<EventBus.TurboismEvent> allReadOnlyBeforeObservationEvents() {
+        final CubismOperationEvent op = new CubismOperationEvent(
+                1L, CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
+        final CubismOperationEvent updateOp = new CubismOperationEvent(
+                2L, CubismOperation.UPDATE_MODEL, CubismOperationOrigin.UNKNOWN, Optional.empty(), Optional.empty());
+        final ExportLifecycleEvent.Descriptor exportDescriptor = new ExportLifecycleEvent.Descriptor(
+                ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                ExportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                Optional.of("doc-1"),
+                Optional.of("model-1"),
+                Optional.of("hero.moc3"),
+                Optional.empty());
+        final ExternalAppLinkLifecycleEvent.Descriptor externalAppDescriptor =
+                ExternalAppLinkLifecycleEvent.Descriptor.simple(ExternalAppLinkLifecycleEvent.Operation.STOP);
+        final EditorLifecycleSnapshot editorSnapshot = new EditorLifecycleSnapshot("5.3.05", java.time.Instant.EPOCH);
+        final AppearanceStatus nativeAppearance = new AppearanceStatus(
+                AppearanceStatus.Availability.AVAILABLE,
+                AppearanceStatus.Source.NATIVE,
+                Optional.empty(),
+                AppearanceBase.DARK,
+                0L,
+                Optional.empty());
+        final AppearanceStatus overlayAppearance = new AppearanceStatus(
+                AppearanceStatus.Availability.AVAILABLE,
+                AppearanceStatus.Source.PLUGIN_OVERLAY,
+                Optional.of("test.theme"),
+                AppearanceBase.LIGHT,
+                1L,
+                Optional.empty());
+        return List.of(
+                new CubismOperationLifecycleEvent.Before(op),
+                new ModelUpdateEvent.Before(updateOp),
+                new PluginLifecycleEvent.Before("test.plugin", 1L, PluginLifecycleEvent.Phase.ENABLE),
+                new BackupLifecycleEvent.Before("manual"),
+                new HistoryLifecycleEvent.Before(HistoryLifecycleEvent.Kind.UNDO, Optional.empty()),
+                new EditSessionLifecycleEvent.Before(
+                        EditSessionLifecycleEvent.Kind.OPEN, new DocumentId("doc-1"), "test.plugin", Optional.empty()),
+                new TemporaryDeformLifecycleEvent.Before(
+                        TemporaryDeformLifecycleEvent.Kind.ACTIVATE, "test.plugin", "brush", "test.plugin#1:brush"),
+                new ActionInvocationEvent.Before(
+                        new ActionInvocationEvent("action.id", "ctx", Optional.empty(), true, false)),
+                new ExportLifecycleEvent.Before(exportDescriptor),
+                new ExternalAppLinkLifecycleEvent.Before(externalAppDescriptor, ExternalAppLinkStatus.unavailable()),
+                new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.COPY),
+                new TextureAtlasLifecycleEvent.Before(
+                        TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, Optional.empty()),
+                new ProjectDocumentLifecycleEvent.Before(
+                        ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.of("doc-1"), Optional.empty()),
+                new EditorStartupEvent.Before(editorSnapshot),
+                new AppearanceChangedEvent.Before(nativeAppearance, overlayAppearance));
     }
 
     @SuppressWarnings("unchecked")

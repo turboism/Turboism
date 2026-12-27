@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.41` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 212 tools · 24 resources · 2 templates · 11 prompts |
+| Public catalog | 215 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -259,6 +259,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.documents.apply_modeling_template` | Apply a `.cmo3` modeling template through an authorized READ grant. |
 | `turboism.documents.replace_model` | Replace a model reference in an animation track through an authorized READ grant. |
 | `turboism.documents.replace_model_resource` | Replace a model resource through an authorized READ grant. |
+| `turboism.documents.inspect_part_package` | Inspect a `.cmp3` Cubism part package header and metadata through an authorized READ grant without mutating the active model. |
+| `turboism.documents.export_part_package` | Export selected model parts to a reusable `.cmp3` part package through an authorized WRITE grant. |
+| `turboism.documents.import_part_package` | Import a `.cmp3` Cubism part package into the active modeling document through an authorized READ grant. |
 | `turboism.documents.file_result` | Read a retained native file-command outcome without waiting for UI. |
 | `turboism.files.inspect` | Asynchronously observe byte count and SHA-256 through a one-use READ grant. |
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |
@@ -586,7 +589,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 212 typed tool workflows. |
+| `mcp.tools` | Publishes 215 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -670,6 +673,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.41
 
+- Add modal-free `.cmp3` Cubism part package inspection, export, and import tools (`turboism.documents.inspect_part_package`, `turboism.documents.export_part_package`, `turboism.documents.import_part_package`) backed by `PartPackageService` and `UserFileAccessService` grants.
 - Subscribe to `ExternalAppLinkLifecycleEvent.After` alongside `ExternalAppLinkStateChangedEvent` to push MCP resource updates on external-application link lifecycle changes.
 
 ### 0.68.40

@@ -153,4 +153,54 @@ public interface Parts {
         java.util.Objects.requireNonNull(id, "id");
         throw unavailable("Part deletion");
     }
+
+    /**
+     * Performs a read-only preflight inspection of an authorized {@code .cmp3} part package
+     * without mutating the model or displaying any modal dialog.
+     *
+     * @param readGrant active {@code READ} user-file grant pointing to a {@code .cmp3} archive
+     * @return preflight metadata summary of the part package
+     */
+    @CubismEditor(from = "5.0.00")
+    default PartPackageSummary inspectPackage(final dev.turboism.sdk.ui.UserFileHandle readGrant) {
+        java.util.Objects.requireNonNull(readGrant, "readGrant");
+        throw unavailable("Part package inspection");
+    }
+
+    /**
+     * Exports the requested Parts from this model into an authorized {@code .cmp3} file without
+     * modal dialogs.
+     *
+     * @param writeGrant active {@code WRITE} user-file grant for the target {@code .cmp3} file
+     * @param overwritePolicy overwrite policy applied if the destination file already exists
+     * @param options typed export options specifying the Part IDs and subtree inclusion
+     * @return command execution result
+     */
+    @CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.command.EditorCommandResult exportPackage(
+            final dev.turboism.sdk.ui.UserFileHandle writeGrant,
+            final dev.turboism.sdk.cubism.command.EditorOverwritePolicy overwritePolicy,
+            final dev.turboism.sdk.cubism.command.EditorModelPartPackageExportOptions options) {
+        java.util.Objects.requireNonNull(writeGrant, "writeGrant");
+        java.util.Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+        java.util.Objects.requireNonNull(options, "options");
+        throw unavailable("Part package export");
+    }
+
+    /**
+     * Imports an authorized {@code .cmp3} part package into this model inside a single native
+     * Undo group without modal dialogs.
+     *
+     * @param readGrant active {@code READ} user-file grant for the source {@code .cmp3} file
+     * @param options typed import options specifying optional parent Part and conflict policy
+     * @return command execution result
+     */
+    @CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.command.EditorCommandResult importPackage(
+            final dev.turboism.sdk.ui.UserFileHandle readGrant,
+            final dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions options) {
+        java.util.Objects.requireNonNull(readGrant, "readGrant");
+        java.util.Objects.requireNonNull(options, "options");
+        throw unavailable("Part package import");
+    }
 }

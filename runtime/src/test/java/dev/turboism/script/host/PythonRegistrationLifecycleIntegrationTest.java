@@ -13,10 +13,15 @@ import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.script.ScriptDescriptor;
+import dev.turboism.sdk.script.ScriptId;
+import dev.turboism.sdk.script.ScriptLanguage;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -190,6 +195,208 @@ final class PythonRegistrationLifecycleIntegrationTest {
         } finally {
             scope.close();
         }
+    }
+
+    @Test
+    void repeatedOneShotScriptRunsReleaseAllPythonCallbacks() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final List<String> scriptPermissions =
+                List.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
+        final ScriptDescriptor okDescriptor = new ScriptDescriptor(
+                new ScriptId("test.cb.ok"),
+                "Callback OK",
+                "Subscribes and exits cleanly",
+                ScriptLanguage.PYTHON,
+                "ok.py",
+                scriptPermissions);
+        final ScriptDescriptor failDescriptor = new ScriptDescriptor(
+                new ScriptId("test.cb.fail"),
+                "Callback Fail",
+                "Subscribes and raises",
+                ScriptLanguage.PYTHON,
+                "fail.py",
+                scriptPermissions);
+        final ScriptDescriptor probeDescriptor = new ScriptDescriptor(
+                new ScriptId("test.cb.probe"),
+                "Callback Probe",
+                "Inspects BridgeConnection callback maps",
+                ScriptLanguage.PYTHON,
+                "probe.py",
+                scriptPermissions);
+        final String okScript = """
+                from turboism.runtime import PluginLifecycleEvent
+
+                ctx.event_bus().subscribe(PluginLifecycleEvent.On, lambda event: None)
+                """;
+        final String failingScript = """
+                from turboism.runtime import PluginLifecycleEvent
+
+                ctx.event_bus().subscribe(PluginLifecycleEvent.On, lambda event: None)
+                raise RuntimeError("boom")
+                """;
+        final String probeScript = """
+                import json
+                import turboism._runtime as rt
+
+                conn = rt._current_connection()
+                with conn._cb_lock:
+                    snapshot = {
+                        "callbacks": len(conn._callbacks),
+                        "owner_callbacks": len(conn._owner_callbacks),
+                        "owner_phase_callbacks": len(conn._owner_phase_callbacks),
+                        "callback_owners": len(conn._callback_owners),
+                    }
+                print(json.dumps(snapshot))
+                """;
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            for (int i = 0; i < 20; i++) {
+                final DisposableScope runScope = new DisposableScope();
+                try {
+                    final PluginContext ctx = pluginContext(broker, runScope);
+                    if (i % 2 == 0) {
+                        final var result = host.submitScript(okDescriptor, okScript, null, Map.of(), ctx, runScope)
+                                .completion()
+                                .toCompletableFuture()
+                                .get(15, TimeUnit.SECONDS);
+                        assertEquals(PythonHostManager.Status.SUCCEEDED, result.status(), result.message());
+                    } else {
+                        final var result = host.submitScript(
+                                        failDescriptor, failingScript, null, Map.of(), ctx, runScope)
+                                .completion()
+                                .toCompletableFuture()
+                                .get(15, TimeUnit.SECONDS);
+                        assertEquals(PythonHostManager.Status.FAILED, result.status(), result.message());
+                    }
+                } finally {
+                    runScope.close();
+                }
+            }
+
+            final String snapshot;
+            final DisposableScope probeScope = new DisposableScope();
+            try {
+                final var probeResult = host.submitScript(
+                                probeDescriptor,
+                                probeScript,
+                                null,
+                                Map.of(),
+                                pluginContext(broker, probeScope),
+                                probeScope)
+                        .completion()
+                        .toCompletableFuture()
+                        .get(15, TimeUnit.SECONDS);
+                assertEquals(PythonHostManager.Status.SUCCEEDED, probeResult.status(), probeResult.message());
+                snapshot = probeResult.output().trim();
+            } finally {
+                probeScope.close();
+            }
+
+            assertEquals(
+                    "{\"callbacks\": 0, \"owner_callbacks\": 0, \"owner_phase_callbacks\": 0, \"callback_owners\": 0}",
+                    snapshot,
+                    "Repeated one-shot script runs must leave zero retained callbacks in Python worker");
+            assertFalse(broker.hasObserversFor(PluginLifecycleEvent.On.class));
+        }
+    }
+
+    @Test
+    void pluginEnableDisableAndManualCloseReleasePythonCallbacksWithoutAccumulation() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final DisposableScope scope = new DisposableScope();
+        final Path reportPath = home.resolve("plugin-callback-report.txt");
+        final Set<String> reportPermissions = Set.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE,
+                PermissionIds.TURBOISM_FILE_WRITE);
+        final String source = """
+                from pathlib import Path
+                import turboism._runtime as rt
+                from turboism.runtime import PluginLifecycleEvent
+
+                _ctx = None
+                _report = Path(%s)
+
+                def _record(stage):
+                    conn = rt._current_connection()
+                    with conn._cb_lock:
+                        line = f"{stage}:{len(conn._callbacks)}\\n"
+                    with _report.open("a", encoding="utf-8") as fh:
+                        fh.write(line)
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+                    _record("init")
+
+                def enable():
+                    manual = _ctx.event_bus().subscribe(PluginLifecycleEvent.On, lambda event: None)
+                    _record("after_manual_sub")
+                    manual.close()
+                    _record("after_manual_close")
+                    _ctx.event_bus().subscribe(PluginLifecycleEvent.On, lambda event: None)
+                    _record("after_enable_sub")
+
+                def disable():
+                    _record("during_disable")
+
+                def shutdown():
+                    _record("during_shutdown")
+                """.formatted(jsonQuote(reportPath.toString()));
+        final Path entry = writePlugin("py-plugin-cb-lifecycle", source);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll());
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(bus)
+                .permissions(reportPermissions.stream()
+                        .map(PythonRegistrationLifecycleIntegrationTest::permission)
+                        .toList())
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin(PLUGIN_ID, entry, "", reportPermissions, context, scope);
+            host.enablePlugin(session);
+            host.disablePlugin(session);
+            host.enablePlugin(session);
+            host.disablePlugin(session);
+            host.shutdownPlugin(session);
+
+            final var lines = Files.readAllLines(reportPath, StandardCharsets.UTF_8);
+            // Lifecycle hook callbacks (enable, disable, shutdown) remain constant (3) while
+            // manual reg.close() releases immediately via CB_RELEASE and disable releases enable-phase callbacks.
+            final int initCount = Integer.parseInt(lines.get(0).split(":")[1]);
+            final int afterManualSub1 = Integer.parseInt(lines.get(1).split(":")[1]);
+            final int afterManualClose1 = Integer.parseInt(lines.get(2).split(":")[1]);
+            final int afterEnableSub1 = Integer.parseInt(lines.get(3).split(":")[1]);
+            final int afterManualSub2 = Integer.parseInt(lines.get(5).split(":")[1]);
+            final int afterManualClose2 = Integer.parseInt(lines.get(6).split(":")[1]);
+            final int afterEnableSub2 = Integer.parseInt(lines.get(7).split(":")[1]);
+            final int duringShutdown = Integer.parseInt(lines.get(9).split(":")[1]);
+
+            assertEquals(initCount + 1, afterManualSub1, "manual subscribe adds 1 callback");
+            assertEquals(
+                    initCount, afterManualClose1, "manual reg.close() releases callback immediately via CB_RELEASE");
+            assertEquals(initCount + 1, afterEnableSub1, "enable subscribe adds 1 callback");
+            assertEquals(afterManualSub1, afterManualSub2, "re-enable must not accumulate leaked callbacks");
+            assertEquals(afterManualClose1, afterManualClose2, "manual close stays balanced on second cycle");
+            assertEquals(afterEnableSub1, afterEnableSub2, "enable callback count stays constant across cycles");
+            assertEquals(initCount, duringShutdown, "disable must release enable-phase callbacks before shutdown");
+            assertFalse(broker.hasObserversFor(PluginLifecycleEvent.On.class));
+        } finally {
+            scope.close();
+        }
+    }
+
+    private static String jsonQuote(final String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private Path writePlugin() throws Exception {
