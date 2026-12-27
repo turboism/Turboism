@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.edit.CancelSource;
+import dev.turboism.sdk.cubism.id.DocumentId;
 import dev.turboism.sdk.event.CancellableEvent;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -130,5 +132,63 @@ final class HookFamilyBeforeVetoContractTest {
             event.cancel("locked");
             assertTrue(event.isCancelled());
         }
+    }
+
+    @Test
+    void editSessionBeforeVetoKeepsTheFirstReasonAndEnforcesCallbackScope() {
+        final DocumentId document = new DocumentId("doc-edit");
+        final EditSessionLifecycleEvent.BeforeVeto escaped;
+        try (EditSessionLifecycleEvent.BeforeVeto.Callback callback = EditSessionLifecycleEvent.BeforeVeto.openCallback(
+                EditSessionLifecycleEvent.Kind.CANCEL,
+                document,
+                "dev.example.edit",
+                Optional.of(CancelSource.PLUGIN))) {
+            final EditSessionLifecycleEvent.BeforeVeto event = callback.event();
+            escaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(EditSessionLifecycleEvent.Kind.CANCEL, event.kind());
+            assertEquals(document, event.document());
+            assertEquals("dev.example.edit", event.pluginId());
+            assertEquals(Optional.of(CancelSource.PLUGIN), event.cancelSource());
+            assertFalse(event.isCancelled());
+            assertThrows(IllegalArgumentException.class, () -> event.cancel("   "));
+            assertThrows(NullPointerException.class, () -> event.cancel(null));
+
+            event.cancel("first");
+            event.cancel("second");
+
+            assertTrue(event.isCancelled());
+            assertEquals(Optional.of("first"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> escaped.cancel("after-close"));
+    }
+
+    @Test
+    void temporaryDeformBeforeVetoKeepsTheFirstReasonAndEnforcesCallbackScope() {
+        final TemporaryDeformLifecycleEvent.BeforeVeto escaped;
+        try (TemporaryDeformLifecycleEvent.BeforeVeto.Callback callback =
+                TemporaryDeformLifecycleEvent.BeforeVeto.openCallback(
+                        TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                        "dev.example.deform",
+                        "brush",
+                        "dev.example.deform#1:brush")) {
+            final TemporaryDeformLifecycleEvent.BeforeVeto event = callback.event();
+            escaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(TemporaryDeformLifecycleEvent.Kind.ACTIVATE, event.kind());
+            assertEquals("dev.example.deform", event.pluginId());
+            assertEquals("brush", event.toolId());
+            assertEquals("dev.example.deform#1:brush", event.qualifiedId());
+            assertFalse(event.isCancelled());
+            assertThrows(IllegalArgumentException.class, () -> event.cancel(" "));
+            assertThrows(NullPointerException.class, () -> event.cancel(null));
+
+            event.cancel("first");
+            event.cancel("second");
+
+            assertTrue(event.isCancelled());
+            assertEquals(Optional.of("first"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> escaped.cancel("after-close"));
     }
 }

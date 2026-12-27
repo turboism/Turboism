@@ -6,9 +6,6 @@ import dev.turboism.sdk.cubism.screenshot.ScreenshotImage;
 import dev.turboism.sdk.storage.PluginStorage;
 import dev.turboism.sdk.storage.StoragePath;
 import dev.turboism.sdk.storage.StorageRoot;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -201,13 +198,7 @@ public final class PreviewCacheIndex implements PreviewCache {
 
     /** Deterministic cache key for one recent-file id (SHA-256 of the id value). */
     public static String key(final String recentFileIdValue) {
-        try {
-            return HexFormat.of()
-                    .formatHex(MessageDigest.getInstance("SHA-256")
-                            .digest(recentFileIdValue.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return dev.turboism.plugin.ioutils.PluginSha256.hex(recentFileIdValue);
     }
 
     /** The relative cache path of the PNG for one recent-file id. */

@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.history;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -384,7 +385,7 @@ public final class HistoryVocabulary {
     }
 
     static HistoryVocabulary parse(final String json) {
-        final Map<String, Object> root = HistoryVocabularyParser.parseObject(Objects.requireNonNull(json, "json"));
+        final Map<String, ?> root = Json.parseObject(Objects.requireNonNull(json, "json"));
         final String format = requireNonBlankString(root, "format");
         if (!EXPECTED_FORMAT.equals(format)) {
             throw new IllegalArgumentException("Unsupported history vocabulary format: " + format);

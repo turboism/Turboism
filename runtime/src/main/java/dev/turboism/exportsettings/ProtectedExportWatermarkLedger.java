@@ -3,13 +3,14 @@ package dev.turboism.exportsettings;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.WriteOptions;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -30,8 +31,6 @@ public final class ProtectedExportWatermarkLedger {
     private static final int MAX_ENTRIES = 2_000;
     private static final long MAX_LEDGER_BYTES = 2L * 1024L * 1024L;
     private static final int MAX_FIELD_CHARS = 512;
-    private static final String TEMP_PREFIX = "watermark-ledger-";
-    private static final String TEMP_SUFFIX = ".tmp";
     private static final String FIELD_TAG = "tag";
     private static final String FIELD_FLAGS = "flags";
     private static final String FIELD_EXPORTED_AT = "exportedAt";
@@ -106,15 +105,9 @@ public final class ProtectedExportWatermarkLedger {
             for (int i = start; i < lines.size(); i++) {
                 content.append(lines.get(i)).append('\n');
             }
-            final Path tmp = Files.createTempFile(root, TEMP_PREFIX, TEMP_SUFFIX);
-            try {
-                Files.writeString(tmp, content.toString(), StandardCharsets.UTF_8);
-                Files.move(tmp, ledger, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException atomicUnsupported) {
-                Files.move(tmp, ledger, StandardCopyOption.REPLACE_EXISTING);
-            } finally {
-                Files.deleteIfExists(tmp);
-            }
+            DurableFile.at(ledger)
+                    .withOptions(WriteOptions.DEFAULT.withAtomicity(WriteOptions.Atomicity.PREFERRED))
+                    .replace(content.toString().getBytes(StandardCharsets.UTF_8));
         }
     }
 
