@@ -49,6 +49,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 - Attaches the Turboism MCP server as an ACP stdio MCP server so the agent can use the Cubism tools. The HTTP endpoint remains a read-only fallback for agents that only advertise HTTP MCP support.
 - Provides editable quick commands including **Create a plugin**, **Install and enable a plugin**, and **Submit a plugin** for Java plugins, Python plugins, and Python scripts, with links to official Turboism plugin documentation, the Python SDK, packaging, local enablement, and the Plugin Directory submission wizard.
 - Detects the agent executable on PATH and in common install locations, and persists a small amount of plugin-owned state (selected agent, custom command, durable session id, initial instructions).
+- Captures event-driven native Undo checkpoints per turn (including cancelled or failed turns with partial writes) so you can see how many model steps a turn added and undo/redo the whole turn in one click. Checkpoints cover only the primary document's native Undo stack (`CubismHistory.snapshot()`), not independent sub-editor `UndoManager` instances; persisted conversation logs store only read-only step summaries.
 
 ## Requirements and compatibility
 
