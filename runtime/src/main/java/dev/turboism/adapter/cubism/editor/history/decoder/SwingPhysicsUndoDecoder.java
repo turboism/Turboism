@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -246,9 +247,12 @@ final class SwingPhysicsUndoDecoder {
         if (modelGroup.isEmpty() && inputGroup.isEmpty() && outputGroup.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of("model=" + modelGroup.orElse("?")
-                + ",input=" + inputGroup.orElse("?")
-                + ",output=" + outputGroup.orElse("?"));
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "PHYSICS_PRESET_SUMMARY",
+                modelGroup.orElse(unknown),
+                inputGroup.orElse(unknown),
+                outputGroup.orElse(unknown)));
     }
 
     private static Optional<String> formatGroupSummary(final Object value) {
@@ -273,6 +277,8 @@ final class SwingPhysicsUndoDecoder {
         if (fps.isEmpty() && count.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of("count=" + count.orElse("?") + ",fps=" + fps.orElse("?"));
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "PHYSICS_SETTINGS_SET_SUMMARY", count.orElse(unknown), fps.orElse(unknown)));
     }
 }
