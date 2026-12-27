@@ -219,6 +219,29 @@ public final class EdgeCleanFastOp {
     }
 
     /**
+     * Default interior row count processed per horizontal white-background edge-clean band.
+     */
+    public static final int WHITE_BAND_ROWS = PARALLEL_ROW_CHUNK;
+
+    /**
+     * Prepares an immutable plan for streaming white-background edge cleaning over arbitrary
+     * contiguous row bands {@code [bandStart, bandEnd)} without allocating a full-frame output
+     * buffer.
+     *
+     * @param src read-only packed {@code 0xAARRGGBB} source pixels
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param radius spiral dilation radius in pixels
+     * @return reusable white-background band plan
+     */
+    public static WhiteBandPlan prepareWhiteBandPlan(
+            final int[] src, final int width, final int height, final int radius) {
+        final SpiralPlan plan = SpiralPlan.create(radius, width);
+        final int maskExtent = plan.extent + MEDIAN_MARGIN_PIXELS;
+        return new WhiteBandPlan(src, width, height, plan, maskExtent);
+    }
+
+    /**
      * Streams the default white-background edge clean in horizontal bands aligned to
      * {@link #PARALLEL_ROW_CHUNK} so full-frame {@code rowPresence}, {@code neighborhoodMask},
      * and {@code tmp} arrays are never allocated.
@@ -441,6 +464,7 @@ public final class EdgeCleanFastOp {
                 scratch.bandMask,
                 FILL_WHITE & RGB_MASK,
                 out,
+                0,
                 resetTailScratch,
                 interruptTarget);
     }
@@ -1384,7 +1408,7 @@ public final class EdgeCleanFastOp {
 
         if ((long) width * height < PARALLEL_PIXEL_THRESHOLD || height < PARALLEL_ROW_CHUNK) {
             applyMedianAndUnblendRows(
-                    1, height - 1, tmp, 0, width, neighborhoodMask, clearedFill, out, false, interruptTarget);
+                    1, height - 1, tmp, 0, width, neighborhoodMask, clearedFill, out, 0, false, interruptTarget);
             return;
         }
         final int rowCount = height - MIN_MEDIAN_DIMENSION;
@@ -1398,7 +1422,7 @@ public final class EdgeCleanFastOp {
                 final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
                 final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
                 applyMedianAndUnblendRows(
-                        y0, y1, tmp, 0, width, neighborhoodMask, clearedFill, out, true, interruptTarget);
+                        y0, y1, tmp, 0, width, neighborhoodMask, clearedFill, out, 0, true, interruptTarget);
             }
             return;
         }
@@ -1409,7 +1433,8 @@ public final class EdgeCleanFastOp {
             }
             final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
             final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
-            applyMedianAndUnblendRows(y0, y1, tmp, 0, width, neighborhoodMask, clearedFill, out, true, interruptTarget);
+            applyMedianAndUnblendRows(
+                    y0, y1, tmp, 0, width, neighborhoodMask, clearedFill, out, 0, true, interruptTarget);
         });
     }
 
@@ -1422,6 +1447,7 @@ public final class EdgeCleanFastOp {
             final byte[] neighborhoodMask,
             final int clearedFill,
             final int[] out,
+            final int outRowOrigin,
             final boolean resetTailScratch,
             final Thread interruptTarget) {
         final MedianScratch scratch = MEDIAN_SCRATCH.get();
@@ -1442,7 +1468,7 @@ public final class EdgeCleanFastOp {
                     && interruptTarget.isInterrupted()) {
                 return;
             }
-            final int outRowBase = y * width;
+            final int outRowBase = (y - outRowOrigin) * width;
             final int localY = y - tmpRowOrigin;
             final int localRowBase = localY * width;
             out[outRowBase] = tmp[localRowBase];
@@ -1627,9 +1653,326 @@ public final class EdgeCleanFastOp {
     }
 
     /**
+     * Immutable per-image plan for streaming white-background edge cleaning over arbitrary
+     * contiguous row ranges {@code [bandStart, bandEnd)} into caller-owned band buffers.
+     */
+    public static final class WhiteBandPlan {
+        private final int[] src;
+        private final int width;
+        private final int height;
+        private final SpiralPlan plan;
+        private final int maskExtent;
+        private final boolean degenerate;
+        private final boolean bandedReset;
+
+        private WhiteBandPlan(
+                final int[] src, final int width, final int height, final SpiralPlan plan, final int maskExtent) {
+            this.src = src;
+            this.width = width;
+            this.height = height;
+            this.plan = plan;
+            this.maskExtent = maskExtent;
+            this.degenerate = height <= MIN_MEDIAN_DIMENSION || width <= MIN_MEDIAN_DIMENSION;
+            this.bandedReset =
+                    !degenerate && (long) width * height >= PARALLEL_PIXEL_THRESHOLD && height >= PARALLEL_ROW_CHUNK;
+        }
+
+        /**
+         * Returns whether full-frame banded edge cleaning resets the rolling median tail scratch
+         * at each {@link #WHITE_BAND_ROWS} interior band boundary for this image size.
+         *
+         * @return {@code true} when full-frame banded cleaning resets the rolling median tail
+         *     scratch at each interior band boundary
+         */
+        public boolean usesBandedMedianReset() {
+            return bandedReset;
+        }
+
+        /**
+         * Allocates reusable per-band working buffers sized for bands of up to {@code maxBandRows}
+         * output rows (including the 3x3 median halo rows when non-degenerate).
+         *
+         * @param maxBandRows maximum number of output rows per band
+         * @return reusable per-band scratch buffers sized for {@code maxBandRows}
+         */
+        public WhiteBandScratch createScratch(final int maxBandRows) {
+            final int clampedBandRows = Math.min(height, Math.max(1, maxBandRows));
+            final int maxTmpRows = degenerate ? clampedBandRows : Math.min(height, clampedBandRows + 2);
+            return new WhiteBandScratch(width, maxTmpRows, maskExtent);
+        }
+
+        /**
+         * Returns the next band end row inside {@code [bandStart, stripEnd)} aligned to the
+         * canonical {@link #WHITE_BAND_ROWS} interior band boundaries so median tail resets stay
+         * bit-identical to {@link #cleanPixels}.
+         *
+         * @param bandStart inclusive start row of the current band
+         * @param stripEnd exclusive end row of the enclosing strip
+         * @return exclusive end row for the next band within {@code (bandStart, stripEnd]}
+         */
+        public int nextBandEnd(final int bandStart, final int stripEnd) {
+            if (degenerate) {
+                return Math.min(stripEnd, bandStart + PARALLEL_ROW_CHUNK);
+            }
+            final int interiorStart = bandStart == 0 ? 1 : bandStart;
+            final int interiorEnd = Math.min(height - 1, interiorStart + PARALLEL_ROW_CHUNK);
+            final int alignedEnd = interiorEnd == height - 1 ? height : interiorEnd;
+            return Math.min(stripEnd, Math.max(bandStart + 1, alignedEnd));
+        }
+
+        /**
+         * Returns the maximum number of output rows produced by any single band within
+         * {@code [yStart, yEnd)} when stepping via {@link #nextBandEnd(int, int)}.
+         *
+         * @param yStart inclusive start row of the range
+         * @param yEnd exclusive end row of the range
+         * @return maximum number of rows in any band within {@code [yStart, yEnd)}
+         */
+        public int maxBandRowsInRange(final int yStart, final int yEnd) {
+            int maxRows = 0;
+            int y = yStart;
+            while (y < yEnd) {
+                final int next = nextBandEnd(y, yEnd);
+                final int rows = next - y;
+                if (rows > maxRows) {
+                    maxRows = rows;
+                }
+                y = next;
+            }
+            return Math.max(1, maxRows);
+        }
+
+        /**
+         * Computes strip boundary row indices {@code [0, y1, ..., height]} aligned to canonical
+         * {@link #WHITE_BAND_ROWS} interior band boundaries for parallel strip PNG encoding, or
+         * {@code null} when the image has fewer than two bands.
+         *
+         * @param targetStripCount desired number of parallel strips
+         * @return monotonic strip boundary row indices from {@code 0} to {@code height}, or
+         *     {@code null} when fewer than two bands exist
+         */
+        public int[] computeAlignedStripBounds(final int targetStripCount) {
+            if (degenerate || targetStripCount <= 1) {
+                return null;
+            }
+            final int rowCount = height - MIN_MEDIAN_DIMENSION;
+            final int bandCount = (rowCount + PARALLEL_ROW_CHUNK - 1) / PARALLEL_ROW_CHUNK;
+            if (bandCount <= 1) {
+                return null;
+            }
+            final int bandsPerStrip = Math.max(1, (bandCount + targetStripCount - 1) / targetStripCount);
+            final int stripCount = (bandCount + bandsPerStrip - 1) / bandsPerStrip;
+            if (stripCount <= 1) {
+                return null;
+            }
+            final int[] bounds = new int[stripCount + 1];
+            bounds[0] = 0;
+            for (int strip = 1; strip < stripCount; strip++) {
+                bounds[strip] = 1 + strip * bandsPerStrip * PARALLEL_ROW_CHUNK;
+            }
+            bounds[stripCount] = height;
+            return bounds;
+        }
+
+        /**
+         * Cleans the contiguous row band {@code [bandStart, bandEnd)} into {@code bandOut} where
+         * image row {@code y} is written at offset {@code (y - bandStart) * width}.
+         *
+         * @param bandStart inclusive start row of the band
+         * @param bandEnd exclusive end row of the band
+         * @param bandOut destination ARGB buffer sized for at least {@code (bandEnd - bandStart) * width} pixels
+         * @param scratch reusable per-band working buffers created by {@link #createScratch(int)}
+         * @param resetTailScratch whether to zero the rolling median tail scratch before processing
+         * @param interruptTarget optional thread checked for cooperative interruption, or {@code null}
+         */
+        public void cleanBand(
+                final int bandStart,
+                final int bandEnd,
+                final int[] bandOut,
+                final WhiteBandScratch scratch,
+                final boolean resetTailScratch,
+                final Thread interruptTarget) {
+            if (bandStart < 0 || bandEnd <= bandStart || bandEnd > height) {
+                throw new IllegalArgumentException(
+                        "Invalid band range [" + bandStart + ", " + bandEnd + ") for height " + height);
+            }
+            final int bandRows = bandEnd - bandStart;
+            if (bandOut.length < bandRows * width) {
+                throw new IllegalArgumentException(
+                        "bandOut length " + bandOut.length + " < required " + (bandRows * width));
+            }
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+            if (degenerate) {
+                final int tmpBaseOffset = bandStart * width;
+                buildBandMask(
+                        src,
+                        scratch.bandMask,
+                        scratch.ring,
+                        scratch.columnCounts,
+                        width,
+                        height,
+                        maskExtent,
+                        bandStart,
+                        bandEnd,
+                        bandStart,
+                        interruptTarget);
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+                scratch.semi.reset();
+                dilateSpiralBand(
+                        src,
+                        width,
+                        height,
+                        plan,
+                        FILL_WHITE,
+                        scratch.bandMask,
+                        scratch.bandTmp,
+                        bandStart,
+                        bandEnd,
+                        bandStart,
+                        scratch.semi,
+                        interruptTarget);
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+                if (scratch.semi.size > 0) {
+                    compositeSemiTransparentViaJava2d(
+                            src,
+                            width,
+                            height,
+                            plan,
+                            scratch.bandTmp,
+                            tmpBaseOffset,
+                            scratch.semi.indices,
+                            scratch.semi.startLayers,
+                            scratch.semi.size,
+                            false,
+                            interruptTarget);
+                    if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                        return;
+                    }
+                }
+                applyStockAlphaMaskRange(
+                        src,
+                        scratch.bandTmp,
+                        width,
+                        height,
+                        scratch.bandMask,
+                        tmpBaseOffset,
+                        tmpBaseOffset,
+                        bandEnd * width,
+                        interruptTarget);
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+                System.arraycopy(scratch.bandTmp, 0, bandOut, 0, bandRows * width);
+                return;
+            }
+
+            final int medStart = Math.max(1, bandStart);
+            final int medEnd = Math.min(height - 1, bandEnd);
+            final boolean hasMedian = medStart < medEnd;
+            final int tmpStart = hasMedian ? Math.max(0, medStart - 1) : bandStart;
+            final int tmpEnd = hasMedian ? Math.min(height, medEnd + 1) : bandEnd;
+            final int tmpBaseOffset = tmpStart * width;
+
+            buildBandMask(
+                    src,
+                    scratch.bandMask,
+                    scratch.ring,
+                    scratch.columnCounts,
+                    width,
+                    height,
+                    maskExtent,
+                    tmpStart,
+                    tmpEnd,
+                    tmpStart,
+                    interruptTarget);
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+            scratch.semi.reset();
+            dilateSpiralBand(
+                    src,
+                    width,
+                    height,
+                    plan,
+                    FILL_WHITE,
+                    scratch.bandMask,
+                    scratch.bandTmp,
+                    tmpStart,
+                    tmpEnd,
+                    tmpStart,
+                    scratch.semi,
+                    interruptTarget);
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+            if (scratch.semi.size > 0) {
+                compositeSemiTransparentViaJava2d(
+                        src,
+                        width,
+                        height,
+                        plan,
+                        scratch.bandTmp,
+                        tmpBaseOffset,
+                        scratch.semi.indices,
+                        scratch.semi.startLayers,
+                        scratch.semi.size,
+                        false,
+                        interruptTarget);
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+            }
+            applyStockAlphaMaskRange(
+                    src,
+                    scratch.bandTmp,
+                    width,
+                    height,
+                    scratch.bandMask,
+                    tmpBaseOffset,
+                    tmpBaseOffset,
+                    tmpEnd * width,
+                    interruptTarget);
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return;
+            }
+            if (bandStart == 0) {
+                System.arraycopy(scratch.bandTmp, 0, bandOut, 0, width);
+            }
+            if (bandEnd == height) {
+                System.arraycopy(
+                        scratch.bandTmp,
+                        (height - 1 - tmpStart) * width,
+                        bandOut,
+                        (height - 1 - bandStart) * width,
+                        width);
+            }
+            if (hasMedian) {
+                applyMedianAndUnblendRows(
+                        medStart,
+                        medEnd,
+                        scratch.bandTmp,
+                        tmpStart,
+                        width,
+                        scratch.bandMask,
+                        FILL_WHITE & RGB_MASK,
+                        bandOut,
+                        bandStart,
+                        resetTailScratch,
+                        interruptTarget);
+            }
+        }
+    }
+
+    /**
      * Reusable per-band working buffers for the white-background streaming path.
      */
-    private static final class WhiteBandScratch {
+    public static final class WhiteBandScratch {
         private final byte[] bandMask;
         private final int[] bandTmp;
         private final byte[] ring;

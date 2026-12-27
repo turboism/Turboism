@@ -7,7 +7,7 @@
   "methods": {
     "apply": {
       "owner": "com/live2d/graphics3d/editableMesh/b",
-      "method": "@targetTable:optimization-host-names#applyMethod",
+      "method": "@targetTable:optimization-common-host-names#applyMethod",
       "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Ljava/util/List;ZLcom/live2d/util/j/a;)V",
       "scratchSlots": {
         "budget": 0,

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -87,7 +87,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     private static final String GET_STEP_METHOD = "getStep";
     private static final String SET_STEP_METHOD = "setStep";
     private static final String UPDATE_MESH_DATA_METHOD = "updateMeshData";
-    private static final String BUFFER_UPLOAD_METHOD = OptimizationHostNames.BUFFER_UPLOAD_METHOD;
+    private static final String BUFFER_UPLOAD_METHOD = OptimizationDeformHostNames.BUFFER_UPLOAD_METHOD;
     private static final String SET_COLOR_METHOD = "setColor";
     private static final String TO_PREMULTIPLIED_METHOD = "toPremultiplied";
     private static final String FLOAT_ARRAY_DESCRIPTOR = "[F";
@@ -109,7 +109,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     private static final String FIELD_LINE_SELECTED = "eWarpGridLineSelected";
     private static final String FIELD_WEIGHT_MAP = "eWarpDeformerWeightMap";
     private static final String FIELD_COMPANION = "Companion";
-    private static final String FIELD_SORTING_LAYER_A = OptimizationHostNames.FIELD_SORTING_LAYER_A;
+    private static final String FIELD_SORTING_LAYER_A = OptimizationDeformHostNames.FIELD_SORTING_LAYER_A;
 
     private static final int CORNER_POSITION_FLOATS = 24;
     private static final int CORNER_INDEX_COUNT = 12;
@@ -1034,7 +1034,7 @@ public final class EditOverlayBridge implements AutoCloseable {
             handle = HostHandles.virtual(
                     rendererClass,
                     "setSortingLayer",
-                    OptimizationHostNames.HANDLE,
+                    OptimizationDeformHostNames.HANDLE,
                     MethodType.methodType(void.class, Object.class, Object.class));
             meshRendererSetSortingLayer = handle;
         }
@@ -1268,7 +1268,7 @@ public final class EditOverlayBridge implements AutoCloseable {
         final MethodHandle lineRendererSetSortingLayer = HostHandles.virtual(
                 lineRendererClass,
                 "setSortingLayer",
-                OptimizationHostNames.LINE_RENDERER_SET_SORTING_LAYER,
+                OptimizationDeformHostNames.LINE_RENDERER_SET_SORTING_LAYER,
                 MethodType.methodType(void.class, Object.class, Object.class));
         final MethodHandle lineRendererGetStep =
                 HostHandles.virtual(lineRendererClass, GET_STEP_METHOD, INT_DESCRIPTOR, intUnary);
@@ -1359,7 +1359,7 @@ public final class EditOverlayBridge implements AutoCloseable {
         final MethodHandle pointSelectorGetWeightMap =
                 HostHandles.virtual(pointSelectorClass, "getWeightMap", "()Ljava/util/HashMap;", objUnary);
         final MethodHandle warpPointRefIndex = HostHandles.virtual(
-                warpPointRefClass, OptimizationHostNames.WARP_POINT_REF_INDEX, INT_DESCRIPTOR, intUnary);
+                warpPointRefClass, OptimizationDeformHostNames.WARP_POINT_REF_INDEX, INT_DESCRIPTOR, intUnary);
 
         final HostHandles.HostField drawWhiteCornerField = HostHandles.field(warpDrawClass, FIELD_WHITE_CORNER);
         final HostHandles.HostField drawBlackCornerField = HostHandles.field(warpDrawClass, FIELD_BLACK_CORNER);
@@ -1369,7 +1369,7 @@ public final class EditOverlayBridge implements AutoCloseable {
 
         final MethodHandle companionWhiteHandle = HostHandles.virtual(
                 colorCompanionClass,
-                OptimizationHostNames.COMPANION_WHITE_HANDLE,
+                OptimizationDeformHostNames.COMPANION_WHITE_HANDLE,
                 "()L" + WarpDeformEditTarget.CCOLOR_OWNER + ";",
                 objUnary);
         final Object sortingLayerNormal;
