@@ -54,6 +54,7 @@ def main(argv=None):
     parser.add_argument("--beta-attempt", default="")
     parser.add_argument("--bundle", type=Path, default=Path("build/release-orchestrator"))
     parser.add_argument("--skip-installer", action="store_true")
+    parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args(argv)
     check_source(args.source)
     github = GitHub()
@@ -173,7 +174,25 @@ def main(argv=None):
         github, Path.cwd(), args.bundle, args.source, run_id, attempt, "nightly"
     )
     plan = nightly.plan(github, args.source, framework_version(Path.cwd()))
-    if not plan["should_build"]:
+    should_publish = bool(plan["should_build"])
+    if args.verify_only:
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write(f"should_publish={str(should_publish).lower()}\n")
+        print(
+            json.dumps(
+                {
+                    "verified": True,
+                    "shouldPublish": should_publish,
+                    "reason": plan["reason"],
+                    "buildNumber": receipt["buildNumber"],
+                    "version": receipt["version"],
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
+    if not should_publish:
         print(json.dumps({"published": False, "reason": plan["reason"]}))
         return 0
     tag = prerelease.publish(github, args.bundle / "dist", receipt, manifest, notes)

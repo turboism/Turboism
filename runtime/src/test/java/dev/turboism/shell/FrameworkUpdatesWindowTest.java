@@ -836,7 +836,7 @@ class FrameworkUpdatesWindowTest {
     void channelSelectorSwitchesChannelTriggersRecheckAndLocksDuringApplyPending() throws Exception {
         try (Fixture f = new Fixture(target -> List.of(ROW))) {
             f.planned();
-            assertEquals(2, edt(() -> f.window.channelSelector().getItemCount()));
+            assertEquals(3, edt(() -> f.window.channelSelector().getItemCount()));
             assertEquals(
                     CoreUpdateService.CHANNEL_STABLE,
                     edt(() -> ((FrameworkUpdatesWindow.ChannelOption)
@@ -849,6 +849,14 @@ class FrameworkUpdatesWindowTest {
             });
             await(() -> CoreUpdateService.CHANNEL_BETA.equals(f.discovery.updateChannel()));
             assertEquals(1, f.discovery.manualChecks.get());
+            f.planned();
+
+            edt(() -> {
+                f.window.channelSelector().setSelectedIndex(2);
+                return null;
+            });
+            await(() -> CoreUpdateService.CHANNEL_NIGHTLY.equals(f.discovery.updateChannel()));
+            assertEquals(2, f.discovery.manualChecks.get());
             f.planned();
 
             f.framework.state =
@@ -1536,6 +1544,33 @@ class FrameworkUpdatesWindowTest {
             final String value = props.getProperty("updates.install.notes.fallback");
             assertNotNull(value, "Missing updates.install.notes.fallback in " + bundle);
             assertFalse(value.isBlank(), "Blank updates.install.notes.fallback in " + bundle);
+            final String nightlyLabel = props.getProperty("updates.channel.nightly");
+            assertNotNull(nightlyLabel, "Missing updates.channel.nightly in " + bundle);
+            assertFalse(nightlyLabel.isBlank(), "Blank updates.channel.nightly in " + bundle);
+        }
+    }
+
+    @Test
+    void nightlyFrameworkRowRendersDiscoveryNotesWithoutStructuredChangelogRequest() throws Exception {
+        final String nightlyTarget = "0.70.20-0.nightly.250";
+        final List<String> requestedTargets = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (Fixture f = new Fixture(target -> List.of(), row -> "", (from, to, locale) -> {
+            requestedTargets.add(to);
+            return Optional.empty();
+        })) {
+            f.planned();
+            f.discovery.stored = new CoreUpdateService.Preferences(false, CoreUpdateService.CHANNEL_NIGHTLY);
+            f.discovery.target = nightlyTarget;
+            f.discovery.notes = java.util.Map.of("en", "### Nightly snapshot\n\n- Included commit summary");
+            edt(() -> {
+                f.window.render();
+                return null;
+            });
+            await(() -> f.window.releaseNotesPane().getText().contains("Nightly snapshot"));
+            final String rendered = edt(() -> f.window.releaseNotesPane().getText());
+            assertTrue(rendered.contains("Included commit summary"));
+            assertFalse(rendered.contains("notes.failed"));
+            assertFalse(requestedTargets.contains(nightlyTarget));
         }
     }
 

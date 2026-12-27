@@ -109,11 +109,14 @@ test('a supplied upstream credential cannot bypass OIDC or be forwarded from pub
   assert.equal(upstream, 1);
 });
 
-test('scheduled OIDC is accepted only for the main sync notifier, never framework publication', async () => {
+test('scheduled OIDC requires explicit opt-in and binds to main and environment', async () => {
   const fetcher = async () => reply({keys: [jwk]});
   assert.ok(await verifyGitHubIdentity(await identity({event_name: 'schedule'}), fetcher));
   await assert.rejects(() => identity({event_name: 'schedule', ref: 'refs/tags/v1.2.3', workflow_ref: 'turboism/Turboism/.github/workflows/notify-release-api.yml@refs/tags/v1.2.3'}).then(token => verifyGitHubIdentity(token, fetcher)));
   await assert.rejects(() => identity({event_name: 'schedule', environment: 'production-release', workflow_ref: 'turboism/Turboism/.github/workflows/release-github-only.yml@refs/heads/main'}).then(token => verifyGitHubIdentity(token, fetcher, {workflow: 'release-github-only.yml', environment: 'production-release'})));
+  assert.ok(await verifyGitHubIdentity(await identity({event_name: 'schedule', environment: 'production-release', workflow_ref: 'turboism/Turboism/.github/workflows/release.yml@refs/heads/main'}), fetcher, {workflow: 'release.yml', environment: 'production-release', allowSchedule: true}));
+  await assert.rejects(() => identity({event_name: 'schedule', ref: 'refs/tags/v1.2.3', environment: 'production-release', workflow_ref: 'turboism/Turboism/.github/workflows/release.yml@refs/tags/v1.2.3'}).then(token => verifyGitHubIdentity(token, fetcher, {workflow: 'release.yml', environment: 'production-release', allowSchedule: true})));
+  await assert.rejects(() => identity({event_name: 'schedule', environment: 'wrong-env', workflow_ref: 'turboism/Turboism/.github/workflows/release.yml@refs/heads/main'}).then(token => verifyGitHubIdentity(token, fetcher, {workflow: 'release.yml', environment: 'production-release', allowSchedule: true})));
 });
 
 test('a configured sync credential authenticates stale refreshes without persisting the secret', async t => {

@@ -247,9 +247,12 @@ authenticated delivery path:
    runs `publish-framework.mjs`. It uploads manifest, envelope and payloads to the
    non-public R2 prefix `framework-incoming/` (give it a lifecycle expiry; never serve it).
 2. `POST /v1/framework/admit` (GitHub OIDC, audience `https://api.turboism.dev`, workflow
-   `FRAMEWORK_PUBLISHER_WORKFLOW`, optional `FRAMEWORK_PUBLISHER_ENVIRONMENT`; the sync
+   `FRAMEWORK_PUBLISHER_WORKFLOW`, optional `FRAMEWORK_PUBLISHER_ENVIRONMENT`, or
+   `FRAMEWORK_NIGHTLY_PUBLISHER_WORKFLOW` / optional `FRAMEWORK_NIGHTLY_PUBLISHER_ENVIRONMENT`
+   scoped strictly to the `nightly` channel with `schedule` support on `refs/heads/main`; the sync
    notifier workflow is refused) runs `admitIncremental` inside the `FrameworkAuthority`
-   Durable Object. Payloads are hashed and copied as streams; R2 enforces the digest and
+   Durable Object. Requests targeting a channel outside the caller's scope fail with `403 CHANNEL_FORBIDDEN`.
+   Payloads are hashed and copied as streams; R2 enforces the digest and
    never replaces a key. Documents and payloads land in `framework/`, records in
    `framework/releases|versions|builds/`. The channel pointer CAS, the release row and the
    public-resource registration commit in one SQLite transaction. Failure leaves the old
@@ -277,11 +280,13 @@ authenticated delivery path:
    returns 409 `REACTIVATION_REQUIRED` unless the publisher explicitly supplies `reactivate: true` (`--reactivate`)
    to re-enable advertising once all cryptographic and preflight checks pass. Tests validate these protocol and
    authority semantics locally with SQLite and mock storage without deploying to or asserting live Cloudflare infrastructure.
-6. `POST /v1/framework/withdraw {"id": "<manifest sha256>"}` (same identity) stops
-   advertising a release; resources stay served for in-flight resumes.
+6. `POST /v1/framework/withdraw {"id": "<manifest sha256>"}` (same identity and channel scope)
+   stops advertising a release; resources stay served for in-flight resumes.
 
 Operator configuration (all inert while unset): `FRAMEWORK_TRUSTED_KEYS` (JSON key id ->
 base64 Ed25519 SPKI; the same public keys must be compiled into the client),
-`FRAMEWORK_PUBLISHER_WORKFLOW`, `FRAMEWORK_PUBLISHER_ENVIRONMENT`. The client endpoint
+`FRAMEWORK_PUBLISHER_WORKFLOW`, `FRAMEWORK_PUBLISHER_ENVIRONMENT`,
+`FRAMEWORK_NIGHTLY_PUBLISHER_WORKFLOW`, and optional `FRAMEWORK_NIGHTLY_PUBLISHER_ENVIRONMENT`
+(defaults to `FRAMEWORK_PUBLISHER_ENVIRONMENT`). The client endpoint
 `https://api.turboism.dev/v1/framework/` is now this service's prefix. Deploying adds the
 `FrameworkAuthority` Durable Object (migration `v2`); it changes no existing route.

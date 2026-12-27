@@ -1,4 +1,4 @@
-# Protected signing handoff for the framework self-update documents (Stable and Beta only).
+# Protected signing handoff for the framework self-update documents (Stable, Beta, and Nightly).
 #
 # Called from the product candidate workflow after its verified candidate payload exists. This workflow
 # owns the only step that ever sees the framework signing key: the key arrives as one step environment
@@ -13,8 +13,8 @@
 #   4. refresh only the artifact digests of the audited candidate evidence
 #   5. upload the candidate artifact the promotion workflow already expects (no rebuild there)
 #
-# Nightly is deliberately not signed: the feed admission accepts only workflow_dispatch/release events
-# from release-github-only.yml, so the nightly schedule cannot own framework self-update authority.
+# Nightly candidates are signed with the same short-lived key handoff; the feed admission Worker
+# scopes release.yml OIDC tokens strictly to the nightly channel so Nightly cannot affect Stable or Beta.
 
 name: Sign framework update package
 
@@ -26,7 +26,7 @@ on:
         required: true
         type: string
       channel:
-        description: Candidate channel (stable or beta)
+        description: Candidate channel (stable, beta or nightly)
         required: true
         type: string
       version:
@@ -50,13 +50,13 @@ jobs:
   sign:
     environment: framework-release-signing
     # Defence in depth for every future caller: only this repository's main run may sign, only for the
-    # very commit it is running on, and only for the two admitted channels. The step below additionally
+    # very commit it is running on, and only for the three admitted channels. The step below additionally
     # binds the allocated ledger receipt to this exact run id/attempt.
     if: >-
       github.repository == 'turboism/Turboism' &&
       github.ref == 'refs/heads/main' &&
       inputs.source_sha == github.sha &&
-      (inputs.channel == 'stable' || inputs.channel == 'beta')
+      (inputs.channel == 'stable' || inputs.channel == 'beta' || inputs.channel == 'nightly')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -116,8 +116,14 @@ jobs:
                 exit 1
               }
               ;;
+            nightly)
+              [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-0\.nightly\.([1-9][0-9]*)$ ]] || {
+                echo '::error::Nightly candidate version must be X.Y.Z-0.nightly.N.'
+                exit 1
+              }
+              ;;
             *)
-              echo '::error::Only Stable and Beta candidates are signed; Nightly incremental is unsupported.'
+              echo '::error::Only Stable, Beta and Nightly candidates are signed.'
               exit 1
               ;;
           esac

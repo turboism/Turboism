@@ -354,7 +354,8 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 };
         channelSelector = new JComboBox<>(new ChannelOption[] {
             new ChannelOption(CoreUpdateService.CHANNEL_STABLE, text("updates.channel.stable")),
-            new ChannelOption(CoreUpdateService.CHANNEL_BETA, text("updates.channel.beta"))
+            new ChannelOption(CoreUpdateService.CHANNEL_BETA, text("updates.channel.beta")),
+            new ChannelOption(CoreUpdateService.CHANNEL_NIGHTLY, text("updates.channel.nightly"))
         });
         channelSelector.addActionListener(e -> onChannelSelected());
         versionSelector = new JComboBox<>();
@@ -858,7 +859,11 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 .map(value -> snap.notesFor(i18n.locale()))
                 .orElse("");
         final String current = snap.localVersion();
-        if (target.isEmpty() || current == null || current.isBlank() || current.equals(target.orElseThrow())) {
+        if (CoreUpdateService.CHANNEL_NIGHTLY.equals(discovery.updateChannel())
+                || target.isEmpty()
+                || current == null
+                || current.isBlank()
+                || current.equals(target.orElseThrow())) {
             showNotes(fallback);
             return;
         }

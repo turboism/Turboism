@@ -8,19 +8,21 @@ import {join} from 'node:path';
 import worker from '../worker.mjs';
 import {FrameworkAuthority,serveFramework,withIncremental} from '../framework.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
-let produced;
+const producedByKey=new Map();
 /** Real output of the Python producer, signed with a disposable key. */
-function producerOutput(){
- if(produced)return structuredClone(produced);
+function producerOutput(options={}){
+ const version=options.version??'0.68.0',channel=options.channel??'stable',buildNumber=options.buildNumber??50;
+ const cacheKey=`${version}|${channel}|${buildNumber}`;
+ if(producedByKey.has(cacheKey))return structuredClone(producedByKey.get(cacheKey));
  const directory=mkdtempSync(join(tmpdir(),'framework-api-'));
  try{
-  execFileSync('python3',['-c','import sys; from pathlib import Path; from scripts.test.test_release_tooling import write_framework_java_fixture; write_framework_java_fixture(Path(sys.argv[1]))',directory],{cwd:new URL('../../',import.meta.url),stdio:'pipe'});
-  const prefix='turboism-0.68.0',candidate=JSON.parse(readFileSync(join(directory,prefix+'-incremental.json'))),source=new Map();
+  execFileSync('python3',['-c','import sys; from pathlib import Path; from scripts.test.test_release_tooling import write_framework_java_fixture; write_framework_java_fixture(Path(sys.argv[1]), version=sys.argv[2], channel=sys.argv[3], build_number=int(sys.argv[4]))',directory,version,channel,String(buildNumber)],{cwd:new URL('../../',import.meta.url),stdio:'pipe'});
+  const prefix='turboism-'+version,candidate=JSON.parse(readFileSync(join(directory,prefix+'-incremental.json'))),source=new Map();
   for(const [name,ref] of [['-manifest.json',candidate.manifest],['-manifest.json.sig',candidate.envelope]])source.set('documents/'+ref.sha256,readFileSync(join(directory,prefix+name)));
   for(const d of readdirSync(join(directory,'objects')))source.set(`objects/${d}/payload`,readFileSync(join(directory,'objects',d,'payload')));
-  produced={candidate,source,keys:JSON.parse(readFileSync(join(directory,'public-keys.json')))};
+  producedByKey.set(cacheKey,{candidate,source,keys:JSON.parse(readFileSync(join(directory,'public-keys.json')))});
  }finally{rmSync(directory,{recursive:true,force:true});}
- return structuredClone(produced);
+ return structuredClone(producedByKey.get(cacheKey));
 }
 const toBytes=async body=>body instanceof Uint8Array?body:new Uint8Array(await new Response(body).arrayBuffer());
 function bucket(){
@@ -45,8 +47,8 @@ function durableObject(env){
  const instance=new FrameworkAuthority({storage,blockConcurrencyWhile:fn=>fn()},env);
  return {db,idFromName:()=>'turboism',get:()=>({fetch:request=>instance.fetch(request)})};
 }
-function setup(){
- const {candidate,source,keys}=producerOutput(),r2=bucket();
+function setup(options={}){
+ const {candidate,source,keys}=producerOutput(options),r2=bucket();
  for(const [key,bytes] of source)r2.objects.set('framework-incoming/'+key,{bytes:new Uint8Array(bytes)});
  const env={DOWNLOADS:r2,FRAMEWORK_TRUSTED_KEYS:JSON.stringify(keys),FRAMEWORK_PUBLISHER_WORKFLOW:'framework-publish.yml'};
  env.FRAMEWORK=durableObject(env);
@@ -133,6 +135,8 @@ test('publisher endpoints stay closed without the dedicated workflow and a valid
  const x=setup();const call=(env,path='/v1/framework/admit',headers={})=>worker.fetch(new Request('https://api.turboism.dev'+path,{method:'POST',headers,body:'{}'}),env);
  assert.equal((await call({...x.env,FRAMEWORK_PUBLISHER_WORKFLOW:''})).status,503);
  assert.equal((await call({...x.env,FRAMEWORK_PUBLISHER_WORKFLOW:'notify-release-api.yml'})).status,503);
+ assert.equal((await call({...x.env,FRAMEWORK_NIGHTLY_PUBLISHER_WORKFLOW:'notify-release-api.yml'})).status,503);
+ assert.equal((await call({...x.env,FRAMEWORK_NIGHTLY_PUBLISHER_WORKFLOW:'../release.yml'})).status,503);
  assert.equal((await call(x.env)).status,401);assert.equal((await call(x.env,'/v1/framework/withdraw',{Authorization:'Bearer a.b.c'})).status,401);
  const served=await worker.fetch(new Request('https://api.turboism.dev/v1/framework/documents/'+x.candidate.manifest.sha256),x.env);assert.equal(served.status,404);
  assert.equal((await worker.fetch(new Request('https://api.turboism.dev/v1/framework/documents/xyz'),x.env)).status,404);
@@ -373,4 +377,88 @@ test('withdrawCandidate unadvertises an admitted release so the release document
  assert.equal(withdrawn.matched,true);
  assert.equal((await withIncremental(x.release,x.env)).release.incremental,undefined,'withdrawn release is no longer projected');
  assert.equal(x.release.status,'ready','full package path still serves the release');
+});
+test('nightly publisher OIDC is scoped strictly to nightly channel and rejects spoofed headers or non-nightly actions',async t=>{
+ const oidcKeys=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+ const oidcJwk={...await crypto.subtle.exportKey('jwk',oidcKeys.publicKey),kid:'nightly-oidc-test-key'};
+ const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+ const signOidc=async claims=>{
+  const now=Math.floor(Date.now()/1000);
+  const payload={iss:'https://token.actions.githubusercontent.com',aud:'https://api.turboism.dev',repository:'turboism/Turboism',repository_id:'1291982209',ref:'refs/heads/main',environment:'production-release',iat:now,exp:now+300,...claims};
+  const input=encode({alg:'RS256',kid:oidcJwk.kid})+'.'+encode(payload);
+  const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',oidcKeys.privateKey,new TextEncoder().encode(input));
+  return input+'.'+Buffer.from(sig).toString('base64url');
+ };
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url==='https://token.actions.githubusercontent.com/.well-known/jwks'){
+   return new Response(JSON.stringify({keys:[oidcJwk]}),{headers:{'Content-Type':'application/json'}});
+  }
+  throw new Error('Unexpected fetch: '+url);
+ });
+
+ const stableFixture=producerOutput({version:'0.68.0',channel:'stable',buildNumber:50});
+ const nightlyFixture=producerOutput({version:'0.68.1-0.nightly.51',channel:'nightly',buildNumber:51});
+ const r2=bucket();
+ for(const [key,bytes] of stableFixture.source)r2.objects.set('framework-incoming/'+key,{bytes:new Uint8Array(bytes)});
+ for(const [key,bytes] of nightlyFixture.source)r2.objects.set('framework-incoming/'+key,{bytes:new Uint8Array(bytes)});
+ const combinedKeys={...stableFixture.keys,...nightlyFixture.keys};
+ // Separate key IDs so both fixtures validate against one trusted key map.
+ const nightlyKeyId='offline-nightly';
+ combinedKeys[nightlyKeyId]=nightlyFixture.keys['offline-test'];
+ const env={
+  DOWNLOADS:r2,
+  FRAMEWORK_TRUSTED_KEYS:JSON.stringify(stableFixture.keys),
+  FRAMEWORK_PUBLISHER_WORKFLOW:'release-github-only.yml',
+  FRAMEWORK_PUBLISHER_ENVIRONMENT:'production-release',
+  FRAMEWORK_NIGHTLY_PUBLISHER_WORKFLOW:'release.yml',
+ };
+ env.FRAMEWORK=durableObject(env);
+
+ const nightlyScheduleToken=await signOidc({event_name:'schedule',workflow_ref:'turboism/Turboism/.github/workflows/release.yml@refs/heads/main'});
+ const primaryDispatchToken=await signOidc({event_name:'workflow_dispatch',workflow_ref:'turboism/Turboism/.github/workflows/release-github-only.yml@refs/heads/main'});
+ const primaryScheduleToken=await signOidc({event_name:'schedule',workflow_ref:'turboism/Turboism/.github/workflows/release-github-only.yml@refs/heads/main'});
+ const wrongEnvNightlyToken=await signOidc({event_name:'schedule',environment:'other',workflow_ref:'turboism/Turboism/.github/workflows/release.yml@refs/heads/main'});
+ const tagRefNightlyToken=await signOidc({event_name:'schedule',ref:'refs/tags/v0.68.1',workflow_ref:'turboism/Turboism/.github/workflows/release.yml@refs/tags/v0.68.1'});
+
+ const call=(path,token,body,extraHeaders={})=>worker.fetch(new Request('https://api.turboism.dev'+path,{
+  method:'POST',
+  headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...extraHeaders},
+  body:JSON.stringify(body),
+ }),env);
+
+ // Primary publisher still rejects schedule; wrong env or tag ref on nightly rejects with 401.
+ assert.equal((await call('/v1/framework/admit',primaryScheduleToken,{candidate:stableFixture.candidate,expected:{identity:stableFixture.candidate.identity,keyId:'offline-test'},initialize:true})).status,401);
+ assert.equal((await call('/v1/framework/admit',wrongEnvNightlyToken,{candidate:nightlyFixture.candidate,expected:{identity:nightlyFixture.candidate.identity,keyId:'offline-test'},initialize:true})).status,401);
+ assert.equal((await call('/v1/framework/admit',tagRefNightlyToken,{candidate:nightlyFixture.candidate,expected:{identity:nightlyFixture.candidate.identity,keyId:'offline-test'},initialize:true})).status,401);
+
+ // Nightly publisher cannot admit stable even if it spoofs X-Turboism-Allowed-Channels.
+ const forbiddenStable=await call(
+  '/v1/framework/admit',
+  nightlyScheduleToken,
+  {candidate:stableFixture.candidate,expected:{identity:stableFixture.candidate.identity,keyId:'offline-test'},initialize:true},
+  {'X-Turboism-Allowed-Channels':'stable,beta,nightly'},
+ );
+ assert.equal(forbiddenStable.status,403);
+ assert.equal((await forbiddenStable.json()).error.code,'CHANNEL_FORBIDDEN');
+
+ // Primary publisher admits stable; nightly publisher cannot withdraw stable.
+ const admittedStable=await call('/v1/framework/admit',primaryDispatchToken,{candidate:stableFixture.candidate,expected:{identity:stableFixture.candidate.identity,keyId:'offline-test'},initialize:true});
+ assert.equal(admittedStable.status,200);
+ const stableId=(await admittedStable.json()).id;
+ const forbiddenWithdraw=await call('/v1/framework/withdraw',nightlyScheduleToken,{id:stableId},{'X-Turboism-Allowed-Channels':'stable,beta,nightly'});
+ assert.equal(forbiddenWithdraw.status,403);
+ assert.equal((await forbiddenWithdraw.json()).error.code,'CHANNEL_FORBIDDEN');
+
+ // Switch trusted keys to match nightly fixture key, then verify nightly admit, projection, and withdraw.
+ env.FRAMEWORK_TRUSTED_KEYS=JSON.stringify(nightlyFixture.keys);
+ const admittedNightly=await call('/v1/framework/admit',nightlyScheduleToken,{candidate:nightlyFixture.candidate,expected:{identity:nightlyFixture.candidate.identity,keyId:'offline-test'},initialize:true});
+ assert.equal(admittedNightly.status,200);
+ const nightlyId=(await admittedNightly.json()).id;
+ const nightlyDoc={schemaVersion:1,channel:'nightly',status:'ready',release:{version:nightlyFixture.candidate.identity.version,buildNumber:nightlyFixture.candidate.identity.buildNumber,sourceRevision:nightlyFixture.candidate.identity.sourceRevision}};
+ assert.deepEqual((await withIncremental(nightlyDoc,env)).release.incremental,{source:{origin:'https://api.turboism.dev',redirects:'reject'},descriptor:nightlyFixture.candidate});
+
+ const withdrawnNightly=await call('/v1/framework/withdraw',nightlyScheduleToken,{id:nightlyId});
+ assert.equal(withdrawnNightly.status,200);
+ assert.equal((await withdrawnNightly.json()).matched,true);
+ assert.equal((await withIncremental(nightlyDoc,env)).release.incremental,undefined);
 });

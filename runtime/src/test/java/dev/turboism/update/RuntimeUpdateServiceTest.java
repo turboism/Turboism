@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.sdk.runtime.RuntimeSettings;
@@ -1091,6 +1092,80 @@ final class RuntimeUpdateServiceTest {
         } finally {
             restarted.close();
             scheduler2.shutdown();
+        }
+    }
+
+    @Test
+    void nightlyInstallationDefaultsToNightlyAndStableCanOptIntoNightly(@TempDir final Path home) throws Exception {
+        assertEquals(
+                CoreUpdateService.CHANNEL_NIGHTLY,
+                UpdatePreferencesStore.defaultSelectableChannel(UpdateDiscovery.CHANNEL_NIGHTLY));
+        assertEquals(
+                FrameworkBuildInfo.Channel.NIGHTLY,
+                UpdatePreferencesStore.toFrameworkChannel(CoreUpdateService.CHANNEL_NIGHTLY));
+
+        final DeferredTransport stableTransport = new DeferredTransport();
+        final DeferredTransport nightlyTransport = new DeferredTransport();
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final InstalledBuild installedNightly = InstalledBuild.of(
+                "0.68.0-0.nightly.10",
+                UpdateDiscovery.CHANNEL_NIGHTLY,
+                java.util.OptionalLong.of(10L),
+                "0.68.0-0.nightly.10 (nightly, Build 10)");
+        final RuntimeUpdateService nightlyService = RuntimeUpdateService.channelAware(
+                home.resolve("nightly"),
+                scheduler,
+                new MutableSettings(false),
+                ch -> UpdateDiscovery.CHANNEL_NIGHTLY.equals(ch) ? nightlyTransport : stableTransport,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                installedNightly,
+                Duration.ofDays(1),
+                Duration.ofDays(1),
+                ignored -> {});
+        final InstalledBuild installedStable = InstalledBuild.of(
+                "0.68.0", UpdateDiscovery.CHANNEL_STABLE, java.util.OptionalLong.of(10L), "0.68.0 (stable, Build 10)");
+        final RuntimeUpdateService stableService = RuntimeUpdateService.channelAware(
+                home.resolve("stable"),
+                scheduler,
+                new MutableSettings(false),
+                ch -> UpdateDiscovery.CHANNEL_NIGHTLY.equals(ch) ? nightlyTransport : stableTransport,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                installedStable,
+                Duration.ofDays(1),
+                Duration.ofDays(1),
+                ignored -> {});
+        try {
+            assertEquals(CoreUpdateService.CHANNEL_NIGHTLY, nightlyService.updateChannel());
+            final var nightlyCheck = nightlyService.checkManual();
+            assertTrue(nightlyTransport.requested.await(2, TimeUnit.SECONDS));
+            nightlyTransport.completeWithDocument("{\"schemaVersion\":1,\"channel\":\"nightly\",\"status\":\"ready\","
+                    + "\"release\":{\"version\":\"0.68.0-0.nightly.12\",\"buildNumber\":12,"
+                    + "\"publishedAt\":\"2026-10-02T00:00:00Z\"}}");
+            final CoreUpdateService.Snapshot nightlySnap =
+                    nightlyCheck.toCompletableFuture().get(2, TimeUnit.SECONDS);
+            assertEquals(CoreUpdateService.Status.UPDATE_AVAILABLE, nightlySnap.status());
+            assertEquals(Optional.of("0.68.0-0.nightly.12"), nightlySnap.availableVersion());
+
+            assertTrue(stableService
+                    .saveUpdateChannel(CoreUpdateService.CHANNEL_NIGHTLY)
+                    .saved());
+            assertEquals(CoreUpdateService.CHANNEL_NIGHTLY, stableService.updateChannel());
+            assertEquals(
+                    Optional.of(CoreUpdateService.CHANNEL_NIGHTLY),
+                    new UpdatePreferencesStore(home.resolve("stable")).readAll().updateChannel());
+            final var optInCheck = stableService.checkManual();
+            assertTrue(nightlyTransport.requested.await(2, TimeUnit.SECONDS));
+            nightlyTransport.completeWithDocument("{\"schemaVersion\":1,\"channel\":\"nightly\",\"status\":\"ready\","
+                    + "\"release\":{\"version\":\"0.68.1-0.nightly.15\",\"buildNumber\":15,"
+                    + "\"publishedAt\":\"2026-10-03T00:00:00Z\"}}");
+            final CoreUpdateService.Snapshot optInSnap =
+                    optInCheck.toCompletableFuture().get(2, TimeUnit.SECONDS);
+            assertEquals(CoreUpdateService.Status.UPDATE_AVAILABLE, optInSnap.status());
+            assertEquals(Optional.of("0.68.1-0.nightly.15"), optInSnap.availableVersion());
+        } finally {
+            nightlyService.close();
+            stableService.close();
+            scheduler.shutdown();
         }
     }
 
