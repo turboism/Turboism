@@ -661,8 +661,10 @@ class ProtectedExportPluginTest {
         final String ledgerReport = ProtectedExportPlugin.formatInspectionReport(
                 i18n, inspection, ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD, secret, matches);
         assertTrue(ledgerReport.contains("inspect.watermark.ledger-matched"));
-        assertTrue(ledgerReport.contains("exportedAt=2026-12-09T04:15:30Z"));
-        assertTrue(ledgerReport.contains("recipient=Order#77"));
+        assertTrue(ledgerReport.contains("2026-12-09T04:15:30Z"));
+        assertTrue(ledgerReport.contains("Order#77"));
+        assertFalse(ledgerReport.contains("exportedAt="));
+        assertFalse(ledgerReport.contains("recipient="));
         assertFalse(ledgerReport.contains("inspect.watermark.payload-mismatch"));
 
         // Dynamic template with no local ledger match reports ledger-not-found rather than false mismatch.
@@ -699,6 +701,140 @@ class ProtectedExportPluginTest {
                 i18n, archive, ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD, secret, matches);
         assertTrue(archiveReport.contains("inspect.watermark.ledger-matched"));
         assertTrue(archiveReport.contains("Model/Model.1024/texture_00.png"));
+        assertFalse(archiveReport.contains("entries="));
+    }
+
+    @Test
+    void watermarkReportsUseLocalizedLabelsWithoutRawEnglishKeyValueDumps() throws Exception {
+        final PluginLocalization zhHans =
+                loadBundle("messages_zh_Hans.properties", java.util.Locale.SIMPLIFIED_CHINESE);
+
+        final ProtectedExportWatermarkInspector.Inspection detected = new ProtectedExportWatermarkInspector.Inspection(
+                "png", true, ProtectedExportWatermarkInspector.FLAG_RECIPIENT, "a1b2c3d4e5f6", 96, 512, 0.985, null);
+        final ProtectedExportWatermarkInspector.LedgerMatch match1 = new ProtectedExportWatermarkInspector.LedgerMatch(
+                "a1b2c3d4e5f6",
+                ProtectedExportWatermarkInspector.FLAG_RECIPIENT,
+                "2026-12-09T04:15:30Z",
+                "Hero",
+                "guid-1",
+                "Studio A",
+                "Order#77",
+                "release",
+                "%author%-%time%",
+                "Studio A-2026-12-09T04:15:30Z");
+        final ProtectedExportWatermarkInspector.LedgerMatch match2 = new ProtectedExportWatermarkInspector.LedgerMatch(
+                "a1b2c3d4e5f6",
+                ProtectedExportWatermarkInspector.FLAG_RECIPIENT,
+                "2026-12-10T08:00:00Z",
+                "Hero",
+                "guid-1",
+                "Studio A",
+                "Order#88",
+                "hotfix",
+                "%author%-%time%",
+                "Studio A-2026-12-10T08:00:00Z");
+
+        final String singleReport = ProtectedExportPlugin.formatInspectionReport(
+                zhHans, detected, ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD, "secret", List.of(match1, match2));
+        assertTrue(singleReport.contains("检测通道：贴图通道（.png）"), singleReport);
+        assertTrue(singleReport.contains("水印类型：分发对象 / 自定义载荷"), singleReport);
+        assertTrue(singleReport.contains("标签：a1b2c3d4e5f6"), singleReport);
+        assertTrue(singleReport.contains("置信度：98.5%（512 票）"), singleReport);
+        assertTrue(singleReport.contains("导出时间：2026-12-10T08:00:00Z"), singleReport);
+        assertTrue(singleReport.contains("模型：Hero"), singleReport);
+        assertTrue(singleReport.contains("模型 GUID：guid-1"), singleReport);
+        assertTrue(singleReport.contains("作者：Studio A"), singleReport);
+        assertTrue(singleReport.contains("分发对象：Order#88"), singleReport);
+        assertTrue(singleReport.contains("备注：hotfix"), singleReport);
+        assertTrue(singleReport.contains("载荷：Studio A-2026-12-10T08:00:00Z"), singleReport);
+        assertTrue(singleReport.contains("匹配台账记录数：2"), singleReport);
+        for (String rawKey : List.of(
+                "channel=",
+                "kind=",
+                "tag=",
+                "confidence=",
+                "votes=",
+                "exportedAt=",
+                "model=",
+                "modelGuid=",
+                "author=",
+                "recipient=",
+                "note=",
+                "payload=",
+                "ledgerMatches=")) {
+            assertFalse(singleReport.contains(rawKey), "Raw English key leaked: " + rawKey + "\n" + singleReport);
+        }
+
+        final ProtectedExportWatermarkInspector.Inspection notFound = new ProtectedExportWatermarkInspector.Inspection(
+                "moc3", false, 0, "", 30, 48, 1.0, ProtectedExportWatermarkInspector.REASON_INCOMPLETE_BITS);
+        final String notFoundReport = ProtectedExportPlugin.formatInspectionReport(zhHans, notFound, "", "", List.of());
+        assertTrue(notFoundReport.contains("检测通道：MOC3 几何通道（.moc3）"), notFoundReport);
+        assertTrue(notFoundReport.contains("原因：水印位覆盖不完整"), notFoundReport);
+        assertTrue(notFoundReport.contains("位覆盖率：30/96"), notFoundReport);
+        assertFalse(notFoundReport.contains("channel="));
+        assertFalse(notFoundReport.contains("reason="));
+        assertFalse(notFoundReport.contains("bits="));
+
+        final ProtectedExportWatermarkInspector.ArchiveInspection archive =
+                new ProtectedExportWatermarkInspector.ArchiveInspection(
+                        List.of(
+                                new ProtectedExportWatermarkInspector.NamedInspection("Model/Model.moc3", notFound),
+                                new ProtectedExportWatermarkInspector.NamedInspection(
+                                        "Model/Model.1024/texture_00.png", detected)),
+                        detected,
+                        true,
+                        null);
+        final String archiveReport = ProtectedExportPlugin.formatArchiveInspectionReport(
+                zhHans, archive, ProtectedExportSettings.DEFAULT_WATERMARK_PAYLOAD, "secret", List.of(match2));
+        assertTrue(archiveReport.contains("压缩包检测明细："), archiveReport);
+        assertTrue(archiveReport.contains("Model/Model.moc3：水印位覆盖不完整（30/96）"), archiveReport);
+        assertTrue(archiveReport.contains("Model/Model.1024/texture_00.png：标签 a1b2c3d4e5f6（98.5%）"), archiveReport);
+        assertFalse(archiveReport.contains("entries="));
+        assertFalse(archiveReport.contains("tag="));
+
+        final ProtectedExportWatermarkInspector.ArchiveInspection failedArchive =
+                new ProtectedExportWatermarkInspector.ArchiveInspection(
+                        List.of(), null, true, "no-moc3-or-png-entries");
+        final String failedArchiveReport =
+                ProtectedExportPlugin.formatArchiveInspectionReport(zhHans, failedArchive, "", "", List.of());
+        assertTrue(failedArchiveReport.contains("原因：ZIP 压缩包中未找到 .moc3 或 .png 文件"), failedArchiveReport);
+        assertFalse(failedArchiveReport.contains("reason="));
+    }
+
+    private static PluginLocalization loadBundle(final String resourceName, final java.util.Locale locale)
+            throws Exception {
+        final java.util.Properties props = new java.util.Properties();
+        try (java.io.InputStream in = ProtectedExportPluginTest.class
+                .getClassLoader()
+                .getResourceAsStream("META-INF/turboism/i18n/" + resourceName)) {
+            assertNotNull(in, "Missing i18n resource: " + resourceName);
+            props.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return new PluginLocalization() {
+            @Override
+            public java.util.Locale locale() {
+                return locale;
+            }
+
+            @Override
+            public String text(final String key) {
+                return props.getProperty(key, key);
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                final String pattern = props.getProperty(key);
+                if (pattern == null) {
+                    return key;
+                }
+                return new java.text.MessageFormat(pattern, locale).format(arguments);
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return props.containsKey(key);
+            }
+        };
     }
 
     @Test
@@ -808,7 +944,8 @@ class ProtectedExportPluginTest {
             assertNotNull(dialog, "ZIP watermark inspection should complete without single-thread deadlock");
             assertTrue(elapsedMillis < 1_200L, "expected fast async completion (<1200ms), got " + elapsedMillis + "ms");
             assertTrue(dialog.body().contains("inspect.watermark.ledger-matched"));
-            assertTrue(dialog.body().contains("recipient=Order#77"));
+            assertTrue(dialog.body().contains("Order#77"));
+            assertFalse(dialog.body().contains("recipient="));
             assertTrue(dialog.body().contains("Model/Model.1024/texture_00.png"));
             assertEquals(1, harness.ledgerReads.get());
             assertEquals(1, harness.workerThreads.size());

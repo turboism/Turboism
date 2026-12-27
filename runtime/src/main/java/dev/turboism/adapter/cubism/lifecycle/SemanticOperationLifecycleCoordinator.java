@@ -489,29 +489,15 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
 
     @SuppressWarnings("deprecation") // Dispatches legacy SemanticOperationHooks in standalone mode
     private void publishCompletion(final CubismOperationEvent event, final boolean confirmed) {
-        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-            final PluginHooks plugin = registration.plugin();
-            if (!plugin.observeAllowed()) continue;
-            final List<? extends SemanticOperationHooks> hooks = plugin.entrypoints();
-            registrations.submit(registration, event.operation().id(), () -> {
-                for (SemanticOperationHooks hook : hooks) {
-                    if (confirmed) {
-                        try {
-                            hook.onCubismOperationConfirmed(event);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "onCubismOperationConfirmed", failure);
-                        }
-                    }
-                    try {
-                        hook.afterCubismOperation(event);
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        registrations.logHookFailure(plugin, "afterCubismOperation", failure);
-                    }
-                }
-            });
-        }
+        registrations.publishAsync(
+                event.operation().id(),
+                PluginHooks::observeAllowed,
+                PluginHooks::entrypoints,
+                confirmed,
+                "onCubismOperationConfirmed",
+                hook -> hook.onCubismOperationConfirmed(event),
+                "afterCubismOperation",
+                hook -> hook.afterCubismOperation(event));
     }
 
     /** Waits for callbacks already accepted by bounded plugin executors. */

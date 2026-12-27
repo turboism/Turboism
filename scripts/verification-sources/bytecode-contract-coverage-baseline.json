@@ -3,6 +3,6 @@
   "schemaVersion": 1,
   "wildcardOwnerEntries": [ ],
   "wildcardMemberEntries": [ "animation-acceleration#groupTrack", "animation-acceleration#movieInfoSubframe", "animation-acceleration#timelineStatusTimecode", "archive-writer#addRawBytesEntry", "export-clone-bypass#serializeToBytes", "input-path-elision#default", "warp-deform-edit-acceleration#coreUpdate", "warp-deform-edit-acceleration#overlayHelper" ],
-  "wildcardDescriptorEntries": [ "animation-baking#graphEditorPaint", "animation-baking#headerRowPaint", "animation-baking#trackGroupUpdateForFormAnimation", "animation-baking#viewportDisplay", "matrix-scratch#default", "mesh-interpolation#serializeExe", "shader-uniform#default", "skipped-frame-mesh-setup-elision#default", "uniform-location-call-site#default", "warp-deform-edit-acceleration#drawSelectedPoint", "warp-deform-edit-acceleration#reinit" ],
+  "wildcardDescriptorEntries": [ ],
   "uncoveredAsmVisitors": [ ]
 }
