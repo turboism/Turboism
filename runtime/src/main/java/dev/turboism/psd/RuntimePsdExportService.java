@@ -39,6 +39,8 @@ import java.util.regex.Pattern;
  */
 public final class RuntimePsdExportService implements AutoCloseable {
     private static final String OPERATION = "model.textures.exportRawImagePsd";
+    private static final String EXPORT_VETOED_STATUS = "EXPORT_VETOED";
+    private static final String UNAVAILABLE_STATUS = "UNAVAILABLE";
     private static final int WORKER_COUNT = 1;
     private static final int QUEUE_CAPACITY = 8;
     private static final Pattern SAFE_STATUS = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
@@ -170,20 +172,21 @@ public final class RuntimePsdExportService implements AutoCloseable {
             requireOperational();
             checkPermissions();
         } catch (CubismPermissionException denied) {
-            settle(completion, settled, rejected(rawImage, "PERMISSION_DENIED", "UNAVAILABLE"));
+            settle(completion, settled, rejected(rawImage, "PERMISSION_DENIED", UNAVAILABLE_STATUS));
             return completion.stage();
         } catch (InactiveOperation inactiveOperation) {
-            settle(completion, settled, unavailable(rawImage, "SERVICE_UNAVAILABLE", "UNAVAILABLE"));
+            settle(completion, settled, unavailable(rawImage, "SERVICE_UNAVAILABLE", UNAVAILABLE_STATUS));
             return completion.stage();
         } catch (RuntimeException failure) {
-            settle(completion, settled, failed(rawImage, "ADMISSION_FAILURE", "UNAVAILABLE", false, false));
+            settle(completion, settled, failed(rawImage, "ADMISSION_FAILURE", UNAVAILABLE_STATUS, false, false));
             return completion.stage();
         }
 
+        final boolean nestedExportScope = exportLifecycle != null && exportLifecycle.isActiveOnCurrentThread();
         try {
-            executor.execute(() -> run(exportHost, rawImage, completion, settled));
+            executor.execute(() -> run(exportHost, rawImage, completion, settled, nestedExportScope));
         } catch (RejectedExecutionException rejected) {
-            settle(completion, settled, rejected(rawImage, "QUEUE_REJECTED", "UNAVAILABLE"));
+            settle(completion, settled, rejected(rawImage, "QUEUE_REJECTED", UNAVAILABLE_STATUS));
         }
         return completion.stage();
     }
@@ -220,24 +223,29 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final PsdExportHost host,
             final RawImageId source,
             final PluginCompletionFuture<PsdExportResult> completion,
-            final AtomicBoolean settled) {
-        settle(completion, settled, execute(host, source));
+            final AtomicBoolean settled,
+            final boolean nestedExportScope) {
+        final ExecutionOutcome outcome = execute(host, source, nestedExportScope);
+        settle(completion, settled, outcome.result(), outcome.pendingLifecycle());
     }
 
-    private PsdExportResult execute(final PsdExportHost host, final RawImageId source) {
+    private ExecutionOutcome execute(
+            final PsdExportHost host, final RawImageId source, final boolean nestedExportScope) {
         try {
             requireOperational();
             checkPermissions();
         } catch (CubismPermissionException denied) {
-            return rejected(source, "PERMISSION_DENIED", "UNAVAILABLE");
+            return ExecutionOutcome.withoutLifecycle(rejected(source, "PERMISSION_DENIED", UNAVAILABLE_STATUS));
         } catch (InactiveOperation inactiveOperation) {
-            return unavailable(source, "SERVICE_UNAVAILABLE", "UNAVAILABLE");
+            return ExecutionOutcome.withoutLifecycle(unavailable(source, "SERVICE_UNAVAILABLE", UNAVAILABLE_STATUS));
         } catch (RuntimeException failure) {
-            return failed(source, "WORKER_ADMISSION_FAILURE", "UNAVAILABLE", false, false);
+            return ExecutionOutcome.withoutLifecycle(
+                    failed(source, "WORKER_ADMISSION_FAILURE", UNAVAILABLE_STATUS, false, false));
         }
 
-        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
-            return executeNativeExport(host, source, new AtomicReference<>(Optional.empty()));
+        if (exportLifecycle == null || nestedExportScope || exportLifecycle.isActiveOnCurrentThread()) {
+            return ExecutionOutcome.withoutLifecycle(
+                    executeNativeExport(host, source, new AtomicReference<>(Optional.empty())));
         }
         final PsdExportLifecyclePort.Identity identity = resolveActiveIdentity();
         final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
@@ -249,7 +257,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
                 Optional.of(OPERATION));
         final PsdExportLifecyclePort.Invocation invocation = exportLifecycle.begin(descriptor);
         if (invocation.isCancelled()) {
-            return rejected(source, "EXPORT_VETOED", "UNAVAILABLE");
+            return ExecutionOutcome.withoutLifecycle(rejected(source, EXPORT_VETOED_STATUS, UNAVAILABLE_STATUS));
         }
         final AtomicReference<Optional<String>> resolvedTargetName = new AtomicReference<>(Optional.empty());
         final PsdExportResult outcome;
@@ -261,15 +269,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
                     invocation, false, Optional.of(failure.getClass().getSimpleName()), resolvedTargetName.get());
             throw failure;
         }
-        final boolean succeeded = outcome != null && outcome.status() == PsdExportResult.Status.EXPORTED;
-        final Optional<String> failureSummary = succeeded
-                ? Optional.empty()
-                : Optional.of(
-                        outcome == null
-                                ? PsdExportResult.Status.FAILED.name()
-                                : outcome.status().name());
-        exportLifecycle.complete(invocation, succeeded, failureSummary, resolvedTargetName.get());
-        return outcome;
+        return new ExecutionOutcome(outcome, new PendingLifecycle(invocation, resolvedTargetName.get()));
     }
 
     private PsdExportResult executeNativeExport(
@@ -300,15 +300,15 @@ public final class RuntimePsdExportService implements AutoCloseable {
             }
             return issue(source, host, temporary, Objects.requireNonNull(observation, "native observation"));
         } catch (CubismPermissionException denied) {
-            return rejected(source, "PERMISSION_DENIED", "UNAVAILABLE");
+            return rejected(source, "PERMISSION_DENIED", UNAVAILABLE_STATUS);
         } catch (InactiveOperation inactiveOperation) {
-            return unavailable(source, "SERVICE_UNAVAILABLE", "UNAVAILABLE");
+            return unavailable(source, "SERVICE_UNAVAILABLE", UNAVAILABLE_STATUS);
         } catch (IllegalStateException staleTarget) {
             return staleTarget(source);
         } catch (IOException temporaryFailure) {
-            return failed(source, "TEMPORARY_FILE_FAILURE", "UNAVAILABLE", false, false);
+            return failed(source, "TEMPORARY_FILE_FAILURE", UNAVAILABLE_STATUS, false, false);
         } catch (RuntimeException nativeFailure) {
-            return failed(source, "NATIVE_FAILURE", "UNAVAILABLE", false, false);
+            return failed(source, "NATIVE_FAILURE", UNAVAILABLE_STATUS, false, false);
         }
     }
 
@@ -336,7 +336,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final PsdExportHost.Observation observation) {
         final String nativeStatus = safeStatus(observation.nativeStatus());
         final String integrityStatus = safeStatus(observation.integrityStatus());
-        if ("UNAVAILABLE".equals(nativeStatus)) {
+        if (UNAVAILABLE_STATUS.equals(nativeStatus)) {
             return unavailable(source, nativeStatus, integrityStatus);
         }
         if (!observation.readable()) {
@@ -403,17 +403,46 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final PluginCompletionFuture<PsdExportResult> completion,
             final AtomicBoolean settled,
             final PsdExportResult result) {
+        settle(completion, settled, result, null);
+    }
+
+    private void settle(
+            final PluginCompletionFuture<PsdExportResult> completion,
+            final AtomicBoolean settled,
+            final PsdExportResult result,
+            final PendingLifecycle pendingLifecycle) {
         if (!settled.compareAndSet(false, true)) {
             return;
         }
-        final Runnable publication = () -> completion.settle(revalidateBeforeCompletion(result));
+        final Runnable publication = () -> {
+            final PsdExportResult finalResult = revalidateBeforeCompletion(result);
+            completeLifecycle(pendingLifecycle, finalResult);
+            completion.settle(finalResult);
+        };
         try {
             continuationDispatcher.accept(publication);
         } catch (RuntimeException dispatcherFailure) {
             // A scheduler may be closing concurrently. Do not leave the plugin stage pending;
             // the fallback still applies the same final scope/permission boundary.
-            completion.settle(revalidateBeforeCompletion(result));
+            final PsdExportResult finalResult = revalidateBeforeCompletion(result);
+            completeLifecycle(pendingLifecycle, finalResult);
+            completion.settle(finalResult);
         }
+    }
+
+    private void completeLifecycle(final PendingLifecycle pendingLifecycle, final PsdExportResult finalResult) {
+        if (exportLifecycle == null || pendingLifecycle == null || !pendingLifecycle.markCompleted()) {
+            return;
+        }
+        final boolean succeeded = finalResult != null && finalResult.status() == PsdExportResult.Status.EXPORTED;
+        final Optional<String> failureSummary = succeeded
+                ? Optional.empty()
+                : Optional.of(
+                        finalResult == null
+                                ? PsdExportResult.Status.FAILED.name()
+                                : finalResult.status().name());
+        exportLifecycle.complete(
+                pendingLifecycle.invocation(), succeeded, failureSummary, pendingLifecycle.resolvedTargetName());
     }
 
     private PsdExportResult revalidateBeforeCompletion(final PsdExportResult result) {
@@ -422,11 +451,11 @@ public final class RuntimePsdExportService implements AutoCloseable {
             checkPermissions();
             return result;
         } catch (CubismPermissionException denied) {
-            return rejected(result.source(), "PERMISSION_DENIED", "UNAVAILABLE");
+            return rejected(result.source(), "PERMISSION_DENIED", UNAVAILABLE_STATUS);
         } catch (InactiveOperation inactiveOperation) {
-            return unavailable(result.source(), "SERVICE_UNAVAILABLE", "UNAVAILABLE");
+            return unavailable(result.source(), "SERVICE_UNAVAILABLE", UNAVAILABLE_STATUS);
         } catch (RuntimeException failure) {
-            return failed(result.source(), "COMPLETION_ADMISSION_FAILURE", "UNAVAILABLE", false, false);
+            return failed(result.source(), "COMPLETION_ADMISSION_FAILURE", UNAVAILABLE_STATUS, false, false);
         }
     }
 
@@ -465,7 +494,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
     }
 
     private static PsdExportResult staleTarget(final RawImageId source) {
-        return result(PsdExportResult.Status.STALE_TARGET, source, "STALE_TARGET", "UNAVAILABLE", false, false);
+        return result(PsdExportResult.Status.STALE_TARGET, source, "STALE_TARGET", UNAVAILABLE_STATUS, false, false);
     }
 
     private static PsdExportResult failed(
@@ -524,6 +553,36 @@ public final class RuntimePsdExportService implements AutoCloseable {
         @Override
         public Thread newThread(final Runnable task) {
             return delegate.newThread(task);
+        }
+    }
+
+    private record ExecutionOutcome(PsdExportResult result, PendingLifecycle pendingLifecycle) {
+        private static ExecutionOutcome withoutLifecycle(final PsdExportResult result) {
+            return new ExecutionOutcome(result, null);
+        }
+    }
+
+    private static final class PendingLifecycle {
+        private final PsdExportLifecyclePort.Invocation invocation;
+        private final Optional<String> resolvedTargetName;
+        private final AtomicBoolean completed = new AtomicBoolean(false);
+
+        private PendingLifecycle(
+                final PsdExportLifecyclePort.Invocation invocation, final Optional<String> resolvedTargetName) {
+            this.invocation = invocation;
+            this.resolvedTargetName = resolvedTargetName;
+        }
+
+        private PsdExportLifecyclePort.Invocation invocation() {
+            return invocation;
+        }
+
+        private Optional<String> resolvedTargetName() {
+            return resolvedTargetName;
+        }
+
+        private boolean markCompleted() {
+            return completed.compareAndSet(false, true);
         }
     }
 

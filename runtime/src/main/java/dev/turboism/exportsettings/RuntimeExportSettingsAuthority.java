@@ -312,6 +312,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     /** Invalidates the current host and all dialog-scoped state. */
     public void resetHost() {
         hostGeneration = 0L;
+        protectedExportRedirectSeamInstalled = false;
         invalidateDialogs(STALE_HOST_KEY, true);
         settlePendingNativeExportAsFailure(STALE_HOST_KEY);
     }
@@ -322,6 +323,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
      */
     public void clearDialogs() {
         invalidateDialogs(STALE_HOST_KEY, true);
+        settlePendingNativeExportAsFailure(STALE_HOST_KEY);
     }
 
     /** Immutable snapshot of every registered contribution with resolved labels. */
@@ -485,6 +487,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         if (orchestrator != null) {
             orchestrator.dialogCancelled(owner);
         }
+        settlePendingNativeExportForOwner(owner, NATIVE_EXPORT_CANCELLED_KEY);
     }
 
     @Override
@@ -534,7 +537,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
                     reportVeto(EVENT_VETOED_KEY, reason);
                     return Boolean.FALSE;
                 }
-                armPendingNativeExport(coordinator, invocation);
+                completeOrArmPendingNativeExport(owner, coordinator, invocation);
                 return Boolean.TRUE;
             }
 
@@ -574,7 +577,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
                 final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
                 if (coordinator != null) {
                     if (decision.allowed()) {
-                        armPendingNativeExport(coordinator, nativeInvocation);
+                        completeOrArmPendingNativeExport(owner, coordinator, nativeInvocation);
                     } else {
                         coordinator.complete(
                                 nativeInvocation, false, ExportLifecycleCoordinator.optionalText(decision.vetoKey()));
@@ -829,13 +832,27 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         settlePendingNativeExportAsFailure(AUTHORITY_CLOSED_KEY);
     }
 
-    private void armPendingNativeExport(
-            final ExportLifecycleCoordinator coordinator, final ExportLifecycleCoordinator.Invocation invocation) {
+    private void completeOrArmPendingNativeExport(
+            final Object owner,
+            final ExportLifecycleCoordinator coordinator,
+            final ExportLifecycleCoordinator.Invocation invocation) {
+        if (!protectedExportRedirectSeamInstalled) {
+            coordinator.complete(invocation, true, Optional.empty());
+            return;
+        }
         final PendingNativeExport previous =
-                pendingNativeExport.getAndSet(new PendingNativeExport(coordinator, invocation));
+                pendingNativeExport.getAndSet(new PendingNativeExport(owner, coordinator, invocation));
         if (previous != null) {
             previous.coordinator.complete(
                     previous.invocation, false, Optional.of(NATIVE_EXPORT_SUPERSEDED_KEY), previous.targetName);
+        }
+    }
+
+    private void settlePendingNativeExportForOwner(final Object owner, final String reason) {
+        final PendingNativeExport current = pendingNativeExport.get();
+        if (current != null && current.owner == owner && pendingNativeExport.compareAndSet(current, null)) {
+            current.coordinator.complete(
+                    current.invocation, false, ExportLifecycleCoordinator.optionalText(reason), current.targetName);
         }
     }
 
@@ -862,12 +879,16 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     }
 
     private static final class PendingNativeExport {
+        private final Object owner;
         private final ExportLifecycleCoordinator coordinator;
         private final ExportLifecycleCoordinator.Invocation invocation;
         private volatile Optional<String> targetName = Optional.empty();
 
         private PendingNativeExport(
-                final ExportLifecycleCoordinator coordinator, final ExportLifecycleCoordinator.Invocation invocation) {
+                final Object owner,
+                final ExportLifecycleCoordinator coordinator,
+                final ExportLifecycleCoordinator.Invocation invocation) {
+            this.owner = owner;
             this.coordinator = coordinator;
             this.invocation = invocation;
         }

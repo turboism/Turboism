@@ -592,37 +592,31 @@ class RuntimePsdExportServiceTest {
             phases.clear();
             shouldVeto.set(false);
             settled.set(new CountDownLatch(1));
-            final PsdExportResult exported = awaitCompletion(service.exportRawImagePsd(
-                    new SessionBoundExportHost() {
-                        @Override
-                        public String sessionIdentity() {
-                            return "session-1";
-                        }
+            final SessionBoundExportHost sessionBoundHost = new SessionBoundExportHost() {
+                @Override
+                public String sessionIdentity() {
+                    return "session-1";
+                }
 
-                        @Override
-                        public long generation() {
-                            return 1L;
-                        }
+                @Override
+                public long generation() {
+                    return 1L;
+                }
 
-                        @Override
-                        public PsdExportHost.Observation exportPsdTo(
-                                final RawImageId source, final Path destination, final Runnable admit) {
-                            admit.run();
-                            try {
-                                Files.writeString(destination, "psd-data");
-                            } catch (IOException e) {
-                                throw new IllegalStateException(e);
-                            }
-                            return new PsdExportHost.Observation(
-                                    "EXPORTED",
-                                    "MATCHED",
-                                    true,
-                                    true,
-                                    java.util.Optional.empty(),
-                                    "/private/art/body.psd");
-                        }
-                    },
-                    SOURCE));
+                @Override
+                public PsdExportHost.Observation exportPsdTo(
+                        final RawImageId source, final Path destination, final Runnable admit) {
+                    admit.run();
+                    try {
+                        Files.writeString(destination, "psd-data");
+                    } catch (IOException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    return new PsdExportHost.Observation(
+                            "EXPORTED", "MATCHED", true, true, java.util.Optional.empty(), "/private/art/body.psd");
+                }
+            };
+            final PsdExportResult exported = awaitCompletion(service.exportRawImagePsd(sessionBoundHost, SOURCE));
             assertEquals(PsdExportResult.Status.EXPORTED, exported.status());
             assertTrue(settled.get().await(3, TimeUnit.SECONDS));
             assertEquals(
@@ -632,6 +626,55 @@ class RuntimePsdExportServiceTest {
                             "On:body.psd",
                             "After:true:body.psd:"),
                     phases);
+
+            // 4. Nested scope active on caller thread -> skips duplicate PSD export lifecycle events.
+            phases.clear();
+            final PsdExportResult nested = exportCoordinator.runWithinActiveScope(() -> {
+                try {
+                    return awaitCompletion(service.exportRawImagePsd(sessionBoundHost, SOURCE));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            });
+            assertEquals(PsdExportResult.Status.EXPORTED, nested.status());
+            assertTrue(phases.isEmpty(), "nested export scope must suppress duplicate lifecycle events: " + phases);
+
+            // 5. Post-export scope deactivation before completion revalidation -> After(false, UNAVAILABLE), no On.
+            phases.clear();
+            settled.set(new CountDownLatch(1));
+            final Queue<Runnable> queuedPublications = new ConcurrentLinkedQueue<>();
+            final CountDownLatch publicationQueued = new CountDownLatch(1);
+            final AtomicBoolean revalidatedActive = new AtomicBoolean(true);
+            final RuntimePsdExportService revalidatedService = new RuntimePsdExportService(
+                    "test.plugin.revalidate",
+                    allowAll(),
+                    revalidatedActive::get,
+                    task -> {
+                        queuedPublications.add(task);
+                        publicationQueued.countDown();
+                    },
+                    () -> PsdTemporaryFile.createIn(temporaryRoot),
+                    file -> {},
+                    new PsdWatchHub("test.plugin.revalidate"),
+                    lifecyclePort);
+            try {
+                final CompletionStage<PsdExportResult> stage =
+                        revalidatedService.exportRawImagePsd(sessionBoundHost, SOURCE);
+                awaitLatch(publicationQueued);
+                revalidatedActive.set(false);
+                queuedPublications.remove().run();
+                final PsdExportResult revalidated = awaitCompletion(stage);
+                assertEquals(PsdExportResult.Status.UNAVAILABLE, revalidated.status());
+                assertTrue(settled.get().await(3, TimeUnit.SECONDS));
+                assertEquals(
+                        List.of(
+                                "BeforeVeto:TEXTURE_PSD:SDK_PSD_EXPORT",
+                                "Before:TEXTURE_PSD",
+                                "After:false:body.psd:UNAVAILABLE"),
+                        phases);
+            } finally {
+                revalidatedService.close();
+            }
         } finally {
             service.close();
             scheduler.shutdown();

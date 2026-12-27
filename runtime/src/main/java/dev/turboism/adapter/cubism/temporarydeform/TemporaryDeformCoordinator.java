@@ -394,22 +394,43 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 .isPresent()) {
             return false;
         }
+        final HostModelingTarget target;
+        try {
+            target = resolveCurrentModelingTarget();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            lifecycleEvents.before(
+                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE, key.pluginId(), key.toolId(), entry.qualifiedId());
+            lifecycleEvents.after(
+                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                    key.pluginId(),
+                    key.toolId(),
+                    entry.qualifiedId(),
+                    false);
+            RuntimeDiagnostics.warn(
+                    LOG_COMPONENT,
+                    "Temporary deform activation failed safely: "
+                            + failure.getClass().getSimpleName());
+            return false;
+        }
+        if (target == null) {
+            lifecycleEvents.before(
+                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE, key.pluginId(), key.toolId(), entry.qualifiedId());
+            lifecycleEvents.after(
+                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                    key.pluginId(),
+                    key.toolId(),
+                    entry.qualifiedId(),
+                    false);
+            return false;
+        }
         if (active != null) {
             deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
         }
         lifecycleEvents.before(
                 TemporaryDeformLifecycleEvent.Kind.ACTIVATE, key.pluginId(), key.toolId(), entry.qualifiedId());
+        boolean activated = false;
         try {
-            final HostModelingTarget target = resolveCurrentModelingTarget();
-            if (target == null) {
-                lifecycleEvents.after(
-                        TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
-                        key.pluginId(),
-                        key.toolId(),
-                        entry.qualifiedId(),
-                        false);
-                return false;
-            }
             final Class<?> actionCtxClass = hostClasses.load(ACTION_CONTEXT_CLASS);
             final Class<?> managerClass = target.manager().getClass();
             final MethodHandle enterSnapshot =
@@ -417,12 +438,6 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             final boolean prepared = Boolean.TRUE.equals(
                     ReflectHandles.invoke2(enterSnapshot, target.manager(), target.actionContext()));
             if (!prepared) {
-                lifecycleEvents.after(
-                        TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
-                        key.pluginId(),
-                        key.toolId(),
-                        entry.qualifiedId(),
-                        false);
                 return false;
             }
             final NativeTemporaryDeformHandlerAdapter handlerAdapter = new NativeTemporaryDeformHandlerAdapter(
@@ -448,6 +463,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             reconcileToolDetailsOnEdt();
             lifecycleEvents.on(
                     TemporaryDeformLifecycleEvent.Kind.ACTIVATE, key.pluginId(), key.toolId(), entry.qualifiedId());
+            activated = true;
             lifecycleEvents.after(
                     TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
                     key.pluginId(),
@@ -457,18 +473,26 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            deactivateOnEdt(false, null);
-            lifecycleEvents.after(
-                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
-                    key.pluginId(),
-                    key.toolId(),
-                    entry.qualifiedId(),
-                    false);
+            try {
+                deactivateOnEdt(false, null);
+            } catch (Throwable cleanupFailure) {
+                FatalErrors.rethrowIfFatal(cleanupFailure);
+                failure.addSuppressed(cleanupFailure);
+            }
             RuntimeDiagnostics.warn(
                     LOG_COMPONENT,
                     "Temporary deform activation failed safely: "
                             + failure.getClass().getSimpleName());
             return false;
+        } finally {
+            if (!activated) {
+                lifecycleEvents.after(
+                        TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                        key.pluginId(),
+                        key.toolId(),
+                        entry.qualifiedId(),
+                        false);
+            }
         }
     }
 

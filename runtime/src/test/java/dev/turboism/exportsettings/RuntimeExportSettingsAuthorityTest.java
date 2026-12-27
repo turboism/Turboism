@@ -809,6 +809,7 @@ class RuntimeExportSettingsAuthorityTest {
                     () -> Optional.of(new ExportSettingsIdentity(DOCUMENT_ID, new ModelId(MODEL_ID))));
             authority.exportLifecycleCoordinator(coordinator);
             authority.hostGeneration(7L);
+            authority.markProtectedExportRedirectSeamInstalled();
 
             final Object owner = new Object();
             assertNullResult(authority.attach(owner, new JPanel()));
@@ -827,6 +828,37 @@ class RuntimeExportSettingsAuthorityTest {
             assertEquals(
                     List.of("BeforeVeto", "Before", "On:hero.moc3", "After:true:" + DOCUMENT_ID + ":hero.moc3"),
                     phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void exportLifecycleFallsBackToImmediateCompletionWhenSettlementSeamIsNotInstalled() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator(broker);
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final CountDownLatch settled = new CountDownLatch(1);
+            final var obsOwner = broker.pluginOwner("test.observe.noseam");
+            broker.subscribe(obsOwner, ExportLifecycleEvent.BeforeVeto.class, e -> phases.add("BeforeVeto"));
+            broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded());
+                settled.countDown();
+            });
+
+            final RuntimeExportSettingsAuthority authority = new RuntimeExportSettingsAuthority(
+                    () -> Optional.of(new ExportSettingsIdentity(DOCUMENT_ID, new ModelId(MODEL_ID))));
+            authority.exportLifecycleCoordinator(coordinator);
+            authority.hostGeneration(7L);
+            assertFalse(authority.protectedExportRedirectSeamInstalled());
+
+            assertSame(Boolean.TRUE, authority.decide(new Object()));
+            assertTrue(settled.await(2, TimeUnit.SECONDS));
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true"), phases);
         } finally {
             scheduler.shutdown();
         }
@@ -852,6 +884,7 @@ class RuntimeExportSettingsAuthorityTest {
                     () -> Optional.of(new ExportSettingsIdentity(DOCUMENT_ID, new ModelId(MODEL_ID))));
             authority.exportLifecycleCoordinator(coordinator);
             authority.hostGeneration(1L);
+            authority.markProtectedExportRedirectSeamInstalled();
 
             // 1. Chooser cancelled -> After(false, "native-export-cancelled"), no On.
             assertSame(Boolean.TRUE, authority.decide(new Object()));
@@ -890,7 +923,32 @@ class RuntimeExportSettingsAuthorityTest {
             assertFalse(staleAfter.succeeded());
             assertEquals(Optional.of(RuntimeExportSettingsAuthority.STALE_HOST_KEY), staleAfter.failureSummary());
 
-            // 4. Event-driven fallback on authority close settles dangling pending export.
+            // 4. Dialog cancel settles pending export for matching owner (and ignores unrelated owners).
+            events.clear();
+            afterLatch.set(new CountDownLatch(1));
+            final Object activeOwner = new Object();
+            assertSame(Boolean.TRUE, authority.decide(activeOwner));
+            authority.cancel(new Object());
+            assertEquals(1L, afterLatch.get().getCount(), "unrelated owner cancel must not settle pending export");
+            authority.cancel(activeOwner);
+            assertTrue(afterLatch.get().await(2, TimeUnit.SECONDS));
+            assertEquals(2, events.size());
+            final ExportLifecycleEvent.After ownerCancelAfter = (ExportLifecycleEvent.After) events.get(1);
+            assertFalse(ownerCancelAfter.succeeded());
+            assertEquals(Optional.of("native-export-cancelled"), ownerCancelAfter.failureSummary());
+
+            // 5. clearDialogs settles dangling pending export.
+            events.clear();
+            afterLatch.set(new CountDownLatch(1));
+            assertSame(Boolean.TRUE, authority.decide(new Object()));
+            authority.clearDialogs();
+            assertTrue(afterLatch.get().await(2, TimeUnit.SECONDS));
+            assertEquals(2, events.size());
+            final ExportLifecycleEvent.After clearAfter = (ExportLifecycleEvent.After) events.get(1);
+            assertFalse(clearAfter.succeeded());
+            assertEquals(Optional.of(RuntimeExportSettingsAuthority.STALE_HOST_KEY), clearAfter.failureSummary());
+
+            // 6. Event-driven fallback on authority close settles dangling pending export.
             events.clear();
             afterLatch.set(new CountDownLatch(1));
             assertSame(Boolean.TRUE, authority.decide(new Object()));
