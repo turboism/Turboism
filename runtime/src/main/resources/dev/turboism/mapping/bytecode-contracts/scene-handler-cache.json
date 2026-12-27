@@ -17,7 +17,24 @@
         "budget": 2,
         "safetyMargin": 0,
         "names": [ "scratchScene", "scratchList" ]
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "method": "a",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/Entities",
+        "method": "getList",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getChildren",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getComponents",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/Components;"
+      } ]
     },
     "entitiesAdd": {
       "owner": "com/live2d/graphics3d/entity/Entities",

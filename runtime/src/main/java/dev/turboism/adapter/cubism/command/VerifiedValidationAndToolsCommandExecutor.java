@@ -68,6 +68,11 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
     private static final Set<String> SHOW_VIEWER_REORGANIZE_ALIASES = Set.of(
             Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING,
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
+            Aliases.EXTENDED_PARAMETER_GET_GUID,
+            Aliases.EXTENDED_VIEWER_SETTING_GET_TRACK_CURSOR_SETTINGS,
+            Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_GUID,
+            Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_VALUE,
+            Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_WEIGHT,
             Aliases.EXTENDED_VIEWER_SETTING_REORGANIZE);
     private static final Set<String> SHOW_VIEWER_LAUNCH_ALIASES = Set.of(Aliases.EXTENDED_APP_CTRL_SHOW_VIEWER);
 
@@ -261,6 +266,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID,
                 Aliases.EXTENDED_PART_ID_CTOR);
         final int undoPosBefore = support.undoPosition(context.editMode());
+        // @canvas-edit-custom-restoration: convertIdModel tracks per-item ID restorations explicitly
         support.beginCanvasEdit(context, "Convert Model IDs");
         final List<Runnable> restorations = new ArrayList<>(parameterChanges.size() + partChanges.size());
         try {
@@ -336,8 +342,13 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
             }
             support.requireModelingContextSelectors();
+            support.requireCanvasEditSelectors();
+            support.requireSimpleUndoSelectors();
             VerifiedCommandSupport.requireResolvable(extended, SHOW_VIEWER_REORGANIZE_ALIASES.toArray(String[]::new));
             final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+            if (support.isCanvasEditing(context.editMode())) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
             final Object viewerSetting =
                     extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING, context.modelSource());
             if (viewerSetting == null) {
@@ -348,8 +359,32 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             if (!(rawParameters instanceof List<?> parameters)) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
-            extended.invoke(Aliases.EXTENDED_VIEWER_SETTING_REORGANIZE, viewerSetting, parameters);
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+            final List<TrackCursorSnapshot> beforeSnapshot = readViewerSettingSnapshot(extended, viewerSetting);
+            final List<Object> currentGuids =
+                    beforeSnapshot.stream().map(TrackCursorSnapshot::guid).toList();
+            final List<Object> expectedGuids = extractParameterGuids(extended, parameters);
+            if (currentGuids.equals(expectedGuids)) {
+                return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+            }
+            return support.executeCanvasSimpleUndoEdit(
+                    context,
+                    request.commandId(),
+                    "Reorganize Track Cursor Settings",
+                    undoRegistrar -> {
+                        undoRegistrar.admit(viewerSetting);
+                        extended.invoke(Aliases.EXTENDED_VIEWER_SETTING_REORGANIZE, viewerSetting, parameters);
+                    },
+                    () -> {
+                        final List<TrackCursorSnapshot> afterSnapshot =
+                                readViewerSettingSnapshot(extended, viewerSetting);
+                        if (!beforeSnapshot.equals(afterSnapshot)) {
+                            throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                                    "showViewer reorganize rollback unverified: expected " + beforeSnapshot.size()
+                                            + " track cursor settings matching pre-edit state, observed "
+                                            + afterSnapshot.size(),
+                                    null);
+                        }
+                    });
         }
         if (extended == null
                 || !extended.authorizesFeature(
@@ -381,6 +416,43 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             return null;
         }
     }
+
+    private static List<TrackCursorSnapshot> readViewerSettingSnapshot(
+            final VerifiedMemberResolver extended, final Object viewerSetting) {
+        final Object rawSettings =
+                extended.invoke(Aliases.EXTENDED_VIEWER_SETTING_GET_TRACK_CURSOR_SETTINGS, viewerSetting);
+        if (!(rawSettings instanceof List<?> entries) || entries.isEmpty()) {
+            return List.of();
+        }
+        final List<TrackCursorSnapshot> snapshots = new ArrayList<>(entries.size());
+        for (Object entry : entries) {
+            if (entry == null) {
+                snapshots.add(new TrackCursorSnapshot(null, null, 0));
+                continue;
+            }
+            final Object guid = extended.invoke(Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_GUID, entry);
+            final Object value = extended.invoke(Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_VALUE, entry);
+            final float weight = (Float) extended.invoke(Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_WEIGHT, entry);
+            snapshots.add(new TrackCursorSnapshot(guid, value, Float.floatToIntBits(weight)));
+        }
+        return List.copyOf(snapshots);
+    }
+
+    private static List<Object> extractParameterGuids(final VerifiedMemberResolver extended, final List<?> parameters) {
+        if (parameters.isEmpty()) {
+            return List.of();
+        }
+        final List<Object> guids = new ArrayList<>(parameters.size());
+        for (Object parameter : parameters) {
+            if (parameter == null) {
+                continue;
+            }
+            guids.add(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_GUID, parameter));
+        }
+        return List.copyOf(guids);
+    }
+
+    private record TrackCursorSnapshot(Object guid, Object value, int weightBits) {}
 
     private record PlannedIdChange(Object target, Object oldId, Object newId) {}
 }

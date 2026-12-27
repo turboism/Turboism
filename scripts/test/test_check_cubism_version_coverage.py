@@ -686,6 +686,216 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected missing companion JAR failure, got: {failures}",
             )
 
+    def test_selector_contracts_catch_generic_mismatch_non_null_and_modal_ui(self) -> None:
+        """Bytecode contract gate catches generic erasure mismatch, undeclared Kotlin non-null, and modal UI."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            jar_dir = Path(tmp) / "cubism-ref"
+            _create_synthetic_repo(root, with_jars=True, jar_dir=jar_dir)
+
+            # Build synthetic JARs with:
+            # 1) A generic List<LinkedSound> method (via 1-hop static bridge)
+            # 2) A Kotlin Intrinsics.checkNotNullParameter call on param 1
+            # 3) A modal method referencing SceneImportSettingUI and UUOption
+            sources = {
+                "kotlin/jvm/internal/Intrinsics.java": (
+                    "package kotlin.jvm.internal;\n"
+                    "public final class Intrinsics {\n"
+                    "    public static void checkNotNullParameter(Object v, String name) {\n"
+                    "        if (v == null) throw new NullPointerException(name);\n"
+                    "    }\n"
+                    "}\n"
+                ),
+                "com/live2d/cubism/doc/animation/ui/inportScene/SceneImportSettingUI.java": (
+                    "package com.live2d.cubism.doc.animation.ui.inportScene;\n"
+                    "public final class SceneImportSettingUI {}\n"
+                ),
+                "com/live2d/util/UUOption.java": (
+                    "package com.live2d.util;\n"
+                    "public final class UUOption { public static final UUOption a = new UUOption(); }\n"
+                ),
+                "com/live2d/cubism/demo/LinkedSound.java": (
+                    "package com.live2d.cubism.demo;\npublic final class LinkedSound {}\n"
+                ),
+                "com/live2d/cubism/demo/HostTarget.java": (
+                    "package com.live2d.cubism.demo;\n"
+                    "import java.util.List;\n"
+                    "import kotlin.jvm.internal.Intrinsics;\n"
+                    "import com.live2d.cubism.doc.animation.ui.inportScene.SceneImportSettingUI;\n"
+                    "import com.live2d.util.UUOption;\n"
+                    "public class HostTarget {\n"
+                    "    public int counter;\n"
+                    "    public void ping(int value) { this.counter = value; }\n"
+                    "    private void createSoundsImpl(List<? extends LinkedSound> sounds) {}\n"
+                    "    public static void createSoundsBridge(HostTarget self, List sounds) {\n"
+                    "        self.createSoundsImpl(sounds);\n"
+                    "    }\n"
+                    "    public void requireSecondParam(Object a, Object b) {\n"
+                    '        Intrinsics.checkNotNullParameter(b, "b");\n'
+                    "    }\n"
+                    "    public void modalImport() {\n"
+                    "        new SceneImportSettingUI();\n"
+                    "        Object opt = UUOption.a;\n"
+                    "    }\n"
+                    "}\n"
+                ),
+            }
+
+            def build_multi_jar(target: Path, marker: str) -> tuple[str, int]:
+                with tempfile.TemporaryDirectory() as bd:
+                    broot = Path(bd)
+                    src_files = []
+                    for rel, content in sources.items():
+                        p = broot / "src" / rel
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        p.write_text(content, encoding="utf-8")
+                        src_files.append(str(p))
+                    out_dir = broot / "classes"
+                    out_dir.mkdir()
+                    subprocess.run(
+                        ["javac", "-d", str(out_dir)] + src_files,
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                        for cf in sorted(out_dir.rglob("*.class")):
+                            zf.write(cf, cf.relative_to(out_dir).as_posix())
+                        zf.writestr("META-INF/version.txt", marker)
+                raw = target.read_bytes()
+                return hashlib.sha256(raw).hexdigest(), len(raw)
+
+            sha_50, size_50 = build_multi_jar(jar_dir / "5.0.00" / "Live2D_Cubism.jar", "5.0.00")
+            sha_51, size_51 = build_multi_jar(jar_dir / "5.1.00" / "Live2D_Cubism.jar", "5.1.00")
+            releases_path = root / "compatibility/cubism/reviewed-releases.json"
+            releases_doc = json.loads(releases_path.read_text(encoding="utf-8"))
+            releases_doc["releases"][0]["artifact"]["sha256"] = sha_50
+            releases_doc["releases"][0]["artifact"]["size"] = size_50
+            releases_doc["releases"][1]["artifact"]["sha256"] = sha_51
+            releases_doc["releases"][1]["artifact"]["size"] = size_51
+            _write_json(releases_path, releases_doc)
+
+            ver_path = root / "compatibility/cubism/verification-src/core-slice.json"
+            ver_doc = json.loads(ver_path.read_text(encoding="utf-8"))
+            ko = ver_doc["selectors"][0]["keyOrder"]
+            ver_doc["selectors"].extend(
+                [
+                    {
+                        "base": {
+                            "alias": "demo.create-sounds",
+                            "kind": "method",
+                            "ownerInternalName": "com/live2d/cubism/demo/HostTarget",
+                            "memberName": "createSoundsBridge",
+                            "descriptor": "(Lcom/live2d/cubism/demo/HostTarget;Ljava/util/List;)V",
+                            "requiredAccessFlags": 9,
+                            "forbiddenAccessFlags": 0,
+                            "status": "VERIFIED_STATIC",
+                        },
+                        "keyOrder": ko,
+                        "versions": "5.0.00-",
+                        "mappingId": [{"versions": "5.0.00-", "id": "demo.02"}],
+                    },
+                    {
+                        "base": {
+                            "alias": "demo.require-second",
+                            "kind": "method",
+                            "ownerInternalName": "com/live2d/cubism/demo/HostTarget",
+                            "memberName": "requireSecondParam",
+                            "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                            "requiredAccessFlags": 1,
+                            "forbiddenAccessFlags": 8,
+                            "status": "VERIFIED_STATIC",
+                        },
+                        "keyOrder": ko,
+                        "versions": "5.0.00-",
+                        "mappingId": [{"versions": "5.0.00-", "id": "demo.03"}],
+                    },
+                    {
+                        "base": {
+                            "alias": "demo.modal-import",
+                            "kind": "method",
+                            "ownerInternalName": "com/live2d/cubism/demo/HostTarget",
+                            "memberName": "modalImport",
+                            "descriptor": "()V",
+                            "requiredAccessFlags": 1,
+                            "forbiddenAccessFlags": 8,
+                            "status": "VERIFIED_STATIC",
+                        },
+                        "keyOrder": ko,
+                        "versions": "5.0.00-",
+                        "mappingId": [{"versions": "5.0.00-", "id": "demo.04"}],
+                    },
+                ]
+            )
+            ver_doc["selectorOrder"] = [
+                {"versions": "5.0.00-", "value": list(range(len(ver_doc["selectors"])))}
+            ]
+            _write_json(ver_path, ver_doc)
+
+            # 1) Wrong generic element type, missing nonNullParamIndices, and nonModal=True on modal method -> all 3 caught!
+            contracts_path = root / "compatibility/cubism/selector-contracts.json"
+            _write_json(
+                contracts_path,
+                {
+                    "format": "turboism.cubism-selector-contracts/v1",
+                    "contracts": {
+                        "demo.create-sounds": {
+                            "genericParamElementTypes": {"1": "java/io/File"},
+                            "nonNullParamIndices": [],
+                            "nonModal": True,
+                        },
+                        "demo.require-second": {
+                            "genericParamElementTypes": {},
+                            "nonNullParamIndices": [],
+                            "nonModal": True,
+                        },
+                        "demo.modal-import": {
+                            "genericParamElementTypes": {},
+                            "nonNullParamIndices": [],
+                            "nonModal": True,
+                        },
+                    },
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            self.assertTrue(
+                any("generic param[1] element mismatch" in f for f in failures),
+                f"expected generic param mismatch failure, got: {failures}",
+            )
+            self.assertTrue(
+                any("Kotlin non-null parameter mismatch" in f for f in failures),
+                f"expected Kotlin non-null mismatch failure, got: {failures}",
+            )
+            self.assertTrue(
+                any("SceneImportSettingUI" in f and "UUOption" in f for f in failures),
+                f"expected modal UI failure, got: {failures}",
+            )
+
+            # 2) Accurate contracts pass cleanly
+            _write_json(
+                contracts_path,
+                {
+                    "format": "turboism.cubism-selector-contracts/v1",
+                    "contracts": {
+                        "demo.create-sounds": {
+                            "genericParamElementTypes": {"1": "com/live2d/cubism/demo/LinkedSound"},
+                            "nonNullParamIndices": [],
+                            "nonModal": True,
+                        },
+                        "demo.require-second": {
+                            "genericParamElementTypes": {},
+                            "nonNullParamIndices": [1],
+                            "nonModal": True,
+                        },
+                    },
+                },
+            )
+            failures, summary = check_cubism_version_coverage(
+                root, cubism_ref=jar_dir, require_jars=True
+            )
+            self.assertEqual(failures, [], f"expected accurate contracts to pass, got: {failures}")
+            self.assertTrue(summary["jarsVerified"])
+
     def test_sidecar_bindings_rejects_illegal_prefix_and_malformed_structured_kinds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

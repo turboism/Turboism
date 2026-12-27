@@ -1571,6 +1571,22 @@ final class GatewayPermissionPolicy {
         return new NarrowedEventBus(delegate, narrowedChecker);
     }
 
+    static EventBus unwrapNarrowedEventBus(final EventBus bus) {
+        return bus instanceof NarrowedEventBus narrowedBus ? narrowedBus.delegate : bus;
+    }
+
+    static EventBus mapNarrowedEventBusDelegate(
+            final EventBus bus, final java.util.function.UnaryOperator<EventBus> transform) {
+        Objects.requireNonNull(transform, "transform");
+        if (bus instanceof NarrowedEventBus narrowedBus) {
+            final EventBus updated = Objects.requireNonNull(transform.apply(narrowedBus.delegate), "transform result");
+            return updated == narrowedBus.delegate
+                    ? narrowedBus
+                    : new NarrowedEventBus(updated, narrowedBus.narrowedChecker);
+        }
+        return null;
+    }
+
     private static CubismFacade narrowCubismFacadeCached(
             final CubismFacade delegateCubism,
             final List<PluginPermission> filteredPermissions,
