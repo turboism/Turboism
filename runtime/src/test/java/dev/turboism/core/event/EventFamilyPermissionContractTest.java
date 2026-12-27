@@ -13,6 +13,7 @@ import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
@@ -23,19 +24,28 @@ import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
 import dev.turboism.sdk.cubism.id.DocumentId;
+import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
@@ -129,6 +139,27 @@ class EventFamilyPermissionContractTest {
         assertEquals(
                 Set.of(PermissionIds.TEMPORARY_DEFORM_INTERCEPT),
                 requiredPermissions(TemporaryDeformLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_OBJECT_INTERCEPT),
+                requiredPermissions(ModelObjectLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.AUTHORING_TRANSACTION_INTERCEPT),
+                requiredPermissions(AuthoringTransactionLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.PHYSICS_SETTINGS_INTERCEPT),
+                requiredPermissions(PhysicsSettingsLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.PHYSICS_BAKE_INTERCEPT),
+                requiredPermissions(PhysicsBakeLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_TEMPLATE_INTERCEPT),
+                requiredPermissions(ModelTemplateLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.MESH_EDIT_INTERCEPT),
+                requiredPermissions(MeshEditLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.PSD_REPLACE_INTERCEPT),
+                requiredPermissions(PsdTextureReplaceLifecycleEvent.BeforeVeto.class));
 
         // The observe permission alone never grants a hook-family or session-family veto.
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HistoryLifecycleEvent.class));
@@ -143,6 +174,38 @@ class EventFamilyPermissionContractTest {
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TemporaryDeformLifecycleEvent.On.class));
         assertEquals(
                 Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TemporaryDeformLifecycleEvent.After.class));
+        for (final Class<? extends TurboismEvent> observeEvent : List.of(
+                ModelObjectLifecycleEvent.class,
+                ModelObjectLifecycleEvent.Before.class,
+                ModelObjectLifecycleEvent.On.class,
+                ModelObjectLifecycleEvent.After.class,
+                AuthoringTransactionLifecycleEvent.class,
+                AuthoringTransactionLifecycleEvent.Before.class,
+                AuthoringTransactionLifecycleEvent.On.class,
+                AuthoringTransactionLifecycleEvent.After.class,
+                PhysicsSettingsLifecycleEvent.class,
+                PhysicsSettingsLifecycleEvent.Before.class,
+                PhysicsSettingsLifecycleEvent.On.class,
+                PhysicsSettingsLifecycleEvent.After.class,
+                PhysicsBakeLifecycleEvent.class,
+                PhysicsBakeLifecycleEvent.Before.class,
+                PhysicsBakeLifecycleEvent.On.class,
+                PhysicsBakeLifecycleEvent.After.class,
+                ModelTemplateLifecycleEvent.class,
+                ModelTemplateLifecycleEvent.Before.class,
+                ModelTemplateLifecycleEvent.On.class,
+                ModelTemplateLifecycleEvent.After.class,
+                MeshEditLifecycleEvent.class,
+                MeshEditLifecycleEvent.Before.class,
+                MeshEditLifecycleEvent.On.class,
+                MeshEditLifecycleEvent.After.class,
+                PsdTextureReplaceLifecycleEvent.class,
+                PsdTextureReplaceLifecycleEvent.Before.class,
+                PsdTextureReplaceLifecycleEvent.On.class,
+                PsdTextureReplaceLifecycleEvent.After.class)) {
+            assertEquals(
+                    Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(observeEvent), observeEvent.getName());
+        }
 
         // Family roots and observation phases remain unwidened.
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.class));
@@ -169,7 +232,14 @@ class EventFamilyPermissionContractTest {
                 ExportLifecycleEvent.BeforeVeto.class,
                 ExternalAppLinkLifecycleEvent.BeforeVeto.class,
                 EditSessionLifecycleEvent.BeforeVeto.class,
-                TemporaryDeformLifecycleEvent.BeforeVeto.class)) {
+                TemporaryDeformLifecycleEvent.BeforeVeto.class,
+                ModelObjectLifecycleEvent.BeforeVeto.class,
+                AuthoringTransactionLifecycleEvent.BeforeVeto.class,
+                PhysicsSettingsLifecycleEvent.BeforeVeto.class,
+                PhysicsBakeLifecycleEvent.BeforeVeto.class,
+                ModelTemplateLifecycleEvent.BeforeVeto.class,
+                MeshEditLifecycleEvent.BeforeVeto.class,
+                PsdTextureReplaceLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
                             .anyMatch(family -> family.isAssignableFrom(beforeVeto)),
@@ -216,6 +286,31 @@ class EventFamilyPermissionContractTest {
                             "dev.example.plugin",
                             "tool-1",
                             "dev.example.plugin#1:tool-1"),
+                    new ModelObjectLifecycleEvent.On(
+                            ModelObjectLifecycleEvent.Operation.CREATE,
+                            ModelObjectKind.PART,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty()),
+                    new AuthoringTransactionLifecycleEvent.On(
+                            AuthoringTransactionLifecycleEvent.Kind.EXECUTE,
+                            "dev.example.plugin",
+                            "tx-1",
+                            "tx-id-1",
+                            AuthoringTransactionOutcome.COMMITTED),
+                    new PhysicsSettingsLifecycleEvent.On(
+                            PhysicsSettingsLifecycleEvent.Operation.REPLACE, "model-1", 1, 60),
+                    new PhysicsBakeLifecycleEvent.On(
+                            PhysicsBakeLifecycleEvent.Mode.SYNC, "model-1", Optional.empty(), 1, 10),
+                    new ModelTemplateLifecycleEvent.On(ModelTemplateLifecycleEvent.Operation.APPLY, "tpl-1"),
+                    new MeshEditLifecycleEvent.On(MeshEditLifecycleEvent.Operation.ADD_POINTS, 2, false),
+                    new PsdTextureReplaceLifecycleEvent.On(
+                            PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                            "model-1",
+                            new RawImageId("raw-1"),
+                            "source.psd",
+                            Optional.of(new RawImageId("raw-1"))),
                     new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT),
                     new ProjectDocumentLifecycleEvent.On(
                             ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.empty(), Optional.empty()),
@@ -549,6 +644,20 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT;
         private static final String TEMPORARY_DEFORM_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT;
+        private static final String MODEL_OBJECT_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_OBJECT_INTERCEPT;
+        private static final String AUTHORING_TRANSACTION_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT;
+        private static final String PHYSICS_SETTINGS_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PHYSICS_SETTINGS_INTERCEPT;
+        private static final String PHYSICS_BAKE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT;
+        private static final String MODEL_TEMPLATE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_TEMPLATE_INTERCEPT;
+        private static final String MESH_EDIT_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MESH_EDIT_INTERCEPT;
+        private static final String PSD_REPLACE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT;
         private static final String BACKUP_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =

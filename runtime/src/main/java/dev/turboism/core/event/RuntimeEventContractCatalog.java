@@ -6,6 +6,7 @@ import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
@@ -22,12 +23,18 @@ import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
@@ -83,7 +90,9 @@ public final class RuntimeEventContractCatalog {
             BackupCompletedEvent.class,
             ExportLifecycleEvent.class,
             EditSessionLifecycleEvent.class,
-            TemporaryDeformLifecycleEvent.class);
+            TemporaryDeformLifecycleEvent.class,
+            ModelObjectLifecycleEvent.class,
+            AuthoringTransactionLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -138,6 +147,13 @@ public final class RuntimeEventContractCatalog {
             TextureAtlasLifecycleEvent.class,
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
+            ModelObjectLifecycleEvent.class,
+            AuthoringTransactionLifecycleEvent.class,
+            PhysicsSettingsLifecycleEvent.class,
+            PhysicsBakeLifecycleEvent.class,
+            ModelTemplateLifecycleEvent.class,
+            MeshEditLifecycleEvent.class,
+            PsdTextureReplaceLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,

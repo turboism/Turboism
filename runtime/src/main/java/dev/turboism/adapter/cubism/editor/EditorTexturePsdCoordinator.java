@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.psd.PsdExportHost;
 import dev.turboism.psd.PsdReplaceHost;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelImageRelation;
@@ -42,12 +43,22 @@ final class EditorTexturePsdCoordinator {
     private final EditorRawImagePsdAccess psdAccess;
     private final EditorRawImagePsdSourceBinding psdSourceBinding;
     private final EditorRawImagePsdReplaceAccess psdReplaceAccess;
+    private volatile PsdTextureReplaceLifecycleEvents lifecycleEvents;
 
     EditorTexturePsdCoordinator(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier,
             final EditorTextureRelationsAccess relationAccess) {
+        this(resolver, modelGuard, generationSupplier, relationAccess, new PsdTextureReplaceLifecycleEvents());
+    }
+
+    EditorTexturePsdCoordinator(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorTextureRelationsAccess relationAccess,
+            final PsdTextureReplaceLifecycleEvents lifecycleEvents) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
@@ -56,6 +67,11 @@ final class EditorTexturePsdCoordinator {
         this.psdSourceBinding =
                 new EditorRawImagePsdSourceBinding(resolver, new EditorRawImagePsdIntegrityAccess(resolver));
         this.psdReplaceAccess = new EditorRawImagePsdReplaceAccess(resolver, modelGuard::requireCurrent);
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+    }
+
+    void bindLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        this.lifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     PsdExportHost.Observation exportPsdTo(
@@ -127,26 +143,71 @@ final class EditorTexturePsdCoordinator {
             final String sourceFileName,
             final Runnable admission) {
         Objects.requireNonNull(admission, "admission");
-        // Phase 1: short EDT pre-check for admission, current model, target binding, and document.
-        final PsdReplaceHost.Replacement preCheckFailure = EditorHostThread.dispatch(
-                "Cubism PSD raw-image replace pre-check",
-                () -> preCheckReplaceOnHostThread(identity, source, model, target, admission));
-        if (preCheckFailure != null) {
-            return preCheckFailure;
+        final Optional<String> vetoReason = lifecycleEvents.veto(
+                PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD, identity, target, sourceFileName);
+        if (vetoReason.isPresent()) {
+            return new PsdReplaceHost.Replacement(
+                    "VETOED",
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                    Optional.empty(),
+                    "Staged PSD texture replacement was vetoed: " + vetoReason.orElseThrow());
         }
-
-        // Phase 2: off-EDT CPsdDocument parse and CLayeredImage construction on the calling thread.
-        final Object incoming;
+        lifecycleEvents.before(
+                PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD, identity, target, sourceFileName);
+        boolean succeeded = false;
+        String statusCode = "FAILED";
         try {
-            incoming = psdAccess.parseStage(stage, sourceFileName);
-        } catch (IOException | RuntimeException parseFailure) {
-            return EditorRawImagePsdAccess.unreadableStage(parseFailure);
-        }
+            // Phase 1: short EDT pre-check for admission, current model, target binding, and document.
+            final PsdReplaceHost.Replacement preCheckFailure = EditorHostThread.dispatch(
+                    "Cubism PSD raw-image replace pre-check",
+                    () -> preCheckReplaceOnHostThread(identity, source, model, target, admission));
+            if (preCheckFailure != null) {
+                statusCode = preCheckFailure.nativeStatus();
+                return preCheckFailure;
+            }
 
-        // Phase 3: short EDT re-verification, native replace, and post-replace observation.
-        return EditorHostThread.dispatch(
-                "Cubism PSD raw-image replace",
-                () -> applyParsedReplaceOnHostThread(identity, source, model, target, stage, incoming, admission));
+            // Phase 2: off-EDT CPsdDocument parse and CLayeredImage construction on the calling thread.
+            final Object incoming;
+            try {
+                incoming = psdAccess.parseStage(stage, sourceFileName);
+            } catch (IOException | RuntimeException parseFailure) {
+                final PsdReplaceHost.Replacement unreadable = EditorRawImagePsdAccess.unreadableStage(parseFailure);
+                statusCode = unreadable.nativeStatus();
+                return unreadable;
+            }
+
+            // Phase 3: short EDT re-verification, native replace, and post-replace observation.
+            final PsdReplaceHost.Replacement replacement = EditorHostThread.dispatch(
+                    "Cubism PSD raw-image replace",
+                    () -> applyParsedReplaceOnHostThread(identity, source, model, target, stage, incoming, admission));
+            if (replacement != null) {
+                statusCode = replacement.nativeStatus();
+            }
+            succeeded = replacement != null
+                    && replacement.nativeReturned()
+                    && replacement.afterRawImageId().isPresent();
+            if (succeeded) {
+                lifecycleEvents.on(
+                        PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                        identity,
+                        target,
+                        sourceFileName,
+                        replacement.afterRawImageId());
+            }
+            return replacement;
+        } finally {
+            lifecycleEvents.after(
+                    PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                    identity,
+                    target,
+                    sourceFileName,
+                    succeeded,
+                    statusCode);
+        }
     }
 
     private PsdReplaceHost.Replacement preCheckReplaceOnHostThread(

@@ -113,6 +113,13 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(ExternalAppLinkLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(EditSessionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.BeforeVeto.class);
 
         final Set<Class<?>> expectedLifecycleBarriers = Set.of(
                 EditorExitEvent.Before.class,
@@ -125,6 +132,7 @@ final class SynchronousEventContractConsistencyTest {
         final Set<Class<?>> expectedSyncObservations = Set.of(
                 ActionInvocationEvent.Before.class,
                 dev.turboism.sdk.appearance.AppearanceChangedEvent.Before.class,
+                dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Before.class,
                 BackupLifecycleEvent.Before.class,
                 CubismOperationLifecycleEvent.Before.class,
                 EditSessionLifecycleEvent.Before.class,
@@ -133,9 +141,15 @@ final class SynchronousEventContractConsistencyTest {
                 ExportLifecycleEvent.Before.class,
                 ExternalAppLinkLifecycleEvent.Before.class,
                 HistoryLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
+                dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.Before.class,
                 PluginLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.Before.class,
                 TemporaryDeformLifecycleEvent.Before.class,
                 TextureAtlasLifecycleEvent.Before.class);
 
@@ -149,9 +163,9 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(expectedLifecycleBarriers, discoveredLifecycleBarrierEvents);
         assertEquals(expectedSyncObservations, discoveredSyncObservationEvents);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
-        assertEquals(46, discoveredSyncEvents.size());
+        assertEquals(60, discoveredSyncEvents.size());
         assertEquals(expectedPythonSyncEvents, discoveredPythonSyncEvents);
-        assertEquals(31, discoveredPythonSyncEvents.size());
+        assertEquals(38, discoveredPythonSyncEvents.size());
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
         assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(dev.turboism.sdk.event.TurboismEvent.class));
@@ -185,6 +199,27 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`TemporaryDeformLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document TemporaryDeformLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`ModelObjectLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelObjectLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`AuthoringTransactionLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document AuthoringTransactionLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`PhysicsSettingsLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document PhysicsSettingsLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`PhysicsBakeLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document PhysicsBakeLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`ModelTemplateLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelTemplateLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`MeshEditLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document MeshEditLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`PsdTextureReplaceLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document PsdTextureReplaceLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("SYNCHRONOUS_LIFECYCLE_BARRIER"),
                 "sdk/event-coverage.md must document SYNCHRONOUS_LIFECYCLE_BARRIER");

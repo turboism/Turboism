@@ -251,6 +251,11 @@ final class HostConnectionBinding {
                             subjectId,
                             label));
             editorAccess.bindEditSessionLifecycleEvents(coordinators.editSessionLifecycleEvents());
+            editorAccess.bindAuthoringTransactionLifecycleEvents(coordinators.authoringTransactionLifecycleEvents());
+            editorAccess.bindPhysicsSettingsLifecycleEvents(coordinators.physicsSettingsLifecycleEvents());
+            editorAccess.bindPhysicsBakeLifecycleEvents(coordinators.physicsBakeLifecycleEvents());
+            editorAccess.bindModelTemplateLifecycleEvents(coordinators.modelTemplateLifecycleEvents());
+            editorAccess.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
             final var resolver = candidate.editorModelResolver();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
                     resolver != null ? resolver.admittedCubismVersion() : null);

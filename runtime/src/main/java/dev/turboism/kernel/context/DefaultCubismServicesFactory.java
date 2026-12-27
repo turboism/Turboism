@@ -43,6 +43,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
     private final ParameterLifecycleCoordinator parameterLifecycle;
     private final PartLifecycleCoordinator partLifecycle;
     private final EditorObjectLifecycleCoordinator editorObjectLifecycle;
+    private final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents;
     private final PhysicsEditorCoordinator physicsEditorCoordinator;
     private final CubismHistory history;
     private final PaletteAppearanceCoordinator paletteAppearanceCoordinator;
@@ -73,6 +74,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         this.parameterLifecycle = builder.parameterLifecycle;
         this.partLifecycle = builder.partLifecycle;
         this.editorObjectLifecycle = builder.editorObjectLifecycle;
+        this.modelObjectLifecycleEvents = builder.modelObjectLifecycleEvents;
         this.physicsEditorCoordinator = builder.physicsEditorCoordinator;
         this.paletteAppearanceCoordinator = builder.paletteAppearanceCoordinator;
         this.textureAtlasLayouts = builder.textureAtlasLayouts;
@@ -110,6 +112,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .parameterLifecycle(checkedHostAccess.parameterLifecycle())
                 .partLifecycle(checkedHostAccess.partLifecycle())
                 .editorObjectLifecycle(checkedHostAccess.editorObjectLifecycle())
+                .modelObjectLifecycleEvents(checkedHostAccess.modelObjectLifecycleEvents())
                 .physicsEditorCoordinator(checkedHostAccess.physicsEditorCoordinator())
                 .appearanceSource(checkedHostAccess.modelAppearanceSource())
                 .paletteAppearanceCoordinator(checkedHostAccess.paletteAppearanceCoordinator())
@@ -143,6 +146,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         private ParameterLifecycleCoordinator parameterLifecycle = new ParameterLifecycleCoordinator();
         private PartLifecycleCoordinator partLifecycle = new PartLifecycleCoordinator();
         private EditorObjectLifecycleCoordinator editorObjectLifecycle = new EditorObjectLifecycleCoordinator();
+        private dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents =
+                new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
         private PhysicsEditorCoordinator physicsEditorCoordinator = new PhysicsEditorCoordinator();
         private PaletteAppearanceCoordinator paletteAppearanceCoordinator = new PaletteAppearanceCoordinator();
         private TextureAtlasLayoutCoordinator textureAtlasLayouts = new TextureAtlasLayoutCoordinator();
@@ -219,6 +224,13 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         Builder editorObjectLifecycle(final EditorObjectLifecycleCoordinator editorObjectLifecycle) {
             this.editorObjectLifecycle =
                     java.util.Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle");
+            return this;
+        }
+
+        Builder modelObjectLifecycleEvents(
+                final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents) {
+            this.modelObjectLifecycleEvents =
+                    java.util.Objects.requireNonNull(modelObjectLifecycleEvents, "modelObjectLifecycleEvents");
             return this;
         }
 
@@ -482,7 +494,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 new ModelHierarchyQueryServiceImpl(facade, permissionGate),
                 readCapabilityService,
                 new dev.turboism.adapter.cubism.model.RuntimeModelObjectService(
-                        pluginModelAccess, permissionChecker, () -> !scopeClosed.get()),
+                        pluginModelAccess, permissionChecker, () -> !scopeClosed.get(), modelObjectLifecycleEvents),
                 hasModelWritePermission
                         ? physicsEditorCoordinator.asPhysicsEditorService()
                         : dev.turboism.sdk.cubism.physics.PhysicsEditorService.unavailable(),

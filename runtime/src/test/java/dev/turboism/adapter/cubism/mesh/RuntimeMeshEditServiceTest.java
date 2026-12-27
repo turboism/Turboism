@@ -4,16 +4,24 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeKind;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
 import dev.turboism.sdk.cubism.mesh.MeshEditResult;
 import dev.turboism.sdk.cubism.mesh.MeshPointPosition;
 import dev.turboism.sdk.cubism.mesh.MeshPointRef;
+import dev.turboism.testkit.RuntimeTestKit;
 import dev.turboism.ui.host.EdtDispatchException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -285,6 +293,66 @@ final class RuntimeMeshEditServiceTest {
 
         RuntimeMeshEditService service() {
             return new RuntimeMeshEditService();
+        }
+
+        RuntimeMeshEditService service(final MeshEditLifecycleEvents lifecycleEvents) {
+            return new RuntimeMeshEditService(lifecycleEvents);
+        }
+    }
+
+    @Test
+    void emitsMeshEditLifecycleEventsAndHonorsBeforeVetoShortCircuit() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.mesh-edit.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<MeshEditLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoNext = new AtomicBoolean(false);
+            final CountDownLatch afterLatch = new CountDownLatch(2);
+            bus.subscribe(MeshEditLifecycleEvent.BeforeVeto.class, event -> {
+                recorded.add(event);
+                if (vetoNext.get()) {
+                    event.cancel("mesh-edit-vetoed");
+                }
+            });
+            bus.subscribe(MeshEditLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(MeshEditLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(MeshEditLifecycleEvent.After.class, event -> {
+                recorded.add(event);
+                afterLatch.countDown();
+            });
+
+            final Fixture fixture = new Fixture(new Mesh());
+            final MeshEditLifecycleEvents lifecycleEvents = new MeshEditLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            final RuntimeMeshEditService service = fixture.service(lifecycleEvents);
+
+            // 1. Vetoed addPoints short-circuits with zero mutation and no Before/On/After.
+            vetoNext.set(true);
+            final MeshEditResult vetoed = service.addPoints(List.of(new MeshPointPosition(2f, 2f)));
+            assertFalse(vetoed.accepted());
+            assertEquals(1, recorded.size());
+            assertTrue(recorded.get(0) instanceof MeshEditLifecycleEvent.BeforeVeto);
+            recorded.clear();
+
+            // 2. Admitted addPoints and movePoints emit Before -> On -> After.
+            vetoNext.set(false);
+            assertTrue(service.addPoints(List.of(new MeshPointPosition(2f, 2f))).accepted());
+            assertTrue(
+                    service.movePoints(List.of(new MeshPointRef(0, 0.5f, 0.5f))).accepted());
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "Expected 2 After events");
+            assertEquals(
+                    List.of(MeshEditLifecycleEvent.Operation.ADD_POINTS, MeshEditLifecycleEvent.Operation.MOVE_POINTS),
+                    recorded.stream()
+                            .filter(MeshEditLifecycleEvent.After.class::isInstance)
+                            .map(MeshEditLifecycleEvent.After.class::cast)
+                            .peek(after -> assertTrue(after.succeeded()))
+                            .map(MeshEditLifecycleEvent::operation)
+                            .toList());
+        } finally {
+            scheduler.shutdown();
         }
     }
 
