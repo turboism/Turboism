@@ -123,7 +123,9 @@ def _reachable_same_class_owners(
 
 def _is_forbidden_modal_owner(owner_internal_name: str) -> bool:
     return any(
-        owner_internal_name == marker or owner_internal_name.endswith(marker) or marker in owner_internal_name
+        owner_internal_name == marker
+        or owner_internal_name.endswith(marker)
+        or marker in owner_internal_name
         for marker in FORBIDDEN_MODAL_UI_MARKERS
     )
 

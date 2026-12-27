@@ -715,8 +715,7 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     "public final class UUOption { public static final UUOption a = new UUOption(); }\n"
                 ),
                 "com/live2d/cubism/demo/LinkedSound.java": (
-                    "package com.live2d.cubism.demo;\n"
-                    "public final class LinkedSound {}\n"
+                    "package com.live2d.cubism.demo;\npublic final class LinkedSound {}\n"
                 ),
                 "com/live2d/cubism/demo/HostTarget.java": (
                     "package com.live2d.cubism.demo;\n"
