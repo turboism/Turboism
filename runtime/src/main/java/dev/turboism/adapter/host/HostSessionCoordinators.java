@@ -111,6 +111,22 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator();
     private final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents =
             new dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents();
+    private final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents =
+            new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents
+            authoringTransactionLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents
+            physicsSettingsLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
+            new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents modelTemplateLifecycleEvents =
+            new dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents();
+    private final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents =
+            new dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
+            new dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -200,6 +216,13 @@ final class HostSessionCoordinators {
             physicsEditorCoordinator.attachEventBroker(target);
             temporaryDeformCoordinator.attachEventBroker(target);
             editSessionLifecycleEvents.attachEventBroker(target);
+            modelObjectLifecycleEvents.attachEventBroker(target);
+            authoringTransactionLifecycleEvents.attachEventBroker(target);
+            physicsSettingsLifecycleEvents.attachEventBroker(target);
+            physicsBakeLifecycleEvents.attachEventBroker(target);
+            modelTemplateLifecycleEvents.attachEventBroker(target);
+            meshEditLifecycleEvents.attachEventBroker(target);
+            psdTextureReplaceLifecycleEvents.attachEventBroker(target);
             dynamicModelAccess.attachEventBroker(target);
 
             if (editorStartupIngressRetry != null) {
@@ -269,6 +292,35 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents() {
         return editSessionLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents() {
+        return modelObjectLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents
+            authoringTransactionLifecycleEvents() {
+        return authoringTransactionLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents() {
+        return physicsSettingsLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents() {
+        return physicsBakeLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents modelTemplateLifecycleEvents() {
+        return modelTemplateLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents() {
+        return meshEditLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
+        return psdTextureReplaceLifecycleEvents;
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {

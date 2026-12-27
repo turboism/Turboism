@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
@@ -19,11 +24,15 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -810,6 +819,158 @@ final class EditorAuthoringTransactionCoordinatorTest {
                 AuthoringTransactionOutcome.NO_CHANGE,
                 sibling.execute(fixture.binding, AuthoringTransactionOptions.of("Next root"), () -> 7)
                         .outcome());
+    }
+
+    @Test
+    void authoringTransactionLifecycleEventsHonorBeforeVetoBeforeGateAndCoverAllOutcomesWithoutVetoOnRollback()
+            throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.authoring-tx.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<AuthoringTransactionLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoNext = new AtomicBoolean(false);
+            final AtomicBoolean gateObservedDuringVeto = new AtomicBoolean(false);
+            final AtomicBoolean gate = new AtomicBoolean(false);
+            final CountDownLatch afterLatch = new CountDownLatch(3);
+
+            bus.subscribe(AuthoringTransactionLifecycleEvent.BeforeVeto.class, event -> {
+                recorded.add(event);
+                gateObservedDuringVeto.set(gate.get());
+                if (vetoNext.get()) {
+                    event.cancel("tx-vetoed");
+                }
+            });
+            bus.subscribe(AuthoringTransactionLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(AuthoringTransactionLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(AuthoringTransactionLifecycleEvent.After.class, event -> {
+                recorded.add(event);
+                afterLatch.countDown();
+            });
+
+            final BindingFixture fixture = new BindingFixture();
+            final AuthoringTransactionLifecycleEvents lifecycleEvents = new AuthoringTransactionLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(fixture.host, gate, lifecycleEvents);
+
+            // 1. Vetoed execute short-circuits BEFORE acquiring editScopeGate with no Before/On/After.
+            vetoNext.set(true);
+            final AtomicBoolean workRan = new AtomicBoolean(false);
+            final AuthoringTransactionResult<String> vetoedResult =
+                    coordinator.execute(fixture.binding, AuthoringTransactionOptions.of("Vetoed Tx"), () -> {
+                        workRan.set(true);
+                        return "never";
+                    });
+            assertEquals(AuthoringTransactionOutcome.REJECTED_SCOPE, vetoedResult.outcome());
+            assertFalse(workRan.get());
+            assertFalse(gate.get());
+            assertFalse(gateObservedDuringVeto.get(), "BeforeVeto must run before acquiring editScopeGate");
+            assertEquals(1, recorded.size());
+            assertTrue(recorded.get(0) instanceof AuthoringTransactionLifecycleEvent.BeforeVeto);
+            recorded.clear();
+
+            // 2. Admitted NO_CHANGE, COMMITTED, and ROLLED_BACK emit Before -> On -> After;
+            // rollback never emits an extra BeforeVeto.
+            vetoNext.set(false);
+            assertEquals(
+                    AuthoringTransactionOutcome.NO_CHANGE,
+                    coordinator
+                            .execute(fixture.binding, AuthoringTransactionOptions.of("No Change"), () -> "ok")
+                            .outcome());
+            assertEquals(
+                    AuthoringTransactionOutcome.COMMITTED,
+                    coordinator
+                            .execute(fixture.binding, AuthoringTransactionOptions.of("Commit"), () -> {
+                                coordinator.mutate(
+                                        fixture.binding,
+                                        new EditorUndoContribution(
+                                                "op",
+                                                "t1",
+                                                "Op",
+                                                (edit, label) -> {},
+                                                () -> {},
+                                                () -> true,
+                                                () -> {},
+                                                () -> true,
+                                                Set.of()));
+                                return "committed";
+                            })
+                            .outcome());
+            assertEquals(
+                    AuthoringTransactionOutcome.ROLLED_BACK,
+                    coordinator
+                            .execute(fixture.binding, AuthoringTransactionOptions.of("Rollback"), () -> {
+                                coordinator.mutate(
+                                        fixture.binding,
+                                        new EditorUndoContribution(
+                                                "op",
+                                                "t2",
+                                                "Op",
+                                                (edit, label) -> {},
+                                                () -> {},
+                                                () -> true,
+                                                () -> {},
+                                                () -> true,
+                                                Set.of()));
+                                throw new IllegalStateException("boom");
+                            })
+                            .outcome());
+
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "Expected 3 After events");
+            assertEquals(
+                    3,
+                    recorded.stream()
+                            .filter(AuthoringTransactionLifecycleEvent.BeforeVeto.class::isInstance)
+                            .count(),
+                    "Rollback/recovery must never emit a second BeforeVeto");
+            assertEquals(
+                    List.of(
+                            AuthoringTransactionOutcome.NO_CHANGE,
+                            AuthoringTransactionOutcome.COMMITTED,
+                            AuthoringTransactionOutcome.ROLLED_BACK),
+                    recorded.stream()
+                            .filter(AuthoringTransactionLifecycleEvent.After.class::isInstance)
+                            .map(AuthoringTransactionLifecycleEvent.After.class::cast)
+                            .map(AuthoringTransactionLifecycleEvent.After::outcome)
+                            .toList());
+
+            // 3. If lifecycleEvents.before(...) fails with a fatal Error, ambient ThreadLocal and
+            // editScopeGate must not leak, and no orphan After event may be emitted.
+            recorded.clear();
+            final AtomicBoolean throwOnBefore = new AtomicBoolean(true);
+            bus.subscribe(AuthoringTransactionLifecycleEvent.Before.class, event -> {
+                if (throwOnBefore.compareAndSet(true, false)) {
+                    throw new UnknownError("simulated-before-failure");
+                }
+            });
+            assertThrows(
+                    UnknownError.class,
+                    () -> coordinator.execute(fixture.binding, AuthoringTransactionOptions.of("Before Boom"), () -> {
+                        throw new AssertionError("work must not run when before fails");
+                    }));
+            assertFalse(coordinator.ambientScopeActive(), "ambient ThreadLocal must not leak when before throws");
+            assertFalse(gate.get(), "editScopeGate must be released when before throws");
+            final CountDownLatch followUpAfter = new CountDownLatch(1);
+            bus.subscribe(AuthoringTransactionLifecycleEvent.After.class, event -> {
+                if ("After Recovery".equals(event.label())) {
+                    followUpAfter.countDown();
+                }
+            });
+            final AuthoringTransactionResult<String> followUp =
+                    coordinator.execute(fixture.binding, AuthoringTransactionOptions.of("After Recovery"), () -> "ok");
+            assertEquals(AuthoringTransactionOutcome.NO_CHANGE, followUp.outcome());
+            assertTrue(followUpAfter.await(5, TimeUnit.SECONDS), "Follow-up transaction should emit After");
+            assertTrue(
+                    recorded.stream()
+                            .filter(AuthoringTransactionLifecycleEvent.After.class::isInstance)
+                            .noneMatch(event -> "Before Boom".equals(event.label())),
+                    "No orphan After event may be emitted when Before did not complete");
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     /**

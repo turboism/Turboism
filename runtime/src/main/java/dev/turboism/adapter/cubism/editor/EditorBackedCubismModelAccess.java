@@ -145,6 +145,8 @@ public final class EditorBackedCubismModelAccess
     private final NativeModelTemplateBridge modelTemplateBridge;
     private final NativeDeformPathBridge deformPathBridge;
     private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
+    private volatile dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
+            new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
 
     private final EditorDocumentReadAccess documentReadAccess;
     private final EditorModelInstanceAccess modelInstanceAccess;
@@ -294,6 +296,55 @@ public final class EditorBackedCubismModelAccess
     public void bindEditSessionLifecycleEvents(
             final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents events) {
         this.editSessionManager.bindLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for authoring transactions.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindAuthoringTransactionLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents events) {
+        this.authoringCoordinator.bindLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for physics settings replacement.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindPhysicsSettingsLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents events) {
+        this.documentReadAccess.bindPhysicsSettingsLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for physics bake operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindPhysicsBakeLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents events) {
+        this.physicsBakeLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for model template operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindModelTemplateLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents events) {
+        this.modelTemplateBridge.bindLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for PSD texture replacement operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        this.textureAccess.bindPsdTextureReplaceLifecycleEvents(events);
     }
 
     /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */
@@ -1376,7 +1427,8 @@ public final class EditorBackedCubismModelAccess
                     identity,
                     source,
                     model,
-                    request);
+                    request,
+                    physicsBakeLifecycleEvents);
         }
 
         @Override
@@ -1389,7 +1441,8 @@ public final class EditorBackedCubismModelAccess
                     identity,
                     source,
                     model,
-                    request);
+                    request,
+                    physicsBakeLifecycleEvents);
         }
 
         @Override

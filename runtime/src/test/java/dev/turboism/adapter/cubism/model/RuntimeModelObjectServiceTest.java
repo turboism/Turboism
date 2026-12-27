@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
@@ -40,10 +44,14 @@ import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformers;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.test.Stubs;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
@@ -322,6 +330,158 @@ final class RuntimeModelObjectServiceTest {
                 PermissionChecker.allowAll(),
                 () -> true);
         assertFalse(unavailable.isAvailable(), "a service over the unavailable sentinel reports unavailable");
+    }
+
+    @Test
+    void emitsModelObjectLifecycleEventsAndHonorsBeforeVetoShortCircuit() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.model-object.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<ModelObjectLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoNext = new AtomicBoolean(false);
+            final CountDownLatch afterLatch = new CountDownLatch(5);
+            bus.subscribe(ModelObjectLifecycleEvent.BeforeVeto.class, event -> {
+                recorded.add(event);
+                if (vetoNext.get()) {
+                    event.cancel("vetoed-by-test");
+                }
+            });
+            bus.subscribe(ModelObjectLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(ModelObjectLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(ModelObjectLifecycleEvent.After.class, event -> {
+                recorded.add(event);
+                afterLatch.countDown();
+            });
+
+            final MutableModel model = new MutableModel();
+            final MutablePart root = model.addPart("PartRoot", "Root", null);
+            final MutablePart otherRoot = model.addPart("PartOther", "Other", null);
+            final MutableWarp warp = model.addWarp("Warp1", "Warp 1", root, grid(1, 1));
+            final ModelObjectLifecycleEvents lifecycleEvents = new ModelObjectLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            final RuntimeModelObjectService service = new RuntimeModelObjectService(
+                    () -> model, PermissionChecker.allowAll(), () -> true, lifecycleEvents);
+
+            // 1. Vetoed create must short-circuit with no Before/On/After and no model mutation.
+            vetoNext.set(true);
+            final int sizeBeforeVeto = model.parts.all().size();
+            final ModelObjectOperationException vetoed = assertThrows(
+                    ModelObjectOperationException.class,
+                    () -> service.create(new ModelObjectCreateRequest.Part(
+                            "Blocked",
+                            Optional.of(new ModelObjectReference(
+                                    ModelObjectKind.PART, root.id().value())))));
+            assertEquals(ModelObjectOperationException.Code.CONFLICT, vetoed.code());
+            assertTrue(vetoed.getMessage().contains("vetoed-by-test"));
+            assertEquals(sizeBeforeVeto, model.parts.all().size());
+            assertEquals(1, recorded.size());
+            assertTrue(recorded.get(0) instanceof ModelObjectLifecycleEvent.BeforeVeto);
+            recorded.clear();
+
+            // 2. Admitted create, rename, reparent, delete, and deleteAndReflectToChildren emit full lifecycles.
+            vetoNext.set(false);
+            final var created = service.create(new ModelObjectCreateRequest.Part(
+                    "Created",
+                    Optional.of(new ModelObjectReference(
+                            ModelObjectKind.PART, root.id().value()))));
+            service.rename(created.reference(), "Renamed");
+            service.reparent(
+                    created.reference(),
+                    new ModelObjectReference(
+                            ModelObjectKind.PART, otherRoot.id().value()),
+                    -1);
+            service.delete(created.reference(), ModelObjectDeletePolicy.REJECT_REFERENCED);
+            service.delete(
+                    new ModelObjectReference(
+                            ModelObjectKind.WARP_DEFORMER, warp.id().value()),
+                    ModelObjectDeletePolicy.REFLECT_TO_CHILDREN);
+
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "Expected 5 After lifecycle events");
+            final List<ModelObjectLifecycleEvent.Operation> afterOps = recorded.stream()
+                    .filter(ModelObjectLifecycleEvent.After.class::isInstance)
+                    .map(ModelObjectLifecycleEvent.After.class::cast)
+                    .peek(after -> assertTrue(after.succeeded()))
+                    .map(ModelObjectLifecycleEvent::operation)
+                    .toList();
+            assertEquals(
+                    List.of(
+                            ModelObjectLifecycleEvent.Operation.CREATE,
+                            ModelObjectLifecycleEvent.Operation.RENAME,
+                            ModelObjectLifecycleEvent.Operation.REPARENT,
+                            ModelObjectLifecycleEvent.Operation.DELETE,
+                            ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN),
+                    afterOps);
+            assertEquals(
+                    5,
+                    recorded.stream()
+                            .filter(ModelObjectLifecycleEvent.Before.class::isInstance)
+                            .count());
+            assertEquals(
+                    5,
+                    recorded.stream()
+                            .filter(ModelObjectLifecycleEvent.On.class::isInstance)
+                            .count());
+            // RENAME must keep parent Optional.empty() across Before, On, and After.
+            recorded.stream()
+                    .filter(event -> event.operation() == ModelObjectLifecycleEvent.Operation.RENAME)
+                    .forEach(event -> assertEquals(
+                            Optional.empty(),
+                            event.parent(),
+                            "RENAME lifecycle events must keep parent empty: " + event));
+
+            // 2b. Vetoed rename, reparent, and delete short-circuit with zero mutation and zero Before/On/After.
+            recorded.clear();
+            vetoNext.set(true);
+            final MutablePart protectedPart = model.addPart("PartProtected", "Protected", root);
+            final ModelObjectReference protectedRef = new ModelObjectReference(
+                    ModelObjectKind.PART, protectedPart.id().value());
+            final ModelObjectOperationException renameVeto = assertThrows(
+                    ModelObjectOperationException.class, () -> service.rename(protectedRef, "BlockedRename"));
+            assertEquals(ModelObjectOperationException.Code.CONFLICT, renameVeto.code());
+            assertEquals("Protected", protectedPart.name());
+            final ModelObjectOperationException reparentVeto = assertThrows(
+                    ModelObjectOperationException.class,
+                    () -> service.reparent(
+                            protectedRef,
+                            new ModelObjectReference(
+                                    ModelObjectKind.PART, otherRoot.id().value()),
+                            0));
+            assertEquals(ModelObjectOperationException.Code.CONFLICT, reparentVeto.code());
+            assertEquals(Optional.of(root.id()), protectedPart.parentId());
+            final ModelObjectOperationException deleteVeto = assertThrows(
+                    ModelObjectOperationException.class,
+                    () -> service.delete(protectedRef, ModelObjectDeletePolicy.REJECT_REFERENCED));
+            assertEquals(ModelObjectOperationException.Code.CONFLICT, deleteVeto.code());
+            assertTrue(model.contains(protectedRef));
+            assertEquals(3, recorded.size());
+            assertTrue(recorded.stream().allMatch(ModelObjectLifecycleEvent.BeforeVeto.class::isInstance));
+            vetoNext.set(false);
+
+            // 3. Post-Before failure emits Before -> After(succeeded=false) with no On.
+            recorded.clear();
+            final CountDownLatch failureAfterLatch = new CountDownLatch(1);
+            bus.subscribe(ModelObjectLifecycleEvent.After.class, event -> failureAfterLatch.countDown());
+            assertThrows(
+                    ModelObjectOperationException.class,
+                    () -> service.rename(new ModelObjectReference(ModelObjectKind.PART, "PartMissing"), "NoSuch"));
+            assertTrue(failureAfterLatch.await(5, TimeUnit.SECONDS));
+            assertEquals(
+                    0,
+                    recorded.stream()
+                            .filter(ModelObjectLifecycleEvent.On.class::isInstance)
+                            .count());
+            final ModelObjectLifecycleEvent.After failedAfter = recorded.stream()
+                    .filter(ModelObjectLifecycleEvent.After.class::isInstance)
+                    .map(ModelObjectLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(failedAfter.succeeded());
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     private static RuntimeModelObjectService service(

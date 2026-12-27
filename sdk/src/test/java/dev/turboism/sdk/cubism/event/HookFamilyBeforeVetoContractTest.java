@@ -7,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.edit.CancelSource;
 import dev.turboism.sdk.cubism.id.DocumentId;
+import dev.turboism.sdk.cubism.id.RawImageId;
+import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.event.CancellableEvent;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -190,5 +194,112 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("first"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> escaped.cancel("after-close"));
+    }
+
+    @Test
+    void domainLifecycleBeforeVetoFamiliesKeepFirstReasonAndEnforceCallbackScope() {
+        final ModelObjectReference ref = new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMesh1");
+        final ModelObjectLifecycleEvent.BeforeVeto modelObjectEscaped;
+        try (ModelObjectLifecycleEvent.BeforeVeto.Callback callback = ModelObjectLifecycleEvent.BeforeVeto.openCallback(
+                ModelObjectLifecycleEvent.Operation.DELETE,
+                ModelObjectKind.ART_MESH,
+                Optional.of(ref),
+                Optional.empty(),
+                Optional.of(ModelObjectDeletePolicy.REJECT_REFERENCED),
+                Optional.empty())) {
+            final ModelObjectLifecycleEvent.BeforeVeto event = callback.event();
+            modelObjectEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(ModelObjectLifecycleEvent.Operation.DELETE, event.operation());
+            assertEquals(ModelObjectKind.ART_MESH, event.kind());
+            assertEquals(Optional.of(ref), event.target());
+            event.cancel("protected");
+            event.cancel("ignored");
+            assertEquals(Optional.of("protected"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> modelObjectEscaped.cancel("late"));
+
+        final AuthoringTransactionLifecycleEvent.BeforeVeto txEscaped;
+        try (AuthoringTransactionLifecycleEvent.BeforeVeto.Callback callback =
+                AuthoringTransactionLifecycleEvent.BeforeVeto.openCallback(
+                        AuthoringTransactionLifecycleEvent.Kind.EXECUTE, "dev.example.tx", "Batch Edit")) {
+            final AuthoringTransactionLifecycleEvent.BeforeVeto event = callback.event();
+            txEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(AuthoringTransactionLifecycleEvent.Kind.EXECUTE, event.kind());
+            assertEquals("dev.example.tx", event.pluginId());
+            assertEquals("Batch Edit", event.label());
+            event.cancel("frozen");
+            assertEquals(Optional.of("frozen"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> txEscaped.cancel("late"));
+
+        final PhysicsSettingsLifecycleEvent.BeforeVeto physicsEscaped;
+        try (PhysicsSettingsLifecycleEvent.BeforeVeto.Callback callback =
+                PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(
+                        PhysicsSettingsLifecycleEvent.Operation.REPLACE, "model-1", 2, 30)) {
+            final PhysicsSettingsLifecycleEvent.BeforeVeto event = callback.event();
+            physicsEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(2, event.groupCount());
+            assertEquals(30, event.settingFps());
+            event.cancel("locked");
+            assertEquals(Optional.of("locked"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> physicsEscaped.cancel("late"));
+
+        final PhysicsBakeLifecycleEvent.BeforeVeto bakeEscaped;
+        try (PhysicsBakeLifecycleEvent.BeforeVeto.Callback callback = PhysicsBakeLifecycleEvent.BeforeVeto.openCallback(
+                PhysicsBakeLifecycleEvent.Mode.ASYNC, "model-1", Optional.of("Scene1"))) {
+            final PhysicsBakeLifecycleEvent.BeforeVeto event = callback.event();
+            bakeEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(PhysicsBakeLifecycleEvent.Mode.ASYNC, event.mode());
+            assertEquals(Optional.of("Scene1"), event.targetScene());
+            event.cancel("no-bake");
+            assertEquals(Optional.of("no-bake"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> bakeEscaped.cancel("late"));
+
+        final ModelTemplateLifecycleEvent.BeforeVeto templateEscaped;
+        try (ModelTemplateLifecycleEvent.BeforeVeto.Callback callback =
+                ModelTemplateLifecycleEvent.BeforeVeto.openCallback(
+                        ModelTemplateLifecycleEvent.Operation.APPLY, "local:hero")) {
+            final ModelTemplateLifecycleEvent.BeforeVeto event = callback.event();
+            templateEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals("local:hero", event.templateId());
+            event.cancel("policy");
+            assertEquals(Optional.of("policy"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> templateEscaped.cancel("late"));
+
+        final MeshEditLifecycleEvent.BeforeVeto meshEscaped;
+        try (MeshEditLifecycleEvent.BeforeVeto.Callback callback =
+                MeshEditLifecycleEvent.BeforeVeto.openCallback(MeshEditLifecycleEvent.Operation.ADD_POINTS, 4)) {
+            final MeshEditLifecycleEvent.BeforeVeto event = callback.event();
+            meshEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(4, event.requestedCount());
+            event.cancel("read-only-mesh");
+            assertEquals(Optional.of("read-only-mesh"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> meshEscaped.cancel("late"));
+
+        final PsdTextureReplaceLifecycleEvent.BeforeVeto psdEscaped;
+        try (PsdTextureReplaceLifecycleEvent.BeforeVeto.Callback callback =
+                PsdTextureReplaceLifecycleEvent.BeforeVeto.openCallback(
+                        PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                        "model-1",
+                        new RawImageId("raw-1"),
+                        "character.psd")) {
+            final PsdTextureReplaceLifecycleEvent.BeforeVeto event = callback.event();
+            psdEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals("character.psd", event.sourceFileName());
+            event.cancel("unverified-psd");
+            assertEquals(Optional.of("unverified-psd"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> psdEscaped.cancel("late"));
     }
 }

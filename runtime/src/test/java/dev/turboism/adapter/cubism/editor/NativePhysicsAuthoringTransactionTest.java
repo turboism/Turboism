@@ -10,11 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
@@ -25,16 +27,19 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPhysicsReadSelectorContract;
+import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -42,6 +47,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -102,6 +110,105 @@ class NativePhysicsAuthoringTransactionTest {
         assertEquals(0.0F, harness.settingsSet.gravityX, "Undo must restore prior gravity X");
         assertEquals(-1.0F, harness.settingsSet.gravityY, "Undo must restore prior gravity Y");
         assertEquals(1, replayCount.get(), "Undo replay listener must run on native Undo");
+    }
+
+    @Test
+    void nativePhysicsBridgeReplaceEmitsLifecycleEventsAndHonorsBeforeVeto() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final Harness harness = new Harness();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.physics-settings.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<PhysicsSettingsLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoNext = new AtomicBoolean(true);
+            final CountDownLatch afterLatch = new CountDownLatch(1);
+
+            bus.subscribe(PhysicsSettingsLifecycleEvent.BeforeVeto.class, event -> {
+                recorded.add(event);
+                if (vetoNext.get()) {
+                    event.cancel("physics-replace-blocked");
+                }
+            });
+            bus.subscribe(PhysicsSettingsLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(PhysicsSettingsLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(PhysicsSettingsLifecycleEvent.After.class, event -> {
+                recorded.add(event);
+                afterLatch.countDown();
+            });
+
+            final PhysicsSettingsLifecycleEvents events = new PhysicsSettingsLifecycleEvents();
+            events.attachEventBroker(broker);
+            final PhysicsSettings.DocumentSpec spec =
+                    new PhysicsSettings.DocumentSpec(0.0F, -1.0F, 0.0F, 0.0F, 60, List.of());
+
+            final VerifiedMemberResolver emptyResolver = TestVerifiedResolvers.create(
+                    "5.3.05",
+                    "test-physics-lifecycle",
+                    Set.of("fixture.other"),
+                    List.of(method("fixture.dummy", Object.class, "toString", "()Ljava/lang/String;")),
+                    getClass().getClassLoader());
+
+            // 1. Vetoed replace short-circuits before touching modelGuard/host with zero Before/On/After.
+            final AtomicInteger guardCalls = new AtomicInteger();
+            final IllegalStateException vetoed = assertThrows(
+                    IllegalStateException.class,
+                    () -> NativePhysicsBridge.replace(
+                            emptyResolver,
+                            (id, m) -> guardCalls.incrementAndGet(),
+                            harness.runtime,
+                            "model-1",
+                            new Object(),
+                            new Object(),
+                            spec,
+                            events));
+            assertTrue(vetoed.getMessage().contains("physics-replace-blocked"));
+            assertEquals(0, guardCalls.get());
+            assertEquals(1, recorded.size());
+            assertTrue(recorded.get(0) instanceof PhysicsSettingsLifecycleEvent.BeforeVeto);
+            recorded.clear();
+
+            // 2. Unvetoed failure emits Before -> After(succeeded=false) with no On.
+            vetoNext.set(false);
+            assertThrows(
+                    RuntimeException.class,
+                    () -> NativePhysicsBridge.replace(
+                            emptyResolver,
+                            (id, m) -> {
+                                guardCalls.incrementAndGet();
+                                throw new IllegalStateException("host-guard-failed");
+                            },
+                            harness.runtime,
+                            "model-1",
+                            new Object(),
+                            new Object(),
+                            spec,
+                            events));
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "Expected After lifecycle event");
+            assertEquals(1, guardCalls.get());
+            assertEquals(
+                    1,
+                    recorded.stream()
+                            .filter(PhysicsSettingsLifecycleEvent.Before.class::isInstance)
+                            .count());
+            assertEquals(
+                    0,
+                    recorded.stream()
+                            .filter(PhysicsSettingsLifecycleEvent.On.class::isInstance)
+                            .count());
+            final PhysicsSettingsLifecycleEvent.After failedAfter = recorded.stream()
+                    .filter(PhysicsSettingsLifecycleEvent.After.class::isInstance)
+                    .map(PhysicsSettingsLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(failedAfter.succeeded());
+            assertEquals("model-1", failedAfter.modelIdentity());
+            assertEquals(0, failedAfter.groupCount());
+            assertEquals(60, failedAfter.settingFps());
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @Test
