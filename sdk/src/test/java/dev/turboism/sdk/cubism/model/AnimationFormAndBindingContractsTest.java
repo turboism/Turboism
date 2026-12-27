@@ -1,7 +1,9 @@
 package dev.turboism.sdk.cubism.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
@@ -9,6 +11,8 @@ import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class AnimationFormAndBindingContractsTest {
@@ -67,9 +71,231 @@ final class AnimationFormAndBindingContractsTest {
                 java.util.Optional.empty(), minimalForm.timeRemappingAttribute("guid-2", AnimationFormScope.GLOBAL));
         assertEquals(java.util.Optional.of(true), minimalForm.isSameTopology("guid-2", AnimationFormScope.GLOBAL));
         assertEquals(java.util.Optional.empty(), minimalForm.interpolatedForm("guid-2", AnimationFormScope.GLOBAL, 12));
+        assertEquals(
+                java.util.Optional.empty(), minimalForm.interpolatedFormState("guid-2", AnimationFormScope.GLOBAL, 12));
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> minimalForm.resetKeyframe("guid-2", AnimationFormScope.GLOBAL, 24));
+    }
+
+    @Test
+    void formStateAndPatchValidateRangesAndDefensiveCopies() {
+        final List<AnimationFormPoint> mutablePoints = new ArrayList<>(List.of(new AnimationFormPoint(1.0, 2.0)));
+        final List<ArtPathPoint> mutableArtPathPoints = new ArrayList<>(List.of(new ArtPathPoint(
+                Optional.of("pt-1"), new Point2(3.0f, 4.0f), 2.5f, 0.75f, new Color(0.2f, 0.4f, 0.6f, 0.8f), true)));
+        final Color mul = new Color(0.9f, 0.8f, 0.7f, 1.0f);
+        final Color scr = new Color(0.1f, 0.2f, 0.3f, 0.5f);
+        final RotationDeformerForm rot = new RotationDeformerForm(15.0f, 10.0f, -5.0f, 1.25f, true, false);
+
+        final AnimationFormState state = new AnimationFormState(
+                mutablePoints,
+                Optional.of(500),
+                Optional.of(0.8f),
+                Optional.of(mul),
+                Optional.of(scr),
+                Optional.of(rot),
+                Optional.of(mutableArtPathPoints));
+        mutablePoints.clear();
+        mutableArtPathPoints.clear();
+        assertEquals(1, state.points().size());
+        assertEquals(Optional.of(500), state.drawOrder());
+        assertEquals(Optional.of(0.8f), state.opacity());
+        assertEquals(Optional.of(mul), state.multiplyColor());
+        assertEquals(Optional.of(scr), state.screenColor());
+        assertEquals(Optional.of(rot), state.rotation());
+        assertEquals(1, state.artPathPoints().orElseThrow().size());
+
+        final AnimationFormState pointsOnly = AnimationFormState.ofPoints(List.of(new AnimationFormPoint(0.0, 1.0)));
+        assertEquals(1, pointsOnly.points().size());
+        assertTrue(pointsOnly.drawOrder().isEmpty());
+        assertTrue(pointsOnly.opacity().isEmpty());
+        assertTrue(pointsOnly.multiplyColor().isEmpty());
+        assertTrue(pointsOnly.screenColor().isEmpty());
+        assertTrue(pointsOnly.rotation().isEmpty());
+        assertTrue(pointsOnly.artPathPoints().isEmpty());
+
+        // Range validation on AnimationFormState
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AnimationFormState(
+                        List.of(),
+                        Optional.of(-1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AnimationFormState(
+                        List.of(),
+                        Optional.of(1001),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AnimationFormState(
+                        List.of(),
+                        Optional.empty(),
+                        Optional.of(-0.01f),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AnimationFormState(
+                        List.of(),
+                        Optional.empty(),
+                        Optional.of(1.01f),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AnimationFormState(
+                        List.of(),
+                        Optional.empty(),
+                        Optional.of(Float.NaN),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AnimationFormState(
+                        List.of(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(new Color(1.5f, 0.0f, 0.0f, 1.0f)),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AnimationFormState(
+                        List.of(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(new Color(0.0f, -0.1f, 0.0f, 1.0f)),
+                        Optional.empty(),
+                        Optional.empty()));
+
+        // AnimationFormPatch validation and builder
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> AnimationFormPatch.builder().build());
+        assertThrows(IllegalArgumentException.class, () -> AnimationFormPatch.ofPoints(List.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> AnimationFormPatch.builder().artPathPoints(List.of()).build());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> AnimationFormPatch.builder().drawOrder(1001).build());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> AnimationFormPatch.builder().opacity(1.5f).build());
+
+        final AnimationFormPatch patch = AnimationFormPatch.builder()
+                .points(List.of(new AnimationFormPoint(2.0, 3.0)))
+                .drawOrder(250)
+                .opacity(0.6f)
+                .multiplyColor(mul)
+                .screenColor(scr)
+                .rotation(rot)
+                .artPathPoints(List.of(ArtPathPoint.of(1.0f, 2.0f)))
+                .build();
+        assertEquals(Optional.of(250), patch.drawOrder());
+        assertEquals(Optional.of(0.6f), patch.opacity());
+        assertEquals(Optional.of(mul), patch.multiplyColor());
+        assertEquals(Optional.of(scr), patch.screenColor());
+        assertEquals(Optional.of(rot), patch.rotation());
+        assertEquals(1, patch.points().orElseThrow().size());
+        assertEquals(1, patch.artPathPoints().orElseThrow().size());
+
+        // AnimationFormKeyframe 2-arg, 3-arg, and 5-arg constructors
+        final AnimationFormKeyframe kf2 = new AnimationFormKeyframe(5, List.of(new AnimationFormPoint(1.0, 2.0)));
+        assertTrue(kf2.targetState().isEmpty());
+        assertTrue(kf2.originalState().isEmpty());
+
+        final AnimationFormKeyframe kf3 = new AnimationFormKeyframe(
+                5, List.of(new AnimationFormPoint(1.0, 2.0)), List.of(new AnimationFormPoint(0.0, 0.0)));
+        assertTrue(kf3.targetState().isEmpty());
+        assertTrue(kf3.originalState().isEmpty());
+
+        final AnimationFormKeyframe kf5 = new AnimationFormKeyframe(
+                5,
+                List.of(new AnimationFormPoint(1.0, 2.0)),
+                List.of(new AnimationFormPoint(0.0, 0.0)),
+                Optional.of(state),
+                Optional.of(pointsOnly));
+        assertEquals(Optional.of(state), kf5.targetState());
+        assertEquals(Optional.of(pointsOnly), kf5.originalState());
+    }
+
+    @Test
+    void formAnimationDefaultMethodsDelegatePointsOnlyAndWrapInterpolatedForm() {
+        final AtomicReference<List<AnimationFormPoint>> updatedPoints = new AtomicReference<>();
+        final List<AnimationFormPoint> expectedInterp = List.of(new AnimationFormPoint(4.0, 5.0));
+
+        final AnimationFormAnimation legacyImpl = new AnimationFormAnimation() {
+            @Override
+            public List<AnimationFormObjectTrack> tracks() {
+                return List.of();
+            }
+
+            @Override
+            public void updateKeyframePoints(
+                    final String objectGuid,
+                    final AnimationFormScope scope,
+                    final int frame,
+                    final List<AnimationFormPoint> points) {
+                updatedPoints.set(points);
+            }
+
+            @Override
+            public Optional<List<AnimationFormPoint>> interpolatedForm(
+                    final String objectGuid, final AnimationFormScope scope, final int frame) {
+                return Optional.of(expectedInterp);
+            }
+        };
+
+        // Points-only patch delegates to updateKeyframePoints
+        final List<AnimationFormPoint> newPoints = List.of(new AnimationFormPoint(9.0, 10.0));
+        legacyImpl.updateKeyframe("guid-1", AnimationFormScope.LOCAL, 10, AnimationFormPatch.ofPoints(newPoints));
+        assertEquals(newPoints, updatedPoints.get());
+
+        // Non-vertex patch throws UnsupportedOperationException on legacy implementations
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> legacyImpl.updateKeyframe(
+                        "guid-1",
+                        AnimationFormScope.LOCAL,
+                        10,
+                        AnimationFormPatch.builder().opacity(0.5f).build()));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> legacyImpl.updateKeyframe(
+                        "guid-1",
+                        AnimationFormScope.LOCAL,
+                        10,
+                        AnimationFormPatch.builder()
+                                .points(newPoints)
+                                .drawOrder(400)
+                                .build()));
+
+        // interpolatedFormState falls back to wrapping interpolatedForm
+        final AnimationFormState interpState = legacyImpl
+                .interpolatedFormState("guid-1", AnimationFormScope.LOCAL, 5)
+                .orElseThrow();
+        assertEquals(expectedInterp, interpState.points());
+        assertFalse(interpState.opacity().isPresent());
+        assertFalse(interpState.drawOrder().isPresent());
     }
 
     @Test

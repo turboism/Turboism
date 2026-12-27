@@ -168,14 +168,18 @@ public record ActionInvocationEvent(
     }
 
     /**
-     * Sealed event family covering the synchronous {@link BeforeVeto} pre-dispatch veto and the
-     * asynchronous {@link Before}, {@link On}, and {@link After} phase observations for an action
-     * invocation.
+     * Sealed event family covering the synchronous {@link BeforeVeto} pre-dispatch veto, the
+     * synchronous {@link Before} observation (dispatched on the calling thread with
+     * {@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION}; non-cancellable and must not
+     * block the host thread), and the asynchronous {@link On} and {@link After} phase observations
+     * ({@link TurboismEvent.DeliveryMode#ASYNC}) for an action invocation.
      */
     public sealed interface Family extends TurboismEvent permits BeforeVeto, Before, On, After {}
 
     /**
-     * State published when the runtime accepted the invocation and scheduled the handler.
+     * Synchronous observation published on the calling thread when the runtime accepted the
+     * invocation and scheduled the handler ({@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION});
+     * non-cancellable and must not block the host thread.
      *
      * @param invocation the invocation
      */

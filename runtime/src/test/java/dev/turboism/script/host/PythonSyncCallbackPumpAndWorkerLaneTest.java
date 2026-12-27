@@ -819,6 +819,128 @@ final class PythonSyncCallbackPumpAndWorkerLaneTest {
         }
     }
 
+    @Test
+    void syncCallbackBaseExceptionsFailFastOnEdtWithoutTimeoutOrFreezingWorker() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for sync callback tests");
+
+        final AtomicReference<Function<Integer, Object>> capturedCallback = new AtomicReference<>();
+        final SdkDispatchTable dispatcher = new BaseTestDispatchTable() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] wireArgs, final SdkValueBridge bridge)
+                    throws Exception {
+                if (methodId == 1) {
+                    @SuppressWarnings("unchecked")
+                    final Function<Integer, Object> cb = bridge.fromWire(wireArgs[0], Function.class);
+                    capturedCallback.set(cb);
+                    return Boolean.TRUE;
+                }
+                throw new IllegalArgumentException("Unknown methodId: " + methodId);
+            }
+
+            @Override
+            public int resolveMethodId(
+                    final String ownerBinaryName,
+                    final String memberName,
+                    final Object[] wireArgs,
+                    final SdkValueBridge bridge) {
+                return "registerSyncCallback".equals(memberName) ? 1 : -1;
+            }
+
+            @Override
+            public String memberName(final int methodId) {
+                return methodId == 1 ? "registerSyncCallback" : "";
+            }
+
+            @Override
+            public boolean isReadOnly(final int methodId) {
+                return false;
+            }
+        };
+
+        final Path dir = Files.createDirectories(home.resolve("sync-base-exception-plugin"));
+        final Path entry = dir.resolve("main.py");
+        Files.writeString(entry, """
+                from turboism._runtime import _invoke_overload
+
+                _ctx = None
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+
+                def enable():
+                    def _cb(mode):
+                        if mode == 1:
+                            raise SystemExit(1)
+                        if mode == 2:
+                            raise KeyboardInterrupt("ctrl-c")
+                        if mode == 3:
+                            raise GeneratorExit()
+                        return mode + 100
+                    _invoke_overload(
+                        "dev.turboism.sdk.plugin.PluginContext",
+                        "registerSyncCallback",
+                        _ctx._handle_id,
+                        (_cb,),
+                    )
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        final DisposableScope scope = new DisposableScope();
+        final PluginContext ctx =
+                FakePluginContext.builder().disposableScope(scope).build();
+
+        try (PythonHostManager host = new PythonHostManager(config, dispatcher, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin("test.sync.baseexception", entry, "", Set.of(), ctx, scope);
+            host.enablePlugin(session);
+
+            final Function<Integer, Object> cb = capturedCallback.get();
+            assertNotNull(cb, "Expected Python plugin to register synchronous callback");
+
+            final String[] expectedNames = {"SystemExit", "KeyboardInterrupt", "GeneratorExit"};
+            for (int i = 0; i < expectedNames.length; i++) {
+                final int mode = i + 1;
+                final String expectedName = expectedNames[i];
+                final AtomicReference<Throwable> thrown = new AtomicReference<>();
+                final long startNanos = System.nanoTime();
+                SwingUtilities.invokeAndWait(() -> {
+                    try {
+                        cb.apply(mode);
+                    } catch (Throwable failure) {
+                        thrown.set(failure);
+                    }
+                });
+                final long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+                assertNotNull(thrown.get(), "Expected exception for " + expectedName);
+                assertTrue(
+                        elapsedMillis < 2_500L,
+                        "Expected fail-fast CBR well below 5s EDT timeout for " + expectedName + ", took "
+                                + elapsedMillis + "ms");
+                assertTrue(
+                        String.valueOf(thrown.get().getMessage()).contains(expectedName),
+                        "Expected error message to contain " + expectedName + ", got: " + thrown.get());
+            }
+
+            // Verify subsequent sync callback still succeeds on EDT after all BaseExceptions.
+            final AtomicReference<Object> okResult = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> okResult.set(cb.apply(7)));
+            assertEquals(107, ((Number) okResult.get()).intValue());
+
+            host.disablePlugin(session);
+            host.shutdownPlugin(session);
+        } finally {
+            scope.close();
+        }
+    }
+
     private static boolean hasLivePythonSdkCallThreads() {
         for (Thread thread : Thread.getAllStackTraces().keySet()) {
             if (thread.isAlive() && thread.getName().startsWith("turboism-python-sdk-call-")) {

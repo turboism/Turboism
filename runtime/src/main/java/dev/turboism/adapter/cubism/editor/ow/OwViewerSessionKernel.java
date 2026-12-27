@@ -251,6 +251,20 @@ public final class OwViewerSessionKernel {
         }
     }
 
+    static Object invokeStaticMatching(final Class<?> owner, final String methodName, final Object... args) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(methodName, "methodName");
+        final Object[] invocationArgs = args == null ? NO_ARGS : args;
+        final OwViewerMemberCache.HostMember member = OwViewerMemberCache.matchingMember(
+                        owner, methodName, OwViewerMemberCache.Match.PUBLIC, invocationArgs)
+                .orElseThrow(() -> unavailableMember(owner, methodName, "(" + invocationArgs.length + " args)"));
+        try {
+            return member.invoke(null, invocationArgs);
+        } catch (InvocationTargetException failure) {
+            throw unwrapInvocationTarget(methodName, failure);
+        }
+    }
+
     static Object readFieldOrNull(final Object target, final String fieldName) {
         if (target == null || fieldName == null || fieldName.isBlank()) {
             return null;
@@ -293,7 +307,7 @@ public final class OwViewerSessionKernel {
         Objects.requireNonNull(className, "className");
         final ClassLoader loader = hostLoader != null ? hostLoader : OwViewerSessionKernel.class.getClassLoader();
         try {
-            return Class.forName(className, false, loader);
+            return loader.loadClass(className);
         } catch (ClassNotFoundException missing) {
             throw new IllegalStateException("Cubism host class is unavailable: " + className, missing);
         }

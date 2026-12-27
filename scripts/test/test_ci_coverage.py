@@ -1316,6 +1316,9 @@ def check_gates(
     assert "@shared-plugin-javadoc" in dev_check, (
         "shared plugin library javadoc must run in devCheck on every pull request"
     )
+    assert ":runtime:checkStrictSubdomainJavadoc" in dev_check, (
+        "zero-backlog :runtime subdomain strict javadoc must run in devCheck on every pull request"
+    )
     assert "@all-plugin-javadoc" not in dev_check, (
         "all-plugin javadoc belongs in checkCompletedCommit, not the fast devCheck gate"
     )
@@ -2009,6 +2012,7 @@ def self_test_affected_selector() -> None:
     settings_text = (ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
     dir_to_project = select_affected_tests.parse_subprojects(settings_text)
     all_module_tasks = select_affected_tests.all_module_test_tasks(dir_to_project)
+    all_plugin_javadocs = select_affected_tests.all_plugin_javadoc_tasks(dir_to_project)
     all_root_gates = select_affected_tests.all_root_gate_tasks()
     all_fallback_tasks = select_affected_tests.all_fallback_tasks(dir_to_project)
     reverse_deps, external_src_dirs = select_affected_tests.build_project_graph(
@@ -2026,20 +2030,31 @@ def self_test_affected_selector() -> None:
 
     assert ":plugins:demo:test" in all_module_tasks and ":runtime:test" in all_module_tasks
     assert ":core-contract:test" in all_module_tasks
+    assert ":plugins:demo:javadoc" in all_plugin_javadocs
+    assert ":plugins:paste-in-place:javadoc" in all_plugin_javadocs
+    assert ":plugins:shared:psd:javadoc" in all_plugin_javadocs
+    assert ":runtime:javadoc" not in all_plugin_javadocs
     assert (
         "checkFrameworkUpdateTooling" in all_root_gates
         and "checkHostToolingSelfTest" in all_root_gates
     )
     assert set(all_module_tasks).issubset(all_fallback_tasks)
+    assert set(all_plugin_javadocs).issubset(all_fallback_tasks)
     assert set(all_root_gates).issubset(all_fallback_tasks)
 
-    # Leaf plugin README and Java source stay narrowly scoped (checkSdkApiCurrent runs in devCheck).
-    assert select(["plugins/paste-in-place/README.md"]) == [":plugins:paste-in-place:test"]
-    assert select(["plugins/paste-in-place/src/main/java/Paste.java"]) == [
+    # Leaf plugin README and Java source stay narrowly scoped (checkSdkApiCurrent runs in devCheck),
+    # and always include the plugin's own :javadoc task for immediate PR feedback.
+    assert select(["plugins/paste-in-place/README.md"]) == [
+        ":plugins:paste-in-place:javadoc",
         ":plugins:paste-in-place:test",
     ]
-    # Direct + reverse dependent resolution.
+    assert select(["plugins/paste-in-place/src/main/java/Paste.java"]) == [
+        ":plugins:paste-in-place:javadoc",
+        ":plugins:paste-in-place:test",
+    ]
+    # Direct + reverse dependent resolution (including plugin :javadoc for affected plugins).
     assert select(["plugins/demo/src/main/java/Demo.java"]) == [
+        ":plugins:demo:javadoc",
         ":plugins:demo:test",
         ":testing:integration-tests:test",
     ]
@@ -2050,52 +2065,81 @@ def self_test_affected_selector() -> None:
     ]
     assert select(["plugins/demo/README.md", "runtime/src/main/java/App.java"]) == [
         ":bootstrap:test",
+        ":plugins:demo:javadoc",
         ":plugins:demo:test",
         ":runtime:test",
         ":testing:integration-tests:test",
     ]
     # Multi-hop reverse plugin dependencies: atlas-maxrects-bssf -> atlas-bitmask-nesting -> atlas-folder-layout (+ integration-tests).
     assert select(["plugins/atlas-maxrects-bssf/src/main/java/Packer.java"]) == [
+        ":plugins:atlas-bitmask-nesting:javadoc",
         ":plugins:atlas-bitmask-nesting:test",
+        ":plugins:atlas-folder-layout:javadoc",
         ":plugins:atlas-folder-layout:test",
+        ":plugins:atlas-maxrects-bssf:javadoc",
         ":plugins:atlas-maxrects-bssf:test",
         ":testing:integration-tests:test",
     ]
-    # Shared plugin subprojects under plugins/shared/ map to their own tests + consuming plugins + reverse dependents.
+    # Shared plugin subprojects under plugins/shared/ map to their own tests/javadoc + consuming plugins + reverse dependents.
     assert select(["plugins/shared/psd/src/main/java/Foo.java"]) == [
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:psd-clip-mask-import:javadoc",
         ":plugins:psd-clip-mask-import:test",
+        ":plugins:shared:psd:javadoc",
         ":plugins:shared:psd:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/declarative-mesh/src/main/java/Bar.java"]) == [
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:shared:declarative-mesh:javadoc",
         ":plugins:shared:declarative-mesh:test",
+        ":plugins:turbo-mesh:javadoc",
         ":plugins:turbo-mesh:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/settings-binding/src/main/java/Baz.java"]) == [
+        ":plugins:external-psd-edit:javadoc",
         ":plugins:external-psd-edit:test",
+        ":plugins:main-view-ime-lock:javadoc",
         ":plugins:main-view-ime-lock:test",
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:palette-flyout:javadoc",
         ":plugins:palette-flyout:test",
+        ":plugins:protected-export:javadoc",
         ":plugins:protected-export:test",
+        ":plugins:shared:settings-binding:javadoc",
         ":plugins:shared:settings-binding:test",
+        ":plugins:webdav-backup:javadoc",
         ":plugins:webdav-backup:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/io-utils/src/main/java/Qux.java"]) == [
+        ":plugins:acp:javadoc",
         ":plugins:acp:test",
+        ":plugins:atlas-dalsoo-polygon:javadoc",
         ":plugins:atlas-dalsoo-polygon:test",
+        ":plugins:atlas-folder-layout:javadoc",
         ":plugins:atlas-folder-layout:test",
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:model-import-3d:javadoc",
         ":plugins:model-import-3d:test",
+        ":plugins:modeling-guide:javadoc",
         ":plugins:modeling-guide:test",
+        ":plugins:parameter-lock:javadoc",
         ":plugins:parameter-lock:test",
+        ":plugins:parameter-sync:javadoc",
         ":plugins:parameter-sync:test",
+        ":plugins:physics-gif-recorder:javadoc",
         ":plugins:physics-gif-recorder:test",
+        ":plugins:protected-export:javadoc",
         ":plugins:protected-export:test",
+        ":plugins:recent-preview:javadoc",
         ":plugins:recent-preview:test",
+        ":plugins:shared:io-utils:javadoc",
         ":plugins:shared:io-utils:test",
         ":testing:integration-tests:test",
     ]
@@ -2110,8 +2154,11 @@ def self_test_affected_selector() -> None:
         ":bootstrap:test",
         ":runtime:test",
         ":testing:integration-tests:test",
+        ":plugins:demo:javadoc",
         ":plugins:demo:test",
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:paste-in-place:javadoc",
         ":plugins:paste-in-place:test",
     }.issubset(test_support_tasks)
     assert ":sdk:test" not in test_support_tasks and ":core-contract:test" not in test_support_tasks
@@ -2206,6 +2253,7 @@ def self_test_affected_selector() -> None:
     assert select(
         ["plugins/paste-in-place/src/main/java/Paste.java", "scripts/generate_python_sdk.py"]
     ) == [
+        ":plugins:paste-in-place:javadoc",
         ":plugins:paste-in-place:test",
         ":runtime:pythonRuntimeTests",
         "checkPythonSdkApiCurrent",

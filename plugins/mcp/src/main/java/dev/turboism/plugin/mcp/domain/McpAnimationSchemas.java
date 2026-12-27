@@ -339,14 +339,14 @@ final class McpAnimationSchemas {
         success.put("sceneGuid", text(256));
         success.put("trackGuid", text(256));
         success.put("formEditEffect", Map.of("type", List.of("object", "null")));
-        success.put("tracks", Map.of("type", "array", "items", Map.of("type", "object")));
+        success.put("tracks", Map.of("type", "array", "items", formObjectTrackSchema()));
         return Map.of(
                 "name",
                 McpAnimationDomain.FORM_READ,
                 "title",
                 "Read Form Animation tracks, effect, and diagnostics",
                 "description",
-                "Reads Form Animation effect settings, object tracks, keyframes (target and original points), time-remapping easing curves, parent deformer GUIDs, topology compatibility, and optional interpolated form points at sampleFrame.",
+                "Reads Form Animation effect settings, object tracks, keyframes (target/original points plus full targetState and originalState covering drawOrder, opacity, multiplyColor, screenColor, rotation, and artPathPoints), time-remapping easing curves, parent deformer GUIDs, topology compatibility, and optional interpolatedForm and interpolatedFormState at sampleFrame.",
                 "inputSchema",
                 object(input, List.of("trackGuid")),
                 "outputSchema",
@@ -377,30 +377,107 @@ final class McpAnimationSchemas {
         input.put("applyEditResult", Map.of("type", "boolean"));
         input.put("localFormAnimation", Map.of("type", "boolean"));
         input.put("flattenView", Map.of("type", "boolean"));
-        input.put(
-                "points",
-                Map.of(
-                        "type",
-                        "array",
-                        "minItems",
-                        1,
-                        "items",
-                        object(
-                                Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")),
-                                List.of("x", "y"))));
+        input.put("points", Map.of("type", "array", "minItems", 1, "items", formPointSchema()));
+        input.put("drawOrder", integer(0, 1000));
+        input.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        input.put("multiplyColor", formColorSchema());
+        input.put("screenColor", formColorSchema());
+        input.put("rotation", formRotationSchema());
+        input.put("artPathPoints", Map.of("type", "array", "minItems", 1, "items", formArtPathPointSchema()));
         return Map.of(
                 "name",
                 McpAnimationDomain.FORM_WRITE,
                 "title",
                 "Write Form Animation keyframes and effect",
                 "description",
-                "Creates, updates control points of, removes, or resets Form Animation keyframes, or updates CMvEffect_FormEdit settings on a Live2D model track inside a single native Undo envelope.",
+                "Creates, updates (control points and/or drawOrder, opacity, multiplyColor, screenColor, rotation, artPathPoints), removes, or resets Form Animation keyframes, or updates CMvEffect_FormEdit settings on a Live2D model track inside a single native Undo envelope.",
                 "inputSchema",
                 object(input, List.of("operationId", "action", "trackGuid")),
                 "outputSchema",
                 oneOfSuccessOrError(writeSuccessSchema()),
                 "annotations",
                 annotations(false, false, true));
+    }
+
+    private static Map<String, Object> formPointSchema() {
+        return object(Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")), List.of("x", "y"));
+    }
+
+    private static Map<String, Object> formColorSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("red", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("green", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("blue", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("alpha", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        return object(props, List.of("red", "green", "blue"));
+    }
+
+    private static Map<String, Object> formRotationSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("angle", Map.of("type", "number"));
+        props.put("originX", Map.of("type", "number"));
+        props.put("originY", Map.of("type", "number"));
+        props.put("scale", Map.of("type", "number", "exclusiveMinimum", 0));
+        props.put("reflectedX", Map.of("type", "boolean"));
+        props.put("reflectedY", Map.of("type", "boolean"));
+        return object(props, List.of("angle", "originX", "originY", "scale", "reflectedX", "reflectedY"));
+    }
+
+    private static Map<String, Object> formArtPathPointSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("pointId", text(256));
+        props.put("x", Map.of("type", "number"));
+        props.put("y", Map.of("type", "number"));
+        props.put("width", Map.of("type", "number", "minimum", 0));
+        props.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("color", formColorSchema());
+        props.put("corner", Map.of("type", "boolean"));
+        return object(props, List.of("x", "y", "width", "opacity"));
+    }
+
+    private static Map<String, Object> formStateSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("points", Map.of("type", "array", "items", formPointSchema()));
+        props.put("drawOrder", integer(0, 1000));
+        props.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("multiplyColor", formColorSchema());
+        props.put("screenColor", formColorSchema());
+        props.put("rotation", formRotationSchema());
+        props.put("artPathPoints", Map.of("type", "array", "items", formArtPathPointSchema()));
+        return object(props, List.of("points"));
+    }
+
+    private static Map<String, Object> formKeyframeSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        props.put("points", Map.of("type", "array", "items", formPointSchema()));
+        props.put("originalPoints", Map.of("type", "array", "items", formPointSchema()));
+        props.put("targetState", formStateSchema());
+        props.put("originalState", formStateSchema());
+        return object(props, List.of("frame", "points", "originalPoints"));
+    }
+
+    private static Map<String, Object> formObjectTrackSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("objectGuid", text(256));
+        props.put("objectName", Map.of("type", "string"));
+        props.put("scope", Map.of("enum", FORM_SCOPES));
+        props.put("parentDeformerGuid", Map.of("type", List.of("string", "null")));
+        props.put("topologyMatched", Map.of("type", List.of("boolean", "null")));
+        props.put("keyframes", Map.of("type", "array", "items", formKeyframeSchema()));
+        props.put("timeRemapping", Map.of("type", List.of("object", "null")));
+        props.put("interpolatedForm", nullable(Map.of("type", "array", "items", formPointSchema())));
+        props.put("interpolatedFormState", nullable(formStateSchema()));
+        return object(
+                props,
+                List.of(
+                        "objectGuid",
+                        "objectName",
+                        "scope",
+                        "parentDeformerGuid",
+                        "topologyMatched",
+                        "keyframes",
+                        "timeRemapping"));
     }
 
     static Map<String, Object> effectsReadDefinition() {

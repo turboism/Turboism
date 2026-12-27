@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -13,6 +14,9 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Default offline integrity gate that verifies every real host mapping table
@@ -254,6 +258,306 @@ final class HostTableSidecarBindingsOfflineTest {
         assertTrue(summary.contains("weak sidecar catalog ClassIdentityContract"), summary);
         assertTrue(summary.contains("missing or empty sidecar table ClassIdentityContract for kind='class'"), summary);
         assertTrue(summary.contains("weak sidecar table ClassIdentityContract for kind='class'"), summary);
+    }
+
+    @Test
+    void offlineGateRejectsMemberBindingMissingDescriptor(@TempDir final Path tempDir) throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "ownerClass": "com/live2d/sample/Foo",
+                      "sampleAction": "a"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "sample.json": {
+                      "sampleAction": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected member binding omitting descriptor to be rejected");
+        assertTrue(
+                result.formatFailureSummary().contains("missing required JVM descriptor"),
+                result.formatFailureSummary());
+    }
+
+    @Test
+    void offlineGateRejectsMemberKindDescriptorConflict(@TempDir final Path tempDir) throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "ownerClass": "com/live2d/sample/Foo",
+                      "badMethodDesc": "a",
+                      "badFieldDesc": "b"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "sample.json": {
+                      "badMethodDesc": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method",
+                        "descriptor": "I"
+                      },
+                      "badFieldDesc": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "field",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected memberKind/descriptor conflicts to be rejected");
+        final String summary = result.formatFailureSummary();
+        assertTrue(summary.contains("memberKind 'method' requires descriptor starting with '('"), summary);
+        assertTrue(summary.contains("memberKind 'field' must not start with '('"), summary);
+    }
+
+    @Test
+    void offlineGateRejectsKeyNameMemberKindContradiction(@TempDir final Path tempDir) throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "ownerClass": "com/live2d/sample/Foo",
+                      "renderersField": "a",
+                      "drawMethod": "b"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "sample.json": {
+                      "renderersField": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "drawMethod": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "field",
+                        "descriptor": "I"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected key-name/memberKind contradictions to be rejected");
+        final String summary = result.formatFailureSummary();
+        assertTrue(summary.contains("key 'renderersField' implies field but memberKind is 'method'"), summary);
+        assertTrue(summary.contains("key 'drawMethod' implies method but memberKind is 'field'"), summary);
+    }
+
+    @Test
+    void offlineGateValidatesAdditionalDescriptorsAndAdditionalMemberKinds(@TempDir final Path tempDir)
+            throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "ownerClass": "com/live2d/sample/Foo",
+                      "badExtraDesc": "a",
+                      "badExtraKind": "b",
+                      "mismatchedExtraDesc": "c"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "sample.json": {
+                      "badExtraDesc": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method",
+                        "descriptor": "()V",
+                        "additionalDescriptors": ["(INVALID"]
+                      },
+                      "badExtraKind": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "field",
+                        "descriptor": "I",
+                        "additionalMemberKinds": ["constructor"]
+                      },
+                      "mismatchedExtraDesc": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method",
+                        "descriptor": "()V",
+                        "additionalDescriptors": ["I"]
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected invalid additionalDescriptors/additionalMemberKinds to be rejected");
+        final String summary = result.formatFailureSummary();
+        assertTrue(summary.contains("invalid JVM method descriptor in additionalDescriptors '(INVALID'"), summary);
+        assertTrue(summary.contains("invalid additionalMemberKinds entry 'constructor'"), summary);
+        assertTrue(summary.contains("additionalDescriptors/memberKind mismatch: field descriptor 'I'"), summary);
+    }
+
+    @Test
+    void everyCompiledOptimizationCallSiteMatchesSidecarBinding() throws Exception {
+        final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+        final List<String> reviewedVersions =
+                readReviewedVersions(projectRoot.resolve("compatibility/cubism/reviewed-releases.json"));
+        final Path resourcesRoot = projectRoot.resolve("runtime/src/main/resources/dev/turboism");
+        final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
+        final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
+        final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
+        final Path memberBindingsPath =
+                projectRoot.resolve("scripts/verification-sources/host-table-member-bindings.json");
+
+        final Path classesRoot = Path.of(OptimizationCommonHostNames.class
+                        .getProtectionDomain()
+                        .getCodeSource()
+                        .getLocation()
+                        .toURI())
+                .resolve("dev/turboism/adapter/cubism/optimization");
+        assertTrue(Files.isDirectory(classesRoot), "Missing compiled optimization classes under " + classesRoot);
+
+        final OptimizationSidecarCallSiteAuditor.AuditResult audit = OptimizationSidecarCallSiteAuditor.audit(
+                classesRoot, reviewedVersions, catalogPath, hostSymbolsPath, targetClassesDir, memberBindingsPath);
+        assertTrue(audit.classesScanned() > 0, "Expected compiled optimization classes to be scanned");
+        assertTrue(audit.callSitesChecked() > 0, "Expected optimization call sites to be checked");
+        assertTrue(audit.isSuccess(), audit.formatFailureSummary());
+    }
+
+    @Test
+    void callSiteAuditorRejectsSyntheticMismatchedCallSite(@TempDir final Path tempDir) throws Exception {
+        final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+        final List<String> reviewedVersions =
+                readReviewedVersions(projectRoot.resolve("compatibility/cubism/reviewed-releases.json"));
+        final Path resourcesRoot = projectRoot.resolve("runtime/src/main/resources/dev/turboism");
+        final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
+        final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
+        final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
+        final Path memberBindingsPath =
+                projectRoot.resolve("scripts/verification-sources/host-table-member-bindings.json");
+
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_FINAL, "dev/turboism/synthetic/BadCallSite", null, "java/lang/Object", null);
+        final MethodVisitor mv = cw.visitMethod(
+                Opcodes.ACC_STATIC, "emitBadFieldRead", "(Lorg/objectweb/asm/MethodVisitor;)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitIntInsn(Opcodes.SIPUSH, Opcodes.GETFIELD);
+        mv.visitLdcInsn("com/live2d/graphics3d/type/GMatrix44");
+        mv.visitFieldInsn(
+                Opcodes.GETSTATIC,
+                "dev/turboism/adapter/cubism/optimization/OptimizationRenderHostNames",
+                "RENDER_METHOD",
+                "Ljava/lang/String;");
+        mv.visitLdcInsn("I");
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitFieldInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        final Path syntheticClass = tempDir.resolve("dev/turboism/synthetic/BadCallSite.class");
+        Files.createDirectories(syntheticClass.getParent());
+        Files.write(syntheticClass, cw.toByteArray());
+
+        final OptimizationSidecarCallSiteAuditor.AuditResult audit = OptimizationSidecarCallSiteAuditor.audit(
+                tempDir, reviewedVersions, catalogPath, hostSymbolsPath, targetClassesDir, memberBindingsPath);
+        assertFalse(audit.isSuccess(), "Expected synthetic mismatched field/method call site to fail audit");
+        final String summary = audit.formatFailureSummary();
+        assertTrue(summary.contains("optimization-render-host-names.json#renderMethod"), summary);
+        assertTrue(summary.contains("call site accesses field"), summary);
     }
 
     private static List<String> readReviewedVersions(final Path reviewedReleasesPath) throws Exception {
