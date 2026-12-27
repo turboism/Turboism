@@ -255,8 +255,13 @@ record KernelPluginRuntimeResources(
                         message -> log.warn("updates", message));
         updateService.attachEventBroker(contextFactory.eventBroker());
         updateService.bindSessionSafeMode(sessionSafeMode);
-        updateService.bindFrameworkUpdates(dev.turboism.update.RuntimeFrameworkUpdates.createConfigured(
-                home, updateService, message -> log.warn("updates", message)));
+        final dev.turboism.internal.core.CoreFrameworkUpdates frameworkUpdates =
+                dev.turboism.update.RuntimeFrameworkUpdates.createConfigured(
+                        home, updateService, message -> log.warn("updates", message));
+        if (frameworkUpdates instanceof dev.turboism.update.RuntimeFrameworkUpdates runtimeFrameworkUpdates) {
+            runtimeFrameworkUpdates.attachEventBroker(contextFactory.eventBroker());
+        }
+        updateService.bindFrameworkUpdates(frameworkUpdates);
         final java.util.function.Supplier<dev.turboism.core.FrameworkBuildInfo.Channel> activeChannelSupplier =
                 () -> dev.turboism.update.UpdatePreferencesStore.toFrameworkChannel(updateService.updateChannel());
         pluginManagement.bindChannelSupplier(activeChannelSupplier);
@@ -268,6 +273,7 @@ record KernelPluginRuntimeResources(
                         activeChannelSupplier,
                         hostAccess::cubismEditorVersion,
                         message -> log.warn("plugin-updates", message));
+        pluginAutoUpdater.attachEventBroker(contextFactory.eventBroker());
         pluginAutoUpdater.bindSessionSafeMode(sessionSafeMode);
         pluginManagement.bindAutoUpdater(pluginAutoUpdater);
         final PluginLifecycleLane lifecycleLane = new PluginLifecycleLane(lifecyclePolicy);

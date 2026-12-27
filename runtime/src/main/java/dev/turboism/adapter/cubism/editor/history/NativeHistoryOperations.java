@@ -111,7 +111,7 @@ public final class NativeHistoryOperations {
         }
         if (promotedTextureRebind
                 && (targets.size() != 1
-                        || !"MODEL_IMAGE_INPUT".equals(targets.get(0).type())
+                        || !MODEL_IMAGE_INPUT_TARGET.equals(targets.get(0).type())
                         || detail.changes().size() != 2)) {
             return Optional.empty();
         }
@@ -221,21 +221,41 @@ public final class NativeHistoryOperations {
     /**
      * Verifies that a group promoted to {@link CubismOperation#REBIND_ARTMESH_TEXTURE_INPUT}
      * consists of exactly one {@code MODEL_IMAGE_INPUT} removal and one {@code MODEL_IMAGE_INPUT}
-     * addition, preventing multi-input or cross-target groups from being misclassified as a single
-     * texture-input rebind.
+     * addition, or one direct {@code textureInputBinding} write. The guard prevents multi-input or
+     * cross-target groups from being misclassified as a single texture-input rebind.
      */
     private static boolean isSingleTextureInputRebind(final List<HistoryEntryDetail> leaves) {
+        if (leaves.size() == 1) {
+            return isSingleTextureInputBinding(leaves.get(0));
+        }
         if (leaves.size() != 2) {
             return false;
         }
         for (final HistoryEntryDetail leaf : leaves) {
             if (leaf.targets().size() != 1
-                    || !"MODEL_IMAGE_INPUT".equals(leaf.targets().get(0).type())
+                    || !MODEL_IMAGE_INPUT_TARGET.equals(leaf.targets().get(0).type())
                     || leaf.changes().size() != 1) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Recognizes a single direct {@code textureInputBinding} write, which proves a rebind without
+     * the paired texture-input removal and binding changes.
+     */
+    private static boolean isSingleTextureInputBinding(final HistoryEntryDetail detail) {
+        if (detail.targets().size() != 1
+                || !MODEL_IMAGE_INPUT_TARGET.equals(detail.targets().get(0).type())
+                || detail.changes().size() != 1) {
+            return false;
+        }
+        final HistoryChange change = detail.changes().get(0);
+        return change.operation() == HistoryChange.Operation.SET
+                && change.property()
+                        .filter(TEXTURE_INPUT_BINDING_PROPERTY::equals)
+                        .isPresent();
     }
 
     /**
@@ -340,6 +360,10 @@ public final class NativeHistoryOperations {
      * <p>The decoder already bounds the projected tree, so these are a second guard against a
      * detail that was built some other way.</p>
      */
+    private static final String MODEL_IMAGE_INPUT_TARGET = "MODEL_IMAGE_INPUT";
+
+    private static final String TEXTURE_INPUT_BINDING_PROPERTY = "textureInputBinding";
+
     private static final int MAX_GROUP_DEPTH = 8;
 
     private static final int MAX_GROUP_LEAVES = 128;
