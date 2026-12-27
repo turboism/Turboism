@@ -1,0 +1,220 @@
+package dev.turboism.plugin.acp.protocol;
+
+import static dev.turboism.plugin.acp.protocol.NativeAgentTransport.*;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+/** Provider-specific operations behind the existing normalized conversation boundary. */
+abstract class NativeAgentProvider implements AutoCloseable {
+    final NativeAgentTransport host;
+    volatile NativeJsonlConnection connection;
+    private CompletableFuture<String> activePrompt;
+    private boolean requiresReconnection;
+    volatile boolean cancelled;
+    final Object configLock = new Object();
+    final Map<String, String> selected = new LinkedHashMap<>();
+    final Map<String, List<Map<String, String>>> choices = new LinkedHashMap<>();
+
+    NativeAgentProvider(final NativeAgentTransport host) {
+        this.host = host;
+    }
+
+    abstract void start(Map<String, Object> params) throws Exception;
+
+    abstract CompletableFuture<String> prompt(List<Object> blocks) throws Exception;
+
+    abstract void cancel() throws Exception;
+
+    void configure(final String id, final String value) throws Exception {
+        synchronized (configLock) {
+            if (choices.getOrDefault(id, List.of()).stream()
+                    .noneMatch(option -> option.get("value").equals(value)))
+                throw new IOException("Unknown native agent option");
+            selected.put(id, value);
+        }
+    }
+
+    final synchronized CompletableFuture<String> beginPrompt() throws IOException {
+        if (requiresReconnection)
+            throw new IOException("Native request outcome is uncertain; reconnect and reconcile host operations");
+        if (activePrompt != null && !activePrompt.isDone()) throw new IOException("A native prompt is already running");
+        cancelled = false;
+        activePrompt = new CompletableFuture<>();
+        return activePrompt;
+    }
+
+    final synchronized CompletableFuture<String> runningPrompt() {
+        return activePrompt != null && !activePrompt.isDone() ? activePrompt : null;
+    }
+
+    final synchronized boolean ownsPrompt(final CompletableFuture<String> expected) {
+        return expected != null && activePrompt == expected && !expected.isDone();
+    }
+
+    final synchronized void uncertainPrompt(
+            final CompletableFuture<String> expected, final String operation, final Throwable failure) {
+        if (!ownsPrompt(expected)) return;
+        requiresReconnection = true;
+        expected.completeExceptionally(
+                new IOException(operation + " failed; reconnect and reconcile host operations", failure));
+        if (connection != null) connection.close();
+    }
+
+    final synchronized void complete(final String reason) {
+        if (activePrompt != null) activePrompt.complete(reason);
+    }
+
+    final synchronized void failed(final Throwable failure) {
+        if (activePrompt != null) activePrompt.completeExceptionally(failure);
+    }
+
+    private static final String COMMAND_NAME = "name";
+    private static final String AVAILABLE_COMMANDS = "availableCommands";
+    private static final String SESSION_UPDATE = "sessionUpdate";
+    private static final String COMMANDS_UPDATE = "available_commands_update";
+    static final String COMMANDS = "commands";
+    private static final String INTERNAL_READY = "turboism-mcp-ready";
+
+    final void publishCommands(final Object catalog) {
+        if (!(catalog instanceof List<?> entries)) return;
+        final var commands = entries.stream()
+                .filter(item -> item instanceof String || item instanceof Map<?, ?>)
+                .map(item ->
+                        item instanceof String name ? name : text(object(item).get(COMMAND_NAME)))
+                .filter(name -> !name.isBlank() && !INTERNAL_READY.equals(name))
+                .map(name -> Map.of(COMMAND_NAME, name))
+                .toList();
+        host.update(Map.of(SESSION_UPDATE, COMMANDS_UPDATE, AVAILABLE_COMMANDS, commands));
+    }
+
+    final List<Map<String, Object>> configOptions() {
+        final List<Map<String, Object>> options = new ArrayList<>();
+        synchronized (configLock) {
+            choices.forEach((id, values) -> {
+                if (!values.isEmpty() && selected.containsKey(id))
+                    options.add(Map.of(
+                            "id",
+                            id,
+                            "name",
+                            id.equals(NativeCodexProvider.PERSISTENT_OPTION)
+                                    ? "Persistent"
+                                    : id.equals("model")
+                                            ? "Model"
+                                            : id.equals("permissions") ? "Permissions" : "Thinking",
+                            "type",
+                            "select",
+                            "category",
+                            id.equals("model") ? "model" : id.equals("permissions") ? "permission" : "thought_level",
+                            "currentValue",
+                            selected.get(id),
+                            "options",
+                            List.copyOf(values)));
+            });
+        }
+        return options;
+    }
+
+    final Path writeMcpConfig(final Map<String, Object> params, final boolean codex) throws IOException {
+        final Map<String, Object> servers = mcpServers(params, codex);
+        final Path path = host.directory().resolve("mcp.json");
+        Files.writeString(path, dev.turboism.sdk.json.Json.stringify(Map.of("mcpServers", servers)));
+        return path;
+    }
+
+    static Map<String, Object> mcpServers(final Map<String, Object> params, final boolean codex) {
+        final Map<String, Object> servers = new LinkedHashMap<>();
+        for (Object raw : list(params.get("mcpServers"))) {
+            final var server = object(raw);
+            final var config = new LinkedHashMap<String, Object>();
+            if (server.containsKey("command")) {
+                config.put("command", server.get("command"));
+                config.put("args", list(server.get("args")));
+                final var environment = new LinkedHashMap<String, Object>();
+                for (Object pair : list(server.get("env"))) {
+                    final var entry = object(pair);
+                    environment.put(text(entry.get("name")), text(entry.get("value")));
+                }
+                config.put("env", environment);
+                if (!codex) config.put("type", "stdio");
+            } else {
+                config.put("url", server.get("url"));
+                if (!codex) config.put("type", "http");
+            }
+            servers.put(text(server.get("name")), config);
+        }
+        return servers;
+    }
+
+    final void tool(final String id, final String title, final String status, final Object input, final Object result) {
+        final var update = new LinkedHashMap<String, Object>();
+        update.put("sessionUpdate", "tool_call");
+        update.put("toolCallId", id);
+        update.put("title", title);
+        update.put("kind", "other");
+        update.put("status", status);
+        if (input != null) update.put("rawInput", input);
+        if (result != null) {
+            update.put("content", NativeToolContent.from(result));
+        }
+        host.update(update);
+    }
+
+    final void toolUpdate(final String id, final String status, final Object result) {
+        final var update = new LinkedHashMap<String, Object>();
+        update.put("sessionUpdate", "tool_call_update");
+        update.put("toolCallId", id);
+        update.put("status", status);
+        if (result != null) {
+            update.put("content", NativeToolContent.from(result));
+        }
+        host.update(update);
+    }
+
+    static Map<String, Object> checked(final Map<String, Object> response) {
+        if (response.containsKey("error"))
+            throw new java.util.concurrent.CompletionException(new IOException(
+                    response.get("error") instanceof String string
+                            ? string
+                            : text(object(response.get("error")).get("message"))));
+        if (Boolean.FALSE.equals(response.get("success")))
+            throw new java.util.concurrent.CompletionException(new IOException(text(response.get("error"))));
+        return response;
+    }
+
+    static String promptText(final List<Object> blocks) {
+        final StringBuilder result = new StringBuilder();
+        for (Object raw : blocks) {
+            final var block = object(raw);
+            if ("text".equals(block.get("type"))) result.append(text(block.get("text")));
+            else if ("resource".equals(block.get("type"))) {
+                final var resource = object(block.get("resource"));
+                result.append("\n\nAttached file: ")
+                        .append(text(resource.get("uri")))
+                        .append('\n');
+                if (resource.containsKey("text")) result.append(text(resource.get("text")));
+                else if (text(resource.get("mimeType")).startsWith("text/"))
+                    result.append(new String(
+                            java.util.Base64.getDecoder().decode(text(resource.get("blob"))),
+                            java.nio.charset.StandardCharsets.UTF_8));
+                else
+                    throw new IllegalArgumentException(
+                            "This native provider supports text files and images; other attachment types are unavailable");
+            } else if ("resource_link".equals(block.get("type")))
+                result.append("\n\nAttached file: ").append(text(block.get("uri")));
+        }
+        return result.toString();
+    }
+
+    @Override
+    public void close() {
+        failed(new IOException("Native session closed"));
+        if (connection != null) connection.close();
+    }
+}

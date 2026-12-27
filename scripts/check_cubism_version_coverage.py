@@ -110,7 +110,7 @@ EDITOR_FILE_COMMAND_RELATIVE = Path(
     "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
 )
 MCP_REGISTERED_TOOL_RELATIVE = Path(
-    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpRegisteredTool.java"
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/transport/McpRegisteredTool.java"
 )
 RECORD_FILENAME_RE = re.compile(r"^cubism-(5\.\d+\.\d{2})-([a-z][a-z0-9-]*)\.json$")
 BOUNDARY_FORMAT = "turboism.cubism-version-coverage-boundaries/v1"

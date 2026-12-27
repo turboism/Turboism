@@ -1,13 +1,16 @@
 package dev.turboism.plugin.mcp;
 
-import static dev.turboism.plugin.mcp.McpHttpServerTestFixtures.CapturingLogger;
-import static dev.turboism.plugin.mcp.McpHttpServerTestFixtures.FakeReadServices;
-import static dev.turboism.plugin.mcp.McpHttpServerTestFixtures.MutableObjects;
+import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.CapturingLogger;
+import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.FakeReadServices;
+import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.MutableObjects;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.transport.McpAccessToken;
+import dev.turboism.plugin.mcp.transport.McpHttpServer;
+import dev.turboism.plugin.mcp.transport.McpProtocol;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;

@@ -80,6 +80,12 @@
         "5.0.00..5.0.06": null
       }
     },
+    "cubism.partPackageConstants": {
+      "default": "com/live2d/cubism/h",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/g"
+      }
+    },
     "cubism.view.context.J": {
       "default": "com/live2d/cubism/view/context/J"
     },

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.externalapp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -552,6 +553,49 @@ final class RuntimeExternalAppLinkServiceTest {
 
             // Post-close cancel on captured BeforeVeto must throw IllegalStateException.
             assertThrows(IllegalStateException.class, () -> capturedVeto.get().cancel("too-late"));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void startStopRestartDoNotHoldLifecycleLockDuringBeforeVetoOrBeforeCallbacks() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner observer = broker.admit("extapp.deadlock.observer");
+            observer.activate();
+
+            final VerifiedMemberResolver resolver = createResolver("5.3.05", true);
+            final RuntimeExternalAppLinkService service =
+                    new RuntimeExternalAppLinkService(resolver, null, null, () -> broker, FIXED_CLOCK);
+
+            final AtomicInteger crossThreadChecks = new AtomicInteger();
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.BeforeVeto.class, event -> {
+                // Another thread acquiring lifecycleLock (via close()) must never deadlock.
+                CompletableFuture.runAsync(service::close)
+                        .orTimeout(3, TimeUnit.SECONDS)
+                        .join();
+                assertNotNull(service.status());
+                crossThreadChecks.incrementAndGet();
+            });
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.Before.class, event -> {
+                // Another thread acquiring lifecycleLock (via close()) must never deadlock.
+                CompletableFuture.runAsync(service::close)
+                        .orTimeout(3, TimeUnit.SECONDS)
+                        .join();
+                assertNotNull(service.status());
+                crossThreadChecks.incrementAndGet();
+            });
+
+            assertEquals(
+                    Status.OK,
+                    service.start(new ExternalAppLinkConfig(23050, false)).status());
+            assertEquals(
+                    Status.OK,
+                    service.restart(new ExternalAppLinkConfig(23051, false)).status());
+            assertEquals(Status.OK, service.stop().status());
+            assertEquals(6, crossThreadChecks.get(), "every BeforeVeto and Before must run outside lifecycleLock");
         } finally {
             scheduler.shutdown();
         }

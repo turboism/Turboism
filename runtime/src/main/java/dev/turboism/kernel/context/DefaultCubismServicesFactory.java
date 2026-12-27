@@ -385,7 +385,11 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
             psdExportService = null;
         } else {
             psdExportService = new RuntimePsdExportService(
-                    dependencies.descriptor().id(), permissionChecker, activeScope, pluginTasks);
+                    dependencies.descriptor().id(),
+                    permissionChecker,
+                    activeScope,
+                    pluginTasks,
+                    psdExportLifecycle(editorObjectLifecycle.exportLifecycle(), hostAdapters.projectWorkspace()));
             dependencies.disposableScope().register(psdExportService);
         }
         final RuntimePsdReplaceService psdReplaceService;
@@ -397,6 +401,18 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                     dependencies.descriptor().id(), permissionChecker, activeScope, pluginTasks, psdExportService);
             dependencies.disposableScope().register(psdReplaceService);
         }
+        final dev.turboism.adapter.cubism.command.RuntimeEditorCommandService editorCommandService =
+                new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
+                        editorCommands,
+                        permissionGate,
+                        editorFiles,
+                        () -> !scopeClosed.get(),
+                        editorObjectLifecycle.semantic(),
+                        editorObjectLifecycle.exportLifecycle(),
+                        () -> activeExportIdentity(hostAdapters.projectWorkspace()));
+        final dev.turboism.sdk.cubism.model.PartPackageService partPackageService =
+                new dev.turboism.adapter.cubism.command.RuntimePartPackageService(
+                        editorCommandService, editorCommands, editorFiles, permissionGate, () -> !scopeClosed.get());
         final CubismFacadeImpl facade = CubismFacadeImpl.builder(dependencies.hostSnapshotSource(), permissionGate)
                 .modelAccess(pluginModelAccess)
                 .coreRuntime(coreRuntimeInfo)
@@ -420,6 +436,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .skinningService(capabilities.skinningService())
                 .modelTemplateService(capabilities.modelTemplateService())
                 .deformPathService(capabilities.deformPathService())
+                .partPackageService(partPackageService)
                 .externalAppLink(externalAppLink)
                 .shapeCopyPaste(shapeCopyPaste)
                 .editorBridgeServices(dev.turboism.adapter.cubism.editor.NativeCubismEditorBridgePort.instance())
@@ -493,16 +510,72 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         ? physicsEditorCoordinator
                         : dev.turboism.sdk.ui.surface.HostPanelSurfaceService.unavailable(),
                 new CubismClipMaskServiceImpl(readCapabilityService, pluginModelAccess),
-                new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
-                        editorCommands,
-                        permissionGate,
-                        editorFiles,
-                        () -> !scopeClosed.get(),
-                        editorObjectLifecycle.semantic(),
-                        editorObjectLifecycle.exportLifecycle(),
-                        () -> activeExportIdentity(hostAdapters.projectWorkspace())),
+                editorCommandService,
                 backupCoordinator);
         return CubismEditorApiAvailabilityInterceptor.intercept(services, effectiveBoundaryProxy);
+    }
+
+    private static dev.turboism.psd.PsdExportLifecyclePort psdExportLifecycle(
+            final dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator coordinator,
+            final dev.turboism.adapter.cubism.ProjectWorkspaceAdapter projectWorkspace) {
+        if (coordinator == null) {
+            return null;
+        }
+        return new dev.turboism.psd.PsdExportLifecyclePort() {
+            @Override
+            public boolean isActiveOnCurrentThread() {
+                return coordinator.isActiveOnCurrentThread();
+            }
+
+            @Override
+            public Identity activeIdentity() {
+                final dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity identity =
+                        activeExportIdentity(projectWorkspace);
+                return new Identity(identity.documentId(), identity.modelId());
+            }
+
+            @Override
+            public Invocation begin(final dev.turboism.sdk.cubism.export.ExportLifecycleEvent.Descriptor descriptor) {
+                final dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.Invocation delegate =
+                        coordinator.begin(descriptor);
+                return new ExportLifecycleInvocationAdapter(delegate);
+            }
+
+            @Override
+            public <T> T runWithinActiveScope(final java.util.function.Supplier<T> action) {
+                return coordinator.runWithinActiveScope(action);
+            }
+
+            @Override
+            public void complete(
+                    final Invocation invocation,
+                    final boolean succeeded,
+                    final java.util.Optional<String> failureSummary,
+                    final java.util.Optional<String> resolvedTargetName) {
+                if (invocation instanceof ExportLifecycleInvocationAdapter adapter) {
+                    coordinator.complete(adapter.delegate(), succeeded, failureSummary, resolvedTargetName);
+                }
+            }
+
+            @Override
+            public java.util.Optional<String> sanitizeTargetName(final java.nio.file.Path path) {
+                return dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.sanitizeTargetName(path);
+            }
+
+            @Override
+            public java.util.Optional<String> sanitizeTargetName(final String rawName) {
+                return dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.sanitizeTargetName(rawName);
+            }
+        };
+    }
+
+    private record ExportLifecycleInvocationAdapter(
+            dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.Invocation delegate)
+            implements dev.turboism.psd.PsdExportLifecyclePort.Invocation {
+        @Override
+        public boolean isCancelled() {
+            return delegate.isCancelled();
+        }
     }
 
     private static dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity activeExportIdentity(

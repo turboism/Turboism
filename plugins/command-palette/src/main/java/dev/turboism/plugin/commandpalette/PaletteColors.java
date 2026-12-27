@@ -1,5 +1,6 @@
 package dev.turboism.plugin.commandpalette;
 
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
 
 /**
@@ -120,7 +121,7 @@ final class PaletteColors {
     }
 
     static boolean isDark(final Color color) {
-        return relativeLuminance(color) < 0.18;
+        return TurboismThemeTokens.isDark(color);
     }
 
     /** WCAG 2.1 relative luminance in {@code [0.0, 1.0]}. */
