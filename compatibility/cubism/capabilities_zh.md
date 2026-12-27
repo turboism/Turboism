@@ -66,7 +66,9 @@
 - `cubism.editor-model.template.write`: 无已验证记录 5.0.00–5.0.06
 - `cubism.host-conflict-polygons.control`: 无已验证记录 5.0.00–5.2.03
 - `cubism.host-conflict-polygons.read`: 无已验证记录 5.0.00–5.2.03
+- `cubism.editor-model.parameter-controller.group-blend-attr` (参数控制器组混合权重曲线): 无已验证记录 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.read` (参数控制器读取): 无已验证记录 5.0.00–5.1.03
+- `cubism.editor-model.parameter-controller.scene-effect` (参数控制器场景作用域与时间轴效果): 无已验证记录 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.select-lock` (参数控制器选中锁定): 无已验证记录 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.write` (参数控制器写入): 无已验证记录 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (部件检查器写入): 无已验证记录 5.0.00–5.2.03
@@ -111,8 +113,17 @@
 | `dev.turboism.sdk.cubism.model.AliasKeyformValues` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Aliases` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#loopMotionEditAssist()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerCalculationOrder()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerTracks()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#previewBakeParameterControllers()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationScene#setParameterControllerCalculationOrder()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationTrack#paramCtrlGroupsEffect()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AnimationTrack#parameterControllers()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
@@ -398,6 +409,9 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | `dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CSceneSource.setLoopMotionEditAssist(boolean) was introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#mappedPaste` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Multi-object mapped shape paste (MultiPasteDialog and ModelingUtil_CopyAndPaste Map-based blend paste) was introduced in Cubism Editor 5.2.00. |
 | `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#constraintPaste` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Morph-target blend-weight constraint paste (ConstraintPasteDialog and MorphTargetBlendWeightConstraintSet) was introduced in Cubism Editor 5.3.00. |
+| `cubism.editor-model.parameter-controller.scene-effect` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Parameter Controller scene track provider (IParamCtrlTrackSourceProvider) and CMvEffect_ParamCtrlGroups timeline effect were introduced in Cubism Editor 5.2.00. |
+| `cubism.editor-model.parameter-controller.group-blend-attr` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr(ParamCtrlGroup) was introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Parameter Controller group blend-weight attribute resolution (CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr) was introduced in Cubism Editor 5.3.00. |
 
 ## 运行时准入 pin
 

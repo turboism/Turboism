@@ -603,6 +603,37 @@ public interface AnimationTrack {
     }
 
     /**
+     * Track-scoped Parameter Controllers handle for tracks implementing
+     * {@code IParamCtrlSupportedTrackSource} ({@link AnimationTrackKind#LIVE2D_MODEL} and
+     * {@link AnimationTrackKind#MOC3}) on Cubism Editor 5.2.00 or later.
+     *
+     * <p>Returns {@link Optional#empty()} on Cubism Editor versions earlier than 5.2.00 or on track
+     * kinds that do not support Parameter Controllers.</p>
+     *
+     * @return track-scoped {@link ParameterControllers} handle when supported, or empty otherwise
+     */
+    @CubismEditor(from = "5.2.00")
+    default Optional<ParameterControllers> parameterControllers() {
+        return Optional.empty();
+    }
+
+    /**
+     * Timeline Parameter Controller groups effect ({@code CMvEffect_ParamCtrlGroups}) for tracks
+     * supporting Parameter Controllers ({@link AnimationTrackKind#LIVE2D_MODEL} and
+     * {@link AnimationTrackKind#MOC3}) on Cubism Editor 5.2.00 or later.
+     *
+     * <p>Returns {@link Optional#empty()} on Cubism Editor versions earlier than 5.2.00, on tracks
+     * that do not support Parameter Controllers, or when the track has no Parameter Controller
+     * groups effect attached.</p>
+     *
+     * @return Parameter Controller groups effect projection when present, or empty otherwise
+     */
+    @CubismEditor(from = "5.2.00")
+    default Optional<AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
+        return Optional.empty();
+    }
+
+    /**
      * Nested scene track configuration ({@code CMvTrack_Scene_Source}) for
      * {@link AnimationTrackKind#SCENE} tracks: work-area clipping, time remapping state, the
      * referenced scene's frame range and canvas size, and the admissible remapping bounds.

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -71,8 +72,20 @@ final class EditorAnimationTimelineAccess {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator) {
+        this(resolver, modelGuard, identity, model, authoringCoordinator, null);
+    }
+
+    EditorAnimationTimelineAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final PhysicsAuthoringRuntime physicsAuthoringRuntime) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.core = new EditorTimelineAccessCore(resolver, modelGuard, identity, model, authoringCoordinator);
+        this.core = new EditorTimelineAccessCore(
+                resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime);
         this.resourceAccess = new EditorAnimationResourceAccess(this.core);
     }
 

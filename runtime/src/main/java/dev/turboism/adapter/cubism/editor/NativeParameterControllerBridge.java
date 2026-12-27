@@ -7,7 +7,9 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ParameterControllerAssessorMode;
@@ -35,6 +37,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Reads, mutates, and imports/exports native Cubism 5.2+ Animation Parameter Controllers
@@ -122,6 +125,10 @@ final class NativeParameterControllerBridge {
     private static final String ALIAS_ATTR_VALUE = "cubism.editor-model.attr.value";
     private static final String ALIAS_ATTR_SET_VALUE_AUTO = "cubism.editor-model.attr.set-value-auto";
 
+    private static final String ALIAS_PC_TRACK_PROVIDER_CLASS =
+            "cubism.editor-model.param-ctrl-track-source-provider.class";
+    private static final String ALIAS_PC_TRACK_PROVIDER_ALL_TRACKS =
+            "cubism.editor-model.param-ctrl-track-source-provider.all-tracks";
     private static final String ALIAS_PC_TRACK_CLASS = "cubism.editor-model.param-ctrl-track-source.class";
     private static final String ALIAS_PC_TRACK_GROUP_SET = "cubism.editor-model.param-ctrl-track-source.group-set";
     private static final String ALIAS_PC_TRACK_GROUP_EFFECT =
@@ -293,10 +300,220 @@ final class NativeParameterControllerBridge {
 
     private NativeParameterControllerBridge() {}
 
+    static List<Object> listSceneParameterControllerTrackSources(
+            final VerifiedMemberResolver resolver, final Object sceneSource) {
+        if (sceneSource == null || !resolver.isInstance(ALIAS_PC_TRACK_PROVIDER_CLASS, sceneSource)) {
+            return List.of();
+        }
+        final Object rawTracks = resolver.invoke(ALIAS_PC_TRACK_PROVIDER_ALL_TRACKS, sceneSource);
+        if (!(rawTracks instanceof List<?> tracks)) {
+            return List.of();
+        }
+        final List<Object> out = new ArrayList<>(tracks.size());
+        for (final Object track : tracks) {
+            if (track != null && resolver.isInstance(ALIAS_PC_TRACK_CLASS, track)) {
+                out.add(track);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    static ParameterControllers createScopedParameterControllers(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final Object sceneSource,
+            final Object trackSource) {
+        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(modelGuard, "modelGuard");
+        Objects.requireNonNull(identity, "identity");
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        return new ParameterControllers() {
+            @Override
+            public List<ParameterControllerMarker> controllers() {
+                requireReadAuthorization(resolver, "Parameter Controller read access");
+                modelGuard.requireCurrent(identity, model);
+                final List<ParameterControllerMarker> markers = listControllersForTrack(resolver, trackSource);
+                modelGuard.requireCurrent(identity, model);
+                return markers;
+            }
+
+            @Override
+            public List<ParameterControllerPoint> points() {
+                requireReadAuthorization(resolver, "Parameter Controller point inspection");
+                modelGuard.requireCurrent(identity, model);
+                final List<ParameterControllerPoint> result = listPointsForTrack(resolver, trackSource);
+                modelGuard.requireCurrent(identity, model);
+                return result;
+            }
+
+            @Override
+            public String upsertPoint(final PointSpec spec) {
+                requireWriteAuthorization(resolver, "Parameter Controller point authoring");
+                return upsertPointForTrack(
+                        resolver, modelGuard, authoringRuntime, identity, sceneSource, trackSource, model, spec);
+            }
+
+            @Override
+            public void movePoint(final String pointGuid, final PointPosition position) {
+                requireWriteAuthorization(resolver, "Parameter Controller point authoring");
+                movePointForTrack(
+                        resolver,
+                        modelGuard,
+                        authoringRuntime,
+                        identity,
+                        sceneSource,
+                        trackSource,
+                        model,
+                        pointGuid,
+                        position);
+            }
+
+            @Override
+            public void removePoint(final String pointGuid) {
+                requireWriteAuthorization(resolver, "Parameter Controller point authoring");
+                removePointForTrack(
+                        resolver, modelGuard, authoringRuntime, identity, sceneSource, trackSource, model, pointGuid);
+            }
+
+            @Override
+            public void upsertController(final ControllerSpec spec) {
+                requireWriteAuthorization(resolver, "Parameter Controller authoring");
+                upsertControllerForTrack(
+                        resolver, modelGuard, authoringRuntime, identity, sceneSource, trackSource, model, spec);
+            }
+
+            @Override
+            public void removeController(final String controllerGuid) {
+                requireWriteAuthorization(resolver, "Parameter Controller authoring");
+                removeControllerForTrack(
+                        resolver,
+                        modelGuard,
+                        authoringRuntime,
+                        identity,
+                        sceneSource,
+                        trackSource,
+                        model,
+                        controllerGuid);
+            }
+
+            @Override
+            public String exportJson() {
+                requireReadAuthorization(resolver, "Parameter Controller export");
+                modelGuard.requireCurrent(identity, model);
+                final String json = exportJsonForTrack(resolver, trackSource);
+                modelGuard.requireCurrent(identity, model);
+                return json;
+            }
+
+            @Override
+            public void importJson(final String json) {
+                requireWriteAuthorization(resolver, "Parameter Controller import");
+                importJsonForTrack(
+                        resolver, modelGuard, authoringRuntime, identity, sceneSource, trackSource, model, json);
+            }
+
+            @Override
+            public String convertToLineController(final String startControllerGuid, final String endControllerGuid) {
+                requireWriteAuthorization(resolver, "Parameter Controller line conversion");
+                return convertToLineControllerForTrack(
+                        resolver,
+                        modelGuard,
+                        authoringRuntime,
+                        identity,
+                        sceneSource,
+                        trackSource,
+                        model,
+                        startControllerGuid,
+                        endControllerGuid);
+            }
+
+            @Override
+            public List<String> splitLineController(final String lineControllerGuid) {
+                requireWriteAuthorization(resolver, "Parameter Controller line splitting");
+                return splitLineControllerForTrack(
+                        resolver,
+                        modelGuard,
+                        authoringRuntime,
+                        identity,
+                        sceneSource,
+                        trackSource,
+                        model,
+                        lineControllerGuid);
+            }
+
+            @Override
+            public String reverseLineControllerDirection(final String lineControllerGuid) {
+                requireWriteAuthorization(resolver, "Parameter Controller line direction reversal");
+                return reverseLineControllerDirectionForTrack(
+                        resolver,
+                        modelGuard,
+                        authoringRuntime,
+                        identity,
+                        sceneSource,
+                        trackSource,
+                        model,
+                        lineControllerGuid);
+            }
+
+            @Override
+            public List<CalculationOrderEntry> calculationOrder() {
+                requireReadAuthorization(resolver, "Parameter Controller calculation order read");
+                modelGuard.requireCurrent(identity, model);
+                final List<CalculationOrderEntry> entries = calculationOrderForScene(resolver, sceneSource);
+                modelGuard.requireCurrent(identity, model);
+                return entries;
+            }
+
+            @Override
+            public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
+                requireWriteAuthorization(resolver, "Parameter Controller calculation order authoring");
+                setCalculationOrderForScene(
+                        resolver, modelGuard, authoringRuntime, identity, sceneSource, model, order);
+            }
+
+            @Override
+            public PreviewBakeResult previewBake() {
+                requireWriteAuthorization(resolver, "Parameter Controller preview bake");
+                return previewBakeForScene(
+                        resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, sceneSource, model);
+            }
+        };
+    }
+
+    private static void requireReadAuthorization(final VerifiedMemberResolver resolver, final String operationLabel) {
+        if (!resolver.authorizesFeature(
+                EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    operationLabel + " requires Cubism Editor 5.2.00+ verified selectors.");
+        }
+    }
+
+    private static void requireWriteAuthorization(final VerifiedMemberResolver resolver, final String operationLabel) {
+        if (!resolver.authorizesFeature(
+                EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    operationLabel + " requires Cubism Editor 5.2.00+ verified selectors.");
+        }
+    }
+
     static List<ParameterControllerMarker> listControllers(
             final VerifiedMemberResolver resolver, final Object modelSource) {
-        final Object track = findModelTrack(resolver, modelSource);
-        if (track == null) {
+        return listControllersForTrack(resolver, findModelTrack(resolver, modelSource));
+    }
+
+    static List<ParameterControllerMarker> listControllersForTrack(
+            final VerifiedMemberResolver resolver, final Object track) {
+        if (track == null || !resolver.isInstance(ALIAS_PC_TRACK_CLASS, track)) {
             return List.of();
         }
         final Object groupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, track);
@@ -344,16 +561,25 @@ final class NativeParameterControllerBridge {
 
     static List<ParameterControllerPoint> listPoints(final VerifiedMemberResolver resolver, final Object modelSource) {
         if (!resolver.authorizesFeature(
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .ADAPTER_SLICE_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .REQUIRED_ALIASES)) {
+                EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Parameter Controllers point inspection requires Cubism Editor 5.2+ verified selectors.");
         }
-        final Object track = findModelTrack(resolver, modelSource);
-        if (track == null) {
+        return listPointsForTrack(resolver, findModelTrack(resolver, modelSource));
+    }
+
+    static List<ParameterControllerPoint> listPointsForTrack(
+            final VerifiedMemberResolver resolver, final Object track) {
+        if (!resolver.authorizesFeature(
+                EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controllers point inspection requires Cubism Editor 5.2+ verified selectors.");
+        }
+        if (track == null || !resolver.isInstance(ALIAS_PC_TRACK_CLASS, track)) {
             return List.of();
         }
         final Object groupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, track);
@@ -383,6 +609,45 @@ final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final ParameterControllers.PointSpec spec) {
+        return upsertPointInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                spec,
+                () -> requireModelSceneAndTrack(resolver, modelSource));
+    }
+
+    static String upsertPointForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final ParameterControllers.PointSpec spec) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        return upsertPointInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                spec,
+                () -> requireExplicitSceneAndTrack(resolver, sceneSource, trackSource));
+    }
+
+    private static String upsertPointInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final ParameterControllers.PointSpec spec,
+            final Supplier<SceneAndTrack> scopeSupplier) {
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
@@ -390,7 +655,7 @@ final class NativeParameterControllerBridge {
         }
         return EditorHostThread.dispatch(UPSERT_POINT_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final SceneAndTrack st = scopeSupplier.get();
             final Object groupSet = requireGroupSet(resolver, st.track());
             final Object existing =
                     spec.pointGuid() == null ? null : findPointByGuid(resolver, groupSet, spec.pointGuid());
@@ -445,6 +710,49 @@ final class NativeParameterControllerBridge {
             final Object model,
             final String pointGuid,
             final ParameterControllers.PointPosition position) {
+        movePointInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                pointGuid,
+                position,
+                () -> requireModelSceneAndTrack(resolver, modelSource));
+    }
+
+    static void movePointForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        movePointInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                pointGuid,
+                position,
+                () -> requireExplicitSceneAndTrack(resolver, sceneSource, trackSource));
+    }
+
+    private static void movePointInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position,
+            final Supplier<SceneAndTrack> scopeSupplier) {
         Objects.requireNonNull(pointGuid, "pointGuid");
         Objects.requireNonNull(position, "position");
         if (pointGuid.isBlank()) {
@@ -456,7 +764,7 @@ final class NativeParameterControllerBridge {
         }
         EditorHostThread.dispatch(MOVE_POINT_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final SceneAndTrack st = scopeSupplier.get();
             final Object groupSet = requireGroupSet(resolver, st.track());
             final Object existing = findPointByGuid(resolver, groupSet, pointGuid);
             if (existing == null) {
@@ -541,6 +849,45 @@ final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final String pointGuid) {
+        removePointInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                pointGuid,
+                () -> requireModelSceneAndTrack(resolver, modelSource));
+    }
+
+    static void removePointForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final String pointGuid) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        removePointInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                pointGuid,
+                () -> requireExplicitSceneAndTrack(resolver, sceneSource, trackSource));
+    }
+
+    private static void removePointInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final String pointGuid,
+            final Supplier<SceneAndTrack> scopeSupplier) {
         Objects.requireNonNull(pointGuid, "pointGuid");
         if (pointGuid.isBlank()) {
             throw new IllegalArgumentException("pointGuid must not be blank.");
@@ -551,7 +898,7 @@ final class NativeParameterControllerBridge {
         }
         EditorHostThread.dispatch(REMOVE_POINT_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final SceneAndTrack st = scopeSupplier.get();
             final Object groupSet = requireGroupSet(resolver, st.track());
             final Object existing = findPointByGuid(resolver, groupSet, pointGuid);
             if (existing == null) {
@@ -590,7 +937,11 @@ final class NativeParameterControllerBridge {
     }
 
     static String exportJson(final VerifiedMemberResolver resolver, final Object modelSource) {
-        final Object track = requireModelTrack(resolver, modelSource);
+        return exportJsonForTrack(resolver, requireModelTrack(resolver, modelSource));
+    }
+
+    static String exportJsonForTrack(final VerifiedMemberResolver resolver, final Object trackSource) {
+        final Object track = requireParamCtrlTrack(resolver, trackSource);
         final Object groupSet = requireGroupSet(resolver, track);
         final Object serializer = resolver.construct(ALIAS_PC_JSON_CREATE);
         final Object raw = resolver.invoke(ALIAS_PC_JSON_EXPORT, serializer, groupSet);
@@ -608,6 +959,45 @@ final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final ParameterControllers.ControllerSpec spec) {
+        upsertControllerInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                spec,
+                () -> requireModelSceneAndTrack(resolver, modelSource));
+    }
+
+    static void upsertControllerForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        upsertControllerInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                spec,
+                () -> requireExplicitSceneAndTrack(resolver, sceneSource, trackSource));
+    }
+
+    private static void upsertControllerInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec,
+            final Supplier<SceneAndTrack> scopeSupplier) {
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
@@ -619,7 +1009,7 @@ final class NativeParameterControllerBridge {
         }
         EditorHostThread.dispatch(UPSERT_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final SceneAndTrack st = scopeSupplier.get();
             final Object track = st.track();
             final Object groupSet = requireGroupSet(resolver, track);
             final Object existing =
@@ -791,6 +1181,45 @@ final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final String markerId) {
+        removeControllerInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                markerId,
+                () -> requireModelSceneAndTrack(resolver, modelSource));
+    }
+
+    static void removeControllerForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final String markerId) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        removeControllerInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                markerId,
+                () -> requireExplicitSceneAndTrack(resolver, sceneSource, trackSource));
+    }
+
+    private static void removeControllerInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final String markerId,
+            final Supplier<SceneAndTrack> scopeSupplier) {
         Objects.requireNonNull(markerId, "markerId");
         if (markerId.isBlank()) {
             throw new IllegalArgumentException("markerId must not be blank.");
@@ -801,7 +1230,7 @@ final class NativeParameterControllerBridge {
         }
         EditorHostThread.dispatch(REMOVE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final SceneAndTrack st = scopeSupplier.get();
             final Object track = st.track();
             final Object groupSet = requireGroupSet(resolver, track);
             final Object existing = findMarkerByGuid(resolver, groupSet, markerId);
@@ -836,6 +1265,45 @@ final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final String json) {
+        importJsonInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                json,
+                () -> requireModelTrack(resolver, modelSource));
+    }
+
+    static void importJsonForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final String json) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        importJsonInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                json,
+                () -> requireParamCtrlTrack(resolver, trackSource));
+    }
+
+    private static void importJsonInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final String json,
+            final Supplier<Object> trackSupplier) {
         Objects.requireNonNull(json, "json");
         if (json.isBlank()) {
             throw new IllegalArgumentException("Parameter controller JSON must not be blank.");
@@ -846,7 +1314,7 @@ final class NativeParameterControllerBridge {
         }
         EditorHostThread.dispatch(IMPORT_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final Object track = requireModelTrack(resolver, modelSource);
+            final Object track = trackSupplier.get();
             final Object groupSet = requireGroupSet(resolver, track);
             final Object companion = resolver.readStaticField(ALIAS_PC_JSON_COMPANION);
             if (companion == null) {
@@ -930,6 +1398,49 @@ final class NativeParameterControllerBridge {
             final Object model,
             final String startControllerGuid,
             final String endControllerGuid) {
+        return convertToLineControllerInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                startControllerGuid,
+                endControllerGuid,
+                () -> requireModelSceneAndTrack(resolver, modelSource));
+    }
+
+    static String convertToLineControllerForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        return convertToLineControllerInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                startControllerGuid,
+                endControllerGuid,
+                () -> requireExplicitSceneAndTrack(resolver, sceneSource, trackSource));
+    }
+
+    private static String convertToLineControllerInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid,
+            final Supplier<SceneAndTrack> scopeSupplier) {
         Objects.requireNonNull(startControllerGuid, "startControllerGuid");
         Objects.requireNonNull(endControllerGuid, "endControllerGuid");
         if (startControllerGuid.isBlank() || endControllerGuid.isBlank()) {
@@ -945,7 +1456,7 @@ final class NativeParameterControllerBridge {
         }
         return EditorHostThread.dispatch(CONVERT_LINE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final SceneAndTrack st = scopeSupplier.get();
             final Object groupSet = requireGroupSet(resolver, st.track());
             final Object startMarker = findMarkerByGuid(resolver, groupSet, startControllerGuid);
             if (startMarker == null) {
@@ -1025,6 +1536,45 @@ final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final String lineControllerGuid) {
+        return splitLineControllerInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                lineControllerGuid,
+                () -> requireModelSceneAndTrack(resolver, modelSource));
+    }
+
+    static List<String> splitLineControllerForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final String lineControllerGuid) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        return splitLineControllerInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                lineControllerGuid,
+                () -> requireExplicitSceneAndTrack(resolver, sceneSource, trackSource));
+    }
+
+    private static List<String> splitLineControllerInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final String lineControllerGuid,
+            final Supplier<SceneAndTrack> scopeSupplier) {
         Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
         if (lineControllerGuid.isBlank()) {
             throw new IllegalArgumentException("lineControllerGuid must not be blank.");
@@ -1035,7 +1585,7 @@ final class NativeParameterControllerBridge {
         }
         return EditorHostThread.dispatch(SPLIT_LINE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final SceneAndTrack st = scopeSupplier.get();
             final Object groupSet = requireGroupSet(resolver, st.track());
             final Object lineMarker = findMarkerByGuid(resolver, groupSet, lineControllerGuid);
             if (lineMarker == null) {
@@ -1112,6 +1662,45 @@ final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final String lineControllerGuid) {
+        return reverseLineControllerDirectionInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                lineControllerGuid,
+                () -> requireModelSceneAndTrack(resolver, modelSource));
+    }
+
+    static String reverseLineControllerDirectionForTrack(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object trackSource,
+            final Object model,
+            final String lineControllerGuid) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        Objects.requireNonNull(trackSource, "trackSource");
+        return reverseLineControllerDirectionInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                lineControllerGuid,
+                () -> requireExplicitSceneAndTrack(resolver, sceneSource, trackSource));
+    }
+
+    private static String reverseLineControllerDirectionInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final String lineControllerGuid,
+            final Supplier<SceneAndTrack> scopeSupplier) {
         Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
         if (lineControllerGuid.isBlank()) {
             throw new IllegalArgumentException("lineControllerGuid must not be blank.");
@@ -1122,7 +1711,7 @@ final class NativeParameterControllerBridge {
         }
         return EditorHostThread.dispatch(REVERSE_LINE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final SceneAndTrack st = scopeSupplier.get();
             final Object groupSet = requireGroupSet(resolver, st.track());
             final Object lineMarker = findMarkerByGuid(resolver, groupSet, lineControllerGuid);
             if (lineMarker == null) {
@@ -1235,11 +1824,9 @@ final class NativeParameterControllerBridge {
     static List<ParameterControllers.CalculationOrderEntry> calculationOrder(
             final VerifiedMemberResolver resolver, final Object modelSource) {
         if (!resolver.authorizesFeature(
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .ADAPTER_SLICE_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .REQUIRED_ALIASES)) {
+                EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Parameter Controllers calculation order read requires Cubism Editor 5.2+ verified selectors.");
         }
@@ -1247,12 +1834,27 @@ final class NativeParameterControllerBridge {
         if (st == null) {
             return List.of();
         }
-        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, st.scene());
+        return calculationOrderForScene(resolver, st.scene());
+    }
+
+    static List<ParameterControllers.CalculationOrderEntry> calculationOrderForScene(
+            final VerifiedMemberResolver resolver, final Object sceneSource) {
+        if (!resolver.authorizesFeature(
+                EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controllers calculation order read requires Cubism Editor 5.2+ verified selectors.");
+        }
+        if (sceneSource == null) {
+            return List.of();
+        }
+        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, sceneSource);
         if (calcOrderSet == null) {
             return List.of();
         }
-        resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, st.scene());
-        return readCalculationOrderEntries(resolver, st.scene(), calcOrderSet);
+        resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, sceneSource);
+        return readCalculationOrderEntries(resolver, sceneSource, calcOrderSet);
     }
 
     static void setCalculationOrder(
@@ -1263,6 +1865,36 @@ final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
+        setCalculationOrderInternal(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                model,
+                order,
+                () -> requireModelSceneAndTrack(resolver, modelSource).scene());
+    }
+
+    static void setCalculationOrderForScene(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        setCalculationOrderInternal(resolver, modelGuard, authoringRuntime, identity, model, order, () -> sceneSource);
+    }
+
+    private static void setCalculationOrderInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order,
+            final Supplier<Object> sceneSupplier) {
         Objects.requireNonNull(order, "order");
         final Set<String> seen = new HashSet<>();
         for (final ParameterControllers.CalculationOrderUpdate update : order) {
@@ -1278,12 +1910,12 @@ final class NativeParameterControllerBridge {
         }
         EditorHostThread.dispatch(CALC_ORDER_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
-            final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, st.scene());
+            final Object scene = sceneSupplier.get();
+            final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, scene);
             if (calcOrderSet == null) {
                 throw new IllegalStateException("Editor ParamCtrlCalculationOrderSet is unavailable on the scene.");
             }
-            resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, st.scene());
+            resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, scene);
             final Object rawList = resolver.invoke(ALIAS_CALC_ORDER_LIST, calcOrderSet);
             if (!(rawList instanceof List<?> existingInfos)) {
                 throw new IllegalStateException("Editor calculation order list is unavailable.");
@@ -1291,7 +1923,7 @@ final class NativeParameterControllerBridge {
             final Map<String, Object> byHeadGuid = new LinkedHashMap<>();
             for (final Object info : existingInfos) {
                 if (info == null) continue;
-                final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, st.scene());
+                final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, scene);
                 final String headGuid =
                         group == null ? null : guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
                 if (headGuid != null) {
@@ -1335,7 +1967,7 @@ final class NativeParameterControllerBridge {
                             .mutate(() -> {})
                             .verifyApplied(() -> {
                                 final List<ParameterControllers.CalculationOrderEntry> actual =
-                                        readCalculationOrderEntries(resolver, st.scene(), calcOrderSet);
+                                        readCalculationOrderEntries(resolver, scene, calcOrderSet);
                                 if (actual.size() < order.size()) {
                                     return false;
                                 }
@@ -1365,12 +1997,41 @@ final class NativeParameterControllerBridge {
             final String identity,
             final Object modelSource,
             final Object model) {
+        return previewBakeInternal(
+                resolver,
+                modelGuard,
+                authoringCoordinator,
+                authoringRuntime,
+                identity,
+                model,
+                () -> requireModelSceneAndTrack(resolver, modelSource).scene());
+    }
+
+    static ParameterControllers.PreviewBakeResult previewBakeForScene(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object sceneSource,
+            final Object model) {
+        Objects.requireNonNull(sceneSource, "sceneSource");
+        return previewBakeInternal(
+                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, model, () -> sceneSource);
+    }
+
+    private static ParameterControllers.PreviewBakeResult previewBakeInternal(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object model,
+            final Supplier<Object> sceneSupplier) {
         if (!resolver.authorizesFeature(
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                        .ADAPTER_SLICE_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                        .REQUIRED_ALIASES)) {
+                EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
         }
@@ -1379,22 +2040,22 @@ final class NativeParameterControllerBridge {
             if (authoringCoordinator != null) {
                 authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
             }
-            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object scene = sceneSupplier.get();
             final Object bakeUtils = resolver.readStaticField(ALIAS_PC_BAKE_UTILS_INSTANCE);
             if (bakeUtils == null) {
                 throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
             }
             final AnimationBakingBridge.SessionToken sessionToken =
-                    AnimationBakingBridge.enterBakeSession(st.scene(), AnimationBakingBridge.BakeKind.SCENE_BAKE);
+                    AnimationBakingBridge.enterBakeSession(scene, AnimationBakingBridge.BakeKind.SCENE_BAKE);
             final ParameterControllers.PreviewBakeResult result;
             try {
-                final Object rawCalcGroups = resolver.invoke(ALIAS_PC_BAKE_UTILS_GROUPS, bakeUtils, st.scene());
+                final Object rawCalcGroups = resolver.invoke(ALIAS_PC_BAKE_UTILS_GROUPS, bakeUtils, scene);
                 final List<Object> groups = new ArrayList<>();
                 final List<String> headGuids = new ArrayList<>();
                 if (rawCalcGroups instanceof List<?> calcGroups) {
                     for (final Object info : calcGroups) {
                         if (info == null) continue;
-                        final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, st.scene());
+                        final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, scene);
                         if (group == null) continue;
                         groups.add(group);
                         final String headGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
@@ -1404,7 +2065,7 @@ final class NativeParameterControllerBridge {
                     }
                 }
                 final Object rawResult =
-                        resolver.invoke(ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE, bakeUtils, st.scene(), groups, Boolean.TRUE);
+                        resolver.invoke(ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE, bakeUtils, scene, groups, Boolean.TRUE);
                 final boolean succeeded = Boolean.TRUE.equals(rawResult);
                 modelGuard.requireCurrent(identity, model);
                 result = new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
@@ -1878,6 +2539,20 @@ final class NativeParameterControllerBridge {
             return list;
         }
         return List.of();
+    }
+
+    private static Object requireParamCtrlTrack(final VerifiedMemberResolver resolver, final Object trackSource) {
+        if (trackSource == null || !resolver.isInstance(ALIAS_PC_TRACK_CLASS, trackSource)) {
+            throw new IllegalStateException(
+                    "Animation track does not implement Parameter Controllers (IParamCtrlSupportedTrackSource).");
+        }
+        return trackSource;
+    }
+
+    private static SceneAndTrack requireExplicitSceneAndTrack(
+            final VerifiedMemberResolver resolver, final Object sceneSource, final Object trackSource) {
+        return new SceneAndTrack(
+                Objects.requireNonNull(sceneSource, "sceneSource"), requireParamCtrlTrack(resolver, trackSource));
     }
 
     private static Object requireModelTrack(final VerifiedMemberResolver resolver, final Object modelSource) {

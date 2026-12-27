@@ -15570,6 +15570,84 @@
         "versions": "5.0.00-5.3.05",
         "template": 8
       }
+    ],
+    "cubism.editor-model.param-ctrl-track-source-provider.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.param-ctrl-track-source-provider.all-tracks": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-track-source-provider.track-by-guid": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.name": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.set-name": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.group-list": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.move-marker-attr": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-set.groups": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group.guid-list": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group.stand-alone": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-group-effect.find-blend-attr": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 8
+      }
     ]
   },
   "envelopes": [

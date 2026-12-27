@@ -670,6 +670,18 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
         "ja": "パラメータコントローラー選択ロック",
         "ko": "파라미터 컨트롤러 선택 잠금",
     },
+    "cubism.editor-model.parameter-controller.scene-effect": {
+        "en": "Parameter controller scene scope & timeline effect",
+        "zh": "参数控制器场景作用域与时间轴效果",
+        "ja": "パラメータコントローラーシーン範囲・タイムライン効果",
+        "ko": "파라미터 컨트롤러 씬 범위 및 타임라인 효과",
+    },
+    "cubism.editor-model.parameter-controller.group-blend-attr": {
+        "en": "Parameter controller group blend weight curve",
+        "zh": "参数控制器组混合权重曲线",
+        "ja": "パラメータコントローラーグループブレンド重みカーブ",
+        "ko": "파라미터 컨트롤러 그룹 블렌드 가중치 커브",
+    },
     "cubism.editor-model.auto-face.write": {
         "en": "Auto facial motion write",
         "zh": "面部动作自动生成写入",

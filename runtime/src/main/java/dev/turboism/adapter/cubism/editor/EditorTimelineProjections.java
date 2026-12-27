@@ -3,6 +3,10 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerGroupBlendAttrSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerSceneEffectSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -22,6 +26,7 @@ import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
+import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
@@ -32,6 +37,7 @@ import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.awt.Font;
@@ -1698,6 +1704,113 @@ final class EditorTimelineProjections {
             }
         }
 
+        @Override
+        public List<AnimationTrack> parameterControllerTracks() {
+            return EditorHostThread.dispatch("Cubism animation scene parameter controller tracks read", () -> {
+                core.requireCurrent();
+                if (!core.resolver.authorizesFeature(
+                        EditorParameterControllerSceneEffectSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerSceneEffectSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerSceneEffectSelectorContract.REQUIRED_ALIASES)) {
+                    return List.of();
+                }
+                final List<Object> hostTracks =
+                        NativeParameterControllerBridge.listSceneParameterControllerTrackSources(
+                                core.resolver, sceneSource);
+                if (hostTracks.isEmpty()) {
+                    return List.of();
+                }
+                final Map<Object, AnimationTrack> byIdentity = new IdentityHashMap<>();
+                final Map<String, AnimationTrack> byGuid = new LinkedHashMap<>();
+                indexProjectedTracks(tracks, byIdentity, byGuid);
+                final List<AnimationTrack> matched = new ArrayList<>(hostTracks.size());
+                for (final Object hostTrack : hostTracks) {
+                    AnimationTrack found = byIdentity.get(hostTrack);
+                    if (found == null) {
+                        final Object rawGuid = core.resolver.invoke("cubism.editor-model.track-source.guid", hostTrack);
+                        final String trackGuid = rawGuid == null
+                                ? null
+                                : core.guidValue(rawGuid, "Editor animation parameter controller track guid");
+                        if (trackGuid != null) {
+                            found = byGuid.get(trackGuid);
+                        }
+                    }
+                    if (found != null) {
+                        matched.add(found);
+                    }
+                }
+                return List.copyOf(matched);
+            });
+        }
+
+        @Override
+        public List<ParameterControllers.CalculationOrderEntry> parameterControllerCalculationOrder() {
+            return EditorHostThread.dispatch(
+                    "Cubism animation scene parameter controller calculation order read", () -> {
+                        core.requireCurrent();
+                        if (!core.resolver.authorizesFeature(
+                                EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES)) {
+                            return List.of();
+                        }
+                        return NativeParameterControllerBridge.calculationOrderForScene(core.resolver, sceneSource);
+                    });
+        }
+
+        @Override
+        public void setParameterControllerCalculationOrder(
+                final List<ParameterControllers.CalculationOrderUpdate> order) {
+            Objects.requireNonNull(order, "order");
+            if (!core.resolver.authorizesFeature(
+                    EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                    EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                    EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "Parameter Controller calculation order authoring requires Cubism Editor 5.2.00+ verified selectors.");
+            }
+            NativeParameterControllerBridge.setCalculationOrderForScene(
+                    core.resolver,
+                    core.modelGuard(),
+                    core.physicsAuthoringRuntime(),
+                    core.identity(),
+                    sceneSource,
+                    core.model(),
+                    order);
+        }
+
+        @Override
+        public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+            if (!core.resolver.authorizesFeature(
+                    EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                    EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                    EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "Parameter Controller preview bake requires Cubism Editor 5.2.00+ verified selectors.");
+            }
+            return NativeParameterControllerBridge.previewBakeForScene(
+                    core.resolver,
+                    core.modelGuard(),
+                    core.authoringCoordinator(),
+                    core.physicsAuthoringRuntime(),
+                    core.identity(),
+                    sceneSource,
+                    core.model());
+        }
+
+        private static void indexProjectedTracks(
+                final List<AnimationTrack> candidates,
+                final Map<Object, AnimationTrack> byIdentity,
+                final Map<String, AnimationTrack> byGuid) {
+            for (final AnimationTrack candidate : candidates) {
+                if (candidate instanceof ProjectedTrack pt) {
+                    byIdentity.put(pt.trackSource, pt);
+                    byGuid.putIfAbsent(pt.guid(), pt);
+                }
+                indexProjectedTracks(candidate.children(), byIdentity, byGuid);
+            }
+        }
+
         private static ProjectedTrack findProjectedTrack(
                 final List<AnimationTrack> candidates, final String targetGuid) {
             for (final AnimationTrack candidate : candidates) {
@@ -2674,6 +2787,144 @@ final class EditorTimelineProjections {
                         },
                         () -> effect.equals(readFormEditEffectOnEdt(nativeEffect)));
                 return null;
+            });
+        }
+
+        @Override
+        public Optional<ParameterControllers> parameterControllers() {
+            core.requireCurrent();
+            if (!core.resolver.authorizesFeature(
+                    EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                    EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                    EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES)) {
+                return Optional.empty();
+            }
+            if (!core.resolver.isInstance("cubism.editor-model.param-ctrl-track-source.class", trackSource)) {
+                return Optional.empty();
+            }
+            return Optional.of(NativeParameterControllerBridge.createScopedParameterControllers(
+                    core.resolver,
+                    core.modelGuard(),
+                    core.authoringCoordinator(),
+                    core.physicsAuthoringRuntime(),
+                    core.identity(),
+                    core.model(),
+                    sceneSource,
+                    trackSource));
+        }
+
+        @Override
+        public Optional<AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
+            return EditorHostThread.dispatch("Cubism animation ParamCtrlGroups effect read", () -> {
+                core.requireCurrent();
+                if (!core.resolver.authorizesFeature(
+                        EditorParameterControllerSceneEffectSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerSceneEffectSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerSceneEffectSelectorContract.REQUIRED_ALIASES)) {
+                    return Optional.empty();
+                }
+                if (!core.resolver.isInstance("cubism.editor-model.param-ctrl-track-source.class", trackSource)) {
+                    return Optional.empty();
+                }
+                final Object effect =
+                        core.resolver.invoke("cubism.editor-model.param-ctrl-track-source.group-effect", trackSource);
+                if (effect == null) {
+                    return Optional.empty();
+                }
+                core.requireInstance(
+                        "cubism.editor-model.param-ctrl-group-effect.class",
+                        effect,
+                        "Editor animation ParamCtrlGroups effect is invalid.");
+                final boolean active = core.flag(
+                        core.resolver.invoke("cubism.editor-model.effect.active", effect),
+                        "Editor animation ParamCtrlGroups active flag");
+                final Object rawName = core.resolver.invoke("cubism.editor-model.param-ctrl-group-effect.name", effect);
+                final String effectName = rawName instanceof String s ? s : "";
+                final String effectId = core.text(
+                        core.resolver.invoke(
+                                "cubism.editor-model.id.value",
+                                core.resolver.invoke("cubism.editor-model.effect.id", effect)),
+                        "Editor animation ParamCtrlGroups effect id");
+                final Object rawPrefix = core.resolver.readStaticField(
+                        "cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix");
+                final String blendAttrIdPrefix = rawPrefix instanceof String s ? s : "";
+                final boolean blendAttrAuthorized = core.resolver.authorizesFeature(
+                        EditorParameterControllerGroupBlendAttrSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerGroupBlendAttrSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerGroupBlendAttrSelectorContract.REQUIRED_ALIASES);
+
+                final List<AnimationParamCtrlGroupsEffect.Group> groups = new ArrayList<>();
+                final Object rawGroupList =
+                        core.resolver.invoke("cubism.editor-model.param-ctrl-group-effect.group-list", effect);
+                if (rawGroupList instanceof List<?> hostGroups) {
+                    for (final Object hostGroup : hostGroups) {
+                        if (hostGroup == null) {
+                            continue;
+                        }
+                        final Object rawHeadGuid =
+                                core.resolver.invoke("cubism.editor-model.param-ctrl-group.head-guid", hostGroup);
+                        if (rawHeadGuid == null) {
+                            continue;
+                        }
+                        final String headGuid =
+                                core.guidValue(rawHeadGuid, "Editor animation ParamCtrlGroup head guid");
+                        final boolean standAlone = core.flag(
+                                core.resolver.invoke("cubism.editor-model.param-ctrl-group.stand-alone", hostGroup),
+                                "Editor animation ParamCtrlGroup standAlone flag");
+                        final List<String> controllerGuids = new ArrayList<>();
+                        final Object rawGuidList =
+                                core.resolver.invoke("cubism.editor-model.param-ctrl-group.guid-list", hostGroup);
+                        if (rawGuidList instanceof List<?> guids) {
+                            for (final Object rawGuid : guids) {
+                                if (rawGuid != null) {
+                                    controllerGuids.add(
+                                            core.guidValue(rawGuid, "Editor animation ParamCtrlGroup controller guid"));
+                                }
+                            }
+                        }
+                        Optional<AnimationAttribute> blendAttribute = Optional.empty();
+                        if (blendAttrAuthorized) {
+                            final Object rawBlendAttr = core.resolver.invoke(
+                                    "cubism.editor-model.param-ctrl-group-effect.find-blend-attr", effect, hostGroup);
+                            if (rawBlendAttr != null) {
+                                blendAttribute = Optional.of(EditorAnimationTimelineAccess.projectAttribute(
+                                        core,
+                                        rawBlendAttr,
+                                        effectId,
+                                        false,
+                                        false,
+                                        trackSource,
+                                        sceneSource,
+                                        fileContent,
+                                        false));
+                            }
+                        }
+                        groups.add(new AnimationParamCtrlGroupsEffect.Group(
+                                headGuid, controllerGuids, standAlone, blendAttribute));
+                    }
+                }
+
+                final List<AnimationAttribute> markerAttributes = new ArrayList<>();
+                final Object rawAttrs = core.resolver.invoke("cubism.editor-model.effect.attrs", effect);
+                final List<?> hostAttrs = rawAttrs instanceof Object[] array
+                        ? java.util.Arrays.asList(array)
+                        : rawAttrs instanceof List<?> list ? list : List.of();
+                for (final Object hostAttr : hostAttrs) {
+                    if (hostAttr == null) {
+                        continue;
+                    }
+                    final String attrId = core.text(
+                            core.resolver.invoke(
+                                    "cubism.editor-model.id.value",
+                                    core.resolver.invoke("cubism.editor-model.attr.id", hostAttr)),
+                            "Editor animation ParamCtrlGroups attribute id");
+                    if (!blendAttrIdPrefix.isEmpty() && attrId.startsWith(blendAttrIdPrefix)) {
+                        continue;
+                    }
+                    markerAttributes.add(EditorAnimationTimelineAccess.projectAttribute(
+                            core, hostAttr, effectId, false, false, trackSource, sceneSource, fileContent, false));
+                }
+                return Optional.of(new AnimationParamCtrlGroupsEffect(active, effectName, groups, markerAttributes));
             });
         }
 

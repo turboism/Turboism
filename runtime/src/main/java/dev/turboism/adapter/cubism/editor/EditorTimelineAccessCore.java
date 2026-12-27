@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
@@ -61,6 +62,7 @@ final class EditorTimelineAccessCore {
     private final Object model;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
             authoringCoordinator;
+    private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
 
     EditorTimelineAccessCore(
             final VerifiedMemberResolver resolver,
@@ -69,11 +71,43 @@ final class EditorTimelineAccessCore {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator) {
+        this(resolver, modelGuard, identity, model, authoringCoordinator, null);
+    }
+
+    EditorTimelineAccessCore(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final PhysicsAuthoringRuntime physicsAuthoringRuntime) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.identity = Objects.requireNonNull(identity, "identity");
         this.model = Objects.requireNonNull(model, "model");
         this.authoringCoordinator = authoringCoordinator;
+        this.physicsAuthoringRuntime = physicsAuthoringRuntime;
+    }
+
+    EditorModelGuard modelGuard() {
+        return modelGuard;
+    }
+
+    String identity() {
+        return identity;
+    }
+
+    Object model() {
+        return model;
+    }
+
+    dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator authoringCoordinator() {
+        return authoringCoordinator;
+    }
+
+    PhysicsAuthoringRuntime physicsAuthoringRuntime() {
+        return physicsAuthoringRuntime;
     }
 
     void requireCurrent() {
