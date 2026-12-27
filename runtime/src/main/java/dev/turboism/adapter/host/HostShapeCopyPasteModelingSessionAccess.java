@@ -8,7 +8,6 @@ import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSe
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * Production {@link VerifiedShapeCopyPasteHostBridge.ModelingSessionAccess} backed exclusively by
@@ -31,6 +30,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     private static final String CANVAS_IS_EDITING = "cubism.editor-command.canvas.is-editing";
     private static final String CANVAS_BEGIN_EDIT = "cubism.editor-command.canvas.begin-edit";
     private static final String CANVAS_END_EDIT_DEFAULT = "cubism.editor-command.canvas.end-edit-default";
+    private static final String CANVAS_GROUP_ADD = "cubism.editor-command.canvas.group-add";
     private static final String CANVAS_UNDO_MANAGER = "cubism.editor-command.canvas.undo-manager";
     private static final String CANVAS_UNDO_POS = "cubism.editor-command.canvas.undo-pos";
     private static final String CANVAS_UNDO = "cubism.editor-command.canvas.undo";
@@ -159,15 +159,30 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     }
 
     @Override
-    public void runInUndoGroup(final String undoLabel, final Function<Object, Void> body) {
+    public void runInUndoGroup(final String undoLabel, final VerifiedShapeCopyPasteHostBridge.UndoGroupAction body) {
         Objects.requireNonNull(undoLabel, "undoLabel");
         Objects.requireNonNull(body, "body");
         final ModelingContext ctx = openModelingContext();
         final Object undoManager = topMenuResolver.invoke(CANVAS_UNDO_MANAGER, ctx.editMode());
         final int undoPosBefore = (Integer) topMenuResolver.invoke(CANVAS_UNDO_POS, undoManager);
         final Object groupUndo = topMenuResolver.invoke(CANVAS_BEGIN_EDIT, ctx.editMode(), undoLabel);
+        final int[] registeredUndoables = {0};
         try {
-            body.apply(groupUndo);
+            if (groupUndo == null) {
+                throw new IllegalStateException("Active GroupUndo is required for " + undoLabel);
+            }
+            final VerifiedShapeCopyPasteHostBridge.UndoRegistrar registrar = undoable -> {
+                if (undoable == null) {
+                    throw new IllegalStateException("Undoable must not be null for " + undoLabel);
+                }
+                topMenuResolver.invoke(CANVAS_GROUP_ADD, groupUndo, undoable);
+                registeredUndoables[0]++;
+            };
+            body.execute(registrar);
+            if (registeredUndoables[0] <= 0) {
+                throw new IllegalStateException(
+                        "Undo transaction '" + undoLabel + "' must register at least one ACUndoable before commit");
+            }
             topMenuResolver.invokeStatic(CANVAS_END_EDIT_DEFAULT, ctx.editMode(), false, null, 1, null);
             topMenuResolver.invoke(CANVAS_MARK_DIRTY, ctx.document());
         } catch (RuntimeException | Error failure) {
