@@ -281,7 +281,106 @@ final class VerifiedExtendedEditorCommandsTest {
                 }),
                 Map.entry(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, new String[] {
                     "method", "com/live2d/cubism/doc/model/CModelSource", "updateModelInstances", "()V"
-                }));
+                }),
+                Map.entry(Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_21, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/io/IdConverter/d",
+                    "a",
+                    "(Ljava/lang/String;Z)Ljava/lang/String;"
+                }),
+                Map.entry(Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_30, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/io/IdConverter/d",
+                    "b",
+                    "(Ljava/lang/String;Z)Ljava/lang/String;"
+                }),
+                Map.entry(Aliases.EXTENDED_MODEL_SOURCE_GET_HANDLER, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/CModelSource",
+                    "getHandler",
+                    "()Lcom/live2d/cubism/doc/model/ModelHandler;"
+                }),
+                Map.entry(Aliases.EXTENDED_MODEL_HANDLER_CREATE_UNIQUE_ID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/ModelHandler",
+                    "a",
+                    "(Lcom/live2d/core/id/Id;Lcom/live2d/core/id/a;)Lcom/live2d/core/id/Id;"
+                }),
+                Map.entry(
+                        Aliases.EXTENDED_ID_MAP_CTOR,
+                        new String[] {"constructor", "com/live2d/core/id/f", "<init>", "()V"}),
+                Map.entry(
+                        Aliases.EXTENDED_ID_MAP_REGISTER,
+                        new String[] {"method", "com/live2d/core/id/a", "a", "(Lcom/live2d/core/id/Id;)V"}),
+                Map.entry(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_DEFORMERS, new String[] {
+                    "method", "com/live2d/cubism/doc/model/CModelSource", "getAllDeformers", "()Ljava/util/List;"
+                }),
+                Map.entry(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_MESHES, new String[] {
+                    "method", "com/live2d/cubism/doc/model/CModelSource", "getAllArtMeshes", "()Ljava/util/List;"
+                }),
+                Map.entry(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_PATHS, new String[] {
+                    "method", "com/live2d/cubism/doc/model/CModelSource", "getAllArtPaths", "()Ljava/util/List;"
+                }),
+                Map.entry(Aliases.EXTENDED_DEFORMER_GET_ID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+                    "getId",
+                    "()Lcom/live2d/cubism/doc/model/id/CDeformerId;"
+                }),
+                Map.entry(Aliases.EXTENDED_DEFORMER_SET_ID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+                    "setId",
+                    "(Lcom/live2d/cubism/doc/model/id/CDeformerId;)V"
+                }),
+                Map.entry(Aliases.EXTENDED_DEFORMER_ID_CTOR, new String[] {
+                    "constructor", "com/live2d/cubism/doc/model/id/CDeformerId", "<init>", "(Ljava/lang/String;)V"
+                }),
+                Map.entry(Aliases.EXTENDED_DRAWABLE_GET_ID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/drawable/ACDrawableSource",
+                    "getId",
+                    "()Lcom/live2d/cubism/doc/model/id/CDrawableId;"
+                }),
+                Map.entry(Aliases.EXTENDED_DRAWABLE_SET_ID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/drawable/ACDrawableSource",
+                    "setId",
+                    "(Lcom/live2d/cubism/doc/model/id/CDrawableId;)V"
+                }),
+                Map.entry(Aliases.EXTENDED_DRAWABLE_ID_CTOR, new String[] {
+                    "constructor", "com/live2d/cubism/doc/model/id/CDrawableId", "<init>", "(Ljava/lang/String;)V"
+                }),
+                Map.entry(Aliases.EXTENDED_PARAMETER_GROUP_SET_ID, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/param/group/CParameterGroup",
+                    "setId",
+                    "(Lcom/live2d/cubism/doc/model/id/CParameterGroupId;)V"
+                }),
+                Map.entry(Aliases.EXTENDED_PARAMETER_GROUP_ID_CTOR, new String[] {
+                    "constructor", "com/live2d/cubism/doc/model/id/CParameterGroupId", "<init>", "(Ljava/lang/String;)V"
+                }),
+                Map.entry(Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK, new String[] {
+                    "method",
+                    "com/live2d/cubism/view/context/CEViewContext",
+                    "getCompletePack",
+                    "()Lcom/live2d/cubism/pack/CECompletePack;"
+                }),
+                Map.entry(Aliases.EXTENDED_COMPLETE_PACK_GET_UPDATE_MANAGER, new String[] {
+                    "method",
+                    "com/live2d/cubism/pack/CECompletePack",
+                    "getUpdateManager",
+                    "()Lcom/live2d/cubism/CEUpdateManager;"
+                }),
+                Map.entry(
+                        Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PART,
+                        new String[] {"method", "com/live2d/cubism/CEUpdateManager", "updatePart", "(Z)V"}),
+                Map.entry(
+                        Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_DEFORMER,
+                        new String[] {"method", "com/live2d/cubism/CEUpdateManager", "updateDeformer", "(Z)V"}),
+                Map.entry(
+                        Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER,
+                        new String[] {"method", "com/live2d/cubism/CEUpdateManager", "updateParameter", "(Z)V"}));
         for (final Map.Entry<String, String[]> entry : expected.entrySet()) {
             final JsonNode selector = selectors.get(entry.getKey());
             assertNotNull(selector, "extended family source is missing " + entry.getKey());
@@ -523,28 +622,96 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     @Test
-    void convertIdModelConvertsParameterAndPartIdsHeadlesslyInSingleUndoAndRollsBackOnFailure() {
+    void convertIdModelConvertsAllSixScopesAlongRequestedDirectionWithUndoDeduplicationAndRefresh() {
         final FakeHost host = new FakeHost();
         final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
 
+        // Start with Cubism 3.0 IDs across all 6 scopes (plus __RootPart__ sentinel) and convert TO_21.
+        host.idConvertEvents.clear();
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
-                execute(executor, new EditorConvertIdModelRequest()).status());
-        assertEquals("ParamAngleZ_v3", host.parameters.get(0).getId().getIdString());
-        assertEquals("PartBody_v3", host.parts.get(0).getId().getIdString());
+                execute(executor, new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_21))
+                        .status());
+        assertEquals(0, host.to30Calls, "TO_21 must never invoke convert-to-30 (d.b)");
+        assertTrue(host.to21Calls > 0, "TO_21 must invoke convert-to-21 (d.a)");
+        assertEquals("PARAM_ANGLE_Z", host.parameters.get(0).getId().getIdString());
+        assertEquals("PARAM_ANGLE_X", host.parameters.get(1).getId().getIdString());
+        assertEquals("PARAM_MORPH", host.parameters.get(2).getId().getIdString());
+        assertEquals("__RootPart__", host.parts.get(0).getId().getIdString(), "root part sentinel must stay unchanged");
+        assertEquals("PART_BODY", host.parts.get(1).getId().getIdString());
+        assertEquals("DEFORMER_HEAD", host.deformers.get(0).getId().getIdString());
+        assertEquals("ARTMESH_EYE", host.artMeshes.get(0).getId().getIdString());
+        assertEquals("ARTPATH_HAIR", host.artPaths.get(0).getId().getIdString());
+        assertEquals("PARAM_GROUP_1", host.groups.get(0).getId().getIdString());
+        assertEquals("PARAM_GROUP_2", host.groups.get(1).getId().getIdString());
         assertEquals(1, host.undoPosition);
+        assertEquals(9, host.lastAdmittedUndoTargets().size(), "every mutated object must admit a SimpleUndo snapshot");
         assertEquals(1, host.lastModified);
+        assertEquals(1, host.modelInstancesUpdated);
+        assertEquals(1, host.updatePartCalls);
+        assertEquals(1, host.updateDeformerCalls);
+        assertEquals(1, host.updateParameterCalls);
         assertFalse(host.editing);
+        final int updateInstancesIdx = host.idConvertEvents.indexOf("updateModelInstances");
+        final int updatePartIdx = host.idConvertEvents.indexOf("updatePart");
+        final int updateDeformerIdx = host.idConvertEvents.indexOf("updateDeformer");
+        final int updateParameterIdx = host.idConvertEvents.indexOf("updateParameter");
+        final int endEditIdx = host.idConvertEvents.indexOf("endEdit");
+        assertTrue(updateInstancesIdx >= 0 && updateInstancesIdx < updatePartIdx, "updateModelInstances before panels");
+        assertTrue(updatePartIdx < endEditIdx && updateDeformerIdx < endEditIdx && updateParameterIdx < endEditIdx);
+
+        // Single Ctrl+Z undo atomically restores all 6 object types via SimpleUndo snapshots.
+        host.undo();
+        assertEquals("ParamAngleZ", host.parameters.get(0).getId().getIdString());
+        assertEquals("PartBody", host.parts.get(1).getId().getIdString());
+        assertEquals("DeformerHead", host.deformers.get(0).getId().getIdString());
+        assertEquals("ArtmeshEye", host.artMeshes.get(0).getId().getIdString());
+        assertEquals("ArtpathHair", host.artPaths.get(0).getId().getIdString());
+        assertEquals("ParamGroup1", host.groups.get(0).getId().getIdString());
+        assertEquals(0, host.undoPosition);
+
+        // Re-apply TO_21, then convert TO_30 and verify only convert-to-30 (d.b) is called.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_21))
+                        .status());
+        host.to21Calls = 0;
+        host.to30Calls = 0;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_30))
+                        .status());
+        assertEquals(0, host.to21Calls, "TO_30 must never invoke convert-to-21 (d.a)");
+        assertTrue(host.to30Calls > 0, "TO_30 must invoke convert-to-30 (d.b)");
+        assertEquals("ParamAngleZ", host.parameters.get(0).getId().getIdString());
+        assertEquals("PartBody", host.parts.get(1).getId().getIdString());
+        assertEquals("DeformerHead", host.deformers.get(0).getId().getIdString());
+        assertEquals("ArtmeshEye", host.artMeshes.get(0).getId().getIdString());
+        assertEquals("ArtpathHair", host.artPaths.get(0).getId().getIdString());
+        assertEquals("ParamGroup1", host.groups.get(0).getId().getIdString());
+
+        // No-op conversion (all IDs already in 3.0 format) must not open or commit an empty GroupUndo.
+        final int undoPosBeforeNoOp = host.undoPosition;
+        final int lastModBeforeNoOp = host.lastModified;
+        final int instancesBeforeNoOp = host.modelInstancesUpdated;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_30))
+                        .status());
+        assertEquals(undoPosBeforeNoOp, host.undoPosition, "no-op must not commit an empty undo group");
+        assertEquals(lastModBeforeNoOp, host.lastModified, "no-op must not mark document dirty");
+        assertEquals(instancesBeforeNoOp, host.modelInstancesUpdated, "no-op must not refresh model instances");
 
         // Mid-edit failure restores original IDs and rolls back the Undo group.
-        host.parameters.get(0).setId(new FakeParameterId("ParamAngleZ"));
-        host.parts.get(0).setId(new FakePartId("PartBody"));
         host.failOnPartIdWrite = true;
-        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorConvertIdModelRequest(), null));
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(
+                        new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_21), null));
         host.failOnPartIdWrite = false;
         assertEquals("ParamAngleZ", host.parameters.get(0).getId().getIdString());
-        assertEquals("PartBody", host.parts.get(0).getId().getIdString());
-        assertEquals(1, host.undoPosition);
+        assertEquals("PartBody", host.parts.get(1).getId().getIdString());
+        assertEquals(undoPosBeforeNoOp, host.undoPosition);
         assertFalse(host.editing);
 
         FakeIdConverterEngine.INSTANCE = null;
@@ -556,6 +723,46 @@ final class VerifiedExtendedEditorCommandsTest {
         } finally {
             FakeIdConverterEngine.INSTANCE = new FakeIdConverterEngine();
         }
+    }
+
+    @Test
+    void convertIdModelHonorsExplicitScopesAndDeduplicatesCollidingIds() {
+        final FakeHost host = new FakeHost();
+        // Add a second parameter whose TO_21 conversion collides with the first parameter.
+        host.parameters.add(new FakeParameter(
+                new FakeParameterId("Param_AngleZ"),
+                new FakeParameterGuid("guid-angle-z-dup"),
+                "Param_AngleZ",
+                -10.0f,
+                10.0f,
+                0.0f,
+                false));
+        final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
+
+        final EditorConvertIdModelRequest scopedRequest = new EditorConvertIdModelRequest(
+                EditorConvertIdModelRequest.Direction.TO_21,
+                Set.of(
+                        EditorConvertIdModelRequest.TargetScope.PARAMETER,
+                        EditorConvertIdModelRequest.TargetScope.PART));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, scopedRequest).status());
+
+        // Scoped objects converted with collision deduplication; unscoped objects untouched.
+        assertEquals("PARAM_ANGLE_Z", host.parameters.get(0).getId().getIdString());
+        assertEquals("PARAM_ANGLE_Z2", host.parameters.get(3).getId().getIdString());
+        assertEquals("PART_BODY", host.parts.get(1).getId().getIdString());
+        assertEquals("DeformerHead", host.deformers.get(0).getId().getIdString());
+        assertEquals("ArtmeshEye", host.artMeshes.get(0).getId().getIdString());
+        assertEquals("ArtpathHair", host.artPaths.get(0).getId().getIdString());
+        assertEquals("ParamGroup1", host.groups.get(0).getId().getIdString());
+        assertEquals(
+                5, host.lastAdmittedUndoTargets().size(), "only 4 parameters + 1 non-root part should register undo");
+        assertEquals(1, host.modelInstancesUpdated);
+        assertEquals(1, host.updatePartCalls);
+        assertEquals(
+                0, host.updateDeformerCalls, "deformer panel should not refresh when only PARAMETER and PART changed");
+        assertEquals(1, host.updateParameterCalls);
     }
 
     @Test
@@ -887,6 +1094,9 @@ final class VerifiedExtendedEditorCommandsTest {
         private final List<FakeParameterGroup> groups = new ArrayList<>();
         private final List<FakeParameter> parameters = new ArrayList<>();
         private final List<FakePart> parts = new ArrayList<>();
+        private final List<FakeDeformer> deformers = new ArrayList<>();
+        private final List<FakeDrawable> artMeshes = new ArrayList<>();
+        private final List<FakeDrawable> artPaths = new ArrayList<>();
         private final List<FakeConstraint> constraints = new ArrayList<>();
         private final List<Object> selected = new ArrayList<>();
         private final List<Object> textureAtlases = new ArrayList<>();
@@ -895,12 +1105,18 @@ final class VerifiedExtendedEditorCommandsTest {
 
         private final List<FakeGroupUndo> undoHistory = new ArrayList<>();
         final List<AutoYure.BindingSpec> autoYureBindings = new ArrayList<>();
+        final List<String> idConvertEvents = new ArrayList<>();
 
         int undoPosition;
         int lastModified;
         int conversions;
+        int to21Calls;
+        int to30Calls;
         int statisticsWrites;
         int modelInstancesUpdated;
+        int updatePartCalls;
+        int updateDeformerCalls;
+        int updateParameterCalls;
         int reorganizeCalls;
         int showViewerLaunches;
         int blendInterpolations;
@@ -946,7 +1162,11 @@ final class VerifiedExtendedEditorCommandsTest {
                     1.0f,
                     0.0f,
                     false));
+            parts.add(new FakePart(new FakePartId("__RootPart__")));
             parts.add(new FakePart(new FakePartId("PartBody")));
+            deformers.add(new FakeDeformer(new FakeDeformerId("DeformerHead")));
+            artMeshes.add(new FakeDrawable(new FakeDrawableId("ArtmeshEye")));
+            artPaths.add(new FakeDrawable(new FakeDrawableId("ArtpathHair")));
             selected.add(new FakeParameterControllableSource());
             textureAtlases.add(defaultAtlas);
             FakeIdConverter.a = new FakeIdConverter();
@@ -1046,6 +1266,7 @@ final class VerifiedExtendedEditorCommandsTest {
 
         void endEdit() {
             editing = false;
+            idConvertEvents.add("endEdit");
         }
 
         void undo() {
@@ -1153,6 +1374,14 @@ final class VerifiedExtendedEditorCommandsTest {
             final String app = internal(FakeApp.class);
             final String mainFrameViewCtrl = internal(FakeMainFrameViewCtrl.class);
             final String idConverterEngine = internal(FakeIdConverterEngine.class);
+            final String modelHandler = internal(FakeModelHandler.class);
+            final String idMap = internal(FakeIdMap.class);
+            final String deformer = internal(FakeDeformer.class);
+            final String deformerId = internal(FakeDeformerId.class);
+            final String drawable = internal(FakeDrawable.class);
+            final String drawableId = internal(FakeDrawableId.class);
+            final String completePack = internal(FakeCompletePack.class);
+            final String updateManager = internal(FakeUpdateManager.class);
             final String part = internal(FakePart.class);
             final String partId = internal(FakePartId.class);
             final String viewerSetting = internal(FakeViewerSetting.class);
@@ -1329,21 +1558,60 @@ final class VerifiedExtendedEditorCommandsTest {
                             "L" + idConverterEngine + ";",
                             PUBLIC | STATIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID,
+                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_21,
                             idConverterEngine,
-                            "convertParameterId",
+                            "convertTo21",
                             "(Ljava/lang/String;Z)Ljava/lang/String;",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID,
+                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_30,
                             idConverterEngine,
-                            "convertPartId",
+                            "convertTo30",
                             "(Ljava/lang/String;Z)Ljava/lang/String;",
                             PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_HANDLER,
+                            source,
+                            "getHandler",
+                            "()L" + modelHandler + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES,
+                            source,
+                            "updateModelInstances",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_HANDLER_CREATE_UNIQUE_ID,
+                            modelHandler,
+                            "createUniqueId",
+                            "(L" + id + ";L" + idMap + ";)L" + id + ";",
+                            PUBLIC),
+                    StaticSelector.constructor(Aliases.EXTENDED_ID_MAP_CTOR, idMap, "()V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ID_MAP_REGISTER, idMap, "register", "(L" + id + ";)V", PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARTS,
                             source,
                             "getAllParts",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_DEFORMERS,
+                            source,
+                            "getAllDeformers",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_MESHES,
+                            source,
+                            "getAllArtMeshes",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_PATHS,
+                            source,
+                            "getAllArtPaths",
                             "()Ljava/util/List;",
                             PUBLIC),
                     StaticSelector.method(
@@ -1353,6 +1621,48 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.method(Aliases.EXTENDED_PART_GET_ID, part, "getId", "()L" + partId + ";", PUBLIC),
                     StaticSelector.method(Aliases.EXTENDED_PART_SET_ID, part, "setId", "(L" + partId + ";)V", PUBLIC),
                     StaticSelector.constructor(Aliases.EXTENDED_PART_ID_CTOR, partId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DEFORMER_GET_ID, deformer, "getId", "()L" + deformerId + ";", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DEFORMER_SET_ID, deformer, "setId", "(L" + deformerId + ";)V", PUBLIC),
+                    StaticSelector.constructor(
+                            Aliases.EXTENDED_DEFORMER_ID_CTOR, deformerId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DRAWABLE_GET_ID, drawable, "getId", "()L" + drawableId + ";", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_DRAWABLE_SET_ID, drawable, "setId", "(L" + drawableId + ";)V", PUBLIC),
+                    StaticSelector.constructor(
+                            Aliases.EXTENDED_DRAWABLE_ID_CTOR, drawableId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GROUP_SET_ID, group, "setId", "(L" + groupId + ";)V", PUBLIC),
+                    StaticSelector.constructor(
+                            Aliases.EXTENDED_PARAMETER_GROUP_ID_CTOR, groupId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK,
+                            view,
+                            "getCompletePack",
+                            "()L" + completePack + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_COMPLETE_PACK_GET_UPDATE_MANAGER,
+                            completePack,
+                            "getUpdateManager",
+                            "()L" + updateManager + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PART, updateManager, "updatePart", "(Z)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_DEFORMER,
+                            updateManager,
+                            "updateDeformer",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER,
+                            updateManager,
+                            "updateParameter",
+                            "(Z)V",
+                            PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING,
                             source,
@@ -1454,12 +1764,6 @@ final class VerifiedExtendedEditorCommandsTest {
                                 controllable,
                                 "addExtension",
                                 "(Ljava/lang/Object;I)V",
-                                PUBLIC),
-                        StaticSelector.method(
-                                Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES,
-                                source,
-                                "updateModelInstances",
-                                "()V",
                                 PUBLIC)));
             }
             return TestVerifiedResolvers.create(
@@ -1517,6 +1821,35 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public Object model() {
             return new FakeModel();
+        }
+
+        public FakeCompletePack getCompletePack() {
+            return new FakeCompletePack();
+        }
+    }
+
+    /** Fake complete pack exposing the editor update manager. */
+    static final class FakeCompletePack {
+        public FakeUpdateManager getUpdateManager() {
+            return new FakeUpdateManager();
+        }
+    }
+
+    /** Fake CEUpdateManager recording panel refresh calls. */
+    static final class FakeUpdateManager {
+        public void updatePart(final boolean immediate) {
+            FakeHost.current.updatePartCalls++;
+            FakeHost.current.idConvertEvents.add("updatePart");
+        }
+
+        public void updateDeformer(final boolean immediate) {
+            FakeHost.current.updateDeformerCalls++;
+            FakeHost.current.idConvertEvents.add("updateDeformer");
+        }
+
+        public void updateParameter(final boolean immediate) {
+            FakeHost.current.updateParameterCalls++;
+            FakeHost.current.idConvertEvents.add("updateParameter");
         }
     }
 
@@ -1640,16 +1973,33 @@ final class VerifiedExtendedEditorCommandsTest {
                 final int prevHeight = atlas.getHeight();
                 this.restoreAction = () -> atlas.restore(prevName, prevWidth, prevHeight);
             } else if (target instanceof FakeParameter parameter) {
+                final FakeParameterId prevId = parameter.getId();
                 final String prevName = parameter.name();
                 final float prevMin = parameter.minValue();
                 final float prevMax = parameter.maxValue();
                 final float prevDefault = parameter.defaultValue();
                 final boolean prevRepeat = parameter.repeat();
-                this.restoreAction = () -> parameter.restore(prevName, prevMin, prevMax, prevDefault, prevRepeat);
+                this.restoreAction = () -> {
+                    parameter.setId(prevId);
+                    parameter.restore(prevName, prevMin, prevMax, prevDefault, prevRepeat);
+                };
             } else if (target instanceof FakeParameterGroup group) {
+                final FakeParameterGroupId prevId = group.getId();
                 final String prevName = group.name();
                 final String prevDesc = group.description();
-                this.restoreAction = () -> group.restore(prevName, prevDesc);
+                this.restoreAction = () -> {
+                    group.setId(prevId);
+                    group.restore(prevName, prevDesc);
+                };
+            } else if (target instanceof FakePart part) {
+                final FakePartId prevId = part.getId();
+                this.restoreAction = () -> part.setId(prevId);
+            } else if (target instanceof FakeDeformer deformer) {
+                final FakeDeformerId prevId = deformer.getId();
+                this.restoreAction = () -> deformer.setId(prevId);
+            } else if (target instanceof FakeDrawable drawable) {
+                final FakeDrawableId prevId = drawable.getId();
+                this.restoreAction = () -> drawable.setId(prevId);
             } else if (target instanceof FakeConstraintSet) {
                 final List<FakeConstraint> prevConstraints = List.copyOf(FakeHost.current.constraints);
                 this.restoreAction = () -> {
@@ -1700,6 +2050,22 @@ final class VerifiedExtendedEditorCommandsTest {
             return FakeHost.current.parts;
         }
 
+        public List<FakeDeformer> getAllDeformers() {
+            return FakeHost.current.deformers;
+        }
+
+        public List<FakeDrawable> getAllArtMeshes() {
+            return FakeHost.current.artMeshes;
+        }
+
+        public List<FakeDrawable> getAllArtPaths() {
+            return FakeHost.current.artPaths;
+        }
+
+        public FakeModelHandler getHandler() {
+            return new FakeModelHandler();
+        }
+
         public FakeViewerSetting getViewerSetting() {
             return new FakeViewerSetting();
         }
@@ -1714,6 +2080,7 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public void updateModelInstances() {
             FakeHost.current.modelInstancesUpdated++;
+            FakeHost.current.idConvertEvents.add("updateModelInstances");
         }
     }
 
@@ -1783,7 +2150,7 @@ final class VerifiedExtendedEditorCommandsTest {
 
     /** Fake parameter group carrying its host id, name, and description. */
     static final class FakeParameterGroup {
-        private final FakeParameterGroupId id;
+        private FakeParameterGroupId id;
         private String name;
         private String description;
 
@@ -1795,6 +2162,10 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public FakeParameterGroupId getId() {
             return id;
+        }
+
+        public void setId(final FakeParameterGroupId id) {
+            this.id = id;
         }
 
         public String getName() {
@@ -1844,9 +2215,108 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     /** Fake parameter-group identifier. */
-    static final class FakeParameterGroupId extends FakeId {
-        FakeParameterGroupId(final String idString) {
+    public static final class FakeParameterGroupId extends FakeId {
+        public FakeParameterGroupId(final String idString) {
             super(idString);
+        }
+    }
+
+    /** Fake deformer identifier. */
+    public static final class FakeDeformerId extends FakeId {
+        public FakeDeformerId(final String idString) {
+            super(idString);
+        }
+    }
+
+    /** Fake drawable identifier. */
+    public static final class FakeDrawableId extends FakeId {
+        public FakeDrawableId(final String idString) {
+            super(idString);
+        }
+    }
+
+    /** Fake deformer carrying a mutable deformer ID. */
+    static final class FakeDeformer {
+        private FakeDeformerId id;
+
+        FakeDeformer(final FakeDeformerId id) {
+            this.id = id;
+        }
+
+        public FakeDeformerId getId() {
+            return id;
+        }
+
+        public void setId(final FakeDeformerId id) {
+            this.id = id;
+        }
+    }
+
+    /** Fake ArtMesh / ArtPath drawable carrying a mutable drawable ID. */
+    static final class FakeDrawable {
+        private FakeDrawableId id;
+
+        FakeDrawable(final FakeDrawableId id) {
+            this.id = id;
+        }
+
+        public FakeDrawableId getId() {
+            return id;
+        }
+
+        public void setId(final FakeDrawableId id) {
+            this.id = id;
+        }
+    }
+
+    /** Fake ID map mirroring {@code com.live2d.core.id.f}. */
+    public static final class FakeIdMap {
+        private final java.util.Set<String> used = new java.util.LinkedHashSet<>();
+
+        public FakeIdMap() {}
+
+        public void register(final FakeId id) {
+            used.add(id.getIdString());
+        }
+
+        boolean contains(final String idString) {
+            return used.contains(idString);
+        }
+
+        void add(final String idString) {
+            used.add(idString);
+        }
+    }
+
+    /** Fake model handler mirroring {@code ModelHandler.a(Id, com.live2d.core.id.a)}. */
+    static final class FakeModelHandler {
+        public FakeId createUniqueId(final FakeId candidate, final FakeIdMap idMap) {
+            final String base = candidate.getIdString();
+            String chosen = base;
+            int suffix = 2;
+            while (idMap.contains(chosen)) {
+                chosen = base + suffix++;
+            }
+            idMap.add(chosen);
+            if (chosen.equals(base)) {
+                return candidate;
+            }
+            if (candidate instanceof FakeParameterId) {
+                return new FakeParameterId(chosen);
+            }
+            if (candidate instanceof FakePartId) {
+                return new FakePartId(chosen);
+            }
+            if (candidate instanceof FakeDeformerId) {
+                return new FakeDeformerId(chosen);
+            }
+            if (candidate instanceof FakeDrawableId) {
+                return new FakeDrawableId(chosen);
+            }
+            if (candidate instanceof FakeParameterGroupId) {
+                return new FakeParameterGroupId(chosen);
+            }
+            return new FakeId(chosen);
         }
     }
 
@@ -1878,6 +2348,7 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public void setId(final FakePartId id) {
             if (FakeHost.current.failOnPartIdWrite) {
+                FakeHost.current.failOnPartIdWrite = false;
                 throw new IllegalStateException("fake host refused part ID write");
             }
             this.id = id;
@@ -1891,16 +2362,46 @@ final class VerifiedExtendedEditorCommandsTest {
         }
     }
 
-    /** Fake headless ID converter engine mirroring com.live2d.cubism.appCtrlImpl.id.d. */
+    /** Fake headless ID converter engine mirroring com.live2d.cubism.doc.model.io.IdConverter.d. */
     static final class FakeIdConverterEngine {
         public static FakeIdConverterEngine INSTANCE = new FakeIdConverterEngine();
 
-        public String convertParameterId(final String source, final boolean toLegacy) {
-            return source.endsWith("_v3") ? source : source + "_v3";
+        public String convertTo21(final String source, final boolean advanced) {
+            FakeHost.current.to21Calls++;
+            final StringBuilder out = new StringBuilder();
+            for (int i = 0; i < source.length(); i++) {
+                final char ch = source.charAt(i);
+                if (ch == '_') {
+                    if (out.length() > 0 && out.charAt(out.length() - 1) != '_') {
+                        out.append('_');
+                    }
+                    continue;
+                }
+                if (i > 0
+                        && (Character.isUpperCase(ch) || Character.isDigit(ch))
+                        && out.length() > 0
+                        && out.charAt(out.length() - 1) != '_') {
+                    out.append('_');
+                }
+                out.append(Character.toUpperCase(ch));
+            }
+            return out.toString();
         }
 
-        public String convertPartId(final String source, final boolean toLegacy) {
-            return source.endsWith("_v3") ? source : source + "_v3";
+        public String convertTo30(final String source, final boolean advanced) {
+            FakeHost.current.to30Calls++;
+            final StringBuilder out = new StringBuilder();
+            boolean upperNext = true;
+            for (int i = 0; i < source.length(); i++) {
+                final char ch = source.charAt(i);
+                if (ch == '_') {
+                    upperNext = true;
+                    continue;
+                }
+                out.append(upperNext ? Character.toUpperCase(ch) : Character.toLowerCase(ch));
+                upperNext = false;
+            }
+            return out.toString();
         }
     }
 

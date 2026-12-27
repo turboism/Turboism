@@ -21,7 +21,10 @@ import dev.turboism.sdk.cubism.model.ParameterMappingReport;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -52,17 +55,79 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             Set.of(Aliases.EXTENDED_MAIN_FRAME_VIEW_CTRL, Aliases.EXTENDED_VALIDATE_PARAMETER_MAPPING_DIALOG);
     private static final Set<String> CONVERT_ID_MODEL_ALIASES = Set.of(
             Aliases.EXTENDED_ID_CONVERTER_ENGINE_INSTANCE,
-            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID,
-            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID,
+            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_21,
+            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_30,
+            Aliases.EXTENDED_MODEL_SOURCE_GET_HANDLER,
+            Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES,
+            Aliases.EXTENDED_MODEL_HANDLER_CREATE_UNIQUE_ID,
+            Aliases.EXTENDED_ID_MAP_CTOR,
+            Aliases.EXTENDED_ID_MAP_REGISTER,
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARTS,
+            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_DEFORMERS,
+            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_MESHES,
+            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_PATHS,
+            Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET,
+            Aliases.EXTENDED_PARAMETER_GROUP_SET_GET_GROUPS,
             Aliases.EXTENDED_PARAMETER_GET_ID,
             Aliases.EXTENDED_PARAMETER_SET_ID,
             Aliases.EXTENDED_PARAMETER_ID_CTOR,
             Aliases.EXTENDED_PART_GET_ID,
             Aliases.EXTENDED_PART_SET_ID,
             Aliases.EXTENDED_PART_ID_CTOR,
-            Aliases.EXTENDED_ID_GET_ID_STRING);
+            Aliases.EXTENDED_DEFORMER_GET_ID,
+            Aliases.EXTENDED_DEFORMER_SET_ID,
+            Aliases.EXTENDED_DEFORMER_ID_CTOR,
+            Aliases.EXTENDED_DRAWABLE_GET_ID,
+            Aliases.EXTENDED_DRAWABLE_SET_ID,
+            Aliases.EXTENDED_DRAWABLE_ID_CTOR,
+            Aliases.EXTENDED_PARAMETER_GROUP_GET_ID,
+            Aliases.EXTENDED_PARAMETER_GROUP_SET_ID,
+            Aliases.EXTENDED_PARAMETER_GROUP_ID_CTOR,
+            Aliases.EXTENDED_ID_GET_ID_STRING,
+            Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK,
+            Aliases.EXTENDED_COMPLETE_PACK_GET_UPDATE_MANAGER,
+            Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PART,
+            Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_DEFORMER,
+            Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER);
+
+    private static final List<ScopeSpec> CONVERT_ID_SCOPES = List.of(
+            new ScopeSpec(
+                    EditorConvertIdModelRequest.TargetScope.PARAMETER,
+                    "convert parameter id of model",
+                    Aliases.EXTENDED_PARAMETER_GET_ID,
+                    Aliases.EXTENDED_PARAMETER_SET_ID,
+                    Aliases.EXTENDED_PARAMETER_ID_CTOR),
+            new ScopeSpec(
+                    EditorConvertIdModelRequest.TargetScope.PART,
+                    "convert part id of model",
+                    Aliases.EXTENDED_PART_GET_ID,
+                    Aliases.EXTENDED_PART_SET_ID,
+                    Aliases.EXTENDED_PART_ID_CTOR),
+            new ScopeSpec(
+                    EditorConvertIdModelRequest.TargetScope.DEFORMER,
+                    "convert deformer id of model",
+                    Aliases.EXTENDED_DEFORMER_GET_ID,
+                    Aliases.EXTENDED_DEFORMER_SET_ID,
+                    Aliases.EXTENDED_DEFORMER_ID_CTOR),
+            new ScopeSpec(
+                    EditorConvertIdModelRequest.TargetScope.ART_MESH,
+                    "convert art mesh id of model",
+                    Aliases.EXTENDED_DRAWABLE_GET_ID,
+                    Aliases.EXTENDED_DRAWABLE_SET_ID,
+                    Aliases.EXTENDED_DRAWABLE_ID_CTOR),
+            new ScopeSpec(
+                    EditorConvertIdModelRequest.TargetScope.ART_PATH,
+                    "convert art path id of model",
+                    Aliases.EXTENDED_DRAWABLE_GET_ID,
+                    Aliases.EXTENDED_DRAWABLE_SET_ID,
+                    Aliases.EXTENDED_DRAWABLE_ID_CTOR),
+            new ScopeSpec(
+                    EditorConvertIdModelRequest.TargetScope.PARAMETER_GROUP,
+                    "convert parameter group id of model",
+                    Aliases.EXTENDED_PARAMETER_GROUP_GET_ID,
+                    Aliases.EXTENDED_PARAMETER_GROUP_SET_ID,
+                    Aliases.EXTENDED_PARAMETER_GROUP_ID_CTOR));
     private static final Set<String> MODELING_STATISTICS_ALIASES =
             Set.of(Aliases.EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE);
     private static final Set<String> SHOW_VIEWER_REORGANIZE_ALIASES = Set.of(
@@ -237,6 +302,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         }
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
+        support.requireSimpleUndoSelectors();
         VerifiedCommandSupport.requireResolvable(extended, CONVERT_ID_MODEL_ALIASES.toArray(String[]::new));
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
@@ -246,33 +312,49 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         if (converter == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final List<PlannedIdChange> parameterChanges = planIdChanges(
-                extended,
-                converter,
-                extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS, context.modelSource()),
-                Aliases.EXTENDED_PARAMETER_GET_ID,
-                Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID,
-                Aliases.EXTENDED_PARAMETER_ID_CTOR);
-        final List<PlannedIdChange> partChanges = planIdChanges(
-                extended,
-                converter,
-                extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARTS, context.modelSource()),
-                Aliases.EXTENDED_PART_GET_ID,
-                Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID,
-                Aliases.EXTENDED_PART_ID_CTOR);
+        final Object modelHandler = extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_HANDLER, context.modelSource());
+        if (modelHandler == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final String convertAlias = request.direction() == EditorConvertIdModelRequest.Direction.TO_21
+                ? Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_21
+                : Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_30;
+        final Map<EditorConvertIdModelRequest.TargetScope, List<?>> scopeItems =
+                loadModelScopeItems(extended, context.modelSource());
+        final Object idMap = extended.construct(Aliases.EXTENDED_ID_MAP_CTOR);
+        seedReservedIds(extended, scopeItems, request.direction(), request.scopes(), idMap);
+        final List<PlannedIdChange> plannedChanges = new ArrayList<>();
+        for (ScopeSpec spec : CONVERT_ID_SCOPES) {
+            if (!request.scopes().contains(spec.scope())) {
+                continue;
+            }
+            plannedChanges.addAll(planIdChanges(
+                    extended,
+                    converter,
+                    modelHandler,
+                    idMap,
+                    scopeItems.getOrDefault(spec.scope(), List.of()),
+                    spec,
+                    request.direction(),
+                    convertAlias));
+        }
+        if (plannedChanges.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        }
         final int undoPosBefore = support.undoPosition(context.editMode());
-        support.beginCanvasEdit(context, "Convert Model IDs");
-        final List<Runnable> restorations = new ArrayList<>(parameterChanges.size() + partChanges.size());
+        final Object groupUndo = support.beginCanvasEdit(context, "Convert Model IDs");
+        final List<Runnable> restorations = new ArrayList<>(plannedChanges.size());
+        final Set<EditorConvertIdModelRequest.TargetScope> modifiedScopes =
+                EnumSet.noneOf(EditorConvertIdModelRequest.TargetScope.class);
         try {
-            for (PlannedIdChange change : parameterChanges) {
-                extended.invoke(Aliases.EXTENDED_PARAMETER_SET_ID, change.target(), change.newId());
-                restorations.add(
-                        () -> extended.invoke(Aliases.EXTENDED_PARAMETER_SET_ID, change.target(), change.oldId()));
+            for (PlannedIdChange change : plannedChanges) {
+                support.admitSimpleUndo(groupUndo, change.undoLabel(), change.target());
+                extended.invoke(change.setIdAlias(), change.target(), change.newId());
+                restorations.add(() -> extended.invoke(change.setIdAlias(), change.target(), change.oldId()));
+                modifiedScopes.add(change.scope());
             }
-            for (PlannedIdChange change : partChanges) {
-                extended.invoke(Aliases.EXTENDED_PART_SET_ID, change.target(), change.newId());
-                restorations.add(() -> extended.invoke(Aliases.EXTENDED_PART_SET_ID, change.target(), change.oldId()));
-            }
+            extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+            refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
             support.endCanvasEditAndMarkDirty(context);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         } catch (RuntimeException | Error failure) {
@@ -289,14 +371,75 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         }
     }
 
+    private static Map<EditorConvertIdModelRequest.TargetScope, List<?>> loadModelScopeItems(
+            final VerifiedMemberResolver extended, final Object modelSource) {
+        final Map<EditorConvertIdModelRequest.TargetScope, List<?>> result =
+                new EnumMap<>(EditorConvertIdModelRequest.TargetScope.class);
+        result.put(
+                EditorConvertIdModelRequest.TargetScope.PARAMETER,
+                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS, modelSource)));
+        result.put(
+                EditorConvertIdModelRequest.TargetScope.PART,
+                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARTS, modelSource)));
+        result.put(
+                EditorConvertIdModelRequest.TargetScope.DEFORMER,
+                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_DEFORMERS, modelSource)));
+        result.put(
+                EditorConvertIdModelRequest.TargetScope.ART_MESH,
+                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_MESHES, modelSource)));
+        result.put(
+                EditorConvertIdModelRequest.TargetScope.ART_PATH,
+                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_PATHS, modelSource)));
+        final Object groupSet = extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET, modelSource);
+        result.put(
+                EditorConvertIdModelRequest.TargetScope.PARAMETER_GROUP,
+                groupSet == null
+                        ? List.of()
+                        : asList(extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_SET_GET_GROUPS, groupSet)));
+        return result;
+    }
+
+    private static List<?> asList(final Object raw) {
+        return raw instanceof List<?> list && !list.isEmpty() ? list : List.of();
+    }
+
+    private static void seedReservedIds(
+            final VerifiedMemberResolver extended,
+            final Map<EditorConvertIdModelRequest.TargetScope, List<?>> scopeItems,
+            final EditorConvertIdModelRequest.Direction direction,
+            final Set<EditorConvertIdModelRequest.TargetScope> requestedScopes,
+            final Object idMap) {
+        for (ScopeSpec spec : CONVERT_ID_SCOPES) {
+            final boolean inScope = requestedScopes.contains(spec.scope());
+            for (Object item : scopeItems.getOrDefault(spec.scope(), List.of())) {
+                if (item == null) {
+                    continue;
+                }
+                final Object idObj = extended.invoke(spec.getIdAlias(), item);
+                if (idObj == null) {
+                    continue;
+                }
+                final Object rawId = extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, idObj);
+                if (!(rawId instanceof String idString) || idString.isEmpty()) {
+                    continue;
+                }
+                if (!inScope || isReservedSentinelId(idString) || !needsDirectionConversion(direction, idString)) {
+                    extended.invoke(Aliases.EXTENDED_ID_MAP_REGISTER, idMap, idObj);
+                }
+            }
+        }
+    }
+
     private static List<PlannedIdChange> planIdChanges(
             final VerifiedMemberResolver extended,
             final Object converter,
-            final Object rawItems,
-            final String getIdAlias,
-            final String convertAlias,
-            final String idCtorAlias) {
-        if (!(rawItems instanceof List<?> items) || items.isEmpty()) {
+            final Object modelHandler,
+            final Object idMap,
+            final List<?> items,
+            final ScopeSpec spec,
+            final EditorConvertIdModelRequest.Direction direction,
+            final String convertAlias) {
+        if (items.isEmpty()) {
             return List.of();
         }
         final List<PlannedIdChange> changes = new ArrayList<>();
@@ -304,22 +447,86 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             if (item == null) {
                 continue;
             }
-            final Object oldIdObj = extended.invoke(getIdAlias, item);
+            final Object oldIdObj = extended.invoke(spec.getIdAlias(), item);
             if (oldIdObj == null) {
                 continue;
             }
             final Object rawOldId = extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, oldIdObj);
-            if (!(rawOldId instanceof String oldId) || oldId.isEmpty()) {
+            if (!(rawOldId instanceof String oldId) || oldId.isEmpty() || isReservedSentinelId(oldId)) {
+                continue;
+            }
+            if (!needsDirectionConversion(direction, oldId)) {
                 continue;
             }
             final Object rawConverted = extended.invoke(convertAlias, converter, oldId, false);
             if (!(rawConverted instanceof String converted) || converted.isEmpty() || converted.equals(oldId)) {
+                extended.invoke(Aliases.EXTENDED_ID_MAP_REGISTER, idMap, oldIdObj);
                 continue;
             }
-            final Object newIdObj = extended.construct(idCtorAlias, converted);
-            changes.add(new PlannedIdChange(item, oldIdObj, newIdObj));
+            final Object candidateIdObj = extended.construct(spec.idCtorAlias(), converted);
+            final Object uniqueIdObj = extended.invoke(
+                    Aliases.EXTENDED_MODEL_HANDLER_CREATE_UNIQUE_ID, modelHandler, candidateIdObj, idMap);
+            if (uniqueIdObj == null) {
+                continue;
+            }
+            final Object rawUniqueId = extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, uniqueIdObj);
+            if (!(rawUniqueId instanceof String uniqueId) || uniqueId.isEmpty() || uniqueId.equals(oldId)) {
+                continue;
+            }
+            changes.add(new PlannedIdChange(
+                    spec.scope(), spec.undoLabel(), spec.setIdAlias(), item, oldIdObj, uniqueIdObj));
         }
         return changes;
+    }
+
+    private static boolean isReservedSentinelId(final String id) {
+        return id.length() > 4 && id.startsWith("__") && id.endsWith("__");
+    }
+
+    private static boolean needsDirectionConversion(
+            final EditorConvertIdModelRequest.Direction direction, final String id) {
+        final boolean hasLower = hasLowerCase(id);
+        return direction == EditorConvertIdModelRequest.Direction.TO_21 ? hasLower : !hasLower;
+    }
+
+    private static boolean hasLowerCase(final String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isLowerCase(value.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void refreshPanelsAfterIdConversion(
+            final VerifiedMemberResolver extended,
+            final Object viewContext,
+            final Set<EditorConvertIdModelRequest.TargetScope> modifiedScopes) {
+        if (viewContext == null || modifiedScopes.isEmpty()) {
+            return;
+        }
+        final Object completePack = extended.invoke(Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK, viewContext);
+        if (completePack == null) {
+            return;
+        }
+        final Object updateManager = extended.invoke(Aliases.EXTENDED_COMPLETE_PACK_GET_UPDATE_MANAGER, completePack);
+        if (updateManager == null) {
+            return;
+        }
+        if (modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.PART)
+                || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.ART_MESH)
+                || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.ART_PATH)) {
+            extended.invoke(Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PART, updateManager, true);
+        }
+        if (modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.DEFORMER)
+                || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.ART_MESH)
+                || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.ART_PATH)) {
+            extended.invoke(Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_DEFORMER, updateManager, true);
+        }
+        if (modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.PARAMETER)
+                || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.PARAMETER_GROUP)) {
+            extended.invoke(Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER, updateManager, false);
+        }
     }
 
     private EditorCommandResult showViewer(final EditorShowViewerRequest request) {
@@ -382,5 +589,18 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         }
     }
 
-    private record PlannedIdChange(Object target, Object oldId, Object newId) {}
+    private record ScopeSpec(
+            EditorConvertIdModelRequest.TargetScope scope,
+            String undoLabel,
+            String getIdAlias,
+            String setIdAlias,
+            String idCtorAlias) {}
+
+    private record PlannedIdChange(
+            EditorConvertIdModelRequest.TargetScope scope,
+            String undoLabel,
+            String setIdAlias,
+            Object target,
+            Object oldId,
+            Object newId) {}
 }

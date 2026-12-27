@@ -73,6 +73,15 @@ LEGACY_PYTHON_COMPAT_PYI_OVERLOADS: dict[tuple[str, str], tuple[str, ...]] = {
         "def bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
     ),
 }
+# Zero-component Java records originally emitted as non-dataclass proxy classes
+# (which exposed equals/hash_code/to_string) before gaining record components.
+# Keep those Object methods on the evolved @dataclass(SdkRecord) for Python SDK
+# backward compatibility.
+LEGACY_PYTHON_COMPAT_RECORD_OBJECT_METHODS: frozenset[str] = frozenset(
+    {
+        "dev/turboism/sdk/cubism/command/EditorConvertIdModelRequest",
+    }
+)
 
 PYTHON_RESERVED = set(keyword.kwlist) | {"None", "True", "False", "self", "cls"}
 
@@ -4222,6 +4231,16 @@ def render_class_def(
             )
             py_lines.append(f"{indent}    def __post_init__(self) -> None:")
             py_lines.append(f"{indent}        {warn_call}")
+        if cls.name in LEGACY_PYTHON_COMPAT_RECORD_OBJECT_METHODS:
+            py_lines.append(f"{indent}    def equals(self, o: Any) -> bool:")
+            py_lines.append(f"{indent}        return self == o")
+            py_lines.append(f"{indent}    def hash_code(self) -> int:")
+            py_lines.append(f"{indent}        return hash(self)")
+            py_lines.append(f"{indent}    def to_string(self) -> str:")
+            py_lines.append(f"{indent}        return repr(self)")
+            pyi_lines.append(f"{indent}    def equals(self, o: Any) -> bool: ...")
+            pyi_lines.append(f"{indent}    def hash_code(self) -> int: ...")
+            pyi_lines.append(f"{indent}    def to_string(self) -> str: ...")
         if not comps and not nested and not cls_constants and not cls_deprecated:
             py_lines.append(f"{indent}    pass")
     else:

@@ -9084,25 +9084,37 @@
         },
         "EditorConvertIdModelRequest": {
           "bases": [
+            "SdkRecord",
             "EditorParameterizedRequest"
           ],
-          "fields": {},
-          "is_dataclass": false,
+          "fields": {
+            "direction": {
+              "annotation": "EditorConvertIdModelRequest.Direction",
+              "has_default": true,
+              "order": 0
+            },
+            "scopes": {
+              "annotation": "set[EditorConvertIdModelRequest.TargetScope] | list[EditorConvertIdModelRequest.TargetScope]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
           "methods": {
-            "__init__": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "None"
-              }
-            ],
             "command": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
               }
             ],
             "equals": [
@@ -9137,6 +9149,64 @@
               }
             ]
           }
+        },
+        "EditorConvertIdModelRequest.Direction": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "TO_21": {
+              "annotation": "EditorConvertIdModelRequest.Direction",
+              "has_default": false,
+              "order": 0
+            },
+            "TO_30": {
+              "annotation": "EditorConvertIdModelRequest.Direction",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorConvertIdModelRequest.TargetScope": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ART_MESH": {
+              "annotation": "EditorConvertIdModelRequest.TargetScope",
+              "has_default": false,
+              "order": 3
+            },
+            "ART_PATH": {
+              "annotation": "EditorConvertIdModelRequest.TargetScope",
+              "has_default": false,
+              "order": 4
+            },
+            "DEFORMER": {
+              "annotation": "EditorConvertIdModelRequest.TargetScope",
+              "has_default": false,
+              "order": 2
+            },
+            "PARAMETER": {
+              "annotation": "EditorConvertIdModelRequest.TargetScope",
+              "has_default": false,
+              "order": 0
+            },
+            "PARAMETER_GROUP": {
+              "annotation": "EditorConvertIdModelRequest.TargetScope",
+              "has_default": false,
+              "order": 5
+            },
+            "PART": {
+              "annotation": "EditorConvertIdModelRequest.TargetScope",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorCreateSceneFromSoundsRequest": {
           "bases": [
@@ -12070,6 +12140,9 @@
         "Axis": {
           "annotation": null
         },
+        "Direction": {
+          "annotation": null
+        },
         "InterpolationType": {
           "annotation": null
         },
@@ -12080,6 +12153,9 @@
           "annotation": null
         },
         "Status": {
+          "annotation": null
+        },
+        "TargetScope": {
           "annotation": null
         },
         "VersionMismatchPolicy": {
@@ -12093,6 +12169,7 @@
         "Action",
         "Availability",
         "Axis",
+        "Direction",
         "EditorAddParameterForRotationDeformerRequest",
         "EditorAnimatedGifExportOptions",
         "EditorAutoBlend4CornerRequest",
@@ -12164,6 +12241,7 @@
         "SdkObject",
         "SdkRecord",
         "Status",
+        "TargetScope",
         "VersionMismatchPolicy",
         "VideoFormat"
       ],

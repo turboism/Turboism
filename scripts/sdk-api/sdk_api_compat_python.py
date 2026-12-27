@@ -1568,12 +1568,40 @@ def check_python_compatibility(
             old_methods = old_cls.get("methods", {})
             new_methods = new_cls.get("methods", {})
             for mname in sorted(old_methods):
+                target_new_sigs = new_methods.get(mname)
+                if (
+                    mname == "__init__"
+                    and target_new_sigs is None
+                    and not old_cls.get("is_dataclass")
+                    and new_cls.get("is_dataclass")
+                ):
+                    dc_params = [
+                        {
+                            "name": fld_name,
+                            "annotation": fld.get("annotation"),
+                            "has_default": bool(fld.get("has_default", False)),
+                            "kind": "pos_or_kw",
+                        }
+                        for fld_name, fld in sorted(
+                            new_fields.items(),
+                            key=lambda item: (item[1].get("order", 0), item[0]),
+                        )
+                        if not _is_classvar_annotation(fld.get("annotation"))
+                    ]
+                    target_new_sigs = [
+                        {
+                            "is_async": False,
+                            "kind": "method",
+                            "params": dc_params,
+                            "return_annotation": "None",
+                        }
+                    ]
                 _check_callable_overloads(
                     symbol=f"{cls_symbol}.{mname}",
                     code_removed="PY_METHOD_REMOVED",
                     code_sig="PY_METHOD_SIGNATURE_CHANGED",
                     old_sigs=old_methods[mname],
-                    new_sigs=new_methods.get(mname),
+                    new_sigs=target_new_sigs,
                     violations=violations,
                     old_type_vars=old_type_vars,
                     new_type_vars=new_type_vars,

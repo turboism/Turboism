@@ -520,17 +520,47 @@ final class VerifiedTypedEditorCommandOperations {
         static final String EXTENDED_CONTROLLABLE_GET_ID = "cubism.editor-command.extended.controllable.get-id";
         static final String EXTENDED_ID_CONVERTER_ENGINE_INSTANCE =
                 "cubism.editor-command.extended.id-converter.engine.instance";
-        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID =
-                "cubism.editor-command.extended.id-converter.engine.convert-parameter-id";
-        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID =
-                "cubism.editor-command.extended.id-converter.engine.convert-part-id";
+        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_21 =
+                "cubism.editor-command.extended.id-converter.engine.convert-to-21";
+        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_30 =
+                "cubism.editor-command.extended.id-converter.engine.convert-to-30";
         static final String EXTENDED_MODEL_SOURCE_GET_ALL_PARTS =
                 "cubism.editor-command.extended.model-source.get-all-parts";
+        static final String EXTENDED_MODEL_SOURCE_GET_ALL_DEFORMERS =
+                "cubism.editor-command.extended.model-source.get-all-deformers";
+        static final String EXTENDED_MODEL_SOURCE_GET_ALL_ART_MESHES =
+                "cubism.editor-command.extended.model-source.get-all-art-meshes";
+        static final String EXTENDED_MODEL_SOURCE_GET_ALL_ART_PATHS =
+                "cubism.editor-command.extended.model-source.get-all-art-paths";
+        static final String EXTENDED_MODEL_SOURCE_GET_HANDLER =
+                "cubism.editor-command.extended.model-source.get-handler";
+        static final String EXTENDED_MODEL_HANDLER_CREATE_UNIQUE_ID =
+                "cubism.editor-command.extended.model-handler.create-unique-id";
+        static final String EXTENDED_ID_MAP_CTOR = "cubism.editor-command.extended.id-map.ctor";
+        static final String EXTENDED_ID_MAP_REGISTER = "cubism.editor-command.extended.id-map.register";
         static final String EXTENDED_PARAMETER_SET_ID = "cubism.editor-command.extended.parameter.set-id";
         static final String EXTENDED_PARAMETER_ID_CTOR = "cubism.editor-command.extended.parameter-id.ctor";
         static final String EXTENDED_PART_GET_ID = "cubism.editor-command.extended.part.get-id";
         static final String EXTENDED_PART_SET_ID = "cubism.editor-command.extended.part.set-id";
         static final String EXTENDED_PART_ID_CTOR = "cubism.editor-command.extended.part-id.ctor";
+        static final String EXTENDED_DEFORMER_GET_ID = "cubism.editor-command.extended.deformer.get-id";
+        static final String EXTENDED_DEFORMER_SET_ID = "cubism.editor-command.extended.deformer.set-id";
+        static final String EXTENDED_DEFORMER_ID_CTOR = "cubism.editor-command.extended.deformer-id.ctor";
+        static final String EXTENDED_DRAWABLE_GET_ID = "cubism.editor-command.extended.drawable.get-id";
+        static final String EXTENDED_DRAWABLE_SET_ID = "cubism.editor-command.extended.drawable.set-id";
+        static final String EXTENDED_DRAWABLE_ID_CTOR = "cubism.editor-command.extended.drawable-id.ctor";
+        static final String EXTENDED_PARAMETER_GROUP_SET_ID = "cubism.editor-command.extended.parameter-group.set-id";
+        static final String EXTENDED_PARAMETER_GROUP_ID_CTOR = "cubism.editor-command.extended.parameter-group-id.ctor";
+        static final String EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK =
+                "cubism.editor-command.extended.view-context.get-complete-pack";
+        static final String EXTENDED_COMPLETE_PACK_GET_UPDATE_MANAGER =
+                "cubism.editor-command.extended.complete-pack.get-update-manager";
+        static final String EXTENDED_UPDATE_MANAGER_UPDATE_PART =
+                "cubism.editor-command.extended.update-manager.update-part";
+        static final String EXTENDED_UPDATE_MANAGER_UPDATE_DEFORMER =
+                "cubism.editor-command.extended.update-manager.update-deformer";
+        static final String EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER =
+                "cubism.editor-command.extended.update-manager.update-parameter";
         static final String EXTENDED_APP_CTRL_SHOW_VIEWER = "cubism.editor-command.extended.app-ctrl.show-viewer";
         static final String EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW =
                 "cubism.editor-command.extended.view-context.form-animation-view";

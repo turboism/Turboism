@@ -378,18 +378,6 @@
     "method": "command",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorConvertIdModelRequest",
-    "method": "equals",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorConvertIdModelRequest",
-    "method": "hashCode",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorConvertIdModelRequest",
-    "method": "toString",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorFileCommandOptions",
     "method": "supports",
     "readOnly": true

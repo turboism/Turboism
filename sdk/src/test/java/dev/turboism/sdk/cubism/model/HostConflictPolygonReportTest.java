@@ -158,6 +158,29 @@ final class HostConflictPolygonReportTest {
         assertEquals(
                 EditorParameterizedCommand.VALIDATE_PARAMETER_MAPPING_DIALOG,
                 new EditorValidateParameterMappingDialogRequest().command());
-        assertEquals(EditorParameterizedCommand.CONVERT_ID_MODEL, new EditorConvertIdModelRequest().command());
+        final EditorConvertIdModelRequest defaultConvert = new EditorConvertIdModelRequest();
+        assertEquals(EditorParameterizedCommand.CONVERT_ID_MODEL, defaultConvert.command());
+        assertEquals(EditorConvertIdModelRequest.Direction.TO_30, defaultConvert.direction());
+        assertEquals(java.util.EnumSet.allOf(EditorConvertIdModelRequest.TargetScope.class), defaultConvert.scopes());
+        final EditorConvertIdModelRequest to21Convert =
+                new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_21);
+        assertEquals(EditorConvertIdModelRequest.Direction.TO_21, to21Convert.direction());
+        assertEquals(java.util.EnumSet.allOf(EditorConvertIdModelRequest.TargetScope.class), to21Convert.scopes());
+        final EditorConvertIdModelRequest scopedConvert = new EditorConvertIdModelRequest(
+                EditorConvertIdModelRequest.Direction.TO_21,
+                java.util.Set.of(
+                        EditorConvertIdModelRequest.TargetScope.PARAMETER,
+                        EditorConvertIdModelRequest.TargetScope.PART));
+        assertEquals(2, scopedConvert.scopes().size());
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorConvertIdModelRequest(
+                        null, java.util.Set.of(EditorConvertIdModelRequest.TargetScope.PART)));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_30, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_30, java.util.Set.of()));
     }
 }
