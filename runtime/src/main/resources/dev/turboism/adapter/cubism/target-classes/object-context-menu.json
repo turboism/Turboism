@@ -1,14 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@cubism.view.palette.deformer.b", "com/live2d/cubism/view/palette/parameter/aL", "@cubism.view.palette.parts.contextMenuOwner", "com/live2d/cubism/view/context/U" ],
-  "overrides": {
-    "5.0.00..5.0.02": [ "@cubism.view.palette.deformer.b", "com/live2d/cubism/view/palette/parameter/am", "@cubism.view.palette.parts.contextMenuOwner", "com/live2d/cubism/view/context/S" ],
-    "5.0.03..5.0.06": [ "@cubism.view.palette.deformer.b", "com/live2d/cubism/view/palette/parameter/ap", "@cubism.view.palette.parts.contextMenuOwner", "com/live2d/cubism/view/context/S" ],
-    "5.1.00..5.1.01": [ "@cubism.view.palette.deformer.b", "com/live2d/cubism/view/palette/parameter/av", "@cubism.view.palette.parts.contextMenuOwner", "com/live2d/cubism/view/context/U" ],
-    "5.1.02..5.1.03": [ "@cubism.view.palette.deformer.b", "com/live2d/cubism/view/palette/parameter/az", "@cubism.view.palette.parts.contextMenuOwner", "com/live2d/cubism/view/context/U" ],
-    "5.3.03..5.3.05": [ "@cubism.view.palette.deformer.b", "com/live2d/cubism/view/palette/parameter/aM", "@cubism.view.palette.parts.contextMenuOwner", "com/live2d/cubism/view/context/U" ]
-  },
+  "default": [ "@cubism.view.palette.deformer.b", "@cubism.view.palette.parameter.contextMenuOwner", "@cubism.view.palette.parts.contextMenuOwner", "@cubism.view.context.objectContextMenuOwner" ],
   "values": {
     "default": {
       "workspaceOwner": "com/live2d/cubism/view/context/U",
