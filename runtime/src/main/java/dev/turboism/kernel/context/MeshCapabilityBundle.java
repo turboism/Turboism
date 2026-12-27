@@ -67,8 +67,11 @@ record MeshCapabilityBundle(
                 dependencies.cubismAuditSink(),
                 dependencies.clock()));
         final DisposableScope scope = dependencies.disposableScope();
+        final RuntimeMeshEditService runtimeMeshEditService = hostAccess == null
+                ? new RuntimeMeshEditService()
+                : new RuntimeMeshEditService(hostAccess.meshEditLifecycleEvents());
         final MeshEditService meshEditService =
-                gate(MeshEditService.class, new RuntimeMeshEditService(), meshPermissionChecker, scope, boundaryProxy);
+                gate(MeshEditService.class, runtimeMeshEditService, meshPermissionChecker, scope, boundaryProxy);
         final ArtMeshMirrorService artMeshMirrorService = gate(
                 ArtMeshMirrorService.class,
                 NativeArtMeshSymmetryBridge.service(),

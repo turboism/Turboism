@@ -288,3 +288,102 @@ class ProductCliTest(unittest.TestCase):
             self.assertIn("build_mode=fast-stable\n", content)
         finally:
             Path(output_path).unlink(missing_ok=True)
+
+    def test_product_build_publish_nightly_verify_only_writes_github_output_without_publishing(
+        self,
+    ):
+        import os
+        from unittest.mock import patch
+
+        pb_path = ROOT / "scripts/release/product-build.py"
+        spec = importlib.util.spec_from_file_location("tested_product_build_nightly", pb_path)
+        pb = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pb)
+
+        sha = "a" * 40
+        receipt = {
+            "schemaVersion": 1,
+            "version": "0.70.20-0.nightly.250",
+            "channel": "nightly",
+            "buildNumber": 250,
+            "sourceRevision": sha,
+            "runId": "777",
+            "runAttempt": 1,
+        }
+
+        class FakeGitHub:
+            def api(self, path, optional=False):
+                if path == "actions/runs/777/attempts/1":
+                    return {
+                        "id": 777,
+                        "run_attempt": 1,
+                        "path": ".github/workflows/release.yml",
+                        "name": "Product release candidate",
+                        "event": "schedule",
+                        "head_branch": "main",
+                        "head_sha": sha,
+                        "repository": {"full_name": "turboism/Turboism"},
+                        "head_repository": {"full_name": "turboism/Turboism"},
+                    }
+                if path.startswith("actions/runs/777/attempts/1/jobs"):
+                    return {
+                        "total_count": 1,
+                        "jobs": [{"name": "build", "conclusion": "success"}],
+                    }
+                raise AssertionError(path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "bundle"
+            bundle.mkdir()
+            for should_build, expected_flag in ((True, "true"), (False, "false")):
+                output_path = Path(tmp) / f"github-output-{expected_flag}.txt"
+                env = {
+                    "GITHUB_ACTIONS": "true",
+                    "GITHUB_REPOSITORY": "turboism/Turboism",
+                    "GITHUB_REF": "refs/heads/main",
+                    "GITHUB_SHA": sha,
+                    "GITHUB_EVENT_NAME": "schedule",
+                    "GITHUB_RUN_ID": "777",
+                    "GITHUB_RUN_ATTEMPT": "1",
+                    "GITHUB_OUTPUT": str(output_path),
+                }
+                with (
+                    patch.dict(os.environ, env),
+                    patch.object(pb, "check_source"),
+                    patch.object(pb, "GitHub", return_value=FakeGitHub()),
+                    patch.object(pb, "framework_version", return_value="0.70.20"),
+                    patch.object(
+                        pb.prerelease,
+                        "verify_candidate",
+                        return_value=({"version": receipt["version"]}, receipt, "notes"),
+                    ),
+                    patch.object(
+                        pb.nightly,
+                        "plan",
+                        return_value={
+                            "should_build": should_build,
+                            "reason": "new_source" if should_build else "already_published",
+                        },
+                    ),
+                    patch.object(pb.prerelease, "publish") as publish_mock,
+                ):
+                    ret = pb.main(
+                        [
+                            "publish-nightly",
+                            "--verify-only",
+                            "--source",
+                            sha,
+                            "--channel",
+                            "nightly",
+                            "--attempt",
+                            "1",
+                            "--bundle",
+                            str(bundle),
+                        ]
+                    )
+                    self.assertEqual(ret, 0)
+                    publish_mock.assert_not_called()
+                self.assertIn(
+                    f"should_publish={expected_flag}\n",
+                    output_path.read_text(encoding="utf-8"),
+                )

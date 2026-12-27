@@ -46,6 +46,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.config.PluginConfigChangedEvent",
             "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent",
             "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
+            "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",
             "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent",
             "dev.turboism.sdk.cubism.event.DeformerLockEvent",
             "dev.turboism.sdk.cubism.event.DeformerOpacityEvent",
@@ -60,12 +61,18 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.EditorStartupEvent",
             "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent",
             "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent",
+            "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent",
+            "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent",
+            "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ModelUpdateEvent",
             "dev.turboism.sdk.cubism.event.ParameterValueEvent",
             "dev.turboism.sdk.cubism.event.PartNameEvent",
             "dev.turboism.sdk.cubism.event.PartOpacityEvent",
+            "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent",
+            "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent",
+            "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent",
             "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent",
             "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent",
             "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
@@ -205,7 +212,7 @@ class SdkEventStratificationContractTest {
         }
 
         assertEquals(
-                25, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
+                32, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
         assertEquals(
                 Set.of(
                         "dev.turboism.sdk.cubism.event.EditorExitEvent$Before",
@@ -216,9 +223,9 @@ class SdkEventStratificationContractTest {
                         "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$After"),
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER));
         assertEquals(
-                15,
+                22,
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION).size());
-        assertEquals(79, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
+        assertEquals(93, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
     }
 
     @Test

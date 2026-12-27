@@ -32,6 +32,13 @@ final class McpPluginDevelopmentGuideTest {
             "ExternalAppLinkLifecycleEvent.BeforeVeto",
             "EditSessionLifecycleEvent.BeforeVeto",
             "TemporaryDeformLifecycleEvent.BeforeVeto",
+            "ModelObjectLifecycleEvent.BeforeVeto",
+            "AuthoringTransactionLifecycleEvent.BeforeVeto",
+            "PhysicsSettingsLifecycleEvent.BeforeVeto",
+            "PhysicsBakeLifecycleEvent.BeforeVeto",
+            "ModelTemplateLifecycleEvent.BeforeVeto",
+            "MeshEditLifecycleEvent.BeforeVeto",
+            "PsdTextureReplaceLifecycleEvent.BeforeVeto",
             "ActionInvocationEvent.BeforeVeto");
 
     @Test

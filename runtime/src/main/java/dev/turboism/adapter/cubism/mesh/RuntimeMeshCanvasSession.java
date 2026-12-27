@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
@@ -9,6 +11,8 @@ import dev.turboism.sdk.cubism.mesh.MeshTool;
 import dev.turboism.sdk.cubism.mesh.SelectionMode;
 import dev.turboism.sdk.cubism.mesh.VertexSelection;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
@@ -20,9 +24,9 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionListener;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.swing.JComponent;
@@ -39,12 +43,17 @@ import javax.swing.SwingUtilities;
  */
 final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     private static final String ESCAPE_ACTION_KEY = "turboism:mesh-canvas-deactivate";
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.mesh-canvas-session";
+
+    private record AnchorMovedEvent(RuntimeMeshCanvasSession source, Point2 anchor) implements EventBus.TurboismEvent {}
 
     private final Host host;
     private final MeshCanvasOverlayPanel overlay;
     private final MeshCanvasOverlayController overlayController;
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final List<Consumer<Point2>> anchorListeners = new CopyOnWriteArrayList<>();
+    private final Object listenerLock = new Object();
+    private final List<AnchorListenerBinding> anchorListeners = new ArrayList<>();
+    private volatile RuntimeEventBroker eventBroker;
     private volatile Preview preview;
     private Point2 anchor;
     private boolean draggingAnchor;
@@ -116,7 +125,12 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     };
 
     RuntimeMeshCanvasSession(final Host host) {
+        this(host, RuntimeEventBroker.synchronousOnly());
+    }
+
+    RuntimeMeshCanvasSession(final Host host, final RuntimeEventBroker eventBroker) {
         this.host = Objects.requireNonNull(host, "host");
+        this.eventBroker = eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
         this.overlay = new MeshCanvasOverlayPanel(this::capturesInputAt);
         this.overlayController = MeshCanvasOverlayController.builder(overlay, ESCAPE_ACTION_KEY)
                 .installOperationName("mesh canvas EDT install")
@@ -128,13 +142,26 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
                 .onCleanupState(() -> {
                     draggingAnchor = false;
                     preview = null;
-                    anchorListeners.clear();
+                    clearAnchorListeners();
                     overlay.clearPreview();
                 })
                 .allowOwnedFocusedWindow(true)
                 .verifyEscapeBindingOwnership(false)
                 .revalidateOnCleanup(false)
                 .build();
+    }
+
+    void attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (listenerLock) {
+            if (closed.get() || eventBroker == broker) {
+                return;
+            }
+            eventBroker = broker;
+            for (final AnchorListenerBinding binding : anchorListeners) {
+                binding.rebindLocked(broker);
+            }
+        }
     }
 
     /**
@@ -166,6 +193,24 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
             final MeshTool tool,
             final PermissionChecker permissions,
             final boolean pointAndEdgeLayoutGranted) {
+        return production(
+                editor,
+                lease,
+                deactivate,
+                tool,
+                permissions,
+                pointAndEdgeLayoutGranted,
+                RuntimeEventBroker.synchronousOnly());
+    }
+
+    static RuntimeMeshCanvasSession production(
+            final MeshEditor editor,
+            final MeshToolCoordinator.ActivationLease lease,
+            final Runnable deactivate,
+            final MeshTool tool,
+            final PermissionChecker permissions,
+            final boolean pointAndEdgeLayoutGranted,
+            final RuntimeEventBroker eventBroker) {
         Objects.requireNonNull(editor, "editor");
         Objects.requireNonNull(lease, "lease");
         Objects.requireNonNull(deactivate, "deactivate");
@@ -182,81 +227,88 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
             throw new IllegalStateException("mesh canvas session exact component or resolver is unavailable");
         }
         NativeMeshMirrorBridge.disarmNativePointAddPreview(resolver.hostClassLoader());
-        return new RuntimeMeshCanvasSession(new Host() {
-            @Override
-            public JComponent component() {
-                lease.requireCurrent();
-                return component;
-            }
+        return new RuntimeMeshCanvasSession(
+                new Host() {
+                    @Override
+                    public JComponent component() {
+                        lease.requireCurrent();
+                        return component;
+                    }
 
-            @Override
-            public boolean nativeControlAt(final int x, final int y) {
-                lease.requireCurrent();
-                return NativeMeshControls.contains(resolver, session.identity().modelingView(), x, y);
-            }
+                    @Override
+                    public boolean nativeControlAt(final int x, final int y) {
+                        lease.requireCurrent();
+                        return NativeMeshControls.contains(
+                                resolver, session.identity().modelingView(), x, y);
+                    }
 
-            @Override
-            public Point2 defaultAnchor() {
-                lease.requireCurrent();
-                permissions.check(
-                        PermissionIds.TURBOISM_CUBISM_MODEL_READ, "mesh.point-and-edge-layout.default-anchor");
-                return NativeMeshVertexProjector.defaultMeshCenter(resolver, session.identity());
-            }
+                    @Override
+                    public Point2 defaultAnchor() {
+                        lease.requireCurrent();
+                        permissions.check(
+                                PermissionIds.TURBOISM_CUBISM_MODEL_READ, "mesh.point-and-edge-layout.default-anchor");
+                        return NativeMeshVertexProjector.defaultMeshCenter(resolver, session.identity());
+                    }
 
-            @Override
-            public Point2 unprojectToMesh(final float componentX, final float componentY) {
-                lease.requireCurrent();
-                permissions.check(
-                        PermissionIds.TURBOISM_CUBISM_MODEL_READ, "mesh.point-and-edge-layout.unproject-anchor");
-                return NativeMeshVertexProjector.unprojectToMesh(resolver, session.identity(), componentX, componentY);
-            }
+                    @Override
+                    public Point2 unprojectToMesh(final float componentX, final float componentY) {
+                        lease.requireCurrent();
+                        permissions.check(
+                                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                                "mesh.point-and-edge-layout.unproject-anchor");
+                        return NativeMeshVertexProjector.unprojectToMesh(
+                                resolver, session.identity(), componentX, componentY);
+                    }
 
-            @Override
-            public List<Point2> projectPositions(final float[] meshPositions) {
-                lease.requireCurrent();
-                permissions.check(
-                        PermissionIds.TURBOISM_CUBISM_MODEL_READ, "mesh.point-and-edge-layout.project-preview");
-                return NativeMeshVertexProjector.projectPositions(resolver, session.identity(), meshPositions);
-            }
+                    @Override
+                    public List<Point2> projectPositions(final float[] meshPositions) {
+                        lease.requireCurrent();
+                        permissions.check(
+                                PermissionIds.TURBOISM_CUBISM_MODEL_READ, "mesh.point-and-edge-layout.project-preview");
+                        return NativeMeshVertexProjector.projectPositions(resolver, session.identity(), meshPositions);
+                    }
 
-            @Override
-            public List<Integer> commitPlan(final float[] meshPositions, final int[] edgePairs) {
-                lease.requireCurrent();
-                permissions.check(
-                        PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "mesh.point-and-edge-layout.commit-points-edges");
-                try {
-                    return NativeMeshMirrorBridge.addGeometricPointsAndEdges(
-                            session.identity().mode(),
-                            session.identity().editableMesh(),
-                            session.identity().completePack(),
-                            tool.label(),
-                            meshPositions,
-                            edgePairs);
-                } catch (ReflectiveOperationException failure) {
-                    throw new IllegalStateException("failed to commit mesh canvas points and edges", failure);
-                }
-            }
+                    @Override
+                    public List<Integer> commitPlan(final float[] meshPositions, final int[] edgePairs) {
+                        lease.requireCurrent();
+                        permissions.check(
+                                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                                "mesh.point-and-edge-layout.commit-points-edges");
+                        try {
+                            return NativeMeshMirrorBridge.addGeometricPointsAndEdges(
+                                    session.identity().mode(),
+                                    session.identity().editableMesh(),
+                                    session.identity().completePack(),
+                                    tool.label(),
+                                    meshPositions,
+                                    edgePairs);
+                        } catch (ReflectiveOperationException failure) {
+                            throw new IllegalStateException("failed to commit mesh canvas points and edges", failure);
+                        }
+                    }
 
-            @Override
-            public void selectVertices(final List<Integer> indices) {
-                lease.requireCurrent();
-                if (indices != null && !indices.isEmpty()) {
-                    editor.select(new VertexSelection(indices), SelectionMode.REPLACE);
-                    NativeMeshMirrorBridge.markSelectionBoundingBoxDirty(
-                            session.identity().mode(), session.identity().completePack());
-                }
-            }
+                    @Override
+                    public void selectVertices(final List<Integer> indices) {
+                        lease.requireCurrent();
+                        if (indices != null && !indices.isEmpty()) {
+                            editor.select(new VertexSelection(indices), SelectionMode.REPLACE);
+                            NativeMeshMirrorBridge.markSelectionBoundingBoxDirty(
+                                    session.identity().mode(),
+                                    session.identity().completePack());
+                        }
+                    }
 
-            @Override
-            public boolean revalidate() {
-                return lease.revalidate();
-            }
+                    @Override
+                    public boolean revalidate() {
+                        return lease.revalidate();
+                    }
 
-            @Override
-            public void deactivate() {
-                deactivate.run();
-            }
-        });
+                    @Override
+                    public void deactivate() {
+                        deactivate.run();
+                    }
+                },
+                eventBroker);
     }
 
     void install() {
@@ -284,12 +336,21 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     public Registration observeAnchorMoved(final Consumer<Point2> listener) {
         Objects.requireNonNull(listener, "listener");
         requireCurrent();
-        final Consumer<Point2> observed = nextAnchor -> {
-            if (closed.get()) return;
-            listener.accept(nextAnchor);
+        final AnchorListenerBinding binding = new AnchorListenerBinding(this, listener);
+        synchronized (listenerLock) {
+            if (closed.get()) {
+                return () -> {};
+            }
+            binding.rebindLocked(eventBroker);
+            anchorListeners.add(binding);
+        }
+        return () -> {
+            synchronized (listenerLock) {
+                if (anchorListeners.remove(binding)) {
+                    binding.closeLocked();
+                }
+            }
         };
-        anchorListeners.add(observed);
-        return () -> anchorListeners.remove(observed);
     }
 
     @Override
@@ -342,8 +403,17 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
-        anchorListeners.clear();
+        clearAnchorListeners();
         overlayController.cleanupEventually();
+    }
+
+    private void clearAnchorListeners() {
+        synchronized (listenerLock) {
+            for (final AnchorListenerBinding binding : anchorListeners) {
+                binding.closeLocked();
+            }
+            anchorListeners.clear();
+        }
     }
 
     JComponent overlayForTests() {
@@ -370,13 +440,7 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
             final Point2 nextAnchor = host.unprojectToMesh(x, y);
             if (nextAnchor != null && Float.isFinite(nextAnchor.x()) && Float.isFinite(nextAnchor.y())) {
                 anchor = nextAnchor;
-                for (Consumer<Point2> listener : anchorListeners) {
-                    try {
-                        listener.accept(nextAnchor);
-                    } catch (Throwable ignored) {
-                        FatalErrors.rethrowIfFatal(ignored);
-                    }
-                }
+                eventBroker.publishRuntimeSync(new AnchorMovedEvent(this, nextAnchor));
                 refreshOverlayPreview();
             }
         } catch (Throwable failure) {
@@ -536,6 +600,35 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
             positions[index * 2 + 1] = vertex.y();
         }
         return positions;
+    }
+
+    private static final class AnchorListenerBinding {
+        private final RuntimeMeshCanvasSession source;
+        private final Consumer<Point2> listener;
+        private Registration registration;
+
+        private AnchorListenerBinding(final RuntimeMeshCanvasSession source, final Consumer<Point2> listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        private void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            final PluginEventOwnerKey owner = broker.pluginOwner(INTERNAL_OWNER_ID);
+            registration = broker.subscribeInternal(owner, AnchorMovedEvent.class, EventPriority.NORMAL, event -> {
+                if (event.source() == source && !source.closed.get()) {
+                    listener.accept(event.anchor());
+                }
+            });
+        }
+
+        private void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
+        }
     }
 
     /** One validated mesh-space preview layout, immutable except for the edge array copy it owns. */

@@ -755,8 +755,6 @@ final class EditSubtreeMethodWeavers {
     static final class EpochIncrementEntryAdapter extends MethodVisitor {
 
         private static final String ATOMIC_LONG_OWNER = "java/util/concurrent/atomic/AtomicLong";
-        private static final String INCREMENT_METHOD = "incrementAndGet";
-        private static final String INCREMENT_DESC = "()J";
 
         private final int classVersion;
         private final String epochSlotProperty;

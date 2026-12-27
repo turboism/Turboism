@@ -33,7 +33,6 @@ final class LifecycleCleanupHelper {
     private static final String INSPECTOR_INTERFACE = "com/live2d/inspector/ICInspector";
     private static final String EDIT_MODE_INTERFACE = "com/live2d/doc/IEditMode";
     private static final String AC_EDIT_MODE_CLASS = "com/live2d/cubism/doc/ACEditMode";
-    private static final String CWIDGET_TEXTFIELD_CLASS = "com/live2d/ui/control/CTextField";
     private static final String UNDOABLE_CLASS = "com/live2d/undo/ACUndoable";
     private static final String RENAMING_LISTENER_CLIENT_KEY = "turboism.memoryLeak.renameHierarchyGuard";
     // Matches CUndoManager.DEFAULT_UNDO_LIMIT when an editor mode passes an unbounded limit (e.g. MeshEditor -1).

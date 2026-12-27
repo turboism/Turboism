@@ -317,8 +317,8 @@ final class MeshCanvasOverlayController {
     static final class Builder {
         private final JComponent overlay;
         private final String escapeActionKey;
-        private String installOperationName = "mesh overlay EDT install";
-        private String cleanupOperationName = "mesh overlay EDT cleanup";
+        private String installOperationName;
+        private String cleanupOperationName;
         private MouseListener mouseListener;
         private MouseMotionListener mouseMotionListener;
         private MouseWheelListener mouseWheelListener;

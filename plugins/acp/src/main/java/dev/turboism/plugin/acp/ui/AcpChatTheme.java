@@ -20,8 +20,6 @@ final class AcpChatTheme {
     private static final int MESSAGE_TINT = 12;
     private static final int INPUT_TINT = 5;
     private static final int INPUT_OUTLINE_TINT = 20;
-    private static final int TOOL_CARD_TINT = 3;
-    private static final int TOOL_CARD_BORDER_TINT = 14;
 
     private static boolean light() {
         return !isDark();

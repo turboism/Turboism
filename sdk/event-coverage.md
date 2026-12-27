@@ -61,6 +61,37 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   to native transitions; the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.temporary-deform.intercept`.
+- `sdk.cubism.event.ModelObjectLifecycleEvent` — programmatic model-object
+  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and
+  `REPARENT` operations via `ModelObjectService`; the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.model-object.intercept`.
+- `sdk.cubism.event.AuthoringTransactionLifecycleEvent` — root authoring
+  transaction `EXECUTE` and `DRY_RUN` lifecycles (`COMMITTED`, `NO_CHANGE`,
+  `ROLLED_BACK`, `RECOVERY_FAILED`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.authoring-transaction.intercept`.
+- `sdk.cubism.event.PhysicsSettingsLifecycleEvent` — full physics-settings
+  document replacement (`REPLACE`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.physics-settings.intercept`.
+- `sdk.cubism.event.PhysicsBakeLifecycleEvent` — synchronous (`SYNC`) and
+  event-driven asynchronous (`ASYNC`) physics baking into animation timelines;
+  the observation phases require `turboism.cubism.model.observe` and the
+  synchronous `BeforeVeto` state requires
+  `turboism.cubism.physics-bake.intercept`.
+- `sdk.cubism.event.ModelTemplateLifecycleEvent` — model template `CREATE`,
+  `IMPORT`, `DELETE`, `APPLY`, and `APPLY_FILE` operations; the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.model-template.intercept`.
+- `sdk.cubism.event.MeshEditLifecycleEvent` — direct mesh-edit mutations
+  (`ADD_POINTS`, `DELETE_POINTS`, `MOVE_POINTS`, `ADD_EDGES`, `DELETE_EDGES`);
+  the observation phases require `turboism.cubism.model.observe` and the
+  synchronous `BeforeVeto` state requires `turboism.cubism.mesh-edit.intercept`.
+- `sdk.cubism.event.PsdTextureReplaceLifecycleEvent` — staged PSD raw-image
+  replacement (`REPLACE_WITH_STAGED_PSD`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.psd-replace.intercept`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
   automatic layout, layout apply and data-model capture; the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
@@ -97,28 +128,35 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 ## Synchronous delivery contracts vs asynchronous observations
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
-`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (46 synchronous types and
-79 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (60 synchronous types and
+93 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 25 types)**:
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 32 types)**:
   The thirteen object-state `Before` families (`ParameterValueEvent`,
   `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
   `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  eleven pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  eighteen pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`,
   `ExternalAppLinkLifecycleEvent.BeforeVeto`,
   `HistoryLifecycleEvent.BeforeVeto`,
   `EditorClipboardLifecycleEvent.BeforeVeto`,
   `TextureAtlasLifecycleEvent.BeforeVeto`,
-  `EditSessionLifecycleEvent.BeforeVeto`, and
-  `TemporaryDeformLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
+  `EditSessionLifecycleEvent.BeforeVeto`,
+  `TemporaryDeformLifecycleEvent.BeforeVeto`,
+  `ModelObjectLifecycleEvent.BeforeVeto`,
+  `AuthoringTransactionLifecycleEvent.BeforeVeto`,
+  `PhysicsSettingsLifecycleEvent.BeforeVeto`,
+  `PhysicsBakeLifecycleEvent.BeforeVeto`,
+  `ModelTemplateLifecycleEvent.BeforeVeto`,
+  `MeshEditLifecycleEvent.BeforeVeto`, and
+  `PsdTextureReplaceLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
   thread (blocking for both Java and Python plugins). Receiving the thirteen
   object-state `Before` transforms requires `turboism.cubism.model.intercept`,
@@ -129,27 +167,30 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 15 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 22 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
-  `AppearanceChangedEvent.Before`, `BackupLifecycleEvent.Before`,
-  `CubismOperationLifecycleEvent.Before`, `EditSessionLifecycleEvent.Before`,
-  `EditorClipboardLifecycleEvent.Before`, `EditorStartupEvent.Before`,
-  `ExportLifecycleEvent.Before`, `ExternalAppLinkLifecycleEvent.Before`,
-  `HistoryLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
-  `PluginLifecycleEvent.Before`,
-  `ProjectDocumentLifecycleEvent.Before`,
+  `AppearanceChangedEvent.Before`, `AuthoringTransactionLifecycleEvent.Before`,
+  `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`,
+  `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
+  `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
+  `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
+  `MeshEditLifecycleEvent.Before`, `ModelObjectLifecycleEvent.Before`,
+  `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
+  `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
+  `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
+  `PsdTextureReplaceLifecycleEvent.Before`,
   `TemporaryDeformLifecycleEvent.Before`, and
   `TextureAtlasLifecycleEvent.Before` — are dispatched synchronously on the
   triggering thread via `publishRuntimeSync` for Java subscribers, and
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 79 types)**:
+- **Asynchronous observations (`ASYNC`, 93 types)**:
   All remaining `On`, `After`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox and support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`.
 
-- For the eleven `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
+- For the eighteen `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
   programmatic history move and every verified `CUndoManager` entry (`addEdit`,
   `undo`, `redo`, `clear`, `revert`, `undoRedoTo`);
   `EditorClipboardLifecycleEvent.BeforeVeto` covers the programmatic
@@ -159,14 +200,33 @@ synchronous subtypes.
   native automatic-layout entry and the plugin `AUTO_LAYOUT` and `APPLY_LAYOUT`
   paths; `EditSessionLifecycleEvent.BeforeVeto` covers `OPEN` and
   plugin-initiated `COMMIT` and `CANCEL` transitions (while `FORCE_CANCEL` and
-  user/host teardown are never vetoable); and
+  user/host teardown are never vetoable);
   `TemporaryDeformLifecycleEvent.BeforeVeto` covers `ACTIVATE` (while
-  unregistration, deactivation, and host unbind/switch are never vetoable).
+  unregistration, deactivation, and host unbind/switch are never vetoable);
+  `ModelObjectLifecycleEvent.BeforeVeto` covers `CREATE`, `DELETE`,
+  `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and `REPARENT` via
+  `ModelObjectService`; `AuthoringTransactionLifecycleEvent.BeforeVeto` covers
+  root `EXECUTE` and `DRY_RUN` admission before acquiring `editScopeGate`
+  (rollback and recovery are never vetoable);
+  `PhysicsSettingsLifecycleEvent.BeforeVeto` covers full physics-settings
+  replacement; `PhysicsBakeLifecycleEvent.BeforeVeto` covers `SYNC` and `ASYNC`
+  physics bake start (cleanup and failure recovery are never vetoable);
+  `ModelTemplateLifecycleEvent.BeforeVeto` covers `CREATE`, `IMPORT`, `DELETE`,
+  `APPLY`, and `APPLY_FILE`; `MeshEditLifecycleEvent.BeforeVeto` covers `ADD_POINTS`,
+  `DELETE_POINTS`, `MOVE_POINTS`, `ADD_EDGES`, and `DELETE_EDGES`; and
+  `PsdTextureReplaceLifecycleEvent.BeforeVeto` covers `REPLACE_WITH_STAGED_PSD`.
   Each requires its own interception permission
   (`turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`,
   `turboism.cubism.texture-atlas.intercept`,
   `turboism.cubism.edit-session.intercept`,
-  `turboism.cubism.temporary-deform.intercept`) and is never delivered to a
+  `turboism.cubism.temporary-deform.intercept`,
+  `turboism.cubism.model-object.intercept`,
+  `turboism.cubism.authoring-transaction.intercept`,
+  `turboism.cubism.physics-settings.intercept`,
+  `turboism.cubism.physics-bake.intercept`,
+  `turboism.cubism.model-template.intercept`,
+  `turboism.cubism.mesh-edit.intercept`,
+  `turboism.cubism.psd-replace.intercept`) and is never delivered to a
   subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are
   short-circuited. A cancelled state is terminal for that invocation: the

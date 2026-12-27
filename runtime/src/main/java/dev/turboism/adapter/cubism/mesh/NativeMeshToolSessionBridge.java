@@ -1,5 +1,9 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -8,7 +12,9 @@ import java.util.function.Predicate;
 /** Non-throwing static ingress called only by the exact transformed mesh-editor lifecycle methods. */
 public final class NativeMeshToolSessionBridge {
     private static final Object LOCK = new Object();
+    private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
     private static final List<EditModeListenerBinding> EDIT_MODE_LISTENERS = new ArrayList<>();
+    private static volatile RuntimeEventBroker eventBroker = FALLBACK_BROKER;
     private static Binding binding;
     private static NativeMeshToolSession current;
     private static boolean transitioning;
@@ -127,6 +133,32 @@ public final class NativeMeshToolSessionBridge {
     }
 
     /**
+     * Attaches the live {@link RuntimeEventBroker} for edit-mode change fanout.
+     *
+     * @param broker live runtime event broker
+     * @return registration restoring the synchronous fallback broker when closed
+     */
+    public static Registration attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (LOCK) {
+            eventBroker = broker;
+            for (final EditModeListenerBinding entry : EDIT_MODE_LISTENERS) {
+                entry.rebindLocked(broker);
+            }
+        }
+        return () -> {
+            synchronized (LOCK) {
+                if (eventBroker == broker) {
+                    eventBroker = FALLBACK_BROKER;
+                    for (final EditModeListenerBinding entry : EDIT_MODE_LISTENERS) {
+                        entry.rebindLocked(FALLBACK_BROKER);
+                    }
+                }
+            }
+        };
+    }
+
+    /**
      * Registers an owner-leased listener notified when a native document edit-mode transition
      * occurs. Re-registering with the same owner replaces that owner's listener.
      *
@@ -137,8 +169,10 @@ public final class NativeMeshToolSessionBridge {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(listener, "listener");
         synchronized (LOCK) {
-            EDIT_MODE_LISTENERS.removeIf(entry -> entry.owner == owner);
-            EDIT_MODE_LISTENERS.add(new EditModeListenerBinding(owner, listener));
+            removeEditModeListenerLocked(owner);
+            final EditModeListenerBinding entry = new EditModeListenerBinding(owner, listener);
+            entry.rebindLocked(eventBroker);
+            EDIT_MODE_LISTENERS.add(entry);
         }
     }
 
@@ -150,7 +184,17 @@ public final class NativeMeshToolSessionBridge {
     public static void unregisterEditModeChangeListener(final Object owner) {
         if (owner == null) return;
         synchronized (LOCK) {
-            EDIT_MODE_LISTENERS.removeIf(entry -> entry.owner == owner);
+            removeEditModeListenerLocked(owner);
+        }
+    }
+
+    private static void removeEditModeListenerLocked(final Object owner) {
+        for (int i = EDIT_MODE_LISTENERS.size() - 1; i >= 0; i--) {
+            final EditModeListenerBinding entry = EDIT_MODE_LISTENERS.get(i);
+            if (entry.owner == owner) {
+                EDIT_MODE_LISTENERS.remove(i);
+                entry.closeLocked();
+            }
         }
     }
 
@@ -159,28 +203,7 @@ public final class NativeMeshToolSessionBridge {
      * that bypass {@code endMode()}. Re-entering the same mode or switching another document is a no-op.
      */
     public static void afterEditModeChanged(final Object document, final Object nextMode) {
-        final List<EditModeChangeListener> listeners;
-        synchronized (LOCK) {
-            if (EDIT_MODE_LISTENERS.isEmpty()) {
-                listeners = List.of();
-            } else {
-                listeners = new ArrayList<>(EDIT_MODE_LISTENERS.size());
-                for (EditModeListenerBinding entry : EDIT_MODE_LISTENERS) {
-                    listeners.add(entry.listener);
-                }
-            }
-        }
-        for (EditModeChangeListener listener : listeners) {
-            try {
-                listener.afterEditModeChanged(document, nextMode);
-            } catch (Throwable failure) {
-                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-                dev.turboism.runtime.log.RuntimeDiagnostics.warn(
-                        "mesh-tool-session",
-                        "edit-mode change listener failed: "
-                                + failure.getClass().getSimpleName());
-            }
-        }
+        eventBroker.publishRuntimeSync(new EditModeChangedEvent(document, nextMode));
         revoke(
                 "afterEditModeChanged",
                 session -> document != null
@@ -293,7 +316,11 @@ public final class NativeMeshToolSessionBridge {
             stale = current;
             current = null;
             transitioning = false;
+            for (final EditModeListenerBinding entry : EDIT_MODE_LISTENERS) {
+                entry.closeLocked();
+            }
             EDIT_MODE_LISTENERS.clear();
+            eventBroker = FALLBACK_BROKER;
         }
         if (stale != null) stale.close();
     }
@@ -319,7 +346,36 @@ public final class NativeMeshToolSessionBridge {
         void closed(NativeMeshToolSession session);
     }
 
-    private record EditModeListenerBinding(Object owner, EditModeChangeListener listener) {}
+    private record EditModeChangedEvent(Object document, Object nextMode) implements EventBus.TurboismEvent {}
+
+    private static final class EditModeListenerBinding {
+        private static final String OWNER_ID = "turboism.runtime.mesh-tool-session-bridge";
+        private final Object owner;
+        private final EditModeChangeListener listener;
+        private Registration registration;
+
+        private EditModeListenerBinding(final Object owner, final EditModeChangeListener listener) {
+            this.owner = owner;
+            this.listener = listener;
+        }
+
+        void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            registration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID),
+                    EditModeChangedEvent.class,
+                    EventPriority.NORMAL,
+                    event -> listener.afterEditModeChanged(event.document(), event.nextMode()));
+        }
+
+        void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
+        }
+    }
 
     private record Binding(
             Object owner, long hostGeneration, MeshToolSessionResolver resolver, SessionListener listener) {}

@@ -45,7 +45,6 @@ public final class SharedMemoryArena implements AutoCloseable {
     public static final Duration DEFAULT_STALE_AGE = Duration.ofHours(1);
 
     private static final int MIN_CAPACITY_BYTES = 1024;
-    private static final int ALIGNMENT_MASK = 7;
     private static final String ARENA_FILE_PREFIX = "turboism-shm-";
     private static final String ARENA_FILE_SUFFIX = ".bin";
     private static final String ARENA_FILE_GLOB = ARENA_FILE_PREFIX + "*" + ARENA_FILE_SUFFIX;

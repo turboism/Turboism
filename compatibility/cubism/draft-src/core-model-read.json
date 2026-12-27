@@ -28,7 +28,7 @@
       "annotations": {
         "confidence": "high",
         "owner": "runtime-core-adapter",
-        "source": "derived-from-verified-record",
+        "source": "exact-public-classfile-observation",
         "stability": "experimental",
         "status": "DRAFT",
         "verifiedAt": null,
@@ -40,7 +40,7 @@
       "annotations": {
         "confidence": "high",
         "owner": "runtime-core-adapter",
-        "source": "derived-from-verified-record",
+        "source": "exact-public-classfile-observation",
         "stability": "experimental",
         "status": "DRAFT",
         "verifiedAt": null,
@@ -559,13 +559,13 @@
           "artifactSha256": "${artifactSha256}",
           "capabilityCount": "${capabilityCount}",
           "capabilityIds": "${capabilityIds}",
-          "inventoryRef": "${inventoryRef}",
+          "inventoryRef": "compatibility/cubism/core-api/observed/cubism-core-${version}.json",
           "profileId": "${profileId}",
           "selectorCount": "${selectorCount}",
           "verificationId": "${verificationId}"
         },
         "schemaVersion": 1,
-        "source": "derived-from-verified-record",
+        "source": "exact-public-classfile-observation",
         "status": "DRAFT"
       }
     }

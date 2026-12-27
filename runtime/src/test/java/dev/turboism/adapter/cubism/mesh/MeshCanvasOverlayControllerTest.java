@@ -315,6 +315,8 @@ class MeshCanvasOverlayControllerTest {
         final MouseMotionAdapter motion = new MouseMotionAdapter() {};
         final MouseWheelListener wheel = event -> {};
         return MeshCanvasOverlayController.builder(overlay, ACTION_KEY)
+                .installOperationName("test overlay EDT install")
+                .cleanupOperationName("test overlay EDT cleanup")
                 .mouseListeners(mouse, motion, wheel)
                 .operational(() -> true)
                 .onEscapeDeactivate(() -> {});

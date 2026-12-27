@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
@@ -10,13 +11,13 @@ import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.contribution.MeshToolToolbarCoordinator;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
@@ -33,7 +34,9 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
     private final ArrayDeque<Runnable> deferredTransitions = new ArrayDeque<>();
     private Thread transitionOwner;
     private final Map<Key, StoredTool> tools = new HashMap<>();
-    private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final Object brokerLock = new Object();
+    private final List<StateListenerBinding> stateListeners = new ArrayList<>();
+    private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
     private Session session;
     private long hostGeneration;
     private long sessionGeneration;
@@ -277,15 +280,54 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
         }
     }
 
+    /**
+     * Attaches the live {@link RuntimeEventBroker} for coordinator state-change fanout.
+     *
+     * @param broker live runtime event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        final Active currentActive;
+        synchronized (brokerLock) {
+            synchronized (monitor) {
+                if (closed) {
+                    return;
+                }
+                currentActive = active;
+            }
+            eventBroker = broker;
+            for (final StateListenerBinding binding : stateListeners) {
+                binding.rebindLocked(broker);
+            }
+        }
+        if (currentActive != null) {
+            currentActive.context.attachEventBroker(broker);
+        }
+    }
+
+    RuntimeEventBroker eventBroker() {
+        return eventBroker;
+    }
+
     /** Registers a listener for serialized coordinator state changes. */
     @Override
     public Registration onStateChanged(final Runnable listener) {
         final Runnable value = Objects.requireNonNull(listener, "listener");
-        synchronized (monitor) {
-            requireOpen();
+        final StateListenerBinding binding = new StateListenerBinding(this, value);
+        synchronized (brokerLock) {
+            synchronized (monitor) {
+                requireOpen();
+            }
+            binding.rebindLocked(eventBroker);
+            stateListeners.add(binding);
         }
-        listeners.add(value);
-        return () -> listeners.remove(value);
+        return () -> {
+            synchronized (brokerLock) {
+                if (stateListeners.remove(binding)) {
+                    binding.closeLocked();
+                }
+            }
+        };
     }
 
     <T> T inTransition(final Supplier<T> action) {
@@ -336,7 +378,8 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
                     lease,
                     () -> deactivate(key.pluginId, key.generation, key.toolId),
                     stored.tool,
-                    stored.permissionChecker);
+                    stored.permissionChecker,
+                    this::eventBroker);
             next = new Active(key, stored, context, lease);
             active = next;
         }
@@ -423,13 +466,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
     }
 
     private void notifyChanged() {
-        for (Runnable listener : List.copyOf(listeners)) {
-            try {
-                listener.run();
-            } catch (Throwable ignored) {
-                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(ignored);
-            }
-        }
+        eventBroker.publishRuntimeSync(new StateChangedEvent(this));
     }
 
     @Override
@@ -447,9 +484,50 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
             try {
                 dispatchDeactivate(pending);
             } finally {
-                listeners.clear();
+                synchronized (brokerLock) {
+                    for (final StateListenerBinding binding : stateListeners) {
+                        binding.closeLocked();
+                    }
+                    stateListeners.clear();
+                }
             }
         });
+    }
+
+    private record StateChangedEvent(MeshToolCoordinator source)
+            implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
+
+    private static final class StateListenerBinding {
+        private static final String OWNER_ID = "turboism.runtime.mesh-tool-coordinator";
+        private final MeshToolCoordinator source;
+        private final Runnable listener;
+        private Registration registration;
+
+        private StateListenerBinding(final MeshToolCoordinator source, final Runnable listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            registration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID),
+                    StateChangedEvent.class,
+                    dev.turboism.sdk.event.EventPriority.NORMAL,
+                    event -> {
+                        if (event.source() == source) {
+                            listener.run();
+                        }
+                    });
+        }
+
+        void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
+        }
     }
 
     private void requireOpen() {

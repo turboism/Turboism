@@ -7,7 +7,7 @@ param(
     [string]$Version,
 
     [Parameter(Mandatory = $true)]
-    [ValidateSet("stable", "beta")]
+    [ValidateSet("stable", "beta", "nightly")]
     [string]$Channel,
 
     [string]$PreviousInstallerPath = "",
@@ -190,6 +190,10 @@ Assert-Condition (Test-Path -LiteralPath $signedManifestSig -PathType Leaf) "Mis
 Write-Host "[verify-release] 3/3 Self-update from previous release -> $Version"
 $selfUpdateDir = Join-Path $workBase "self-update-install"
 Invoke-SilentInstaller -InstallerPath $previousInstaller -InstallDir $selfUpdateDir
+if ($Channel -eq "nightly" -and -not (Test-Path -LiteralPath (Join-Path $selfUpdateDir "bootstrap\manifest.json") -PathType Leaf)) {
+    Write-Host "::warning::Previous Nightly installer predates signed self-update documents; skipping step 3/3 for this transition."
+    exit 0
+}
 Initialize-InstallationReceipt -InstallDir $selfUpdateDir -JavaExecutable $JavaPath
 
 $stageDir = Join-Path $workBase "self-update-stage"

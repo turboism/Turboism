@@ -8,17 +8,14 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
-import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.contribution.EditorUiContributionAuthority;
-import dev.turboism.ui.contribution.EditorUiContributionIdentity;
+import dev.turboism.ui.contribution.KeyedUiContributionStore;
 import dev.turboism.ui.contribution.LocalizationBinding;
 import dev.turboism.ui.host.EditorUiFamily;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Per-plugin registry for palette tab filter-box contributions.
@@ -35,8 +32,7 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
     private final RuntimeScheduler scheduler;
     private final String pluginId;
     private Optional<PaletteFilterVisibilitySink> visibilitySink;
-    private EditorUiContributionAuthority contributionAuthority;
-    private final Map<String, StoredContribution> contributions = new ConcurrentHashMap<>();
+    private final KeyedUiContributionStore<PaletteFilterContribution> contributionStore;
     private final LocalizationBinding localizationBinding = new LocalizationBinding();
 
     public RuntimePaletteFilterRegistry(
@@ -72,7 +68,12 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.visibilitySink = Optional.ofNullable(visibilitySink);
-        this.contributionAuthority = Objects.requireNonNull(contributionAuthority, "contributionAuthority");
+        this.contributionStore = new KeyedUiContributionStore<>(
+                this.pluginId,
+                EditorUiFamily.PALETTE_FILTER,
+                contributionAuthority,
+                "palette filter contribution authority is already in use",
+                "palette filter contribution registration is not bound");
     }
 
     /**
@@ -88,11 +89,7 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
      * @throws NullPointerException if {@code authority} is {@code null}
      */
     public synchronized void bindContributionAuthority(final EditorUiContributionAuthority authority) {
-        final EditorUiContributionAuthority requested = Objects.requireNonNull(authority, "authority");
-        if (!contributions.isEmpty() && contributionAuthority != requested) {
-            throw new IllegalStateException("palette filter contribution authority is already in use");
-        }
-        contributionAuthority = requested;
+        contributionStore.bindContributionAuthority(authority);
     }
 
     /** Binds the session-level palette filter host that owns real host attachment. */
@@ -121,32 +118,15 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
         final String id = Requirements.text(contribution.contributionId(), "contributionId");
         Requirements.text(contribution.paletteId(), "paletteId");
         final PaletteFilterContribution resolved = resolvePlaceholder(contribution);
-        final StoredContribution stored = new StoredContribution(resolved);
-        final StoredContribution previous = contributions.put(id, stored);
-        if (previous != null) {
-            previous.registration().close();
-        }
-        final Registration authorityRegistration;
-        try {
-            authorityRegistration = contributionAuthority.contribute(new EditorUiContribution<>(
-                    new EditorUiContributionIdentity(pluginId, EditorUiFamily.PALETTE_FILTER, id),
-                    resolved.order(),
-                    resolved));
-        } catch (RuntimeException | Error failure) {
-            contributions.remove(id, stored);
-            throw failure;
-        }
-        stored.bind(authorityRegistration);
-        dispatchVisibilityUpdate(resolved);
-        return new FilterRegistration(id, stored);
+        return contributionStore.contribute(id, resolved.order(), resolved, () -> dispatchVisibilityUpdate(resolved));
     }
 
     boolean isRegistered(final String contributionId) {
-        return contributions.containsKey(contributionId);
+        return contributionStore.containsKey(contributionId);
     }
 
     int registrationCount() {
-        return contributions.size();
+        return contributionStore.size();
     }
 
     private PaletteFilterContribution resolvePlaceholder(final PaletteFilterContribution contribution) {
@@ -162,9 +142,7 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
     }
 
     private void dispatchVisibilityUpdate(final PaletteFilterContribution contribution) {
-        final List<PaletteFilterContribution> snapshot = contributions.values().stream()
-                .map(StoredContribution::contribution)
-                .toList();
+        final List<PaletteFilterContribution> snapshot = contributionStore.snapshotValues();
         scheduler.dispatch(task(contribution), () -> updateVisibility(snapshot));
     }
 
@@ -178,52 +156,5 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
                 pluginId,
                 "palette filter visibility for " + contribution.paletteId() + ":" + contribution.contributionId(),
                 DEFAULT_CAPABILITY);
-    }
-
-    private final class FilterRegistration implements Registration {
-        private final String id;
-        private final StoredContribution stored;
-        private boolean closed;
-
-        private FilterRegistration(final String id, final StoredContribution stored) {
-            this.id = id;
-            this.stored = stored;
-        }
-
-        @Override
-        public void close() {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            if (contributions.remove(id, stored)) {
-                stored.registration().close();
-            }
-            dispatchVisibilityUpdate(stored.contribution());
-        }
-    }
-
-    private static final class StoredContribution {
-        private final PaletteFilterContribution contribution;
-        private Registration registration;
-
-        private StoredContribution(final PaletteFilterContribution contribution) {
-            this.contribution = Objects.requireNonNull(contribution, "contribution");
-        }
-
-        private PaletteFilterContribution contribution() {
-            return contribution;
-        }
-
-        private void bind(final Registration authorityRegistration) {
-            registration = Objects.requireNonNull(authorityRegistration, "authorityRegistration");
-        }
-
-        private Registration registration() {
-            if (registration == null) {
-                throw new IllegalStateException("palette filter contribution registration is not bound");
-            }
-            return registration;
-        }
     }
 }

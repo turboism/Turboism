@@ -182,3 +182,5 @@ dev.turboism.bootstrap.ModelingGuideHookContributor
 dev.turboism.bootstrap.HostDefaultsReadyHookContributor
 # Preserves Turboism's external-application WebSocket callback chain across host SET_CALLBACK overwrites (5.1.00+).
 dev.turboism.bootstrap.ExternalAppCallbackHookContributor
+# Preserves Turboism's shared OWPreviewWidget camera-scale callback proxy across host setOnCameraScaleChanged rebinds (5.2.03+).
+dev.turboism.bootstrap.OwPreviewCallbackHookContributor

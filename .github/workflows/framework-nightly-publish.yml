@@ -1,0 +1,196 @@
+# Protected publication handoff for verified Nightly candidates.
+#
+# Called from release.yml after build, signing, native Windows verification, and the
+# clean/upgrade/self-update candidate gate all pass. This workflow isolates production-release
+# Cloudflare R2 credentials from the secretless candidate workflow: only the feed-admission
+# step receives R2 secrets, and the Worker scopes release.yml OIDC tokens strictly to the
+# nightly channel so this workflow can never gain Stable or Beta feed authority.
+
+name: Publish verified Nightly release
+
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        description: Exact candidate source commit SHA
+        required: true
+        type: string
+      candidate_attempt:
+        description: Allocated build run attempt carrying the verified candidate payload
+        required: true
+        type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        description: Cloudflare R2 upload token, provisioned on the production-release environment
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        description: Cloudflare account identifier, provisioned on the production-release environment
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish:
+    environment: production-release
+    if: >-
+      github.repository == 'turboism/Turboism' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.source_sha == github.sha &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+      attestations: write
+      id-token: write
+    concurrency:
+      group: turboism-production-release
+      cancel-in-progress: false
+    steps:
+      - name: Check out exact Nightly source revision
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js for framework feed admission
+        if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+
+      - name: Download verified Nightly candidate payload
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turboism-release-candidate-${{ inputs.source_sha }}-${{ github.run_id }}-${{ inputs.candidate_attempt }}
+          path: build/nightly-candidate
+
+      - name: Preflight Nightly candidate before any remote mutation
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ATTEMPT: ${{ inputs.candidate_attempt }}
+        run: |
+          set -euo pipefail
+          cp -a build/nightly-candidate/windows-installer/dist build/nightly-candidate/release-orchestrator/dist
+          python3 scripts/release/product-build.py publish-nightly \
+            --verify-only \
+            --source "$GITHUB_SHA" \
+            --channel nightly \
+            --attempt "$CANDIDATE_ATTEMPT" \
+            --bundle build/nightly-candidate/release-orchestrator
+
+      - name: Reject a Nightly candidate without signed framework documents
+        if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true' && steps.preflight.outputs.should_publish == 'true'
+        id: framework
+        run: |
+          set -euo pipefail
+          BUNDLE=build/nightly-candidate
+          EVIDENCE="$BUNDLE/release-orchestrator/framework-bootstrap-evidence.json"
+          if [ ! -f "$EVIDENCE" ] || [ ! -d "$BUNDLE/release-orchestrator/framework-update" ]; then
+            echo '::error::This Nightly candidate carries no signed framework update documents.'
+            exit 1
+          fi
+          python3 - "$EVIDENCE" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+          from pathlib import Path
+          evidence = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          identity = evidence.get("identity") or {}
+          if evidence.get("format") != "turboism.framework-bootstrap-evidence":
+              raise SystemExit("unexpected framework bootstrap evidence format")
+          if identity.get("channel") != "nightly":
+              raise SystemExit("only Nightly candidates may reach the Nightly incremental feed")
+          print(f"version={identity['version']}")
+          print(f"channel={identity['channel']}")
+          print(f"key_id={evidence['keyId']}")
+          print(f"archive_sha256={evidence['archive']['sha256']}")
+          PY
+
+      - name: Re-verify the Nightly framework package against its shipped activation resources
+        if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true' && steps.preflight.outputs.should_publish == 'true'
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          BUNDLE=build/nightly-candidate
+          python3 scripts/release/prepare-framework-release.py verify \
+            --dist "$BUNDLE/windows-installer/dist" \
+            --documents "$BUNDLE/release-orchestrator/framework-update" \
+            --inventory "$BUNDLE/windows-installer/generated/framework-payload-inventory.json" \
+            --identity "$BUNDLE/release-orchestrator/build-identity.json" \
+            --evidence-output build/nightly-candidate/framework-bootstrap-evidence.recheck.json
+          python3 - "$BUNDLE/release-orchestrator/framework-bootstrap-evidence.json" \
+                    build/nightly-candidate/framework-bootstrap-evidence.recheck.json \
+                    "$SOURCE_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+          reviewed = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          recheck = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          source = sys.argv[3]
+          for key in ("identity", "keyId", "archive", "manifest", "envelope", "payload"):
+              if reviewed.get(key) != recheck.get(key):
+                  raise SystemExit(f"reviewed evidence and live verification differ for {key}")
+          if reviewed["identity"]["sourceRevision"] != source:
+              raise SystemExit("framework evidence belongs to another source revision")
+          PY
+
+      - name: Stage immutable framework objects and request Nightly feed admission
+        if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true' && steps.preflight.outputs.should_publish == 'true'
+        id: feed
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION: ${{ steps.framework.outputs.version }}
+          KEY_ID: ${{ steps.framework.outputs.key_id }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || {
+            echo '::error::The production-release environment has no Cloudflare R2 credentials for the framework feed.'
+            exit 1
+          }
+          node distribution/publish-framework.mjs \
+            "build/nightly-candidate/release-orchestrator/framework-update" \
+            "turboism-$VERSION" "$KEY_ID" --initialize
+
+      - name: Revalidate the exact successful build and publish only Nightly
+        if: steps.preflight.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ATTEMPT: ${{ inputs.candidate_attempt }}
+        run: |
+          python3 scripts/release/product-build.py publish-nightly \
+            --source "$GITHUB_SHA" \
+            --channel nightly \
+            --attempt "$CANDIDATE_ATTEMPT" \
+            --bundle build/nightly-candidate/release-orchestrator
+
+      - name: Withdraw the Nightly feed release when GitHub publication is refused
+        if: failure() && vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true' && steps.feed.outputs.admitted_id != ''
+        env:
+          ADMITTED_ID: ${{ steps.feed.outputs.admitted_id }}
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import {withdrawCandidate} from "./distribution/publish-framework.mjs";
+            const token = await (await fetch(
+              `${process.env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${encodeURIComponent("https://api.turboism.dev")}`,
+              {headers: {Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`}},
+            )).json();
+            const result = await withdrawCandidate({id: process.env.ADMITTED_ID, token: token.value});
+            console.log("feed withdrawal", JSON.stringify(result));
+          '
+
+      - name: Attest published Nightly release assets
+        if: steps.preflight.outputs.should_publish == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            build/nightly-candidate/windows-installer/dist/TurboismInstaller-*.exe
+            build/nightly-candidate/windows-installer/dist/turboism-*.zip
+            build/nightly-candidate/windows-installer/dist/turboism-sdk-*.jar
+            build/nightly-candidate/windows-installer/dist/turboism-event-processor-*.jar
+            build/nightly-candidate/windows-installer/dist/turboism_sdk-*.whl

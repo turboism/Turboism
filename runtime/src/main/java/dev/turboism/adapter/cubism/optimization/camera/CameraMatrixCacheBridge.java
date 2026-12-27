@@ -53,8 +53,6 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
     private static final int LEVEL_STRIDE = 10;
     private static final int STATE_LENGTH = MAX_ANCESTOR_DEPTH * LEVEL_STRIDE;
     private static final AtomicInteger COMPILED_CLASS_SEQUENCE = new AtomicInteger();
-    private static final String COMPILED_READER_PREFIX =
-            "dev/turboism/adapter/cubism/optimization/camera/CompiledCameraHierarchyReader$";
     private static final String JAVA_OBJECT_OWNER = "java/lang/Object";
     private static final String BI_PREDICATE_OWNER = "java/util/function/BiPredicate";
     private static final String VAR_HANDLE_OWNER = "java/lang/invoke/VarHandle";

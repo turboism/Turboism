@@ -46,8 +46,6 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
 
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    private static final String FUNCTION2_DESC = "Lkotlin/jvm/functions/Function2;";
-
     private final String ownerInternalName;
     private final String exportEntryMethod;
     private final String exportEntryDescriptor;

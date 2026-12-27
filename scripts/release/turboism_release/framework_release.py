@@ -68,7 +68,7 @@ RECEIPT_FIELDS = {
     "runAttempt",
 }
 IDENTITY_FIELDS = ("version", "channel", "buildNumber", "sourceRevision")
-SUPPORTED_CHANNELS = ("stable", "beta")
+SUPPORTED_CHANNELS = ("stable", "beta", "nightly")
 KEY_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 PLUGIN_JAR = re.compile(r"plugins/[a-z0-9-]+\.jar\Z")
 
@@ -117,10 +117,10 @@ def load_identity(receipt: Path) -> dict:
 
 
 def signing_identity(identity: dict) -> dict:
-    """Only the channels the protected publisher may admit are signed (Stable and Beta)."""
+    """Only admitted release channels are signed (Stable, Beta, and Nightly)."""
     require(
         identity["channel"] in SUPPORTED_CHANNELS,
-        "Nightly framework self-update is not supported; only Stable and Beta are signed",
+        "Only Stable, Beta and Nightly candidates are signed",
     )
     require_version(identity["version"], identity["channel"])
     return identity
@@ -748,7 +748,7 @@ def refresh_evidence(
         framework["developerArtifacts"] = developer_artifacts(dist, version)
         write_document(path, candidate, "candidate")
         return path
-    require(channel == "beta", "Nightly framework self-update is not supported")
+    require(channel in ("beta", "nightly"), "Unsupported prerelease channel for evidence refresh")
     path = bundle / "prerelease-candidate.json"
     require(
         path.is_file() and not path.is_symlink(),
