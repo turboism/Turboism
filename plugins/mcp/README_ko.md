@@ -147,7 +147,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.art_paths.write` | `expectedState` CAS 검증과 함께 Cubism 5.1–5.3 ArtPath를 생성, 이름 변경, 편집, 지오메트리/브러시 갱신 또는 삭제합니다(`transactionEligible: true`). |
 | `turboism.drawables.read` | 활성 ArtMesh의 타입화된 드로어블 메타데이터와 CAS `state`를 읽습니다. |
 | `turboism.drawables.select` | 활성 모델에서 명시적 드로어블 ID를 선택합니다. |
-| `turboism.drawables.write` | `expectedState` CAS 검증과 함께 타입화된 드로어블 쓰기를 적용합니다(`transactionEligible: true`). |
+| `turboism.drawables.write` | `expectedState` CAS 검증과 함께 타입화된 드로어블 쓰기(`create_hit_test` 포함)를 적용합니다(`transactionEligible: true`). |
 | `turboism.textures.psd.export` | 기존 원시 이미지에 대한 승인된 PSD 내보내기를 시작합니다. |
 | `turboism.textures.psd.status` | 비동기 PSD 왕복 작업의 유지된 상태를 조회합니다. |
 | `turboism.textures.psd.replace` | 승인된 PSD 권한으로 기존 원시 이미지를 교체합니다. |
@@ -182,7 +182,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.capture` | 상태에 바인딩된 네이티브 모델 PNG를 타입화된 MCP 이미지 콘텐츠로 캡처합니다. |
 | `turboism.render.pose_grid` | 라이브 파라미터를 변경하거나 Undo 항목을 추가하지 않고 분리된 불변 스냅샷에서 최대 9개 명시적 포즈를 렌더링합니다. |
 | `turboism.render.interpolation` | 레이블이 지정된 PNG 시트, 개별 PNG 또는 GIF 미리보기로 키 구간, 파라미터 행렬 및 경로를 검사합니다. |
-| `turboism.authoring.masks.read` | 원본 GUID가 포함된 유계 ArtMesh 또는 Cubism 5.3 Part(`kind: "art_mesh" | "part"`) 클리핑 마스크 의존성 스냅샷을 읽습니다. |
+| `turboism.authoring.masks.read` | 원본 GUID가 포함된 유계 ArtMesh 또는 Cubism 5.3 Part(`kind: "art_mesh" \| "part"`) 클리핑 마스크 의존성 스냅샷을 읽습니다. |
 | `turboism.authoring.masks.write` | 단일 SDK 트랜잭션에서 ArtMesh 또는 Cubism 5.3 Part 클리핑 마스크 목록과 `invertClippingMask`를 조건부 교체합니다. |
 | `turboism.authoring.mirror.warp` | 저장된 모델 상태를 변경하지 않고 명시적 축을 기준으로 Warp 디포머 지오메트리를 미러링합니다. |
 | `turboism.authoring.mirror.inspect` | 활성 모델 객체의 대칭 미러 페어링 및 대응 진단을 검사합니다. |
@@ -491,18 +491,19 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | `cubism.editor-history.read` | 네이티브 Undo 히스토리를 읽습니다. |
 | `cubism.editor-history.move` | 세대 및 리비전 가드를 사용하여 네이티브 Undo 히스토리를 이동합니다. |
 | `cubism.editor-commands.execute` | 범위가 지정된 지원 Editor 명령을 실행합니다. |
+| `cubism.mesh.automesh-algorithms` | 등록된 AutoMesh 알고리즘을 검사, 선택, 구성 및 실행합니다. |
+| `ui.appearance.modify` | ArtMesh, 디포머, 파츠, 파라미터 그룹 및 파라미터에 대한 선택적 팔레트 레이블 텍스트 색상 재정의를 적용합니다. |
 
 ## 권한
 
 | 권한 | 범위 | 요청 사유 |
 |---|---|---|
-| `turboism.event.subscribe` | `application` | 폴링 없이 모델이나 활성 문서가 변경될 때 열린 MCP 드래프트 세션을 즉시 무효화하도록 히스토리 및 프로젝트 문서 수명 주기 이벤트를 구독합니다. |
-| `turboism.cubism.model.observe` | `application` | Undo, Redo 또는 모델 편집이 발생할 때 열린 MCP 드래프트 세션을 무효화하도록 히스토리 수명 주기 이벤트를 수신합니다. |
 | `turboism.cubism.model.read` | `application` | 활성 모델 객체, Core 메타데이터, 통계, 텍스처 메타데이터를 읽습니다. |
 | `turboism.cubism.parameter.read` | `application` | 도구 계층에서의 파라미터 읽기 의도를 선언합니다. 실제 파라미터 읽기는 런타임에서 위 모델 읽기 권한으로 적용됩니다. |
 | `turboism.cubism.project.read` | `application` | 활성 프로젝트, 워크스페이스, 레이아웃, 테마 상태를 읽습니다. |
 | `turboism.cubism.model.write` | `application` | 타입화된 모델, 파라미터, 바인딩, 히스토리, 모델 설정 쓰기를 적용합니다. |
 | `turboism.cubism.edit` | `application` | MCP를 통해 요청된 네이티브 Undo 기반 변형 경로 및 스키닝 편집을 실행합니다. |
+| `turboism.cubism.mesh.automesh.contribute` | `application` | `AutoMeshAlgorithmRegistry`를 통해 등록된 AutoMesh 알고리즘을 검사, 선택, 구성 및 실행합니다. |
 | `turboism.ui.file-chooser.request` | `application` | 세션 파일 권한을 발급하기 전에 파일 선택기에서 사용자 승인을 요청합니다. |
 | `turboism.file.read` | `application` | 루프백 엔드포인트를 게시하기 전에 MCP 연결 파일의 메타데이터(존재 여부, 소유자, 심볼릭 링크 검사)를 검증합니다. |
 | `turboism.file.write` | `application` | 직접 Editor `SAVE` 명령을 허용하고 MCP 상태 디렉터리에 소유자 전용 루프백 연결 파일을 기록합니다. |
@@ -510,7 +511,14 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | `turboism.process.run` | `application` | 타입화된 외부 앱 설정 명령을 허용합니다. |
 | `turboism.mcp.connection.publish` | `application` | 권한이 승인된 자동화 플러그인에 프로세스 내 런타임 교환을 통해 루프백 엔드포인트를 게시합니다. |
 | `turboism.action.register` | `application` | 로컬 MCP 연결 창을 여는 액션을 등록합니다. |
+| `turboism.config.plugin.read` | `application` | MCP 서버 환경설정을 읽습니다. |
+| `turboism.config.plugin.write` | `application` | MCP 서버 환경설정 변경 사항을 저장합니다. |
+| `turboism.ui.settings.contribute` | `application` | 플러그인 설정에 MCP 서버 제어 항목을 추가합니다. |
 | `turboism.ui.menu.contribute` | `application` | Turboism 메뉴에 **MCP 연결** 항목을 추가합니다. |
+| `turboism.ui.appearance.modify` | `application` | Cubism UI 팔레트 API를 통해 선택적 팔레트 레이블 텍스트 색상 재정의를 적용합니다. |
+| `turboism.event.subscribe` | `application` | Cubism 문서, 히스토리, 모델 업데이트, 선택 및 텍스처 아틀라스 수명 주기 이벤트를 구독하여 폴링 없이 SSE로 MCP 리소스 구독 알림을 푸시하고 모델이나 활성 문서가 변경될 때 열린 MCP 드래프트 세션을 무효화합니다. |
+| `turboism.cubism.model.observe` | `application` | Cubism 히스토리, 모델 업데이트, 선택 및 텍스처 아틀라스 수명 주기 이벤트를 관찰하여 폴링 없이 SSE로 MCP 리소스 구독 알림을 푸시하고 Undo, Redo 또는 모델 편집 시 열린 MCP 드래프트 세션을 무효화합니다. |
+| `turboism.cubism.selection.observe` | `application` | Cubism 선택 변경 사항을 관찰하여 폴링 없이 SSE로 MCP 리소스 구독 알림을 푸시합니다. |
 
 진단 확장은 `host.unsafe`, 성능, 파일 읽기, 설정, 이벤트 또는 UI 변경 권한을 추가하지 않습니다.
 

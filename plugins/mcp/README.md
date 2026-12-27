@@ -163,7 +163,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.art_paths.write` | Creates, renames, edits, updates geometry/brush, or deletes Cubism 5.1–5.3 ArtPaths with `expectedState` CAS validation (`transactionEligible: true`). |
 | `turboism.drawables.read` | Reads typed drawable metadata and CAS `state` for active ArtMeshes. |
 | `turboism.drawables.select` | Selects explicit drawable IDs on the active model. |
-| `turboism.drawables.write` | Applies typed drawable writes with `expectedState` CAS validation (`transactionEligible: true`). |
+| `turboism.drawables.write` | Applies typed drawable writes (including `create_hit_test`) with `expectedState` CAS validation (`transactionEligible: true`). |
 | `turboism.textures.psd.export` | Starts an authorized PSD export for an existing raw image. |
 | `turboism.textures.psd.status` | Queries retained status for an asynchronous PSD round-trip job. |
 | `turboism.textures.psd.replace` | Replaces an existing raw image from an authorized PSD grant. |
@@ -198,7 +198,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.capture` | Capture a state-bound native model PNG as typed MCP image content. |
 | `turboism.render.pose_grid` | Render up to nine explicit poses on a detached immutable snapshot without mutating live parameters or adding Undo entries. |
 | `turboism.render.interpolation` | Inspect key intervals, parameter matrices and paths with labeled PNG sheets, individual PNGs or GIF previews. |
-| `turboism.authoring.masks.read` | Read a bounded ArtMesh or Cubism 5.3 Part (`kind: "art_mesh" | "part"`) clipping mask dependency snapshot with source GUIDs. |
+| `turboism.authoring.masks.read` | Read a bounded ArtMesh or Cubism 5.3 Part (`kind: "art_mesh" \| "part"`) clipping mask dependency snapshot with source GUIDs. |
 | `turboism.authoring.masks.write` | Conditionally replace ArtMesh or Cubism 5.3 Part clipping mask lists and `invertClippingMask` in one SDK transaction. |
 | `turboism.authoring.mirror.warp` | Mirror Warp Deformer geometry across an explicit axis without mutating stored model state. |
 | `turboism.authoring.mirror.inspect` | Inspect symmetric mirror pairing and counterpart diagnostics for active model objects. |
@@ -528,7 +528,7 @@ Single property and BlendShape reads return fields directly. Use `targets` for a
 | `turboism://guides/live2d-animation-reference` | Bundled Live2D animation guide for output routes, scene setup, keyframing, Onion Skin, Graph Editor curves, follow-through, seamless loops, physics and lip-sync baking, and export (`text/markdown`). |
 | `turboism://guides/plugin-development` | Bundled Turboism plugin development guide for Java plugins, Python plugins and Python scripts with the Python SDK, manifests, lifecycle, packaging, installation, enablement, Plugin Directory submission and official documentation links (`text/markdown`). |
 
-Resources are point-in-time snapshots. The server does not currently declare subscriptions or resource-update notifications.
+Resources are point-in-time snapshots. The server advertises `resources.subscribe: true` and `resources.listChanged: true`, pushing `notifications/resources/updated` and `notifications/resources/list_changed` over `GET /mcp` SSE (see [Server-Sent Events (SSE), Resource Subscriptions, and Job Await](#server-sent-events-sse-resource-subscriptions-and-job-await)).
 
 Workspace and layout resources may successfully return `availability: "UNAVAILABLE"` with a diagnostic code. That is a typed host state, distinct from JSON-RPC errors for permission denial (`-32001`), resource absence (`-32002`), unsupported capability (`-32003`), timeout (`-32004`), or cancellation (`-32800`).
 
@@ -622,7 +622,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 - **Status:** Preview.
 - The stable default port is `43123`. Set `turboism.mcp.port=0` explicitly for an ephemeral port. `turboism.mcp.requestsPerMinute` is the advanced rate-limit system-property override. `turboism.mcp.requireAuthForRead` (`true`/`false`, default `false`) gates read-effect `tools/call`, `resources/read`, and discovery methods (`resources/list`, `resources/templates/list`, `tools/list`, `prompts/list`, and `prompts/get`) behind the bearer token as well.
-- GET SSE, resource subscriptions, list-changed notifications, progress notifications, and MCP Tasks are not implemented.
+- `GET /mcp` SSE streams, `resources/subscribe` / `resources/unsubscribe`, `notifications/resources/updated`, `notifications/resources/list_changed`, `Last-Event-ID` replay (`EVENT_GAP`), and async `notifications/turboism/job_completed` / `awaitTimeoutMs` are supported; progress notifications, `tools`/`prompts` list-changed notifications, and MCP Tasks are not implemented.
 - Workspace switching and default-layout mutation are intentionally unavailable because the runtime currently gates them with `turboism.host.unsafe`.
 - Handle-based `EditorFileCommandRequest` workflows (open `.cmo3`/`.can3`, import PSD, save-as, CSV transfer, template import/export, physics export, embedded MOC3 export via bundle-scoped write grants, animation scene import, motion export, and model replacement) are exposed through dedicated `turboism.documents.*` tools using one-use `UserFileHandle` grants from `turboism.files.request_grant` without accepting raw filesystem paths; external file side effects are not Undoable and native `EXECUTED` is not disk persistence or reopen proof.
 - Generic SDK invocation, reflection, arbitrary native members, shell execution, raw paths, dialog automation, and lifecycle-registration APIs are not exposed.
@@ -848,7 +848,7 @@ Limits: 1024 per dimension, 1,048,576 pixels, 3 MiB PNG, 2048 parameter metadata
 
 `turboism.authoring.meshes.read`, `warps.read`, and `rotations.read` require discovered `documentId`, `modelId`, and `objectId`. The initial call omits `snapshotId` and starts at offset zero. Follow `nextOffset` with the same `snapshotId`; each page contains typed rows from one immutable SDK snapshot. No parameter, selection, or evaluation changes are performed. Source geometry, stored forms, and evaluated geometry remain distinct; these endpoints expose source/stored data only.
 
-ArtMesh `mesh_form` rows also expose `opacity`: a finite native stored value, or `null` when that selector is not admitted or a legacy SDK implementation has no observation. Unknown never means `1`. Stored Morph values are returned without clamping or treating them as absolute ordinary opacity. These observations are included in immutable snapshot equality/CAS, and position/draw-order writers and landmark plans preserve them. This read does not mutate opacity or parameter pose; ordinary opacity writing is separately admitted through keyforms.write; Warp/Rotation opacity and stored colors still require separate contracts.
+ArtMesh `mesh_form` rows also expose `opacity`: a finite native stored value, or `null` when that selector is not admitted or a legacy SDK implementation has no observation. Unknown never means `1`. Stored Morph values are returned without clamping or treating them as absolute ordinary opacity. These observations are included in immutable snapshot equality/CAS, and position/draw-order writers and landmark plans preserve them. This read does not mutate opacity or parameter pose; ordinary keyform management uses `turboism.authoring.keyforms.manage`; Warp/Rotation opacity and stored colors still require separate contracts.
 
 The `ordinary_write_support` row now includes a closed `operationSelectors` map: ART_MESH_POSITIONS, ART_MESH_DRAW_ORDERS, ART_MESH_VALUES (positions/order), ART_MESH_VALUES_WITH_OPACITY, WARP_CONTROL_POINTS, or ROTATION_FORMS for the observed object kind. The opacity entry independently checks its native selector extension, so geometry PRESENT can coexist with opacity ABSENT. Missing entries mean UNKNOWN; legacy providers return an empty map. These are snapshot-time selector observations, separate from reviewedHost, historySelectors, transactionCoordinator, writePermission and per-form eligibility. PRESENT does not grant a write or bypass default/shared/Morph/edit-state/CAS/budget/transaction checks. Rediscover after state changes; the writer still validates live. Dynamic session views retain these observations and the actual Warp/Rotation subtype through generic deformers.find/all, with the same generation guards.
 

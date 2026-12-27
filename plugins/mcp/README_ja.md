@@ -147,7 +147,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.art_paths.write` | `expectedState` CAS 検証付きで Cubism 5.1–5.3 の ArtPath の作成・名前変更・編集・形状/ブラシ更新・削除を実行します（`transactionEligible: true`）。 |
 | `turboism.drawables.read` | アクティブ ArtMesh の型付き Drawable メタデータと CAS `state` を読み取ります。 |
 | `turboism.drawables.select` | アクティブモデル上の指定した Drawable ID を選択します。 |
-| `turboism.drawables.write` | `expectedState` CAS 検証付きで型付き Drawable 書き込みを実行します（`transactionEligible: true`）。 |
+| `turboism.drawables.write` | `expectedState` CAS 検証付きで型付き Drawable 書き込み（`create_hit_test` を含む）を実行します（`transactionEligible: true`）。 |
 | `turboism.textures.psd.export` | 既存の生画像に対する許可済み PSD エクスポートを開始します。 |
 | `turboism.textures.psd.status` | 非同期 PSD ラウンドトリップジョブの保持状態を照会します。 |
 | `turboism.textures.psd.replace` | 許可済み PSD グラントから既存の生画像を置換します。 |
@@ -182,7 +182,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.capture` | 期待状態に結び付けたネイティブモデル描画を型付き MCP PNG 画像として取得します。 |
 | `turboism.render.pose_grid` | ライブパラメーターを変更せず Undo 項目も追加せずに、分離された不変スナップショット上で最大 9 姿勢を描画します。 |
 | `turboism.render.interpolation` | ラベル付き PNG シート、個別 PNG、または GIF プレビューでキー区間・パラメーター行列・経路を検査します。 |
-| `turboism.authoring.masks.read` | ソース GUID を含む ArtMesh または Cubism 5.3 Part（`kind: "art_mesh" | "part"`）の有界クリッピングマスク依存スナップショットを読み取ります。 |
+| `turboism.authoring.masks.read` | ソース GUID を含む ArtMesh または Cubism 5.3 Part（`kind: "art_mesh" \| "part"`）の有界クリッピングマスク依存スナップショットを読み取ります。 |
 | `turboism.authoring.masks.write` | 単一の SDK トランザクション内で ArtMesh または Cubism 5.3 Part のクリッピングマスク一覧と `invertClippingMask` を条件付き置換します。 |
 | `turboism.authoring.mirror.warp` | 保存されたモデル状態を変更せずに、明示的な軸を基準として Warp Deformer の形状をミラーリングします。 |
 | `turboism.authoring.mirror.inspect` | アクティブモデルオブジェクトの対称ミラーペアリングと対応先診断を検査します。 |
@@ -409,7 +409,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://guides/live2d-animation-reference` | 出力ルート、シーン構築、キーフレーム編集、オニオンスキン、グラフエディターカーブ、フォロースルー、シームレスループ、物理・リップシンクベイク、エクスポートを扱う同梱の Live2D アニメーションガイド（`text/markdown`）。 |
 | `turboism://guides/plugin-development` | Java プラグイン、Python プラグインおよび Python SDK によるスクリプト、マニフェスト、ライフサイクル、パッケージング、インストール・有効化、Plugin Directory 申請、公式ドキュメントリンクを扱う同梱の Turboism プラグイン開発ガイド（`text/markdown`）。 |
 
-リソースはある時点のスナップショットです。サーバーは現在、サブスクリプションまたはリソース更新通知を宣言していません。
+リソースはある時点のスナップショットです。サーバーは `resources.subscribe: true` および `resources.listChanged: true` を宣言しており、`GET /mcp` SSE 経由で `notifications/resources/updated` と `notifications/resources/list_changed`（および `Last-Event-ID` リプレイ・`EVENT_GAP` 検出）をプッシュします。
 
 ワークスペースおよびレイアウトリソースは、診断コードとともに `availability: "UNAVAILABLE"` を正常に返す場合があります。これは型付きホスト状態であり、権限拒否（`-32001`）、リソース不在（`-32002`）、未対応の機能（`-32003`）、タイムアウト（`-32004`）、キャンセル（`-32800`）に対する JSON-RPC エラーとは異なります。
 
@@ -451,18 +451,19 @@ url = "http://127.0.0.1:43123/mcp"
 | `cubism.editor-history.read` | ネイティブ Undo 履歴を読み取ります。 |
 | `cubism.editor-history.move` | 世代およびリビジョンガードを使ってネイティブ Undo 履歴を移動します。 |
 | `cubism.editor-commands.execute` | 範囲が限定された、対応する Editor コマンド画面を実行します。 |
+| `cubism.mesh.automesh-algorithms` | 登録済み AutoMesh アルゴリズムの検査、選択、構成、実行を行います。 |
+| `ui.appearance.modify` | ArtMesh、デフォーマ、パーツ、パラメーターグループ、パラメーターに対する任意のパレットラベル文字色の上書きを適用します。 |
 
 ## 権限
 
 | 権限 | スコープ | 要求する理由 |
 |---|---|---|
-| `turboism.event.subscribe` | `application` | 履歴およびプロジェクトドキュメントのライフサイクルイベントを購読し、ポーリングせずにモデルまたはアクティブドキュメント変更時に開いている MCP ドラフトセッションを即時無効化します。 |
-| `turboism.cubism.model.observe` | `application` | Undo・Redo やモデル編集時に開いている MCP ドラフトセッションを無効化するため、履歴ライフサイクルイベントを受信します。 |
 | `turboism.cubism.model.read` | `application` | アクティブなモデルオブジェクト、Core メタデータ、統計、テクスチャメタデータを読み取ります。 |
 | `turboism.cubism.parameter.read` | `application` | ツール面でのパラメーター読み取り意図を宣言します。実際のパラメーター読み取りは実行時に上記のモデル読み取り権限によって強制されます。 |
 | `turboism.cubism.project.read` | `application` | アクティブなプロジェクト、ワークスペース、レイアウト、テーマ状態を読み取ります。 |
 | `turboism.cubism.model.write` | `application` | 型付きのモデル、パラメーター、バインディング、履歴、モデル設定の書き込みを適用します。 |
 | `turboism.cubism.edit` | `application` | MCP 経由で要求されたネイティブ Undo 対応の変形パスおよびスキニング編集を実行します。 |
+| `turboism.cubism.mesh.automesh.contribute` | `application` | `AutoMeshAlgorithmRegistry` を通じて登録済み AutoMesh アルゴリズムを検査、選択、構成、実行します。 |
 | `turboism.ui.file-chooser.request` | `application` | セッション内のファイル許可を発行する前に、ファイル選択画面でユーザーの承認を求めます。 |
 | `turboism.file.read` | `application` | loopback エンドポイントを公開する前に MCP 接続ファイルのメタデータ（存在、所有者、シンボリックリンク検査）を検証します。 |
 | `turboism.file.write` | `application` | 直接 Editor `SAVE` コマンドを許可し、MCP 状態ディレクトリに所有者専用の loopback 接続ファイルを書き込みます。 |
@@ -470,7 +471,14 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.process.run` | `application` | 型付きの外部アプリケーション設定コマンドを許可します。 |
 | `turboism.mcp.connection.publish` | `application` | 権限が承認された自動化プラグインに、ループバックエンドポイントをプロセス内ランタイム交換経由で公開します。 |
 | `turboism.action.register` | `application` | ローカルの MCP 接続ウィンドウを開くアクションを登録します。 |
+| `turboism.config.plugin.read` | `application` | MCP サーバー設定を読み取ります。 |
+| `turboism.config.plugin.write` | `application` | MCP サーバー設定の変更を保存します。 |
+| `turboism.ui.settings.contribute` | `application` | プラグイン設定に MCP サーバーコントロールを追加します。 |
 | `turboism.ui.menu.contribute` | `application` | Turboism メニューに **MCP 接続** を追加します。 |
+| `turboism.ui.appearance.modify` | `application` | Cubism UI パレット API を通じて任意のパレットラベル文字色の上書きを適用します。 |
+| `turboism.event.subscribe` | `application` | Cubism のドキュメント、履歴、モデル更新、選択、テクスチャアトラスのライフサイクルイベントを購読し、ポーリングせずに SSE 経由で MCP リソースサブスクリプション通知をプッシュし、モデルやアクティブドキュメント変更時に開いている MCP ドラフトセッションを無効化します。 |
+| `turboism.cubism.model.observe` | `application` | Cubism の履歴、モデル更新、選択、テクスチャアトラスのライフサイクルイベントを監視し、ポーリングせずに SSE 経由で MCP リソースサブスクリプション通知をプッシュし、Undo・Redo やモデル編集時に開いている MCP ドラフトセッションを無効化します。 |
+| `turboism.cubism.selection.observe` | `application` | Cubism の選択変更を監視し、ポーリングせずに SSE 経由で MCP リソースサブスクリプション通知をプッシュします。 |
 
 診断拡張によって `host.unsafe`、パフォーマンス、ファイル読み取り、設定、イベント、UI 変更の権限が追加されることはありません。
 
@@ -494,7 +502,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 - **ステータス:** プレビュー。
 - 安定したデフォルトポートは `43123` です。`turboism.mcp.port=0` を明示的に設定した場合のみエフェメラルポートを選択します。`turboism.mcp.requestsPerMinute` は高度なレート制限システムプロパティです。`turboism.mcp.requireAuthForRead`（`true`/`false`、デフォルト `false`）を設定すると、読み取り系 `tools/call`、`resources/read`、およびディスカバリーメソッド（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list`、`prompts/get`）にも Bearer トークンが必須になります。
-- GET SSE、リソースサブスクリプション、リスト変更通知、進行状況通知、MCP Tasks は実装されていません。
+- `GET /mcp` SSE ストリーム、`resources/subscribe` / `resources/unsubscribe`、`notifications/resources/updated`、`notifications/resources/list_changed`、`Last-Event-ID` リプレイ（`EVENT_GAP`）、非同期ジョブの `notifications/turboism/job_completed` / `awaitTimeoutMs` をサポートしています。進行状況通知、`tools`/`prompts` のリスト変更通知、および MCP Tasks は未実装です。
 - ワークスペース切り替えおよびデフォルトレイアウトの変更は、ランタイムが現在 `turboism.host.unsafe` でそれらをゲートしているため、意図的に利用不可です。
 - ハンドルベースの `EditorFileCommandRequest` ワークフロー（`.cmo3`/`.can3` を開く、PSD インポート、別名保存、CSV 入出力、テンプレート入出力、物理演算エクスポート、バンドルスコープ書き込み付与による組み込み MOC3 エクスポート、アニメーションシーンインポート、モーションエクスポート、モデル置換）は、生のファイルパスを受け取らずに `turboism.files.request_grant` からの 1 回限り `UserFileHandle` 認可を使用する専用の `turboism.documents.*` ツールとして公開されています。外部ファイルへの副作用は Undo 不可であり、ネイティブ `EXECUTED` はディスク永続化や再オープン確認の証明ではありません。
 - 汎用 SDK 呼び出し、リフレクション、任意のネイティブメンバー、シェル実行、生のパス、ダイアログ自動化、ライフサイクル登録 API は公開されません。
@@ -604,11 +612,11 @@ url = "http://127.0.0.1:43123/mcp"
 
 `turboism.authoring.meshes.read`、`warps.read`、`rotations.read` は発見済みの `documentId`、`modelId`、`objectId` を要求します。最初は `snapshotId` を省略し offset 0 から開始します。以後は同じ `snapshotId` と `nextOffset` でページを取得します。同一の不変 SDK スナップショットから source/stored データを返し、パラメータ、選択、評価を変更しません。GUID、軸、セル、共有形状、既定値、親 ID を保持します。
 
-ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector 准入がある場合は有限のネイティブ保存値、未対応 selector または旧 SDK 実装では `null` です。不明を 1 とみなしません。Morph の保存値はクランプせず、通常 form の絶対不透明度とも解釈しません。この観測は不変スナップショットの等価性/CAS に含まれ、頂点・描画順 writer とランドマーク計画は保持します。読み取りは opacity や pose を変更せず、通常 opacity の writer は keyforms.write で別途准入します。Warp/Rotation の不透明度と保存色は別契約が必要です。
+ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector 准入がある場合は有限のネイティブ保存値、未対応 selector または旧 SDK 実装では `null` です。不明を 1 とみなしません。Morph の保存値はクランプせず、通常 form の絶対不透明度とも解釈しません。この観測は不変スナップショットの等価性/CAS に含まれ、頂点・描画順 writer とランドマーク計画は保持します。読み取りは opacity や pose を変更せず、通常キーフォームの管理には `turboism.authoring.keyforms.manage` を使用します。Warp/Rotation の不透明度と保存色は別契約が必要です。
 
 `ordinary_write_support` 行には閉じた `operationSelectors` map が含まれます。対象の種類に応じ ART_MESH_POSITIONS、ART_MESH_DRAW_ORDERS、ART_MESH_VALUES（頂点/順序）、ART_MESH_VALUES_WITH_OPACITY、WARP_CONTROL_POINTS または ROTATION_FORMS を返します。opacity の native selector 拡張は別に調べるため、幾何 PRESENT と opacity ABSENT が共存できます。欠落項目は UNKNOWN、旧 provider は空 map です。スナップショット時の selector 観測であり、reviewedHost/historySelectors/transactionCoordinator/writePermission/form 資格とは別です。PRESENT は書込み許可ではなく、default/shared/Morph/編集状態/CAS/予算/transaction の検査を省略しません。状態変更後は再発見し、writer は実行時にも検証します。動的セッションはこの観測と実際の Warp/Rotation 型を generic deformers.find/all 経由でも保持し、世代 guard を適用します。
 
-座標は SDK の保存値です。画布・ピクセル変換を合成しません。スナップショットは MCP セッションに属し、5 分で期限切れになります。上限：16 件、各 4MiB、合計 16MiB のシリアライズ行、100,000 行、各ページ 512 行/240KiB。文書・履歴が変わった場合は再取得します。完全な SDK 状態を将来の CAS 用に保持しますが、token は書込権限を与えません。保存形状の書込みは別の keyforms.write 契約を使用し、実機受入は未完了です。
+座標は SDK の保存値です。画布・ピクセル変換を合成しません。スナップショットは MCP セッションに属し、5 分で期限切れになります。上限：16 件、各 4MiB、合計 16MiB のシリアライズ行、100,000 行、各ページ 512 行/240KiB。文書・履歴が変わった場合は再取得します。完全な SDK 状態を将来の CAS 用に保持しますが、token は書込権限を与えません。通常キーフォームの管理には `turboism.authoring.keyforms.manage` を使用します。実機受入は未完了です。
 
 ### オーサリング、ファイル許可、アトラス、およびエクスポートの補足
 

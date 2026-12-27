@@ -147,7 +147,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.art_paths.write` | 带 `expectedState` CAS 校验创建、重命名、编辑、更新几何/画笔或删除 Cubism 5.1–5.3 ArtPath（`transactionEligible: true`）。 |
 | `turboism.drawables.read` | 读取活动 ArtMesh 的类型化 Drawable 元数据与 CAS `state`。 |
 | `turboism.drawables.select` | 在活动模型中选中指定的 Drawable ID。 |
-| `turboism.drawables.write` | 带 `expectedState` CAS 校验应用类型化 Drawable 写入（`transactionEligible: true`）。 |
+| `turboism.drawables.write` | 带 `expectedState` CAS 校验应用类型化 Drawable 写入（含 `create_hit_test`，`transactionEligible: true`）。 |
 | `turboism.textures.psd.export` | 为现有原始图像启动授权的 PSD 导出。 |
 | `turboism.textures.psd.status` | 查询异步 PSD 往返任务的保留状态。 |
 | `turboism.textures.psd.replace` | 使用授权 PSD 句柄替换现有原始图像。 |
@@ -182,7 +182,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.capture` | 按状态绑定捕获原生模型 PNG 并返回类型化 MCP 图像内容。 |
 | `turboism.render.pose_grid` | 在独立的不可变快照上渲染最多 9 个显式姿态，不修改实时参数也不产生 Undo 记录。 |
 | `turboism.render.interpolation` | 使用带标签 PNG 拼图、单张 PNG 或 GIF 预览检查关键区间、参数矩阵与路径。 |
-| `turboism.authoring.masks.read` | 读取含源 GUID 的有界 ArtMesh 或 Cubism 5.3 Part（`kind: "art_mesh" | "part"`）剪贴蒙版依赖快照。 |
+| `turboism.authoring.masks.read` | 读取含源 GUID 的有界 ArtMesh 或 Cubism 5.3 Part（`kind: "art_mesh" \| "part"`）剪贴蒙版依赖快照。 |
 | `turboism.authoring.masks.write` | 在一个 SDK 事务中条件替换 ArtMesh 或 Cubism 5.3 Part 的剪贴蒙版列表与 `invertClippingMask`。 |
 | `turboism.authoring.mirror.warp` | 沿显式轴镜像曲面变形器几何，不修改已存储的模型状态。 |
 | `turboism.authoring.mirror.inspect` | 检查活动模型对象的对称镜像配对与对应诊断信息。 |
@@ -409,7 +409,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://guides/live2d-animation-reference` | 内置 Live2D 动画指南，涵盖输出路线、场景设置、关键帧、洋葱皮、曲线编辑器、跟随动作、无缝循环、物理与口型烘焙及导出（`text/markdown`）。 |
 | `turboism://guides/plugin-development` | 内置 Turboism 插件开发指南，涵盖 Java 插件、Python 插件与 Python 脚本、Python SDK、清单、生命周期、打包、安装、启用、插件目录提交和官方文档链接（`text/markdown`）。 |
 
-资源是某一时刻的快照。服务器当前不声明订阅或资源更新通知。
+资源是某一时刻的快照。服务器声明 `resources.subscribe: true` 与 `resources.listChanged: true`，支持通过 `GET /mcp` SSE 推送 `notifications/resources/updated` 与 `notifications/resources/list_changed`（以及基于 `Last-Event-ID` 的回放与 `EVENT_GAP` 恢复）。
 
 工作区和布局资源可能成功返回 `availability: "UNAVAILABLE"`，并附带诊断代码。这是一种类型化的宿主状态，不同于针对权限拒绝（`-32001`）、资源不存在（`-32002`）、不受支持的能力（`-32003`）、超时（`-32004`）或取消（`-32800`）的 JSON-RPC 错误。
 
@@ -454,18 +454,19 @@ url = "http://127.0.0.1:43123/mcp"
 | `cubism.editor-history.read` | 读取原生撤销历史。 |
 | `cubism.editor-history.move` | 使用世代和修订版本防护移动原生撤销历史。 |
 | `cubism.editor-commands.execute` | 执行有界的受支持 Editor 命令界面。 |
+| `cubism.mesh.automesh-algorithms` | 检查、选择、配置并调用已注册的自动生成网格（AutoMesh）算法。 |
+| `ui.appearance.modify` | 为 ArtMesh、变形器、部件、参数组和参数应用可选的面板标签文字颜色覆盖。 |
 
 ## 权限
 
 | 权限 | 作用域 | 请求原因 |
 |---|---|---|
-| `turboism.event.subscribe` | `application` | 订阅历史记录和项目文档生命周期事件，在模型或当前文档变更时立即失效已打开的 MCP 草稿会话，而无需轮询。 |
-| `turboism.cubism.model.observe` | `application` | 接收历史记录生命周期事件，以便在发生撤销、重做或模型编辑时失效已打开的 MCP 草稿会话。 |
 | `turboism.cubism.model.read` | `application` | 读取活动模型对象、Core 元数据、统计信息和纹理元数据。 |
 | `turboism.cubism.parameter.read` | `application` | 为工具面声明参数读取意图；实际参数读取在运行时由上方的模型读取权限强制执行。 |
 | `turboism.cubism.project.read` | `application` | 读取活动项目、工作区、布局和主题状态。 |
 | `turboism.cubism.model.write` | `application` | 应用类型化的模型、参数、绑定、历史记录和模型设置写入。 |
 | `turboism.cubism.edit` | `application` | 执行通过 MCP 请求的原生 Undo 封装变形路径与蒙皮编辑写入。 |
+| `turboism.cubism.mesh.automesh.contribute` | `application` | 通过 `AutoMeshAlgorithmRegistry` 检查、选择、配置并执行已注册的 AutoMesh 算法。 |
 | `turboism.ui.file-chooser.request` | `application` | 在签发会话内文件授权前，通过文件选择器请求用户批准。 |
 | `turboism.file.read` | `application` | 在发布 loopback 端点前校验 MCP 连接文件元数据（存在性、所有者、符号链接检查）。 |
 | `turboism.file.write` | `application` | 允许直接 Editor `SAVE` 命令，并向 MCP 状态目录写入仅属主可读的 loopback 连接文件。 |
@@ -473,7 +474,14 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.process.run` | `application` | 允许类型化的外部应用程序设置命令。 |
 | `turboism.mcp.connection.publish` | `application` | 通过进程内运行时交换，将当前回环端点发布给已获权限批准的自动化插件。 |
 | `turboism.action.register` | `application` | 注册打开本地 MCP 连接窗口的操作。 |
+| `turboism.config.plugin.read` | `application` | 读取 MCP 服务器偏好设置。 |
+| `turboism.config.plugin.write` | `application` | 保存 MCP 服务器偏好设置变更。 |
+| `turboism.ui.settings.contribute` | `application` | 向插件设置添加 MCP 服务器控制项。 |
 | `turboism.ui.menu.contribute` | `application` | 在 Turboism 菜单中添加 **MCP 连接**。 |
+| `turboism.ui.appearance.modify` | `application` | 通过 Cubism UI 面板 API 应用可选的面板标签文字颜色覆盖。 |
+| `turboism.event.subscribe` | `application` | 订阅 Cubism 文档、历史、模型更新、选择与纹理图集生命周期事件，无需轮询即可通过 SSE 推送 MCP 资源订阅通知并在模型或当前文档变更时失效已打开的 MCP 草稿会话。 |
+| `turboism.cubism.model.observe` | `application` | 观察 Cubism 历史、模型更新、选择与纹理图集生命周期事件，无需轮询即可通过 SSE 推送 MCP 资源订阅通知并在撤销、重做或模型编辑时失效已打开的 MCP 草稿会话。 |
+| `turboism.cubism.selection.observe` | `application` | 观察 Cubism 选择变更，无需轮询即可通过 SSE 推送 MCP 资源订阅通知。 |
 
 诊断扩展不会新增 `host.unsafe`、性能、文件读取、配置、事件或 UI 变更权限。
 
@@ -497,7 +505,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 - **状态：** 预览。
 - 稳定默认端口为 `43123`。仅在显式设置 `turboism.mcp.port=0` 时选择临时端口。`turboism.mcp.requestsPerMinute` 是高级速率限制系统属性。`turboism.mcp.requireAuthForRead`（`true`/`false`，默认 `false`）使读操作 `tools/call`、`resources/read` 以及发现方法（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list` 和 `prompts/get`）同样需要 Bearer 令牌。
-- 未实现 GET SSE、资源订阅、列表变更通知、进度通知和 MCP Tasks。
+- 已支持 `GET /mcp` SSE 流、`resources/subscribe` / `resources/unsubscribe`、`notifications/resources/updated`、`notifications/resources/list_changed`、`Last-Event-ID` 回放（`EVENT_GAP`）以及异步任务 `notifications/turboism/job_completed` / `awaitTimeoutMs`；进度通知、`tools`/`prompts` 列表变更通知和 MCP Tasks 尚未实现。
 - 工作区切换和默认布局变更被有意设为不可用，因为运行时当前以 `turboism.host.unsafe` 对它们进行门控。
 - 基于句柄的 `EditorFileCommandRequest` 工作流（打开 `.cmo3`/`.can3`、导入 PSD、另存为、CSV 导入/导出、模板导入/导出、物理设置导出、通过包范围写入授权导出嵌入式 MOC3、导入动画场景、导出动作和替换模型）通过专用的 `turboism.documents.*` 工具公开，使用 `turboism.files.request_grant` 颁发的一次性 `UserFileHandle` 授权而不接受原始文件路径；外部文件副作用不可撤销（Undo），且原生 `EXECUTED` 不构成磁盘持久化或重新打开验证的证明。
 - 不公开通用 SDK 调用、反射、任意原生成员、shell 执行、原始路径、对话框自动化和生命周期注册 API。
@@ -607,11 +615,11 @@ url = "http://127.0.0.1:43123/mcp"
 
 `turboism.authoring.meshes.read`、`warps.read`、`rotations.read` 必须传入已发现的 `documentId`、`modelId`、`objectId`。首次省略 `snapshotId`，从 offset 0 开始；后续用同一 `snapshotId` 和 `nextOffset` 翻页。每页是同一个不可变 SDK 快照的 typed rows，不移动参数、选择或触发求值。这里提供 source/stored 数据，尚不提供 evaluated 几何。
 
-ArtMesh 的 `mesh_form` 行还返回 `opacity`：已准入的原生存储有限数值；selector 不可用或旧 SDK 实现未观察时为 `null`，未知不能当作 1。Morph 原始值不钳制，也不解释为普通形绝对透明度。该观察参与不可变快照相等性/CAS，顶点/绘制顺序写入与锚点计划保留原值；读取不写入透明度、不移动参数；普通透明度 writer 由 keyforms.write 另行准入。Warp/Rotation 透明度和存储颜色仍须独立契约。
+ArtMesh 的 `mesh_form` 行还返回 `opacity`：已准入的原生存储有限数值；selector 不可用或旧 SDK 实现未观察时为 `null`，未知不能当作 1。Morph 原始值不钳制，也不解释为普通形绝对透明度。该观察参与不可变快照相等性/CAS，顶点/绘制顺序写入与锚点计划保留原值；读取不写入透明度、不移动参数；普通关键形管理使用 `turboism.authoring.keyforms.manage`。Warp/Rotation 透明度和存储颜色仍须独立契约。
 
 `ordinary_write_support` 行现包含闭合的 `operationSelectors`：按对象类型返回 ART_MESH_POSITIONS、ART_MESH_DRAW_ORDERS、ART_MESH_VALUES（顶点/顺序）、ART_MESH_VALUES_WITH_OPACITY、WARP_CONTROL_POINTS 或 ROTATION_FORMS。透明度单独核对原生 selector 扩展，几何 PRESENT 可以与透明度 ABSENT 并存。缺失条目表示 UNKNOWN；旧 provider 返回空 map。这是快照时的 selector 观察，与 reviewedHost、historySelectors、transactionCoordinator、writePermission 和逐 form 资格分开；PRESENT 不授予写权限，也不绕过默认/共享/Morph/编辑状态/CAS/预算/事务检查。状态改变后重新发现，writer 仍实时核对。动态会话视图保留这些观察，并在通用 deformers.find/all 中保留实际 Warp/Rotation 类型和代际保护。
 
-rows 保留 source/form/parameter GUID、完整 axes/cells、共享引用、轴默认值及父级身份。不得根据第一个 key 推断默认形，不得把显示参数 ID 当成 GUID。坐标保留原生 SDK 值，不伪造父级变换或画布/像素转换。快照绑定 MCP 会话，5 分钟过期；最多 16 份，每份序列化 rows 4MiB、总计 16MiB、100,000 行，每页最多 512 行/240KiB。文档或历史改变后重新读取。缓存保留完整 SDK expected state 供后续 CAS，token 不授予写权限。存储几何写入使用独立 keyforms.write 契约；真实宿主验收仍待完成。
+rows 保留 source/form/parameter GUID、完整 axes/cells、共享引用、轴默认值及父级身份。不得根据第一个 key 推断默认形，不得把显示参数 ID 当成 GUID。坐标保留原生 SDK 值，不伪造父级变换或画布/像素转换。快照绑定 MCP 会话，5 分钟过期；最多 16 份，每份序列化 rows 4MiB、总计 16MiB、100,000 行，每页最多 512 行/240KiB。文档或历史改变后重新读取。缓存保留完整 SDK expected state 供后续 CAS，token 不授予写权限。普通关键形管理使用 `turboism.authoring.keyforms.manage`；真实宿主验收仍待完成。
 
 ### 多姿态渲染与裁剪
 
