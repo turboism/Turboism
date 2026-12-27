@@ -742,6 +742,54 @@
     "method": "selectedObjects",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent",
+    "method": "entryGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent",
+    "method": "targetGroupGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent",
+    "method": "targetName",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto",
+    "method": "entryGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto",
+    "method": "targetGroupGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto",
+    "method": "targetName",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/AuthoringTransactionLifecycleEvent",
     "method": "kind",
     "readOnly": true
@@ -1292,6 +1340,62 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/event/ModelUpdateEvent",
     "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent",
+    "method": "groupId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent",
+    "method": "groupName",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent",
+    "method": "modelIdentity",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent",
+    "method": "parameterIds",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto",
+    "method": "groupId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto",
+    "method": "groupName",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto",
+    "method": "modelIdentity",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto",
+    "method": "parameterIds",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterStructureLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/ParameterValueEvent",
@@ -2787,8 +2891,20 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "parameterControllerCalculationOrder",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "parameterControllerTracks",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "playheadFrame",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "previewBakeParameterControllers",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "startFrame",
@@ -2900,6 +3016,14 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "originPoint",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "paramCtrlGroupsEffect",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "parameterControllers",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",

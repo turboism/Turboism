@@ -34,6 +34,7 @@ import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
+import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceTrackRef;
@@ -1895,6 +1896,11 @@ public final class McpAnimationDomain {
                 "formEditEffect",
                 track.formEditEffect().map(McpAnimationDomain::projectFormEdit).orElse(null));
         out.put(
+                "paramCtrlGroupsEffect",
+                track.paramCtrlGroupsEffect()
+                        .map(effect -> projectParamCtrlGroupsEffect(effect, includeKeyframes, includeCapabilities))
+                        .orElse(null));
+        out.put(
                 "sceneTrackSettings",
                 track.sceneTrackSettings()
                         .map(McpAnimationDomain::projectSceneTrackSettings)
@@ -1927,6 +1933,42 @@ public final class McpAnimationDomain {
                 track.children().stream()
                         .map(child -> projectTrack(child, includeKeyframes, includeFormAnimation, includeCapabilities))
                         .toList());
+        return out;
+    }
+
+    private static Map<String, Object> projectParamCtrlGroupsEffect(
+            final AnimationParamCtrlGroupsEffect effect,
+            final boolean includeKeyframes,
+            final boolean includeCapabilities) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("active", effect.active());
+        out.put("name", effect.name());
+        out.put(
+                "groups",
+                effect.groups().stream()
+                        .map(group -> projectParamCtrlGroup(group, includeKeyframes, includeCapabilities))
+                        .toList());
+        out.put(
+                "markerAttributes",
+                effect.markerAttributes().stream()
+                        .map(attr -> projectAttribute(attr, includeKeyframes, includeCapabilities))
+                        .toList());
+        return out;
+    }
+
+    private static Map<String, Object> projectParamCtrlGroup(
+            final AnimationParamCtrlGroupsEffect.Group group,
+            final boolean includeKeyframes,
+            final boolean includeCapabilities) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("headControllerGuid", group.headControllerGuid());
+        out.put("expanded", group.expanded());
+        out.put("controllerGuids", group.controllerGuids());
+        out.put(
+                "blendAttribute",
+                group.blendAttribute()
+                        .map(attr -> projectAttribute(attr, includeKeyframes, includeCapabilities))
+                        .orElse(null));
         return out;
     }
 

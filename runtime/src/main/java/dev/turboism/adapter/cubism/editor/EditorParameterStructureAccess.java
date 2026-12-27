@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterStructureSelectorContract;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -40,6 +41,7 @@ final class EditorParameterStructureAccess {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter authoringWriter;
+    private volatile ParameterStructureLifecycleEvents lifecycleEvents;
 
     EditorParameterStructureAccess(
             final VerifiedMemberResolver resolver,
@@ -55,6 +57,10 @@ final class EditorParameterStructureAccess {
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+    }
+
+    void bindLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+        this.lifecycleEvents = events;
     }
 
     ParameterId create(
@@ -83,42 +89,66 @@ final class EditorParameterStructureAccess {
         }
         final Object parentGroup =
                 folderId.map(id -> requireGroup(source, model, id)).orElseGet(() -> rootGroup(source));
-        final Object hostId = resolver.construct(
-                "cubism.editor-model.parameter-id.create", definition.id().value());
-        final Object type = definition.type() == ParameterType.BLEND_SHAPE
-                ? resolver.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
-                : resolver.readStaticField("cubism.editor-model.parameter-source.type-normal");
-        final Object hostSource = resolver.construct(
-                "cubism.editor-model.parameter-source.create",
-                hostId,
-                definition.name(),
-                Float.valueOf(definition.minimumValue()),
-                Float.valueOf(definition.maximumValue()),
-                Float.valueOf(definition.defaultValue()),
-                "",
-                null,
-                type);
-        resolver.invoke(
-                "cubism.editor-model.parameter-source.set-repeat", hostSource, Boolean.valueOf(definition.repeat()));
-        final int index = groupChildCount(parentGroup);
-        final java.util.function.Supplier<Object> add = () -> resolver.invoke(
-                "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                groupHandler(parentGroup),
-                hostSource,
-                Integer.valueOf(index));
-        if (authoringCoordinator.ambientScopeActive()) {
-            writeCreatedParameter(identity, source, model, parentGroup, hostSource, definition.id(), add);
-        } else {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Create Parameter",
-                    add,
-                    () -> groupChildren(parentGroup).contains(hostSource));
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER;
+        final List<ParameterId> affectedIds = List.of(definition.id());
+        vetoOrThrow(operation, identity, affectedIds, folderId, Optional.empty(), "Turboism: Create Parameter");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, affectedIds, folderId, Optional.empty());
         }
-        modelGuard.requireCurrent(identity, model);
-        return definition.id();
+        boolean succeeded = false;
+        try {
+            final Object hostId = resolver.construct(
+                    "cubism.editor-model.parameter-id.create", definition.id().value());
+            final Object type = definition.type() == ParameterType.BLEND_SHAPE
+                    ? resolver.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
+                    : resolver.readStaticField("cubism.editor-model.parameter-source.type-normal");
+            final Object hostSource = resolver.construct(
+                    "cubism.editor-model.parameter-source.create",
+                    hostId,
+                    definition.name(),
+                    Float.valueOf(definition.minimumValue()),
+                    Float.valueOf(definition.maximumValue()),
+                    Float.valueOf(definition.defaultValue()),
+                    "",
+                    null,
+                    type);
+            resolver.invoke(
+                    "cubism.editor-model.parameter-source.set-repeat",
+                    hostSource,
+                    Boolean.valueOf(definition.repeat()));
+            final int index = groupChildCount(parentGroup);
+            final java.util.function.Supplier<Object> add = () -> resolver.invoke(
+                    "cubism.editor-model.parameter-group-handler.add-parameter-child",
+                    groupHandler(parentGroup),
+                    hostSource,
+                    Integer.valueOf(index));
+            if (authoringCoordinator.ambientScopeActive()) {
+                // On/After(true) below reflect this individual contribution joining the ambient
+                // transaction; if the outer transaction later rolls back, subscribers observe that
+                // via AuthoringTransactionLifecycleEvent.After.
+                writeCreatedParameter(identity, source, model, parentGroup, hostSource, definition.id(), add);
+            } else {
+                write(
+                        identity,
+                        source,
+                        model,
+                        "Turboism: Create Parameter",
+                        add,
+                        () -> groupChildren(parentGroup).contains(hostSource));
+            }
+            modelGuard.requireCurrent(identity, model);
+            if (events != null) {
+                events.on(operation, identity, affectedIds, folderId, Optional.empty());
+            }
+            succeeded = true;
+            return definition.id();
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, affectedIds, folderId, Optional.empty(), succeeded);
+            }
+        }
     }
 
     List<ParameterId> createMany(
@@ -160,62 +190,82 @@ final class EditorParameterStructureAccess {
                         + definition.id().value());
             }
         }
-        final List<Object> hostSources = new ArrayList<>(definitions.size());
-        final Object parentGroup =
-                folderId.map(id -> requireGroup(source, model, id)).orElseGet(() -> rootGroup(source));
-        final List<Supplier<Object>> undoSuppliers = new ArrayList<>(definitions.size());
-        final int firstIndex = groupChildCount(parentGroup);
-        for (ParameterDefinition definition : definitions) {
-            final Object hostId = resolver.construct(
-                    "cubism.editor-model.parameter-id.create", definition.id().value());
-            final Object type = definition.type() == ParameterType.BLEND_SHAPE
-                    ? resolver.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
-                    : resolver.readStaticField("cubism.editor-model.parameter-source.type-normal");
-            final Object hostSource = resolver.construct(
-                    "cubism.editor-model.parameter-source.create",
-                    hostId,
-                    definition.name(),
-                    Float.valueOf(definition.minimumValue()),
-                    Float.valueOf(definition.maximumValue()),
-                    Float.valueOf(definition.defaultValue()),
-                    "",
-                    null,
-                    type);
-            resolver.invoke(
-                    "cubism.editor-model.parameter-source.set-repeat",
-                    hostSource,
-                    Boolean.valueOf(definition.repeat()));
-            final int index = firstIndex + hostSources.size();
-            hostSources.add(hostSource);
-            undoSuppliers.add(() -> resolver.invoke(
-                    "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                    groupHandler(parentGroup),
-                    hostSource,
-                    Integer.valueOf(index)));
-        }
-        if (authoringCoordinator.ambientScopeActive()) {
-            for (int i = 0; i < hostSources.size(); i++) {
-                writeCreatedParameter(
-                        identity,
-                        source,
-                        model,
-                        parentGroup,
-                        hostSources.get(i),
-                        definitions.get(i).id(),
-                        undoSuppliers.get(i));
-            }
-        } else {
-            writeBatch(identity, source, model, "Turboism: Create Parameters", undoSuppliers, () -> {
-                final List<?> children = groupChildren(parentGroup);
-                return hostSources.stream().allMatch(children::contains);
-            });
-        }
-        modelGuard.requireCurrent(identity, model);
         final List<ParameterId> created = new ArrayList<>(definitions.size());
         for (ParameterDefinition definition : definitions) {
             created.add(definition.id());
         }
-        return List.copyOf(created);
+        final List<ParameterId> affectedIds = List.copyOf(created);
+        final Object parentGroup =
+                folderId.map(id -> requireGroup(source, model, id)).orElseGet(() -> rootGroup(source));
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETERS_BATCH;
+        vetoOrThrow(operation, identity, affectedIds, folderId, Optional.empty(), "Turboism: Create Parameters");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, affectedIds, folderId, Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            final List<Object> hostSources = new ArrayList<>(definitions.size());
+            final List<Supplier<Object>> undoSuppliers = new ArrayList<>(definitions.size());
+            final int firstIndex = groupChildCount(parentGroup);
+            for (ParameterDefinition definition : definitions) {
+                final Object hostId = resolver.construct(
+                        "cubism.editor-model.parameter-id.create",
+                        definition.id().value());
+                final Object type = definition.type() == ParameterType.BLEND_SHAPE
+                        ? resolver.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
+                        : resolver.readStaticField("cubism.editor-model.parameter-source.type-normal");
+                final Object hostSource = resolver.construct(
+                        "cubism.editor-model.parameter-source.create",
+                        hostId,
+                        definition.name(),
+                        Float.valueOf(definition.minimumValue()),
+                        Float.valueOf(definition.maximumValue()),
+                        Float.valueOf(definition.defaultValue()),
+                        "",
+                        null,
+                        type);
+                resolver.invoke(
+                        "cubism.editor-model.parameter-source.set-repeat",
+                        hostSource,
+                        Boolean.valueOf(definition.repeat()));
+                final int index = firstIndex + hostSources.size();
+                hostSources.add(hostSource);
+                undoSuppliers.add(() -> resolver.invoke(
+                        "cubism.editor-model.parameter-group-handler.add-parameter-child",
+                        groupHandler(parentGroup),
+                        hostSource,
+                        Integer.valueOf(index)));
+            }
+            if (authoringCoordinator.ambientScopeActive()) {
+                for (int i = 0; i < hostSources.size(); i++) {
+                    writeCreatedParameter(
+                            identity,
+                            source,
+                            model,
+                            parentGroup,
+                            hostSources.get(i),
+                            definitions.get(i).id(),
+                            undoSuppliers.get(i));
+                }
+            } else {
+                writeBatch(identity, source, model, "Turboism: Create Parameters", undoSuppliers, () -> {
+                    final List<?> children = groupChildren(parentGroup);
+                    return hostSources.stream().allMatch(children::contains);
+                });
+            }
+            modelGuard.requireCurrent(identity, model);
+            if (events != null) {
+                events.on(operation, identity, affectedIds, folderId, Optional.empty());
+            }
+            succeeded = true;
+            return affectedIds;
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, affectedIds, folderId, Optional.empty(), succeeded);
+            }
+        }
     }
 
     void removeMany(final String identity, final Object source, final Object model, final List<ParameterId> ids) {
@@ -250,11 +300,31 @@ final class EditorParameterStructureAccess {
                     parameterSet,
                     Boolean.TRUE));
         }
-        writeBatch(identity, source, model, "Turboism: Delete Parameters", undoSuppliers, () -> {
-            final Set<ParameterId> remaining = existingSourceIds(model);
-            return ids.stream().noneMatch(remaining::contains);
-        });
-        modelGuard.requireCurrent(identity, model);
+        final List<ParameterId> affectedIds = List.copyOf(ids);
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.REMOVE_PARAMETERS_BATCH;
+        vetoOrThrow(
+                operation, identity, affectedIds, Optional.empty(), Optional.empty(), "Turboism: Delete Parameters");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            writeBatch(identity, source, model, "Turboism: Delete Parameters", undoSuppliers, () -> {
+                final Set<ParameterId> remaining = existingSourceIds(model);
+                return ids.stream().noneMatch(remaining::contains);
+            });
+            modelGuard.requireCurrent(identity, model);
+            if (events != null) {
+                events.on(operation, identity, affectedIds, Optional.empty(), Optional.empty());
+            }
+            succeeded = true;
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, affectedIds, Optional.empty(), Optional.empty(), succeeded);
+            }
+        }
     }
 
     ParameterId copy(final String identity, final Object source, final Object model, final ParameterId id) {
@@ -272,43 +342,66 @@ final class EditorParameterStructureAccess {
         if (parentGroup == null) {
             throw new IllegalStateException("Editor parameter source has no parent group.");
         }
-        final Object hostId = resolver.invokeStatic(
-                "cubism.editor-model.model-handler.create-free-id-default",
-                modelHandler(source),
-                resolver.invoke("cubism.editor-model.parameter-source.id", current),
-                null,
-                Integer.valueOf(2),
-                null);
-        final Object type = hostType(current);
-        final Object hostSource = resolver.construct(
-                "cubism.editor-model.parameter-source.create",
-                hostId,
-                text(resolver.invoke("cubism.editor-model.parameter-source.name", current)),
-                number(resolver.invoke("cubism.editor-model.parameter-source.minimum", current)),
-                number(resolver.invoke("cubism.editor-model.parameter-source.maximum", current)),
-                number(resolver.invoke("cubism.editor-model.parameter-source.default", current)),
-                "",
-                null,
-                type);
-        final Object repeat = resolver.invoke("cubism.editor-model.parameter-source.repeat", current);
-        if (!(repeat instanceof Boolean value)) {
-            throw new IllegalStateException("Editor parameter repeat state is unavailable.");
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.COPY_PARAMETER;
+        final List<ParameterId> sourceIds = List.of(id);
+        vetoOrThrow(
+                operation, identity, sourceIds, Optional.empty(), Optional.empty(), "Turboism: Duplicate Parameter");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, sourceIds, Optional.empty(), Optional.empty());
         }
-        resolver.invoke("cubism.editor-model.parameter-source.set-repeat", hostSource, value);
-        final int index = childIndex(parentGroup, current) + 1;
-        write(
-                identity,
-                source,
-                model,
-                "Turboism: Duplicate Parameter",
-                () -> resolver.invoke(
-                        "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                        groupHandler(parentGroup),
-                        hostSource,
-                        Integer.valueOf(index)),
-                () -> groupChildren(parentGroup).contains(hostSource));
-        modelGuard.requireCurrent(identity, model);
-        return new ParameterId(text(resolver.invoke("cubism.editor-model.id.value", hostId)));
+        boolean succeeded = false;
+        List<ParameterId> settledIds = sourceIds;
+        try {
+            final Object hostId = resolver.invokeStatic(
+                    "cubism.editor-model.model-handler.create-free-id-default",
+                    modelHandler(source),
+                    resolver.invoke("cubism.editor-model.parameter-source.id", current),
+                    null,
+                    Integer.valueOf(2),
+                    null);
+            final Object type = hostType(current);
+            final Object hostSource = resolver.construct(
+                    "cubism.editor-model.parameter-source.create",
+                    hostId,
+                    text(resolver.invoke("cubism.editor-model.parameter-source.name", current)),
+                    number(resolver.invoke("cubism.editor-model.parameter-source.minimum", current)),
+                    number(resolver.invoke("cubism.editor-model.parameter-source.maximum", current)),
+                    number(resolver.invoke("cubism.editor-model.parameter-source.default", current)),
+                    "",
+                    null,
+                    type);
+            final Object repeat = resolver.invoke("cubism.editor-model.parameter-source.repeat", current);
+            if (!(repeat instanceof Boolean value)) {
+                throw new IllegalStateException("Editor parameter repeat state is unavailable.");
+            }
+            resolver.invoke("cubism.editor-model.parameter-source.set-repeat", hostSource, value);
+            final int index = childIndex(parentGroup, current) + 1;
+            write(
+                    identity,
+                    source,
+                    model,
+                    "Turboism: Duplicate Parameter",
+                    () -> resolver.invoke(
+                            "cubism.editor-model.parameter-group-handler.add-parameter-child",
+                            groupHandler(parentGroup),
+                            hostSource,
+                            Integer.valueOf(index)),
+                    () -> groupChildren(parentGroup).contains(hostSource));
+            modelGuard.requireCurrent(identity, model);
+            final ParameterId copiedId = new ParameterId(text(resolver.invoke("cubism.editor-model.id.value", hostId)));
+            settledIds = List.of(id, copiedId);
+            if (events != null) {
+                events.on(operation, identity, settledIds, Optional.empty(), Optional.empty());
+            }
+            succeeded = true;
+            return copiedId;
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, settledIds, Optional.empty(), Optional.empty(), succeeded);
+            }
+        }
     }
 
     void remove(final String identity, final Object source, final Object model, final ParameterId id) {
@@ -326,19 +419,38 @@ final class EditorParameterStructureAccess {
         final Object current = requireSource(source, model, id);
         final Object guid = resolver.invoke("cubism.editor-model.parameter-source.guid", current);
         final Object parameterSet = requireParameterSet(model);
-        write(
-                identity,
-                source,
-                model,
-                "Turboism: Delete Parameter",
-                () -> resolver.invoke(
-                        "cubism.editor-model.model-handler.remove-parameter",
-                        modelHandler(source),
-                        guid,
-                        parameterSet,
-                        Boolean.TRUE),
-                () -> !existingSourceIds(model).contains(id));
-        modelGuard.requireCurrent(identity, model);
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.REMOVE_PARAMETER;
+        final List<ParameterId> affectedIds = List.of(id);
+        vetoOrThrow(operation, identity, affectedIds, Optional.empty(), Optional.empty(), "Turboism: Delete Parameter");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            write(
+                    identity,
+                    source,
+                    model,
+                    "Turboism: Delete Parameter",
+                    () -> resolver.invoke(
+                            "cubism.editor-model.model-handler.remove-parameter",
+                            modelHandler(source),
+                            guid,
+                            parameterSet,
+                            Boolean.TRUE),
+                    () -> !existingSourceIds(model).contains(id));
+            modelGuard.requireCurrent(identity, model);
+            if (events != null) {
+                events.on(operation, identity, affectedIds, Optional.empty(), Optional.empty());
+            }
+            succeeded = true;
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, affectedIds, Optional.empty(), Optional.empty(), succeeded);
+            }
+        }
     }
 
     ParameterGroupId addGroup(final String identity, final Object source, final Object model, final String name) {
@@ -353,34 +465,58 @@ final class EditorParameterStructureAccess {
         if (name.isBlank()) throw new IllegalArgumentException("name must not be blank");
         modelGuard.requireCurrent(identity, model);
         final Object root = rootGroup(source);
-        final Object hostGroupId = resolver.invokeStatic(
-                "cubism.editor-model.model-handler.create-free-id-default",
-                modelHandler(source),
-                resolver.construct("cubism.editor-model.parameter-group-id.create", name),
-                null,
-                Integer.valueOf(2),
-                null);
-        // CParameterGroup's constructor Intrinsics.checkNotNullParameter rejects a null guid
-        // (verified host evidence: CParameterGroup(String, CParameterGroupGuid, CParameterGroupId)
-        // with CParameterGroupGuid.<init>()V no-arg constructor).
-        final Object guid = resolver.construct("cubism.editor-model.parameter-group-guid.create");
-        final Object hostGroup =
-                resolver.construct("cubism.editor-model.parameter-group.create", name, guid, hostGroupId);
-        resolver.invoke("cubism.editor-model.parameter-group.set-folder-opened", hostGroup, Boolean.FALSE);
-        final int index = groupChildCount(root);
-        write(
-                identity,
-                source,
-                model,
-                "Turboism: Create Parameter Folder",
-                () -> resolver.invoke(
-                        "cubism.editor-model.parameter-group-handler.add-group-child",
-                        groupHandler(root),
-                        hostGroup,
-                        Integer.valueOf(index)),
-                () -> groupChildren(root).contains(hostGroup));
-        modelGuard.requireCurrent(identity, model);
-        return new ParameterGroupId(text(resolver.invoke("cubism.editor-model.id.value", hostGroupId)));
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.CREATE_GROUP;
+        final Optional<String> groupNameOpt = Optional.of(name);
+        vetoOrThrow(
+                operation, identity, List.of(), Optional.empty(), groupNameOpt, "Turboism: Create Parameter Folder");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, List.of(), Optional.empty(), groupNameOpt);
+        }
+        boolean succeeded = false;
+        Optional<ParameterGroupId> createdGroupIdOpt = Optional.empty();
+        try {
+            final Object hostGroupId = resolver.invokeStatic(
+                    "cubism.editor-model.model-handler.create-free-id-default",
+                    modelHandler(source),
+                    resolver.construct("cubism.editor-model.parameter-group-id.create", name),
+                    null,
+                    Integer.valueOf(2),
+                    null);
+            // CParameterGroup's constructor Intrinsics.checkNotNullParameter rejects a null guid
+            // (verified host evidence: CParameterGroup(String, CParameterGroupGuid, CParameterGroupId)
+            // with CParameterGroupGuid.<init>()V no-arg constructor).
+            final Object guid = resolver.construct("cubism.editor-model.parameter-group-guid.create");
+            final Object hostGroup =
+                    resolver.construct("cubism.editor-model.parameter-group.create", name, guid, hostGroupId);
+            resolver.invoke("cubism.editor-model.parameter-group.set-folder-opened", hostGroup, Boolean.FALSE);
+            final int index = groupChildCount(root);
+            write(
+                    identity,
+                    source,
+                    model,
+                    "Turboism: Create Parameter Folder",
+                    () -> resolver.invoke(
+                            "cubism.editor-model.parameter-group-handler.add-group-child",
+                            groupHandler(root),
+                            hostGroup,
+                            Integer.valueOf(index)),
+                    () -> groupChildren(root).contains(hostGroup));
+            modelGuard.requireCurrent(identity, model);
+            final ParameterGroupId createdGroupId =
+                    new ParameterGroupId(text(resolver.invoke("cubism.editor-model.id.value", hostGroupId)));
+            createdGroupIdOpt = Optional.of(createdGroupId);
+            if (events != null) {
+                events.on(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt);
+            }
+            succeeded = true;
+            return createdGroupId;
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt, succeeded);
+            }
+        }
     }
 
     void removeGroup(final String identity, final Object source, final Object model, final ParameterGroupId id) {
@@ -401,20 +537,39 @@ final class EditorParameterStructureAccess {
             throw new IllegalArgumentException("The root parameter folder cannot be deleted.");
         }
         final Object parameterSet = requireParameterSet(model);
-        write(
-                identity,
-                source,
-                model,
-                "Turboism: Delete Parameter Folder",
-                () -> resolver.invoke(
-                        "cubism.editor-model.parameter-group-handler.remove-descendant",
-                        groupHandler(parent),
-                        group,
-                        parameterSet,
-                        Boolean.TRUE,
-                        Boolean.TRUE),
-                () -> !groupChildren(parent).contains(group));
-        modelGuard.requireCurrent(identity, model);
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.REMOVE_GROUP;
+        final Optional<ParameterGroupId> groupIdOpt = Optional.of(id);
+        vetoOrThrow(operation, identity, List.of(), groupIdOpt, Optional.empty(), "Turboism: Delete Parameter Folder");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, List.of(), groupIdOpt, Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            write(
+                    identity,
+                    source,
+                    model,
+                    "Turboism: Delete Parameter Folder",
+                    () -> resolver.invoke(
+                            "cubism.editor-model.parameter-group-handler.remove-descendant",
+                            groupHandler(parent),
+                            group,
+                            parameterSet,
+                            Boolean.TRUE,
+                            Boolean.TRUE),
+                    () -> !groupChildren(parent).contains(group));
+            modelGuard.requireCurrent(identity, model);
+            if (events != null) {
+                events.on(operation, identity, List.of(), groupIdOpt, Optional.empty());
+            }
+            succeeded = true;
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, List.of(), groupIdOpt, Optional.empty(), succeeded);
+            }
+        }
     }
 
     void renameGroup(
@@ -443,19 +598,42 @@ final class EditorParameterStructureAccess {
         final Object group = requireGroup(source, model, id);
         final Object current = resolver.invoke("cubism.editor-model.parameter-group.name", group);
         if (current instanceof String existing && existing.equals(name)) return;
-        write(
-                identity,
-                source,
-                model,
-                "Turboism: Rename Parameter Folder",
-                () -> {
-                    final Object undo = resolver.construct(
-                            "cubism.editor-model.simple-undo.create", "Turboism: Rename Parameter Folder", group, null);
-                    resolver.invoke("cubism.editor-model.parameter-group.set-name", group, name);
-                    return undo;
-                },
-                () -> name.equals(resolver.invoke("cubism.editor-model.parameter-group.name", group)));
-        modelGuard.requireCurrent(identity, model);
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.RENAME_GROUP;
+        final Optional<ParameterGroupId> groupIdOpt = Optional.of(id);
+        final Optional<String> groupNameOpt = Optional.of(name);
+        vetoOrThrow(operation, identity, List.of(), groupIdOpt, groupNameOpt, "Turboism: Rename Parameter Folder");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, List.of(), groupIdOpt, groupNameOpt);
+        }
+        boolean succeeded = false;
+        try {
+            write(
+                    identity,
+                    source,
+                    model,
+                    "Turboism: Rename Parameter Folder",
+                    () -> {
+                        final Object undo = resolver.construct(
+                                "cubism.editor-model.simple-undo.create",
+                                "Turboism: Rename Parameter Folder",
+                                group,
+                                null);
+                        resolver.invoke("cubism.editor-model.parameter-group.set-name", group, name);
+                        return undo;
+                    },
+                    () -> name.equals(resolver.invoke("cubism.editor-model.parameter-group.name", group)));
+            modelGuard.requireCurrent(identity, model);
+            if (events != null) {
+                events.on(operation, identity, List.of(), groupIdOpt, groupNameOpt);
+            }
+            succeeded = true;
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, List.of(), groupIdOpt, groupNameOpt, succeeded);
+            }
+        }
     }
 
     void moveParameter(
@@ -504,19 +682,56 @@ final class EditorParameterStructureAccess {
             throw new IllegalArgumentException("insertIndex is outside the target folder's mixed children.");
         }
         if (oldIndex == index) return;
-        write(
-                identity,
-                source,
-                model,
-                "Turboism: Move Parameter",
-                () -> resolver.invoke(
-                        "cubism.editor-model.model-handler.move-parameter",
-                        modelHandler(source),
-                        targetGroup,
-                        current,
-                        Integer.valueOf(index)),
-                () -> groupChildren(targetGroup).indexOf(current) == index);
-        modelGuard.requireCurrent(identity, model);
+        final ParameterStructureLifecycleEvent.Operation operation =
+                ParameterStructureLifecycleEvent.Operation.MOVE_PARAMETER;
+        final List<ParameterId> affectedIds = List.of(parameterId);
+        final Optional<ParameterGroupId> groupIdOpt = Optional.of(targetGroupId);
+        vetoOrThrow(operation, identity, affectedIds, groupIdOpt, Optional.empty(), "Turboism: Move Parameter");
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            events.before(operation, identity, affectedIds, groupIdOpt, Optional.empty());
+        }
+        boolean succeeded = false;
+        try {
+            write(
+                    identity,
+                    source,
+                    model,
+                    "Turboism: Move Parameter",
+                    () -> resolver.invoke(
+                            "cubism.editor-model.model-handler.move-parameter",
+                            modelHandler(source),
+                            targetGroup,
+                            current,
+                            Integer.valueOf(index)),
+                    () -> groupChildren(targetGroup).indexOf(current) == index);
+            modelGuard.requireCurrent(identity, model);
+            if (events != null) {
+                events.on(operation, identity, affectedIds, groupIdOpt, Optional.empty());
+            }
+            succeeded = true;
+        } finally {
+            if (events != null) {
+                events.after(operation, identity, affectedIds, groupIdOpt, Optional.empty(), succeeded);
+            }
+        }
+    }
+
+    private void vetoOrThrow(
+            final ParameterStructureLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final List<ParameterId> parameterIds,
+            final Optional<ParameterGroupId> groupId,
+            final Optional<String> groupName,
+            final String label) {
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events == null) {
+            return;
+        }
+        final Optional<String> vetoReason = events.veto(operation, modelIdentity, parameterIds, groupId, groupName);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
     }
 
     private void requireAuthorization() {

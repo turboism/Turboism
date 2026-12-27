@@ -349,10 +349,10 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         if (closed) {
             return;
         }
-        if (!SwingUtilities.isEventDispatchThread()) {
-            EdtDispatch.post("physics panel surface close", this::close);
-            return;
-        }
+        EdtDispatch.post("physics panel surface close", this::closeOnEdt);
+    }
+
+    private void closeOnEdt() {
         if (closed) {
             return;
         }

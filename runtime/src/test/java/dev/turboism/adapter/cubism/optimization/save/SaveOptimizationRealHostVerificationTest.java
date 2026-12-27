@@ -526,7 +526,8 @@ public final class SaveOptimizationRealHostVerificationTest {
     private static List<Path> discoverAllTwentyOneJars() throws IOException {
         final Path home = Path.of(System.getProperty("user.home"));
         final List<Path> jars = new ArrayList<>();
-        final Path artifactsDir = home.resolve(ARTIFACTS_DIR_NAME);
+        final Path artifactsDir = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
+                home.resolve(ARTIFACTS_DIR_NAME));
         if (Files.isDirectory(artifactsDir)) {
             try (var dirs = Files.list(artifactsDir)) {
                 dirs.filter(Files::isDirectory)

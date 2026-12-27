@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
+import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
@@ -14,6 +15,7 @@ import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.nio.file.Path;
 import java.util.List;
@@ -469,5 +471,30 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
                 checked.startFrame(),
                 checked.options(),
                 checked.commitToTrack());
+    }
+
+    @Override
+    public Optional<ParameterControllers> parameterControllers() {
+        facade.requireModelRead("model.animationTrack.parameterControllers");
+        return delegate.parameterControllers()
+                .map(controllers -> new PermissionCheckedParameterControllers(facade, delegate.guid(), controllers));
+    }
+
+    @Override
+    public Optional<AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
+        facade.requireModelRead("model.animationTrack.paramCtrlGroupsEffect");
+        return delegate.paramCtrlGroupsEffect().map(effect -> {
+            final List<AnimationParamCtrlGroupsEffect.Group> wrappedGroups = effect.groups().stream()
+                    .map(group -> new AnimationParamCtrlGroupsEffect.Group(
+                            group.headControllerGuid(),
+                            group.controllerGuids(),
+                            group.expanded(),
+                            group.blendAttribute().map(attr -> new PermissionCheckedAnimationAttribute(facade, attr))))
+                    .toList();
+            final List<AnimationAttribute> wrappedAttrs = effect.markerAttributes().stream()
+                    .map(attr -> (AnimationAttribute) new PermissionCheckedAnimationAttribute(facade, attr))
+                    .toList();
+            return new AnimationParamCtrlGroupsEffect(effect.active(), effect.name(), wrappedGroups, wrappedAttrs);
+        });
     }
 }

@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import dev.turboism.plugin.mcp.geometry.McpAtlasLayout;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
@@ -372,13 +373,13 @@ public final class McpAtlasDomain implements AutoCloseable {
 
     private TextureAtlasLayoutConstraints effectiveConstraints(
             TextureAtlasLayoutConstraints base, Map<String, Object> args) {
-        int pageWidth = optionalInt(args, "pageWidth", base.pageWidth());
-        int pageHeight = optionalInt(args, "pageHeight", base.pageHeight());
-        int edgeMargin = optionalInt(args, "edgeMargin", base.edgeMargin());
-        int itemPadding = optionalInt(args, "itemPadding", base.itemPadding());
-        int maxPages = optionalInt(args, "maxPages", base.maxPages());
-        boolean allowRotation = optionalBoolean(args, "allowRotation", base.allowRotation());
-        boolean allowScaling = optionalBoolean(args, "allowScaling", base.allowScaling());
+        int pageWidth = McpToolArgParsers.optionalInt(args, "pageWidth", base.pageWidth());
+        int pageHeight = McpToolArgParsers.optionalInt(args, "pageHeight", base.pageHeight());
+        int edgeMargin = McpToolArgParsers.optionalInt(args, "edgeMargin", base.edgeMargin());
+        int itemPadding = McpToolArgParsers.optionalInt(args, "itemPadding", base.itemPadding());
+        int maxPages = McpToolArgParsers.optionalInt(args, "maxPages", base.maxPages());
+        boolean allowRotation = McpToolArgParsers.optionalBoolean(args, "allowRotation", base.allowRotation());
+        boolean allowScaling = McpToolArgParsers.optionalBoolean(args, "allowScaling", base.allowScaling());
         if (edgeMargin < base.edgeMargin()
                 || itemPadding < base.itemPadding()
                 || maxPages > base.maxPages()
@@ -502,10 +503,10 @@ public final class McpAtlasDomain implements AutoCloseable {
                 String selectError = applyAlgorithmSelection(registry, args);
                 if (selectError != null) return error(selectError);
             }
-            int margin = optionalInt(args, "margin", TextureAtlasAutoLayoutOptions.DEFAULT_MARGIN);
+            int margin = McpToolArgParsers.optionalInt(args, "margin", TextureAtlasAutoLayoutOptions.DEFAULT_MARGIN);
             boolean allowRotation = args.get("allowRotation") == null || Boolean.TRUE.equals(args.get("allowRotation"));
             boolean useModelImageBounds = Boolean.TRUE.equals(args.get("useModelImageBounds"));
-            double scale = optionalDouble(args, "scale", TextureAtlasAutoLayoutOptions.AUTO_SCALE);
+            double scale = McpToolArgParsers.optionalDouble(args, "scale", TextureAtlasAutoLayoutOptions.AUTO_SCALE);
             var options = new TextureAtlasAutoLayoutOptions(margin, allowRotation, useModelImageBounds, scale);
             if (!editor.runAutoLayout(options)) return error("UNAVAILABLE");
         } else if (ACTION_TRANSFORM_ITEMS.equals(action)) {
@@ -559,31 +560,13 @@ public final class McpAtlasDomain implements AutoCloseable {
             if (!(entry instanceof Map<?, ?> row)) throw new IllegalArgumentException();
             String textureId = McpDomainSupport.text(row.get("textureId"), 4096);
             Integer pageIndex = row.get("pageIndex") == null ? null : McpAtlasLayout.integer(row.get("pageIndex"));
-            Double x = optionalNullableDouble(row, "x");
-            Double y = optionalNullableDouble(row, "y");
-            Double rotationDegrees = optionalNullableDouble(row, "rotationDegrees");
-            Double scale = optionalNullableDouble(row, "scale");
+            Double x = McpToolArgParsers.optionalNullableDouble(row, "x");
+            Double y = McpToolArgParsers.optionalNullableDouble(row, "y");
+            Double rotationDegrees = McpToolArgParsers.optionalNullableDouble(row, "rotationDegrees");
+            Double scale = McpToolArgParsers.optionalNullableDouble(row, "scale");
             result.add(new TextureAtlasItemTransform(textureId, pageIndex, x, y, rotationDegrees, scale));
         }
         return List.copyOf(result);
-    }
-
-    private static double optionalDouble(Map<String, Object> args, String key, double fallback) {
-        Object value = args.get(key);
-        if (value == null) return fallback;
-        if (!(value instanceof Number number)) throw new IllegalArgumentException();
-        double parsed = number.doubleValue();
-        if (!Double.isFinite(parsed)) throw new IllegalArgumentException();
-        return parsed;
-    }
-
-    private static Double optionalNullableDouble(Map<?, ?> args, String key) {
-        Object value = args.get(key);
-        if (value == null) return null;
-        if (!(value instanceof Number number)) throw new IllegalArgumentException();
-        double parsed = number.doubleValue();
-        if (!Double.isFinite(parsed)) throw new IllegalArgumentException();
-        return parsed;
     }
 
     private Map<String, Object> windowSnapshot(
@@ -734,18 +717,6 @@ public final class McpAtlasDomain implements AutoCloseable {
                 "modelImageCount", summary.imageCount(),
                 "atlasCount", summary.pageCount(),
                 "sizeDistribution", buckets);
-    }
-
-    private static int optionalInt(Map<String, Object> args, String key, int fallback) {
-        Object value = args.get(key);
-        return value == null ? fallback : McpAtlasLayout.integer(value);
-    }
-
-    private static boolean optionalBoolean(Map<String, Object> args, String key, boolean fallback) {
-        Object value = args.get(key);
-        if (value == null) return fallback;
-        if (!(value instanceof Boolean b)) throw new IllegalArgumentException();
-        return b;
     }
 
     private Map<String, Object> apply(Map<String, Object> args) {

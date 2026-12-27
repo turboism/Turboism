@@ -129,6 +129,19 @@ final class PythonProtocolNegotiationAndRemapTest {
     }
 
     @Test
+    void buildHelloAckFrameAdvertisesSubscribeDescriptorCapability() {
+        final PythonHostManager.HelloHandshakeResult handshake =
+                new PythonHostManager.HelloHandshakeResult(true, "audit-hook-only", 3, false);
+        final Map<String, Object> helloAck = PythonHostManager.buildHelloAckFrame(handshake);
+        assertEquals("HELLO_ACK", helloAck.get("t"));
+        assertEquals(3, helloAck.get("v"));
+        assertEquals(Boolean.FALSE, helloAck.get("syncRequired"));
+        assertTrue(helloAck.get("capabilities") instanceof List<?>);
+        final List<?> caps = (List<?>) helloAck.get("capabilities");
+        assertTrue(caps.contains(PythonHostManager.CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR));
+    }
+
+    @Test
     void buildMethodIdRemapResolvesPresentKeysAndMarksAbsentKeysUnmapped() throws Exception {
         final int knownHostId = GeneratedSdkDispatcher.INSTANCE.resolveMethodIdByKey(
                 "dev.turboism.sdk.cubism.id.ParameterId#<init>:(Ljava/lang/String;)V:M");
@@ -255,6 +268,42 @@ final class PythonProtocolNegotiationAndRemapTest {
                     () -> "Matched script failed: " + result.failure() + " / " + result.output());
             assertTrue(result.output().contains("MATCHED_OK:"), result.output());
             assertFalse(host.activeWorkerHasMethodIdRemap(), "Matched worker must run with null remap table");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void matchedWorkerReceivesHostCapabilitiesFromHelloAck() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final DisposableScope scope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .permissions(List.of())
+                .build();
+        writeScript("cap-worker", "proto.capabilities", List.of(), """
+                from turboism._runtime import _current_connection
+
+                conn = _current_connection()
+                assert conn.has_capability("event_bus.subscribe_descriptor")
+                assert not conn.has_capability("nonexistent.capability")
+                print("CAPS_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service = new RuntimeScriptService(home, context, scope, host, ignored -> {});
+            final ScriptRunResult result = service.run(
+                            new ScriptRunRequest(new ScriptId("proto.capabilities"), Map.of()))
+                    .completion()
+                    .toCompletableFuture()
+                    .get(20, TimeUnit.SECONDS);
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    result.status(),
+                    () -> "Capability script failed: " + result.failure() + " / " + result.output());
+            assertTrue(result.output().contains("CAPS_OK"), result.output());
         } finally {
             scope.close();
         }

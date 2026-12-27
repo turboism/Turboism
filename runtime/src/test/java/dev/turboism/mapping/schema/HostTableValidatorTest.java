@@ -169,4 +169,49 @@ class HostTableValidatorTest {
         assertTrue(
                 errors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_CONFLICTING_OVERRIDE")), "Errors: " + errors);
     }
+
+    @Test
+    void rejectsRawObfuscatedClassInDefaultAndOverridesWhileAllowingCatalogSymbolsAndNonObfuscatedNames()
+            throws Exception {
+        final List<String> versions = reviewedVersions();
+        final String oldest = versions.get(0);
+        final HostTableValidator validator = new HostTableValidator(versions, Set.of("cubism.partPackageConstants"));
+
+        final JsonNode rawTable = MAPPER.readTree(String.format("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/h"],
+                  "overrides": {
+                    "%s": ["com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/g"]
+                  }
+                }
+                """, oldest));
+        final List<SchemaValidationError> rawErrors = validator.validate(rawTable, "raw-obf.json");
+        assertTrue(
+                rawErrors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
+                                && e.path().equals("default[1]")),
+                "Expected raw obfuscated default error, got: " + rawErrors);
+        assertTrue(
+                rawErrors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
+                                && e.path().equals("overrides." + oldest + "[1]")),
+                "Expected raw obfuscated override error, got: " + rawErrors);
+
+        final JsonNode validTable = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [
+                    "com/live2d/cubism/CEAppCtrl",
+                    "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
+                    "jp/noids/graphics/UtImage",
+                    "@cubism.partPackageConstants"
+                  ]
+                }
+                """);
+        final List<SchemaValidationError> validErrors = validator.validate(validTable, "valid.json");
+        assertTrue(validErrors.isEmpty(), "Expected no errors for non-obfuscated + @catalog entries: " + validErrors);
+    }
 }

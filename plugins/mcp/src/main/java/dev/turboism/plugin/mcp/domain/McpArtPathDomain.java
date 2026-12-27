@@ -9,6 +9,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -199,8 +200,8 @@ public final class McpArtPathDomain {
 
     private Map<String, Object> list(final Map<String, Object> arguments) {
         only(arguments, "operation", "offset", "limit", McpListQuery.EXPECTED_STATE);
-        final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
-        final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
+        final int offset = McpToolArgParsers.optionalInt(arguments, "offset", 0, 0, Integer.MAX_VALUE);
+        final int limit = McpToolArgParsers.optionalInt(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
         final Context context = context();
         SUPPORT.verifyReadExpectedState(arguments, context);
         return SUPPORT.success(
@@ -216,8 +217,8 @@ public final class McpArtPathDomain {
 
     private Map<String, Object> brushes(final Map<String, Object> arguments) {
         only(arguments, "operation", "offset", "limit", McpListQuery.EXPECTED_STATE);
-        final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
-        final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
+        final int offset = McpToolArgParsers.optionalInt(arguments, "offset", 0, 0, Integer.MAX_VALUE);
+        final int limit = McpToolArgParsers.optionalInt(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
         final Context context = context();
         SUPPORT.verifyReadExpectedState(arguments, context);
         return SUPPORT.success(
@@ -302,7 +303,7 @@ public final class McpArtPathDomain {
         final String id = requiredString(arguments, "id");
         final ArtPath value = context.artPaths().find(new ArtPathId(id));
         final Integer pointIndex = arguments.containsKey("pointIndex") && arguments.get("pointIndex") != null
-                ? requiredInteger(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1)
+                ? McpToolArgParsers.requiredInt(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1)
                 : null;
         final List<ArtPathPointBinding> bindings = pointIndex != null
                 ? value.pointBinding(pointIndex).map(List::of).orElse(List.of())
@@ -561,13 +562,13 @@ public final class McpArtPathDomain {
                 "expectedState");
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
-        final String name = requiredBoundedString(arguments, "name", 1, 1024);
+        final String name = McpToolArgParsers.requiredBoundedString(arguments, "name", 1, 1024);
         final List<ArtPathPoint> controlPoints = parseControlPoints(arguments.get("controlPoints"));
         final boolean closed = arguments.containsKey("closed")
                 && arguments.get("closed") != null
-                && requiredBoolean(arguments, "closed");
-        final Optional<String> brushGuid = optionalNullableBoundedString(arguments, "brushGuid", 1, 256);
-        final Optional<String> curveType = optionalNullableBoundedString(arguments, "curveType", 1, 64);
+                && McpToolArgParsers.requiredBoolean(arguments, "closed");
+        final Optional<String> brushGuid = McpToolArgParsers.optionalBoundedString(arguments, "brushGuid", 1, 256);
+        final Optional<String> curveType = McpToolArgParsers.optionalBoundedString(arguments, "curveType", 1, 64);
         final Optional<ArtPathLineAlignment> lineAlignment = parseOptionalLineAlignment(arguments);
         final Optional<ModelObjectReference> parent = parseOptionalParentReference(arguments.get("parent"));
         final ArtPathGeometry geometry =
@@ -593,16 +594,19 @@ public final class McpArtPathDomain {
                 "expectedState");
         final List<ArtPathPoint> controlPoints =
                 arguments.containsKey("controlPoints") ? parseControlPoints(arguments.get("controlPoints")) : null;
-        final Boolean closed = arguments.containsKey("closed") ? requiredBoolean(arguments, "closed") : null;
-        final String curveType =
-                arguments.containsKey("curveType") ? requiredBoundedString(arguments, "curveType", 1, 64) : null;
+        final Boolean closed =
+                arguments.containsKey("closed") ? McpToolArgParsers.requiredBoolean(arguments, "closed") : null;
+        final String curveType = arguments.containsKey("curveType")
+                ? McpToolArgParsers.requiredBoundedString(arguments, "curveType", 1, 64)
+                : null;
         final ArtPathLineAlignment lineAlignment =
                 arguments.containsKey("lineAlignment") ? parseLineAlignment(arguments.get("lineAlignment")) : null;
         final List<ArtMeshId> clippingMaskIds = arguments.containsKey("clippingMaskIds")
                 ? parseClippingMaskIds(arguments.get("clippingMaskIds"))
                 : null;
-        final Boolean invertClippingMask =
-                arguments.containsKey("invertClippingMask") ? requiredBoolean(arguments, "invertClippingMask") : null;
+        final Boolean invertClippingMask = arguments.containsKey("invertClippingMask")
+                ? McpToolArgParsers.requiredBoolean(arguments, "invertClippingMask")
+                : null;
         if (controlPoints == null
                 && closed == null
                 && curveType == null
@@ -625,8 +629,9 @@ public final class McpArtPathDomain {
 
     private Map<String, Object> bindPoint(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "pointIndex", "targetArtMeshId", "surfacePoint", "expectedState");
-        final int pointIndex = requiredInteger(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1);
-        final ArtMeshId targetArtMeshId = new ArtMeshId(requiredBoundedString(arguments, "targetArtMeshId", 1, 256));
+        final int pointIndex = McpToolArgParsers.requiredInt(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1);
+        final ArtMeshId targetArtMeshId =
+                new ArtMeshId(McpToolArgParsers.requiredBoundedString(arguments, "targetArtMeshId", 1, 256));
         final TriangleSurfacePoint surfacePoint = parseTriangleSurfacePoint(arguments.get("surfacePoint"));
         return mutate(
                 arguments,
@@ -637,7 +642,7 @@ public final class McpArtPathDomain {
 
     private Map<String, Object> unbindPoint(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "pointIndex", "expectedState");
-        final int pointIndex = requiredInteger(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1);
+        final int pointIndex = McpToolArgParsers.requiredInt(arguments, "pointIndex", 0, MAX_CONTROL_POINTS - 1);
         return mutate(
                 arguments,
                 "unbind_point",
@@ -659,7 +664,7 @@ public final class McpArtPathDomain {
         if (!arguments.containsKey("brushGuid")) {
             throw new IllegalArgumentException("set_brush requires brushGuid (string or null)");
         }
-        final Optional<String> brushGuid = optionalNullableBoundedString(arguments, "brushGuid", 1, 256);
+        final Optional<String> brushGuid = McpToolArgParsers.optionalBoundedString(arguments, "brushGuid", 1, 256);
         return mutate(
                 arguments,
                 "set_brush",
@@ -669,13 +674,13 @@ public final class McpArtPathDomain {
 
     private Map<String, Object> rename(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "name", "expectedState");
-        final String requested = requiredBoundedString(arguments, "name", 1, 1024);
+        final String requested = McpToolArgParsers.requiredBoundedString(arguments, "name", 1, 1024);
         return mutate(arguments, "rename", requiredString(arguments, "id"), (model, value) -> value.setName(requested));
     }
 
     private Map<String, Object> setId(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "newId", "expectedState");
-        final String newId = requiredBoundedString(arguments, "newId", 1, 256);
+        final String newId = McpToolArgParsers.requiredBoundedString(arguments, "newId", 1, 256);
         return mutate(arguments, "set_id", newId, (model, value) -> value.setId(new ArtPathId(newId)));
     }
 
@@ -696,15 +701,20 @@ public final class McpArtPathDomain {
                 "userData",
                 "lineAlignment",
                 "expectedState");
-        final Float opacity = arguments.containsKey("opacity") ? requiredFloat(arguments, "opacity", 0.0F, 1.0F) : null;
-        final Integer drawOrder =
-                arguments.containsKey("drawOrder") ? requiredInteger(arguments, "drawOrder", 0, 1000) : null;
-        final Boolean visible = arguments.containsKey("visible") ? requiredBoolean(arguments, "visible") : null;
-        final Boolean locked = arguments.containsKey("locked") ? requiredBoolean(arguments, "locked") : null;
+        final Float opacity = arguments.containsKey("opacity")
+                ? McpToolArgParsers.requiredFloat(arguments, "opacity", 0.0F, 1.0F)
+                : null;
+        final Integer drawOrder = arguments.containsKey("drawOrder")
+                ? McpToolArgParsers.requiredInt(arguments, "drawOrder", 0, 1000)
+                : null;
+        final Boolean visible =
+                arguments.containsKey("visible") ? McpToolArgParsers.requiredBoolean(arguments, "visible") : null;
+        final Boolean locked =
+                arguments.containsKey("locked") ? McpToolArgParsers.requiredBoolean(arguments, "locked") : null;
         final Map<String, Object> parent = arguments.containsKey("parent") && arguments.get("parent") != null
                 ? copyObject(arguments.get("parent"), "parent")
                 : null;
-        final int parentIndex = optionalInteger(arguments, "parentIndex", -1, -1, Integer.MAX_VALUE);
+        final int parentIndex = McpToolArgParsers.optionalInt(arguments, "parentIndex", -1, -1, Integer.MAX_VALUE);
         final ColorComposition colorComposition = arguments.containsKey("colorComposition")
                 ? parseColorComposition(arguments.get("colorComposition"))
                 : null;
@@ -732,7 +742,7 @@ public final class McpArtPathDomain {
         }
         final String parentKind =
                 parent == null ? null : requiredString(parent, "kind").toLowerCase(Locale.ROOT);
-        final String parentId = parent == null ? null : requiredBoundedString(parent, "id", 1, 256);
+        final String parentId = parent == null ? null : McpToolArgParsers.requiredBoundedString(parent, "id", 1, 256);
         if (parent != null) {
             only(parent, "kind", "id");
             if (!"part".equals(parentKind)
@@ -780,7 +790,7 @@ public final class McpArtPathDomain {
                 "expectedState");
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
-        final String name = requiredBoundedString(arguments, "name", 1, 1024);
+        final String name = McpToolArgParsers.requiredBoundedString(arguments, "name", 1, 1024);
         final ArtPathBrushSpec spec = parseBrushSpec(arguments, Optional.of(name), false);
         final ArtPathBrushPreset created = beforeContext.artPaths().createBrush(spec);
         final Context afterContext = context();
@@ -813,13 +823,13 @@ public final class McpArtPathDomain {
                 "expectedState");
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
-        final String brushGuid = requiredBoundedString(arguments, "brushGuid", 1, 256);
+        final String brushGuid = McpToolArgParsers.requiredBoundedString(arguments, "brushGuid", 1, 256);
         final Optional<String> name = arguments.containsKey("name") && arguments.get("name") != null
-                ? Optional.of(requiredBoundedString(arguments, "name", 1, 1024))
+                ? Optional.of(McpToolArgParsers.requiredBoundedString(arguments, "name", 1, 1024))
                 : Optional.empty();
         final boolean clearTextureInput = arguments.containsKey("clearTextureInput")
                 && arguments.get("clearTextureInput") != null
-                && requiredBoolean(arguments, "clearTextureInput");
+                && McpToolArgParsers.requiredBoolean(arguments, "clearTextureInput");
         final ArtPathBrushSpec spec = parseBrushSpec(arguments, name, clearTextureInput);
         if (spec.name().isEmpty()
                 && spec.id().isEmpty()
@@ -856,7 +866,7 @@ public final class McpArtPathDomain {
         only(arguments, "operation", "brushGuid", "expectedState");
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
-        final String brushGuid = requiredBoundedString(arguments, "brushGuid", 1, 256);
+        final String brushGuid = McpToolArgParsers.requiredBoundedString(arguments, "brushGuid", 1, 256);
         final ArtPathBrushPreset existing = findBrush(beforeContext.artPaths(), brushGuid)
                 .orElseThrow(() -> new NoSuchElementException("ArtPath brush not found: " + brushGuid));
         final Map<String, Object> before = brushPreset(existing);
@@ -885,11 +895,14 @@ public final class McpArtPathDomain {
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
         final ArtPathDefaultBrushSetting before = beforeContext.artPaths().defaultBrushSetting();
-        final float width = hasWidth ? requiredFloat(arguments, "width", 0.0F, Float.MAX_VALUE) : before.width();
-        final float opacity = hasOpacity ? requiredFloat(arguments, "opacity", 0.0F, 1.0F) : before.opacity();
+        final float width =
+                hasWidth ? McpToolArgParsers.requiredFloat(arguments, "width", 0.0F, Float.MAX_VALUE) : before.width();
+        final float opacity =
+                hasOpacity ? McpToolArgParsers.requiredFloat(arguments, "opacity", 0.0F, 1.0F) : before.opacity();
         final Color color = hasColor ? parseColor(arguments.get("color")) : before.color();
-        final Optional<String> brushGuid =
-                hasBrushGuid ? optionalNullableBoundedString(arguments, "brushGuid", 1, 256) : before.brushGuid();
+        final Optional<String> brushGuid = hasBrushGuid
+                ? McpToolArgParsers.optionalBoundedString(arguments, "brushGuid", 1, 256)
+                : before.brushGuid();
         final ArtPathDefaultBrushSetting target = new ArtPathDefaultBrushSetting(width, opacity, color, brushGuid);
         final Map<String, Object> beforeMap = defaultBrushSettingMap(before);
         final ArtPathDefaultBrushSetting updated = beforeContext.artPaths().setDefaultBrushSetting(target);
@@ -914,12 +927,12 @@ public final class McpArtPathDomain {
 
     private static ArtPathBrushSpec parseBrushSpec(
             final Map<String, Object> arguments, final Optional<String> name, final boolean clearTextureInput) {
-        final Optional<String> brushId = optionalNullableBoundedString(arguments, "brushId", 1, 256);
-        final Optional<String> curveType = optionalNullableBoundedString(arguments, "curveType", 1, 64);
-        final Optional<Float> widthCoefficient =
-                arguments.containsKey("widthCoefficient") && arguments.get("widthCoefficient") != null
-                        ? Optional.of(requiredFloat(arguments, "widthCoefficient", 0.0F, Float.MAX_VALUE))
-                        : Optional.empty();
+        final Optional<String> brushId = McpToolArgParsers.optionalBoundedString(arguments, "brushId", 1, 256);
+        final Optional<String> curveType = McpToolArgParsers.optionalBoundedString(arguments, "curveType", 1, 64);
+        final Optional<Float> widthCoefficient = arguments.containsKey("widthCoefficient")
+                        && arguments.get("widthCoefficient") != null
+                ? Optional.of(McpToolArgParsers.requiredFloat(arguments, "widthCoefficient", 0.0F, Float.MAX_VALUE))
+                : Optional.empty();
         final Optional<ArtPathBrushPreset.TextureUvData> textureUvData =
                 arguments.containsKey("textureUvData") && arguments.get("textureUvData") != null
                         ? Optional.of(parseTextureUvData(arguments.get("textureUvData")))
@@ -952,37 +965,39 @@ public final class McpArtPathDomain {
         final Map<String, Object> map = copyObject(raw, "textureUvData");
         only(map, "up", "upInter", "center", "downInter", "down", "inStart", "repeatStart", "repeatEnd", "outEnd");
         return new ArtPathBrushPreset.TextureUvData(
-                requiredFiniteFloat(map, "up"),
-                requiredFiniteFloat(map, "upInter"),
-                requiredFiniteFloat(map, "center"),
-                requiredFiniteFloat(map, "downInter"),
-                requiredFiniteFloat(map, "down"),
-                requiredFiniteFloat(map, "inStart"),
-                requiredFiniteFloat(map, "repeatStart"),
-                requiredFiniteFloat(map, "repeatEnd"),
-                requiredFiniteFloat(map, "outEnd"));
+                McpToolArgParsers.requiredFloat(map, "up"),
+                McpToolArgParsers.requiredFloat(map, "upInter"),
+                McpToolArgParsers.requiredFloat(map, "center"),
+                McpToolArgParsers.requiredFloat(map, "downInter"),
+                McpToolArgParsers.requiredFloat(map, "down"),
+                McpToolArgParsers.requiredFloat(map, "inStart"),
+                McpToolArgParsers.requiredFloat(map, "repeatStart"),
+                McpToolArgParsers.requiredFloat(map, "repeatEnd"),
+                McpToolArgParsers.requiredFloat(map, "outEnd"));
     }
 
     private static ArtPathBrushPreset.FixWidthData parseFixWidthData(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "fixWidthData");
         only(map, "upFixedWidth", "downFixedWidth");
         return new ArtPathBrushPreset.FixWidthData(
-                requiredFiniteFloat(map, "upFixedWidth"), requiredFiniteFloat(map, "downFixedWidth"));
+                McpToolArgParsers.requiredFloat(map, "upFixedWidth"),
+                McpToolArgParsers.requiredFloat(map, "downFixedWidth"));
     }
 
     private static ArtPathBrushPreset.TextureInput parseTextureInput(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "textureInput");
         only(map, "kind", "resourceGuid");
-        final String kind = requiredBoundedString(map, "kind", 1, 64);
-        final String resourceGuid = requiredBoundedString(map, "resourceGuid", 1, 256);
+        final String kind = McpToolArgParsers.requiredBoundedString(map, "kind", 1, 64);
+        final String resourceGuid = McpToolArgParsers.requiredBoundedString(map, "resourceGuid", 1, 256);
         return new ArtPathBrushPreset.TextureInput(kind, resourceGuid);
     }
 
     private static ArtPathBrushPreset.SpriteData parseSpriteData(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "spriteData");
         only(map, "density", "atlasSizeInfo", "atlasUvInfo", "useTextureMagnification");
-        final float density = requiredFloat(map, "density", 0.0F, Float.MAX_VALUE);
-        final float useTextureMagnification = requiredFloat(map, "useTextureMagnification", 0.0F, Float.MAX_VALUE);
+        final float density = McpToolArgParsers.requiredFloat(map, "density", 0.0F, Float.MAX_VALUE);
+        final float useTextureMagnification =
+                McpToolArgParsers.requiredFloat(map, "useTextureMagnification", 0.0F, Float.MAX_VALUE);
         final Object rawAtlasSize = map.get("atlasSizeInfo");
         if (!(rawAtlasSize instanceof List<?> sizeList) || sizeList.size() > 64) {
             throw new IllegalArgumentException("spriteData.atlasSizeInfo must be an integer array (max 64)");
@@ -1034,7 +1049,7 @@ public final class McpArtPathDomain {
     private static Point2 parsePoint2(final Object raw, final String label) {
         final Map<String, Object> map = copyObject(raw, label);
         only(map, "x", "y");
-        return new Point2(requiredFiniteFloat(map, "x"), requiredFiniteFloat(map, "y"));
+        return new Point2(McpToolArgParsers.requiredFloat(map, "x"), McpToolArgParsers.requiredFloat(map, "y"));
     }
 
     private static ArtPathLineInfoPickParam parseLineInfoPickParam(final Object raw) {
@@ -1049,22 +1064,22 @@ public final class McpArtPathDomain {
                 "ignoreInvisiblePoint");
         final ArtPathLineInfoPickParam defaults = ArtPathLineInfoPickParam.defaults();
         final float colorDiffThreshold = map.containsKey("colorDiffThreshold")
-                ? requiredFloat(map, "colorDiffThreshold", 0.0F, Float.MAX_VALUE)
+                ? McpToolArgParsers.requiredFloat(map, "colorDiffThreshold", 0.0F, Float.MAX_VALUE)
                 : defaults.colorDiffThreshold();
         final float maxLineWidth = map.containsKey("maxLineWidth")
-                ? requiredFloat(map, "maxLineWidth", 0.0F, Float.MAX_VALUE)
+                ? McpToolArgParsers.requiredFloat(map, "maxLineWidth", 0.0F, Float.MAX_VALUE)
                 : defaults.maxLineWidth();
         final float lineStep = map.containsKey("lineStep")
-                ? requiredFloat(map, "lineStep", Float.MIN_VALUE, Float.MAX_VALUE)
+                ? McpToolArgParsers.requiredFloat(map, "lineStep", Float.MIN_VALUE, Float.MAX_VALUE)
                 : defaults.lineStep();
         final float alphaThreshold = map.containsKey("alphaThreshold")
-                ? requiredFloat(map, "alphaThreshold", 0.0F, 1.0F)
+                ? McpToolArgParsers.requiredFloat(map, "alphaThreshold", 0.0F, 1.0F)
                 : defaults.alphaThreshold();
         final float searchRange = map.containsKey("searchRange")
-                ? requiredFloat(map, "searchRange", 0.0F, Float.MAX_VALUE)
+                ? McpToolArgParsers.requiredFloat(map, "searchRange", 0.0F, Float.MAX_VALUE)
                 : defaults.searchRange();
         final boolean ignoreInvisiblePoint = map.containsKey("ignoreInvisiblePoint")
-                ? requiredBoolean(map, "ignoreInvisiblePoint")
+                ? McpToolArgParsers.requiredBoolean(map, "ignoreInvisiblePoint")
                 : defaults.ignoreInvisiblePoint();
         return new ArtPathLineInfoPickParam(
                 colorDiffThreshold, maxLineWidth, lineStep, alphaThreshold, searchRange, ignoreInvisiblePoint);
@@ -1929,71 +1944,7 @@ public final class McpArtPathDomain {
     }
 
     private static String requiredString(final Map<String, Object> arguments, final String key) {
-        return requiredBoundedString(arguments, key, 1, 256);
-    }
-
-    private static String requiredBoundedString(
-            final Map<String, Object> arguments, final String key, final int min, final int max) {
-        final Object raw = arguments.get(key);
-        if (!(raw instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " must be a non-blank string");
-        }
-        if (text.length() < min || text.length() > max) {
-            throw new IllegalArgumentException(key + " length must be between " + min + " and " + max);
-        }
-        return text;
-    }
-
-    private static int optionalInteger(
-            final Map<String, Object> arguments, final String key, final int fallback, final int min, final int max) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) return fallback;
-        return requiredInteger(arguments, key, min, max);
-    }
-
-    private static int requiredInteger(
-            final Map<String, Object> arguments, final String key, final int min, final int max) {
-        final Object raw = arguments.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final double d = number.doubleValue();
-        if (!Double.isFinite(d) || d != Math.rint(d)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final long l = number.longValue();
-        if (l < min || l > max) {
-            throw new IllegalArgumentException(key + " must be between " + min + " and " + max);
-        }
-        return (int) l;
-    }
-
-    private static float requiredFloat(
-            final Map<String, Object> arguments, final String key, final float min, final float max) {
-        final Object raw = arguments.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a number");
-        }
-        final float value = number.floatValue();
-        if (!Float.isFinite(value) || value < min || value > max) {
-            throw new IllegalArgumentException(key + " must be between " + min + " and " + max);
-        }
-        return value;
-    }
-
-    private static boolean requiredBoolean(final Map<String, Object> arguments, final String key) {
-        final Object raw = arguments.get(key);
-        if (!(raw instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static Optional<String> optionalNullableBoundedString(
-            final Map<String, Object> arguments, final String key, final int min, final int max) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return Optional.empty();
-        }
-        return Optional.of(requiredBoundedString(arguments, key, min, max));
+        return McpToolArgParsers.requiredBoundedString(arguments, key, 1, 256);
     }
 
     private static Optional<ModelObjectReference> parseOptionalParentReference(final Object rawParent) {
@@ -2003,7 +1954,7 @@ public final class McpArtPathDomain {
         final Map<String, Object> parent = copyObject(rawParent, "parent");
         only(parent, "kind", "id");
         final String parentKind = requiredString(parent, "kind").toLowerCase(Locale.ROOT);
-        final String parentId = requiredBoundedString(parent, "id", 1, 256);
+        final String parentId = McpToolArgParsers.requiredBoundedString(parent, "id", 1, 256);
         final ModelObjectKind kind =
                 switch (parentKind) {
                     case "part" -> ModelObjectKind.PART;
@@ -2026,20 +1977,21 @@ public final class McpArtPathDomain {
         for (int index = 0; index < list.size(); index++) {
             final Map<String, Object> item = copyObject(list.get(index), "controlPoints[" + index + "]");
             only(item, "pointId", "x", "y", "width", "opacity", "color", "corner");
-            final float x = requiredFiniteFloat(item, "x");
-            final float y = requiredFiniteFloat(item, "y");
+            final float x = McpToolArgParsers.requiredFloat(item, "x");
+            final float y = McpToolArgParsers.requiredFloat(item, "y");
             final float width = item.containsKey("width") && item.get("width") != null
-                    ? requiredFloat(item, "width", 0.0F, Float.MAX_VALUE)
+                    ? McpToolArgParsers.requiredFloat(item, "width", 0.0F, Float.MAX_VALUE)
                     : 1.0F;
             final float opacity = item.containsKey("opacity") && item.get("opacity") != null
-                    ? requiredFloat(item, "opacity", 0.0F, 1.0F)
+                    ? McpToolArgParsers.requiredFloat(item, "opacity", 0.0F, 1.0F)
                     : 1.0F;
             final Color color = item.containsKey("color") && item.get("color") != null
                     ? parseColor(item.get("color"))
                     : ArtPathPoint.DEFAULT_COLOR;
-            final boolean corner =
-                    item.containsKey("corner") && item.get("corner") != null && requiredBoolean(item, "corner");
-            final Optional<String> pointId = optionalNullableBoundedString(item, "pointId", 1, 256);
+            final boolean corner = item.containsKey("corner")
+                    && item.get("corner") != null
+                    && McpToolArgParsers.requiredBoolean(item, "corner");
+            final Optional<String> pointId = McpToolArgParsers.optionalBoundedString(item, "pointId", 1, 256);
             points.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
         }
         return List.copyOf(points);
@@ -2049,22 +2001,22 @@ public final class McpArtPathDomain {
         final Map<String, Object> map = copyObject(raw, "surfacePoint");
         only(map, "vertexIndex1", "weight1", "vertexIndex2", "weight2", "vertexIndex3", "weight3");
         return new TriangleSurfacePoint(
-                requiredInteger(map, "vertexIndex1", 0, Integer.MAX_VALUE),
-                requiredFiniteFloat(map, "weight1"),
-                requiredInteger(map, "vertexIndex2", 0, Integer.MAX_VALUE),
-                requiredFiniteFloat(map, "weight2"),
-                requiredInteger(map, "vertexIndex3", 0, Integer.MAX_VALUE),
-                requiredFiniteFloat(map, "weight3"));
+                McpToolArgParsers.requiredInt(map, "vertexIndex1", 0, Integer.MAX_VALUE),
+                McpToolArgParsers.requiredFloat(map, "weight1"),
+                McpToolArgParsers.requiredInt(map, "vertexIndex2", 0, Integer.MAX_VALUE),
+                McpToolArgParsers.requiredFloat(map, "weight2"),
+                McpToolArgParsers.requiredInt(map, "vertexIndex3", 0, Integer.MAX_VALUE),
+                McpToolArgParsers.requiredFloat(map, "weight3"));
     }
 
     private static Color parseColor(final Object raw) {
         final Map<String, Object> color = copyObject(raw, "color");
         only(color, "red", "green", "blue", "alpha");
         return new Color(
-                requiredFloat(color, "red", 0.0F, 1.0F),
-                requiredFloat(color, "green", 0.0F, 1.0F),
-                requiredFloat(color, "blue", 0.0F, 1.0F),
-                requiredFloat(color, "alpha", 0.0F, 1.0F));
+                McpToolArgParsers.requiredFloat(color, "red", 0.0F, 1.0F),
+                McpToolArgParsers.requiredFloat(color, "green", 0.0F, 1.0F),
+                McpToolArgParsers.requiredFloat(color, "blue", 0.0F, 1.0F),
+                McpToolArgParsers.requiredFloat(color, "alpha", 0.0F, 1.0F));
     }
 
     private static List<ArtMeshId> parseClippingMaskIds(final Object raw) {
@@ -2082,18 +2034,6 @@ public final class McpArtPathDomain {
             ids.add(new ArtMeshId(text));
         }
         return List.copyOf(ids);
-    }
-
-    private static float requiredFiniteFloat(final Map<String, Object> arguments, final String key) {
-        final Object raw = arguments.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a number");
-        }
-        final float value = number.floatValue();
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        return value;
     }
 
     private static String errorCode(final RuntimeException failure) {

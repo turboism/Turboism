@@ -2,6 +2,7 @@ package dev.turboism.plugin.commandpalette;
 
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
+import java.util.Locale;
 
 /**
  * Theme-aware color and WCAG 2.1 contrast helpers for the command palette.
@@ -142,7 +143,7 @@ final class PaletteColors {
     }
 
     static String toHex(final Color color) {
-        return String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
+        return TurboismThemeTokens.toHex(color).toUpperCase(Locale.ROOT);
     }
 
     private static Color ensureContrast(final Color preferred, final Color background, final Color fallback) {

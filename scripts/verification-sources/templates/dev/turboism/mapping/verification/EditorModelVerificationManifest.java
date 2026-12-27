@@ -61,8 +61,10 @@ import dev.turboism.mapping.verification.selector.EditorParameterBindingBatchWri
 import dev.turboism.mapping.verification.selector.EditorParameterBindingReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterCombinedWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerGroupBlendSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterGroupsReadSelectorContract;
@@ -365,6 +367,7 @@ public final class EditorModelVerificationManifest {
             EditorRotate3DWriteSelectorContract.CAPABILITY_ID,
             EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
             EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+            EditorParameterControllerTimelineSelectorContract.CAPABILITY_ID,
             EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
             EditorEffectParameterGroupsReadSelectorContract.CAPABILITY_ID,
             EditorEffectParameterGroupsWriteSelectorContract.CAPABILITY_ID,
@@ -1245,9 +1248,12 @@ public final class EditorModelVerificationManifest {
                                                                                                                     .REQUIRED_ALIASES),
                                                                                                     union(
                                                                                                             union(
-                                                                                                                    EditorParameterControllerReadSelectorContract
-                                                                                                                            .REQUIRED_ALIASES,
-                                                                                                                    EditorParameterControllerWriteSelectorContract
+                                                                                                                    union(
+                                                                                                                            EditorParameterControllerReadSelectorContract
+                                                                                                                                    .REQUIRED_ALIASES,
+                                                                                                                            EditorParameterControllerWriteSelectorContract
+                                                                                                                                    .REQUIRED_ALIASES),
+                                                                                                                    EditorParameterControllerTimelineSelectorContract
                                                                                                                             .REQUIRED_ALIASES),
                                                                                                             EditorAutoFaceWriteSelectorContract
                                                                                                                     .REQUIRED_ALIASES)),
@@ -1624,7 +1630,8 @@ public final class EditorModelVerificationManifest {
                 cubism5_1_02Capabilities(),
                 Set.of(
                         "cubism.editor-model.parameter-controller.read",
-                        "cubism.editor-model.parameter-controller.write"));
+                        "cubism.editor-model.parameter-controller.write",
+                        EditorParameterControllerTimelineSelectorContract.CAPABILITY_ID));
     }
 
     private static Set<String> cubism5_2_01Capabilities() {
@@ -1643,7 +1650,8 @@ public final class EditorModelVerificationManifest {
                         "cubism.editor-model.part-opacity.write",
                         EditorPartKeyformSelectorContract.CAPABILITY_ID,
                         EditorAliasSelectorContract.CAPABILITY_ID,
-                        EditorParameterControllerSelectLockSelectorContract.CAPABILITY_ID));
+                        EditorParameterControllerSelectLockSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerGroupBlendSelectorContract.CAPABILITY_ID));
     }
 
     private static Set<String> cubism5_3_01Capabilities() {
@@ -3615,7 +3623,8 @@ public final class EditorModelVerificationManifest {
                         "cubism.editor-model.point-in-triangle.weight-2",
                         "cubism.editor-model.point-in-triangle.weight-3",
                         "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
-                        "cubism.editor-model.vector2.set"));
+                        "cubism.editor-model.vector2.set"),
+                EditorParameterControllerTimelineSelectorContract.REQUIRED_ALIASES);
     }
 
     private static Set<String> cubism5_2_01Aliases() {
@@ -3635,6 +3644,7 @@ public final class EditorModelVerificationManifest {
                 EditorPartKeyformSelectorContract.REQUIRED_ALIASES,
                 EditorAliasSelectorContract.REQUIRED_ALIASES,
                 EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES,
+                EditorParameterControllerGroupBlendSelectorContract.REQUIRED_ALIASES,
                 Set.of(
                         "cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition",
                         "cubism.editor-history.semantic.basic-data.part.clip-guid-list",
@@ -3810,7 +3820,8 @@ public final class EditorModelVerificationManifest {
                         EditorTextureSelectorContract.REGISTER_BIND_CAPABILITY_ID,
                         EditorPartKeyformSelectorContract.CAPABILITY_ID,
                         EditorAliasSelectorContract.CAPABILITY_ID,
-                        EditorParameterControllerSelectLockSelectorContract.CAPABILITY_ID));
+                        EditorParameterControllerSelectLockSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerGroupBlendSelectorContract.CAPABILITY_ID));
     }
 
     private static final Set<String> CUBISM_5303_ONLY_ALIASES = Set.of(
@@ -3886,6 +3897,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);
+        values.addAll(EditorParameterControllerGroupBlendSelectorContract.REQUIRED_ALIASES);
         return Set.copyOf(values);
     }
 
@@ -3946,6 +3958,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);
+        values.addAll(EditorParameterControllerGroupBlendSelectorContract.REQUIRED_ALIASES);
         return Set.copyOf(values);
     }
 

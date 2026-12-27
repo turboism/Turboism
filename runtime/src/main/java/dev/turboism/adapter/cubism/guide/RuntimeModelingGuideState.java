@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.guide.GuideOrientation;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -12,7 +13,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 
 /**
  * Shared runtime state for native modeling-guide angles and direction constraint.
@@ -348,11 +348,7 @@ public final class RuntimeModelingGuideState {
         }
         final List<ModelingGuide> immutable = List.copyOf(guides);
         final Runnable dispatch = () -> eventBroker.publishRuntimeSync(new GuidesChangedEvent(this, immutable));
-        if (SwingUtilities.isEventDispatchThread()) {
-            dispatch.run();
-        } else {
-            SwingUtilities.invokeLater(dispatch);
-        }
+        EdtDispatch.post("modeling guide changed", dispatch);
     }
 
     private record GuidesChangedEvent(RuntimeModelingGuideState source, List<ModelingGuide> guides)
