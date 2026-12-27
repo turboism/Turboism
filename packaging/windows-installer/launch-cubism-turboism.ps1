@@ -1,21 +1,34 @@
 ﻿# -*- coding: utf-8 -*-
-[CmdletBinding(PositionalBinding = $false)]
+[CmdletBinding(DefaultParameterSetName = "Default", PositionalBinding = $false)]
 param(
+    [Parameter(ParameterSetName = "Default")]
     [Alias("Home")]
     [string]$HomePath = "",
+    [Parameter(ParameterSetName = "Default")]
     [string]$CubismRoot = "",
+    [Parameter(ParameterSetName = "Default")]
     [string]$CubismJava = "",
+    [Parameter(ParameterSetName = "Default")]
     [string]$ProjectPath = "",
+    [Parameter(ParameterSetName = "Protocol", Mandatory = $true)]
     [string]$ProtocolUri = "",
+    [Parameter(ParameterSetName = "Default")]
     [ValidateSet("normal", "d3d")]
     [string]$Variant = "normal",
+    [Parameter(ParameterSetName = "Default")]
     [switch]$ProbeOnly,
+    [Parameter(ParameterSetName = "Default")]
+    [Parameter(ParameterSetName = "Protocol")]
     [switch]$Gui,
+    [Parameter(ParameterSetName = "Default")]
     [switch]$NoGui,
+    [Parameter(ParameterSetName = "Default")]
     [switch]$ShowLauncher,
+    [Parameter(ParameterSetName = "Default")]
     [switch]$SafeMode,
+    [Parameter(ParameterSetName = "Default")]
     [switch]$SkipAutoDiscovery,
-    [Parameter(ValueFromRemainingArguments = $true)]
+    [Parameter(ParameterSetName = "Default", ValueFromRemainingArguments = $true)]
     [string[]]$CubismArguments = @()
 )
 
@@ -25,6 +38,29 @@ $ErrorActionPreference = "Stop"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir "cubism-launch-common.ps1")
 Set-StrictMode -Version 3.0
+
+if ($PSCmdlet.ParameterSetName -eq "Protocol" -or -not [string]::IsNullOrWhiteSpace($ProtocolUri)) {
+    if ($PSCmdlet.ParameterSetName -ne "Protocol") {
+        throw "Protocol launch cannot be combined with launcher override parameters."
+    }
+    $forbiddenProtocolParams = @(
+        "HomePath", "CubismRoot", "CubismJava", "ProjectPath", "Variant",
+        "ProbeOnly", "NoGui", "ShowLauncher", "SafeMode", "SkipAutoDiscovery", "CubismArguments"
+    )
+    foreach ($paramName in $forbiddenProtocolParams) {
+        if ($PSBoundParameters.ContainsKey($paramName)) {
+            throw "Protocol launch cannot be combined with -$paramName."
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($HomePath) -or
+        -not [string]::IsNullOrWhiteSpace($CubismRoot) -or
+        -not [string]::IsNullOrWhiteSpace($CubismJava) -or
+        -not [string]::IsNullOrWhiteSpace($ProjectPath) -or
+        $ProbeOnly -or $NoGui -or $ShowLauncher -or $SafeMode -or $SkipAutoDiscovery -or
+        ($null -ne $CubismArguments -and $CubismArguments.Count -gt 0)) {
+        throw "Protocol launch cannot be combined with override parameters or extra arguments."
+    }
+}
 
 $uiLang = [System.Threading.Thread]::CurrentThread.CurrentUICulture.TwoLetterISOLanguageName
 $messages = @{
