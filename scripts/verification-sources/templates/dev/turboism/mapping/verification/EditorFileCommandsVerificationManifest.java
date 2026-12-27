@@ -59,7 +59,22 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.resource.set-src-file",
             "cubism.editor-command.file.resource.fire-reload");
     public static final Set<String> IMPORT_SCENE_ALIASES = Set.of(
-            "cubism.editor-command.file.import-scene.instance", "cubism.editor-command.file.import-scene.execute");
+            "cubism.editor-command.file.import-scene.instance",
+            "cubism.editor-command.file.import-scene.rebind-resources",
+            "cubism.editor-command.file.serialize.get-xml-from-file",
+            "cubism.editor-command.file.animation.class",
+            "cubism.editor-command.file.animation.scenes",
+            "cubism.editor-command.file.copy-param.mode-new-guid",
+            "cubism.editor-command.file.copy-param.create",
+            "cubism.editor-command.file.copy-param.drive",
+            "cubism.editor-command.file.scene-source.deep-copy",
+            "cubism.editor-command.file.animation-content.add-scene",
+            "cubism.editor-command.file.animation-content.scene-docs",
+            "cubism.editor-command.file.animation-content.delete-scene",
+            "cubism.editor-command.file.animation-content.complete-pack",
+            "cubism.editor-command.file.complete-pack.update-manager",
+            "cubism.editor-command.file.update-manager.update-scene",
+            "cubism.editor-command.file.animation-content.update-last-modified");
     /** Verified selector aliases required for native {@code .motion3.json} export across all reviewed versions. */
     public static final Set<String> EXPORT_MOTION_ALIASES = Set.of(
             "cubism.editor-command.file.motion.exporter-create", "cubism.editor-command.file.motion.export-json");
@@ -115,6 +130,12 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.media.attr-volume.double-value");
     /** Verified selector aliases required for non-modal {@code CREATE_SCENE_FROM_SOUNDS} execution. */
     public static final Set<String> CREATE_SCENE_FROM_SOUNDS_ALIASES = Set.of(
+            "cubism.editor-command.file.animation.resource-manager",
+            "cubism.editor-command.file.resource-manager.get-resource-for",
+            "cubism.editor-command.file.resource-manager.root-group",
+            "cubism.editor-command.file.resource.linked-sound",
+            "cubism.editor-command.file.resource.linked-sound-create",
+            "cubism.editor-command.file.resource-group.add",
             "cubism.editor-command.file.create-scene-from-sounds.instance",
             "cubism.editor-command.file.create-scene-from-sounds.execute");
     /** Verified selector aliases required for dialog-free {@code EXPORT_COLLECTED_ANIMATION} execution. */

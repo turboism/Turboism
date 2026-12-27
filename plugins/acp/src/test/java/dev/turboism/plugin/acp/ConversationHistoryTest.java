@@ -1,6 +1,7 @@
 package dev.turboism.plugin.acp;
 
 import static dev.turboism.plugin.acp.ConversationHistory.ASSISTANT;
+import static dev.turboism.plugin.acp.ConversationHistory.CHECKPOINT;
 import static dev.turboism.plugin.acp.ConversationHistory.SWITCH;
 import static dev.turboism.plugin.acp.ConversationHistory.USER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -190,5 +193,100 @@ final class ConversationHistoryTest {
         assertEquals("", history.handoff());
         history.markHandedOff();
         assertEquals("", history.handoff());
+    }
+
+    @Test
+    void persistsReadOnlyCheckpointSummaryOnlyAndSkipsStandaloneCheckpointsInHandoff() throws Exception {
+        final ConversationHistory history = history();
+        history.useAgent(scope("claude", "claude"), "Claude Code");
+        history.bind(new AcpSession("native-a", List.of(), DURABLE), false, "model.cmo3");
+        history.append(
+                List.of(
+                        message(USER, "Claude Code", "2026-01-01T00:00:00Z", "Move arm and blink"),
+                        new ConversationHistory.Message(
+                                ASSISTANT,
+                                "Claude Code",
+                                "2026-01-01T00:00:05Z",
+                                "Updated the model.",
+                                "",
+                                "",
+                                "",
+                                3,
+                                "Move Deformer, Set Parameter Value, Edit Keyform"),
+                        new ConversationHistory.Message(
+                                CHECKPOINT, "Claude Code", "2026-01-01T00:00:09Z", "", "", "", "", 1, "Partial Write")),
+                true);
+
+        final List<Path> transcriptFiles;
+        try (var stream = Files.walk(state.resolve("conversations"))) {
+            transcriptFiles = stream.filter(
+                            path -> "messages.jsonl".equals(path.getFileName().toString()))
+                    .toList();
+        }
+        assertEquals(1, transcriptFiles.size());
+        final String raw = Files.readString(transcriptFiles.get(0), StandardCharsets.UTF_8);
+        assertTrue(raw.contains("\"checkpointSteps\":3"));
+        assertTrue(raw.contains("\"checkpointLabels\":\"Move Deformer, Set Parameter Value, Edit Keyform\""));
+        assertFalse(raw.contains("documentBindingId"));
+        assertFalse(raw.contains("managerBindingId"));
+        assertFalse(raw.contains("generation"));
+        assertFalse(raw.contains("revision"));
+        assertFalse(raw.contains("startPosition"));
+        assertFalse(raw.contains("endPosition"));
+        // Plain user message should not serialize empty checkpoint fields.
+        final String userLine = raw.lines()
+                .filter(line -> line.contains("\"Move arm and blink\""))
+                .findFirst()
+                .orElseThrow();
+        assertFalse(userLine.contains("checkpointSteps"));
+        assertFalse(userLine.contains("checkpointLabels"));
+
+        // Reopen and verify round-trip + handoff skips standalone CHECKPOINT rows.
+        final ConversationHistory reopened = history();
+        reopened.useAgent(scope("claude", "claude"), "Claude Code");
+        reopened.select(reopened.sessions().get(0).sessionId());
+        final List<ConversationHistory.Message> reloaded = reopened.messages();
+        assertEquals(3, reloaded.size());
+        assertEquals(0, reloaded.get(0).checkpointSteps());
+        assertEquals("", reloaded.get(0).checkpointLabels());
+        assertEquals(3, reloaded.get(1).checkpointSteps());
+        assertEquals(
+                "Move Deformer, Set Parameter Value, Edit Keyform",
+                reloaded.get(1).checkpointLabels());
+        assertEquals(CHECKPOINT, reloaded.get(2).role());
+        assertEquals(1, reloaded.get(2).checkpointSteps());
+        assertEquals("Partial Write", reloaded.get(2).checkpointLabels());
+
+        reopened.useAgent(scope("codex", "codex"), "Codex");
+        reopened.bind(new AcpSession("native-b", List.of(), DURABLE), false, "");
+        final String handoff = reopened.handoff();
+        assertTrue(handoff.contains("Move arm and blink"));
+        assertTrue(handoff.contains("Updated the model."));
+        assertFalse(handoff.contains("Partial Write"));
+    }
+
+    @Test
+    void parseClampsOverflowAndNegativeCheckpointStepsWithoutThrowing() {
+        final String overflowLine =
+                "{\"role\":\"assistant\",\"agent\":\"Claude Code\",\"time\":\"2026-01-01T00:00:00Z\","
+                        + "\"text\":\"ok\",\"call\":\"\",\"kind\":\"\",\"status\":\"\","
+                        + "\"checkpointSteps\":9999999999999999,\"checkpointLabels\":\"Edit\"}";
+        final ConversationHistory.Message overflow = ConversationHistory.Message.parse(overflowLine);
+        assertEquals(Integer.MAX_VALUE, overflow.checkpointSteps());
+        assertEquals("Edit", overflow.checkpointLabels());
+
+        final String negativeLine =
+                "{\"role\":\"assistant\",\"agent\":\"Claude Code\",\"time\":\"2026-01-01T00:00:00Z\","
+                        + "\"text\":\"ok\",\"call\":\"\",\"kind\":\"\",\"status\":\"\","
+                        + "\"checkpointSteps\":-9999999999999999}";
+        final ConversationHistory.Message negative = ConversationHistory.Message.parse(negativeLine);
+        assertEquals(0, negative.checkpointSteps());
+
+        final String floatOverflowLine =
+                "{\"role\":\"assistant\",\"agent\":\"Claude Code\",\"time\":\"2026-01-01T00:00:00Z\","
+                        + "\"text\":\"ok\",\"call\":\"\",\"kind\":\"\",\"status\":\"\","
+                        + "\"checkpointSteps\":1e30}";
+        final ConversationHistory.Message floatOverflow = ConversationHistory.Message.parse(floatOverflowLine);
+        assertEquals(Integer.MAX_VALUE, floatOverflow.checkpointSteps());
     }
 }
