@@ -47,7 +47,6 @@ public final class TextureAtlasMeshApplyTransformer implements ModuleClassFileTr
     private static final int VISITED_ARRAY_SLOT = 7;
     private static final int BOUNDARY_LIST_SLOT = 4;
     private static final int POINTS_LIST_SLOT = 3;
-    private static final int TEMP_INDEX_SLOT = 10;
 
     @Override
     public byte[] transform(

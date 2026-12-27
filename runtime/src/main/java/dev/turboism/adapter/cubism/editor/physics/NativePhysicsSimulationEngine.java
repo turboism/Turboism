@@ -79,7 +79,6 @@ final class NativePhysicsSimulationEngine {
     private static final String UNIT_INSTANCE_FIELD = "INSTANCE";
     private static final String CONFIG_CLASS = "com.live2d.util.UUConfig";
     private static final String CONFIG_SINGLETON_FIELD = hostSymbol("configSingletonField");
-    private static final String CONFIG_READ = hostSymbol("configRead");
     private static final String CONFIG_WRITE = hostSymbol("configWrite");
     private static final String PHYSICS_SETTINGS_SET_CLASS =
             "com.live2d.cubism.doc.gameData.physics.CPhysicsSettingsSourceSet";

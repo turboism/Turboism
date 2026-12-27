@@ -53,10 +53,8 @@ public final class NativeModelTemplateResolver {
     private static final String RESOURCE_SUFFIX = ".class";
     private static final String VOID_NO_ARG = "()V";
     private static final String FILE_ARRAY_VOID = "([Ljava/io/File;)V";
-    private static final String APPLY_MARKER = "apply template exe";
     private static final String INSTANCE_FIELD = hostSymbol("instanceField");
     private static final String COMPANION_FIELD = hostSymbol("nativeModelTemplateResolver.companionField");
-    private static final String LOCAL_DIR_MARKER = "template_local";
     private static final String RESOLVE_FAILED = "Native Model Template classes are unavailable on this host";
 
     private static final ReflectCaches.PerClassLoaderCache<ResolvedTemplateApi> CACHE = ReflectCaches.perClassLoader();

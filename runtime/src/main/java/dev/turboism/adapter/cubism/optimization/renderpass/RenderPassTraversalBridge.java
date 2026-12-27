@@ -78,8 +78,6 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     private static final String HASH_CODE_DESC = "()I";
     private static final String CONSTRUCTOR_NAME = "<init>";
     private static final String VOID_DESC = "()V";
-    private static final String ACCESSOR_BINARY =
-            "dev/turboism/adapter/cubism/optimization/renderpass/UniformPairCacheAccessor";
     private static final String FIELD_BASE_COLOR = "baseColorPair";
     private static final String FIELD_MULTIPLY_COLOR = "multiplyColorPair";
     private static final String FIELD_SCREEN_COLOR = "screenColorPair";

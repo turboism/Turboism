@@ -39,7 +39,6 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     private static final String METHOD_SIZE = "size";
     private static final String METHOD_HAS_NEXT = "hasNext";
     private static final String DESC_INT_VOID = "()I";
-    private static final String DESC_BOOL_VOID = "()Z";
     private static final String METHOD_GET_DISPLAY_FRAME = "getDisplayFrame";
     private static final String DESC_GET_DISPLAY_FRAME = "(I)I";
     private static final String MAKE_CONCAT = "makeConcatWithConstants";

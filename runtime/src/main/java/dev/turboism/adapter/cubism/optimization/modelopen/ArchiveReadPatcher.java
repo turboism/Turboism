@@ -53,7 +53,6 @@ final class ArchiveReadPatcher {
 
     private static final String BYTE_ARRAY_INPUT_STREAM = "java/io/ByteArrayInputStream";
     private static final String INPUT_STREAM = "java/io/InputStream";
-    private static final String THROWABLE = "java/lang/Throwable";
     private static final String FUNCTION1_OWNER = "kotlin/jvm/functions/Function1";
     private static final String FUNCTION1_INVOKE = "invoke";
     private static final String FUNCTION1_INVOKE_DESC = "(Ljava/lang/Object;)Ljava/lang/Object;";

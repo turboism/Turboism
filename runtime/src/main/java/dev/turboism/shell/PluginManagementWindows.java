@@ -98,7 +98,6 @@ final class PluginManagementWindows {
     private static final int VERSION_GROUP_SIZE = 5;
     private static final String DETAILS_THREAD_NAME = "turboism-plugin-details";
     private static final String DETAILS_ACTION_KEY = "plugin-details";
-    private static final String REGEX_CASE_INSENSITIVE_PREFIX = "(?i)";
     private static final String HTML_CONTENT_TYPE = "text/html";
     private static final String COMMON_TURBOISM_KEY = "common.turboism";
     private static final String COMMON_REFRESH_KEY = "common.refresh";
