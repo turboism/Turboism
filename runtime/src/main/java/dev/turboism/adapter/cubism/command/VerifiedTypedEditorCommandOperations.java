@@ -95,6 +95,8 @@ final class VerifiedTypedEditorCommandOperations {
         static final String CANVAS_CURRENT_VIEW_CONTEXT = "cubism.editor-command.canvas.current-view-context";
         static final String CANVAS_MODELING_VIEW = "cubism.editor-command.canvas.modeling-view";
         static final String CANVAS_MODELING_DOC = "cubism.editor-command.canvas.modeling-doc";
+        static final String CANVAS_SCENE_VIEW = "cubism.editor-command.canvas.scene-view";
+        static final String CANVAS_SCENE_DOC = "cubism.editor-command.canvas.scene-doc";
         static final String CANVAS_EDIT_MODE = "cubism.editor-command.canvas.edit-mode";
         static final String CANVAS_EDIT_MODE_MAIN = "cubism.editor-command.canvas.edit-mode-main";
         static final String CANVAS_MODEL_SOURCE = "cubism.editor-command.canvas.model-source";
@@ -1043,21 +1045,20 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     private EditorCommandResult saveAs(final ResolvedEditorFileCommand command) {
-        support.requireResolvable(
-                Aliases.FILE_SCENE_DOCUMENT,
-                Aliases.FILE_SCENE_CONTENT,
-                Aliases.FILE_SAVE_SCENE,
-                Aliases.FILE_SAVE_MODEL,
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                appInstanceAlias);
+        support.sceneContext().requireSceneContentSelectors();
+        support.requireResolvable(Aliases.FILE_SAVE_SCENE, Aliases.FILE_SAVE_MODEL);
         final EditorFileUsePointGuard.Result admission = EditorFileUsePointGuard.admit(command);
         if (!admission.allowed()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
         }
         final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
         final File target = command.file().toFile();
-        if (resolver.isInstance(Aliases.FILE_SCENE_DOCUMENT, viewContext)) {
-            final Object content = resolver.invoke(Aliases.FILE_SCENE_CONTENT, viewContext);
+        final Object sceneDoc = support.sceneContext().sceneDocument(viewContext);
+        if (sceneDoc != null) {
+            final Object content = support.sceneContext().animationContent(sceneDoc);
+            if (content == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+            }
             final boolean saved = (Boolean) resolver.invoke(Aliases.FILE_SAVE_SCENE, content, target, false);
             return saved
                     ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId())

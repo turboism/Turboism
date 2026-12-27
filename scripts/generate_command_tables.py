@@ -73,6 +73,8 @@ FILE_COMMAND_ALIASES = {
     "SAVE_AS": (
         "cubism.editor-command.file.app-controller.instance",
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.save-model",
@@ -129,6 +131,8 @@ FILE_COMMAND_ALIASES = {
     ),
     "IMPORT_SCENE_FROM_ANIMATION": (
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.import-scene.instance",
@@ -151,6 +155,8 @@ FILE_COMMAND_ALIASES = {
     ),
     "EXPORT_MOTION": (
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene.animation",
@@ -162,6 +168,8 @@ FILE_COMMAND_ALIASES = {
     ),
     "IMPORT_MOTION": (
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene.animation",
@@ -191,6 +199,8 @@ FILE_COMMAND_ALIASES = {
     ),
     "REPLACE_MODEL": (
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene.animation",
@@ -202,6 +212,8 @@ FILE_COMMAND_ALIASES = {
     ),
     "REPLACE_MODEL_RESOURCE": (
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene.animation",
@@ -221,6 +233,8 @@ FILE_COMMAND_ALIASES = {
     ),
     "EXPORT_VIDEO": (
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene.animation",
@@ -234,6 +248,8 @@ FILE_COMMAND_ALIASES = {
     ),
     "EXPORT_ANIMATED_GIF": (
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene.animation",
@@ -247,6 +263,8 @@ FILE_COMMAND_ALIASES = {
     ),
     "EXPORT_PNG_SEQUENCE": (
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene.animation",
@@ -261,6 +279,8 @@ FILE_COMMAND_ALIASES = {
     "EXPORT_COLLECTED_ANIMATION": (
         "cubism.editor-command.file.app-controller.instance",
         "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.canvas.scene-view",
+        "cubism.editor-command.canvas.scene-doc",
         "cubism.editor-command.file.scene-document",
         "cubism.editor-command.file.scene-content",
         "cubism.editor-command.file.scene.animation",
