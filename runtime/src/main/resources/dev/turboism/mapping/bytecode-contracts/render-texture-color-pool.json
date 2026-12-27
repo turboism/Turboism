@@ -15,7 +15,20 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/texture/GRenderTexture",
+        "method": "getHeight",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/graphics3d/texture/GRenderTexture",
+        "method": "getPresetColorType",
+        "descriptor": "()Lcom/live2d/graphics3d/texture/GRenderTexture$PresetColorType;"
+      }, {
+        "owner": "com/live2d/graphics3d/texture/GRenderTexture",
+        "method": "getWidth",
+        "descriptor": "()I"
+      } ]
     },
     "acquireLease": {
       "owner": "com/live2d/graphics3d/rendering/b",
@@ -35,7 +48,16 @@
       "scratchSlots": {
         "budget": 5,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/rendering/a",
+        "method": "b",
+        "descriptor": "()Lcom/live2d/graphics3d/texture/GRenderTexture;"
+      }, {
+        "owner": "com/live2d/graphics3d/texture/GRenderTexture",
+        "method": "getUseStencilBuffer",
+        "descriptor": "()Z"
+      } ]
     }
   },
   "metadata": {
