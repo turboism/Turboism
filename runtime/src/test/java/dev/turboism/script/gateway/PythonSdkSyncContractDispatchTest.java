@@ -24,6 +24,7 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -32,6 +33,7 @@ import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.DeformerHooks;
@@ -41,6 +43,7 @@ import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.cubism.hook.ParameterHooks;
 import dev.turboism.sdk.cubism.hook.PartHooks;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
+import dev.turboism.sdk.cubism.id.DocumentId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
@@ -115,6 +118,13 @@ final class PythonSdkSyncContractDispatchTest {
                     new PluginLifecycleEvent.Before("test.plugin", 1L, PluginLifecycleEvent.Phase.ENABLE),
                     new BackupLifecycleEvent.Before("manual"),
                     new HistoryLifecycleEvent.Before(HistoryLifecycleEvent.Kind.UNDO, Optional.empty()),
+                    new EditSessionLifecycleEvent.Before(
+                            EditSessionLifecycleEvent.Kind.OPEN,
+                            new DocumentId("doc-1"),
+                            "test.plugin",
+                            Optional.empty()),
+                    new TemporaryDeformLifecycleEvent.Before(
+                            TemporaryDeformLifecycleEvent.Kind.ACTIVATE, "test.plugin", "brush", "test.plugin#1:brush"),
                     new ActionInvocationEvent.Before(
                             new ActionInvocationEvent("action.id", "ctx", Optional.empty(), true, false)));
 
@@ -426,6 +436,36 @@ final class PythonSdkSyncContractDispatchTest {
 
             assertEquals(4, syncCalls.get(), "All 4 BeforeVeto events must dispatch synchronously");
             assertEquals(0, asyncCalls.size(), "BeforeVeto events must never dispatch asynchronously");
+
+            // 5. EditSessionLifecycleEvent.BeforeVeto
+            assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(EditSessionLifecycleEvent.BeforeVeto.class));
+            cancelReasonToApply.set("edit-session-vetoed");
+            try (var cb = EditSessionLifecycleEvent.BeforeVeto.openCallback(
+                    EditSessionLifecycleEvent.Kind.OPEN, new DocumentId("doc-1"), "dev.example.p", Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("edit-session-vetoed"), cb.event().cancellationReason());
+            }
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 6. TemporaryDeformLifecycleEvent.BeforeVeto
+            assertTrue(
+                    RuntimeEventContractCatalog.isSynchronousEventType(TemporaryDeformLifecycleEvent.BeforeVeto.class));
+            cancelReasonToApply.set("temporary-deform-vetoed");
+            try (var cb = TemporaryDeformLifecycleEvent.BeforeVeto.openCallback(
+                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE, "dev.example.p", "brush", "dev.example.p#1:brush")) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("temporary-deform-vetoed"), cb.event().cancellationReason());
+            }
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            assertEquals(6, syncCalls.get(), "All 6 BeforeVeto events must dispatch synchronously");
+            assertEquals(0, asyncCalls.size(), "BeforeVeto events must never dispatch asynchronously");
         } finally {
             scope.close();
         }
@@ -462,6 +502,13 @@ final class PythonSdkSyncContractDispatchTest {
                     new PluginLifecycleEvent.Before("test.plugin", 1L, PluginLifecycleEvent.Phase.ENABLE),
                     new BackupLifecycleEvent.Before("manual"),
                     new HistoryLifecycleEvent.Before(HistoryLifecycleEvent.Kind.UNDO, Optional.empty()),
+                    new EditSessionLifecycleEvent.Before(
+                            EditSessionLifecycleEvent.Kind.OPEN,
+                            new DocumentId("doc-1"),
+                            "test.plugin",
+                            Optional.empty()),
+                    new TemporaryDeformLifecycleEvent.Before(
+                            TemporaryDeformLifecycleEvent.Kind.ACTIVATE, "test.plugin", "brush", "test.plugin#1:brush"),
                     new ActionInvocationEvent.Before(
                             new ActionInvocationEvent("action.id", "ctx", Optional.empty(), true, false)));
 

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -10,6 +11,7 @@ import dev.turboism.mapping.verification.SelectorAdmission;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformTool;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
@@ -48,6 +50,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     private final Map<ToolKey, ToolEntry> tools = new LinkedHashMap<>();
     private final NativeTemporaryDeformMenuAdapter menuAdapter;
     private final NativeTemporaryDeformToolDetailAdapter toolDetailAdapter;
+    private final TemporaryDeformLifecycleEvents lifecycleEvents = new TemporaryDeformLifecycleEvents();
 
     private VerifiedMemberResolver resolver;
     private TemporaryDeformHostProfile profile;
@@ -70,6 +73,11 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             final NativeTemporaryDeformToolDetailAdapter toolDetailAdapter) {
         this.menuAdapter = Objects.requireNonNull(menuAdapter, "menuAdapter");
         this.toolDetailAdapter = Objects.requireNonNull(toolDetailAdapter, "toolDetailAdapter");
+    }
+
+    /** Attaches the session event broker used to publish temporary-deform lifecycle events. */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        lifecycleEvents.attachEventBroker(broker);
     }
 
     private static final String CONNECT_EDT_LABEL = "temporary deform connect";
@@ -109,7 +117,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             }
             this.lifecycleReady = ready;
             if (!ready) {
-                deactivateOnEdt(true);
+                deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
             }
             reconcileSurfacesOnEdt();
         };
@@ -152,10 +160,34 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             if (closed) {
                 throw new IllegalStateException("temporary deform coordinator is closed");
             }
-            if (tools.putIfAbsent(key, entry) != null) {
+            if (tools.containsKey(key)) {
                 throw new IllegalStateException("temporary deform tool is already registered: " + key.toolId());
             }
-            reconcileSurfacesOnEdt();
+            lifecycleEvents.before(
+                    TemporaryDeformLifecycleEvent.Kind.REGISTER, key.pluginId(), key.toolId(), entry.qualifiedId());
+            tools.put(key, entry);
+            try {
+                reconcileSurfacesOnEdt();
+            } catch (RuntimeException | Error failure) {
+                // @containment-exempt: publishes paired After(false) before rethrowing
+                FatalErrors.rethrowIfFatal(failure);
+                tools.remove(key, entry);
+                lifecycleEvents.after(
+                        TemporaryDeformLifecycleEvent.Kind.REGISTER,
+                        key.pluginId(),
+                        key.toolId(),
+                        entry.qualifiedId(),
+                        false);
+                throw failure;
+            }
+            lifecycleEvents.on(
+                    TemporaryDeformLifecycleEvent.Kind.REGISTER, key.pluginId(), key.toolId(), entry.qualifiedId());
+            lifecycleEvents.after(
+                    TemporaryDeformLifecycleEvent.Kind.REGISTER,
+                    key.pluginId(),
+                    key.toolId(),
+                    entry.qualifiedId(),
+                    true);
             return null;
         });
         final AtomicBoolean disposed = new AtomicBoolean();
@@ -165,10 +197,26 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             }
             EdtDispatch.runEventually("temporary deform unregister", () -> {
                 if (tools.remove(key, entry)) {
+                    lifecycleEvents.before(
+                            TemporaryDeformLifecycleEvent.Kind.UNREGISTER,
+                            key.pluginId(),
+                            key.toolId(),
+                            entry.qualifiedId());
                     if (active != null && active.key().equals(key)) {
-                        deactivateOnEdt(true);
+                        deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
                     }
                     reconcileSurfacesOnEdt();
+                    lifecycleEvents.on(
+                            TemporaryDeformLifecycleEvent.Kind.UNREGISTER,
+                            key.pluginId(),
+                            key.toolId(),
+                            entry.qualifiedId());
+                    lifecycleEvents.after(
+                            TemporaryDeformLifecycleEvent.Kind.UNREGISTER,
+                            key.pluginId(),
+                            key.toolId(),
+                            entry.qualifiedId(),
+                            true);
                 }
             });
         };
@@ -208,14 +256,15 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             if (active != null
                     && active.key().pluginId().equals(pluginId)
                     && active.key().pluginGeneration() == pluginGeneration) {
-                deactivateOnEdt(true);
+                deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
             }
         });
     }
 
     /** Deactivates any currently active custom temporary deform tool regardless of owner. */
     public void unbindActive() {
-        EdtDispatch.runEventually("temporary deform unbind", () -> deactivateOnEdt(true));
+        EdtDispatch.runEventually(
+                "temporary deform unbind", () -> deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE));
     }
 
     @Override
@@ -225,7 +274,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         }
         EdtDispatch.runEventually("temporary deform host unbind", () -> {
             if (active != null && active.manager() == manager) {
-                deactivateOnEdt(false);
+                deactivateOnEdt(false, TemporaryDeformLifecycleEvent.Kind.HOST_UNBIND);
             }
         });
     }
@@ -237,7 +286,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         }
         EdtDispatch.runEventually("temporary deform host switch", () -> {
             if (active != null && active.manager() == manager) {
-                deactivateOnEdt(false);
+                deactivateOnEdt(false, TemporaryDeformLifecycleEvent.Kind.HOST_SWITCH_TO_NATIVE);
             }
         });
     }
@@ -252,7 +301,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 return;
             }
             toolDetailAdapter.ensurePanelHooked(
-                    toolDetailPanel, this::activateByQualifiedIdOnEdt, () -> deactivateOnEdt(false));
+                    toolDetailPanel,
+                    this::activateByQualifiedIdOnEdt,
+                    () -> deactivateOnEdt(false, TemporaryDeformLifecycleEvent.Kind.HOST_SWITCH_TO_NATIVE));
             reconcileToolDetailPanelOnEdt(toolDetailPanel);
         });
     }
@@ -284,7 +335,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
 
     private void disconnectOnEdt() {
         lifecycleReady = false;
-        deactivateOnEdt(true);
+        deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
         menuAdapter.clear();
         toolDetailAdapter.clearAll();
         resolver = null;
@@ -321,9 +372,23 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             reconcileToolDetailsOnEdt();
             return true;
         }
+        final ToolKey key = entry.key();
+        if (lifecycleEvents
+                .veto(TemporaryDeformLifecycleEvent.Kind.ACTIVATE, key.pluginId(), key.toolId(), entry.qualifiedId())
+                .isPresent()) {
+            return false;
+        }
+        lifecycleEvents.before(
+                TemporaryDeformLifecycleEvent.Kind.ACTIVATE, key.pluginId(), key.toolId(), entry.qualifiedId());
         try {
             final HostModelingTarget target = resolveCurrentModelingTarget();
             if (target == null) {
+                lifecycleEvents.after(
+                        TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                        key.pluginId(),
+                        key.toolId(),
+                        entry.qualifiedId(),
+                        false);
                 return false;
             }
             final Class<?> actionCtxClass = hostClasses.load(ACTION_CONTEXT_CLASS);
@@ -333,6 +398,12 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             final boolean prepared = Boolean.TRUE.equals(
                     ReflectHandles.invoke2(enterSnapshot, target.manager(), target.actionContext()));
             if (!prepared) {
+                lifecycleEvents.after(
+                        TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                        key.pluginId(),
+                        key.toolId(),
+                        entry.qualifiedId(),
+                        false);
                 return false;
             }
             final NativeTemporaryDeformHandlerAdapter handlerAdapter = new NativeTemporaryDeformHandlerAdapter(
@@ -341,7 +412,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                     entry.tool(),
                     this::reconcileToolDetailsOnEdt,
                     () -> repaintCanvas(target.modelingView(), target.actionContext()),
-                    () -> deactivateOnEdt(true));
+                    () -> deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE));
             final MethodHandle handlerSetter = ReflectHandles.declaredFieldSetter(managerClass, MANAGER_FIELD_HANDLER);
             ReflectHandles.invoke2(handlerSetter, target.manager(), handlerAdapter.hostProxy());
 
@@ -356,10 +427,24 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             ReflectHandles.invoke1(lockPalettes, target.manager());
 
             reconcileToolDetailsOnEdt();
+            lifecycleEvents.on(
+                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE, key.pluginId(), key.toolId(), entry.qualifiedId());
+            lifecycleEvents.after(
+                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                    key.pluginId(),
+                    key.toolId(),
+                    entry.qualifiedId(),
+                    true);
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            deactivateOnEdt(false);
+            deactivateOnEdt(false, null);
+            lifecycleEvents.after(
+                    TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                    key.pluginId(),
+                    key.toolId(),
+                    entry.qualifiedId(),
+                    false);
             RuntimeDiagnostics.warn(
                     LOG_COMPONENT,
                     "Temporary deform activation failed safely: "
@@ -368,10 +453,14 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         }
     }
 
-    private void deactivateOnEdt(final boolean invokeNativeUnbind) {
+    private void deactivateOnEdt(final boolean invokeNativeUnbind, final TemporaryDeformLifecycleEvent.Kind kind) {
         final ActiveSession current = active;
         active = null;
         if (current != null) {
+            if (kind != null) {
+                lifecycleEvents.before(
+                        kind, current.key().pluginId(), current.key().toolId(), current.qualifiedId());
+            }
             if (invokeNativeUnbind && resolver != null && hostLoader != null) {
                 try {
                     final Object completePack = ReflectHandles.invoke1(
@@ -394,6 +483,13 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 }
             }
             current.handlerAdapter().deactivate();
+            reconcileToolDetailsOnEdt();
+            if (kind != null) {
+                lifecycleEvents.on(kind, current.key().pluginId(), current.key().toolId(), current.qualifiedId());
+                lifecycleEvents.after(
+                        kind, current.key().pluginId(), current.key().toolId(), current.qualifiedId(), true);
+            }
+            return;
         }
         reconcileToolDetailsOnEdt();
     }
@@ -497,7 +593,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 activeEntry != null ? activeEntry.tool().options() : List.of(),
                 this::handleOptionChangedOnEdt,
                 this::activateByQualifiedIdOnEdt,
-                () -> deactivateOnEdt(false));
+                () -> deactivateOnEdt(false, TemporaryDeformLifecycleEvent.Kind.HOST_SWITCH_TO_NATIVE));
     }
 
     private void reconcileToolDetailPanelOnEdt(final Object panel) {
@@ -509,7 +605,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 activeEntry != null ? activeEntry.tool().options() : List.of(),
                 this::handleOptionChangedOnEdt,
                 this::activateByQualifiedIdOnEdt,
-                () -> deactivateOnEdt(false));
+                () -> deactivateOnEdt(false, TemporaryDeformLifecycleEvent.Kind.HOST_SWITCH_TO_NATIVE));
     }
 
     private void handleOptionChangedOnEdt(final String optionId, final String value) {

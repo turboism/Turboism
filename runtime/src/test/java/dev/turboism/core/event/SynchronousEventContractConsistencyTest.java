@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
@@ -25,6 +26,7 @@ import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
+import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
@@ -102,6 +104,8 @@ final class SynchronousEventContractConsistencyTest {
         expectedAllSyncEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(EditSessionLifecycleEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
@@ -125,6 +129,12 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`ExportLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document ExportLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`EditSessionLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document EditSessionLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`TemporaryDeformLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document TemporaryDeformLifecycleEvent.BeforeVeto as cancellable");
     }
 
     private static Set<Class<?>> collectConcreteEventTypes(final Class<?> root) {
