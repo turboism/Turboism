@@ -51,6 +51,7 @@ final class McpOwProjectTools {
     }
 
     McpToolCatalog tools() {
+        final List<String> versions = McpVersionMatrix.capability("cubism.ow.preview-diagnostics");
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
@@ -64,6 +65,45 @@ final class McpOwProjectTools {
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        "cubism.ow.preview-diagnostics",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_CAPABILITIES,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Queries Original Workflow project capability flags."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_READ_STATE,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads active Original Workflow project state."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SAVE_PROJECT,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Headlessly saves the active Original Workflow project."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SAVE_PROJECT_AS,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Headlessly saves the Original Workflow project through an authorized WRITE grant."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_SET_DIRTY,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Updates the Original Workflow project dirty flag."))),
                 execution,
                 this::dispatch)));
     }

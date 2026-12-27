@@ -85,6 +85,44 @@ class ReviewedReleasesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load(path)
 
+    def test_companion_artifacts_validation_and_cross_version_reuse(self):
+        original = json.loads(table(["5.3.03", "5.3.04"]))
+        shared_digest = "c" * 64
+        for release in original["releases"]:
+            release["companionArtifacts"] = [
+                {"name": "Live2DCubismCore.jar", "size": 100, "sha256": shared_digest},
+                {"name": "Live2DCubismMotionSync.jar", "size": 200, "sha256": "d" * 64},
+            ]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "reviewed-releases.json"
+            path.write_text(json.dumps(original))
+            loaded = load_releases(path)
+            self.assertEqual(2, len(loaded[0]["companionArtifacts"]))
+            self.assertEqual(shared_digest, loaded[1]["companionArtifacts"][0]["sha256"])
+
+            invalid_mutations = [
+                lambda d: d["releases"][0].update(companionArtifacts=[]),
+                lambda d: d["releases"][0].update(companionArtifacts="not-a-list"),
+                lambda d: d["releases"][0]["companionArtifacts"][0].update(
+                    name="Live2D_Cubism.jar"
+                ),
+                lambda d: d["releases"][0]["companionArtifacts"][0].update(name="../bad.jar"),
+                lambda d: d["releases"][0]["companionArtifacts"][0].update(name="not-a-jar.txt"),
+                lambda d: d["releases"][0]["companionArtifacts"][1].update(
+                    name="Live2DCubismCore.jar"
+                ),
+                lambda d: d["releases"][0]["companionArtifacts"][0].update(size=0),
+                lambda d: d["releases"][0]["companionArtifacts"][0].update(size=True),
+                lambda d: d["releases"][0]["companionArtifacts"][0].update(sha256="bad"),
+                lambda d: d["releases"][0]["companionArtifacts"][0].update(extra=1),
+            ]
+            for mutate in invalid_mutations:
+                data = copy.deepcopy(original)
+                mutate(data)
+                path.write_text(json.dumps(data))
+                with self.subTest(mutation=mutate), self.assertRaises(ValueError):
+                    load_releases(path)
+
 
 MANIFEST = """
 final class FixtureVerificationManifest {
