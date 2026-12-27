@@ -2909,6 +2909,7 @@ class BridgeConnection:
         self._owner_callbacks: dict[str, set[int]] = {}
         self._owner_phase_callbacks: dict[tuple[str, str], set[int]] = {}
         self._callback_owners: dict[int, tuple[str, str | None]] = {}
+        self._owner_active_phase: dict[str, str] = {}
         self._slow_routes: set[int] = set()
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
@@ -2970,7 +2971,31 @@ class BridgeConnection:
                     self._owner_phase_callbacks.setdefault(
                         (resolved_owner, resolved_phase), set()
                     ).add(cid)
-            return cid
+        sink = getattr(_THREAD_STATE, "call_cb_sink", None)
+        if isinstance(sink, list):
+            sink.append(cid)
+        return cid
+
+    def _set_owner_phase(self, owner_id: str | None, phase: str | None) -> None:
+        if not owner_id:
+            return
+        with self._cb_lock:
+            active_phases = getattr(self, "_owner_active_phase", None)
+            if active_phases is None:
+                active_phases = {}
+                self._owner_active_phase = active_phases
+            if isinstance(phase, str) and phase:
+                active_phases[owner_id] = phase
+            else:
+                active_phases.pop(owner_id, None)
+
+    def _clear_owner_phase(self, owner_id: str | None) -> None:
+        if not owner_id:
+            return
+        with self._cb_lock:
+            active_phases = getattr(self, "_owner_active_phase", None)
+            if isinstance(active_phases, dict):
+                active_phases.pop(owner_id, None)
 
     def _release_callback_unlocked(self, cid: int) -> bool:
         removed = self._callbacks.pop(cid, None) is not None
@@ -3167,6 +3192,20 @@ class BridgeConnection:
             box.append(cancel_resp)
             evt.set()
 
+    def _encode_call_args(self, args: tuple[Any, ...]) -> tuple[list[Any], list[int]]:
+        allocated: list[int] = []
+        prev_sink = getattr(_THREAD_STATE, "call_cb_sink", None)
+        _THREAD_STATE.call_cb_sink = allocated
+        try:
+            wire_args = [self.to_wire(a) for a in args]
+        except BaseException:
+            if allocated:
+                self.release_callbacks(allocated)
+            raise
+        finally:
+            _THREAD_STATE.call_cb_sink = prev_sink
+        return wire_args, allocated
+
     def invoke_method(
         self,
         method_id: int,
@@ -3174,14 +3213,20 @@ class BridgeConnection:
         args: tuple[Any, ...],
     ) -> Any:
         """Invoke a compiled SDK method by numeric dispatch ID on the host."""
-        return self.request(
-            "INV",
-            {
-                "m": method_id,
-                "h": handle_id,
-                "a": [self.to_wire(a) for a in args],
-            },
-        )
+        wire_args, allocated_cbs = self._encode_call_args(args)
+        try:
+            return self.request(
+                "INV",
+                {
+                    "m": method_id,
+                    "h": handle_id,
+                    "a": wire_args,
+                },
+            )
+        except BaseException:
+            if allocated_cbs:
+                self.release_callbacks(allocated_cbs)
+            raise
 
     def invoke_overload(
         self,
@@ -3191,15 +3236,21 @@ class BridgeConnection:
         args: tuple[Any, ...],
     ) -> Any:
         """Invoke an overloaded SDK method by owner class and Java method name on the host."""
-        return self.request(
-            "OVL",
-            {
-                "o": owner,
-                "n": member,
-                "h": handle_id,
-                "a": [self.to_wire(a) for a in args],
-            },
-        )
+        wire_args, allocated_cbs = self._encode_call_args(args)
+        try:
+            return self.request(
+                "OVL",
+                {
+                    "o": owner,
+                    "n": member,
+                    "h": handle_id,
+                    "a": wire_args,
+                },
+            )
+        except BaseException:
+            if allocated_cbs:
+                self.release_callbacks(allocated_cbs)
+            raise
 
     def commit_transaction_batch(self, label: str, ops: list[dict[str, Any]]) -> Any:
         """Commit a recorded authoring transaction batch on the host and return the batch result."""
@@ -3558,6 +3609,24 @@ class BridgeConnection:
         )
         with self._cb_lock:
             target = self._callbacks.get(cb_id)
+            callback_owners = getattr(self, "_callback_owners", None)
+            owner_meta = callback_owners.get(cb_id) if isinstance(callback_owners, dict) else None
+            resolved_owner = (
+                str(owner_id)
+                if isinstance(owner_id, str) and owner_id
+                else (owner_meta[0] if owner_meta is not None else None)
+            )
+            active_phases = getattr(self, "_owner_active_phase", None)
+            active_phase = (
+                active_phases.get(resolved_owner)
+                if resolved_owner is not None and isinstance(active_phases, dict)
+                else None
+            )
+            resolved_phase = (
+                active_phase
+                if active_phase is not None
+                else (owner_meta[1] if owner_meta is not None else None)
+            )
         if target is None:
             if not one_way and req_id is not None:
                 self.send_frame(
@@ -3591,9 +3660,13 @@ class BridgeConnection:
                     }
                 )
             return
+        prev_owner = getattr(_THREAD_STATE, "owner_id", None)
+        prev_phase = getattr(_THREAD_STATE, "callback_phase", None)
+        prev_context = getattr(_THREAD_STATE, "context", None)
         _THREAD_STATE.connection = self
         _THREAD_STATE.exec_id = None
-        _THREAD_STATE.owner_id = str(owner_id) if isinstance(owner_id, str) and owner_id else None
+        _THREAD_STATE.owner_id = resolved_owner
+        _THREAD_STATE.callback_phase = resolved_phase
         if ctx_handle is not None:
             _THREAD_STATE.context = self.from_wire(
                 {"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"}
@@ -3695,7 +3768,9 @@ class BridgeConnection:
         finally:
             if pushed_sync_cb:
                 sync_cb_stack.pop()
-            _THREAD_STATE.owner_id = None
+            _THREAD_STATE.owner_id = prev_owner
+            _THREAD_STATE.callback_phase = prev_phase
+            _THREAD_STATE.context = prev_context
 
     def _send_callback_diagnostic(
         self,
@@ -4101,6 +4176,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     _THREAD_STATE.callback_phase = "init"
+                    conn._set_owner_phase(owner_id, "init")
                     plugin_dir = str(entry_path.parent)
                     vendor_dir_raw = str(frame.get("vendorDir") or "").strip()
                     sdk_root = str(Path(__file__).resolve().parent.parent)
@@ -4174,6 +4250,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     except BaseException:
                         with plugins_lock:
                             plugins.pop(plugin_key, None)
+                        conn._clear_owner_phase(owner_id)
                         cleanup_plugin_runtime_state(
                             owner_id,
                             mod_name,
@@ -4204,6 +4281,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     _THREAD_STATE.callback_phase = "init"
+                    conn._set_owner_phase(owner_id, "init")
                     init_fn = getattr(target, "init", None)
                     if callable(init_fn):
                         init_fn(ctx_obj)
@@ -4231,11 +4309,13 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     _THREAD_STATE.callback_phase = "enable"
+                    conn._set_owner_phase(owner_id, "enable")
                     enable_fn = getattr(target, "enable", None)
                     try:
                         if callable(enable_fn):
                             enable_fn()
                     except BaseException:
+                        conn._set_owner_phase(owner_id, "init")
                         conn.release_owner_phase_callbacks(owner_id, "enable")
                         raise
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
@@ -4254,6 +4334,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             if callable(disable_fn):
                                 disable_fn()
                         finally:
+                            conn._set_owner_phase(owner_id, "init")
                             conn.release_owner_phase_callbacks(owner_id, "enable")
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
                 elif ftype == "PL_SHUTDOWN":
@@ -4276,6 +4357,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             if callable(shutdown_fn):
                                 shutdown_fn()
                         finally:
+                            conn._clear_owner_phase(owner_id)
                             cleanup_plugin_runtime_state(
                                 owner_id,
                                 mod_name,

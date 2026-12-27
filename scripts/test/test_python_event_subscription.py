@@ -788,6 +788,119 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             else:
                 RT._THREAD_STATE.connection = prev_conn
 
+    def test_handle_callback_frame_propagates_active_plugin_phase_and_clears_in_finally(
+        self,
+    ) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._cb_lock = threading.Lock()
+        conn._callbacks = {}
+        conn._owner_callbacks = {}
+        conn._owner_phase_callbacks = {}
+        conn._callback_owners = {}
+        conn._owner_active_phase = {}
+        conn._next_cb_id = 1
+        conn._slow_routes = set()
+        conn.send_frame = lambda _frame: None
+
+        observed: dict[str, Any] = {}
+        nested_ids: list[int] = []
+
+        def on_event() -> None:
+            observed["owner_id"] = getattr(RT._THREAD_STATE, "owner_id", None)
+            observed["callback_phase"] = getattr(RT._THREAD_STATE, "callback_phase", None)
+            nested_ids.append(conn.register_callback(lambda: "nested"))
+
+        # Register an init-phase callback, then transition plugin to active "enable" phase.
+        init_cb = conn.register_callback(on_event, owner_id="plugin:demo", phase="init")
+        conn._set_owner_phase("plugin:demo", "enable")
+
+        after_thread_state: dict[str, Any] = {}
+
+        def run_on_daemon() -> None:
+            # Fresh thread starts with unset owner_id and callback_phase.
+            conn._handle_callback_frame({"cb": init_cb, "async": True, "a": []})
+            after_thread_state["owner_id"] = getattr(RT._THREAD_STATE, "owner_id", None)
+            after_thread_state["callback_phase"] = getattr(RT._THREAD_STATE, "callback_phase", None)
+
+        worker = threading.Thread(target=run_on_daemon, daemon=True)
+        worker.start()
+        worker.join(timeout=5.0)
+        self.assertFalse(worker.is_alive())
+
+        self.assertEqual(observed["owner_id"], "plugin:demo")
+        self.assertEqual(observed["callback_phase"], "enable")
+        self.assertIsNone(after_thread_state["owner_id"])
+        self.assertIsNone(after_thread_state["callback_phase"])
+        self.assertEqual(len(nested_ids), 1)
+        nested_cb = nested_ids[0]
+        self.assertIn(nested_cb, conn._owner_phase_callbacks[("plugin:demo", "enable")])
+
+        # PL_DISABLE cleans up the nested enable-phase callback while preserving the init callback.
+        released = conn.release_owner_phase_callbacks("plugin:demo", "enable")
+        self.assertEqual(released, 1)
+        self.assertNotIn(nested_cb, conn._callbacks)
+        self.assertIn(init_cb, conn._callbacks)
+
+    def test_failed_invoke_method_and_overload_release_allocated_callbacks(self) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._cb_lock = threading.Lock()
+        conn._callbacks = {}
+        conn._owner_callbacks = {}
+        conn._owner_phase_callbacks = {}
+        conn._callback_owners = {}
+        conn._owner_active_phase = {}
+        conn._next_cb_id = 1
+        conn._closed = False
+
+        def fail_request(_op: str, _body: dict[str, Any]) -> Any:
+            raise RT.SdkException("permission denied", code="PERMISSION_DENIED")
+
+        conn.request = fail_request  # type: ignore[method-assign]
+
+        class CallbackObj:
+            def on_event(self, _ev: Any) -> None:
+                pass
+
+            def on_error(self, _err: Any) -> None:
+                pass
+
+        prev_owner = getattr(RT._THREAD_STATE, "owner_id", None)
+        prev_phase = getattr(RT._THREAD_STATE, "callback_phase", None)
+        RT._THREAD_STATE.owner_id = "plugin:demo"
+        RT._THREAD_STATE.callback_phase = "enable"
+        try:
+            # 1. Failed invoke_method releases both $cb and $cbm callback IDs.
+            with self.assertRaises(RT.SdkException):
+                conn.invoke_method(42, 10, (lambda _x: None, CallbackObj()))
+            self.assertEqual(conn._callbacks, {})
+            self.assertEqual(conn._owner_callbacks, {})
+            self.assertEqual(conn._owner_phase_callbacks, {})
+            self.assertEqual(conn._callback_owners, {})
+
+            # 2. Failed invoke_overload releases nested $cb callback IDs (e.g. subscribeDescriptor map).
+            with self.assertRaises(RT.SdkException):
+                conn.invoke_overload(
+                    "dev.turboism.sdk.event.EventBus",
+                    "subscribeDescriptor",
+                    10,
+                    ({"eventType": "x", "listener": lambda _ev: None},),
+                )
+            self.assertEqual(conn._callbacks, {})
+            self.assertEqual(conn._owner_callbacks, {})
+            self.assertEqual(conn._owner_phase_callbacks, {})
+            self.assertEqual(conn._callback_owners, {})
+
+            # 3. Partial to_wire marshaling failure releases earlier callbacks from the same call.
+            with self.assertRaises(TypeError):
+                conn.invoke_method(42, 10, (lambda _x: None, object()))
+            self.assertEqual(conn._callbacks, {})
+            self.assertEqual(conn._owner_callbacks, {})
+            self.assertEqual(conn._owner_phase_callbacks, {})
+            self.assertEqual(conn._callback_owners, {})
+        finally:
+            RT._THREAD_STATE.owner_id = prev_owner
+            RT._THREAD_STATE.callback_phase = prev_phase
+
 
 if __name__ == "__main__":
     unittest.main()

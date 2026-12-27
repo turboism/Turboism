@@ -895,58 +895,64 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final int methodId, final Object receiver, final HandleCapabilityScope receiverScope, final Object[] args)
             throws Exception {
         final String member = dispatcher.memberName(methodId);
-        final HandleCapabilityScope callScope = receiver == null
-                ? checkStaticCallPermissions(
-                        dispatcher.ownerBinaryName(methodId), member, args, dispatcher.isStaticCall(methodId))
-                : checkReceiverPermissions(
-                        receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
-        enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, args);
-        final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
-        if (effectiveReceiver instanceof EventBus bus) {
-            if ("subscribe".equals(member) && args.length >= 2) {
-                enforceEventBusSubscribeType(args[0]);
-            }
-            if ("publishCustom".equals(member) && args.length == 2) {
-                return withCapabilityScope(callScope, () -> {
-                    final String eventId = fromWire(args[0], String.class);
-                    final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
-                    bus.publishCustom(eventId, payload);
-                    return null;
-                });
-            }
-        }
-        final Callable<Object> call =
-                () -> withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this));
-        final Object raw;
-        final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
-        if (scopedTurn != null) {
-            raw = scopedTurn.executeOnOwnerThread(call, callbackTimeout);
-        } else if (dispatcher.forbidsUiThread(methodId)) {
-            rejectIfUiThreadActiveForOffEdtMethod(member);
-            raw = call.call();
-        } else if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
-            if (activeEdtCallbacks.get() > 0) {
-                if (!dispatcher.isReadOnly(methodId)) {
-                    rejectIfEdtCallbackActive(member);
+        final List<Integer> callCallbackIds = extractWireCallbackIds(args);
+        try {
+            final HandleCapabilityScope callScope = receiver == null
+                    ? checkStaticCallPermissions(
+                            dispatcher.ownerBinaryName(methodId), member, args, dispatcher.isStaticCall(methodId))
+                    : checkReceiverPermissions(
+                            receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
+            enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, args);
+            final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
+            if (effectiveReceiver instanceof EventBus bus) {
+                if ("subscribe".equals(member) && args.length >= 2) {
+                    enforceEventBusSubscribeType(args[0]);
                 }
-                final SyncCallbackTurn edtTurn = findActiveEdtTurn();
-                if (edtTurn == null) {
-                    rejectIfEdtCallbackActive(member);
-                    raw = runOnUiThread(receiver, call);
+                if ("publishCustom".equals(member) && args.length == 2) {
+                    return withCapabilityScope(callScope, () -> {
+                        final String eventId = fromWire(args[0], String.class);
+                        final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
+                        bus.publishCustom(eventId, payload);
+                        return null;
+                    });
+                }
+            }
+            final Callable<Object> call = () ->
+                    withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this));
+            final Object raw;
+            final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
+            if (scopedTurn != null) {
+                raw = scopedTurn.executeOnOwnerThread(call, callbackTimeout);
+            } else if (dispatcher.forbidsUiThread(methodId)) {
+                rejectIfUiThreadActiveForOffEdtMethod(member);
+                raw = call.call();
+            } else if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+                if (activeEdtCallbacks.get() > 0) {
+                    if (!dispatcher.isReadOnly(methodId)) {
+                        rejectIfEdtCallbackActive(member);
+                    }
+                    final SyncCallbackTurn edtTurn = findActiveEdtTurn();
+                    if (edtTurn == null) {
+                        rejectIfEdtCallbackActive(member);
+                        raw = runOnUiThread(receiver, call);
+                    } else {
+                        raw = edtTurn.executeOnOwnerThread(() -> withActiveUiTurn(call), edtTurn.remainingNanos());
+                    }
                 } else {
-                    raw = edtTurn.executeOnOwnerThread(() -> withActiveUiTurn(call), edtTurn.remainingNanos());
+                    raw = runOnUiThread(receiver, call);
                 }
             } else {
-                raw = runOnUiThread(receiver, call);
+                raw = call.call();
             }
-        } else {
-            raw = call.call();
+            // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
+            // sessions do not accumulate references to closed handles.
+            untrackIfExplicitClose(receiver, member);
+            return withCallCallbackIds(callCallbackIds, () -> withCapabilityScope(callScope, () -> toWire(raw)));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            notifyReleaseCallbacks(callCallbackIds);
+            throw failure;
         }
-        // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
-        // sessions do not accumulate references to closed handles.
-        untrackIfExplicitClose(receiver, member);
-        final List<Integer> callCallbackIds = extractWireCallbackIds(args);
-        return withCallCallbackIds(callCallbackIds, () -> withCapabilityScope(callScope, () -> toWire(raw)));
     }
 
     private Object resolveWireReceiver(final Object wireReceiver) throws Exception {
@@ -1161,6 +1167,24 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Object receiver = resolveWireReceiver(wireReceiver);
         final HandleCapabilityScope receiverScope = resolveWireReceiverScope(wireReceiver);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
+        final List<Integer> overloadCallbackIds = extractWireCallbackIds(args);
+        try {
+            return handleOverloadInternal(ownerBinaryName, memberName, receiver, receiverScope, args);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            notifyReleaseCallbacks(overloadCallbackIds);
+            throw failure;
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Object handleOverloadInternal(
+            final String ownerBinaryName,
+            final String memberName,
+            final Object receiver,
+            final HandleCapabilityScope receiverScope,
+            final Object[] args)
+            throws Exception {
         if (receiver instanceof EventBus bus
                 && "subscribe".equals(memberName)
                 && (args.length == 2 || args.length == 3 || args.length == 4)) {
@@ -1219,13 +1243,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final String failureBoundary = rawBoundary != null && !rawBoundary.isEmpty() ? rawBoundary : null;
                 final boolean noFailureInterception = Boolean.TRUE.equals(descMap.get("noFailureInterception"));
                 final PluginEventBus unwrapped = unwrapPluginEventBus(effectiveBus);
+                final PermissionChecker narrowedChecker = resolveNarrowedEventBusChecker(effectiveBus);
                 final Registration reg;
                 if (isCustom) {
                     final String providerId = fromWire(descMap.get("providerId"), String.class);
                     final String eventId = fromWire(descMap.get("eventId"), String.class);
                     if (unwrapped != null) {
-                        if (narrowed) {
-                            sessionPermissionChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+                        if (narrowedChecker != null) {
+                            narrowedChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
                         }
                         final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridgedCustom(
                                 this,
@@ -1250,8 +1275,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     final Class<? extends EventBus.TurboismEvent> eventType =
                             enforceEventBusSubscribeType(eventTypeWire);
                     if (unwrapped != null) {
-                        if (narrowed) {
-                            sessionPermissionChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+                        final Consumer effectiveListener;
+                        if (narrowedChecker != null) {
+                            GatewayPermissionPolicy.checkEventSubscriptionPermissions(eventType, narrowedChecker);
+                            effectiveListener = GatewayPermissionPolicy.filterListener(listener, narrowedChecker);
+                        } else {
+                            effectiveListener = listener;
                         }
                         final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridged(
                                 this,
@@ -1263,7 +1292,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                                 signature,
                                 failureBoundary,
                                 noFailureInterception,
-                                event -> listener.accept(event));
+                                event -> effectiveListener.accept(event));
                         reg = unwrapped.asRemoteAsync().registerDescriptor(descriptor);
                     } else {
                         reg = effectiveBus.subscribe((Class) eventType, priority, threadAffinity, listener);
@@ -1665,6 +1694,32 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return permissionAware instanceof PythonGatewayEventBus
                 ? permissionAware
                 : new PythonGatewayEventBus(permissionAware);
+    }
+
+    private PermissionChecker resolveNarrowedEventBusChecker(final EventBus bus) {
+        Object current = bus;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if (current instanceof EventBus eventBus) {
+                final PermissionChecker checker = GatewayPermissionPolicy.narrowedEventBusChecker(eventBus);
+                if (checker != null) {
+                    return checker;
+                }
+            }
+            final Object next;
+            if (current instanceof PythonGatewayEventBus gatewayBus) {
+                next = gatewayBus.delegate;
+            } else if (current instanceof EventBus eventBus) {
+                final EventBus narrowedDelegate = GatewayPermissionPolicy.unwrapNarrowedEventBus(eventBus);
+                next = narrowedDelegate != eventBus ? narrowedDelegate : SdkBoundaryProxyHandle.unwrap(eventBus);
+            } else {
+                next = SdkBoundaryProxyHandle.unwrap(current);
+            }
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        return narrowed ? sessionPermissionChecker : null;
     }
 
     /**

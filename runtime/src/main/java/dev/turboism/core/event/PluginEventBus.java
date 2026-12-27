@@ -159,7 +159,7 @@ public final class PluginEventBus implements EventBus {
         }
         RuntimeEventContractCatalog.requireThreadAffinityAllowed(target.eventType(), target.threadAffinity());
         final EventSubscriberDescriptor effective = wrapDescriptorForClassLoader(target);
-        return broker.registerDescriptor(owner, effective);
+        return broker.registerDescriptor(owner, effective, this.remoteAsyncDelivery || effective.isBridged());
     }
 
     private EventSubscriberDescriptor wrapDescriptorForClassLoader(final EventSubscriberDescriptor descriptor) {
