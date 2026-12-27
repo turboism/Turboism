@@ -7,14 +7,11 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.contribution.EditorUiContributionAuthority;
-import dev.turboism.ui.contribution.EditorUiContributionIdentity;
+import dev.turboism.ui.contribution.KeyedUiContributionStore;
 import dev.turboism.ui.host.EditorUiFamily;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
-import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 
 /**
@@ -33,8 +30,7 @@ public final class RuntimeMenuRegistry implements MenuRegistry {
     private final BiConsumer<PluginTask, Runnable> dispatcher;
     private final String pluginId;
     private final PermissionChecker permissionChecker;
-    private EditorUiContributionAuthority contributionAuthority;
-    private final Map<String, ContributionHolder> contributions = new ConcurrentHashMap<>();
+    private final KeyedUiContributionStore<MenuContribution> contributionStore;
 
     public RuntimeMenuRegistry(
             final RuntimeScheduler scheduler, final String pluginId, final PermissionChecker permissionChecker) {
@@ -72,7 +68,12 @@ public final class RuntimeMenuRegistry implements MenuRegistry {
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
-        this.contributionAuthority = Objects.requireNonNull(contributionAuthority, "contributionAuthority");
+        this.contributionStore = new KeyedUiContributionStore<>(
+                this.pluginId,
+                EditorUiFamily.MENU,
+                contributionAuthority,
+                "menu contribution authority is already in use",
+                "menu contribution registration is not bound");
     }
 
     /**
@@ -85,11 +86,7 @@ public final class RuntimeMenuRegistry implements MenuRegistry {
      * @throws IllegalStateException when contributions are already registered under another authority
      */
     public synchronized void bindContributionAuthority(final EditorUiContributionAuthority authority) {
-        final EditorUiContributionAuthority requested = Objects.requireNonNull(authority, "authority");
-        if (!contributions.isEmpty() && contributionAuthority != requested) {
-            throw new IllegalStateException("menu contribution authority is already in use");
-        }
-        contributionAuthority = requested;
+        contributionStore.bindContributionAuthority(authority);
     }
 
     @Override
@@ -97,24 +94,8 @@ public final class RuntimeMenuRegistry implements MenuRegistry {
         Objects.requireNonNull(contribution, "contribution");
         permissionChecker.check(PermissionIds.TURBOISM_UI_MENU_CONTRIBUTE, "menu.contribute");
         final String id = contribution.actionId();
-        final ContributionHolder holder = new ContributionHolder(contribution);
-        final ContributionHolder previous = contributions.put(id, holder);
-        if (previous != null) {
-            previous.registration().close();
-        }
-        final Registration authorityRegistration;
-        try {
-            authorityRegistration = contributionAuthority.contribute(new EditorUiContribution<>(
-                    new EditorUiContributionIdentity(pluginId, EditorUiFamily.MENU, id),
-                    contribution.order(),
-                    contribution));
-        } catch (RuntimeException | Error failure) {
-            contributions.remove(id, holder);
-            throw failure;
-        }
-        holder.bind(authorityRegistration);
-        dispatcher.accept(task(id), this::updateVisibility);
-        return new MenuRegistration(id, holder);
+        return contributionStore.contribute(
+                id, contribution.order(), contribution, () -> dispatcher.accept(task(id), this::updateVisibility));
     }
 
     /**
@@ -125,60 +106,14 @@ public final class RuntimeMenuRegistry implements MenuRegistry {
     private void updateVisibility() {}
 
     boolean isRegistered(final String actionId) {
-        return contributions.containsKey(actionId);
+        return contributionStore.containsKey(actionId);
     }
 
     int registrationCount() {
-        return contributions.size();
+        return contributionStore.size();
     }
 
     private PluginTask task(final String actionId) {
         return new PluginTask(UI_TASK_TYPE, pluginId, "menu visibility for " + actionId, DEFAULT_CAPABILITY);
-    }
-
-    private final class MenuRegistration implements Registration {
-        private final String id;
-        private final ContributionHolder holder;
-        private boolean closed;
-
-        MenuRegistration(final String id, final ContributionHolder holder) {
-            this.id = id;
-            this.holder = holder;
-        }
-
-        @Override
-        public void close() {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            if (contributions.remove(id, holder)) {
-                holder.registration().close();
-            }
-            dispatcher.accept(task(id), RuntimeMenuRegistry.this::updateVisibility);
-        }
-    }
-
-    private static final class ContributionHolder {
-        private final MenuContribution contribution;
-        private Registration registration;
-
-        ContributionHolder(final MenuContribution contribution) {
-            this.contribution = Objects.requireNonNull(contribution, "contribution");
-        }
-
-        void bind(final Registration authorityRegistration) {
-            if (registration != null) {
-                throw new IllegalStateException("menu contribution registration is already bound");
-            }
-            registration = Objects.requireNonNull(authorityRegistration, "authorityRegistration");
-        }
-
-        Registration registration() {
-            if (registration == null) {
-                throw new IllegalStateException("menu contribution registration is not bound");
-            }
-            return registration;
-        }
     }
 }
