@@ -137,16 +137,20 @@ final class IntArrayDeserializerParityTest {
         final byte[] original = buildSyntheticImplH();
 
         // Order A: createInstance (load perf) then createElement (save perf)
-        final byte[] loadThenSave = patchSyntheticCreateElement(IntArrayDeserializerPatcher.tryPatch(
-                IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, getClass().getClassLoader(), original));
+        final byte[] loadThenSave = patchSyntheticCreateElement(PrimitiveArrayDeserializerPatcher.INT.tryPatch(
+                PrimitiveArrayDeserializerPatcher.INT.targetInternalName(),
+                getClass().getClassLoader(),
+                original));
         assertNotNull(loadThenSave);
         assertCreateInstanceAndCreateElementPresent(loadThenSave);
-        assertNull(IntArrayDeserializerPatcher.tryPatch(
-                IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, getClass().getClassLoader(), loadThenSave));
+        assertNull(PrimitiveArrayDeserializerPatcher.INT.tryPatch(
+                PrimitiveArrayDeserializerPatcher.INT.targetInternalName(),
+                getClass().getClassLoader(),
+                loadThenSave));
 
         // Order B: createElement (save perf) then createInstance (load perf)
-        final byte[] saveThenLoad = IntArrayDeserializerPatcher.tryPatch(
-                IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME,
+        final byte[] saveThenLoad = PrimitiveArrayDeserializerPatcher.INT.tryPatch(
+                PrimitiveArrayDeserializerPatcher.INT.targetInternalName(),
                 getClass().getClassLoader(),
                 patchSyntheticCreateElement(original));
         assertNotNull(saveThenLoad);
@@ -232,7 +236,7 @@ final class IntArrayDeserializerParityTest {
         cw.visit(
                 V17,
                 ACC_PUBLIC | ACC_FINAL | ACC_SUPER,
-                IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME,
+                PrimitiveArrayDeserializerPatcher.INT.targetInternalName(),
                 null,
                 "java/lang/Object",
                 null);

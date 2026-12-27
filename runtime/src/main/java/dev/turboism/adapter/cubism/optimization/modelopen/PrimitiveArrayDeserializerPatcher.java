@@ -10,6 +10,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
@@ -18,16 +19,17 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
 /**
- * Overrides {@code createInstance} on {@code com/live2d/serialize/impl/H} to eliminate token
- * list splitting and boxed integer conversion during XML array deserialization while passing all
- * existing serializer methods through untouched for safe composition.
+ * Overrides {@code createInstance} on Cubism primitive-array XML deserializer classes
+ * ({@code com/live2d/serialize/impl/G} for {@code float[]} and {@code com/live2d/serialize/impl/H}
+ * for {@code int[]}) to eliminate token list splitting and boxed primitive conversion during XML
+ * array deserialization while passing all existing serializer methods through untouched for safe
+ * composition.
  */
-final class IntArrayDeserializerPatcher {
+final class PrimitiveArrayDeserializerPatcher {
 
     private static final String CONTRACT_ID = "modelopen-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    static final String TARGET_INTERNAL_NAME = OptimizationModelHostNames.TARGET_INTERNAL_NAME2;
     private static final String CREATE_INSTANCE_NAME = "createInstance";
     private static final String CREATE_INSTANCE_DESC =
             "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)Ljava/lang/Object;";
@@ -40,14 +42,37 @@ final class IntArrayDeserializerPatcher {
     private static final String INTEGER_OWNER = "java/lang/Integer";
     private static final String PARSE_INT_DESC = "(Ljava/lang/String;)I";
     private static final String KOTLIN_ASSERTIONS_OWNER = "kotlin/_Assertions";
-    private static final String BRIDGE_OWNER =
+
+    private static final String FLOAT_BRIDGE_OWNER =
+            "dev/turboism/adapter/cubism/optimization/modelopen/FloatArrayDeserializerBridge";
+    private static final String FLOAT_BRIDGE_METHOD = "parseFloatArray";
+    private static final String FLOAT_BRIDGE_DESC = "(ILjava/lang/String;Z)[F";
+
+    private static final String INT_BRIDGE_OWNER =
             "dev/turboism/adapter/cubism/optimization/modelopen/IntArrayDeserializerBridge";
-    private static final String PARSE_INT_ARRAY_DESC = "(ILjava/lang/String;Z)[I";
+    private static final String INT_BRIDGE_METHOD = "parseIntArray";
+    private static final String INT_BRIDGE_DESC = "(ILjava/lang/String;Z)[I";
 
-    private IntArrayDeserializerPatcher() {}
+    static final PrimitiveArrayDeserializerPatcher FLOAT =
+            new PrimitiveArrayDeserializerPatcher(OptimizationCommonHostNames.TARGET_INTERNAL_NAME, true);
 
-    static byte[] tryPatch(final String internalName, final ClassLoader loader, final byte[] classfileBuffer) {
-        if (!TARGET_INTERNAL_NAME.equals(internalName)) {
+    static final PrimitiveArrayDeserializerPatcher INT =
+            new PrimitiveArrayDeserializerPatcher(OptimizationModelHostNames.TARGET_INTERNAL_NAME2, false);
+
+    private final String targetInternalName;
+    private final boolean floatArray;
+
+    private PrimitiveArrayDeserializerPatcher(final String targetInternalName, final boolean floatArray) {
+        this.targetInternalName = targetInternalName;
+        this.floatArray = floatArray;
+    }
+
+    String targetInternalName() {
+        return targetInternalName;
+    }
+
+    byte[] tryPatch(final String internalName, final ClassLoader loader, final byte[] classfileBuffer) {
+        if (!targetInternalName.equals(internalName)) {
             return null;
         }
         final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
@@ -67,7 +92,7 @@ final class IntArrayDeserializerPatcher {
         return writer.toByteArray();
     }
 
-    private static void emitCreateInstance(final MethodVisitor mv) {
+    private void emitCreateInstance(final MethodVisitor mv) {
         mv.visitCode();
         mv.visitVarInsn(ALOAD, 1);
         mv.visitLdcInsn("");
@@ -84,7 +109,11 @@ final class IntArrayDeserializerPatcher {
         mv.visitVarInsn(ALOAD, 1);
         mv.visitMethodInsn(INVOKEVIRTUAL, ELEMENT_OWNER, "getText", GET_TEXT_DESC, false);
         mv.visitFieldInsn(GETSTATIC, KOTLIN_ASSERTIONS_OWNER, "ENABLED", "Z");
-        mv.visitMethodInsn(INVOKESTATIC, BRIDGE_OWNER, "parseIntArray", PARSE_INT_ARRAY_DESC, false);
+        if (floatArray) {
+            mv.visitMethodInsn(INVOKESTATIC, FLOAT_BRIDGE_OWNER, FLOAT_BRIDGE_METHOD, FLOAT_BRIDGE_DESC, false);
+        } else {
+            mv.visitMethodInsn(INVOKESTATIC, INT_BRIDGE_OWNER, INT_BRIDGE_METHOD, INT_BRIDGE_DESC, false);
+        }
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();

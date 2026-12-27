@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,19 +45,35 @@ final class McpReadmeCatalogDriftTest {
             new ReadmeSpec(
                     "README.md",
                     Pattern.compile("\\|\\s*Public catalog\\s*\\|\\s*(\\d+)\\s+tools\\s*·\\s*(\\d+)\\s+resources\\b"),
-                    Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|")),
+                    Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|"),
+                    "### Tools",
+                    "### Resources"),
             new ReadmeSpec(
                     "README_zh.md",
                     Pattern.compile("\\|\\s*公开目录\\s*\\|\\s*(\\d+)\\s*个工具\\s*·\\s*(\\d+)\\s*个资源"),
-                    Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|")),
+                    Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|"),
+                    "### 工具",
+                    "### 资源"),
             new ReadmeSpec(
                     "README_ja.md",
                     Pattern.compile("\\|\\s*公開カタログ\\s*\\|\\s*(\\d+)\\s*ツール\\s*·\\s*(\\d+)\\s*リソース"),
-                    Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|")),
+                    Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|"),
+                    "### ツール",
+                    "### リソース"),
             new ReadmeSpec(
                     "README_ko.md",
                     Pattern.compile("\\|\\s*공개 카탈로그\\s*\\|\\s*(\\d+)\\s*도구\\s*·\\s*(\\d+)\\s*리소스"),
-                    Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|")));
+                    Pattern.compile("\\|\\s*`mcp\\.tools`\\s*\\|[^|\\n]*?(\\d+)[^|\\n]*\\|"),
+                    "### 도구",
+                    "### 리소스"));
+
+    private static final List<String> REQUIRED_IDEMPOTENCY_TOKENS = List.of(
+            "OUTCOME_UNKNOWN",
+            "retryWithSameId",
+            "REQUEST_IN_FLIGHT",
+            "IDEMPOTENCY_CONFLICT",
+            "REPLAY_PAYLOAD_TOO_LARGE",
+            "SESSION_CLOSED");
 
     private static final Pattern TOOL_ROW_PATTERN = Pattern.compile("^\\|\\s*`(turboism\\.[a-z0-9_.]+)`\\s*\\|");
     private static final Pattern RESOURCE_ROW_PATTERN = Pattern.compile("^\\|\\s*`(turboism://[^`]+)`\\s*\\|");
@@ -67,8 +84,10 @@ final class McpReadmeCatalogDriftTest {
     @Test
     void readmesMatchLiveMcpServerToolsAndResources() throws Exception {
         final LiveCatalog liveCatalog = queryLiveCatalog();
-        final int liveToolCount = liveCatalog.toolNames().size();
-        final int liveResourceCount = liveCatalog.resourceUris().size();
+        final Set<String> liveToolSet = Set.copyOf(liveCatalog.toolNames());
+        final Set<String> liveResourceSet = Set.copyOf(liveCatalog.resourceUris());
+        final int liveToolCount = liveToolSet.size();
+        final int liveResourceCount = liveResourceSet.size();
         assertTrue(liveToolCount > 0, "Live MCP server must expose at least one tool");
         assertTrue(liveResourceCount > 0, "Live MCP server must expose at least one resource");
 
@@ -102,35 +121,117 @@ final class McpReadmeCatalogDriftTest {
                     liveToolCount,
                     capabilityTools,
                     spec.fileName() + " Capabilities `mcp.tools` count drifted from live McpHttpServer tools/list");
+
+            final List<String> lines = Files.readAllLines(readmePath, StandardCharsets.UTF_8);
+
+            final TableExtractionResult toolTable =
+                    extractTableEntries(lines, spec.toolsSectionHeading(), TOOL_ROW_PATTERN);
+            assertTrue(
+                    toolTable.sectionFound(),
+                    "plugins/mcp/" + spec.fileName() + " is missing tools section heading `"
+                            + spec.toolsSectionHeading() + "`");
+            assertTrue(
+                    toolTable.duplicates().isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " `"
+                            + spec.toolsSectionHeading()
+                            + "` table contains "
+                            + toolTable.duplicates().size()
+                            + " duplicate MCP tool(s): "
+                            + String.join(
+                                    ", ",
+                                    toolTable.duplicates().stream().sorted().toList()));
+
+            final List<String> missingTools = liveToolSet.stream()
+                    .filter(name -> !toolTable.entries().contains(name))
+                    .sorted()
+                    .toList();
+            assertTrue(
+                    missingTools.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " `"
+                            + spec.toolsSectionHeading()
+                            + "` table is missing "
+                            + missingTools.size()
+                            + " live MCP tool(s): "
+                            + String.join(", ", missingTools));
+
+            final List<String> extraTools = toolTable.entries().stream()
+                    .filter(name -> !liveToolSet.contains(name))
+                    .sorted()
+                    .toList();
+            assertTrue(
+                    extraTools.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " `"
+                            + spec.toolsSectionHeading()
+                            + "` table contains "
+                            + extraTools.size()
+                            + " unregistered/ghost MCP tool(s): "
+                            + String.join(", ", extraTools));
+
+            final TableExtractionResult resourceTable =
+                    extractTableEntries(lines, spec.resourcesSectionHeading(), RESOURCE_ROW_PATTERN);
+            assertTrue(
+                    resourceTable.sectionFound(),
+                    "plugins/mcp/" + spec.fileName() + " is missing resources section heading `"
+                            + spec.resourcesSectionHeading() + "`");
+            assertTrue(
+                    resourceTable.duplicates().isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " `"
+                            + spec.resourcesSectionHeading()
+                            + "` table contains "
+                            + resourceTable.duplicates().size()
+                            + " duplicate MCP resource(s): "
+                            + String.join(
+                                    ", ",
+                                    resourceTable.duplicates().stream().sorted().toList()));
+
+            final List<String> missingResources = liveResourceSet.stream()
+                    .filter(uri -> !resourceTable.entries().contains(uri))
+                    .sorted()
+                    .toList();
+            assertTrue(
+                    missingResources.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " `"
+                            + spec.resourcesSectionHeading()
+                            + "` table is missing "
+                            + missingResources.size()
+                            + " live MCP resource(s): "
+                            + String.join(", ", missingResources));
+
+            final List<String> extraResources = resourceTable.entries().stream()
+                    .filter(uri -> !liveResourceSet.contains(uri))
+                    .sorted()
+                    .toList();
+            assertTrue(
+                    extraResources.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " `"
+                            + spec.resourcesSectionHeading()
+                            + "` table contains "
+                            + extraResources.size()
+                            + " unregistered/ghost MCP resource(s): "
+                            + String.join(", ", extraResources));
+
+            final List<String> missingProtocolTokens = REQUIRED_IDEMPOTENCY_TOKENS.stream()
+                    .filter(token -> !content.contains(token))
+                    .toList();
+            assertTrue(
+                    missingProtocolTokens.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " is missing required write-idempotency / response-replay protocol token(s): "
+                            + String.join(", ", missingProtocolTokens));
         }
-
-        final Path englishReadmePath = mcpDir.resolve("README.md");
-        final List<String> englishLines = Files.readAllLines(englishReadmePath, StandardCharsets.UTF_8);
-
-        final Set<String> documentedEnglishTools = extractTableEntries(englishLines, "### Tools", TOOL_ROW_PATTERN);
-        final List<String> missingTools = liveCatalog.toolNames().stream()
-                .filter(name -> !documentedEnglishTools.contains(name))
-                .sorted()
-                .toList();
-        assertTrue(
-                missingTools.isEmpty(),
-                "plugins/mcp/README.md `### Tools` table is missing "
-                        + missingTools.size()
-                        + " live MCP tool(s): "
-                        + String.join(", ", missingTools));
-
-        final Set<String> documentedEnglishResources =
-                extractTableEntries(englishLines, "### Resources", RESOURCE_ROW_PATTERN);
-        final List<String> missingResources = liveCatalog.resourceUris().stream()
-                .filter(uri -> !documentedEnglishResources.contains(uri))
-                .sorted()
-                .toList();
-        assertTrue(
-                missingResources.isEmpty(),
-                "plugins/mcp/README.md `### Resources` table is missing "
-                        + missingResources.size()
-                        + " live MCP resource(s): "
-                        + String.join(", ", missingResources));
     }
 
     private LiveCatalog queryLiveCatalog() throws Exception {
@@ -265,12 +366,15 @@ final class McpReadmeCatalogDriftTest {
         return assertInstanceOf(List.class, value);
     }
 
-    private static Set<String> extractTableEntries(
+    private static TableExtractionResult extractTableEntries(
             final List<String> lines, final String sectionHeading, final Pattern rowPattern) {
         final Set<String> entries = new LinkedHashSet<>();
+        final List<String> duplicates = new ArrayList<>();
+        boolean sectionFound = false;
         boolean inSection = false;
         for (final String line : lines) {
             if (line.equals(sectionHeading)) {
+                sectionFound = true;
                 inSection = true;
                 continue;
             }
@@ -280,11 +384,14 @@ final class McpReadmeCatalogDriftTest {
             if (inSection) {
                 final Matcher matcher = rowPattern.matcher(line);
                 if (matcher.find()) {
-                    entries.add(matcher.group(1));
+                    final String entry = matcher.group(1);
+                    if (!entries.add(entry)) {
+                        duplicates.add(entry);
+                    }
                 }
             }
         }
-        return entries;
+        return new TableExtractionResult(sectionFound, entries, List.copyOf(duplicates));
     }
 
     private static Path resolveRepoRoot() throws IOException {
@@ -300,7 +407,14 @@ final class McpReadmeCatalogDriftTest {
                 "Unable to locate repository root from " + Path.of("").toAbsolutePath());
     }
 
-    private record ReadmeSpec(String fileName, Pattern catalogSummaryPattern, Pattern mcpToolsCapabilityPattern) {}
+    private record ReadmeSpec(
+            String fileName,
+            Pattern catalogSummaryPattern,
+            Pattern mcpToolsCapabilityPattern,
+            String toolsSectionHeading,
+            String resourcesSectionHeading) {}
+
+    private record TableExtractionResult(boolean sectionFound, Set<String> entries, List<String> duplicates) {}
 
     private record LiveCatalog(List<String> toolNames, List<String> resourceUris) {}
 }
