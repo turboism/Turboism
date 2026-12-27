@@ -89,6 +89,7 @@
       "dev/turboism/kernel/PluginGenerationContent": 2,
       "dev/turboism/kernel/context/CubismEditorAvailabilityResolver": 1,
       "dev/turboism/kernel/context/SdkBoundaryProxy": 1,
+      "dev/turboism/mapping/verification/VerifiedFieldHandle": 3,
       "dev/turboism/mapping/verification/VerifiedMemberResolver": 6,
       "dev/turboism/mapping/verification/VerifiedMethodCallSite": 2,
       "dev/turboism/script/gateway/CubismHookDispatchCatalog": 1,

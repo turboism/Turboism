@@ -13882,6 +13882,16 @@
     "supportedVersions": [ ],
     "reason": "Texture atlas algorithm/editor plugin SPI; MCP exposes bounded atlas planning and apply via turboism.texture_atlas.* tools."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry#dialogOptions()Ljava/util/Map;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Texture atlas algorithm/editor plugin SPI; MCP exposes bounded atlas planning and apply via turboism.texture_atlas.* tools."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry#find(Ljava/lang/String;)Ljava/util/Optional;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -13903,6 +13913,16 @@
     "reason": "Texture atlas algorithm/editor plugin SPI; MCP exposes bounded atlas planning and apply via turboism.texture_atlas.* tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry#register(Ldev/turboism/sdk/cubism/textureatlas/TextureAtlasLayoutAlgorithm;)Ldev/turboism/sdk/plugin/Registration;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Texture atlas algorithm/editor plugin SPI; MCP exposes bounded atlas planning and apply via turboism.texture_atlas.* tools."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry#seedDialogOptions(Ljava/util/Map;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
