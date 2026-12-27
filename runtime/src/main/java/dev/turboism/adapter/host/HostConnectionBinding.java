@@ -789,7 +789,7 @@ final class HostConnectionBinding {
      * falling back to the record's declared capabilities for contractless (legacy exact) slices.
      * Emptiness fails API availability closed.
      */
-    private static Set<String> admittedCapabilities(final HostVerificationEvidence evidence) {
+    static Set<String> admittedCapabilities(final HostVerificationEvidence evidence) {
         final Set<String> capabilities = new LinkedHashSet<>();
         Stream.of(
                         Optional.of(evidence.projectWorkspace()),
@@ -805,7 +805,11 @@ final class HostConnectionBinding {
                         evidence.boundingBoxOverlayButton(),
                         evidence.workspaceControl(),
                         evidence.statusBar(),
-                        evidence.autoBackup())
+                        evidence.autoBackup(),
+                        evidence.editorCommandModeling(),
+                        evidence.editorCommandAnimation(),
+                        evidence.editorCommandExport(),
+                        evidence.editorCommandExtended())
                 .forEach(slice -> slice.ifPresent(s -> capabilities.addAll(s.capabilities())));
         return Set.copyOf(capabilities);
     }

@@ -429,6 +429,35 @@ public final class RuntimeEventBroker {
                 listener);
     }
 
+    /**
+     * Registers a runtime-internal subscription without plugin permission filtering and replays
+     * matching retained runtime events in publication order when {@code owner} is active.
+     *
+     * @param <T> event type
+     * @param owner internal owner key
+     * @param type concrete event class
+     * @param priority dispatch priority
+     * @param listener event callback
+     * @return registration handle that detaches this subscription when closed
+     */
+    public <T extends EventBus.TurboismEvent> Registration subscribeInternalRetained(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final Consumer<T> listener) {
+        return subscribe(
+                owner,
+                type,
+                Objects.requireNonNull(priority, "priority"),
+                EventThreadAffinity.ASYNC,
+                0,
+                0,
+                false,
+                false,
+                true,
+                listener);
+    }
+
     /** Registers a deterministically ordered adapter subscription for a legacy hook. */
     public <T extends EventBus.TurboismEvent> Registration subscribeAdapter(
             final PluginEventOwnerKey owner,
@@ -545,85 +574,6 @@ public final class RuntimeEventBroker {
             }
             throw failure;
         }
-    }
-
-    /**
-     * Invokes Runtime-owned synchronous transform subscribers in deterministic order.
-     *
-     * <p>Each callback receives an event created from the preceding valid candidate.
-     * Ordinary callback failures and rejected candidates restore that checkpoint and
-     * do not prevent later subscribers. Fatal VM failures still propagate. A callback
-     * that overruns the slow-delivery threshold is diagnosed once per owner and event
-     * type; it is never interrupted, so the transform result is unchanged.</p>
-     *
-     * @param eventType concrete transform event state to route
-     * @param initialValue initial candidate before subscribers
-     * @param eventFactory opens one callback-scoped event from the current candidate
-     * @param candidate extracts and validates the candidate after a successful callback
-     * @return the final valid candidate
-     */
-    public float publishRuntimeTransform(
-            final Class<? extends EventBus.TurboismEvent> eventType,
-            final float initialValue,
-            final java.util.function.Function<Float, ? extends TransformCallback> eventFactory,
-            final java.util.function.Function<EventBus.TurboismEvent, Float> candidate) {
-        Objects.requireNonNull(eventType, "eventType");
-        Objects.requireNonNull(eventFactory, "eventFactory");
-        Objects.requireNonNull(candidate, "candidate");
-        // A non-finite float is not a usable transform result, so it restores the checkpoint.
-        return publishRuntimeTransform(
-                eventType, Float.valueOf(initialValue), eventFactory, candidate, Float::isFinite);
-    }
-
-    /**
-     * Invokes Runtime-owned synchronous reference transforms with checkpoint semantics.
-     * Null or validator-rejected results restore the preceding valid candidate. A callback
-     * that overruns the slow-delivery threshold is diagnosed once per owner and event type;
-     * it is never interrupted, so the transform result is unchanged.
-     */
-    public <T> T publishRuntimeTransform(
-            final Class<? extends EventBus.TurboismEvent> eventType,
-            final T initialValue,
-            final java.util.function.Function<T, ? extends TransformCallback> eventFactory,
-            final java.util.function.Function<EventBus.TurboismEvent, T> candidate,
-            final java.util.function.Predicate<T> validator) {
-        Objects.requireNonNull(eventType, "eventType");
-        Objects.requireNonNull(initialValue, "initialValue");
-        Objects.requireNonNull(eventFactory, "eventFactory");
-        Objects.requireNonNull(candidate, "candidate");
-        Objects.requireNonNull(validator, "validator");
-        T current = initialValue;
-        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
-            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
-            if (owner == null
-                    || !pipeline.mayDeliver(subscription, eventType)
-                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
-                continue;
-            }
-            final long startedNanos = System.nanoTime();
-            try {
-                try (TransformCallback callback =
-                        Objects.requireNonNull(eventFactory.apply(current), "eventFactory result")) {
-                    final EventBus.TurboismEvent event = Objects.requireNonNull(callback.event(), "transform event");
-                    requireCompatibleTransformEvent(eventType, subscription, event);
-                    try {
-                        subscription.deliverDispatched(event);
-                        final T transformed = candidate.apply(event);
-                        if (transformed != null && validator.test(transformed)) {
-                            current = transformed;
-                        }
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        diagnostics.report(owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-                        // The checkpoint in current remains authoritative for later subscribers.
-                    }
-                }
-            } finally {
-                owner.deliveryFinished();
-                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
-            }
-        }
-        return current;
     }
 
     /**
