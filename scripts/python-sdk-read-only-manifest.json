@@ -67,6 +67,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "animationParameterBookmarks",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "authoringTransactions",
     "readOnly": true
   }, {
@@ -213,6 +217,46 @@
     "owner": "dev/turboism/sdk/cubism/ModelObjectSnapshot",
     "method": "name",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "copyLabels",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "createLabel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "deleteLabel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "moveCarrierTrack",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "moveLabel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "renameLabel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "scene",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "scenes",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "updateLabelParameters",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "updateLabelPosition",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/backup/BackupArtifactHandle",
     "method": "artifact",

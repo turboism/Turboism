@@ -1,0 +1,140 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "parameter-row-appearance",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "singleCreate": {
+      "owner": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget",
+      "method": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;FLcom/live2d/cubism/view/palette/parameter/s;Z)V",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;FLcom/live2d/cubism/view/palette/parameter/k;Z)V"
+        },
+        "5.0.03..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;FLcom/live2d/cubism/view/palette/parameter/m;Z)V"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "singleSelection": {
+      "owner": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget",
+      "method": "updateSelection",
+      "descriptor": "(Z)V",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "doubleCreate": {
+      "owner": "com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget",
+      "method": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;Lcom/live2d/cubism/doc/model/param/CParameterSource;FFLcom/live2d/cubism/view/palette/parameter/s;Z)V",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;Lcom/live2d/cubism/doc/model/param/CParameterSource;FFLcom/live2d/cubism/view/palette/parameter/k;Z)V"
+        },
+        "5.0.03..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;Lcom/live2d/cubism/doc/model/param/CParameterSource;FFLcom/live2d/cubism/view/palette/parameter/m;Z)V"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "doubleSelection": {
+      "owner": "com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget",
+      "method": "updateSelection",
+      "descriptor": "(Z)V",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "folderCreatePrimary": {
+      "owner": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget",
+      "method": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Ljava/util/List;ILcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/parameter/aM;)V",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Ljava/util/List;ILcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/parameter/am;)V"
+        },
+        "5.0.03..5.0.06": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Ljava/util/List;ILcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/parameter/ap;)V"
+        },
+        "5.1.00..5.1.01": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Ljava/util/List;ILcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/parameter/av;)V"
+        },
+        "5.1.02..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Ljava/util/List;ILcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/parameter/az;)V"
+        },
+        "5.2.00..5.3.02": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Ljava/util/List;ILcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/parameter/aL;)V"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "folderCreateSecondary": {
+      "owner": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget",
+      "method": "<init>",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/view/palette/parameter/aM;Ljava/lang/String;Lcom/live2d/cubism/view/palette/parameter/s;)V",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/view/palette/parameter/am;Ljava/lang/String;Lcom/live2d/cubism/view/palette/parameter/k;)V"
+        },
+        "5.0.03..5.0.06": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/view/palette/parameter/ap;Ljava/lang/String;Lcom/live2d/cubism/view/palette/parameter/m;)V"
+        },
+        "5.1.00..5.1.01": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/view/palette/parameter/av;Ljava/lang/String;Lcom/live2d/cubism/view/palette/parameter/m;)V"
+        },
+        "5.1.02..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/view/palette/parameter/az;Ljava/lang/String;Lcom/live2d/cubism/view/palette/parameter/m;)V"
+        },
+        "5.2.00..5.3.02": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/view/palette/parameter/aL;Ljava/lang/String;Lcom/live2d/cubism/view/palette/parameter/s;)V"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "folderSelection": {
+      "owner": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget",
+      "method": "updateSelection",
+      "descriptor": "(Z)V",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.bytecode.ui.ParameterRowMethodTransformer",
+    "description": "Reviewed parameter-row and parameter-folder appearance contracts across Cubism 5.0.00-5.3.05."
+  }
+}

@@ -129,7 +129,7 @@ VERIFIED_REASONS: dict[str, str] = {
         "via independent adapter.integration.external-app slice; connected state fails closed"
     ),
     "FADE_SETTING": (
-        "typed EditorFadeSettingRequest verified across Cubism 5.3.00-5.3.05 "
+        "typed EditorFadeSettingRequest verified across Cubism 5.0.00-5.3.05 "
         "via independent adapter.editor-command.animation slice"
     ),
     "GENERATE_MESH_IN_MESH_EDITOR_MODE": (
@@ -189,7 +189,7 @@ VERIFIED_REASONS: dict[str, str] = {
         "via VerifiedParamControllerDisplaySettingsCommandExecutor with canvas repaint and rollback"
     ),
     "REFLECT_FADE": (
-        "typed EditorReflectFadeRequest verified across Cubism 5.3.00-5.3.05 "
+        "typed EditorReflectFadeRequest verified across Cubism 5.0.00-5.3.05 "
         "via independent adapter.editor-command.animation slice"
     ),
     "RESIZE_ARTMESH_WITH_SCALE": (

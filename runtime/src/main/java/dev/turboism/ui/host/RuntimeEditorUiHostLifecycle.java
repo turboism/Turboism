@@ -1,7 +1,12 @@
 package dev.turboism.ui.host;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,8 +22,35 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
     /** Catalog hook identity owned by the Editor UI host lifecycle seam. */
     public static final String RUNTIME_HOOK_ID = "editor-ui";
 
-    private final Map<Long, Consumer<EditorUiHostSnapshot>> listeners = new LinkedHashMap<>();
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.editor-ui-host-lifecycle";
+
+    /**
+     * Runtime-internal event published synchronously on {@link RuntimeEventBroker} whenever this
+     * lifecycle transitions to a new {@link EditorUiHostSnapshot}.
+     *
+     * @param source the lifecycle instance that published the snapshot
+     * @param snapshot the newly published immutable host snapshot
+     */
+    public record SnapshotEvent(RuntimeEditorUiHostLifecycle source, EditorUiHostSnapshot snapshot)
+            implements EventBus.TurboismEvent {
+        /**
+         * Validates that {@code source} and {@code snapshot} are non-null.
+         *
+         * @param source the lifecycle instance that published the snapshot
+         * @param snapshot the newly published immutable host snapshot
+         */
+        public SnapshotEvent {
+            source = Objects.requireNonNull(source, "source");
+            snapshot = Objects.requireNonNull(snapshot, "snapshot");
+        }
+    }
+
+    private record ListenerBinding(long id, Consumer<EditorUiHostSnapshot> listener, Registration registration) {}
+
+    private final List<ListenerBinding> listenerBindings = new ArrayList<>();
     private final Map<Long, Runnable> withdrawalCallbacks = new LinkedHashMap<>();
+    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
     private EditorUiHostSnapshot snapshot = EditorUiHostSnapshot.safeMode();
     private long nextListenerId;
     private long nextWithdrawalId;
@@ -26,6 +58,34 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
 
     /** Creates an Editor UI host lifecycle with no initial withdrawal sink. */
     public RuntimeEditorUiHostLifecycle() {}
+
+    /**
+     * Attaches the session event broker used to dispatch host lifecycle snapshot notifications.
+     * Existing subscriptions are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (this) {
+            if (closed || eventBroker == target) {
+                return;
+            }
+            final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            final List<ListenerBinding> existing = List.copyOf(listenerBindings);
+            listenerBindings.clear();
+            for (ListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                listenerBindings.add(bindListenerLocked(binding.id(), binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
+    }
 
     /**
      * Creates an Editor UI host lifecycle wired to a runtime hook-withdrawal sink.
@@ -93,7 +153,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         synchronized (this) {
             requireOpen();
             id = ++nextListenerId;
-            listeners.put(id, registered);
+            listenerBindings.add(bindListenerLocked(id, registered));
             current = snapshot;
         }
         registered.accept(current);
@@ -207,9 +267,10 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
 
     @Override
     public void close() {
-        final List<Consumer<EditorUiHostSnapshot>> notificationTargets;
+        final List<Registration> registrationsToClose = new ArrayList<>();
         final List<Runnable> withdrawals;
         final EditorUiHostSnapshot closedSnapshot;
+        final RuntimeEventBroker broker;
         synchronized (this) {
             if (closed) {
                 return;
@@ -222,12 +283,21 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
                     Optional.of(EditorUiHostFailure.host(
                             EditorUiHostFailure.Code.CLOSED, "Editor UI host lifecycle is closed.")));
             snapshot = closedSnapshot;
-            notificationTargets = List.copyOf(listeners.values());
+            broker = eventBroker;
+            for (ListenerBinding binding : listenerBindings) {
+                registrationsToClose.add(binding.registration());
+            }
             withdrawals = List.copyOf(withdrawalCallbacks.values());
-            listeners.clear();
+            listenerBindings.clear();
             withdrawalCallbacks.clear();
         }
-        invokeWithdrawalsAndNotify(withdrawals, notificationTargets, closedSnapshot);
+        try {
+            invokeWithdrawalsAndPublish(withdrawals, broker, closedSnapshot);
+        } finally {
+            for (Registration registration : registrationsToClose) {
+                registration.close();
+            }
+        }
     }
 
     private EditorUiHostSnapshot transition(
@@ -235,9 +305,9 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
             final long generation,
             final Set<EditorUiFamily> readyFamilies,
             final Optional<EditorUiHostFailure> failure) {
-        final List<Consumer<EditorUiHostSnapshot>> notificationTargets;
         final List<Runnable> withdrawals;
         final EditorUiHostSnapshot next;
+        final RuntimeEventBroker broker;
         synchronized (this) {
             requireOpen();
             if (generation < snapshot.generation()) {
@@ -248,10 +318,10 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
                 return snapshot;
             }
             snapshot = next;
-            notificationTargets = List.copyOf(listeners.values());
+            broker = eventBroker;
             withdrawals = shouldWithdrawOn(state) ? List.copyOf(withdrawalCallbacks.values()) : List.of();
         }
-        invokeWithdrawalsAndNotify(withdrawals, notificationTargets, next);
+        invokeWithdrawalsAndPublish(withdrawals, broker, next);
         return next;
     }
 
@@ -264,8 +334,29 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         return snapshot.generation() + 1;
     }
 
-    private synchronized void removeListener(final long id) {
-        listeners.remove(id);
+    private ListenerBinding bindListenerLocked(final long id, final Consumer<EditorUiHostSnapshot> listener) {
+        final Registration registration =
+                eventBroker.subscribeInternal(internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
+                    if (event.source() == this) {
+                        listener.accept(event.snapshot());
+                    }
+                });
+        return new ListenerBinding(id, listener, registration);
+    }
+
+    private void removeListener(final long id) {
+        Registration toClose = null;
+        synchronized (this) {
+            for (int i = 0; i < listenerBindings.size(); i++) {
+                if (listenerBindings.get(i).id() == id) {
+                    toClose = listenerBindings.remove(i).registration();
+                    break;
+                }
+            }
+        }
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 
     private synchronized void removeWithdrawalCallback(final long id) {
@@ -278,10 +369,8 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         }
     }
 
-    private static void invokeWithdrawalsAndNotify(
-            final List<Runnable> withdrawals,
-            final List<Consumer<EditorUiHostSnapshot>> listeners,
-            final EditorUiHostSnapshot snapshot) {
+    private void invokeWithdrawalsAndPublish(
+            final List<Runnable> withdrawals, final RuntimeEventBroker broker, final EditorUiHostSnapshot next) {
         RuntimeException first = null;
         for (Runnable withdrawal : withdrawals) {
             try {
@@ -294,17 +383,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
                 }
             }
         }
-        for (Consumer<EditorUiHostSnapshot> listener : listeners) {
-            try {
-                listener.accept(snapshot);
-            } catch (RuntimeException exception) {
-                if (first == null) {
-                    first = exception;
-                } else {
-                    first.addSuppressed(exception);
-                }
-            }
-        }
+        broker.publishRuntimeSyncRetained(new SnapshotEvent(this, next));
         if (first != null) {
             throw first;
         }
