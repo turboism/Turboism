@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -35,18 +35,18 @@ public final class PsdLayerDecodeBridge {
     private static final int BYTE_MASK = 0xFF;
     private static final int SHIFT_HIGH_BYTE = 8;
 
-    private static final String LAYER_INFO_CLASS = OptimizationHostNames.LAYER_INFO_CLASS;
-    private static final String PSD_READER_CLASS = OptimizationHostNames.PSD_READER_CLASS;
+    private static final String LAYER_INFO_CLASS = OptimizationAtlasHostNames.LAYER_INFO_CLASS;
+    private static final String PSD_READER_CLASS = OptimizationAtlasHostNames.PSD_READER_CLASS;
     private static final String PSD_DOCUMENT_CLASS = "com.live2d.graphics.psd.CPsdDocument";
-    private static final String CHANNEL_DECODER_CLASS = OptimizationHostNames.CHANNEL_DECODER_CLASS;
-    private static final String CHANNEL_DECODER_COMPANION = OptimizationHostNames.CHANNEL_DECODER_COMPANION;
-    private static final String LAYER_CLASS_MODERN = OptimizationHostNames.LAYER_CLASS_MODERN;
-    private static final String LAYER_CLASS_LEGACY = OptimizationHostNames.LAYER_CLASS_LEGACY;
-    private static final String LAYER_ENUM_CLASS_MODERN = OptimizationHostNames.layerEnumClassModernDefault();
-    private static final String LAYER_ENUM_CLASS_LEGACY = OptimizationHostNames.layerEnumClassLegacyDefault();
-    private static final String LDIMAGE_CLASS = OptimizationHostNames.LDIMAGE_CLASS;
+    private static final String CHANNEL_DECODER_CLASS = OptimizationAtlasHostNames.CHANNEL_DECODER_CLASS;
+    private static final String CHANNEL_DECODER_COMPANION = OptimizationAtlasHostNames.CHANNEL_DECODER_COMPANION;
+    private static final String LAYER_CLASS_MODERN = OptimizationAtlasHostNames.LAYER_CLASS_MODERN;
+    private static final String LAYER_CLASS_LEGACY = OptimizationAtlasHostNames.LAYER_CLASS_LEGACY;
+    private static final String LAYER_ENUM_CLASS_MODERN = OptimizationAtlasHostNames.layerEnumClassModernDefault();
+    private static final String LAYER_ENUM_CLASS_LEGACY = OptimizationAtlasHostNames.layerEnumClassLegacyDefault();
+    private static final String LDIMAGE_CLASS = OptimizationAtlasHostNames.LDIMAGE_CLASS;
     private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
-    private static final String COLOR_TYPE_CLASS = OptimizationHostNames.COLOR_TYPE_CLASS3;
+    private static final String COLOR_TYPE_CLASS = OptimizationAtlasHostNames.COLOR_TYPE_CLASS3;
 
     private static final ThreadLocal<WorkerCaptureState> WORKER_CAPTURE = new ThreadLocal<>();
     private static final ThreadLocal<IdentityHashMap<BufferedImage, Object[]>> PREPARED_ICONS = new ThreadLocal<>();
@@ -511,85 +511,90 @@ public final class PsdLayerDecodeBridge {
                     layerClass = Class.forName(LAYER_CLASS_LEGACY, false, loader);
                     enumClass = Class.forName(LAYER_ENUM_CLASS_LEGACY, false, loader);
                 }
-                final Object leafEnumValue = ReflectAccess.publicField(enumClass, OptimizationHostNames.LEAF_ENUM_VALUE)
+                final Object leafEnumValue = ReflectAccess.publicField(
+                                enumClass, OptimizationAtlasHostNames.LEAF_ENUM_VALUE)
                         .get(null);
 
                 final Field wrapperDataReader =
-                        ReflectAccess.declaredField(readerClass, OptimizationHostNames.WRAPPER_DATA_READER);
+                        ReflectAccess.declaredField(readerClass, OptimizationAtlasHostNames.WRAPPER_DATA_READER);
                 wrapperDataReader.setAccessible(true);
-                final Field readerFlagC = ReflectAccess.declaredField(readerClass, OptimizationHostNames.READER_FLAG_C);
+                final Field readerFlagC =
+                        ReflectAccess.declaredField(readerClass, OptimizationAtlasHostNames.READER_FLAG_C);
                 readerFlagC.setAccessible(true);
                 final Class<?> dataReaderClass = wrapperDataReader.getType();
                 final Field streamBytes =
-                        ReflectAccess.declaredField(dataReaderClass, OptimizationHostNames.STREAM_BYTES);
+                        ReflectAccess.declaredField(dataReaderClass, OptimizationAtlasHostNames.STREAM_BYTES);
                 streamBytes.setAccessible(true);
-                final Field streamPos = ReflectAccess.declaredField(dataReaderClass, OptimizationHostNames.STREAM_POS);
+                final Field streamPos =
+                        ReflectAccess.declaredField(dataReaderClass, OptimizationAtlasHostNames.STREAM_POS);
                 streamPos.setAccessible(true);
 
                 final MethodHandle layerInfoList = lookup.findVirtual(
                         layerInfoClass,
-                        OptimizationHostNames.LAYER_INFO_LIST,
+                        OptimizationAtlasHostNames.LAYER_INFO_LIST,
                         MethodType.methodType(java.util.concurrent.CopyOnWriteArrayList.class));
                 final MethodHandle readerPsdDoc = lookup.findVirtual(
-                        readerClass, OptimizationHostNames.READER_PSD_DOC, MethodType.methodType(psdDocClass));
+                        readerClass, OptimizationAtlasHostNames.READER_PSD_DOC, MethodType.methodType(psdDocClass));
                 final MethodHandle readerFlagD = lookup.findVirtual(
-                        readerClass, OptimizationHostNames.READER_FLAG_D, MethodType.methodType(boolean.class));
+                        readerClass, OptimizationAtlasHostNames.READER_FLAG_D, MethodType.methodType(boolean.class));
                 final MethodHandle readerSetFlagC = lookup.findVirtual(
                         readerClass,
-                        OptimizationHostNames.READER_SET_FLAG_C,
+                        OptimizationAtlasHostNames.READER_SET_FLAG_C,
                         MethodType.methodType(void.class, boolean.class));
                 final MethodHandle readerSetFlagD = lookup.findVirtual(
                         readerClass,
-                        OptimizationHostNames.READER_SET_FLAG_D,
+                        OptimizationAtlasHostNames.READER_SET_FLAG_D,
                         MethodType.methodType(void.class, boolean.class));
                 final MethodHandle newPsdReader = lookup.unreflectConstructor(
                         ReflectAccess.publicConstructor(readerClass, byte[].class, psdDocClass));
 
                 final Object channelCompanionInstance = ReflectAccess.publicField(
-                                chDecoderClass, OptimizationHostNames.CHANNEL_COMPANION_INSTANCE)
+                                chDecoderClass, OptimizationAtlasHostNames.CHANNEL_COMPANION_INSTANCE)
                         .get(null);
                 final MethodHandle decodeChannels = lookup.findVirtual(
                         chCompClass,
-                        OptimizationHostNames.DECODE_CHANNELS,
+                        OptimizationAtlasHostNames.DECODE_CHANNELS,
                         MethodType.methodType(void.class, readerClass, layerClass));
                 final MethodHandle assembleLayer = lookup.findVirtual(
                         layerClass,
-                        OptimizationHostNames.ASSEMBLE_LAYER,
+                        OptimizationAtlasHostNames.ASSEMBLE_LAYER,
                         MethodType.methodType(void.class, readerClass));
                 final MethodHandle layerWidth = lookup.findVirtual(
-                        layerClass, OptimizationHostNames.LAYER_WIDTH, MethodType.methodType(int.class));
+                        layerClass, OptimizationAtlasHostNames.LAYER_WIDTH, MethodType.methodType(int.class));
                 final MethodHandle layerHeight = lookup.findVirtual(
-                        layerClass, OptimizationHostNames.LAYER_HEIGHT, MethodType.methodType(int.class));
+                        layerClass, OptimizationAtlasHostNames.LAYER_HEIGHT, MethodType.methodType(int.class));
                 final MethodHandle layerChannelCount = lookup.findVirtual(
-                        layerClass, OptimizationHostNames.LAYER_CHANNEL_COUNT, MethodType.methodType(int.class));
+                        layerClass, OptimizationAtlasHostNames.LAYER_CHANNEL_COUNT, MethodType.methodType(int.class));
                 final MethodHandle layerType = lookup.findVirtual(
-                        layerClass, OptimizationHostNames.LAYER_TYPE, MethodType.methodType(enumClass));
+                        layerClass, OptimizationAtlasHostNames.LAYER_TYPE, MethodType.methodType(enumClass));
 
-                final Class<?> metaClass = Class.forName(OptimizationHostNames.META_CLASS, false, loader);
+                final Class<?> metaClass = Class.forName(OptimizationAtlasHostNames.META_CLASS, false, loader);
                 final MethodHandle layerMetaGetter = lookup.findVirtual(
-                        layerClass, OptimizationHostNames.LAYER_META_GETTER, MethodType.methodType(metaClass));
+                        layerClass, OptimizationAtlasHostNames.LAYER_META_GETTER, MethodType.methodType(metaClass));
                 final MethodHandle metaChannelList = lookup.findVirtual(
-                        metaClass, OptimizationHostNames.META_CHANNEL_LIST, MethodType.methodType(ArrayList.class));
-                final Class<?> maskClass = Class.forName(OptimizationHostNames.MASK_CLASS, false, loader);
+                        metaClass,
+                        OptimizationAtlasHostNames.META_CHANNEL_LIST,
+                        MethodType.methodType(ArrayList.class));
+                final Class<?> maskClass = Class.forName(OptimizationAtlasHostNames.MASK_CLASS, false, loader);
                 final MethodHandle metaMaskInfo = lookup.findVirtual(
-                        metaClass, OptimizationHostNames.META_MASK_INFO, MethodType.methodType(maskClass));
-                final Class<?> ldRectClass = Class.forName(OptimizationHostNames.LD_RECT_CLASS, false, loader);
+                        metaClass, OptimizationAtlasHostNames.META_MASK_INFO, MethodType.methodType(maskClass));
+                final Class<?> ldRectClass = Class.forName(OptimizationAtlasHostNames.LD_RECT_CLASS, false, loader);
                 final MethodHandle maskRect = lookup.findVirtual(
-                        maskClass, OptimizationHostNames.MASK_RECT, MethodType.methodType(ldRectClass));
+                        maskClass, OptimizationAtlasHostNames.MASK_RECT, MethodType.methodType(ldRectClass));
                 final Field rectWidth = ReflectAccess.publicField(ldRectClass, "width");
                 final Field rectHeight = ReflectAccess.publicField(ldRectClass, "height");
 
-                final Class<?> chMetaClass = Class.forName(OptimizationHostNames.CH_META_CLASS, false, loader);
+                final Class<?> chMetaClass = Class.forName(OptimizationAtlasHostNames.CH_META_CLASS, false, loader);
                 final MethodHandle channelIsMask = lookup.findVirtual(
-                        chMetaClass, OptimizationHostNames.CHANNEL_IS_MASK, MethodType.methodType(boolean.class));
+                        chMetaClass, OptimizationAtlasHostNames.CHANNEL_IS_MASK, MethodType.methodType(boolean.class));
                 final MethodHandle channelDataLength = lookup.findVirtual(
-                        chMetaClass, OptimizationHostNames.CHANNEL_DATA_LENGTH, MethodType.methodType(int.class));
+                        chMetaClass, OptimizationAtlasHostNames.CHANNEL_DATA_LENGTH, MethodType.methodType(int.class));
 
                 final Class<?> ldImageClass = Class.forName(LDIMAGE_CLASS, false, loader);
                 final Constructor<?> ldCtor = ReflectAccess.publicConstructor(ldImageClass, BufferedImage.class);
                 final MethodHandle newLdImage = lookup.unreflectConstructor(ldCtor);
                 final Field layerLdImageField =
-                        ReflectAccess.declaredField(layerClass, OptimizationHostNames.LAYER_LD_IMAGE_FIELD);
+                        ReflectAccess.declaredField(layerClass, OptimizationAtlasHostNames.LAYER_LD_IMAGE_FIELD);
                 layerLdImageField.setAccessible(true);
                 final Field ldImageBufField = ReflectAccess.declaredField(ldImageClass, "image");
                 ldImageBufField.setAccessible(true);
@@ -609,9 +614,11 @@ public final class PsdLayerDecodeBridge {
                             MethodType.methodType(writableClass, int.class, int.class, colorTypeClass));
                     getJBufferedImage = lookup.findVirtual(
                             writableClass, "getJBufferedImage", MethodType.methodType(BufferedImage.class));
-                    final Object companion = ReflectAccess.publicField(colorTypeClass, OptimizationHostNames.COMPANION2)
+                    final Object companion = ReflectAccess.publicField(
+                                    colorTypeClass, OptimizationAtlasHostNames.COMPANION2)
                             .get(null);
-                    colorTypeA = ReflectAccess.publicMethod(companion.getClass(), OptimizationHostNames.COLOR_TYPE_A)
+                    colorTypeA = ReflectAccess.publicMethod(
+                                    companion.getClass(), OptimizationAtlasHostNames.COLOR_TYPE_A)
                             .invoke(companion);
                 } catch (final Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
