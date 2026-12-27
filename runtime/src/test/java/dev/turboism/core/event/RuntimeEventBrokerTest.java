@@ -193,7 +193,7 @@ class RuntimeEventBrokerTest {
     }
 
     @Test
-    void closedRegistrationDoesNotChangeSynchronousTransformSnapshot() {
+    void closedRegistrationIsSkippedDuringSynchronousTransform() {
         final RuntimeScheduler scheduler = scheduler();
         final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
         final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.transform");
@@ -205,14 +205,15 @@ class RuntimeEventBrokerTest {
         second.set(broker.subscribe(subscriber.key(), TestTransformEvent.class, event -> event.value *= 2));
         subscriber.activate();
 
-        final int transformed = broker.publishRuntimeTransform(
-                TestTransformEvent.class,
-                2,
-                value -> new TestTransformCallback(value),
-                event -> ((TestTransformEvent) event).value,
-                ignored -> true);
+        final int transformed = broker.publishRuntimeCancellableTransform(
+                        TestTransformEvent.class,
+                        2,
+                        value -> new TestTransformCallback(value),
+                        event -> ((TestTransformEvent) event).value,
+                        ignored -> true)
+                .value();
 
-        assertEquals(6, transformed);
+        assertEquals(3, transformed);
         scheduler.shutdown();
     }
 
@@ -1042,15 +1043,19 @@ class RuntimeEventBrokerTest {
         fast.activate();
 
         // When: the same synchronous transform runs twice, through both transform overloads.
-        final int first = broker.publishRuntimeTransform(
-                TestTransformEvent.class,
-                1,
-                TestTransformCallback::new,
-                event -> ((TestTransformEvent) event).value,
-                ignored -> true);
-        final float second = broker.publishRuntimeTransform(
-                TestTransformEvent.class, (float) first, value -> new TestTransformCallback(value.intValue()), event ->
-                        (float) ((TestTransformEvent) event).value);
+        final int first = broker.publishRuntimeCancellableTransform(
+                        TestTransformEvent.class,
+                        1,
+                        TestTransformCallback::new,
+                        event -> ((TestTransformEvent) event).value,
+                        ignored -> true)
+                .value();
+        final float second = broker.publishRuntimeCancellableTransform(
+                        TestTransformEvent.class,
+                        (float) first,
+                        value -> new TestTransformCallback(value.intValue()),
+                        event -> (float) ((TestTransformEvent) event).value)
+                .value();
 
         // Then: the slow subscriber never changes delivery semantics...
         assertEquals(2, slowTransformations.get());

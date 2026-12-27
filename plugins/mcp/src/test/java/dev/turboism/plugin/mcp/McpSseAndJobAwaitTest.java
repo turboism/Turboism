@@ -663,4 +663,37 @@ final class McpSseAndJobAwaitTest {
             }
         }
     }
+
+    @Test
+    void modelUpdateAfterBridgeIgnoresUnconfirmedAndPublishesConfirmed() throws Exception {
+        final RecordingEventBus eventBus = new RecordingEventBus();
+        try (final McpEventBroker broker = new McpEventBroker();
+                final McpEventBusBridge ignored = McpEventBusBridge.attach(eventBus, broker)) {
+            broker.subscribe("session-1", McpProductionDomainCatalog.ACTIVE_DOCUMENT);
+            final McpEventBroker.StreamHandle stream =
+                    ((McpEventBroker.OpenResult.Opened) broker.openStream("session-1", OptionalLong.empty())).handle();
+            final CubismOperationEvent updateOp = new CubismOperationEvent(
+                    1L,
+                    CubismOperation.UPDATE_MODEL,
+                    CubismOperationOrigin.HOST_UI,
+                    Optional.empty(),
+                    Optional.empty());
+
+            // Unconfirmed ModelUpdateEvent.After must be ignored; sentinel job event arrives first.
+            eventBus.publish(new ModelUpdateEvent.After(updateOp, false));
+            broker.publishJobCompleted(new McpJobEvent("session-1", "sentinel", "op-1", "COMPLETED", "OK", true));
+            final McpEventBroker.StreamFrame first = stream.take();
+            assertEquals(McpEventBroker.FrameKind.EVENT, first.kind());
+            assertTrue(first.data().contains("notifications/turboism/job_completed"));
+
+            // Confirmed ModelUpdateEvent.After must still publish resource update notifications.
+            eventBus.publish(new ModelUpdateEvent.After(updateOp, true));
+            final McpEventBroker.StreamFrame second = stream.take();
+            assertEquals(McpEventBroker.FrameKind.EVENT, second.kind());
+            assertTrue(second.data().contains("notifications/resources/updated"));
+            assertTrue(second.data().contains(McpProductionDomainCatalog.ACTIVE_DOCUMENT));
+
+            stream.close();
+        }
+    }
 }

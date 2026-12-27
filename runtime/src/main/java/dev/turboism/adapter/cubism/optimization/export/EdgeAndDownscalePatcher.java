@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
-import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
@@ -10,7 +9,6 @@ import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Type;
@@ -99,18 +97,12 @@ final class EdgeAndDownscalePatcher {
     }
 
     private static byte[] patchEdgeExtend(final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!EDGE_EXTEND_TARGET.equals(reader.getClassName())) {
-            return null;
-        }
-        final ExtendScan scan = new ExtendScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                EDGE_EXTEND_TARGET,
+                ExtendScan::new,
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -178,24 +170,16 @@ final class EdgeAndDownscalePatcher {
                         }
                         return mv;
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static byte[] patchEdgeClean(final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!EDGE_CLEAN_TARGET.equals(reader.getClassName())) {
-            return null;
-        }
-        final CleanScan scan = new CleanScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                EDGE_CLEAN_TARGET,
+                CleanScan::new,
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -211,44 +195,28 @@ final class EdgeAndDownscalePatcher {
                             @Override
                             public void visitCode() {
                                 super.visitCode();
-                                final Label fallback = new Label();
                                 super.visitVarInsn(ALOAD, 0);
                                 super.visitVarInsn(ILOAD, 1);
                                 super.visitVarInsn(ILOAD, 2);
                                 super.visitMethodInsn(
                                         INVOKESTATIC, CLEAN_HELPER, CLEAN_HELPER_METHOD, CLEAN_HELPER_DESC, false);
-                                super.visitInsn(DUP);
-                                super.visitJumpInsn(IFNULL, fallback);
-                                super.visitInsn(ARETURN);
-                                super.visitLabel(fallback);
-                                super.visitFrame(
-                                        F_NEW,
-                                        3,
+                                ExportPatchSupport.emitReturnIfNonNull(
+                                        mv,
                                         new Object[] {"java/awt/image/BufferedImage", INTEGER, INTEGER},
-                                        1,
-                                        new Object[] {"java/awt/image/BufferedImage"});
-                                super.visitInsn(POP);
+                                        "java/awt/image/BufferedImage");
                             }
                         };
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static byte[] patchEdgeCleanUtilWrapper(final String internalName, final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!internalName.equals(reader.getClassName())) {
-            return null;
-        }
-        final WrapperScan scan = new WrapperScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                internalName,
+                WrapperScan::new,
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -280,27 +248,20 @@ final class EdgeAndDownscalePatcher {
                             }
                         };
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     static byte[] patchDownscale(final String internalName, final ClassLoader loader, final byte[] classBytes) {
         if (classBytes == null || DOWNSCALE_COMPLETION.shouldSkip(loader, internalName)) {
             return null;
         }
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!internalName.equals(reader.getClassName())) {
-            return null;
-        }
-        final DownscaleScan scan = new DownscaleScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        final byte[] patched = ExportPatchSupport.patchIfMatched(
+                classBytes,
+                internalName,
+                DownscaleScan::new,
+                BaseScan::shouldPatch,
+                ClassReader.SKIP_FRAMES,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -330,22 +291,37 @@ final class EdgeAndDownscalePatcher {
                         mv.visitEnd();
                         return null;
                     }
-                },
-                ClassReader.SKIP_FRAMES);
-        DOWNSCALE_COMPLETION.markPatched(loader, internalName);
-        return writer.toByteArray();
+                });
+        if (patched != null) {
+            DOWNSCALE_COMPLETION.markPatched(loader, internalName);
+        }
+        return patched;
     }
 
-    private static final class ExtendScan extends ClassVisitor {
-        private boolean hasPublicMethod;
-        private boolean hasImplMethod;
-        private boolean usesRasterGetPixels;
+    private abstract static class BaseScan extends ClassVisitor {
         private boolean alreadyPatched;
 
-        ExtendScan() {
+        BaseScan() {
             super(ASM9);
         }
 
+        final void markAlreadyPatched() {
+            alreadyPatched = true;
+        }
+
+        final boolean shouldPatch() {
+            return !alreadyPatched && matches();
+        }
+
+        abstract boolean matches();
+    }
+
+    private static final class ExtendScan extends BaseScan {
+        private boolean hasPublicMethod;
+        private boolean hasImplMethod;
+        private boolean usesRasterGetPixels;
+
+        @Override
         boolean matches() {
             return hasPublicMethod && hasImplMethod && usesRasterGetPixels;
         }
@@ -371,23 +347,19 @@ final class EdgeAndDownscalePatcher {
                     if ("java/awt/image/WritableRaster".equals(owner) && "getPixels".equals(mName)) {
                         usesRasterGetPixels = true;
                     }
-                    if (opcode == INVOKESTATIC && EXTEND_HELPER.equals(owner) && EXTEND_HELPER_METHOD.equals(mName)) {
-                        alreadyPatched = true;
+                    if (ExportPatchSupport.isStaticCall(opcode, owner, mName, EXTEND_HELPER, EXTEND_HELPER_METHOD)) {
+                        markAlreadyPatched();
                     }
                 }
             };
         }
     }
 
-    private static final class CleanScan extends ClassVisitor {
+    private static final class CleanScan extends BaseScan {
         private boolean hasTargetMethod;
         private boolean callsSpiralHelper;
-        private boolean alreadyPatched;
 
-        CleanScan() {
-            super(ASM9);
-        }
-
+        @Override
         boolean matches() {
             return hasTargetMethod && callsSpiralHelper;
         }
@@ -407,29 +379,29 @@ final class EdgeAndDownscalePatcher {
                         final String mName,
                         final String mDesc,
                         final boolean itf) {
-                    if (opcode == INVOKESTATIC
-                            && EDGE_CLEAN_TARGET.equals(owner)
-                            && OptimizationPersistenceHostNames.EDGE_AND_DOWNSCALE_METHOD_B.equals(mName)
-                            && "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;".equals(mDesc)) {
+                    if (ExportPatchSupport.isStaticCall(
+                            opcode,
+                            owner,
+                            mName,
+                            mDesc,
+                            EDGE_CLEAN_TARGET,
+                            OptimizationPersistenceHostNames.EDGE_AND_DOWNSCALE_METHOD_B,
+                            "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;")) {
                         callsSpiralHelper = true;
                     }
-                    if (opcode == INVOKESTATIC && CLEAN_HELPER.equals(owner) && CLEAN_HELPER_METHOD.equals(mName)) {
-                        alreadyPatched = true;
+                    if (ExportPatchSupport.isStaticCall(opcode, owner, mName, CLEAN_HELPER, CLEAN_HELPER_METHOD)) {
+                        markAlreadyPatched();
                     }
                 }
             };
         }
     }
 
-    private static final class WrapperScan extends ClassVisitor {
+    private static final class WrapperScan extends BaseScan {
         private boolean hasMethod;
         private boolean callsEdgeCleanDelegate;
-        private boolean alreadyPatched;
 
-        WrapperScan() {
-            super(ASM9);
-        }
-
+        @Override
         boolean matches() {
             return hasMethod && callsEdgeCleanDelegate;
         }
@@ -449,29 +421,29 @@ final class EdgeAndDownscalePatcher {
                         final String mName,
                         final String mDesc,
                         final boolean itf) {
-                    if (opcode == INVOKESTATIC
-                            && OptimizationPersistenceHostNames.EDGE_AND_DOWNSCALE_HOST_CLASS.equals(owner)
-                            && CLEAN_METHOD.equals(mName)
-                            && CLEAN_DESC.equals(mDesc)) {
+                    if (ExportPatchSupport.isStaticCall(
+                            opcode,
+                            owner,
+                            mName,
+                            mDesc,
+                            OptimizationPersistenceHostNames.EDGE_AND_DOWNSCALE_HOST_CLASS,
+                            CLEAN_METHOD,
+                            CLEAN_DESC)) {
                         callsEdgeCleanDelegate = true;
                     }
-                    if (opcode == INVOKESTATIC && EXPORTER_HELPER.equals(owner) && SKIP_CHECK_METHOD.equals(mName)) {
-                        alreadyPatched = true;
+                    if (ExportPatchSupport.isStaticCall(opcode, owner, mName, EXPORTER_HELPER, SKIP_CHECK_METHOD)) {
+                        markAlreadyPatched();
                     }
                 }
             };
         }
     }
 
-    private static final class DownscaleScan extends ClassVisitor {
+    private static final class DownscaleScan extends BaseScan {
         private boolean hasTargetMethod;
         private boolean referencesCWritableImage;
-        private boolean alreadyPatched;
 
-        DownscaleScan() {
-            super(ASM9);
-        }
-
+        @Override
         boolean matches() {
             return hasTargetMethod && referencesCWritableImage;
         }
@@ -489,10 +461,9 @@ final class EdgeAndDownscalePatcher {
                             final String mName,
                             final String mDesc,
                             final boolean itf) {
-                        if (opcode == INVOKESTATIC
-                                && DOWNSCALE_HELPER.equals(owner)
-                                && DOWNSCALE_HELPER_METHOD.equals(mName)) {
-                            alreadyPatched = true;
+                        if (ExportPatchSupport.isStaticCall(
+                                opcode, owner, mName, DOWNSCALE_HELPER, DOWNSCALE_HELPER_METHOD)) {
+                            markAlreadyPatched();
                         }
                     }
                 };

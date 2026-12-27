@@ -98,7 +98,7 @@
         },
         {
           "en": "Expanded SDK and MCP authoring capabilities with Part, Glue, and TemporaryDeform APIs, default/non-default-axis/shared-form/opacity keyform writes, hierarchy-aware Rotation and Warp Deformer morphing, Undo-wrapped Deform Path editing, timeline animation authoring and export, unified physics authoring transactions, `EditorFileCommand` actions, and versioned MOC3 bundle export.",
-          "zh": "扩展 SDK 与 MCP 创作能力：新增 Part、Glue 与 TemporaryDeform API，解锁默认/非默认轴/共享形态/不透明度关键帧写入，统一支持层次感知的旋转与曲面变形器形变，支持原生 Undo 封装的变形路径编辑、时间轴动画读写与导出、统一物理创作事务、`EditorFileCommand` 命令以及带版本信息的 MOC3 导出包。",
+          "zh": "扩展 SDK 与 MCP 创作能力：新增 Part、Glue 与 TemporaryDeform API，解锁默认/非默认轴/共享形态/不透明度关键帧写入，统一支持层次感知的旋转与弯曲变形器形变，支持原生 Undo 封装的变形路径编辑、时间轴动画读写与导出、统一物理创作事务、`EditorFileCommand` 命令以及带版本信息的 MOC3 导出包。",
           "ja": "SDK および MCP のオーサリング機能を拡張し、Part・Glue・TemporaryDeform API、デフォルト／非デフォルト軸／共有フォーム／不透明度キーフォーム書き込み、階層認識の回転・ワープデフォーマ変形、Undo 対応の変形パス編集、タイムラインアニメーションの編集と書き出し、統一された物理オーサリングトランザクション、`EditorFileCommand` 操作、バージョン付き MOC3 バンドル書き出しを追加しました。",
           "ko": "SDK 및 MCP 저작 기능을 확장해 Part·Glue·TemporaryDeform API, 기본/비기본 축/공유 폼/불투명도 키폼 쓰기, 계층 인식 회전·워프 디포머 변형, Undo로 감싼 변형 경로 편집, 타임라인 애니메이션 저작 및 내보내기, 통합 물리 저작 트랜잭션, `EditorFileCommand` 작업, 버전이 지정된 MOC3 번들 내보내기를 추가했습니다."
         },
@@ -1049,7 +1049,7 @@
       "fixed": [
         {
           "en": "Fixed **Recent Project Board** repeated recent entries and full-path thumbnail hover tooltips, kept the editor responsive during **History Panel** jumps, and ignored hierarchy-only lock state in bounding-box warp mirror.",
-          "zh": "修复 **最近项目看板** 重复最近条目被过滤的问题并在缩略图悬停时显示完整路径；保持 **历史记录面板** 跳转期间编辑器响应流畅；修复包围盒弯曲镜像误受层级锁定状态影响的问题。",
+          "zh": "修复 **最近项目看板** 重复最近条目被过滤的问题并在缩略图悬停时显示完整路径；保持 **历史记录面板** 跳转期间编辑器响应流畅；修复弯曲变形器一键镜像对称误受层级锁定状态影响的问题。",
           "ja": "**Recent Project Board** で重複する最近の項目を保持してサムネイルホバー時にフルパスを表示するように修正し、**History Panel** の履歴ジャンプ中のエディター応答性を維持し、バウンディングボックスワープミラーで階層のみのロック状態を無視するように修正しました。",
           "ko": "**Recent Project Board**에서 중복된 최근 항목을 유지하고 썸네일 호버 시 전체 경로를 표시하도록 수정했으며, **History Panel** 기록 이동 중 에디터 응답성을 유지하고, 바운딩 박스 워프 미러에서 계층 전용 잠금 상태를 무시하도록 수정했습니다."
         }
@@ -1500,7 +1500,7 @@
         },
         {
           "en": "Settings -> Performance adds toggles for warp deformer and brush editing acceleration, interactive mesh editing acceleration, texture atlas canvas interaction acceleration, and Cubism memory and OpenGL resource leak mitigation. The Windows installer configuration merge accepts the four new fields, and the optimized preset enables all of them.",
-          "zh": "设置 -> 性能新增「曲面变形器与笔刷编辑加速」「交互式网格编辑加速」「纹理图集画布交互加速」与「Cubism 内存与 OpenGL 资源泄漏缓解」四个开关。Windows 安装器配置合并接受这四个新字段，优化预设会同时启用它们。",
+          "zh": "设置 -> 性能新增「弯曲变形器与笔刷编辑加速」「交互式网格编辑加速」「纹理图集画布交互加速」与「Cubism 内存与 OpenGL 资源泄漏缓解」四个开关。Windows 安装器配置合并接受这四个新字段，优化预设会同时启用它们。",
           "ja": "設定 -> パフォーマンスに「ワープデフォーマーとブラシ編集の高速化」「対話的なメッシュ編集の高速化」「テクスチャアトラスキャンバス操作の高速化」「Cubism のメモリと OpenGL リソースリーク緩和」の 4 項目を追加しました。Windows インストーラーの設定マージはこの 4 フィールドを受け入れ、最適化プリセットはすべてを有効にします。",
           "ko": "설정 -> 성능에 '워프 디포머 및 브러시 편집 가속', '대화형 메시 편집 가속', '텍스처 아틀라스 캔버스 상호작용 가속', 'Cubism 메모리 및 OpenGL 리소스 누수 완화' 네 가지 항목을 추가했습니다. Windows 설치 프로그램 설정 병합이 이 네 필드를 받아들이고, 최적화 프리셋이 모두 활성화합니다."
         }
@@ -1616,7 +1616,7 @@
         },
         {
           "en": "Several previously opt-in optimizations now start enabled from their platform default: mesh interpolation, shader uniform lookup, matrix scratch reuse, model instance coalescing, extended interpolation sibling elision, warp grid interpolation, warp normal point elision, camera matrix cache, render pass traversal, mesh hit test, scene handler cache, cursor validation elision, warp deformer edit acceleration, and parameter row repaint. Explicit user choices in `config.json` still win, and every switch can be turned off in Settings -> Performance.",
-          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、曲面变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
+          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、弯曲变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
           "ja": "これまで手動で有効化していた複数の最適化がプラットフォーム既定で有効になりました。メッシュ補間、シェーダー uniform 検索、行列スクラッチ再利用、モデルインスタンス統合、拡張補間の同源省略、ワープグリッド補間、ワープ法線点省略、カメラ行列キャッシュ、レンダーパス走査、メッシュヒットテスト、シーンハンドラキャッシュ、カーソル検証省略、ワープデフォーマー編集高速化、パラメーター行再描画です。`config.json` の明示的なユーザー選択は引き続き優先され、各スイッチは 設定 -> パフォーマンス で無効にできます。",
           "ko": "이전에 직접 켜야 했던 여러 최적화가 플랫폼 기본값으로 켜집니다. 메시 보간, 셰이더 uniform 조회, 행렬 스크래치 재사용, 모델 인스턴스 통합, 확장 보간 동일 출처 생략, 워프 그리드 보간, 워프 법선 점 생략, 카메라 행렬 캐시, 렌더 패스 순회, 메시 히트 테스트, 씬 핸들러 캐시, 커서 검증 생략, 워프 디포머 편집 가속, 매개변수 행 다시 그리기입니다. `config.json`의 명시적인 사용자 선택이 여전히 우선하며, 모든 스위치는 설정 -> 성능에서 끌 수 있습니다."
         },
@@ -2204,7 +2204,7 @@
         },
         {
           "en": "Several previously opt-in optimizations now start enabled from their platform default: mesh interpolation, shader uniform lookup, matrix scratch reuse, model instance coalescing, extended interpolation sibling elision, warp grid interpolation, warp normal point elision, camera matrix cache, render pass traversal, mesh hit test, scene handler cache, cursor validation elision, warp deformer edit acceleration, and parameter row repaint. Explicit user choices in `config.json` still win, and every switch can be turned off in Settings -> Performance.",
-          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、曲面变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
+          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、弯曲变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
           "ja": "これまで手動で有効化していた複数の最適化がプラットフォーム既定で有効になりました。メッシュ補間、シェーダー uniform 検索、行列スクラッチ再利用、モデルインスタンス統合、拡張補間の同源省略、ワープグリッド補間、ワープ法線点省略、カメラ行列キャッシュ、レンダーパス走査、メッシュヒットテスト、シーンハンドラキャッシュ、カーソル検証省略、ワープデフォーマー編集高速化、パラメーター行再描画です。`config.json` の明示的なユーザー選択は引き続き優先され、各スイッチは 設定 -> パフォーマンス で無効にできます。",
           "ko": "이전에 직접 켜야 했던 여러 최적화가 플랫폼 기본값으로 켜집니다. 메시 보간, 셰이더 uniform 조회, 행렬 스크래치 재사용, 모델 인스턴스 통합, 확장 보간 동일 출처 생략, 워프 그리드 보간, 워프 법선 점 생략, 카메라 행렬 캐시, 렌더 패스 순회, 메시 히트 테스트, 씬 핸들러 캐시, 커서 검증 생략, 워프 디포머 편집 가속, 매개변수 행 다시 그리기입니다. `config.json`의 명시적인 사용자 선택이 여전히 우선하며, 모든 스위치는 설정 -> 성능에서 끌 수 있습니다."
         }
@@ -2262,7 +2262,7 @@
       "added": [
         {
           "en": "Settings -> Performance adds toggles for warp deformer and brush editing acceleration, interactive mesh editing acceleration, texture atlas canvas interaction acceleration, and Cubism memory and OpenGL resource leak mitigation. The Windows installer configuration merge accepts the four new fields, and the optimized preset enables all of them.",
-          "zh": "设置 -> 性能新增「曲面变形器与笔刷编辑加速」「交互式网格编辑加速」「纹理图集画布交互加速」与「Cubism 内存与 OpenGL 资源泄漏缓解」四个开关。Windows 安装器配置合并接受这四个新字段，优化预设会同时启用它们。",
+          "zh": "设置 -> 性能新增「弯曲变形器与笔刷编辑加速」「交互式网格编辑加速」「纹理图集画布交互加速」与「Cubism 内存与 OpenGL 资源泄漏缓解」四个开关。Windows 安装器配置合并接受这四个新字段，优化预设会同时启用它们。",
           "ja": "設定 -> パフォーマンスに「ワープデフォーマーとブラシ編集の高速化」「対話的なメッシュ編集の高速化」「テクスチャアトラスキャンバス操作の高速化」「Cubism のメモリと OpenGL リソースリーク緩和」の 4 項目を追加しました。Windows インストーラーの設定マージはこの 4 フィールドを受け入れ、最適化プリセットはすべてを有効にします。",
           "ko": "설정 -> 성능에 '워프 디포머 및 브러시 편집 가속', '대화형 메시 편집 가속', '텍스처 아틀라스 캔버스 상호작용 가속', 'Cubism 메모리 및 OpenGL 리소스 누수 완화' 네 가지 항목을 추가했습니다. Windows 설치 프로그램 설정 병합이 이 네 필드를 받아들이고, 최적화 프리셋이 모두 활성화합니다."
         }
@@ -2306,7 +2306,7 @@
         },
         {
           "en": "Several previously opt-in optimizations now start enabled from their platform default: mesh interpolation, shader uniform lookup, matrix scratch reuse, warp position projection, model instance coalescing, extended interpolation sibling elision, warp grid interpolation, warp normal point elision, camera matrix cache, render pass traversal, mesh hit test, scene handler cache, cursor validation elision, warp deformer edit acceleration, and parameter row repaint. Explicit user choices in `config.json` still win, and every switch can be turned off in Settings -> Performance.",
-          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、曲面位置投影、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、曲面变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
+          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、曲面位置投影、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、弯曲变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
           "ja": "これまで手動で有効化していた複数の最適化がプラットフォーム既定で有効になりました。メッシュ補間、シェーダー uniform 検索、行列スクラッチ再利用、ワープ位置投影、モデルインスタンス統合、拡張補間の同源省略、ワープグリッド補間、ワープ法線点省略、カメラ行列キャッシュ、レンダーパス走査、メッシュヒットテスト、シーンハンドラキャッシュ、カーソル検証省略、ワープデフォーマー編集高速化、パラメーター行再描画です。`config.json` の明示的なユーザー選択は引き続き優先され、各スイッチは 設定 -> パフォーマンス で無効にできます。",
           "ko": "이전에 직접 켜야 했던 여러 최적화가 플랫폼 기본값으로 켜집니다. 메시 보간, 셰이더 uniform 조회, 행렬 스크래치 재사용, 워프 위치 투영, 모델 인스턴스 통합, 확장 보간 동일 출처 생략, 워프 그리드 보간, 워프 법선 점 생략, 카메라 행렬 캐시, 렌더 패스 순회, 메시 히트 테스트, 씬 핸들러 캐시, 커서 검증 생략, 워프 디포머 편집 가속, 매개변수 행 다시 그리기입니다. `config.json`의 명시적인 사용자 선택이 여전히 우선하며, 모든 스위치는 설정 -> 성능에서 끌 수 있습니다."
         },
@@ -2428,7 +2428,7 @@
         },
         {
           "en": "Warp deformer mirroring follows native control-point drags. Recent Project Board preserves row height when users cycle layouts.",
-          "zh": "曲面变形器镜像跟随原生控制点拖动。最近工程看板切换布局时保留行高。",
+          "zh": "弯曲变形器镜像跟随原生控制点拖动。最近工程看板切换布局时保留行高。",
           "ja": "ワープデフォーマーのミラー操作がネイティブの制御点ドラッグに追従します。最近のプロジェクトボードはレイアウト切り替え時に行の高さを維持します。",
           "ko": "워프 디포머의 대칭 편집이 기본 제어점 드래그를 따릅니다. 최근 프로젝트 보드는 레이아웃을 바꿀 때 행 높이를 유지합니다."
         },
