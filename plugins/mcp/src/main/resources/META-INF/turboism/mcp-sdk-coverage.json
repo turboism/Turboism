@@ -5492,6 +5492,66 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas. Reached through turboism.animation.scene.write (setTextStyle and setTrackProperties actions) after the runtime model.animationTrack.setTextStyle permission check; each call runs inside a single native Undo envelope with quantized RGBA and typography readback verification."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#motionSyncState()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas. Track temporary MotionSync state is projected as the motionSyncState member of turboism.animation.read track output after the runtime model.animationTrack.motionSyncState permission check; there is no dedicated tool."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#loadTemporaryMotionSyncSettings(Ljava/util/List;)Ldev/turboism/sdk/cubism/model/AnimationTrackMotionSyncState;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack for track-scoped temporary MotionSync configuration under runtime model.animationTrack.loadTemporaryMotionSyncSettings permission checks and a single native Undo envelope; not yet exposed as a dedicated MCP tool."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#selectMotionSyncSetting(Ljava/lang/String;)Ljava/lang/String;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack for selecting a track-scoped MotionSync setting under runtime model.animationTrack.selectMotionSyncSetting permission checks and a single native Undo envelope; not yet exposed as a dedicated MCP tool."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#clearTemporaryMotionSyncSettings()Ldev/turboism/sdk/cubism/model/AnimationTrackMotionSyncState;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack for clearing track-scoped temporary MotionSync settings under runtime model.animationTrack.clearTemporaryMotionSyncSettings permission checks and a single native Undo envelope; not yet exposed as a dedicated MCP tool."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeMotionSyncAsync(Ljava/nio/file/Path;DILdev/turboism/sdk/cubism/model/MotionSyncSettings$BakeOptions;)Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack for asynchronous non-dialog track MotionSync baking under runtime model.animationTrack.bakeMotionSyncAsync permission checks; not yet exposed as a dedicated MCP tool."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeMotionSyncAsync(Ldev/turboism/sdk/ui/UserFileHandle;DILdev/turboism/sdk/cubism/model/MotionSyncSettings$BakeOptions;)Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack for asynchronous non-dialog track MotionSync baking via UserFileHandle under runtime model.animationTrack.bakeMotionSyncAsync permission checks; not yet exposed as a dedicated MCP tool."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#userDataEvents()Ljava/util/Map;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",

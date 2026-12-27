@@ -52238,6 +52238,39 @@
                 "return_annotation": "list[AnimationAttribute]"
               }
             ],
+            "bake_motion_sync_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "audio_file"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frames_per_second"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "MotionSyncSettings.BakeOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "SdkFuture[MotionSyncSettings.BakeResult]"
+              }
+            ],
             "bind_asset": [
               {
                 "is_async": false,
@@ -52259,6 +52292,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[AnimationTrack]"
+              }
+            ],
+            "clear_temporary_motion_sync_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTrackMotionSyncState"
               }
             ],
             "duration_frames": [
@@ -52357,6 +52398,29 @@
                 "return_annotation": "AnimationLipSyncEffect | None"
               }
             ],
+            "load_temporary_motion_sync_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[MotionSyncSettings.Setting]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "settings"
+                  }
+                ],
+                "return_annotation": "AnimationTrackMotionSyncState"
+              }
+            ],
+            "motion_sync_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTrackMotionSyncState | None"
+              }
+            ],
             "move_child": [
               {
                 "is_async": false,
@@ -52446,6 +52510,21 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "AnimationSceneTrackSettings | None"
+              }
+            ],
+            "select_motion_sync_setting": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "setting_id"
+                  }
+                ],
+                "return_annotation": "str"
               }
             ],
             "set_duration_frames": [
@@ -53052,6 +53131,47 @@
             }
           },
           "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationTrackMotionSyncState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "accessible_setting": {
+              "annotation": "MotionSyncSettings.Setting | None",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "referred_settings": {
+              "annotation": "list[MotionSyncSettings.Setting]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "temporary": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "temporary_settings": {
+              "annotation": "list[MotionSyncSettings.Setting]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
           "methods": {}
         },
         "ArtMeshAuthoringSnapshot": {
@@ -76015,6 +76135,7 @@
         "AnimationTrack",
         "AnimationTrackAssetBinding",
         "AnimationTrackKind",
+        "AnimationTrackMotionSyncState",
         "ApplyEasingPreset",
         "ApplyFrameStep",
         "ArtMesh",

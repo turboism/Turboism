@@ -7,6 +7,9 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorMotionSyncBakeSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncWriteSelectorContract;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
@@ -78,6 +81,18 @@ final class EditorTimelineAccessCore {
 
     void requireCurrent() {
         modelGuard.requireCurrent(identity, model);
+    }
+
+    EditorModelGuard modelGuard() {
+        return modelGuard;
+    }
+
+    String identity() {
+        return identity;
+    }
+
+    Object model() {
+        return model;
     }
 
     boolean writeAuthorized() {
@@ -197,6 +212,42 @@ final class EditorTimelineAccessCore {
                 EditorAnimationResourceSelectorContract.WRITE_REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Animation resource management is unavailable without exact verified host evidence.");
+        }
+    }
+
+    void requireTemporaryMotionSyncReadAuthorization() {
+        if (!resolver.authorizesFeature(
+                EditorTemporaryMotionSyncReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorTemporaryMotionSyncReadSelectorContract.CAPABILITY_ID,
+                EditorTemporaryMotionSyncReadSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Animation track temporary MotionSync reads are unavailable without exact verified host evidence.");
+        }
+    }
+
+    void requireTemporaryMotionSyncWriteAuthorization() {
+        if (!resolver.authorizesFeature(
+                EditorTemporaryMotionSyncWriteSelectorContract.ADAPTER_SLICE_ID,
+                EditorTemporaryMotionSyncWriteSelectorContract.CAPABILITY_ID,
+                EditorTemporaryMotionSyncWriteSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+        }
+    }
+
+    void requireTemporaryMotionSyncBakeAuthorization() {
+        final boolean authorized = resolver.authorizesFeature(
+                        EditorTemporaryMotionSyncReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorTemporaryMotionSyncReadSelectorContract.CAPABILITY_ID,
+                        EditorTemporaryMotionSyncReadSelectorContract.REQUIRED_ALIASES)
+                && resolver.authorizesFeature(
+                        EditorMotionSyncBakeSelectorContract.ADAPTER_SLICE_ID,
+                        EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
+                        EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES)
+                && writeAuthorized();
+        if (!authorized) {
+            throw new UnsupportedOperationException(
+                    "Animation track MotionSync baking is unavailable without exact verified host evidence.");
         }
     }
 
@@ -412,6 +463,78 @@ final class EditorTimelineAccessCore {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
                 }
                 undoAdmitted = true;
+            }
+            mutation.run();
+            if (!verifyApplied.getAsBoolean()) {
+                throw new IllegalStateException("Animation timeline postcondition failed: " + label);
+            }
+            resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
+            resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+            completed = true;
+        } catch (Throwable failure) {
+            primaryFailure = failure;
+            throw failure;
+        } finally {
+            finishEdit(editMode, edit, label, completed, undoAdmitted, primaryFailure);
+        }
+    }
+
+    /**
+     * Runs {@code mutation} with one or more custom undoable entries inside a single native
+     * {@code ACEditMode} group transaction, rolling back the group on failure.
+     */
+    void writeWithUndoFactories(
+            final Object sceneDocument,
+            final List<java.util.function.Supplier<Object>> undoFactories,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
+        Objects.requireNonNull(sceneDocument, "sceneDocument");
+        Objects.requireNonNull(undoFactories, "undoFactories");
+        Objects.requireNonNull(label, "label");
+        Objects.requireNonNull(mutation, "mutation");
+        Objects.requireNonNull(verifyApplied, "verifyApplied");
+        if (undoFactories.isEmpty()) {
+            throw new IllegalArgumentException("Timeline write requires at least one undo factory.");
+        }
+        EditorHostThread.requireHostThread("Cubism animation timeline write");
+        if (authoringCoordinator != null) {
+            authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
+        }
+        final Object editMode = resolver.invoke(SCENE_DOCUMENT_CURRENT_EDIT_MODE, sceneDocument);
+        if (editMode == null) {
+            throw unavailable("Editor animation scene edit mode is unavailable.");
+        }
+        final Object completePack = resolver.invoke(SCENE_DOCUMENT_COMPLETE_PACK, sceneDocument);
+        final Object edit = resolver.invoke(EDIT_MODE_BASE_BEGIN, editMode, label);
+        boolean undoAdmitted = false;
+        boolean completed = false;
+        Throwable primaryFailure = null;
+        try {
+            final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
+                resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
+                resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+                return null;
+            });
+            final Object listenerAccepted = resolver.invoke(UNDO_ADD_LISTENER, edit, listener);
+            if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
+                throw new IllegalStateException("Cubism rejected the animation timeline group Undo listener.");
+            }
+            for (final java.util.function.Supplier<Object> undoFactory : undoFactories) {
+                Objects.requireNonNull(undoFactory, "undoFactory");
+                final Object undo = undoFactory.get();
+                if (undo == null) {
+                    continue;
+                }
+                final Object accepted = resolver.invoke(UNDO_ADD, edit, undo, Boolean.TRUE);
+                if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
+                    throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
+                }
+                undoAdmitted = true;
+            }
+            if (!undoAdmitted) {
+                throw new IllegalStateException("Cubism produced no Undo entry for animation timeline write: " + label);
             }
             mutation.run();
             if (!verifyApplied.getAsBoolean()) {

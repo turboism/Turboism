@@ -2,11 +2,16 @@ package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileHandleState;
+import dev.turboism.sdk.ui.UserFileMode;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.CompletionStage;
 
 /** One track on an {@link AnimationScene} timeline. */
 @CubismEditor
@@ -641,5 +646,159 @@ public interface AnimationTrack {
     default void setTimeRemapped(final boolean enabled) {
         throw new UnsupportedOperationException(
                 "Animation scene track time remapping writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Reads the track-level temporary MotionSync state ({@code CTemporaryMotionSyncSettingMap})
+     * for {@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3} tracks.
+     *
+     * <p>Non-model tracks return {@link Optional#empty()} when backed by a verified host.</p>
+     *
+     * @return track-level MotionSync state when this is a {@link AnimationTrackKind#LIVE2D_MODEL}
+     *     or {@link AnimationTrackKind#MOC3} track, or empty for non-model tracks
+     * @throws UnsupportedOperationException when temporary MotionSync reads lack exact verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default Optional<AnimationTrackMotionSyncState> motionSyncState() {
+        throw new UnsupportedOperationException(
+                "Animation track temporary MotionSync reads are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Loads temporary MotionSync settings onto this {@link AnimationTrackKind#LIVE2D_MODEL} or
+     * {@link AnimationTrackKind#MOC3} track ({@code loadSourcesToTemporarySetting}) in one native
+     * Editor Undo step without modifying any source {@code .cmo3} model.
+     *
+     * @param settings non-empty list of MotionSync settings to load as temporary overrides
+     * @return updated track-level MotionSync state
+     * @throws NullPointerException when {@code settings} or any element is {@code null}
+     * @throws IllegalArgumentException when {@code settings} is empty or this track is neither
+     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when temporary MotionSync writes lack exact verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default AnimationTrackMotionSyncState loadTemporaryMotionSyncSettings(
+            final List<MotionSyncSettings.Setting> settings) {
+        Objects.requireNonNull(settings, "settings");
+        if (settings.isEmpty()) {
+            throw new IllegalArgumentException("settings must be non-empty");
+        }
+        for (final MotionSyncSettings.Setting setting : settings) {
+            Objects.requireNonNull(setting, "setting");
+        }
+        throw new UnsupportedOperationException(
+                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Resets the track's MotionSync source list and updates the active target setting ID
+     * ({@code resetSourceListAndUpdateTargetId}) in one native Editor Undo step.
+     *
+     * @param settingId non-blank ID of a MotionSync setting present in this track's referred sources
+     * @return updated active MotionSync setting ID string
+     * @throws IllegalArgumentException when {@code settingId} is null/blank, not found on this track,
+     *     or this track is neither {@link AnimationTrackKind#LIVE2D_MODEL} nor
+     *     {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when temporary MotionSync writes lack exact verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default String selectMotionSyncSetting(final String settingId) {
+        if (settingId == null || settingId.isBlank()) {
+            throw new IllegalArgumentException("settingId must be non-blank");
+        }
+        throw new UnsupportedOperationException(
+                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Removes all temporary MotionSync settings on this track ({@code removeAllTemporarySources})
+     * in one native Editor Undo step, restoring a {@link AnimationTrackKind#LIVE2D_MODEL} track to
+     * its source {@code .cmo3} defaults.
+     *
+     * @return updated track-level MotionSync state after clearing temporary overrides
+     * @throws IllegalArgumentException when this track is neither
+     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when temporary MotionSync writes lack exact verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default AnimationTrackMotionSyncState clearTemporaryMotionSyncSettings() {
+        throw new UnsupportedOperationException(
+                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Performs event-driven asynchronous non-dialog MotionSync baking directly against this
+     * {@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3} track using its
+     * currently accessible setting ({@code getAccessibleSource(CTrackGuid)}) without modifying any
+     * source {@code .cmo3} model.
+     *
+     * @param audioFile path to the local audio file to analyze
+     * @param framesPerSecond target timeline FPS (finite, {@code > 0})
+     * @param startFrame first timeline frame for baked keyframes ({@code >= 0})
+     * @param options baking options
+     * @return completion stage yielding baked parameter keyframes and write summary
+     * @throws NullPointerException when {@code audioFile} or {@code options} is {@code null}
+     * @throws IllegalArgumentException when {@code framesPerSecond} is not finite/{@code > 0},
+     *     {@code startFrame < 0}, {@code audioFile} is unreadable, or this track is neither
+     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when track-level MotionSync baking lacks exact verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final Path audioFile,
+            final double framesPerSecond,
+            final int startFrame,
+            final MotionSyncSettings.BakeOptions options) {
+        Objects.requireNonNull(audioFile, "audioFile");
+        if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0) {
+            throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
+        }
+        if (startFrame < 0) {
+            throw new IllegalArgumentException("startFrame must be >= 0");
+        }
+        Objects.requireNonNull(options, "options");
+        throw new UnsupportedOperationException(
+                "Animation track MotionSync baking is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Performs capability-safe event-driven asynchronous non-dialog MotionSync baking directly
+     * against this {@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3}
+     * track using an opaque {@link UserFileHandle} read grant and the track's currently accessible
+     * setting ({@code getAccessibleSource(CTrackGuid)}).
+     *
+     * @param audioFile active {@link UserFileMode#READ} grant for the audio file to analyze
+     * @param framesPerSecond target timeline FPS (finite, {@code > 0})
+     * @param startFrame first timeline frame for baked keyframes ({@code >= 0})
+     * @param options baking options
+     * @return completion stage yielding baked parameter keyframes and write summary
+     * @throws NullPointerException when {@code audioFile} or {@code options} is {@code null}
+     * @throws IllegalArgumentException when {@code audioFile} is inactive or not {@link UserFileMode#READ},
+     *     {@code framesPerSecond} is not finite/{@code > 0}, {@code startFrame < 0}, or this track
+     *     is neither {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when track-level MotionSync baking lacks exact verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final UserFileHandle audioFile,
+            final double framesPerSecond,
+            final int startFrame,
+            final MotionSyncSettings.BakeOptions options) {
+        Objects.requireNonNull(audioFile, "audioFile");
+        if (audioFile.state() != UserFileHandleState.ACTIVE) {
+            throw new IllegalArgumentException("audioFile grant must be active");
+        }
+        if (audioFile.mode() != UserFileMode.READ) {
+            throw new IllegalArgumentException("audioFile grant mode must be READ");
+        }
+        if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0) {
+            throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
+        }
+        if (startFrame < 0) {
+            throw new IllegalArgumentException("startFrame must be >= 0");
+        }
+        Objects.requireNonNull(options, "options");
+        throw new UnsupportedOperationException(
+                "Animation track MotionSync baking is unavailable without exact verified host evidence.");
     }
 }

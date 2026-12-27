@@ -1062,6 +1062,53 @@
         "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterControllableId;"
       }
     },
+    "animation-temporary-motionsync.json": {
+      "sceneTempMotionSyncMapGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap;"
+      },
+      "tempMapAccessibleSourceMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;"
+      },
+      "tempMapReferredSourcesMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Ljava/util/List;"
+      },
+      "tempMapCurrentTempSettingMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet;"
+      },
+      "tempMapIsTemporaryMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;)Z"
+      },
+      "tempMapLoadSourcesMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Ljava/util/List;)Z"
+      },
+      "tempMapResetAndUpdateTargetIdMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;)Ljava/lang/String;"
+      },
+      "tempMapRemoveAllTempSourcesMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CTrackGuid;)V"
+      },
+      "tempMapTempoInfoListUndoMethod": {
+        "owner": "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/undo/ListUndo;"
+      }
+    },
     "atlas-interactive-render.json": {
       "cameraCanvasField": {
         "owner": "@value:unitPanelOwner",

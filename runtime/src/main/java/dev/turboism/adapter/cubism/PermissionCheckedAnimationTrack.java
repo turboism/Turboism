@@ -12,12 +12,17 @@ import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
+import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.ui.UserFileHandle;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.CompletionStage;
 
 /** Permission-checked {@link AnimationTrack} view bound to one facade's animation graph. */
 final class PermissionCheckedAnimationTrack implements AnimationTrack {
@@ -395,5 +400,76 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setTimeRemapped");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setTimeRemapped(enabled));
+    }
+
+    @Override
+    public Optional<AnimationTrackMotionSyncState> motionSyncState() {
+        facade.requireModelRead("model.animationTrack.motionSyncState");
+        return delegate.motionSyncState();
+    }
+
+    @Override
+    public AnimationTrackMotionSyncState loadTemporaryMotionSyncSettings(
+            final List<MotionSyncSettings.Setting> settings) {
+        facade.requireModelWrite("model.animationTrack.loadTemporaryMotionSyncSettings");
+        Objects.requireNonNull(settings, "settings");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.loadTemporaryMotionSyncSettings(settings));
+    }
+
+    @Override
+    public String selectMotionSyncSetting(final String settingId) {
+        facade.requireModelWrite("model.animationTrack.selectMotionSyncSetting");
+        Objects.requireNonNull(settingId, "settingId");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.selectMotionSyncSetting(settingId));
+    }
+
+    @Override
+    public AnimationTrackMotionSyncState clearTemporaryMotionSyncSettings() {
+        facade.requireModelWrite("model.animationTrack.clearTemporaryMotionSyncSettings");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), delegate::clearTemporaryMotionSyncSettings);
+    }
+
+    @Override
+    public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final Path audioFile,
+            final double framesPerSecond,
+            final int startFrame,
+            final MotionSyncSettings.BakeOptions options) {
+        facade.requireModelWrite("model.animationTrack.bakeMotionSyncAsync");
+        Objects.requireNonNull(audioFile, "audioFile");
+        Objects.requireNonNull(options, "options");
+        return facade.runSemanticAsyncWithOutcome(
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.guid(),
+                () -> delegate.bakeMotionSyncAsync(audioFile, framesPerSecond, startFrame, options));
+    }
+
+    @Override
+    public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final UserFileHandle audioFile,
+            final double framesPerSecond,
+            final int startFrame,
+            final MotionSyncSettings.BakeOptions options) {
+        facade.requireModelWrite("model.animationTrack.bakeMotionSyncAsync");
+        facade.requireFileRead("model.animationTrack.bakeMotionSyncAsync");
+        Objects.requireNonNull(audioFile, "audioFile");
+        Objects.requireNonNull(options, "options");
+        final Path resolvedAudio = EditorTrackAssetGrantBridge.withCallerPlugin(
+                facade.pluginId(), () -> EditorTrackAssetGrantBridge.resolveReadFile(audioFile));
+        if (resolvedAudio == null) {
+            throw new IllegalArgumentException(
+                    "Audio file grant is invalid, revoked, wrong mode, or not a readable regular file.");
+        }
+        return facade.runSemanticAsyncWithOutcome(
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.guid(),
+                () -> delegate.bakeMotionSyncAsync(resolvedAudio, framesPerSecond, startFrame, options));
     }
 }

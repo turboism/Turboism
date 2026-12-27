@@ -1,0 +1,18 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "com/live2d/cubism/doc/animation/CSceneSource", "com/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap" ],
+  "values": {
+    "default": {
+      "sceneTempMotionSyncMapGetter": "getTemporaryMotionSyncSettingMap",
+      "tempMapAccessibleSourceMethod": "getAccessibleSource",
+      "tempMapReferredSourcesMethod": "getReferredSources",
+      "tempMapCurrentTempSettingMethod": "getCurrentTemporarySetting",
+      "tempMapIsTemporaryMethod": "isTemporary$cubism",
+      "tempMapLoadSourcesMethod": "loadSourcesToTemporarySetting",
+      "tempMapResetAndUpdateTargetIdMethod": "resetSourceListAndUpdateTargetId",
+      "tempMapRemoveAllTempSourcesMethod": "removeAllTemporarySources",
+      "tempMapTempoInfoListUndoMethod": "getTempoInfoListUndo"
+    }
+  }
+}

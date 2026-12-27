@@ -2819,8 +2819,16 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "bakeMotionSyncAsync",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "children",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "clearTemporaryMotionSyncSettings",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "durationFrames",
@@ -2871,6 +2879,14 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "loadTemporaryMotionSyncSettings",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "motionSyncState",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "muted",
     "readOnly": true
   }, {
@@ -2889,6 +2905,10 @@
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "sceneTrackSettings",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "selectMotionSyncSetting",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "setParameterKeyframes",

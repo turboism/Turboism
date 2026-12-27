@@ -85,6 +85,8 @@ import dev.turboism.mapping.verification.selector.EditorRotate3DReadSelectorCont
 import dev.turboism.mapping.verification.selector.EditorRotate3DWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSelectionReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSourceTriangulationSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureRelationsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
 import java.util.List;
@@ -369,6 +371,8 @@ public final class EditorModelVerificationManifest {
             EditorMotionSyncReadSelectorContract.CAPABILITY_ID,
             EditorMotionSyncWriteSelectorContract.CAPABILITY_ID,
             EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
+            EditorTemporaryMotionSyncReadSelectorContract.CAPABILITY_ID,
+            EditorTemporaryMotionSyncWriteSelectorContract.CAPABILITY_ID,
             EditorAnimationReadSelectorContract.CAPABILITY_ID,
             EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
             EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
@@ -1256,8 +1260,14 @@ public final class EditorModelVerificationManifest {
                                                                                                             union(
                                                                                                                     EditorMotionSyncWriteSelectorContract
                                                                                                                             .REQUIRED_ALIASES,
-                                                                                                                    EditorMotionSyncBakeSelectorContract
-                                                                                                                            .REQUIRED_ALIASES)))))),
+                                                                                                                    union(
+                                                                                                                            EditorMotionSyncBakeSelectorContract
+                                                                                                                                    .REQUIRED_ALIASES,
+                                                                                                                            union(
+                                                                                                                                    EditorTemporaryMotionSyncReadSelectorContract
+                                                                                                                                            .REQUIRED_ALIASES,
+                                                                                                                                    EditorTemporaryMotionSyncWriteSelectorContract
+                                                                                                                                            .REQUIRED_ALIASES)))))))),
                                                                     union(
                                                                             union(
                                                                                     EditorAnimationReadSelectorContract
@@ -1547,6 +1557,8 @@ public final class EditorModelVerificationManifest {
                 "cubism.editor-model.motion-sync.bake",
                 "cubism.editor-model.motion-sync.read",
                 "cubism.editor-model.motion-sync.write",
+                "cubism.editor-model.motion-sync.temporary.read",
+                "cubism.editor-model.motion-sync.temporary.write",
                 EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
                 EditorArtPathDefaultBrushSelectorContract.CAPABILITY_ID,
                 EditorArtPathLineInfoPickSelectorContract.CAPABILITY_ID,
@@ -3300,8 +3312,14 @@ public final class EditorModelVerificationManifest {
                                                                                 union(
                                                                                         EditorObjectHierarchyEditSelectorContract
                                                                                                 .HIT_TEST_ART_MESH_CREATE_REQUIRED_ALIASES,
-                                                                                        EditorObjectReadSelectorContract
-                                                                                                .HIT_TEST_READ_ALIASES))))))))));
+                                                                                        union(
+                                                                                                EditorObjectReadSelectorContract
+                                                                                                        .HIT_TEST_READ_ALIASES,
+                                                                                                union(
+                                                                                                        EditorTemporaryMotionSyncReadSelectorContract
+                                                                                                                .REQUIRED_ALIASES,
+                                                                                                        EditorTemporaryMotionSyncWriteSelectorContract
+                                                                                                                .REQUIRED_ALIASES))))))))))));
     }
 
     private static Set<String> cubism5_0_01Aliases() {

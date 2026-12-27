@@ -25,6 +25,7 @@ class TargetClassTableTest {
     /** Tables that ship in the runtime jar and must resolve every reviewed version. */
     private static final List<String> SHIPPED_TABLES = List.of(
             "animation-parameter-bookmark",
+            "animation-temporary-motionsync",
             "clip-mask-dedup",
             "clip-mask-probe",
             "edit-drag-responsiveness",
