@@ -42,6 +42,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -78,6 +81,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -189,6 +195,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -237,6 +246,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -251,7 +263,9 @@
       ],
       "pluginShared": [
         ":plugins:shared:declarative-mesh",
-        ":plugins:shared:psd"
+        ":plugins:shared:io-utils",
+        ":plugins:shared:psd",
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -289,6 +303,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -301,6 +318,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -312,6 +332,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -361,6 +384,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -372,6 +398,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -420,6 +449,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -470,6 +502,7 @@
         ":sdk"
       ],
       "pluginShared": [
+        ":plugins:shared:io-utils",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
@@ -498,6 +531,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:io-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -546,6 +582,11 @@
       ],
       "testImplementation": [
         ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:shared:io-utils": {
+      "testImplementation": [
         ":testing:test-support"
       ]
     },
