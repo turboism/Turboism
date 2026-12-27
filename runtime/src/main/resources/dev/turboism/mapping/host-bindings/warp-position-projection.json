@@ -1,0 +1,29 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "form": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+    "vector": "com/live2d/graphics3d/type/GVector2"
+  },
+  "bindings": {
+    "getPositions": {
+      "owner": "@class:form",
+      "kind": "virtual",
+      "member": "getPositions",
+      "descriptor": "()[F"
+    },
+    "getSource": {
+      "owner": "@class:form",
+      "kind": "virtual",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;"
+    },
+    "vectorCtor": {
+      "owner": "@class:vector",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(FF)V"
+    }
+  }
+}

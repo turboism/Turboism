@@ -1,0 +1,96 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "canvas": {
+      "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper"
+    },
+    "mouseListener": {
+      "default": "com/live2d/ui/m$b"
+    },
+    "mouseDelegate": {
+      "default": "com/live2d/ui/m"
+    },
+    "widget": {
+      "default": "com/live2d/ui/CWidget"
+    },
+    "cursor": {
+      "default": "com/live2d/type/CCursor"
+    },
+    "inspectorViewCtrl": {
+      "default": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector"
+    },
+    "inspectorInternal": {
+      "default": "com/live2d/cubism/view/palette/inspector/d"
+    },
+    "deformerSelector": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectorUiFactory"
+    },
+    "deformerViewCtrl": {
+      "default": "com/live2d/cubism/view/palette/deformer/CEPaletteCtrl_Deformer$ViewCtrlDeformer"
+    }
+  },
+  "bindings": {
+    "listenerDelegateField": {
+      "owner": "@class:mouseListener",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/ui/m;"
+    },
+    "listenerSessionField": {
+      "owner": "@class:mouseListener",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/ui/event/l;"
+    },
+    "delegateWidget": {
+      "owner": "@class:mouseDelegate",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/ui/a;"
+    },
+    "mouseDragged": {
+      "owner": "@class:mouseListener",
+      "kind": "virtual",
+      "member": "mouseDragged",
+      "descriptor": "(Ljava/awt/event/MouseEvent;)V"
+    },
+    "widgetComponent": {
+      "owner": "@class:widget",
+      "kind": "virtual",
+      "member": "getJComponent",
+      "descriptor": "()Ljavax/swing/JComponent;"
+    },
+    "cursorPack": {
+      "owner": "@class:cursor",
+      "kind": "virtual",
+      "member": "getJCursor",
+      "descriptor": "()Ljava/awt/Cursor;"
+    },
+    "inspectorCtrlUpdate": {
+      "owner": "@class:inspectorViewCtrl",
+      "kind": "virtual",
+      "member": "update",
+      "descriptor": "(I)V"
+    },
+    "inspectorPanelUpdate": {
+      "owner": "@class:inspectorInternal",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(I)V"
+    },
+    "selectorUpdate": {
+      "owner": "@class:deformerSelector",
+      "kind": "virtual",
+      "member": "updateWidget",
+      "descriptor": "()V"
+    },
+    "deformerCtrlUpdate": {
+      "owner": "@class:deformerViewCtrl",
+      "kind": "virtual",
+      "member": "update",
+      "descriptor": "(ZZ)V"
+    }
+  }
+}

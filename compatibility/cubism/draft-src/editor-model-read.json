@@ -15588,6 +15588,36 @@
         "versions": "5.0.00-5.3.05",
         "template": 8
       }
+    ],
+    "cubism.editor-model.project-tree-model-image-wrapper.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.project-tree-model-image-wrapper.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.project-tree-model-image-wrapper.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.project-tree-model-image-group-wrapper.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.project-tree-model-image-group-wrapper.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
     ]
   },
   "envelopes": [
