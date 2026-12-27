@@ -446,6 +446,185 @@ class RuntimeExportPreflightEngineTest {
                         cancelled::get));
     }
 
+    @Test
+    void fullPreflightTraversesEachSceneTracksOnlyOnceAndPreservesMultiSceneIssueOrder() {
+        final Fixture fixture = Fixture.clean();
+        final List<AtomicInteger> sceneTracksCalls = new ArrayList<>();
+        final List<AtomicInteger> trackChildrenCalls = new ArrayList<>();
+        final List<AnimationScene> scenes = new ArrayList<>();
+
+        // Scene 0: valid parameter + duplicate frame on ParamAngleX + track user data event
+        final AtomicInteger s0Tracks = new AtomicInteger();
+        final AtomicInteger t0Children = new AtomicInteger();
+        sceneTracksCalls.add(s0Tracks);
+        trackChildrenCalls.add(t0Children);
+        final AnimationAttribute s0Attr = fakeAttr(
+                "ParamAngleX",
+                "Angle X",
+                Optional.of(new ParameterId("ParamAngleX")),
+                List.of(
+                        AnimationKeyframe.scalar(0, 0.0),
+                        AnimationKeyframe.scalar(10, 5.0),
+                        AnimationKeyframe.scalar(10, 8.0)));
+        final AnimationTrack s0Child =
+                fakeTrack("t0-child", "Child0", AnimationTrackKind.LIVE2D_MODEL, List.of(s0Attr));
+        final AnimationTrack s0Root = countingTrack("t0-root", List.of(), List.of(s0Child), t0Children);
+        scenes.add(countingScene("scene-0", "Scene0", 30.0, List.of(s0Root), s0Tracks));
+
+        // Scene 1: unresolved parameter ref + unresolved part ref in nested track
+        final AtomicInteger s1Tracks = new AtomicInteger();
+        final AtomicInteger t1Children = new AtomicInteger();
+        sceneTracksCalls.add(s1Tracks);
+        trackChildrenCalls.add(t1Children);
+        final AnimationAttribute s1MissingParam = fakeAttr(
+                "MissingParam1",
+                "Missing Param 1",
+                Optional.of(new ParameterId("MissingParam1")),
+                List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(20, 1.0)));
+        final AnimationAttribute s1MissingPart = proxy(AnimationAttribute.class, (m, a) -> switch (m.getName()) {
+            case "id" -> "MissingPart1";
+            case "name" -> "Missing Part 1";
+            case "guid" -> "attr-part-1";
+            case "effectId" -> "Part";
+            case "parameterId" -> Optional.<ParameterId>empty();
+            case "partId" -> Optional.of(new PartId("MissingPart1"));
+            case "kind" -> AnimationAttributeKind.FLOAT;
+            case "active", "editable" -> true;
+            case "keyframes" -> List.of(AnimationKeyframe.scalar(0, 1.0));
+            case "fadeInMillis", "fadeOutMillis" -> java.util.OptionalInt.empty();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+        final AnimationTrack s1Child = fakeTrack(
+                "t1-child", "Child1", AnimationTrackKind.LIVE2D_MODEL, List.of(s1MissingParam, s1MissingPart));
+        final AnimationTrack s1Root = countingTrack("t1-root", List.of(), List.of(s1Child), t1Children);
+        scenes.add(countingScene("scene-1", "Scene1", 30.0, List.of(s1Root), s1Tracks));
+
+        // Scene 2: clean scene
+        final AtomicInteger s2Tracks = new AtomicInteger();
+        final AtomicInteger t2Children = new AtomicInteger();
+        sceneTracksCalls.add(s2Tracks);
+        trackChildrenCalls.add(t2Children);
+        final AnimationAttribute s2Attr = fakeAttr(
+                "ParamAngleX",
+                "Angle X",
+                Optional.of(new ParameterId("ParamAngleX")),
+                List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(30, 15.0)));
+        final AnimationTrack s2Root = countingTrack("t2-root", List.of(s2Attr), List.of(), t2Children);
+        scenes.add(countingScene("scene-2", "Scene2", 30.0, List.of(s2Root), s2Tracks));
+
+        final RuntimeAnimationExportSettings animSettings = new RuntimeAnimationExportSettings(
+                "MultiScene",
+                Set.of(RuntimeAnimationAssetKind.values()),
+                0.25,
+                0.5,
+                List.of(),
+                List.of(List.of(new RuntimeAnimationExportSettings.PosePart("PartBody", List.of()))),
+                List.of(new RuntimeAnimationExportSettings.UserDataEntry("ArtMesh", "ArtMesh0", "ok")),
+                true,
+                Map.of("ParamAngleX", 0.2),
+                Map.of("ParamAngleX", 0.3),
+                List.of());
+        final RuntimeExportPreflightOptions opts = new RuntimeExportPreflightOptions(
+                Optional.empty(),
+                Set.of(
+                        RuntimeExportPreflightStage.MOTION3,
+                        RuntimeExportPreflightStage.EXP3,
+                        RuntimeExportPreflightStage.POSE3,
+                        RuntimeExportPreflightStage.USERDATA3,
+                        RuntimeExportPreflightStage.FADE),
+                RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS,
+                RuntimeExportPreflightOptions.DEFAULT_MAX_TOTAL_TEXTURE_PIXELS,
+                RuntimeExportPreflightOptions.DEFAULT_MAX_TEXTURE_DIMENSION,
+                false,
+                Optional.empty(),
+                Optional.of(animSettings),
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                true,
+                true);
+
+        final RuntimeExportPreflightReport report = RuntimeExportPreflightEngine.evaluate(
+                fixture.buildModel(),
+                scenes,
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-single-pass",
+                opts,
+                () -> false);
+
+        for (int i = 0; i < scenes.size(); i++) {
+            assertEquals(1, sceneTracksCalls.get(i).get(), "Scene " + i + " tracks() must be traversed exactly once");
+            assertEquals(
+                    1, trackChildrenCalls.get(i).get(), "Scene " + i + " root track children() must be traversed once");
+        }
+
+        assertEquals(RuntimeExportPreflightDecision.BLOCKED, report.decision());
+        assertEquals(
+                List.of(
+                        "MOTION3_CURVE_DUPLICATE_FRAME",
+                        "MOTION3_UNRESOLVED_PARAMETER_REF",
+                        "MOTION3_UNRESOLVED_PART_REF"),
+                report.issues().stream().map(RuntimeExportPreflightIssue::code).toList());
+        assertEquals(
+                List.of("ParamAngleX", "MissingParam1", "MissingPart1"),
+                report.issues().stream()
+                        .map(RuntimeExportPreflightIssue::objectId)
+                        .toList());
+    }
+
+    private static AnimationScene countingScene(
+            final String guid,
+            final String name,
+            final double fps,
+            final List<AnimationTrack> tracks,
+            final AtomicInteger tracksCalls) {
+        return proxy(AnimationScene.class, (m, a) -> switch (m.getName()) {
+            case "guid" -> guid;
+            case "name" -> name;
+            case "fps", "framesPerSecond" -> fps;
+            case "durationFrames", "frameCount", "endFrame" -> 60;
+            case "startFrame" -> 0;
+            case "playheadFrame" -> 0;
+            case "isLoop", "loop", "loopMotion" -> false;
+            case "defaultCurveType" -> AnimationCurveType.LINEAR;
+            case "tracks" -> {
+                tracksCalls.incrementAndGet();
+                yield tracks;
+            }
+            case "markers", "userDataEvents" -> List.of();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static AnimationTrack countingTrack(
+            final String guid,
+            final List<AnimationAttribute> attrs,
+            final List<AnimationTrack> children,
+            final AtomicInteger childrenCalls) {
+        return proxy(AnimationTrack.class, (m, a) -> switch (m.getName()) {
+            case "guid" -> guid;
+            case "name" -> guid;
+            case "kind" -> AnimationTrackKind.GROUP;
+            case "attributes" -> attrs;
+            case "children" -> {
+                childrenCalls.incrementAndGet();
+                yield children;
+            }
+            case "userDataEvents" -> Map.of(5, "MarkerEvt");
+            case "startFrame" -> 0;
+            case "endFrame" -> 60;
+            case "active", "editable", "visible" -> true;
+            case "locked", "muted", "solo" -> false;
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
     // -------------------------------------------------------------------------
     // Minimal proxy-based test fixture
     // -------------------------------------------------------------------------
