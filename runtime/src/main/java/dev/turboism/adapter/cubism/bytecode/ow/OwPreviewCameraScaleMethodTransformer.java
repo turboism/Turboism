@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.bytecode.ow;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleCallbackBridge;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleHookTarget;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
@@ -102,6 +103,20 @@ public final class OwPreviewCameraScaleMethodTransformer implements ClassFileTra
                 classfileBuffer,
                 expectedClassLoader,
                 delegate -> new ClassVisitor(Opcodes.ASM9, delegate) {
+                    private int classVersion = Opcodes.V1_8;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -118,6 +133,7 @@ public final class OwPreviewCameraScaleMethodTransformer implements ClassFileTra
                         if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
                             return downstream;
                         }
+                        final int capturedClassVersion = this.classVersion;
                         return new MethodVisitor(Opcodes.ASM9, downstream) {
                             @Override
                             public void visitCode() {
@@ -130,20 +146,10 @@ public final class OwPreviewCameraScaleMethodTransformer implements ClassFileTra
 
                                 super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, THROWABLE_OWNER);
                                 super.visitLabel(tryStart);
-                                super.visitMethodInsn(
-                                        Opcodes.INVOKESTATIC,
-                                        "java/lang/System",
-                                        "getProperties",
-                                        "()Ljava/util/Properties;",
-                                        false);
-                                super.visitLdcInsn(
+                                SlotBridgeEmitter.emitGetSlot(
+                                        downstream,
+                                        capturedClassVersion,
                                         OwPreviewCameraScaleCallbackBridge.ON_SET_CAMERA_SCALE_CHANGED_PROPERTY);
-                                super.visitMethodInsn(
-                                        Opcodes.INVOKEVIRTUAL,
-                                        "java/util/Properties",
-                                        "get",
-                                        "(Ljava/lang/Object;)Ljava/lang/Object;",
-                                        false);
                                 super.visitInsn(Opcodes.DUP);
                                 super.visitTypeInsn(Opcodes.INSTANCEOF, BIFUNCTION_OWNER);
                                 super.visitJumpInsn(Opcodes.IFEQ, skip);

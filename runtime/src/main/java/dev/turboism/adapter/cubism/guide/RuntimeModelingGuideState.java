@@ -23,8 +23,8 @@ import javax.swing.SwingUtilities;
  */
 public final class RuntimeModelingGuideState {
 
-    private static final RuntimeModelingGuideState SHARED = new RuntimeModelingGuideState();
     private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
+    private static final RuntimeModelingGuideState SHARED = new RuntimeModelingGuideState();
 
     private final Object lock = new Object();
     private final Map<String, Map<String, Float>> anglesByModel = new HashMap<>();

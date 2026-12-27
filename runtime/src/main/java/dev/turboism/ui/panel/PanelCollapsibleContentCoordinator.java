@@ -55,8 +55,8 @@ public final class PanelCollapsibleContentCoordinator {
         return SHARED;
     }
 
-    private static final PanelCollapsibleContentCoordinator SHARED = new PanelCollapsibleContentCoordinator();
     private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
+    private static final PanelCollapsibleContentCoordinator SHARED = new PanelCollapsibleContentCoordinator();
 
     public static final String CLIPPING_MASK_SHARED_SECTION_ID = "clipping-mask.section";
     private static final Set<String> SHARED_SECTION_IDS = Set.of(CLIPPING_MASK_SHARED_SECTION_ID);
