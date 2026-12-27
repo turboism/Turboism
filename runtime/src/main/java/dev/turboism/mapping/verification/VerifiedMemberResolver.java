@@ -346,7 +346,8 @@ public final class VerifiedMemberResolver {
      * Invokes a verified static method once.
      *
      * @param alias the verified selector alias
-     * @param arguments arguments matching the verified descriptor
+     * @param arguments arguments matching the verified descriptor; a {@code null} array is treated
+     *     as no arguments
      * @return the call's result, or null for a void method
      * @throws VerifiedAccessException when the alias is unknown, is not static, or the call fails
      */
@@ -417,9 +418,6 @@ public final class VerifiedMemberResolver {
      */
     public Object construct(final String alias, final Object arg0) {
         final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
-        if (site.shouldUnpackVarargsArray(arg0)) {
-            return constructWithArray(site, alias, (Object[]) arg0);
-        }
         if (site.parameterCount() != 1) {
             throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
         }
@@ -509,7 +507,8 @@ public final class VerifiedMemberResolver {
      * Invokes a verified constructor.
      *
      * @param alias the verified selector alias
-     * @param arguments arguments matching the verified descriptor
+     * @param arguments arguments matching the verified descriptor; a {@code null} array is treated
+     *     as no arguments
      * @return the constructed instance
      * @throws VerifiedAccessException when the alias is unknown or construction fails
      */
@@ -845,11 +844,17 @@ public final class VerifiedMemberResolver {
 
     private static MethodHandle resolveZeroArgCallbackHandle(final Method functionalMethod) {
         try {
+            Method targetMethod = functionalMethod;
             if (!Modifier.isPublic(functionalMethod.getDeclaringClass().getModifiers())
                     || !Modifier.isPublic(functionalMethod.getModifiers())) {
-                functionalMethod.trySetAccessible();
+                // Open a fresh Method copy so the cached Method in CallbackProxyMetadata never has
+                // its accessibility state mutated in place.
+                targetMethod = VerifiedMethodCallSite.freshDeclaredMethodCopy(functionalMethod);
+                if (targetMethod == null || !targetMethod.trySetAccessible()) {
+                    return null;
+                }
             }
-            final MethodHandle unreflected = MethodHandles.lookup().unreflect(functionalMethod);
+            final MethodHandle unreflected = MethodHandles.lookup().unreflect(targetMethod);
             final MethodHandle guarded = MethodHandles.catchException(
                     unreflected,
                     Throwable.class,
@@ -988,7 +993,8 @@ public final class VerifiedMemberResolver {
      *
      * @param alias the verified selector alias
      * @param target the instance to invoke on
-     * @param arguments arguments matching the verified descriptor
+     * @param arguments arguments matching the verified descriptor; a {@code null} array is treated
+     *     as no arguments
      * @return the call's result, or null for a void method
      * @throws VerifiedAccessException when the alias is unknown, is not an instance method, or
      *     the call fails
@@ -1290,8 +1296,7 @@ public final class VerifiedMemberResolver {
                 adapted = guarded.asSpreader(Object[].class, expectedCount)
                         .asType(MethodType.methodType(Object.class, Object[].class));
             }
-            final boolean singleObjectArrayParameter = expectedCount == 1 && type.parameterType(0) == Object[].class;
-            return new ConstructorCallSite(adapted, expectedCount, singleObjectArrayParameter);
+            return new ConstructorCallSite(adapted, expectedCount);
         } catch (VerifiedAccessException exception) {
             throw exception;
         } catch (NoSuchMethodException
@@ -1303,19 +1308,7 @@ public final class VerifiedMemberResolver {
         }
     }
 
-    private record ConstructorCallSite(MethodHandle handle, int parameterCount, boolean singleObjectArrayParameter) {
-
-        private boolean shouldUnpackVarargsArray(final Object arg0) {
-            if (arg0 == null || arg0.getClass() != Object[].class) {
-                return false;
-            }
-            if (!singleObjectArrayParameter) {
-                return true;
-            }
-            final Object[] array = (Object[]) arg0;
-            return array.length == 1 && array[0] instanceof Object[];
-        }
-    }
+    private record ConstructorCallSite(MethodHandle handle, int parameterCount) {}
 
     private String ownerBinaryName(final StaticSelector selector) {
         return ownerBinaryNames.computeIfAbsent(selector.ownerInternalName(), name -> name.replace('/', '.'));

@@ -212,6 +212,66 @@ class VerifiedMethodCallSiteTest {
     }
 
     @Test
+    void singleArgArrayPassingTypedArraysAndNullVarargsPreserveExactOverloadSemantics() {
+        final VerifiedMemberResolver resolver = resolver();
+        final FixtureHost host = new FixtureHost("base");
+
+        final VerifiedMethodCallSite s0 = resolver.bindStatic("fixture.host.s0");
+        final VerifiedMethodCallSite s1 = resolver.bindStatic("fixture.host.s1");
+        final VerifiedMethodCallSite s2 = resolver.bindStatic("fixture.host.s2");
+        final VerifiedMethodCallSite sObj = resolver.bindStatic("fixture.host.sObj");
+        final VerifiedMethodCallSite sSer = resolver.bindStatic("fixture.host.sSer");
+        final VerifiedMethodCallSite sClone = resolver.bindStatic("fixture.host.sClone");
+        final VerifiedMethodCallSite sArrIdentity = resolver.bindStatic("fixture.host.sArrIdentity");
+
+        final VerifiedMethodCallSite i0 = resolver.bind("fixture.host.i0");
+        final VerifiedMethodCallSite i1 = resolver.bind("fixture.host.i1");
+        final VerifiedMethodCallSite i2 = resolver.bind("fixture.host.i2");
+        final VerifiedMethodCallSite iObj = resolver.bind("fixture.host.iObj");
+        final VerifiedMethodCallSite iArrIdentity = resolver.bind("fixture.host.iArrIdentity");
+
+        final Object[] arrayArg = new Object[] {"x", "y"};
+        final Object boxedArrayArg = arrayArg;
+        final Object[] nestedArrayArg = new Object[] {new Object[] {"nested"}};
+        final String[] typedArgs = new String[] {"a", "b"};
+
+        // Passing an Object[] via Object static type must never unpack as a varargs argument list.
+        assertSame(arrayArg, sObj.invokeStatic((Object) arrayArg));
+        assertSame(arrayArg, sObj.invokeStatic(boxedArrayArg));
+        assertSame(arrayArg, sSer.invokeStatic((Object) arrayArg));
+        assertSame(arrayArg, sClone.invokeStatic((Object) arrayArg));
+        assertSame(arrayArg, sArrIdentity.invokeStatic((Object) arrayArg));
+        assertSame(nestedArrayArg, sArrIdentity.invokeStatic((Object) nestedArrayArg));
+        assertSame(arrayArg, sArrIdentity.invokeStatic(new Object[] {arrayArg}));
+
+        assertSame(arrayArg, iObj.invoke(host, (Object) arrayArg));
+        assertSame(arrayArg, iObj.invoke(host, boxedArrayArg));
+        assertSame(arrayArg, iArrIdentity.invoke(host, (Object) arrayArg));
+        assertSame(nestedArrayArg, iArrIdentity.invoke(host, (Object) nestedArrayArg));
+        assertSame(arrayArg, iArrIdentity.invoke(host, new Object[] {arrayArg}));
+
+        // Typed arrays (String[]) unpack via the varargs overload, while (Object) String[] stays 1-arg.
+        assertEquals("s2:a,b", s2.invokeStatic((Object[]) typedArgs));
+        assertEquals("i2:a,b", i2.invoke(host, (Object[]) typedArgs));
+        assertSame(typedArgs, sObj.invokeStatic((Object) typedArgs));
+        assertSame(typedArgs, iObj.invoke(host, (Object) typedArgs));
+
+        // (Object[]) null binds to varargs (null -> NO_ARGUMENTS), whereas (Object) null binds to 1-arg.
+        assertEquals("s0", s0.invokeStatic((Object[]) null));
+        assertEquals("i0", i0.invoke(host, (Object[]) null));
+        assertNull(sObj.invokeStatic((Object) null));
+        assertNull(iObj.invoke(host, (Object) null));
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> s1.invokeStatic((Object[]) null))
+                        .failureKind());
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> i1.invoke(host, (Object[]) null))
+                        .failureKind());
+    }
+
+    @Test
     void fixedArityZeroThroughFourInvocationsAllocateZeroBytesAfterWarmup() {
         final var bean = java.lang.management.ManagementFactory.getThreadMXBean();
         org.junit.jupiter.api.Assumptions.assumeTrue(bean instanceof com.sun.management.ThreadMXBean);
@@ -361,6 +421,42 @@ class VerifiedMethodCallSiteTest {
                                 "sArr",
                                 "([Ljava/lang/Object;)Ljava/lang/String;",
                                 StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.sObj",
+                                owner,
+                                "sObj",
+                                "(Ljava/lang/Object;)Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.sSer",
+                                owner,
+                                "sSer",
+                                "(Ljava/io/Serializable;)Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.sClone",
+                                owner,
+                                "sClone",
+                                "(Ljava/lang/Cloneable;)Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.sArrIdentity",
+                                owner,
+                                "sArrIdentity",
+                                "([Ljava/lang/Object;)[Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.iObj",
+                                owner,
+                                "iObj",
+                                "(Ljava/lang/Object;)Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.iArrIdentity",
+                                owner,
+                                "iArrIdentity",
+                                "([Ljava/lang/Object;)[Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC),
                         StaticSelector.method(
                                 "fixture.host.i0", owner, "i0", "()Ljava/lang/String;", StaticSelector.ACCESS_PUBLIC),
                         StaticSelector.method(
@@ -470,6 +566,30 @@ class VerifiedMethodCallSiteTest {
 
         public static String sArr(final Object[] items) {
             return "sArr:" + items.length;
+        }
+
+        public static Object sObj(final Object value) {
+            return value;
+        }
+
+        public static Object sSer(final java.io.Serializable value) {
+            return value;
+        }
+
+        public static Object sClone(final Cloneable value) {
+            return value;
+        }
+
+        public static Object[] sArrIdentity(final Object[] items) {
+            return items;
+        }
+
+        public Object iObj(final Object value) {
+            return value;
+        }
+
+        public Object[] iArrIdentity(final Object[] items) {
+            return items;
         }
 
         public static String sconst4(final String a, final String b, final String c, final String d) {

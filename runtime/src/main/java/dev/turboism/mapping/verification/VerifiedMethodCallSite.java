@@ -35,7 +35,6 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
     private final boolean privateMethodVerified;
     private final boolean protectedMethodVerified;
     private final int parameterCount;
-    private final boolean singleObjectArrayParameter;
     private volatile Method method;
     private volatile MethodHandle methodHandle;
 
@@ -60,7 +59,6 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         this.privateMethodVerified = (selector.requiredAccessFlags() & StaticSelector.ACCESS_PRIVATE) != 0;
         this.protectedMethodVerified = (selector.requiredAccessFlags() & StaticSelector.ACCESS_PROTECTED) != 0;
         this.parameterCount = method.getParameterCount();
-        this.singleObjectArrayParameter = this.parameterCount == 1 && method.getParameterTypes()[0] == Object[].class;
         this.resolutionFailureMessage = Objects.requireNonNull(resolutionFailureMessage, "resolutionFailureMessage");
         this.targetMismatchMessage = Objects.requireNonNull(targetMismatchMessage, "targetMismatchMessage");
         this.inaccessibleMessage = Objects.requireNonNull(inaccessibleMessage, "inaccessibleMessage");
@@ -114,10 +112,6 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
     /**
      * Invokes the verified single-argument static method without allocating an argument array.
      *
-     * <p>When {@code arg0} is an exact {@code Object[]} and the target method does not itself take
-     * a single {@code Object[]} parameter (or {@code arg0} wraps an inner {@code Object[]}), it is
-     * dispatched as an explicit argument array for compatibility with varargs callers.</p>
-     *
      * @param arg0 first argument to pass
      * @return whatever the host method returned
      * @throws VerifiedAccessException if the call site is an instance method or has been closed,
@@ -125,9 +119,6 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
      */
     public Object invokeStatic(final Object arg0) {
         requireStatic();
-        if (shouldUnpackVarargsArray(arg0)) {
-            return invokeResolved(null, (Object[]) arg0);
-        }
         final MethodHandle handle = prepareSpecialized(null, ARITY_ONE);
         try {
             return handle.invokeExact(arg0);
@@ -245,10 +236,6 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
      * Invokes the verified single-argument instance method on a receiver without allocating an
      * argument array.
      *
-     * <p>When {@code arg0} is an exact {@code Object[]} and the target method does not itself take
-     * a single {@code Object[]} parameter (or {@code arg0} wraps an inner {@code Object[]}), it is
-     * dispatched as an explicit argument array for compatibility with varargs callers.</p>
-     *
      * @param target receiver; must be non-null and an instance of the verified declaring class
      * @param arg0 first argument to pass
      * @return whatever the host method returned
@@ -258,9 +245,6 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
      */
     public Object invoke(final Object target, final Object arg0) {
         requireInstanceTarget(target);
-        if (shouldUnpackVarargsArray(arg0)) {
-            return invokeResolved(target, (Object[]) arg0);
-        }
         final MethodHandle handle = prepareSpecialized(target, ARITY_ONE);
         try {
             return handle.invokeExact(target, arg0);
@@ -378,17 +362,6 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         if (target == null) {
             throw resolutionFailure("Verified call-site target is unavailable.");
         }
-    }
-
-    private boolean shouldUnpackVarargsArray(final Object arg0) {
-        if (arg0 == null || arg0.getClass() != Object[].class) {
-            return false;
-        }
-        if (!singleObjectArrayParameter) {
-            return true;
-        }
-        final Object[] array = (Object[]) arg0;
-        return array.length == 1 && array[0] instanceof Object[];
     }
 
     private MethodHandle prepareSpecialized(final Object target, final int expectedArity) {
@@ -570,7 +543,7 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         throw new InvocationTargetException(failure);
     }
 
-    private static Method freshDeclaredMethodCopy(final Method resolved) {
+    static Method freshDeclaredMethodCopy(final Method resolved) {
         for (final Method candidate : ReflectAccess.declaredMethods(resolved.getDeclaringClass())) {
             if (candidate.equals(resolved) && candidate.getReturnType().equals(resolved.getReturnType())) {
                 return candidate;

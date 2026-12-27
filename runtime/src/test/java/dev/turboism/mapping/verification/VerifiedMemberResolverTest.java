@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.mapping.verification.fixture.PackagePrivateConstructorHost;
 import dev.turboism.mapping.verification.fixture.PackagePrivateMethodHost;
 import dev.turboism.mapping.verification.fixture.PackagePrivateMethodOnlyHost;
+import dev.turboism.mapping.verification.fixture.PackagePrivateZeroCallbackHost;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -950,29 +951,58 @@ class VerifiedMemberResolverTest {
     /** Multi-arity host exercising 0..5-arg methods and constructors. */
     public static final class MultiArityHost {
         final String summary;
+        final Object rawArg;
 
         public MultiArityHost() {
             this.summary = "c0";
+            this.rawArg = null;
         }
 
         public MultiArityHost(final String a) {
             this.summary = "c1:" + a;
+            this.rawArg = a;
+        }
+
+        public MultiArityHost(final Object rawArg) {
+            this.summary = "cObj";
+            this.rawArg = rawArg;
+        }
+
+        public MultiArityHost(final Object[] arrayArg) {
+            this.summary = "cArr";
+            this.rawArg = arrayArg;
         }
 
         public MultiArityHost(final String a, final String b) {
             this.summary = "c2:" + a + "," + b;
+            this.rawArg = null;
         }
 
         public MultiArityHost(final String a, final String b, final String c) {
             this.summary = "c3:" + a + "," + b + "," + c;
+            this.rawArg = null;
         }
 
         public MultiArityHost(final String a, final String b, final String c, final String d) {
             this.summary = "c4:" + a + "," + b + "," + c + "," + d;
+            this.rawArg = null;
         }
 
         public MultiArityHost(final String a, final String b, final String c, final String d, final String e) {
             this.summary = "c5:" + a + "," + b + "," + c + "," + d + "," + e;
+            this.rawArg = null;
+        }
+
+        public static String s0() {
+            return "s0";
+        }
+
+        public static String s2(final String a, final String b) {
+            return "s2:" + a + "," + b;
+        }
+
+        public static Object sObj(final Object value) {
+            return value;
         }
 
         public static String s4(final String a, final String b, final String c, final String d) {
@@ -981,6 +1011,18 @@ class VerifiedMemberResolverTest {
 
         public static String s5(final String a, final String b, final String c, final String d, final String e) {
             return "ok5";
+        }
+
+        public String i0() {
+            return "i0";
+        }
+
+        public String i2(final String a, final String b) {
+            return "i2:" + a + "," + b;
+        }
+
+        public Object iObj(final Object value) {
+            return value;
         }
 
         public String i4(final String a, final String b, final String c, final String d) {
@@ -1135,5 +1177,124 @@ class VerifiedMemberResolverTest {
         assertTrue(
                 constructBytes <= 48L * 1_000,
                 "Cached MethodHandle construct should only allocate the target instance, got: " + constructBytes);
+    }
+
+    @Test
+    void resolverInvokeAndConstructPreserveNullVarargsTypedArraysAndSingleObjectArrayArguments() {
+        final String owner = internalName(MultiArityHost.class);
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(
+                        StaticSelector.constructor("fixture.c0", owner, "()V", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.c1", owner, "(Ljava/lang/String;)V", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.cObj", owner, "(Ljava/lang/Object;)V", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.cArr", owner, "([Ljava/lang/Object;)V", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.c2",
+                                owner,
+                                "(Ljava/lang/String;Ljava/lang/String;)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.s0", owner, "s0", "()Ljava/lang/String;", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.s2",
+                                owner,
+                                "s2",
+                                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.sObj",
+                                owner,
+                                "sObj",
+                                "(Ljava/lang/Object;)Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.i0", owner, "i0", "()Ljava/lang/String;", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.i2",
+                                owner,
+                                "i2",
+                                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.iObj",
+                                owner,
+                                "iObj",
+                                "(Ljava/lang/Object;)Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC)),
+                MultiArityHost.class.getClassLoader());
+
+        final MultiArityHost target = new MultiArityHost();
+        final Object[] arrayArg = new Object[] {"x", "y"};
+        final Object boxedArrayArg = arrayArg;
+        final Object[] nestedArrayArg = new Object[] {new Object[] {"nested"}};
+        final String[] typedArgs = new String[] {"a", "b"};
+
+        // (Object[]) null preserves null -> NO_ARGUMENTS semantics for 0-arg calls.
+        assertEquals("s0", resolver.invokeStatic("fixture.s0", (Object[]) null));
+        assertEquals("i0", resolver.invoke("fixture.i0", target, (Object[]) null));
+        assertEquals("c0", ((MultiArityHost) resolver.construct("fixture.c0", (Object[]) null)).summary);
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> resolver.construct("fixture.c1", (Object[]) null))
+                        .failureKind());
+
+        // (Object) null passes a single null argument via the fixed 1-arg overload.
+        assertNull(resolver.invokeStatic("fixture.sObj", (Object) null));
+        assertNull(resolver.invoke("fixture.iObj", target, (Object) null));
+        final MultiArityHost nullConstructed = (MultiArityHost) resolver.construct("fixture.cObj", (Object) null);
+        assertEquals("cObj", nullConstructed.summary);
+        assertNull(nullConstructed.rawArg);
+
+        // Object[] passed as Object stays a single argument and is never unpacked.
+        assertSame(arrayArg, resolver.invokeStatic("fixture.sObj", (Object) arrayArg));
+        assertSame(arrayArg, resolver.invokeStatic("fixture.sObj", boxedArrayArg));
+        assertSame(arrayArg, resolver.invoke("fixture.iObj", target, (Object) arrayArg));
+        assertSame(arrayArg, resolver.invoke("fixture.iObj", target, boxedArrayArg));
+        assertSame(arrayArg, ((MultiArityHost) resolver.construct("fixture.cObj", (Object) arrayArg)).rawArg);
+        assertSame(arrayArg, ((MultiArityHost) resolver.construct("fixture.cObj", boxedArrayArg)).rawArg);
+        assertSame(arrayArg, ((MultiArityHost) resolver.construct("fixture.cArr", (Object) arrayArg)).rawArg);
+        assertSame(
+                nestedArrayArg, ((MultiArityHost) resolver.construct("fixture.cArr", (Object) nestedArrayArg)).rawArg);
+        assertSame(arrayArg, ((MultiArityHost) resolver.construct("fixture.cArr", new Object[] {arrayArg})).rawArg);
+
+        // Typed arrays (String[]) unpack on the varargs path.
+        assertEquals("s2:a,b", resolver.invokeStatic("fixture.s2", (Object[]) typedArgs));
+        assertEquals("i2:a,b", resolver.invoke("fixture.i2", target, (Object[]) typedArgs));
+        assertEquals("c2:a,b", ((MultiArityHost) resolver.construct("fixture.c2", (Object[]) typedArgs)).summary);
+        assertSame(typedArgs, resolver.invokeStatic("fixture.sObj", (Object) typedArgs));
+        assertSame(typedArgs, resolver.invoke("fixture.iObj", target, (Object) typedArgs));
+    }
+
+    @Test
+    void invokeFunctionalArgumentOpensFreshMethodCopyWithoutMutatingCachedMethod() throws Exception {
+        final String owner = internalName(PackagePrivateZeroCallbackHost.class);
+        final String callbackInternal = internalName(PackagePrivateZeroCallbackHost.callbackType());
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(StaticSelector.staticMethod(
+                        "fixture.pkg-callback",
+                        owner,
+                        "invoke",
+                        "(L" + callbackInternal + ";)Ljava/lang/Object;",
+                        StaticSelector.ACCESS_PUBLIC)),
+                PackagePrivateZeroCallbackHost.class.getClassLoader());
+        final Object callback = PackagePrivateZeroCallbackHost.createCallback("from-package-private");
+
+        assertEquals("from-package-private", resolver.invokeFunctionalArgument("fixture.pkg-callback", 0, callback));
+
+        final var cacheField = VerifiedMemberResolver.class.getDeclaredField("unaryCallbackProxies");
+        cacheField.setAccessible(true);
+        final var cache = (java.util.Map<?, ?>) cacheField.get(resolver);
+        final Object metadata = cache.get(PackagePrivateZeroCallbackHost.callbackType());
+        assertTrue(metadata != null, "Expected cached CallbackProxyMetadata for package-private callback");
+        final var functionalMethodAccessor = metadata.getClass().getDeclaredMethod("functionalMethod");
+        functionalMethodAccessor.setAccessible(true);
+        final java.lang.reflect.Method cachedMethod =
+                (java.lang.reflect.Method) functionalMethodAccessor.invoke(metadata);
+        assertFalse(
+                cachedMethod.canAccess(callback),
+                "Cached functionalMethod in CallbackProxyMetadata must not have its accessibility mutated in place");
     }
 }
