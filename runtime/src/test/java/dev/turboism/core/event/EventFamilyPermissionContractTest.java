@@ -99,7 +99,9 @@ class EventFamilyPermissionContractTest {
     void backupLifecycleRequiresTheBackupObservePermission() {
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.class));
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.On.class));
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.After.class));
+        assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.Failed.class));
     }
 
     @Test

@@ -70,8 +70,8 @@ public final class RuntimeEventBroker {
     private RuntimeEventBroker() {
         this.synchronousOnly = true;
         this.subscriberFailureSink = ignored -> {};
-        this.generations = new EventOwnerGenerations(null, DEFAULT_MAILBOX_CAPACITY);
         this.diagnostics = new EventDeliveryDiagnostics(ignored -> {}, DEFAULT_SLOW_DELIVERY);
+        this.generations = new EventOwnerGenerations(null, DEFAULT_MAILBOX_CAPACITY, diagnostics);
         this.pipeline = new EventDeliveryPipeline(null, generations, registry, diagnostics, publicRoutes);
     }
 
@@ -121,8 +121,8 @@ public final class RuntimeEventBroker {
         }
         this.synchronousOnly = false;
         this.subscriberFailureSink = Objects.requireNonNull(subscriberFailureSink, "subscriberFailureSink");
-        this.generations = new EventOwnerGenerations(value, mailboxCapacity);
         this.diagnostics = new EventDeliveryDiagnostics(diagnosticSink, slowDeliveryThreshold);
+        this.generations = new EventOwnerGenerations(value, mailboxCapacity, diagnostics);
         this.pipeline = new EventDeliveryPipeline(value, generations, registry, diagnostics, publicRoutes);
     }
 
@@ -628,11 +628,13 @@ public final class RuntimeEventBroker {
             final String operationId,
             final Consumer<T> listener) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
+        final EventOwnerGenerations.OwnerMailbox mailbox = generations.require(key);
         final EventSubscription<T> subscription;
-        // The owner monitor is held across registration so a lifecycle transition cannot
-        // interleave with the route that transition is about to fence.
-        synchronized (generations.require(key).monitor()) {
-            generations.requireSubscribable(key);
+        final OwnerLifecycle lifecycleAtRegistration;
+        // The owner monitor is held across registration and lifecycle snapshot so a lifecycle
+        // transition cannot interleave with the route or fail a post-unlock owner lookup.
+        synchronized (mailbox.monitor()) {
+            generations.requireSubscribable(mailbox);
             subscription = registry.register(
                     key,
                     type,
@@ -646,8 +648,9 @@ public final class RuntimeEventBroker {
                     remoteAsyncDelivery,
                     operationId,
                     listener);
+            lifecycleAtRegistration = mailbox.lifecycle();
         }
-        if (replayRetained && generations.require(key).lifecycleSnapshot() == OwnerLifecycle.ACTIVE) {
+        if (replayRetained && lifecycleAtRegistration == OwnerLifecycle.ACTIVE) {
             replayRetained(subscription);
         }
         notifySubscriptionDemand(type);
