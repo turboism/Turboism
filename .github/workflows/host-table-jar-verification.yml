@@ -34,7 +34,7 @@ jobs:
       github.repository == 'turboism/Turboism' &&
       inputs.source_sha == github.sha
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check host artifact token availability
         id: artifact-token
@@ -91,11 +91,11 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Verify host tables and Cubism version coverage across all 21 JARs
+      - name: Verify reviewed Cubism artifacts and version coverage across all 21 JARs
         if: steps.artifact-token.outputs.available == 'true'
         env:
           TURBOISM_CUBISM_REF_ROOT: ${{ github.workspace }}/build/cubism-host-artifacts
           TURBOISM_CUBISM_REF: ${{ github.workspace }}/build/cubism-host-artifacts
         run: >-
-          ./gradlew --no-daemon :runtime:hostTableArtifactTest checkCubismVersionCoverage
+          ./gradlew --no-daemon verifyReviewedCubismArtifacts checkCubismVersionCoverage
           -PturboismRequireCubismJars=true --console=plain

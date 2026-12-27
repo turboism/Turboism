@@ -68,6 +68,107 @@ tasks.named<Test>("test") {
     }
 }
 
+val reviewedCubismArtifactTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Runs all pure 21-JAR static bytecode verification tests in :bootstrap against reviewed Cubism Editor JARs."
+        val refRoot =
+            providers
+                .environmentVariable("TURBOISM_CUBISM_REF_ROOT")
+                .orElse(providers.environmentVariable("TURBOISM_CUBISM_REF"))
+                .orElse(providers.systemProperty("turboism.cubismRefRoot"))
+                .orElse("")
+        val resolvedRefRoot = refRoot.get().trim()
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = 1
+        maxHeapSize = "1g"
+        systemProperty("turboism.test.repositoryRoot", rootProject.projectDir.absolutePath)
+        inputs.property("cubismRefRoot", refRoot)
+        inputs.file(rootProject.file("compatibility/cubism/version-boundaries.json"))
+        if (resolvedRefRoot.isNotEmpty()) {
+            val refDir = file(resolvedRefRoot)
+            val jar5305 = refDir.resolve("5.3.05/Live2D_Cubism.jar")
+            val core5305 = refDir.resolve("5.3.05/Live2DCubismCore.jar")
+            environment("TURBOISM_CUBISM_REF_ROOT", resolvedRefRoot)
+            environment("TURBOISM_CUBISM_REF", resolvedRefRoot)
+            systemProperty("turboism.cubismRefRoot", resolvedRefRoot)
+            systemProperty("turboism.test.cubismRefDir", resolvedRefRoot)
+            if (jar5305.isFile) {
+                systemProperty("turboism.test.cubismEditorJar", jar5305.absolutePath)
+                systemProperty("turboism.test.cubism5305Jar", jar5305.absolutePath)
+            }
+            if (core5305.isFile) {
+                systemProperty("turboism.test.cubismCoreJar", core5305.absolutePath)
+            }
+            inputs.files(fileTree(refDir) { include("*/Live2D_Cubism.jar") })
+        }
+        configure<JacocoTaskExtension> {
+            excludes = (excludes ?: emptyList()) + listOf("com.live2d.*")
+        }
+        doFirst {
+            require(resolvedRefRoot.isNotEmpty()) {
+                "Set TURBOISM_CUBISM_REF_ROOT or TURBOISM_CUBISM_REF to a directory containing <version>/Live2D_Cubism.jar"
+            }
+        }
+        filter {
+            includeTestsMatching("dev.turboism.bootstrap.RepackedHostHookAdmissionTest")
+            includeTestsMatching(
+                "dev.turboism.bootstrap.ObjectContextMenuHostProfileTest.transformsRealHostBytecodeForEveryReviewedArtifact"
+            )
+            includeTestsMatching(
+                "dev.turboism.bootstrap.ParameterPointContextMenuHostProfileTest.transformsRealHostBytecodeForEveryReviewedArtifact"
+            )
+            includeTestsMatching(
+                "dev.turboism.bootstrap.VerifiedHostDefaultsReadyHookInstallerTest.staticVerificationConfirmsSetupSignatureAndWeavingAcrossAllReviewedReleases"
+            )
+            includeTestsMatching(
+                "dev.turboism.bootstrap.VerifiedExternalAppCallbackHookInstallerTest.staticVerificationSkips50xAndVerifiesSetCallbackWeavingAcrossAll21ReviewedReleases"
+            )
+            // Bundled-JOGL tests (VerifiedElisionInstallerRollbackTest,
+            // VerifiedMatrixScratchInstallerTest, VerifiedUniformLocationInstallerTest,
+            // VerifiedCondyRollbackTest.deferredCameraAndMeshSetupInstallers...) require
+            // Cubism's app/lib jogl-all.jar (not present in the 21-JAR cubism-host-artifacts
+            // archive) and remain excluded from this pure 21-JAR static suite.
+            // VerifiedPhysicsViewerInstallerTest.admitsAvailableReviewedCubismArtifacts has a
+            // pre-existing 5.0.00 admission mismatch on main and is tracked separately.
+            includeTestsMatching("dev.turboism.bootstrap.VerifiedFloatArrayParseCacheInstallerTest")
+            includeTestsMatching("dev.turboism.bootstrap.VerifiedImageArchiveReuseInstallerTest")
+            includeTestsMatching("dev.turboism.bootstrap.VerifiedIncrementalUpdateInstallerTest")
+            includeTestsMatching("dev.turboism.bootstrap.VerifiedModelUpdateSkipInstallerTest")
+            includeTestsMatching("dev.turboism.bootstrap.VerifiedReinitPairElisionInstallerTest")
+            includeTestsMatching(
+                "dev.turboism.bootstrap.VerifiedTextureUploadPreparationInstallerTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.bootstrap.VerifiedWarpDeformEditAccelerationInstallerTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.bootstrap.VerifiedEditDragResponsivenessInstallerTest"
+            )
+            includeTestsMatching("dev.turboism.bootstrap.VerifiedPhysicsAccelerationInstallerTest")
+            includeTestsMatching(
+                "dev.turboism.bootstrap.VerifiedAnimationAccelerationInstallerTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.bootstrap.VerifiedWarpPositionProjectionInstallerTest"
+            )
+            includeTestsMatching("dev.turboism.bootstrap.VerifiedMemoryLeakMitigationInstallerTest")
+            includeTestsMatching(
+                "dev.turboism.bootstrap.VerifiedPsdPassThroughBlendInstallerTest.admitsAvailableReviewedCubismArtifacts"
+            )
+            includeTestsMatching(
+                "dev.turboism.bootstrap.HookRoutingArchitectureTest.staticMultiVersionVerificationProvesZeroMissedTargetsAcrossAllCubismJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.bootstrap.AnimationBakingHookContributorTest.reviewedArtifactsAdmitAndWeaveAllEightOwnersAcrossAllTwentyOneReleases"
+            )
+            isFailOnNoMatchingTests = true
+        }
+    }
+
 tasks.processResources {
     dependsOn(":checkReviewedReleases")
     from(rootProject.tasks.named("materializeVerificationRecords")) {

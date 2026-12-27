@@ -25,6 +25,7 @@ import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -35,9 +36,11 @@ import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.test.event.RecordingEventBus;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -45,10 +48,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -949,6 +955,391 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
         });
     }
 
+    @Test
+    void synchronousOneShotCallbacksReleaseInlineOnInvAndOvlWhileAsyncAndTrackedStayAlive() throws Exception {
+        final RecordingDispatcher dispatcher = new RecordingDispatcher();
+        final int txExecuteId = dispatcher.registerMethod(AuthoringTransactionService.class.getName(), "execute");
+        final int uiCallId = dispatcher.registerMethod(UiScheduler.class.getName(), "callOnUiThread");
+        final int asyncFutureId = dispatcher.registerMethod("dev.turboism.sdk.test.AsyncService", "submitAsync");
+        final int persistentId = dispatcher.registerMethod("dev.turboism.sdk.test.PersistentService", "attach");
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), dispatcher);
+        try {
+            final AuthoringTransactionService txService = AuthoringTransactionService.unavailable();
+            final long txHandle = harness.handleFor(txService);
+            final long busHandle = harness.handleFor(harness.bus);
+            final UiScheduler uiScheduler = new UiScheduler() {
+                @Override
+                public Registration runOnUiThread(final Runnable work) {
+                    return () -> {};
+                }
+
+                @Override
+                public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                    return () -> {};
+                }
+            };
+            final long uiHandle = harness.handleFor(uiScheduler);
+
+            // INV path: call-scoped synchronous one-shot callback returns inline relCbs
+            final PythonSdkGatewaySession.InvokeResponse invResp = harness.session.handleInvokeWithMetadata(
+                    txExecuteId, txHandle, List.of("label", Map.of("$cb", 501, "sync", true)));
+            assertEquals(List.of(501), invResp.releasedCallbackIds());
+
+            // OVL path: call-scoped synchronous one-shot callback returns inline relCbs
+            final PythonSdkGatewaySession.InvokeResponse ovlResp = harness.session.handleOverloadWithMetadata(
+                    UiScheduler.class.getName(),
+                    "callOnUiThread",
+                    uiHandle,
+                    List.of(Map.of("$cb", 502, "sync", true), 1000L));
+            assertEquals(List.of(502), ovlResp.releasedCallbackIds());
+
+            // Tracked Registration: owned by trackedRegistrations, never inline-released
+            final PythonSdkGatewaySession.InvokeResponse subResp = harness.session.handleOverloadWithMetadata(
+                    EventBus.class.getName(), "subscribe", busHandle, subscribeArgs(503));
+            assertTrue(subResp.releasedCallbackIds().isEmpty());
+
+            // Async CompletionStage return: never inline-released
+            final PythonSdkGatewaySession.InvokeResponse asyncResp =
+                    harness.session.handleInvokeWithMetadata(asyncFutureId, null, List.of(Map.of("$cb", 504)));
+            assertTrue(asyncResp.releasedCallbackIds().isEmpty());
+
+            // Unmanaged persistent method (not in call-scoped allowlist): never inline-released
+            final PythonSdkGatewaySession.InvokeResponse persistentResp =
+                    harness.session.handleInvokeWithMetadata(persistentId, null, List.of(Map.of("$cb", 505)));
+            assertTrue(persistentResp.releasedCallbackIds().isEmpty());
+
+            // Verify INV uiCallId also works directly
+            final PythonSdkGatewaySession.InvokeResponse uiInvResp = harness.session.handleInvokeWithMetadata(
+                    uiCallId, uiHandle, List.of(Map.of("$cb", 506, "sync", true), 1000L));
+            assertEquals(List.of(506), uiInvResp.releasedCallbackIds());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
+    void unmanagedCallbackProxiesReleaseViaCleanerOnGcWhileTrackedRegistrationDisarmsCleaner() throws Exception {
+        final CountDownLatch singleReleased = new CountDownLatch(1);
+        final CountDownLatch multiReleased = new CountDownLatch(1);
+        final List<List<Integer>> releasedBatches = new CopyOnWriteArrayList<>();
+        final AtomicReference<Object> capturedProxy = new AtomicReference<>();
+
+        final SdkDispatchTable dispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                try {
+                    if ("captureSingle".equals(memberName(methodId))) {
+                        capturedProxy.set(bridge.fromWire(args[0], Runnable.class));
+                        return "stored";
+                    }
+                    if ("captureMulti".equals(memberName(methodId))) {
+                        capturedProxy.set(bridge.fromWire(args[0], MultiCallbackTarget.class));
+                        return "stored";
+                    }
+                    if ("captureTracked".equals(memberName(methodId))) {
+                        // Proxy is created and discarded immediately, but method returns a tracked Registration.
+                        bridge.fromWire(args[0], Runnable.class);
+                        return (Registration) () -> {};
+                    }
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final RecordingDispatcher recDispatcher = (RecordingDispatcher) dispatcher;
+        final int singleMethodId = recDispatcher.registerMethod("dev.turboism.sdk.test.Holder", "captureSingle");
+        final int multiMethodId = recDispatcher.registerMethod("dev.turboism.sdk.test.Holder", "captureMulti");
+        final int trackedMethodId = recDispatcher.registerMethod("dev.turboism.sdk.test.Holder", "captureTracked");
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                final List<Integer> copy = List.copyOf(callbackIds);
+                releasedBatches.add(copy);
+                if (copy.contains(701)) {
+                    singleReleased.countDown();
+                }
+                if (copy.contains(702) && copy.contains(703)) {
+                    multiReleased.countDown();
+                }
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .eventBus(new RecordingGatewayEventBus())
+                        .permissions(List.of(permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            // 1. Single-method unmanaged proxy
+            final PythonSdkGatewaySession.InvokeResponse singleResp =
+                    session.handleInvokeWithMetadata(singleMethodId, null, List.of(Map.of("$cb", 701)));
+            assertTrue(singleResp.releasedCallbackIds().isEmpty());
+            WeakReference<Object> singleWeak = new WeakReference<>(capturedProxy.getAndSet(null));
+            assertNotNull(singleWeak.get());
+
+            // 2. Multi-method unmanaged proxy
+            final PythonSdkGatewaySession.InvokeResponse multiResp = session.handleInvokeWithMetadata(
+                    multiMethodId, null, List.of(Map.of("$cbm", Map.of("onStart", 702, "onStop", 703))));
+            assertTrue(multiResp.releasedCallbackIds().isEmpty());
+            WeakReference<Object> multiWeak = new WeakReference<>(capturedProxy.getAndSet(null));
+            assertNotNull(multiWeak.get());
+
+            // 3. Tracked Registration proxy (Cleaner must be disarmed so GC does not release 704 prematurely)
+            final PythonSdkGatewaySession.InvokeResponse trackedResp =
+                    session.handleInvokeWithMetadata(trackedMethodId, null, List.of(Map.of("$cb", 704)));
+            assertTrue(trackedResp.releasedCallbackIds().isEmpty());
+
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while ((singleReleased.getCount() > 0 || multiReleased.getCount() > 0)
+                    && System.nanoTime() < deadlineNanos) {
+                System.gc();
+                if (singleReleased.getCount() > 0) {
+                    singleReleased.await(50, TimeUnit.MILLISECONDS);
+                } else {
+                    multiReleased.await(50, TimeUnit.MILLISECONDS);
+                }
+            }
+            assertEquals(0, singleReleased.getCount(), "Cleaner must send CB_RELEASE for GC'd single-method proxy");
+            assertEquals(0, multiReleased.getCount(), "Cleaner must send CB_RELEASE for GC'd multi-method proxy");
+            assertFalse(
+                    releasedBatches.stream().anyMatch(batch -> batch.contains(704)),
+                    "Tracked Registration must disarm Cleaner so callback 704 is not prematurely released on GC");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void runUiTeardownDoesNotReleaseInlineAndStaysLiveForDeferredExecutionUntilGc() throws Exception {
+        final AtomicReference<Runnable> deferredTeardown = new AtomicReference<>();
+        final AtomicInteger syncDispatches = new AtomicInteger();
+        final CountDownLatch cleanerReleased = new CountDownLatch(1);
+        final List<List<Integer>> releasedBatches = new CopyOnWriteArrayList<>();
+
+        final RecordingDispatcher dispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                if ("runUiTeardown".equals(memberName(methodId))) {
+                    try {
+                        deferredTeardown.set(bridge.fromWire(args[0], Runnable.class));
+                        return Boolean.FALSE;
+                    } catch (Exception failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final int teardownMethodId = dispatcher.registerMethod(UiScheduler.class.getName(), "runUiTeardown");
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public Object sendSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout) {
+                if (callbackId == 801) {
+                    syncDispatches.incrementAndGet();
+                }
+                return null;
+            }
+
+            @Override
+            public CompletableFuture<Object> startSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout,
+                    final PythonSdkGatewaySession.InlineRpcAcceptor inlineRpcAcceptor) {
+                if (callbackId == 801) {
+                    syncDispatches.incrementAndGet();
+                }
+                return CompletableFuture.completedFuture(null);
+            }
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                final List<Integer> copy = List.copyOf(callbackIds);
+                releasedBatches.add(copy);
+                if (copy.contains(801)) {
+                    cleanerReleased.countDown();
+                }
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .eventBus(new RecordingGatewayEventBus())
+                        .permissions(List.of(permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            final UiScheduler uiScheduler = new UiScheduler() {
+                @Override
+                public Registration runOnUiThread(final Runnable work) {
+                    return () -> {};
+                }
+
+                @Override
+                public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                    return () -> {};
+                }
+            };
+            final long uiHandle = handles.register(OWNER_ID, uiScheduler, UiScheduler.class.getName());
+
+            final PythonSdkGatewaySession.InvokeResponse response = session.handleInvokeWithMetadata(
+                    teardownMethodId, uiHandle, List.of(Map.of("$cb", 801, "sync", true), 50L));
+            assertEquals(Boolean.FALSE, response.wireValue());
+            assertTrue(
+                    response.releasedCallbackIds().isEmpty(),
+                    "UiScheduler.runUiTeardown must not release callbacks inline because cleanup may run later");
+            assertTrue(releasedBatches.isEmpty(), "Deferred teardown callback must not be released before running");
+
+            Runnable queuedCleanup = deferredTeardown.getAndSet(null);
+            assertNotNull(queuedCleanup);
+            queuedCleanup.run();
+            assertEquals(1, syncDispatches.get(), "Deferred teardown runnable must execute cleanly after RES");
+
+            final WeakReference<Runnable> weakCleanup = new WeakReference<>(queuedCleanup);
+            queuedCleanup = null;
+            assertNotNull(weakCleanup);
+
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (cleanerReleased.getCount() > 0 && System.nanoTime() < deadlineNanos) {
+                System.gc();
+                cleanerReleased.await(50, TimeUnit.MILLISECONDS);
+            }
+            assertEquals(
+                    0,
+                    cleanerReleased.getCount(),
+                    "Cleaner must release deferred runUiTeardown callback after execution and GC");
+        } finally {
+            session.close();
+            scope.close();
+        }
+    }
+
+    @Test
+    void callScopedMethodReturningCompletionStageArmsCleanerInsteadOfReleasingInline() throws Exception {
+        final AtomicReference<Object> capturedProxy = new AtomicReference<>();
+        final CountDownLatch cleanerReleased = new CountDownLatch(1);
+
+        final RecordingDispatcher dispatcher = new RecordingDispatcher() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                if ("callOnUiThread".equals(memberName(methodId))) {
+                    try {
+                        capturedProxy.set(bridge.fromWire(args[0], Runnable.class));
+                        return CompletableFuture.completedFuture("async-result");
+                    } catch (Exception failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }
+                return super.invoke(methodId, receiver, args, bridge);
+            }
+        };
+        final int uiCallId = dispatcher.registerMethod(UiScheduler.class.getName(), "callOnUiThread");
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                if (callbackIds.contains(802)) {
+                    cleanerReleased.countDown();
+                }
+            }
+        };
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                FakePluginContext.builder()
+                        .eventBus(new RecordingGatewayEventBus())
+                        .permissions(List.of(permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                        .build(),
+                null,
+                handles,
+                dispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(5));
+        try {
+            final UiScheduler uiScheduler = new UiScheduler() {
+                @Override
+                public Registration runOnUiThread(final Runnable work) {
+                    return () -> {};
+                }
+
+                @Override
+                public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                    return () -> {};
+                }
+            };
+            final long uiHandle = handles.register(OWNER_ID, uiScheduler, UiScheduler.class.getName());
+
+            final PythonSdkGatewaySession.InvokeResponse response = session.handleInvokeWithMetadata(
+                    uiCallId, uiHandle, List.of(Map.of("$cb", 802, "sync", true), 50L));
+            assertTrue(response.releasedCallbackIds().isEmpty(), "CompletionStage return must withhold inline relCbs");
+            capturedProxy.set(null);
+
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (cleanerReleased.getCount() > 0 && System.nanoTime() < deadlineNanos) {
+                System.gc();
+                cleanerReleased.await(50, TimeUnit.MILLISECONDS);
+            }
+            assertEquals(
+                    0,
+                    cleanerReleased.getCount(),
+                    "Call-scoped method returning CompletionStage must arm Cleaner fallback");
+        } finally {
+            session.close();
+            scope.close();
+        }
+    }
+
+    interface MultiCallbackTarget {
+        void onStart();
+
+        void onStop();
+    }
+
     private static List<Object> subscribeArgs(final int callbackId) {
         return List.of(Map.of("$cls", ScriptEvent.class.getName()), Map.of("v", "NORMAL"), Map.of("$cb", callbackId));
     }
@@ -1042,7 +1433,8 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
                             .permissions(List.of(
                                     permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
                                     permission(PermissionIds.TURBOISM_EVENT_PUBLISH),
-                                    permission(PermissionIds.TURBOISM_ACTION_REGISTER)))
+                                    permission(PermissionIds.TURBOISM_ACTION_REGISTER),
+                                    permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)))
                             .build(),
                     null,
                     handles,
@@ -1098,12 +1490,13 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
     }
 
     /** Minimal dispatch table that resolves only explicitly registered members. */
-    private static final class RecordingDispatcher implements SdkDispatchTable {
+    private static class RecordingDispatcher implements SdkDispatchTable {
         private final Map<String, Integer> idsByKey = new LinkedHashMap<>();
+        private final Map<Integer, String> ownerById = new LinkedHashMap<>();
         private final Map<Integer, String> memberById = new LinkedHashMap<>();
         private int nextId = 1;
 
-        private int registerMethod(final String owner, final String member) {
+        protected int registerMethod(final String owner, final String member) {
             final String key = owner + "#" + member;
             final Integer existing = idsByKey.get(key);
             if (existing != null) {
@@ -1111,6 +1504,7 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             }
             final int assigned = nextId++;
             idsByKey.put(key, assigned);
+            ownerById.put(assigned, owner);
             memberById.put(assigned, member);
             return assigned;
         }
@@ -1129,6 +1523,8 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
                 registration.unregister();
             } else if ("failingOp".equals(memberName(methodId))) {
                 throw new IllegalArgumentException("simulated host rejection");
+            } else if ("submitAsync".equals(memberName(methodId))) {
+                return new CompletableFuture<String>();
             }
             return null;
         }
@@ -1141,6 +1537,11 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
         @Override
         public boolean isReadOnly(final int methodId) {
             return true;
+        }
+
+        @Override
+        public String ownerBinaryName(final int methodId) {
+            return ownerById.getOrDefault(methodId, "");
         }
 
         @Override

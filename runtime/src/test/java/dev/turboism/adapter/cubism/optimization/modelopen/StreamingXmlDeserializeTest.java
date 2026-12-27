@@ -914,7 +914,8 @@ final class StreamingXmlDeserializeTest {
     private static List<Path> discoverHostJars() throws IOException {
         final List<Path> jars = new ArrayList<>();
         final Path home = Path.of(System.getProperty("user.home"));
-        final Path artifactsDir = home.resolve(ARTIFACTS_DIR_NAME);
+        final Path artifactsDir = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
+                home.resolve(ARTIFACTS_DIR_NAME));
         if (Files.isDirectory(artifactsDir)) {
             try (var stream = Files.list(artifactsDir)) {
                 stream.filter(Files::isDirectory)
