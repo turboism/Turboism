@@ -775,6 +775,147 @@ class McpAnimationDomainTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void formAnimationSchemaAndDomainRoundTripExercisesAllNewChannels() {
+        final var fixture = new Fixture();
+        final var writeDef = McpAnimationSchemas.formWriteDefinition();
+        final var writeInputSchema = (Map<String, Object>) writeDef.get("inputSchema");
+        final var writeOutputSchema = (Map<String, Object>) writeDef.get("outputSchema");
+        final var readDef = McpAnimationSchemas.formReadDefinition();
+        final var readInputSchema = (Map<String, Object>) readDef.get("inputSchema");
+        final var readOutputSchema = (Map<String, Object>) readDef.get("outputSchema");
+
+        // 1. Validate FORM_WRITE inputSchema accepts all new Form Animation patch channels
+        final var updateArgs = new java.util.LinkedHashMap<String, Object>();
+        updateArgs.put("operationId", "op-form-patch-all");
+        updateArgs.put("action", "updateFormKeyframe");
+        updateArgs.put("sceneGuid", "scene-1");
+        updateArgs.put("trackGuid", "track-1");
+        updateArgs.put("objectGuid", "obj-form-1");
+        updateArgs.put("scope", "GLOBAL");
+        updateArgs.put("frame", 10);
+        updateArgs.put("points", List.of(Map.of("x", 1.5, "y", 2.5)));
+        updateArgs.put("drawOrder", 650);
+        updateArgs.put("opacity", 0.75);
+        updateArgs.put("multiplyColor", Map.of("red", 0.9, "green", 0.8, "blue", 0.7, "alpha", 1.0));
+        updateArgs.put("screenColor", Map.of("red", 0.1, "green", 0.2, "blue", 0.3));
+        updateArgs.put(
+                "rotation",
+                Map.of(
+                        "angle",
+                        25.0,
+                        "originX",
+                        10.0,
+                        "originY",
+                        -5.0,
+                        "scale",
+                        1.25,
+                        "reflectedX",
+                        true,
+                        "reflectedY",
+                        false));
+        updateArgs.put(
+                "artPathPoints",
+                List.of(Map.of(
+                        "pointId",
+                        "ap-1",
+                        "x",
+                        1.5,
+                        "y",
+                        2.5,
+                        "width",
+                        4.0,
+                        "opacity",
+                        0.8,
+                        "color",
+                        Map.of("red", 0.4, "green", 0.5, "blue", 0.6, "alpha", 1.0),
+                        "corner",
+                        true)));
+
+        assertTrue(
+                dev.turboism.plugin.mcp.support.McpJsonSchema.validates(updateArgs, writeInputSchema),
+                () -> "FORM_WRITE inputSchema rejected valid multi-channel payload: "
+                        + dev.turboism.plugin.mcp.support.McpJsonSchema.explain(updateArgs, writeInputSchema));
+
+        // Out-of-range and unknown properties are still rejected by closed inputSchema
+        final var badDrawOrder = new java.util.LinkedHashMap<String, Object>(updateArgs);
+        badDrawOrder.put("drawOrder", 1001);
+        assertFalse(dev.turboism.plugin.mcp.support.McpJsonSchema.validates(badDrawOrder, writeInputSchema));
+
+        final var badScale = new java.util.LinkedHashMap<String, Object>(updateArgs);
+        badScale.put(
+                "rotation",
+                Map.of(
+                        "angle",
+                        0.0,
+                        "originX",
+                        0.0,
+                        "originY",
+                        0.0,
+                        "scale",
+                        0.0,
+                        "reflectedX",
+                        false,
+                        "reflectedY",
+                        false));
+        assertFalse(dev.turboism.plugin.mcp.support.McpJsonSchema.validates(badScale, writeInputSchema));
+
+        final var unknownProp = new java.util.LinkedHashMap<String, Object>(updateArgs);
+        unknownProp.put("unexpectedField", true);
+        assertFalse(dev.turboism.plugin.mcp.support.McpJsonSchema.validates(unknownProp, writeInputSchema));
+
+        // 2. Domain round-trip: FORM_WRITE parses all channels into AnimationFormPatch
+        final var writeResponse = fixture.call(McpAnimationDomain.FORM_WRITE, updateArgs);
+        assertEquals(true, writeResponse.get("ok"));
+        assertTrue(
+                dev.turboism.plugin.mcp.support.McpJsonSchema.validates(writeResponse, writeOutputSchema),
+                () -> "FORM_WRITE outputSchema rejected response: "
+                        + dev.turboism.plugin.mcp.support.McpJsonSchema.explain(writeResponse, writeOutputSchema));
+        final var capturedPatch = fixture.lastFormPatch;
+        assertNotNull(capturedPatch, "updateKeyframe(AnimationFormPatch) should have been invoked");
+        assertEquals(Optional.of(650), capturedPatch.drawOrder());
+        assertEquals(0.75f, capturedPatch.opacity().orElseThrow(), 1e-4f);
+        assertEquals(0.9f, capturedPatch.multiplyColor().orElseThrow().red(), 1e-4f);
+        assertEquals(1.0f, capturedPatch.screenColor().orElseThrow().alpha(), 1e-4f);
+        assertEquals(25.0f, capturedPatch.rotation().orElseThrow().angle(), 1e-4f);
+        assertTrue(capturedPatch.rotation().orElseThrow().reflectedX());
+        final var capturedArtPts = capturedPatch.artPathPoints().orElseThrow();
+        assertEquals(1, capturedArtPts.size());
+        assertEquals(Optional.of("ap-1"), capturedArtPts.get(0).pointId());
+        assertEquals(4.0f, capturedArtPts.get(0).width(), 1e-4f);
+        assertTrue(capturedArtPts.get(0).corner());
+
+        // 3. Domain + schema round-trip: FORM_READ returns targetState, originalState, and interpolatedFormState
+        final var readArgs = Map.<String, Object>of("sceneGuid", "scene-1", "trackGuid", "track-1", "sampleFrame", 5);
+        assertTrue(dev.turboism.plugin.mcp.support.McpJsonSchema.validates(readArgs, readInputSchema));
+        final var readResponse = fixture.call(McpAnimationDomain.FORM_READ, readArgs);
+        assertEquals(true, readResponse.get("ok"));
+        assertTrue(
+                dev.turboism.plugin.mcp.support.McpJsonSchema.validates(readResponse, readOutputSchema),
+                () -> "FORM_READ outputSchema rejected response: "
+                        + dev.turboism.plugin.mcp.support.McpJsonSchema.explain(readResponse, readOutputSchema));
+
+        final var tracks = (List<Map<String, Object>>) readResponse.get("tracks");
+        final var track0 = tracks.get(0);
+        final var kf0 = ((List<Map<String, Object>>) track0.get("keyframes")).get(0);
+        final var targetState = (Map<String, Object>) kf0.get("targetState");
+        assertNotNull(targetState);
+        assertEquals(650, targetState.get("drawOrder"));
+        assertEquals(0.75, ((Number) targetState.get("opacity")).doubleValue(), 1e-4);
+        assertNotNull(targetState.get("multiplyColor"));
+        assertNotNull(targetState.get("screenColor"));
+        assertNotNull(targetState.get("rotation"));
+        final var targetArtPts = (List<Map<String, Object>>) targetState.get("artPathPoints");
+        assertEquals("ap-1", targetArtPts.get(0).get("pointId"));
+        assertNotNull(kf0.get("originalState"));
+
+        final var interpState = (Map<String, Object>) track0.get("interpolatedFormState");
+        assertNotNull(interpState);
+        assertEquals(575, interpState.get("drawOrder"));
+        assertEquals(0.875, ((Number) interpState.get("opacity")).doubleValue(), 1e-4);
+    }
+
+    @Test
     void physicsBakeDoesNotBlockUiThreadWhileAsyncStageIsPending() throws Exception {
         final var uiExecutor =
                 java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-ui"));
@@ -1619,6 +1760,7 @@ class McpAnimationDomainTest {
         boolean loopMotionEditAssistSupported = true;
         AnimationBezierHandle lastInHandle;
         AnimationBezierHandle lastOutHandle;
+        dev.turboism.sdk.cubism.model.AnimationFormPatch lastFormPatch;
         dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService bookmarkService;
         final McpAnimationDomain domain;
         final McpToolCatalog catalog;
@@ -2135,10 +2277,29 @@ class McpAnimationDomainTest {
                             calls.add("timeRemap.setKeyframe:" + frame + ":" + value);
                         }
                     };
+                    final var defaultTargetState = new dev.turboism.sdk.cubism.model.AnimationFormState(
+                            List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(5.0, 6.0)),
+                            Optional.of(650),
+                            Optional.of(0.75f),
+                            Optional.of(new dev.turboism.sdk.cubism.model.Color(0.9f, 0.8f, 0.7f, 1.0f)),
+                            Optional.of(new dev.turboism.sdk.cubism.model.Color(0.1f, 0.2f, 0.3f, 1.0f)),
+                            Optional.of(new dev.turboism.sdk.cubism.model.RotationDeformerForm(
+                                    25.0f, 10.0f, -5.0f, 1.25f, true, false)),
+                            Optional.of(List.of(new dev.turboism.sdk.cubism.model.ArtPathPoint(
+                                    Optional.of("ap-1"),
+                                    new dev.turboism.sdk.cubism.model.Point2(5.0f, 6.0f),
+                                    4.0f,
+                                    0.8f,
+                                    new dev.turboism.sdk.cubism.model.Color(0.4f, 0.5f, 0.6f, 1.0f),
+                                    true))));
+                    final var defaultOrigState = dev.turboism.sdk.cubism.model.AnimationFormState.ofPoints(
+                            List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(0.0, 0.0)));
                     final var kf = new dev.turboism.sdk.cubism.model.AnimationFormKeyframe(
                             10,
-                            List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(5.0, 6.0)),
-                            List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(0.0, 0.0)));
+                            defaultTargetState.points(),
+                            defaultOrigState.points(),
+                            Optional.of(defaultTargetState),
+                            Optional.of(defaultOrigState));
                     final var objTrack = new dev.turboism.sdk.cubism.model.AnimationFormObjectTrack(
                             "obj-form-1",
                             "Mesh1",
@@ -2150,6 +2311,16 @@ class McpAnimationDomainTest {
                         @Override
                         public List<dev.turboism.sdk.cubism.model.AnimationFormObjectTrack> tracks() {
                             return List.of(objTrack);
+                        }
+
+                        @Override
+                        public void updateKeyframe(
+                                final String objectGuid,
+                                final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
+                                final int frame,
+                                final dev.turboism.sdk.cubism.model.AnimationFormPatch patch) {
+                            lastFormPatch = patch;
+                            calls.add("form.updateKeyframe:" + objectGuid + ":" + scope.name() + ":" + frame);
                         }
 
                         @Override
@@ -2175,6 +2346,21 @@ class McpAnimationDomainTest {
                                 final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
                                 final int frame) {
                             return Optional.of(List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(2.5, 3.0)));
+                        }
+
+                        @Override
+                        public Optional<dev.turboism.sdk.cubism.model.AnimationFormState> interpolatedFormState(
+                                final String objectGuid,
+                                final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
+                                final int frame) {
+                            return Optional.of(new dev.turboism.sdk.cubism.model.AnimationFormState(
+                                    List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(2.5, 3.0)),
+                                    Optional.of(575),
+                                    Optional.of(0.875f),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    Optional.empty()));
                         }
                     });
                 }

@@ -249,15 +249,15 @@
     },
     "shared/declarative-mesh": {
       "constructors": 0,
-      "members": 4,
-      "tags": 107,
-      "packages": 1
+      "members": 0,
+      "tags": 0,
+      "packages": 0
     },
     "shared/psd": {
-      "constructors": 1,
-      "members": 2,
-      "tags": 7,
-      "packages": 1
+      "constructors": 0,
+      "members": 0,
+      "tags": 0,
+      "packages": 0
     },
     "shared/settings-binding": {
       "constructors": 0,

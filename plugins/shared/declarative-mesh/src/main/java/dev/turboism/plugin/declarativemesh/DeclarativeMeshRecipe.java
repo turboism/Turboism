@@ -15,6 +15,16 @@ import java.util.Set;
  *
  * <p>Represents topology intent exclusively in Crop UV and intrinsic geometric parameter spaces
  * without raw pixel coordinates or triangle indices.
+ *
+ * @param schemaVersion recipe schema version (must equal {@link #SCHEMA_VERSION_V1})
+ * @param topology active declarative topology primitive
+ * @param outerMarginPx anti-clipping outward margin in pixels
+ * @param alphaThreshold minimum alpha value in {@code [1, 255]} considered opaque
+ * @param maxVertices maximum allowed vertex count for the solved mesh
+ * @param concentricRadial parameters for {@link TopologyPrimitive#CONCENTRIC_RADIAL}, defaulted when active and {@code null}
+ * @param medialAxisStrip parameters for {@link TopologyPrimitive#MEDIAL_AXIS_STRIP}, defaulted when active and {@code null}
+ * @param contourOffsetGrid parameters for {@link TopologyPrimitive#CONTOUR_OFFSET_GRID}, defaulted when active and {@code null}
+ * @param featureAnchoredPatch parameters for {@link TopologyPrimitive#FEATURE_ANCHORED_PATCH}, defaulted when active and {@code null}
  */
 public record DeclarativeMeshRecipe(
         int schemaVersion,
@@ -78,7 +88,19 @@ public record DeclarativeMeshRecipe(
             KEY_CONTOUR_OFFSET_GRID,
             KEY_FEATURE_ANCHORED_PATCH);
 
-    /** Validates cross-field recipe invariants and active primitive specification presence. */
+    /**
+     * Validates cross-field recipe invariants and active primitive specification presence.
+     *
+     * @param schemaVersion recipe schema version (must equal {@link #SCHEMA_VERSION_V1})
+     * @param topology active declarative topology primitive
+     * @param outerMarginPx anti-clipping outward margin in pixels
+     * @param alphaThreshold minimum alpha value in {@code [1, 255]} considered opaque
+     * @param maxVertices maximum allowed vertex count for the solved mesh
+     * @param concentricRadial parameters for {@link TopologyPrimitive#CONCENTRIC_RADIAL}
+     * @param medialAxisStrip parameters for {@link TopologyPrimitive#MEDIAL_AXIS_STRIP}
+     * @param contourOffsetGrid parameters for {@link TopologyPrimitive#CONTOUR_OFFSET_GRID}
+     * @param featureAnchoredPatch parameters for {@link TopologyPrimitive#FEATURE_ANCHORED_PATCH}
+     */
     public DeclarativeMeshRecipe {
         if (schemaVersion != SCHEMA_VERSION_V1) {
             throw new IllegalArgumentException("schema_version must be " + SCHEMA_VERSION_V1);
@@ -119,9 +141,13 @@ public record DeclarativeMeshRecipe(
 
     /** Supported v1 declarative topology primitives. */
     public enum TopologyPrimitive {
+        /** Polar concentric rings and radial rays suited for round, floral, or star-like parts. */
         CONCENTRIC_RADIAL("concentric_radial"),
+        /** Medial-axis centerline strip suited for ribbons, strands, belts, and chains. */
         MEDIAL_AXIS_STRIP("medial_axis_strip"),
+        /** Inward-offset contour rings with relaxed interior grid suited for cloth and general silhouettes. */
         CONTOUR_OFFSET_GRID("contour_offset_grid"),
+        /** Contour-offset base grid enhanced with local density regions and anchor polylines. */
         FEATURE_ANCHORED_PATCH("feature_anchored_patch");
 
         private final String wireName;
@@ -130,12 +156,21 @@ public record DeclarativeMeshRecipe(
             this.wireName = wireName;
         }
 
-        /** Returns the canonical JSON wire token for this topology primitive. */
+        /**
+         * Returns the canonical JSON wire token for this topology primitive.
+         *
+         * @return snake_case JSON wire token
+         */
         public String wireName() {
             return wireName;
         }
 
-        /** Resolves a canonical wire token into its enum constant. */
+        /**
+         * Resolves a canonical wire token into its enum constant.
+         *
+         * @param value snake_case JSON wire token
+         * @return matching topology primitive constant
+         */
         public static TopologyPrimitive fromWireName(final String value) {
             Objects.requireNonNull(value, "topology");
             for (final TopologyPrimitive primitive : values()) {
@@ -147,18 +182,32 @@ public record DeclarativeMeshRecipe(
         }
     }
 
-    /** Normalized point in Level 1 Crop UV space {@code [0, 1]^2}. */
+    /**
+     * Normalized point in Level 1 Crop UV space {@code [0, 1]^2}.
+     *
+     * @param u horizontal normalized crop coordinate in {@code [0, 1]}
+     * @param v vertical normalized crop coordinate in {@code [0, 1]}
+     */
     public record CropUvPoint(double u, double v) {
         private static final double MIN_UV = 0.0;
         private static final double MAX_UV = 1.0;
 
-        /** Validates finite normalized crop coordinates. */
+        /**
+         * Validates finite normalized crop coordinates.
+         *
+         * @param u horizontal normalized crop coordinate in {@code [0, 1]}
+         * @param v vertical normalized crop coordinate in {@code [0, 1]}
+         */
         public CropUvPoint {
             requireFiniteRange(u, MIN_UV, MAX_UV, "u");
             requireFiniteRange(v, MIN_UV, MAX_UV, "v");
         }
 
-        /** Converts this point into a JSON-encodable map. */
+        /**
+         * Converts this point into a JSON-encodable map.
+         *
+         * @return unmodifiable map containing {@code u} and {@code v}
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>();
             map.put("u", u);
@@ -167,7 +216,18 @@ public record DeclarativeMeshRecipe(
         }
     }
 
-    /** Parameters for {@link TopologyPrimitive#CONCENTRIC_RADIAL}. */
+    /**
+     * Parameters for {@link TopologyPrimitive#CONCENTRIC_RADIAL}.
+     *
+     * @param pivot optional normalized Crop UV center override; {@code null} uses the silhouette interior center
+     * @param ringRatios strictly increasing radial ring fractions in {@code (0, 1)}
+     * @param raySamples number of polar rays sampled around the contour
+     * @param peakProminence relative prominence threshold for radial peak detection
+     * @param minPeakSeparationDeg minimum angular separation in degrees between adjacent detected peaks
+     * @param angularSegments fallback uniform angular segment count when no sharp peaks are detected
+     * @param flankTolerancePx flank polyline simplification tolerance in pixels
+     * @param includeCenterVertex whether to emit a center vertex connecting the innermost ring
+     */
     public record ConcentricRadialSpec(
             CropUvPoint pivot,
             List<Double> ringRatios,
@@ -214,7 +274,18 @@ public record DeclarativeMeshRecipe(
         private static final double MIN_RING_RATIO = 0.02;
         private static final double MAX_RING_RATIO = 0.98;
 
-        /** Validates concentric radial solver bounds and strictly ascending ring ratios. */
+        /**
+         * Validates concentric radial solver bounds and strictly ascending ring ratios.
+         *
+         * @param pivot optional normalized Crop UV center override
+         * @param ringRatios strictly increasing radial ring fractions in {@code (0, 1)}
+         * @param raySamples number of polar rays sampled around the contour
+         * @param peakProminence relative prominence threshold for radial peak detection
+         * @param minPeakSeparationDeg minimum angular separation in degrees between adjacent peaks
+         * @param angularSegments fallback uniform angular segment count
+         * @param flankTolerancePx flank polyline simplification tolerance in pixels
+         * @param includeCenterVertex whether to emit a center vertex
+         */
         public ConcentricRadialSpec {
             ringRatios = List.copyOf(Objects.requireNonNull(ringRatios, "ring_ratios"));
             if (ringRatios.size() > MAX_RING_COUNT) {
@@ -242,7 +313,11 @@ public record DeclarativeMeshRecipe(
             requireFiniteRange(flankTolerancePx, MIN_FLANK_TOL_PX, MAX_FLANK_TOL_PX, "flank_tolerance_px");
         }
 
-        /** Returns balanced defaults for flowers, irises, and badges. */
+        /**
+         * Returns balanced defaults for flowers, irises, and badges.
+         *
+         * @return default concentric radial specification
+         */
         public static ConcentricRadialSpec defaults() {
             return new ConcentricRadialSpec(
                     null,
@@ -255,7 +330,11 @@ public record DeclarativeMeshRecipe(
                     true);
         }
 
-        /** Serializes this specification into a JSON-encodable map. */
+        /**
+         * Serializes this specification into a JSON-encodable map.
+         *
+         * @return unmodifiable map representation of this specification
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>();
             if (pivot != null) {
@@ -272,7 +351,14 @@ public record DeclarativeMeshRecipe(
         }
     }
 
-    /** Parameters for {@link TopologyPrimitive#MEDIAL_AXIS_STRIP}. */
+    /**
+     * Parameters for {@link TopologyPrimitive#MEDIAL_AXIS_STRIP}.
+     *
+     * @param lengthSegments number of subdivisions along the medial-axis centerline
+     * @param crossRatios strictly ascending lateral offsets spanning {@code [-1.0, 1.0]}
+     * @param smoothingPasses number of Laplacian smoothing passes applied to the centerline
+     * @param endCapMarginPx extra outward extension in pixels at strip endpoints
+     */
     public record MedialAxisStripSpec(
             int lengthSegments, List<Double> crossRatios, int smoothingPasses, double endCapMarginPx) {
 
@@ -302,7 +388,14 @@ public record DeclarativeMeshRecipe(
         private static final double RATIO_BOUND = 1.0;
         private static final double RATIO_EPS = 1.0e-6;
 
-        /** Validates strip length segments and strictly ascending cross-sectional ratios spanning [-1, 1]. */
+        /**
+         * Validates strip length segments and strictly ascending cross-sectional ratios spanning [-1, 1].
+         *
+         * @param lengthSegments number of subdivisions along the medial-axis centerline
+         * @param crossRatios strictly ascending lateral offsets spanning {@code [-1.0, 1.0]}
+         * @param smoothingPasses number of Laplacian smoothing passes applied to the centerline
+         * @param endCapMarginPx extra outward extension in pixels at strip endpoints
+         */
         public MedialAxisStripSpec {
             if (lengthSegments < MIN_LENGTH_SEGMENTS || lengthSegments > MAX_LENGTH_SEGMENTS) {
                 throw new IllegalArgumentException(
@@ -332,13 +425,21 @@ public record DeclarativeMeshRecipe(
             requireFiniteRange(endCapMarginPx, MIN_END_CAP_PX, MAX_END_CAP_PX, "end_cap_margin_px");
         }
 
-        /** Returns balanced defaults for ribbons, belts, hair strands, and chains. */
+        /**
+         * Returns balanced defaults for ribbons, belts, hair strands, and chains.
+         *
+         * @return default medial-axis strip specification
+         */
         public static MedialAxisStripSpec defaults() {
             return new MedialAxisStripSpec(
                     DEFAULT_LENGTH_SEGMENTS, DEFAULT_CROSS_RATIOS, DEFAULT_SMOOTHING_PASSES, DEFAULT_END_CAP_MARGIN_PX);
         }
 
-        /** Serializes this specification into a JSON-encodable map. */
+        /**
+         * Serializes this specification into a JSON-encodable map.
+         *
+         * @return unmodifiable map representation of this specification
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>();
             map.put("length_segments", lengthSegments);
@@ -349,7 +450,15 @@ public record DeclarativeMeshRecipe(
         }
     }
 
-    /** Parameters for {@link TopologyPrimitive#CONTOUR_OFFSET_GRID}. */
+    /**
+     * Parameters for {@link TopologyPrimitive#CONTOUR_OFFSET_GRID}.
+     *
+     * @param boundarySpacingPx optional target vertex spacing along the outer contour in pixels
+     * @param interiorSpacingPx optional target interior site spacing in pixels
+     * @param insetRings number of inward-offset contour buffer rings
+     * @param poissonRelaxationIterations number of interior site relaxation passes
+     * @param simplifyTolerancePx contour simplification tolerance in pixels
+     */
     public record ContourOffsetGridSpec(
             Double boundarySpacingPx,
             Double interiorSpacingPx,
@@ -373,7 +482,15 @@ public record DeclarativeMeshRecipe(
         private static final double MIN_SIMPLIFY_PX = 0.25;
         private static final double MAX_SIMPLIFY_PX = 24.0;
 
-        /** Validates contour offset grid spacing and relaxation bounds. */
+        /**
+         * Validates contour offset grid spacing and relaxation bounds.
+         *
+         * @param boundarySpacingPx optional target vertex spacing along the outer contour in pixels
+         * @param interiorSpacingPx optional target interior site spacing in pixels
+         * @param insetRings number of inward-offset contour buffer rings
+         * @param poissonRelaxationIterations number of interior site relaxation passes
+         * @param simplifyTolerancePx contour simplification tolerance in pixels
+         */
         public ContourOffsetGridSpec {
             if (boundarySpacingPx != null) {
                 requireFiniteRange(boundarySpacingPx, MIN_SPACING_PX, MAX_SPACING_PX, "boundary_spacing_px");
@@ -391,13 +508,21 @@ public record DeclarativeMeshRecipe(
             requireFiniteRange(simplifyTolerancePx, MIN_SIMPLIFY_PX, MAX_SIMPLIFY_PX, "simplify_tolerance_px");
         }
 
-        /** Returns balanced defaults for skirts, sleeves, and general cloth silhouettes. */
+        /**
+         * Returns balanced defaults for skirts, sleeves, and general cloth silhouettes.
+         *
+         * @return default contour-offset grid specification
+         */
         public static ContourOffsetGridSpec defaults() {
             return new ContourOffsetGridSpec(
                     null, null, DEFAULT_INSET_RINGS, DEFAULT_RELAXATION_ITERATIONS, DEFAULT_SIMPLIFY_TOLERANCE_PX);
         }
 
-        /** Serializes this specification into a JSON-encodable map. */
+        /**
+         * Serializes this specification into a JSON-encodable map.
+         *
+         * @return unmodifiable map representation of this specification
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>();
             if (boundarySpacingPx != null) {
@@ -413,7 +538,16 @@ public record DeclarativeMeshRecipe(
         }
     }
 
-    /** Normalized Crop-UV region of interest specifying local mesh densification. */
+    /**
+     * Normalized Crop-UV region of interest specifying local mesh densification.
+     *
+     * @param uMin minimum normalized horizontal Crop UV bound in {@code [0, 1]}
+     * @param vMin minimum normalized vertical Crop UV bound in {@code [0, 1]}
+     * @param uMax maximum normalized horizontal Crop UV bound in {@code (uMin, 1]}
+     * @param vMax maximum normalized vertical Crop UV bound in {@code (vMin, 1]}
+     * @param densityMultiplier local subdivision factor in {@code [1.0, 6.0]}
+     * @param elliptical {@code true} for an elliptical region, {@code false} for an axis-aligned box
+     */
     public record DensityRegion(
             double uMin, double vMin, double uMax, double vMax, double densityMultiplier, boolean elliptical) {
 
@@ -426,7 +560,16 @@ public record DeclarativeMeshRecipe(
         private static final double MIN_UV = 0.0;
         private static final double MAX_UV = 1.0;
 
-        /** Validates normalized region bounds and positive multiplier. */
+        /**
+         * Validates normalized region bounds and positive multiplier.
+         *
+         * @param uMin minimum normalized horizontal Crop UV bound
+         * @param vMin minimum normalized vertical Crop UV bound
+         * @param uMax maximum normalized horizontal Crop UV bound
+         * @param vMax maximum normalized vertical Crop UV bound
+         * @param densityMultiplier local subdivision factor
+         * @param elliptical {@code true} for an elliptical region, {@code false} for a box
+         */
         public DensityRegion {
             requireFiniteRange(uMin, MIN_UV, MAX_UV, "u_min");
             requireFiniteRange(vMin, MIN_UV, MAX_UV, "v_min");
@@ -438,7 +581,11 @@ public record DeclarativeMeshRecipe(
             requireFiniteRange(densityMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER, "density_multiplier");
         }
 
-        /** Serializes this ROI into a JSON-encodable map. */
+        /**
+         * Serializes this ROI into a JSON-encodable map.
+         *
+         * @return unmodifiable map representation of this density region
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>();
             map.put("u_min", uMin);
@@ -451,7 +598,13 @@ public record DeclarativeMeshRecipe(
         }
     }
 
-    /** Parameters for {@link TopologyPrimitive#FEATURE_ANCHORED_PATCH}. */
+    /**
+     * Parameters for {@link TopologyPrimitive#FEATURE_ANCHORED_PATCH}.
+     *
+     * @param baseGrid underlying contour-offset grid configuration
+     * @param regions local density-multiplier regions in normalized Crop UV coordinates
+     * @param anchorPolylines feature polylines whose vertices are preserved in the triangulated patch
+     */
     public record FeatureAnchoredPatchSpec(
             ContourOffsetGridSpec baseGrid, List<DensityRegion> regions, List<List<CropUvPoint>> anchorPolylines) {
 
@@ -460,7 +613,13 @@ public record DeclarativeMeshRecipe(
         private static final int MIN_POLYLINE_POINTS = 2;
         private static final int MAX_POLYLINE_POINTS = 128;
 
-        /** Validates base grid settings, ROI bounds, and anchor polylines. */
+        /**
+         * Validates base grid settings, ROI bounds, and anchor polylines.
+         *
+         * @param baseGrid underlying contour-offset grid configuration
+         * @param regions local density-multiplier regions
+         * @param anchorPolylines feature polylines to preserve in the triangulated patch
+         */
         public FeatureAnchoredPatchSpec {
             baseGrid = baseGrid == null ? ContourOffsetGridSpec.defaults() : baseGrid;
             regions = List.copyOf(Objects.requireNonNull(regions, "regions"));
@@ -492,12 +651,20 @@ public record DeclarativeMeshRecipe(
             anchorPolylines = List.copyOf(copied);
         }
 
-        /** Returns balanced defaults with no additional ROI encryption zones. */
+        /**
+         * Returns balanced defaults with no additional ROI densification zones.
+         *
+         * @return default feature-anchored patch specification
+         */
         public static FeatureAnchoredPatchSpec defaults() {
             return new FeatureAnchoredPatchSpec(ContourOffsetGridSpec.defaults(), List.of(), List.of());
         }
 
-        /** Serializes this specification into a JSON-encodable map. */
+        /**
+         * Serializes this specification into a JSON-encodable map.
+         *
+         * @return unmodifiable map representation of this specification
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>(baseGrid.toMap());
             final List<Map<String, Object>> regionRows = new ArrayList<>(regions.size());
@@ -572,7 +739,11 @@ public record DeclarativeMeshRecipe(
                 version, primitive, outerMargin, alphaThreshold, maxVertices, radial, strip, contour, patch);
     }
 
-    /** Serializes this recipe into a canonical JSON-encodable map. */
+    /**
+     * Serializes this recipe into a canonical JSON-encodable map.
+     *
+     * @return unmodifiable map representation of this recipe
+     */
     public Map<String, Object> toMap() {
         final Map<String, Object> map = new LinkedHashMap<>();
         map.put(KEY_SCHEMA_VERSION, schemaVersion);
@@ -589,7 +760,11 @@ public record DeclarativeMeshRecipe(
         return Collections.unmodifiableMap(map);
     }
 
-    /** Returns the canonical JSON Schema object describing Declarative Topology Recipe v1. */
+    /**
+     * Returns the canonical JSON Schema object describing Declarative Topology Recipe v1.
+     *
+     * @return unmodifiable JSON Schema object map
+     */
     public static Map<String, Object> jsonSchema() {
         final Map<String, Object> uvPoint = strictObject(
                 Map.of(
