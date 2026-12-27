@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeTestSupport;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTarget;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationCallSiteTransformer;
@@ -77,9 +78,11 @@ final class UniformSeamCompositionPipelineTest {
     private final List<String> warnMessages = Collections.synchronizedList(new ArrayList<>());
     private final List<String> errorMessages = Collections.synchronizedList(new ArrayList<>());
     private final List<String> debugMessages = Collections.synchronizedList(new ArrayList<>());
+    private AutoCloseable syntheticReferenceScope;
 
     @BeforeEach
     void setUp() {
+        syntheticReferenceScope = SyntheticReferenceShapeTestSupport.allowSyntheticReferenceForTests();
         for (final String key : MANAGED_PROPERTIES) {
             previousProperties.put(key, System.getProperties().remove(key));
         }
@@ -99,7 +102,11 @@ final class UniformSeamCompositionPipelineTest {
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws Exception {
+        if (syntheticReferenceScope != null) {
+            syntheticReferenceScope.close();
+            syntheticReferenceScope = null;
+        }
         previousProperties.forEach((key, value) -> {
             if (value == null) {
                 System.getProperties().remove(key);
