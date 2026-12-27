@@ -107,7 +107,17 @@ public final class McpDocumentFileDomain {
         this(commands, grants, execution, state, documents, PartPackageService::unavailable);
     }
 
-    McpDocumentFileDomain(
+    /**
+     * Creates a new {@code McpDocumentFileDomain} instance.
+     *
+     * @param commands the commands
+     * @param grants the grants
+     * @param execution the execution
+     * @param state the state
+     * @param documents the documents
+     * @param partPackages the part packages supplier
+     */
+    public McpDocumentFileDomain(
             EditorCommandService commands,
             McpFileGrantDomain grants,
             McpExecutionBridge execution,
