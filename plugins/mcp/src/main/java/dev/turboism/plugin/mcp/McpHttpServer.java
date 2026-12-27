@@ -822,7 +822,9 @@ final class McpHttpServer implements AutoCloseable {
                 externalAppLink.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();
+        final McpRequestRegistry requests = new McpRequestRegistry();
         final List<Consumer<String>> sessionCleanups = List.of(
+                requests::dropSession,
                 eventBroker::dropSession,
                 fileGrants::dropSession,
                 head3d::dropSession,
@@ -847,8 +849,7 @@ final class McpHttpServer implements AutoCloseable {
                     history.record(McpConnectionHistory.Event.SESSION_EXPIRED, "", "idle timeout");
                 });
         return new GraphParts(
-                McpProtocol.forCatalogs(
-                        tools, resources, McpPromptCatalog.defaults(), new McpRequestRegistry(), eventBroker),
+                McpProtocol.forCatalogs(tools, resources, McpPromptCatalog.defaults(), requests, eventBroker),
                 tools,
                 sessions,
                 fileGrants,
@@ -1485,6 +1486,11 @@ final class McpHttpServer implements AutoCloseable {
     /** @return installed tool catalog; test support only */
     McpToolCatalog toolCatalog() {
         return tools;
+    }
+
+    /** @return request idempotency and cancellation registry; test support only */
+    McpRequestRegistry requestRegistry() {
+        return protocol == null ? null : protocol.requests();
     }
 
     private byte[] readBounded(final HttpExchange exchange) throws IOException {

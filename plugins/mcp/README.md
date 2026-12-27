@@ -415,6 +415,13 @@ The server checks creation ranges before writes. Runtime failures can leave earl
 
 Confirmed parameter writes retain `outcome`, `retryable: false`, and their identity even when subsequent reads fail. A detail read failure returns `APPLIED_WITH_READBACK_WARNING`. If the optional final parameter snapshot fails, `parameters` is `null` and `parameterSnapshotWarning` explains why; completed `results` remain intact. Do not retry a confirmed write just because its readback is unavailable.
 
+**Protocol-level write idempotency and response replay:** If an HTTP connection drops, the stdio bridge reports an interrupted transport (`OUTCOME_UNKNOWN` with `retryWithSameId: true`), or a client read times out while calling any non-read tool (`McpOperationEffect != READ`), do **not** generate a new JSON-RPC `id` and blindly re-submit the mutation. Instead, resend the **exact original JSON-RPC `tools/call` envelope** (the same `MCP-Session-Id`, `id`, tool `name`, and `arguments`) within the same MCP session:
+
+- **Completed write:** When the canonical request digest matches, the server replays the cached response envelope (whether success or a structured business failure) without re-executing the host write or adding a duplicate Undo entry.
+- **In-flight write:** When the original call is still executing, the duplicate request waits event-driven for the original call to finish and receives the same outcome.
+- **Conflicting reuse:** Reusing a previous `id` in the same session with a different tool or different `arguments` is rejected before execution with JSON-RPC `-32602` (`IDEMPOTENCY_CONFLICT`); generate a new unique `id` for a distinct write.
+- **Scope and bounds:** Read-only tools (`McpOperationEffect.READ`) and pre-execution rejections (HTTP `401`/`403`/`429`/`503`, schema validation failures, or pre-commit cancellations) are never cached. Oversized write responses degrade to a compact non-replayable receipt (`REPLAY_PAYLOAD_TOO_LARGE`, `replayable: false`) to bound per-session memory. The replay cache is session-scoped (bounded by entry count, byte budget, and idle TTL), cleared immediately on `DELETE /mcp` or session idle expiry, and does not persist across Cubism process restarts.
+
 The ambiguous parameter-binding operation `invert` is rejected before dispatch. To explicitly reverse **every normal keyform binding** on selected targets, use:
 
 ```json

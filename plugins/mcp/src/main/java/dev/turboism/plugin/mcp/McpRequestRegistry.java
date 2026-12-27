@@ -1,20 +1,92 @@
 package dev.turboism.plugin.mcp;
 
+import static dev.turboism.plugin.mcp.McpSchemas.entry;
+import static dev.turboism.plugin.mcp.McpSchemas.linked;
+
+import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.plugin.Registration;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Best-effort cancellation registry for MCP requests that have not committed to the host. */
+/**
+ * Best-effort cancellation and bounded session-scoped write idempotency registry for MCP requests.
+ *
+ * <p>All expiration and eviction are strictly event-driven (triggered lazily on request entry,
+ * lookup, completion, or session release) with no background timers or polling loops.</p>
+ */
 final class McpRequestRegistry {
+
+    static final int DEFAULT_MAX_ENTRIES_PER_SESSION = 64;
+    static final int DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024;
+    static final int DEFAULT_MAX_SESSION_BYTES = 2 * 1024 * 1024;
+    static final Duration DEFAULT_TTL = Duration.ofMinutes(30);
 
     private static final ThreadLocal<Token> CURRENT = new ThreadLocal<>();
     private static final ThreadLocal<String> FORWARDED_SESSION = new ThreadLocal<>();
 
+    private final Clock clock;
+    private final int maxEntriesPerSession;
+    private final int maxResponseBytes;
+    private final int maxSessionBytes;
+    private final Duration ttl;
+
     private final Map<Key, Token> active = new LinkedHashMap<>();
+    private final Map<Key, InFlightEntry> inFlight = new LinkedHashMap<>();
+    private final Map<String, SessionCache> completed = new LinkedHashMap<>();
+
+    McpRequestRegistry() {
+        this(
+                Clock.systemUTC(),
+                DEFAULT_MAX_ENTRIES_PER_SESSION,
+                DEFAULT_MAX_RESPONSE_BYTES,
+                DEFAULT_MAX_SESSION_BYTES,
+                DEFAULT_TTL);
+    }
+
+    McpRequestRegistry(final Clock clock) {
+        this(
+                clock,
+                DEFAULT_MAX_ENTRIES_PER_SESSION,
+                DEFAULT_MAX_RESPONSE_BYTES,
+                DEFAULT_MAX_SESSION_BYTES,
+                DEFAULT_TTL);
+    }
+
+    McpRequestRegistry(
+            final Clock clock,
+            final int maxEntriesPerSession,
+            final int maxResponseBytes,
+            final int maxSessionBytes,
+            final Duration ttl) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+        if (maxEntriesPerSession <= 0) {
+            throw new IllegalArgumentException("maxEntriesPerSession must be positive");
+        }
+        if (maxResponseBytes <= 0) {
+            throw new IllegalArgumentException("maxResponseBytes must be positive");
+        }
+        if (maxSessionBytes <= 0) {
+            throw new IllegalArgumentException("maxSessionBytes must be positive");
+        }
+        this.ttl = Objects.requireNonNull(ttl, "ttl");
+        if (ttl.isNegative() || ttl.isZero()) {
+            throw new IllegalArgumentException("ttl must be positive");
+        }
+        this.maxEntriesPerSession = maxEntriesPerSession;
+        this.maxResponseBytes = maxResponseBytes;
+        this.maxSessionBytes = maxSessionBytes;
+    }
 
     synchronized Scope enter(final String sessionId, final Object requestId) {
         final Key key = new Key(sessionId, requestId);
@@ -32,9 +104,186 @@ final class McpRequestRegistry {
         };
     }
 
+    /**
+     * Enters an idempotent non-read {@code tools/call} scope keyed by {@code (sessionId, requestId)}.
+     *
+     * <p>Returns one of four states:
+     * <ul>
+     *   <li>{@link IdempotentEntry.Execute} when the caller owns execution;</li>
+     *   <li>{@link IdempotentEntry.Replay} when a non-expired completed response with matching digest exists;</li>
+     *   <li>{@link IdempotentEntry.InFlight} when an identical request is currently executing;</li>
+     *   <li>{@link IdempotentEntry.Conflict} when the same request ID is associated with a different digest.</li>
+     * </ul>
+     */
+    synchronized IdempotentEntry enterIdempotent(
+            final String sessionId, final Object requestId, final String requestDigest) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(requestId, "requestId");
+        Objects.requireNonNull(requestDigest, "requestDigest");
+        final Key key = new Key(sessionId, requestId);
+        final Instant now = clock.instant();
+        pruneExpiredLocked(sessionId, now);
+
+        final InFlightEntry running = inFlight.get(key);
+        if (running != null) {
+            if (!running.requestDigest.equals(requestDigest)) {
+                return new IdempotentEntry.Conflict(
+                        "Request id " + requestId + " is already in flight with a different payload");
+            }
+            return new IdempotentEntry.InFlight(running.future);
+        }
+
+        final SessionCache cache = completed.get(sessionId);
+        if (cache != null) {
+            final CompletedEntry existing = cache.entries.get(key.requestId());
+            if (existing != null) {
+                if (!existing.requestDigest.equals(requestDigest)) {
+                    return new IdempotentEntry.Conflict(
+                            "Request id " + requestId + " was already used with a different payload");
+                }
+                return new IdempotentEntry.Replay(existing.outcome);
+            }
+        }
+
+        if (active.containsKey(key)) {
+            return new IdempotentEntry.Conflict(
+                    "Request id " + requestId + " is already active for a different request");
+        }
+
+        final Token token = new Token(sessionId);
+        final InFlightEntry entry = new InFlightEntry(requestDigest, new CompletableFuture<>());
+        active.put(key, token);
+        inFlight.put(key, entry);
+        CURRENT.set(token);
+        return new IdempotentEntry.Execute(new IdempotentScopeImpl(key, requestId, token, entry));
+    }
+
     synchronized boolean cancel(final String sessionId, final Object requestId) {
         final Token token = active.get(new Key(sessionId, requestId));
         return token != null && token.cancel();
+    }
+
+    /** Immediately clears all cached idempotency state for a closed or expired session. */
+    synchronized void dropSession(final String sessionId) {
+        if (sessionId == null) return;
+        completed.remove(sessionId);
+        inFlight.entrySet().removeIf(entry -> sessionId.equals(entry.getKey().sessionId()));
+    }
+
+    /** @return number of non-expired completed write outcomes cached for {@code sessionId}; test support only */
+    synchronized int completedCount(final String sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        pruneExpiredLocked(sessionId, clock.instant());
+        final SessionCache cache = completed.get(sessionId);
+        return cache == null ? 0 : cache.entries.size();
+    }
+
+    /** @return total cached bytes for {@code sessionId}; test support only */
+    synchronized int completedBytes(final String sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        pruneExpiredLocked(sessionId, clock.instant());
+        final SessionCache cache = completed.get(sessionId);
+        return cache == null ? 0 : cache.totalBytes;
+    }
+
+    private void pruneExpiredLocked(final String sessionId, final Instant now) {
+        final SessionCache cache = completed.get(sessionId);
+        if (cache == null) return;
+        final Instant cutoff = now.minus(ttl);
+        final Iterator<Map.Entry<Object, CompletedEntry>> iterator =
+                cache.entries.entrySet().iterator();
+        while (iterator.hasNext()) {
+            final Map.Entry<Object, CompletedEntry> item = iterator.next();
+            if (item.getValue().completedAt.isBefore(cutoff)) {
+                cache.totalBytes -= item.getValue().byteSize;
+                iterator.remove();
+            }
+        }
+        if (cache.entries.isEmpty()) {
+            completed.remove(sessionId);
+        }
+    }
+
+    private void storeCompletedLocked(
+            final Key key,
+            final Object originalRequestId,
+            final String requestDigest,
+            final McpProtocol.Outcome outcome) {
+        final Instant now = clock.instant();
+        pruneExpiredLocked(key.sessionId(), now);
+
+        final int originalBytes = serializedByteLength(outcome);
+        final McpProtocol.Outcome toStore;
+        final int storedBytes;
+        if (originalBytes <= maxResponseBytes) {
+            toStore = outcome;
+            storedBytes = originalBytes;
+        } else {
+            toStore = degradedOversizedOutcome(originalRequestId, outcome, originalBytes, maxResponseBytes);
+            storedBytes = serializedByteLength(toStore);
+        }
+
+        final SessionCache cache = completed.computeIfAbsent(key.sessionId(), ignored -> new SessionCache());
+        final CompletedEntry previous =
+                cache.entries.put(key.requestId(), new CompletedEntry(requestDigest, toStore, storedBytes, now));
+        if (previous != null) {
+            cache.totalBytes -= previous.byteSize;
+        }
+        cache.totalBytes += storedBytes;
+
+        final Iterator<Map.Entry<Object, CompletedEntry>> iterator =
+                cache.entries.entrySet().iterator();
+        while (iterator.hasNext()
+                && (cache.entries.size() > maxEntriesPerSession
+                        || (cache.totalBytes > maxSessionBytes && cache.entries.size() > 1))) {
+            final Map.Entry<Object, CompletedEntry> eldest = iterator.next();
+            cache.totalBytes -= eldest.getValue().byteSize;
+            iterator.remove();
+        }
+        if (cache.entries.isEmpty()) {
+            completed.remove(key.sessionId());
+        }
+    }
+
+    private static int serializedByteLength(final McpProtocol.Outcome outcome) {
+        if (outcome == null || outcome.body() == null) return 0;
+        return Json.bytes(outcome.body()).length;
+    }
+
+    private static McpProtocol.Outcome degradedOversizedOutcome(
+            final Object requestId, final McpProtocol.Outcome original, final int originalBytes, final int maxBytes) {
+        final LinkedHashMap<String, Object> output = linked(
+                entry("ok", false),
+                entry("replayed", true),
+                entry("replayable", false),
+                entry("originalResponseBytes", originalBytes),
+                entry("maxReplayBytes", maxBytes));
+        final Boolean originalOk = extractStructuredOk(original);
+        if (originalOk != null) {
+            output.put("originalOk", originalOk);
+        }
+        output.put(
+                "error",
+                linked(
+                        entry("code", "REPLAY_PAYLOAD_TOO_LARGE"),
+                        entry(
+                                "message",
+                                "The original write request already completed, but its response exceeded "
+                                        + "the session replay size limit and was not cached verbatim. "
+                                        + "Do not retry with a new id; inspect current document state instead.")));
+        final Map<String, Object> toolEnvelope = linked(
+                entry("content", List.of(linked(entry("type", "text"), entry("text", Json.stringify(output))))),
+                entry("structuredContent", output),
+                entry("isError", true));
+        return McpProtocol.Outcome.response(
+                200, linked(entry("jsonrpc", "2.0"), entry("id", requestId), entry("result", toolEnvelope)));
+    }
+
+    private static Boolean extractStructuredOk(final McpProtocol.Outcome outcome) {
+        if (outcome == null || outcome.body() == null) return null;
+        if (!(outcome.body().get("result") instanceof Map<?, ?> result)) return null;
+        if (!(result.get("structuredContent") instanceof Map<?, ?> structured)) return null;
+        return structured.get("ok") instanceof Boolean ok ? ok : null;
     }
 
     static Cancellation currentCancellation() {
@@ -84,11 +333,133 @@ final class McpRequestRegistry {
         void close();
     }
 
+    /** Scope for an active idempotent write execution. */
+    interface IdempotentScope extends Scope {
+        /** Marks the write as completed, caches its outcome (bounded), and notifies waiters. */
+        void complete(McpProtocol.Outcome outcome);
+
+        /** Marks the attempt as non-cacheable (e.g. validation error or cancellation) and notifies waiters. */
+        void fail(McpProtocol.Outcome outcome);
+    }
+
+    /** Result of entering the idempotency gate for a non-read {@code tools/call} request. */
+    sealed interface IdempotentEntry {
+        record Execute(IdempotentScope scope) implements IdempotentEntry {}
+
+        record Replay(McpProtocol.Outcome outcome) implements IdempotentEntry {}
+
+        record InFlight(CompletableFuture<McpProtocol.Outcome> future) implements IdempotentEntry {}
+
+        record Conflict(String message) implements IdempotentEntry {}
+    }
+
+    private final class IdempotentScopeImpl implements IdempotentScope {
+        private final Key key;
+        private final Object originalRequestId;
+        private final Token token;
+        private final InFlightEntry entry;
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        private IdempotentScopeImpl(
+                final Key key, final Object originalRequestId, final Token token, final InFlightEntry entry) {
+            this.key = key;
+            this.originalRequestId = originalRequestId;
+            this.token = token;
+            this.entry = entry;
+        }
+
+        @Override
+        public void complete(final McpProtocol.Outcome outcome) {
+            Objects.requireNonNull(outcome, "outcome");
+            if (!closed.compareAndSet(false, true)) return;
+            CURRENT.remove();
+            synchronized (McpRequestRegistry.this) {
+                active.remove(key, token);
+                // Only cache if the session was not dropped while this write was in flight.
+                if (inFlight.remove(key, entry)) {
+                    storeCompletedLocked(key, originalRequestId, entry.requestDigest, outcome);
+                }
+            }
+            entry.future.complete(outcome);
+        }
+
+        @Override
+        public void fail(final McpProtocol.Outcome outcome) {
+            Objects.requireNonNull(outcome, "outcome");
+            if (!closed.compareAndSet(false, true)) return;
+            CURRENT.remove();
+            synchronized (McpRequestRegistry.this) {
+                active.remove(key, token);
+                inFlight.remove(key, entry);
+            }
+            entry.future.complete(outcome);
+        }
+
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true)) return;
+            CURRENT.remove();
+            synchronized (McpRequestRegistry.this) {
+                active.remove(key, token);
+                inFlight.remove(key, entry);
+            }
+            entry.future.completeExceptionally(new IllegalStateException("MCP request exited without outcome"));
+        }
+    }
+
+    private static Object normalizeRequestId(final Object requestId) {
+        Objects.requireNonNull(requestId, "requestId");
+        if (requestId instanceof Number number) {
+            try {
+                final BigDecimal decimal = new BigDecimal(number.toString()).stripTrailingZeros();
+                if (decimal.scale() <= 0) {
+                    return decimal.toBigIntegerExact();
+                }
+            } catch (NumberFormatException | ArithmeticException ignored) {
+                // Fall through to raw value.
+            }
+        }
+        return requestId;
+    }
+
     private record Key(String sessionId, Object requestId) {
         private Key {
             sessionId = Objects.requireNonNull(sessionId, "sessionId");
-            requestId = Objects.requireNonNull(requestId, "requestId");
+            requestId = normalizeRequestId(requestId);
         }
+    }
+
+    private static final class InFlightEntry {
+        private final String requestDigest;
+        private final CompletableFuture<McpProtocol.Outcome> future;
+
+        private InFlightEntry(final String requestDigest, final CompletableFuture<McpProtocol.Outcome> future) {
+            this.requestDigest = requestDigest;
+            this.future = future;
+        }
+    }
+
+    private static final class CompletedEntry {
+        private final String requestDigest;
+        private final McpProtocol.Outcome outcome;
+        private final int byteSize;
+        private final Instant completedAt;
+
+        private CompletedEntry(
+                final String requestDigest,
+                final McpProtocol.Outcome outcome,
+                final int byteSize,
+                final Instant completedAt) {
+            this.requestDigest = requestDigest;
+            this.outcome = outcome;
+            this.byteSize = byteSize;
+            this.completedAt = completedAt;
+        }
+    }
+
+    private static final class SessionCache {
+        private final LinkedHashMap<Object, CompletedEntry> entries = new LinkedHashMap<>(16, 0.75f, true);
+        private int totalBytes;
     }
 
     private static final class Token {
