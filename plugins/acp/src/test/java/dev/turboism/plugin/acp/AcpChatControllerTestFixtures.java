@@ -36,7 +36,7 @@ final class AcpChatControllerTestFixtures {
         boolean test() throws Exception;
     }
 
-    static final class RecordingView implements AcpChatController.View {
+    static class RecordingView implements AcpChatController.View {
         final List<String> failures = new java.util.concurrent.CopyOnWriteArrayList<>();
         final List<String> userMessages = new java.util.concurrent.CopyOnWriteArrayList<>();
         final List<String> agentMessages = new java.util.concurrent.CopyOnWriteArrayList<>();

@@ -114,6 +114,8 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 | 能力 | 用户效果 |
 |---|---|
 | `automation.agent.acp` | 通过 Agent Client Protocol v1 连接用户安装的 ACP 兼容 Agent。 |
+| `cubism.editor-history.move` | 回滚或重做单轮检查点时，移动当前文档的原生撤销历史游标。 |
+| `cubism.editor-history.read` | 读取当前文档的原生撤销历史快照，用于捕获与校验每轮检查点。 |
 | `mcp.client` | 通过免凭据 stdio 桥接将本地 Turboism MCP 服务器接入 Agent 会话，HTTP 端点作为只读回退。 |
 | `ui.window` | 打开 Agent 对话窗口与 Agent 设置窗口。 |
 
@@ -129,11 +131,11 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 | `turboism.file.write` | `application` | 保存本地会话索引和原生 Pi 会话，创建临时 MCP 配置与扩展文件。 |
 | `turboism.process.run` | `application` | 启动并管理所选 Agent 可执行文件。 |
 | `turboism.mcp.connection.read` | `application` | 读取当前 MCP 连接快照（含免凭据 stdio 启动描述符）并订阅端点变化，使已接入会话重连。 |
-| `turboism.event.subscribe` | `application` | 订阅当前工程与文档生命周期事件，使 Agent 窗口顶部目标工程标题保持实时更新。 |
+| `turboism.event.subscribe` | `application` | 订阅当前工程、文档及原生撤销历史生命周期事件，使 Agent 窗口顶部目标工程标题与单轮检查点保持实时更新。 |
 | `turboism.cubism.project.read` | `application` | 读取当前 Cubism 工程与文档名称，用于在 Agent 窗口顶部显示目标工程。 |
-| `turboism.cubism.model.observe` | `application` | 监听已确认的模型设置变更完成事件，无需轮询即可刷新 ACP 目标 SDK 选择器。 |
-| `turboism.cubism.model.read` | `application` | 读取当前 Cubism 模型的目标 SDK 版本与宿主支持的版本列表，使 ACP 目标 SDK 选择器与编辑器实时同步。 |
-| `turboism.cubism.model.write` | `application` | 在 ACP 输入框切换目标 SDK 时写回当前 Cubism 模型的目标版本并刷新编辑器工具栏。 |
+| `turboism.cubism.model.observe` | `application` | 监听已确认的模型设置变更与原生撤销历史生命周期事件，无需轮询即可刷新 ACP 目标 SDK 选择器与单轮检查点。 |
+| `turboism.cubism.model.read` | `application` | 读取当前 Cubism 模型的目标 SDK 版本、宿主支持的版本列表及用于单轮检查点的原生撤销历史快照。 |
+| `turboism.cubism.model.write` | `application` | 在 ACP 输入框切换目标 SDK 时写回当前 Cubism 模型的目标版本，并在回滚或重做单轮检查点时移动原生撤销游标。 |
 
 ## 隐私与数据
 
