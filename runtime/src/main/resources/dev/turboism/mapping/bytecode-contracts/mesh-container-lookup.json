@@ -16,7 +16,20 @@
         "budget": 4,
         "safetyMargin": 0,
         "names": [ "components", "index", "size", "component" ]
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/component/GMeshRenderer",
+        "method": "getEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "method": "a",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getComponents",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/Components;"
+      } ]
     }
   },
   "metadata": {

@@ -12,7 +12,25 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "method": "setupCacheImage$cubism",
+        "descriptor": "(ZLcom/live2d/util/a/a;)V"
+      }, {
+        "owner": "com/live2d/graphics/cachedImage/CCachedImageManager",
+        "method": "a",
+        "descriptor": "(Lcom/live2d/graphics/CImageResource;)V"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "name": "cachedAtlasImage",
+        "descriptor": "Lcom/live2d/graphics/CImageResource;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "name": "cachedImageManager",
+        "descriptor": "Lcom/live2d/graphics/cachedImage/CCachedImageManager;"
+      } ]
     }
   },
   "metadata": {

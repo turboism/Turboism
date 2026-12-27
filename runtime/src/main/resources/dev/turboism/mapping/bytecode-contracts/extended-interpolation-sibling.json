@@ -12,7 +12,40 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "method": "getExtensions",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "method": "getModelSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "method": "getParentGuid",
+        "descriptor": "()Lcom/live2d/type/CPartGuid;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "method": "getObject",
+        "descriptor": "(Lcom/live2d/type/Guid;Z)Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "method": "getPartSource",
+        "descriptor": "(Lcom/live2d/type/CPartGuid;)Lcom/live2d/cubism/doc/model/parts/CPartSource;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+        "method": "isExtendedInterpolationEnabled",
+        "descriptor": "()Z"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+        "method": "updateInterpolatedForms",
+        "descriptor": "(Z)Z"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "method": "getChildGuids",
+        "descriptor": "()Ljava/util/List;"
+      } ]
     }
   },
   "metadata": {

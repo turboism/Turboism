@@ -5,6 +5,7 @@ import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -37,6 +38,12 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
 
     /** Maximum pre-cached mesh draw index covered without heap concatenation. */
     public static final int LABEL_CACHE_SIZE = 4096;
+
+    private static final String CONTRACT_ID = "render-pass-traversal";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
 
     private static final String PRE_DRAW_PREFIX = "pre draw[";
     private static final String POST_DRAW_PREFIX = "post draw[";

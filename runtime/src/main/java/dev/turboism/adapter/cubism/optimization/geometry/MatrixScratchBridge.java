@@ -8,6 +8,7 @@ import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -59,6 +60,12 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     /** Property key exposing cache telemetry counters. */
     public static final String STATS_PROPERTY = "turboism.matrix-scratch.stats";
+
+    private static final String CONTRACT_ID = "matrix-scratch";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
 
     private static final String STAT_ACTIVE = "active";
     private static final String STAT_CALLS = "calls";

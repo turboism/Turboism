@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.physicsviewer;
 
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -22,6 +23,12 @@ import org.objectweb.asm.Opcodes;
  * fallback for every input the fast path does not own.</p>
  */
 final class PhysicsViewerEmitters {
+
+    private static final String CONTRACT_ID = "physics-viewer";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
 
     private static final String MATH_OWNER = "java/lang/Math";
     private static final String MATH_MIN_METHOD = "min";

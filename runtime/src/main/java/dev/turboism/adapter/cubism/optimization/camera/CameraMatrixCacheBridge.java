@@ -7,6 +7,7 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -47,6 +48,12 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
 
     /** Property key exposing diagnostic counters. */
     public static final String STATS_PROPERTY = "turboism.camera-matrix.stats";
+
+    private static final String CONTRACT_ID = "camera-matrix-cache";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
 
     private static final int CACHE_CAPACITY = 8;
     private static final int MAX_ANCESTOR_DEPTH = 4;

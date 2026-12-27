@@ -54,17 +54,29 @@ final class HostTableJarVerifier {
 
     private HostTableJarVerifier() {}
 
-    /** Declared field and method descriptors plus method access flags parsed from a class file via ASM. */
+    /** Declared field and method descriptors plus method access flags and supertypes parsed from a class file via ASM. */
     record ClassMembers(
-            Map<String, Set<String>> fields, Map<String, Set<String>> methods, Map<MethodKey, Integer> methodAccess) {
+            Map<String, Set<String>> fields,
+            Map<String, Set<String>> methods,
+            Map<MethodKey, Integer> methodAccess,
+            String superName,
+            List<String> interfaces) {
 
         ClassMembers {
             methodAccess =
                     methodAccess == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(methodAccess));
+            interfaces = interfaces == null ? List.of() : List.copyOf(interfaces);
         }
 
         ClassMembers(final Map<String, Set<String>> fields, final Map<String, Set<String>> methods) {
-            this(fields, methods, Map.of());
+            this(fields, methods, Map.of(), null, List.of());
+        }
+
+        ClassMembers(
+                final Map<String, Set<String>> fields,
+                final Map<String, Set<String>> methods,
+                final Map<MethodKey, Integer> methodAccess) {
+            this(fields, methods, methodAccess, null, List.of());
         }
 
         boolean hasField(final String name, final String expectedDescriptor) {
@@ -278,7 +290,7 @@ final class HostTableJarVerifier {
             return new ClassReader(bytes).getAccess();
         }
 
-        private byte[] readClassBytes(final String internalClassName) throws IOException {
+        byte[] readClassBytes(final String internalClassName) throws IOException {
             final byte[] synthetic = syntheticBytecode.get(internalClassName);
             if (synthetic != null) {
                 return synthetic;
@@ -362,7 +374,10 @@ final class HostTableJarVerifier {
                     }
                 },
                 ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return new ClassMembers(fields, methods, methodAccess);
+        final String superName = reader.getSuperName();
+        final String[] rawInterfaces = reader.getInterfaces();
+        final List<String> interfaces = rawInterfaces == null ? List.of() : List.of(rawInterfaces);
+        return new ClassMembers(fields, methods, methodAccess, superName, interfaces);
     }
 
     /**

@@ -12,7 +12,29 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/GCamera",
+        "method": "getWorldToCameraMatrix",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;"
+      }, {
+        "owner": "com/live2d/graphics3d/shader/GShader",
+        "method": "bindTexture",
+        "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/jogamp/opengl/GL3;Lcom/live2d/graphics3d/texture/GTexture;Ljava/lang/String;)V"
+      }, {
+        "owner": "com/live2d/graphics3d/shader/ShaderParameter",
+        "method": "getLocation",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "method": "a",
+        "descriptor": "()[F"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/graphics3d/shader/GShader",
+        "name": "glProgramID",
+        "descriptor": "I"
+      } ]
     }
   },
   "metadata": {

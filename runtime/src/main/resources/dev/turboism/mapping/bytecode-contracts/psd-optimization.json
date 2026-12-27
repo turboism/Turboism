@@ -12,7 +12,28 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedFields": [ {
+        "owner": "com/live2d/cubism/process/psd/algorithm/Step003_EdgeBlur_A",
+        "name": "c",
+        "descriptor": "[I"
+      }, {
+        "owner": "com/live2d/cubism/process/psd/algorithm/Step003_EdgeBlur_A",
+        "name": "d",
+        "descriptor": "I"
+      }, {
+        "owner": "com/live2d/graphics/image/a/a",
+        "name": "b",
+        "descriptor": "[I"
+      }, {
+        "owner": "com/live2d/graphics/image/a/a",
+        "name": "c",
+        "descriptor": "I"
+      }, {
+        "owner": "com/live2d/graphics/image/a/a",
+        "name": "d",
+        "descriptor": "I"
+      } ]
     },
     "edgeFilterConvolve": {
       "owner": "@targetTable:optimization-atlas-host-names#edgeFilter",

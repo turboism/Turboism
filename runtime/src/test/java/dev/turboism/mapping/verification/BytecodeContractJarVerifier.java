@@ -2,6 +2,7 @@ package dev.turboism.mapping.verification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -212,6 +213,7 @@ final class BytecodeContractJarVerifier {
                     if (!concreteMethod && !concreteDescriptor) {
                         wildcardMemberSkipped++;
                         wildcardMemberEntries.add(entryId);
+                        verifyReferencedMembers(inventory, resolved, fileName, methodKey, version, missingByKey);
                         continue;
                     }
                     if (!concreteMethod) {
@@ -252,9 +254,28 @@ final class BytecodeContractJarVerifier {
                                     methodKey,
                                     version,
                                     missingByKey);
+                            verifyExpectedShape(
+                                    inventory,
+                                    owner,
+                                    methodName,
+                                    descriptor,
+                                    resolved,
+                                    fileName,
+                                    methodKey,
+                                    version,
+                                    missingByKey);
                         }
                     } else if (!hasAnyMethodWithDescriptor(members, descriptor)) {
                         recordMissing(missingByKey, fileName, methodKey, owner + ".*" + descriptor, version);
+                    }
+                    if ((!concreteMethod || !concreteDescriptor) && resolved.hasExpectedShape()) {
+                        recordMissing(
+                                missingByKey,
+                                fileName,
+                                methodKey,
+                                owner + "." + methodName + descriptor
+                                        + " declares expectedShape without concrete method and descriptor",
+                                version);
                     }
                     verifyReferencedMembers(inventory, resolved, fileName, methodKey, version, missingByKey);
                 }
@@ -425,8 +446,7 @@ final class BytecodeContractJarVerifier {
                         version);
                 continue;
             }
-            final HostTableJarVerifier.ClassMembers refMembers = inventory.readMembers(owner);
-            if (refMembers == null || !refMembers.hasField(field.name(), field.descriptor())) {
+            if (!hasFieldInHierarchy(inventory, owner, field.name(), field.descriptor())) {
                 recordMissing(
                         missingByKey,
                         fileName,
@@ -449,8 +469,7 @@ final class BytecodeContractJarVerifier {
                         version);
                 continue;
             }
-            final HostTableJarVerifier.ClassMembers refMembers = inventory.readMembers(owner);
-            if (refMembers == null || !refMembers.hasMethod(callee.method(), callee.descriptor())) {
+            if (!hasMethodInHierarchy(inventory, owner, callee.method(), callee.descriptor())) {
                 recordMissing(
                         missingByKey,
                         fileName,
@@ -458,6 +477,92 @@ final class BytecodeContractJarVerifier {
                         "referencedCallee " + owner + "." + callee.method() + callee.descriptor(),
                         version);
             }
+        }
+    }
+
+    private static final Map<String, HostTableJarVerifier.ClassMembers> RUNTIME_CLASS_MEMBERS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static boolean hasMethodInHierarchy(
+            final HostTableJarVerifier.JarInventory inventory,
+            final String startOwner,
+            final String methodName,
+            final String descriptor)
+            throws IOException {
+        final java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
+        final Set<String> visited = new java.util.HashSet<>();
+        queue.add(startOwner);
+        visited.add(startOwner);
+        while (!queue.isEmpty()) {
+            final String current = queue.poll();
+            final HostTableJarVerifier.ClassMembers members = readMembersOrRuntime(inventory, current);
+            if (members == null) {
+                continue;
+            }
+            if (members.hasMethod(methodName, descriptor)) {
+                return true;
+            }
+            if (members.superName() != null && visited.add(members.superName())) {
+                queue.add(members.superName());
+            }
+            for (final String iface : members.interfaces()) {
+                if (visited.add(iface)) {
+                    queue.add(iface);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasFieldInHierarchy(
+            final HostTableJarVerifier.JarInventory inventory,
+            final String startOwner,
+            final String fieldName,
+            final String descriptor)
+            throws IOException {
+        final java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
+        final Set<String> visited = new java.util.HashSet<>();
+        queue.add(startOwner);
+        visited.add(startOwner);
+        while (!queue.isEmpty()) {
+            final String current = queue.poll();
+            final HostTableJarVerifier.ClassMembers members = readMembersOrRuntime(inventory, current);
+            if (members == null) {
+                continue;
+            }
+            if (members.hasField(fieldName, descriptor)) {
+                return true;
+            }
+            if (members.superName() != null && visited.add(members.superName())) {
+                queue.add(members.superName());
+            }
+            for (final String iface : members.interfaces()) {
+                if (visited.add(iface)) {
+                    queue.add(iface);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static HostTableJarVerifier.ClassMembers readMembersOrRuntime(
+            final HostTableJarVerifier.JarInventory inventory, final String internalName) throws IOException {
+        if (inventory.classes().contains(internalName)) {
+            return inventory.readMembers(internalName);
+        }
+        if (RUNTIME_CLASS_MEMBERS_CACHE.containsKey(internalName)) {
+            return RUNTIME_CLASS_MEMBERS_CACHE.get(internalName);
+        }
+        final String resource = internalName + ".class";
+        final ClassLoader cl = BytecodeContractJarVerifier.class.getClassLoader();
+        try (java.io.InputStream in =
+                cl != null ? cl.getResourceAsStream(resource) : ClassLoader.getSystemResourceAsStream(resource)) {
+            if (in == null) {
+                return null;
+            }
+            final HostTableJarVerifier.ClassMembers parsed = HostTableJarVerifier.parseClassMembers(in.readAllBytes());
+            RUNTIME_CLASS_MEMBERS_CACHE.put(internalName, parsed);
+            return parsed;
         }
     }
 
@@ -589,6 +694,58 @@ final class BytecodeContractJarVerifier {
                     fileName,
                     methodKey,
                     methodSig + " scratchSlots overflow u2 maxLocals (" + scratchBase + " + " + maxScratchExtent + ")",
+                    version);
+        }
+    }
+
+    private static void verifyExpectedShape(
+            final HostTableJarVerifier.JarInventory inventory,
+            final String owner,
+            final String methodName,
+            final String descriptor,
+            final BytecodeContractTable.MethodContract resolved,
+            final String fileName,
+            final String methodKey,
+            final String version,
+            final Map<MissingKey, List<String>> missingByKey)
+            throws IOException {
+        if (!resolved.hasExpectedShape()) {
+            return;
+        }
+        final byte[] classBytes = inventory.readClassBytes(owner);
+        if (classBytes == null) {
+            return;
+        }
+        final String methodSig = owner + "." + methodName + descriptor;
+        final List<String> observed = ReviewedMethodShape.read(classBytes, owner, methodName, descriptor);
+        if (observed == null) {
+            recordMissing(
+                    missingByKey,
+                    fileName,
+                    methodKey,
+                    methodSig + " expectedShape declared but method has no concrete bytecode shape",
+                    version);
+            return;
+        }
+        final List<String> expected = resolved.expectedShape();
+        if (!expected.equals(observed)) {
+            final int minLen = Math.min(expected.size(), observed.size());
+            int firstDiff = minLen;
+            for (int i = 0; i < minLen; i++) {
+                if (!expected.get(i).equals(observed.get(i))) {
+                    firstDiff = i;
+                    break;
+                }
+            }
+            final String expectedToken = firstDiff < expected.size() ? expected.get(firstDiff) : "<end>";
+            final String observedToken = firstDiff < observed.size() ? observed.get(firstDiff) : "<end>";
+            recordMissing(
+                    missingByKey,
+                    fileName,
+                    methodKey,
+                    methodSig + " expectedShape mismatch at index " + firstDiff + " (expected=" + expectedToken
+                            + ", observed=" + observedToken + ", expectedSize=" + expected.size() + ", observedSize="
+                            + observed.size() + ")",
                     version);
         }
     }
