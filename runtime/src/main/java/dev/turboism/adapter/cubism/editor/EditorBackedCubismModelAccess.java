@@ -147,6 +147,8 @@ public final class EditorBackedCubismModelAccess
     private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
     private volatile dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
             new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
+    private volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
+            new AnimationResourceLifecycleEvents();
 
     private final EditorDocumentReadAccess documentReadAccess;
     private final EditorModelInstanceAccess modelInstanceAccess;
@@ -345,6 +347,48 @@ public final class EditorBackedCubismModelAccess
      */
     public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
         this.textureAccess.bindPsdTextureReplaceLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for texture-atlas mode and restoration writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindTextureAtlasLifecycleEvents(
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events) {
+        this.textureAccess.bindTextureAtlasLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for animation model replacement and resource-tree
+     * operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
+        final AnimationResourceLifecycleEvents nonNull = Objects.requireNonNull(events, "events");
+        this.animationResourceLifecycleEvents = nonNull;
+        this.documentReadAccess.bindAnimationResourceLifecycleEvents(nonNull);
+    }
+
+    /**
+     * Returns the session lifecycle event publisher for animation model replacement and
+     * resource-tree operations.
+     *
+     * @return the lifecycle publisher (defaults to a no-op instance until bound to a session broker)
+     */
+    public AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
+        return animationResourceLifecycleEvents;
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for parameter and parameter-group structure
+     * operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+        this.parameterStructureAccess.bindLifecycleEvents(events);
     }
 
     /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */

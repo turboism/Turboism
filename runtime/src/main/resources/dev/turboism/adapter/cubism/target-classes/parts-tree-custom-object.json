@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@cubism.view.palette.parts.b", "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a", "@cubism.view.palette.inspector.d" ],
+  "default": [ "@cubism.view.palette.parts.b", "@cubism.view.palette.parts.CPartsTreeTable.a", "@cubism.view.palette.inspector.d" ],
   "overrides": {
     "5.0.00..5.2.03": [ "@cubism.view.palette.parts.b", "@cubism.view.palette.inspector.d" ]
   },

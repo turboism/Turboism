@@ -114,6 +114,12 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_MESH_EDIT_INTERCEPT = "turboism.cubism.mesh-edit.intercept";
     /** Constant for turboism cubism psd-replace intercept. */
     public static final String TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT = "turboism.cubism.psd-replace.intercept";
+    /** Constant for turboism cubism animation-resource intercept. */
+    public static final String TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT =
+            "turboism.cubism.animation-resource.intercept";
+    /** Constant for turboism cubism parameter-structure intercept. */
+    public static final String TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT =
+            "turboism.cubism.parameter-structure.intercept";
     /** Constant for turboism cubism backup observe. */
     public static final String TURBOISM_CUBISM_BACKUP_OBSERVE = "turboism.cubism.backup.observe";
     /** Constant for turboism cubism backup intercept. */

@@ -127,6 +127,11 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
             new dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
+            new dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.ParameterStructureLifecycleEvents
+            parameterStructureLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.ParameterStructureLifecycleEvents();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -225,6 +230,8 @@ final class HostSessionCoordinators {
             modelTemplateLifecycleEvents.attachEventBroker(target);
             meshEditLifecycleEvents.attachEventBroker(target);
             psdTextureReplaceLifecycleEvents.attachEventBroker(target);
+            animationResourceLifecycleEvents.attachEventBroker(target);
+            parameterStructureLifecycleEvents.attachEventBroker(target);
             dynamicModelAccess.attachEventBroker(target);
 
             if (editorStartupIngressRetry != null) {
@@ -332,6 +339,14 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
         return psdTextureReplaceLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
+        return animationResourceLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
+        return parameterStructureLifecycleEvents;
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {

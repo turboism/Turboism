@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget;
+import dev.turboism.mapping.schema.HostTableValidator;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodType;
@@ -1035,16 +1036,27 @@ final class HostTableJarVerifier {
                 final JarInventory inventory = inventoriesByVersion.get(version);
                 if (!inventory.classes().contains(resolved)) {
                     recordMissing(missingByKey, catalogPath.getFileName().toString(), symbolId, resolved, version);
-                } else if (catalogContractSpec != null && !catalogContractSpec.isNull()) {
-                    final ClassIdentityContract contract = resolveClassIdentityContract(catalogContractSpec, version);
-                    verifyClassIdentityContract(
-                            catalogPath.getFileName().toString(),
-                            symbolId,
-                            resolved,
-                            contract,
-                            inventory,
-                            missingByKey,
-                            version);
+                } else if (sidecarRoot != null) {
+                    final ClassIdentityContract contract = catalogContractSpec != null && !catalogContractSpec.isNull()
+                            ? resolveClassIdentityContract(catalogContractSpec, version)
+                            : null;
+                    if (contract == null) {
+                        recordMissing(
+                                missingByKey,
+                                catalogPath.getFileName().toString(),
+                                symbolId,
+                                resolved + "<semantic_contract: missing ClassIdentityContract>",
+                                version);
+                    } else {
+                        verifyClassIdentityContract(
+                                catalogPath.getFileName().toString(),
+                                symbolId,
+                                resolved,
+                                contract,
+                                inventory,
+                                missingByKey,
+                                version);
+                    }
                 }
             }
         }
@@ -2106,21 +2118,33 @@ final class HostTableJarVerifier {
                         recordMissing(missingByKey, tableName, raw, resolved, version);
                     } else if (sidecarCatalogNode != null && sidecarCatalogNode.isObject()) {
                         final JsonNode catalogContractSpec = sidecarCatalogNode.get(symbolId);
-                        if (catalogContractSpec != null && !catalogContractSpec.isNull()) {
-                            verifyClassIdentityContract(
+                        final ClassIdentityContract contract =
+                                catalogContractSpec != null && !catalogContractSpec.isNull()
+                                        ? resolveClassIdentityContract(catalogContractSpec, version)
+                                        : null;
+                        if (contract == null) {
+                            recordMissing(
+                                    missingByKey,
                                     tableName,
                                     raw,
-                                    resolved,
-                                    resolveClassIdentityContract(catalogContractSpec, version),
-                                    inventory,
-                                    missingByKey,
+                                    resolved + "<semantic_contract: missing ClassIdentityContract>",
                                     version);
+                        } else {
+                            verifyClassIdentityContract(
+                                    tableName, raw, resolved, contract, inventory, missingByKey, version);
                         }
                     }
                 } else {
                     final String internal = normalizeInternalName(raw);
                     if (!jarClasses.contains(internal)) {
                         recordMissing(missingByKey, tableName, "classes", internal, version);
+                    } else if (sidecarCatalogNode != null && HostTableValidator.isObfuscatedClassName(internal)) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "classes",
+                                internal + "<semantic_contract: raw obfuscated class must reference a @catalog symbol>",
+                                version);
                     }
                 }
             }
