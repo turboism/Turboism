@@ -972,7 +972,7 @@ def check_host_table_jar_verification_gate(
     )
     reusable_runs = job_runs(reusable_job)
     for marker in (
-        ":runtime:hostTableArtifactTest",
+        "verifyReviewedCubismArtifacts",
         "checkCubismVersionCoverage",
         "-PturboismRequireCubismJars=true",
     ):
@@ -1028,10 +1028,8 @@ def check_host_table_jar_verification_gate(
     assert (rel_job.get("with") or {}).get("source_sha") == "${{ github.sha }}", (
         f"release.yml {name} must pass source_sha: ${{{{ github.sha }}}}"
     )
-    assert (rel_job.get("with") or {}).get(
-        "require_token"
-    ) == "${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", (
-        f"release.yml {name} must gate require_token on vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED"
+    assert (rel_job.get("with") or {}).get("require_token") is True, (
+        f"release.yml {name} must pass literal require_token: true (fail-closed)"
     )
 
 
@@ -2343,6 +2341,139 @@ def self_test_affected_selector() -> None:
     )
     assert bad_py == ["tools/unregistered.py"], bad_py
     assert bad_java == ["tools/Unregistered.java"], bad_java
+
+    # Extended formatting/lint coverage checks for *.gradle.kts, *.json, and Shell scripts.
+    root_json_excludes = check_formatting_coverage.parse_root_json_excludes(
+        (ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+    )
+    for active_kts in (
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle/verification/code-quality.gradle.kts",
+        "packaging/java-installer/installer.gradle.kts",
+        "buildSrc/build.gradle.kts",
+        "buildSrc/src/main/kotlin/turboism.java-conventions.gradle.kts",
+        "runtime/build.gradle.kts",
+        "plugins/build.gradle.kts",
+        "plugins/shared/build.gradle.kts",
+        "testing/build.gradle.kts",
+    ):
+        assert (
+            check_formatting_coverage.classify_gradle_kts_path(active_kts, sample_subprojects)
+            == "active"
+        ), active_kts
+    assert (
+        check_formatting_coverage.classify_gradle_kts_path(
+            "validation/probe/build.gradle.kts", sample_subprojects
+        )
+        == "exempt"
+    )
+    assert (
+        check_formatting_coverage.classify_gradle_kts_path(
+            "tools/build.gradle.kts", sample_subprojects
+        )
+        == "uncovered"
+    )
+
+    for active_json in (
+        "compatibility/cubism/reviewed-releases.json",
+        "distribution/changelog.json",
+        "distribution/beta-changelog.json",
+        "distribution/release-notes/0.70.18.json",
+        "docs/architecture/dependency-inventory.json",
+        "packaging/market-plugins.json",
+        "sdk/api-contracts/python-current.json",
+        "runtime/src/main/resources/example.json",
+        "scripts/shellcheck-warning-baseline.json",
+    ):
+        assert (
+            check_formatting_coverage.classify_json_path(
+                active_json, sample_subprojects, root_json_excludes
+            )
+            == "active"
+        ), active_json
+    for exempt_json in (
+        "testing/fixtures/sample.json",
+        "validation/probe/sample.json",
+    ):
+        assert (
+            check_formatting_coverage.classify_json_path(
+                exempt_json, sample_subprojects, root_json_excludes
+            )
+            == "exempt"
+        ), exempt_json
+    assert (
+        check_formatting_coverage.classify_json_path(
+            "custom-excluded/sample.json", sample_subprojects, ("custom-excluded/**",)
+        )
+        == "uncovered"
+    )
+
+    assert check_formatting_coverage.classify_shell_path("scripts/check_shell_lint.sh") == "active"
+    assert (
+        check_formatting_coverage.classify_shell_path("packaging/java-installer/uninstall.command")
+        == "active"
+    )
+    assert (
+        check_formatting_coverage.classify_shell_path(
+            ".githooks/pre-commit", has_posix_shebang=True
+        )
+        == "active"
+    )
+    assert check_formatting_coverage.classify_shell_path("tools/untracked.bash") == "uncovered"
+
+    all_uncovered = check_formatting_coverage.find_all_uncovered_paths(
+        [
+            "scripts/ok.py",
+            "tools/unregistered.py",
+            "runtime/src/main/java/Ok.java",
+            "tools/Unregistered.java",
+            "runtime/build.gradle.kts",
+            "tools/build.gradle.kts",
+            "packaging/market-plugins.json",
+            "custom-excluded/data.json",
+            "packaging/java-installer/uninstall.command",
+            "tools/stray.bash",
+        ],
+        sample_subprojects,
+        root_json_excludes=("custom-excluded/**",),
+    )
+    assert all_uncovered == {
+        "python": ["tools/unregistered.py"],
+        "java": ["tools/Unregistered.java"],
+        "gradle_kts": ["tools/build.gradle.kts"],
+        "json": ["custom-excluded/data.json"],
+        "shell": ["tools/stray.bash"],
+    }, all_uncovered
+
+    # Audit rule check: scripts/check-workflows.py must reject non-literal require_token in release workflows.
+    import importlib.util
+
+    wf_spec = importlib.util.spec_from_file_location(
+        "check_workflows", ROOT / "scripts/check-workflows.py"
+    )
+    assert wf_spec is not None and wf_spec.loader is not None
+    check_workflows = importlib.util.module_from_spec(wf_spec)
+    wf_spec.loader.exec_module(check_workflows)
+    bad_release_yaml = (
+        "jobs:\n"
+        "  host-table-jar-verification:\n"
+        "    uses: ./.github/workflows/host-table-jar-verification.yml\n"
+        "    with:\n"
+        "      source_sha: ${{ github.sha }}\n"
+        "      require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}\n"
+    )
+    bad_violations = check_workflows.audit_workflow_text(
+        bad_release_yaml, ".github/workflows/release.yml"
+    )
+    assert any("require_token: true" in v for v in bad_violations), bad_violations
+    good_release_yaml = bad_release_yaml.replace(
+        "${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", "true"
+    )
+    assert (
+        check_workflows.audit_workflow_text(good_release_yaml, ".github/workflows/release.yml")
+        == []
+    )
 
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
     runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))

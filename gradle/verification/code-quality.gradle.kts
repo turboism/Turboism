@@ -335,6 +335,7 @@ tasks.register<Exec>("checkShellLint") {
         "Runs shellcheck and its fail-closed regression fixtures over tracked shell scripts."
     workingDir(rootDir)
     inputs.file("scripts/check_shell_lint.sh")
+    inputs.file("scripts/shellcheck-warning-baseline.json")
     inputs.file("scripts/dev/selftest-shell-lint.sh")
 
     // Both probes are ValueSources: the git and shellcheck commands run at most once per build,
@@ -348,7 +349,8 @@ tasks.register<Exec>("checkShellLint") {
     val trackedShellScriptPaths =
         CommandLine.value(
                 project,
-                commandLine = listOf("git", "ls-files", "-z", "*.sh", ".githooks/*"),
+                commandLine =
+                    listOf("git", "ls-files", "-z", "*.sh", "*.command", ".githooks/*", "gradlew"),
                 workingDirectory = rootDir,
             )
             .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
@@ -525,19 +527,37 @@ tasks.register<Exec>("formatPython") {
 tasks.register<Exec>("checkFormattingCoverage") {
     group = "verification"
     description =
-        "Verifies every tracked Python and Java file is covered by formatting gates or explicitly exempted under validation/."
+        "Verifies every tracked Python, Java, Gradle Kotlin DSL, JSON, and Shell file is covered by active formatting/lint gates or explicitly exempted."
     workingDir(rootDir)
     inputs.files(
         "scripts/check_formatting_coverage.py",
         "scripts/check_python_lint.py",
+        "scripts/check_shell_lint.sh",
         "settings.gradle.kts",
         "build.gradle.kts",
+        "buildSrc/build.gradle.kts",
         ruffConfig,
     )
     val trackedFormattingPaths =
         CommandLine.value(
                 project,
-                commandLine = listOf("git", "ls-files", "-z", "*.py", "*.java"),
+                commandLine =
+                    listOf(
+                        "git",
+                        "ls-files",
+                        "-z",
+                        "*.py",
+                        "*.java",
+                        "*.gradle.kts",
+                        "*.json",
+                        "*.sh",
+                        "*.command",
+                        "*.bash",
+                        "*.zsh",
+                        "*.ksh",
+                        ".githooks/*",
+                        "gradlew",
+                    ),
                 workingDirectory = rootDir,
             )
             .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }

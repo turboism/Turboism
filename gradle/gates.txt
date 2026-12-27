@@ -204,3 +204,4 @@ opt-in checkJavaInstaller reason="builds the Java installer, so only the macOS p
 opt-in checkInstallerPluginJsonUnicodeEscapes reason="runs inside checkJavaInstaller; no aggregate launches the installer build" doc=".github/workflows/macos-packaging-verification.yml:51"
 opt-in checkPythonSdkSelfTest reason="on-demand PR Python SDK unit-test gate routed by scripts/select_affected_tests.py; covered on main pushes by checkHostToolingSelfTest" doc=".github/workflows/ci.yml:86"
 opt-in :runtime:pythonRuntimeTests reason="on-demand PR Python runtime integration gate routed by scripts/select_affected_tests.py; covered on main pushes by @all-module-tests" doc=".github/workflows/ci.yml:86"
+opt-in verifyReviewedCubismArtifacts reason="runs all 21-JAR static bytecode verification suites across :bootstrap and :runtime when reviewed Cubism Editor JARs are provisioned" doc=".github/workflows/host-table-jar-verification.yml:99"

@@ -218,12 +218,20 @@ tasks.named<Test>("test") {
 // environment that silently disables a suite, used to report success.
 val testSkipAllowlist = rootProject.file("gradle/test-skip-allowlist.txt")
 val testZeroExecutedAllowlist = rootProject.file("gradle/test-zero-executed-allowlist.txt")
+val requireCubismJars =
+    providers
+        .gradleProperty("turboismRequireCubismJars")
+        .map { it.equals("true", ignoreCase = true) }
+        .orElse(false)
+val strictCubismJarTasks = setOf("reviewedCubismArtifactTest", "hostTableArtifactTest")
 
 tasks.withType<Test>().configureEach {
+    val disallowSkips = requireCubismJars.get() && name in strictCubismJarTasks
     dev.turboism.gradle.internal.TestExecutionGuard.apply(
         this,
         testSkipAllowlist,
         testZeroExecutedAllowlist,
+        disallowSkips,
     )
 }
 

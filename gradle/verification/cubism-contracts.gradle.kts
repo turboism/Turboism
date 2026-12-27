@@ -502,6 +502,13 @@ recordsConsumers.forEach { taskName ->
     }
 }
 
+tasks.register("verifyReviewedCubismArtifacts") {
+    group = "verification"
+    description =
+        "Runs all pure 21-JAR static bytecode verification suites across :bootstrap and :runtime."
+    dependsOn(":bootstrap:reviewedCubismArtifactTest", ":runtime:reviewedCubismArtifactTest")
+}
+
 // Ordinary CI checks sources/pins/ABI without requiring MinGW or pretending native tests passed.
 // Bootstrap receipt integration covers signed first-install initialization, cross-layer layout
 // consistency and collision safety. The gate exports the runtime test classpath once and hands its

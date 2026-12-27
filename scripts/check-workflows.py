@@ -105,10 +105,83 @@ def check_runner_value(value: str, display_path: str, line_no: int, context: str
     return violations
 
 
+HOST_TABLE_VERIFICATION_REUSABLE = "./.github/workflows/host-table-jar-verification.yml"
+WITH_KEY_RE = re.compile(r"^(\s*)with\s*:\s*(?:#.*)?$")
+REQUIRE_TOKEN_RE = re.compile(r"^(\s*)require_token\s*:(.*)$")
+
+
+def _audit_release_host_table_verification_calls(lines: list[str], display_path: str) -> list[str]:
+    """Ensure release workflows calling host-table-jar-verification.yml pass literal require_token: true."""
+    filename = Path(display_path).name
+    if not filename.startswith("release") or not filename.endswith((".yml", ".yaml")):
+        return []
+    violations: list[str] = []
+    total = len(lines)
+    for idx, raw in enumerate(lines):
+        uses_match = USES_RE.match(raw)
+        if not uses_match:
+            continue
+        ref = unquote(strip_inline_comment(uses_match.group(2)))
+        if ref != HOST_TABLE_VERIFICATION_REUSABLE:
+            continue
+        uses_indent = len(uses_match.group(1))
+        # Scan sibling keys in the same job block (before or after `uses:`) for `with:` -> `require_token:`.
+        job_start = idx
+        while job_start > 0:
+            prev = lines[job_start - 1]
+            prev_stripped = prev.lstrip()
+            if prev_stripped and not prev_stripped.startswith("#"):
+                if len(prev) - len(prev_stripped) < uses_indent:
+                    break
+            job_start -= 1
+        job_end = idx + 1
+        while job_end < total:
+            nxt = lines[job_end]
+            nxt_stripped = nxt.lstrip()
+            if nxt_stripped and not nxt_stripped.startswith("#"):
+                if len(nxt) - len(nxt_stripped) < uses_indent:
+                    break
+            job_end += 1
+
+        require_token_value: str | None = None
+        require_token_line: int | None = None
+        scan = job_start
+        while scan < job_end:
+            with_match = WITH_KEY_RE.match(lines[scan])
+            if with_match and len(with_match.group(1)) == uses_indent:
+                with_indent = len(with_match.group(1))
+                scan += 1
+                while scan < job_end:
+                    entry = lines[scan]
+                    entry_stripped = entry.lstrip()
+                    if not entry_stripped or entry_stripped.startswith("#"):
+                        scan += 1
+                        continue
+                    if len(entry) - len(entry_stripped) <= with_indent:
+                        break
+                    req_match = REQUIRE_TOKEN_RE.match(entry)
+                    if req_match:
+                        require_token_value = unquote(strip_inline_comment(req_match.group(2)))
+                        require_token_line = scan + 1
+                    scan += 1
+                continue
+            scan += 1
+
+        if require_token_value != "true":
+            line_no = require_token_line if require_token_line is not None else idx + 1
+            actual = "<missing>" if require_token_value is None else require_token_value
+            violations.append(
+                f"{display_path}:{line_no}: release workflow calling '{ref}' must pass literal "
+                f"'require_token: true' under 'with:' (found '{actual}')"
+            )
+    return violations
+
+
 def audit_workflow_text(text: str, display_path: str) -> list[str]:
     """Audit a single workflow YAML document and return a list of violation messages."""
     violations: list[str] = []
     lines = text.splitlines()
+    violations.extend(_audit_release_host_table_verification_calls(lines, display_path))
     index = 0
     total = len(lines)
 
