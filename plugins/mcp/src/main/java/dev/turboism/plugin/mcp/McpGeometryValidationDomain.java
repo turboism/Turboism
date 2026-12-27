@@ -436,8 +436,17 @@ final class McpGeometryValidationDomain {
                     "maxFindings");
             var allowed = new HashSet<>(required);
             allowed.add("proposedEdits");
+            allowed.add("includeTextureCoverage");
+            allowed.add("textureCoverageThresholds");
             if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet()))
                 throw new IllegalArgumentException();
+            boolean includeTextureCoverage = optionalBoolean(args, "includeTextureCoverage", false);
+            if (!includeTextureCoverage && args.containsKey("textureCoverageThresholds")) {
+                throw new IllegalArgumentException();
+            }
+            McpUvAlphaCoverage.Thresholds uvThresholds = includeTextureCoverage
+                    ? McpUvAlphaCoverage.Thresholds.parse(args.get("textureCoverageThresholds"))
+                    : null;
             var initial = context.get();
             if (!McpDomainSupport.text(args.get("documentId"), 4096)
                             .equals(initial.binding().get("documentId"))
@@ -503,18 +512,55 @@ final class McpGeometryValidationDomain {
             output.put("proposedEditCount", proposed.size());
             var report =
                     McpGeometryQuality.analyze(analyzed, includeSource, reference, selected, thresholds, maxFindings);
+            McpUvAlphaCoverage.Report uvReport = null;
+            if (includeTextureCoverage) {
+                var drawable = initial.model().drawables().find(new ArtMeshId(id));
+                var pixelBatch = new McpTexturePixelBatch(initial.model());
+                var sample = pixelBatch.sampleOf(drawable);
+                int remainingFindings =
+                        Math.max(0, maxFindings - report.findings().size());
+                uvReport = McpUvAlphaCoverage.analyze(
+                        analyzed.sourceGeometry(),
+                        sample.pixels(),
+                        sample.textureInput(),
+                        uvThresholds,
+                        remainingFindings);
+            }
             McpStoredSnapshotVerification.verify(snapshot, initial, context);
+            List<Map<String, Object>> combinedFindings = report.findings();
+            int totalFindingCount = report.findingCount();
+            boolean findingsTruncated = report.findingsTruncated();
+            boolean analysisComplete = report.intersectionCheckComplete();
+            String verdict = report.verdict();
+            if (uvReport != null) {
+                var merged = new ArrayList<>(report.findings());
+                merged.addAll(uvReport.findings());
+                combinedFindings = List.copyOf(merged);
+                totalFindingCount += uvReport.findingCount();
+                findingsTruncated = findingsTruncated
+                        || uvReport.findingsTruncated()
+                        || combinedFindings.size() < totalFindingCount;
+                analysisComplete = analysisComplete && !uvReport.budgetExceeded();
+                verdict = findingsTruncated || report.skippedComparisons() > 0 || !analysisComplete
+                        ? "INCOMPLETE"
+                        : totalFindingCount > 0 ? "FINDINGS" : "NO_FINDINGS_FOR_IMPLEMENTED_CHECKS";
+            }
             output.put(
                     "coordinateSpace",
-                    "Native source/stored coordinates analyzed separately. Only stored forms of this object are compared; no pixel/evaluated/canvas conversion.");
-            output.put("implementedChecks", McpGeometryQuality.IMPLEMENTED);
+                    includeTextureCoverage
+                            ? "Native source/stored coordinates analyzed separately; UV alpha coverage maps source UVs via TexturePixels#uvToPixel. No evaluated/canvas conversion."
+                            : "Native source/stored coordinates analyzed separately. Only stored forms of this object are compared; no pixel/evaluated/canvas conversion.");
+            output.put("implementedChecks", McpGeometryQuality.implementedChecks(includeTextureCoverage));
             output.put("notImplementedChecks", McpGeometryQuality.NOT_IMPLEMENTED);
-            output.put("verdict", report.verdict());
-            output.put("analysisComplete", report.intersectionCheckComplete());
+            output.put("verdict", verdict);
+            output.put("analysisComplete", analysisComplete);
             output.put("intersectionCheckComplete", report.intersectionCheckComplete());
             output.put("comparisonComplete", report.skippedComparisons() == 0 && report.intersectionCheckComplete());
-            output.put("findingsTruncated", report.findingsTruncated());
-            output.put("findings", report.findings());
+            output.put("findingsTruncated", findingsTruncated);
+            output.put("findings", combinedFindings);
+            if (uvReport != null) {
+                output.put("textureCoverage", uvReport.toSummaryMap());
+            }
             output.put(
                     "statistics",
                     Map.of(
@@ -527,9 +573,9 @@ final class McpGeometryValidationDomain {
                             "checkedGeometries",
                             report.checkedGeometries(),
                             "findingCount",
-                            report.findingCount(),
+                            totalFindingCount,
                             "retainedFindingCount",
-                            report.findings().size(),
+                            combinedFindings.size(),
                             "skippedComparisons",
                             report.skippedComparisons(),
                             "intersectionPairsTested",
