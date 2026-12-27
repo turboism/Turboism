@@ -194,6 +194,8 @@ final class CoreCallSiteTable implements AutoCloseable {
 
         final List<CoreParameterDefinition> definitions = new ArrayList<>(count);
         final HashSet<String> seenIds = new HashSet<>(count);
+        final VerifiedMethodCallSite parameterTypeGetNumber =
+                callSite(CorePublicApiSelectorContract.PARAMETER_TYPE_GET_NUMBER);
         for (int index = 0; index < count; index++) {
             final String id = ids[index];
             if (id == null || id.isBlank()) {
@@ -203,8 +205,7 @@ final class CoreCallSiteTable implements AutoCloseable {
                 throw invalid("Core parameter identifiers are not unique.");
             }
             final Object type = requireObject(types[index], "Core parameter type is unavailable.");
-            final Object typeNumberValue = callSite(CorePublicApiSelectorContract.PARAMETER_TYPE_GET_NUMBER)
-                    .invoke(type);
+            final Object typeNumberValue = parameterTypeGetNumber.invoke(type);
             if (!(typeNumberValue instanceof Integer typeNumber)) {
                 throw invalid("Core parameter type has an invalid representation.");
             }
