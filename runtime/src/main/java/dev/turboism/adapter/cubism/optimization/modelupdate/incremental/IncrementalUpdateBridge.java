@@ -3,27 +3,21 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.modelupdate.DrawableFormDigest;
+import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateBridgeSupport;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget.Dep;
 import dev.turboism.core.io.Sha256;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -95,9 +89,6 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     private static final String MF = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
     private static final String PF = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathForm";
     private static final String DR = "com.live2d.cubism.doc.model.drawable.ACDrawable";
-    private static final String PP = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathPoint";
-    private static final String SP = "com.live2d.graphics.splineCurve.CSplineCurvePoint";
-    private static final String GV = "com.live2d.graphics3d.type.GVector2";
 
     private static volatile boolean configuredDefault = false;
     private static volatile boolean configuredAffecterDefault = true;
@@ -226,7 +217,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         editModeType = Class.forName(EM, false, loader);
         final Class<?> meshFormType = Class.forName(MF, false, loader);
         final Class<?> pathFormType = Class.forName(PF, false, loader);
-        final Map<Dep, MethodHandle> handles = resolve(target, loader);
+        final Map<Dep, MethodHandle> handles = ModelUpdateBridgeSupport.resolveVirtualHandles(
+                target.dependencies(), Dep::owner, Dep::name, Dep::descriptor, loader);
         final String up = target.updater().replace('/', '.');
         getSkipInterpolation = handles.get(dep(up, OptimizationModelHostNames.GET_SKIP_INTERPOLATION, "()Z"));
         setSkipInterpolation = handles.get(dep(up, OptimizationModelHostNames.SET_SKIP_INTERPOLATION, "(Z)V"));
@@ -258,19 +250,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         getDeformedForm = handles.get(dep(DR, "getDeformedForm"));
         getAffectedForm = handles.get(dep(DR, "getAffectedForm"));
         getDrawOrder = handles.get(dep(DR, "getDrawOrder"));
-        formDigest = new DrawableFormDigest(
-                meshFormType,
-                pathFormType,
-                handles.get(dep(MF, "getPositions")),
-                handles.get(dep(PF, "getPositions")),
-                handles.get(dep(PP, "getCurvePointPosition")),
-                handles.get(dep(PP, "getWidth")),
-                handles.get(dep(PP, "getOpacity")),
-                handles.get(dep(SP, "getPoint")),
-                handles.get(dep(SP, "getStartVelocity")),
-                handles.get(dep(SP, "getEndVelocity")),
-                handles.get(dep(GV, "getX")),
-                handles.get(dep(GV, "getY")));
+        formDigest = ModelUpdateBridgeSupport.createFormDigest(
+                meshFormType, pathFormType, (owner, name) -> handles.get(dep(owner, name)));
         updaterInstance = ReflectAccess.publicField(
                         Class.forName(up, false, loader), OptimizationModelHostNames.UPDATER_INSTANCE)
                 .get(null);
@@ -287,54 +268,12 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     }
 
     private Dep dep(final String owner, final String name, final String descriptor) {
-        for (final Dep d : target.dependencies()) {
-            if (d.owner().equals(owner)
-                    && d.name().equals(name)
-                    && d.descriptor().equals(descriptor)) return d;
-        }
-        throw new IllegalArgumentException("undeclared dependency " + owner + "." + name + descriptor);
+        return ModelUpdateBridgeSupport.findDep(
+                target.dependencies(), Dep::owner, Dep::name, Dep::descriptor, owner, name, descriptor);
     }
 
     private Dep dep(final String owner, final String name) {
-        Dep found = null;
-        for (final Dep d : target.dependencies()) {
-            if (d.owner().equals(owner) && d.name().equals(name)) {
-                if (found != null) throw new IllegalArgumentException("ambiguous dependency " + owner + "." + name);
-                found = d;
-            }
-        }
-        if (found == null) throw new IllegalArgumentException("undeclared dependency " + owner + "." + name);
-        return found;
-    }
-
-    private static Map<Dep, MethodHandle> resolve(final IncrementalUpdateTarget target, final ClassLoader loader)
-            throws ReflectiveOperationException {
-        final Map<Dep, MethodHandle> handles = new HashMap<>();
-        for (final Dep dep : target.dependencies()) {
-            handles.put(
-                    dep,
-                    HostHandles.virtual(
-                            HostHandles.load(loader, dep.owner()),
-                            dep.name(),
-                            dep.descriptor(),
-                            invokedType(dep.descriptor(), loader)));
-        }
-        return Map.copyOf(handles);
-    }
-
-    /**
-     * Erased {@code (Object receiver, Object...)} call shape of one reviewed dependency descriptor.
-     *
-     * <p>The reviewed table pins every host parameter type exactly, so the descriptor is the only
-     * acceptance rule; the bridge then calls each getter on one erased shape and keeps a primitive
-     * return primitive.</p>
-     */
-    private static MethodType invokedType(final String descriptor, final ClassLoader loader) {
-        final MethodType declared = MethodType.fromMethodDescriptorString(descriptor, loader);
-        final Class<?>[] erased = new Class<?>[declared.parameterCount() + 1];
-        Arrays.fill(erased, Object.class);
-        final Class<?> type = declared.returnType();
-        return MethodType.methodType(type.isPrimitive() ? type : Object.class, erased);
+        return ModelUpdateBridgeSupport.findDep(target.dependencies(), Dep::owner, Dep::name, owner, name, true);
     }
 
     /** Occupies the callback slots and keeps native interpolation until a completed baseline; refuses double install. */
@@ -1065,39 +1004,13 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             if (path == null || path.isBlank()) return;
             final StringBuilder json = new StringBuilder(256).append('{');
             json.append("\"target\":\"").append(target.version()).append('\"');
-            if (post != null) {
-                json.append(",\"postDigest\":\"")
-                        .append(HexFormat.of().formatHex(post))
-                        .append('\"');
-            }
-            if (failure != null) {
-                json.append(",\"error\":\"").append(escape(describe(failure))).append('\"');
-            }
+            ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
             json.append("}\n");
-            Files.writeString(
-                    Path.of(path),
-                    json.toString(),
-                    StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.APPEND);
+            ModelUpdateBridgeSupport.appendProbeLine(RESULT_PROPERTY, json, failures::increment);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             failures.increment();
         }
-    }
-
-    /** Exception class/message plus the top frames, for offline diagnosis. */
-    private static String describe(final Throwable failure) {
-        final StringBuilder text = new StringBuilder(256).append(failure);
-        final StackTraceElement[] trace = failure.getStackTrace();
-        for (int i = 0; i < Math.min(trace.length, 4); i++) {
-            text.append(" @ ").append(trace[i]);
-        }
-        return text.toString();
-    }
-
-    private static String escape(final String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
     }
 
     /** Work counts only; no interaction benefit is inferred from them. */

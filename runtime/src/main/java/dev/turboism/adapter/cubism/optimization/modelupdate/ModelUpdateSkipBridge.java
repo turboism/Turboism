@@ -16,12 +16,7 @@ import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -250,7 +245,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         editModeType = Class.forName(EM, false, loader);
         final Class<?> meshFormType = Class.forName(MF, false, loader);
         final Class<?> pathFormType = Class.forName(PF, false, loader);
-        final Map<Dep, MethodHandle> handles = resolve(target, loader);
+        final Map<Dep, MethodHandle> handles = ModelUpdateBridgeSupport.resolveVirtualHandles(
+                target.dependencies(), Dep::owner, Dep::name, Dep::descriptor, loader);
         getParameterSet = handles.get(dep(CM, "getParameterSet"));
         getLastUpdatedParameterSet = handles.get(dep(CM, "getLastUpdatedParameterSet"));
         getAllDrawables = handles.get(dep(CM, "getAllDrawables"));
@@ -309,19 +305,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 : null;
         getDeformedForm = handles.get(dep(DR, "getDeformedForm"));
         getDrawOrder = handles.get(dep(DR, "getDrawOrder"));
-        formDigest = new DrawableFormDigest(
-                meshFormType,
-                pathFormType,
-                handles.get(dep(MF, "getPositions")),
-                handles.get(dep(PF, "getPositions")),
-                handles.get(dep(PP, "getCurvePointPosition")),
-                handles.get(dep(PP, "getWidth")),
-                handles.get(dep(PP, "getOpacity")),
-                handles.get(dep(SP, "getPoint")),
-                handles.get(dep(SP, "getStartVelocity")),
-                handles.get(dep(SP, "getEndVelocity")),
-                handles.get(dep(GV, "getX")),
-                handles.get(dep(GV, "getY")));
+        formDigest = ModelUpdateBridgeSupport.createFormDigest(
+                meshFormType, pathFormType, (owner, name) -> handles.get(dep(owner, name)));
         updaterA = handles.get(dep(target.owner().replace('/', '.'), OptimizationModelHostNames.UPDATER_A));
         updaterB = handles.get(dep(target.owner().replace('/', '.'), OptimizationModelHostNames.UPDATER_B));
         // Defer singleton initialization until a native frame so Cubism can select its user data directory first.
@@ -344,45 +329,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private static final String DEVSET = "com.live2d.cubism.setting.AppSetting$DeveloperSetting";
     private static final String MS = "com.live2d.cubism.doc.model.CModelSource";
     private static final String DR = "com.live2d.cubism.doc.model.drawable.ACDrawable";
-    private static final String PP = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathPoint";
-    private static final String SP = "com.live2d.graphics.splineCurve.CSplineCurvePoint";
-    private static final String GV = "com.live2d.graphics3d.type.GVector2";
 
     private Dep dep(final String owner, final String name) {
-        for (final Dep d : target.dependencies()) {
-            if (d.owner().equals(owner) && d.name().equals(name)) return d;
-        }
-        throw new IllegalArgumentException("undeclared dependency " + owner + "." + name);
-    }
-
-    private static Map<Dep, MethodHandle> resolve(final ModelUpdateSkipTarget target, final ClassLoader loader)
-            throws ReflectiveOperationException {
-        final Map<Dep, MethodHandle> handles = new java.util.HashMap<>();
-        for (final Dep dep : target.dependencies()) {
-            handles.put(
-                    dep,
-                    HostHandles.virtual(
-                            HostHandles.load(loader, dep.owner()),
-                            dep.name(),
-                            dep.descriptor(),
-                            invokedType(dep.descriptor(), loader)));
-        }
-        return Map.copyOf(handles);
-    }
-
-    /**
-     * Erased {@code (Object receiver, Object...)} call shape of one reviewed dependency descriptor.
-     *
-     * <p>The reviewed table pins every host parameter type exactly, so the descriptor is the only
-     * acceptance rule; the bridge then calls each getter on one erased shape and keeps a primitive
-     * return primitive.</p>
-     */
-    private static MethodType invokedType(final String descriptor, final ClassLoader loader) {
-        final MethodType declared = MethodType.fromMethodDescriptorString(descriptor, loader);
-        final Class<?>[] erased = new Class<?>[declared.parameterCount() + 1];
-        Arrays.fill(erased, Object.class);
-        final Class<?> type = declared.returnType();
-        return MethodType.methodType(type.isPrimitive() ? type : Object.class, erased);
+        return ModelUpdateBridgeSupport.findDep(target.dependencies(), Dep::owner, Dep::name, owner, name, false);
     }
 
     /**
@@ -1165,12 +1114,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             json.append(",\"docLastModified\":").append(frame == null ? "null" : frame.documentLastModified());
             json.append(",\"paramSetUpdateVersion\":")
                     .append(frame == null ? "null" : frame.parameterSetUpdateVersion());
-            if (post != null)
-                json.append(",\"postDigest\":\"")
-                        .append(HexFormat.of().formatHex(post))
-                        .append('\"');
-            if (failure != null)
-                json.append(",\"error\":\"").append(escape(describe(failure))).append('\"');
+            ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
             if (frame != null) {
                 json.append(",\"flags\":{");
                 json.append("\"modelEditing\":").append(frame.modelEditing());
@@ -1187,30 +1131,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 json.append('}');
             }
             json.append("}\n");
-            Files.writeString(
-                    Path.of(path),
-                    json.toString(),
-                    StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.APPEND);
+            ModelUpdateBridgeSupport.appendProbeLine(RESULT_PROPERTY, json, failures::increment);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             failures.increment();
         }
-    }
-
-    /** Exception class/message plus the top bridge frames, for offline diagnosis. */
-    private static String describe(final Throwable failure) {
-        final StringBuilder text = new StringBuilder(256).append(failure);
-        final StackTraceElement[] trace = failure.getStackTrace();
-        for (int i = 0; i < Math.min(trace.length, 4); i++) {
-            text.append(" @ ").append(trace[i]);
-        }
-        return text.toString();
-    }
-
-    private static String escape(final String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
     }
 
     /** Work counts only; no interaction benefit is inferred from them. */
