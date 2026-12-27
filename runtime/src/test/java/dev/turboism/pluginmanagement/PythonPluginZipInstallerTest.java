@@ -569,6 +569,90 @@ final class PythonPluginZipInstallerTest {
                 CubismVersionSidecar.Read.Absent.class, absentInspected.value().cubismSidecar());
     }
 
+    @Test
+    void stageValidatedZipAtomicallyMovesConfinedFileWithoutRescanning() throws Exception {
+        final Path staging = Files.createDirectories(tempDir.resolve("staging"));
+        final Path tempZip = Files.createTempFile(staging, "coord-download-", ".zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(tempZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.singlepass-py",
+                      "name": "Single Pass Python Plugin",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py"
+                    }
+                    """);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+        }
+
+        final long beforeInspect = PythonPluginZipInstaller.inspectZipCount();
+        final PythonPluginZipInstaller.InspectionResult inspected = PythonPluginZipInstaller.inspectZip(tempZip);
+        assertTrue(inspected.valid(), inspected.message());
+        assertEquals(beforeInspect + 1, PythonPluginZipInstaller.inspectZipCount());
+
+        final PythonPluginZipInstaller.ValidatedPythonZip validated = inspected.value();
+        final PythonPluginZipInstaller.PreparationResult staged =
+                PythonPluginZipInstaller.stageValidatedZip(tempZip, staging, validated, validated.zipSha256(), tempDir);
+        assertTrue(staged.accepted(), staged.message());
+        assertEquals(
+                beforeInspect + 1,
+                PythonPluginZipInstaller.inspectZipCount(),
+                "stageValidatedZip must not re-open or re-scan a confined validated ZIP");
+        assertFalse(Files.exists(tempZip), "Confined temp ZIP should be atomically moved to final target");
+        assertTrue(Files.isRegularFile(staged.prepared().stagedJar()));
+        assertEquals(validated.zipSha256(), staged.prepared().jarSha256());
+        assertEquals(validated.zipSize(), staged.prepared().jarSize());
+    }
+
+    @Test
+    void stageValidatedZipRejectsDigestMismatchAndSymlinkAndFallsBackOutsideStaging() throws Exception {
+        final Path staging = Files.createDirectories(tempDir.resolve("staging"));
+        final Path externalZip = tempDir.resolve("external-py.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(externalZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.confined-py",
+                      "name": "Confined Python Plugin",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py"
+                    }
+                    """);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+        }
+        final PythonPluginZipInstaller.ValidatedPythonZip validated =
+                PythonPluginZipInstaller.inspectZip(externalZip).value();
+        assertNotNull(validated);
+
+        // Digest mismatch is rejected
+        final PythonPluginZipInstaller.PreparationResult badDigest =
+                PythonPluginZipInstaller.stageValidatedZip(externalZip, staging, validated, "0".repeat(64), tempDir);
+        assertFalse(badDigest.accepted());
+        assertEquals("PLUGIN_STAGE_REJECTED", badDigest.code());
+
+        // External file falls back to safe isolated copy without moving externalZip
+        final PythonPluginZipInstaller.PreparationResult fallback = PythonPluginZipInstaller.stageValidatedZip(
+                externalZip, staging, validated, validated.zipSha256(), tempDir);
+        assertTrue(fallback.accepted(), fallback.message());
+        assertTrue(Files.isRegularFile(externalZip), "Fallback copy must leave external source intact");
+        assertTrue(Files.isRegularFile(fallback.prepared().stagedJar()));
+
+        // Symlink inside staging is rejected
+        final Path symlink = staging.resolve("linked.zip");
+        try {
+            Files.createSymbolicLink(symlink, externalZip);
+        } catch (UnsupportedOperationException unsupported) {
+            return;
+        }
+        final PythonPluginZipInstaller.PreparationResult symlinkRejected =
+                PythonPluginZipInstaller.stageValidatedZip(symlink, staging, validated, validated.zipSha256(), tempDir);
+        assertFalse(symlinkRejected.accepted());
+        assertEquals("PLUGIN_ZIP_UNREADABLE", symlinkRejected.code());
+    }
+
     private static Set<String> listPyStagingDirs(final Path dir) throws Exception {
         try (var stream = Files.list(dir)) {
             return stream.map(p -> p.getFileName().toString())

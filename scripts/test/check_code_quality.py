@@ -421,7 +421,7 @@ RUNTIME_JAVADOC_SUBDOMAINS = (*RUNTIME_JAVADOC_NAMED_SUBDOMAINS, "other")
 
 JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 247,
-    "ui": 126,
+    "ui": 125,
     "core": 37,
     "exportsettings": 20,
     "pluginmanagement": 23,
@@ -454,7 +454,7 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "exportsettings": 473,
     "pluginmanagement": 228,
     "update": 182,
-    "config": 96,
+    "config": 95,
     "mapping": 75,
     "kernel": 87,
     "runtime": 0,

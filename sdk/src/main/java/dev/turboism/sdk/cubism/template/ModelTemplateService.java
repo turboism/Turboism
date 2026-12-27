@@ -14,7 +14,7 @@ import java.util.Objects;
  * {@link dev.turboism.sdk.cubism.transaction.AuthoringTransactionService} transaction when one is
  * open on the calling thread, or runs in a standalone coordinator-managed Undo group otherwise.</p>
  */
-@CubismEditor
+@CubismEditor(from = "5.1.00")
 public interface ModelTemplateService {
 
     /**

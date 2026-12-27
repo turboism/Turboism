@@ -3,10 +3,13 @@ package dev.turboism.plugin.recentpreview;
 import dev.turboism.plugin.recentpreview.cache.PreviewCacheIndex;
 import dev.turboism.plugin.recentpreview.cache.PreviewCacheWriteResult;
 import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
@@ -50,8 +53,8 @@ import javax.swing.SwingUtilities;
  * service logs a warning and the plugin degrades to no capture/no popup.
  *
  * <p>Document open, save and active-document switches arrive as
- * {@link ProjectDocumentLifecycleEvent} states and model hooks, and AWT input idle callbacks
- * gate captures so rendering never collides with active canvas gestures.</p>
+ * {@link ProjectDocumentLifecycleEvent} and {@link ProjectFileLifecycleEvent} states, and AWT input
+ * idle callbacks gate captures so rendering never collides with active canvas gestures.</p>
  */
 public final class RecentPreviewPlugin implements CubismPlugin {
 
@@ -179,31 +182,46 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         return pendingDeferredCapture != null;
     }
 
-    // --- ModelFileHooks -----------------------------------------------------
+    // --- ProjectFileLifecycleEvent ------------------------------------------
 
-    @Override
-    public void beforeOpenModel(final ProjectFileOperation operation) {
-        fileNameHint = operation.fileName().isPresent() ? operation.fileName() : Optional.of(operation.displayName());
+    /**
+     * Captures the pending file-name hint before a model open or save operation completes.
+     *
+     * @param event the pre-operation project file lifecycle event
+     */
+    @SubscribeEvent
+    public void onProjectFileBefore(final ProjectFileLifecycleEvent.Before event) {
+        if (event == null || event.operation().kind() != ProjectContentKind.MODEL) {
+            return;
+        }
+        final ProjectFileOperation operation = event.operation();
+        if (operation.operation() == ProjectFileOperationType.OPEN
+                || operation.operation() == ProjectFileOperationType.SAVE) {
+            fileNameHint =
+                    operation.fileName().isPresent() ? operation.fileName() : Optional.of(operation.displayName());
+        }
     }
 
-    @Override
-    public void beforeSaveModel(final ProjectFileOperation operation) {
-        fileNameHint = operation.fileName().isPresent() ? operation.fileName() : Optional.of(operation.displayName());
-    }
-
-    @Override
-    public void onModelOpened(final ProjectContentSnapshot model) {
-        if (!enabled || model == null) return;
-        // Opening is as interactive as saving: an immediate render would collide with the
-        // user's first gesture on the fresh canvas, so it waits for the same idle gate.
-        noteActiveDocumentSwitch(model.name());
-        deferSavedPreview(model.name(), fileNameHint);
-    }
-
-    @Override
-    public void onModelSaved(final ProjectContentSnapshot model) {
-        if (!enabled || model == null) return;
-        deferSavedPreview(model.name(), fileNameHint);
+    /**
+     * Schedules an idle-safe preview capture when a model open or save operation completes.
+     *
+     * @param event the project file lifecycle event
+     */
+    @SubscribeEvent
+    public void onProjectFileLifecycle(final ProjectFileLifecycleEvent.On event) {
+        if (!enabled || event == null || event.operation().kind() != ProjectContentKind.MODEL) {
+            return;
+        }
+        final ProjectContentSnapshot model = event.content();
+        final ProjectFileOperationType operation = event.operation().operation();
+        if (operation == ProjectFileOperationType.OPEN) {
+            // Opening is as interactive as saving: an immediate render would collide with the
+            // user's first gesture on the fresh canvas, so it waits for the same idle gate.
+            noteActiveDocumentSwitch(model.name());
+            deferSavedPreview(model.name(), fileNameHint);
+        } else if (operation == ProjectFileOperationType.SAVE) {
+            deferSavedPreview(model.name(), fileNameHint);
+        }
     }
 
     /**
