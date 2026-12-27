@@ -35,7 +35,12 @@ public final class AcpToolLabels {
     private static final char FLATTENED_SEPARATOR = '_';
     private static final char DOTTED_SEPARATOR = '.';
 
-    /** Canonical dotted tool id together with its localized short name. */
+    /**
+     * Canonical dotted tool id together with its localized short name.
+     *
+     * @param id canonical dotted tool identifier
+     * @param name localized short display name
+     */
     public record Label(String id, String name) {}
 
     private AcpToolLabels() {}
