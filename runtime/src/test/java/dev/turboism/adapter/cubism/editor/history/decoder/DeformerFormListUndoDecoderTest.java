@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -124,8 +125,12 @@ class DeformerFormListUndoDecoderTest {
         final var change = detail.changes().get(0);
         assertEquals(HistoryChange.Operation.SET, change.operation());
         assertEquals("controlPointPositions", change.property().orElseThrow());
-        assertEquals("points=4", change.before().orElseThrow());
-        assertEquals("points=4;changed=2", change.after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", "4"),
+                change.before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "4", "2"),
+                change.after().orElseThrow());
     }
 
     @Test
