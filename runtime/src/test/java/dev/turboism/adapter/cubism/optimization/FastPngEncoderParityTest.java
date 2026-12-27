@@ -129,6 +129,15 @@ final class FastPngEncoderParityTest {
         };
 
         assertSubimageRejected(nonZeroOrigin, "non-zero-origin ARGB raster");
+
+        final WritableRaster smaller = parent.getRaster().createWritableChild(0, 0, 4, 4, 0, 0, null);
+        final BufferedImage mismatchedRasterSize = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB) {
+            @Override
+            public WritableRaster getRaster() {
+                return smaller;
+            }
+        };
+        assertSubimageRejected(mismatchedRasterSize, "raster dimensions smaller than image");
     }
 
     @Test
@@ -391,6 +400,35 @@ final class FastPngEncoderParityTest {
         assertThrows(IllegalStateException.class, () -> FastPngEncoder.releaseZlibDeflater(failingReset));
         assertEquals(1, failedEnds.get(), "Deflater must be ended when reset() throws");
         assertEquals(FastPngEncoder.DEFLATER_POOL_CAPACITY, FastPngEncoder.pooledZlibDeflaterCount());
+    }
+
+    @Test
+    void sequentialStreamEncodeMatchesBytesAcrossOverflowChunksAndHonorsInterrupt() throws IOException {
+        final int width = 800;
+        final int height = 400;
+        final int[] pixels = new int[width * height];
+        final Random rng = new Random(0xC404C3D1L);
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = rng.nextInt();
+        }
+
+        final byte[] expected = FastPngEncoder.encodeArgbToBytes(pixels, width, height, false, false);
+        assertTrue(expected.length > FastPngEncoder.INITIAL_IDAT_BYTES, "Test payload must span multiple IDAT chunks");
+
+        final ByteArrayOutputStream streamed = new ByteArrayOutputStream();
+        assertTrue(FastPngEncoder.encodeArgbToStreamSequential(pixels, width, height, streamed, true));
+        assertArrayEquals(expected, streamed.toByteArray());
+        assertEquals(FastPngEncoder.INITIAL_IDAT_BYTES, FastPngEncoder.retainedIdatCapacityOnCurrentThread());
+
+        final ByteArrayOutputStream abortedOut = new ByteArrayOutputStream();
+        Thread.currentThread().interrupt();
+        try {
+            assertFalse(FastPngEncoder.encodeArgbToStreamSequential(pixels, width, height, abortedOut, true));
+            assertTrue(Thread.currentThread().isInterrupted());
+            assertEquals(0, abortedOut.size());
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     private static void assertSubimageRejected(final BufferedImage image, final String label) throws IOException {
