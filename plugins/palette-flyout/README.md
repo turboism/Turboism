@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: palette, flyout, workflow, floating-window
-turboismApi: "[0.70.11,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: false
 interface: embedded
 ---
@@ -32,12 +32,13 @@ Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes an
 
 - Discovers native Cubism palette tabs (Project, Parts, Deformer, Parameter, Inspector, Tool Details, Log, and more) and custom Turboism tabs in the active workspace.
 - Places native HiDPI icon buttons in a fixed order on the right-side vertical tool strip beside the modeling canvas.
-- Borrows the live palette component into a shared reusable flyout window so native controls and Turboism enhancements (such as palette filter boxes) stay synchronized in real time.
-- Restores the palette component cleanly to its original dock container when dismissed, switched, or disabled.
+- Mounts live native Cubism palettes (**Parameter**, **Parts**, **Deformer**, and others) through a shared component portal so docked tabs and sidebar flyouts coexist in real time with optional scroll, selection, filter-box, and expand-state synchronization controls in Plugin Settings.
+- Reuses Cubism's native search bar in Parts palettes and places the Parameter filter box at the top above the keyform toolbar with an auto-hiding clear button.
+- Restores shared palette components cleanly to their original dock container when dismissed, switched, or disabled.
 
 ## Requirements and compatibility
 
-- Turboism API `[0.70.11,)`
+- Turboism API `[0.70.20,)`
 - Live2D Cubism Editor `5.2.00` – `5.3.05` (full-feature support)
 
 <!-- compatibility:begin -->
@@ -94,6 +95,8 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 ### 0.68.17
 
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
+- Coexist docked and sidebar flyout palette views through a shared live portal with independent scroll, selection, filter-box, and expand-state isolation (configurable under View Synchronization in Plugin Settings, all unchecked by default).
+- Reuse Cubism's native search controls in Parts palettes, place the Parameter filter box above the top toolbar, and refine the filter clear button hit area and cursor stability.
 
 ### 0.68.16
 

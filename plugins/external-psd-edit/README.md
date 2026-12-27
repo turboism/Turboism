@@ -141,6 +141,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log with t
 ### 0.68.7
 
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
+- Explicitly classify host-local external editor executable keys as non-portable during profile bundle export/import.
 
 ### 0.68.6
 

@@ -17,13 +17,14 @@ public final class LogPaletteHostStructure {
 
     public static final String FILTERED_TEXT_PANE_KEY = "turboism.paletteFilter.filteredTextPane";
     public static final String FILTER_WRAPPER_MARKER_KEY = "turboism.paletteFilter.wrapper";
+    private static final String FLYOUT_WINDOW_PROPERTY = "turboism.verticalToolbar.flyoutWindow";
 
     private LogPaletteHostStructure() {}
 
-    /** Finds the non-editable Log text pane in the visible Cubism main frame. */
+    /** Finds the non-editable Log text pane in any visible Cubism frame or sidebar flyout window. */
     public static JTextPane findLogTextPane() {
         for (Window window : Window.getWindows()) {
-            if (!window.isVisible() || !window.getClass().getName().startsWith(CubismPaletteHostProfile.FRAME_PREFIX)) {
+            if (!isSearchableHostWindow(window)) {
                 continue;
             }
             final JTextPane pane = findLogTextPane(window);
@@ -32,6 +33,18 @@ public final class LogPaletteHostStructure {
             }
         }
         return null;
+    }
+
+    private static boolean isSearchableHostWindow(final Window window) {
+        if (window == null || !window.isVisible()) {
+            return false;
+        }
+        if (window.getClass().getName().startsWith(CubismPaletteHostProfile.FRAME_PREFIX)) {
+            return true;
+        }
+        return window instanceof javax.swing.RootPaneContainer rpc
+                && rpc.getRootPane() != null
+                && Boolean.TRUE.equals(rpc.getRootPane().getClientProperty(FLYOUT_WINDOW_PROPERTY));
     }
 
     /** Finds a host-shaped Log text pane below one component. */

@@ -202,6 +202,8 @@ final class FilteredTreeModel implements TreeModel {
 
 final class PaletteTreeFilter {
 
+    private static final int MAX_EXPAND_ROWS = 2_000;
+
     private PaletteTreeFilter() {}
 
     /**
@@ -234,6 +236,15 @@ final class PaletteTreeFilter {
             final PaletteFilterState state,
             final JTree tree,
             final String text) {
+        applyTreeFilter(host, state, tree, text, false);
+    }
+
+    static void applyTreeFilter(
+            final PaletteFilterHostOperations host,
+            final PaletteFilterState state,
+            final JTree tree,
+            final String text,
+            final boolean transientRender) {
         try {
             if (tree == null) {
                 return;
@@ -255,12 +266,21 @@ final class PaletteTreeFilter {
                     state.filteredTreeModel = null;
                 }
                 state.treeModel = current;
-                applyTreeFilter(host, state, tree, text);
+                state.unfilteredExpandedPaths = captureExpandedPaths(tree);
+                applyTreeFilter(host, state, tree, text, transientRender);
                 return;
             }
             if (keyword.isEmpty()) {
-                restoreOriginalDeformerTree(state, tree);
-                host.lastAttachStatus.put(state.kind, "tree-filter keyword= restored");
+                if (transientRender) {
+                    if (tree.getModel() != original) {
+                        tree.setModel(original);
+                        restoreExpandedPaths(tree, state.unfilteredExpandedPaths);
+                        PaletteComponentFinder.refreshTableModel(state.table);
+                    }
+                } else {
+                    restoreOriginalDeformerTree(state, tree);
+                    host.lastAttachStatus.put(state.kind, "tree-filter keyword= restored");
+                }
                 return;
             }
             // Fail closed unless the exact-version node→source accessor binding is available:
@@ -273,13 +293,18 @@ final class PaletteTreeFilter {
                 host.lastAttachStatus.put(state.kind, nodeSourceUnavailable);
                 return;
             }
+            if (!transientRender && current == original) {
+                state.unfilteredExpandedPaths = captureExpandedPaths(tree);
+            }
             final FilteredTreeModel filtered;
-            if (current instanceof FilteredTreeModel existing
-                    && existing == state.filteredTreeModel
-                    && existing.delegate == original
-                    && !existing.disposed) {
-                filtered = existing;
+            if (state.filteredTreeModel != null
+                    && state.filteredTreeModel.delegate == original
+                    && !state.filteredTreeModel.disposed) {
+                filtered = state.filteredTreeModel;
                 filtered.setKeyword(keyword);
+                if (tree.getModel() != filtered) {
+                    tree.setModel(filtered);
+                }
             } else {
                 filtered = new FilteredTreeModel(original, keyword, host::deformerNodeSearchText);
                 final FilteredTreeModel previous = state.filteredTreeModel;
@@ -291,12 +316,14 @@ final class PaletteTreeFilter {
             }
             expandFilteredTree(tree);
             PaletteComponentFinder.refreshTableModel(state.table);
-            host.lastAttachStatus.put(
-                    state.kind,
-                    "tree-filter keyword=" + keyword
-                            + " original=" + original.getClass().getSimpleName()
-                            + " treeRows=" + tree.getRowCount()
-                            + " tableRows=" + (state.table == null ? -1 : state.table.getRowCount()));
+            if (!transientRender) {
+                host.lastAttachStatus.put(
+                        state.kind,
+                        "tree-filter keyword=" + keyword
+                                + " original=" + original.getClass().getSimpleName()
+                                + " treeRows=" + tree.getRowCount()
+                                + " tableRows=" + (state.table == null ? -1 : state.table.getRowCount()));
+            }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             host.lastAttachStatus.put(
@@ -305,8 +332,34 @@ final class PaletteTreeFilter {
         }
     }
 
+    static List<TreePath> captureExpandedPaths(final JTree tree) {
+        if (tree == null) {
+            return List.of();
+        }
+        final List<TreePath> expanded = new ArrayList<>();
+        final int rowCount = Math.min(tree.getRowCount(), MAX_EXPAND_ROWS);
+        for (int row = 0; row < rowCount; row++) {
+            final TreePath path = tree.getPathForRow(row);
+            if (path != null && tree.isExpanded(path)) {
+                expanded.add(path);
+            }
+        }
+        return List.copyOf(expanded);
+    }
+
+    static void restoreExpandedPaths(final JTree tree, final List<TreePath> expanded) {
+        if (tree == null || expanded == null || expanded.isEmpty()) {
+            return;
+        }
+        for (final TreePath path : expanded) {
+            if (path != null) {
+                tree.expandPath(path);
+            }
+        }
+    }
+
     static void expandFilteredTree(final JTree tree) {
-        for (int row = 0; row < tree.getRowCount() && row < 2_000; row++) {
+        for (int row = 0; row < tree.getRowCount() && row < MAX_EXPAND_ROWS; row++) {
             tree.expandRow(row);
         }
     }
@@ -318,6 +371,7 @@ final class PaletteTreeFilter {
         final TreeModel original = state.treeModel;
         if (original != null && tree.getModel() != original) {
             tree.setModel(original);
+            restoreExpandedPaths(tree, state.unfilteredExpandedPaths);
             PaletteComponentFinder.refreshTableModel(state.table);
         }
         if (state.filteredTreeModel != null) {

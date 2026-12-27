@@ -227,6 +227,7 @@ Offline follow-up: parallel requests below 32 items try serial packing first and
 ### 0.68.6
 
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
+- Explicitly declare `layout-mode` as a portable typed configuration key for profile bundle export/import.
 
 ### 0.68.5
 

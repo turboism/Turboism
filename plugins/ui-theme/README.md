@@ -113,6 +113,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 ### 0.68.7
 
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
+- Explicitly declare theme selection and native deformer color keys as portable typed configuration keys for profile bundle export/import.
 
 ### 0.68.6
 

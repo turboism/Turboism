@@ -305,6 +305,114 @@ final class PaletteFlyoutPluginTest {
         assertTrue(contributedSettings.isEmpty());
     }
 
+    @Test
+    void viewOptionSettingsContributeTogglesAndReopenOpenFlyoutsWithUpdatedRequest() {
+        final List<PaletteTabInfo> tabs =
+                List.of(new PaletteTabInfo("native.param", "Parameter", false, PaletteTabInfo.Kind.PARAMETER));
+        final List<PaletteFlyoutRequest> openedRequests = new ArrayList<>();
+        final AtomicInteger closeCount = new AtomicInteger();
+        final List<SettingsContribution> contributedSettings = new ArrayList<>();
+        final Map<String, String> storedConfig = new LinkedHashMap<>();
+
+        final UiHostCapabilityService uiHost = (UiHostCapabilityService) Proxy.newProxyInstance(
+                UiHostCapabilityService.class.getClassLoader(),
+                new Class<?>[] {UiHostCapabilityService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "listPaletteTabs" -> tabs;
+                    case "openPaletteFlyout" -> {
+                        openedRequests.add((PaletteFlyoutRequest) args[0]);
+                        yield (Registration) closeCount::incrementAndGet;
+                    }
+                    case "contributeVerticalToolbar" -> (Registration) () -> {};
+                    case "contributeSettings" -> {
+                        final SettingsContribution contribution = (SettingsContribution) args[0];
+                        contributedSettings.add(contribution);
+                        yield (Registration) () -> contributedSettings.remove(contribution);
+                    }
+                    default -> null;
+                });
+        final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
+        final PluginContext context = stubContext(uiHost, actions, storedConfig);
+
+        final PaletteFlyoutPlugin plugin = new PaletteFlyoutPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        final List<String> orderedIds = contributedSettings.stream()
+                .sorted(java.util.Comparator.comparingInt(c -> c.index().orElse(Integer.MAX_VALUE)))
+                .map(SettingsContribution::id)
+                .toList();
+        assertEquals(
+                List.of(
+                        "palette-flyout.section.sync",
+                        "palette-flyout.sync-scroll-position",
+                        "palette-flyout.sync-selection",
+                        "palette-flyout.sync-filter",
+                        "palette-flyout.sync-expand-state",
+                        "palette-flyout.section.groups",
+                        "palette-flyout.note",
+                        PaletteFlyoutSettings.controlIdFor("native.param")),
+                orderedIds);
+
+        final SettingsControl.Toggle scrollToggle =
+                findToggleById(contributedSettings, "palette-flyout.sync-scroll-position");
+        final SettingsControl.Toggle selectionToggle =
+                findToggleById(contributedSettings, "palette-flyout.sync-selection");
+        final SettingsControl.Toggle filterToggle = findToggleById(contributedSettings, "palette-flyout.sync-filter");
+        final SettingsControl.Toggle expandToggle =
+                findToggleById(contributedSettings, "palette-flyout.sync-expand-state");
+        assertFalse(scrollToggle.binding().read());
+        assertFalse(selectionToggle.binding().read());
+        assertFalse(filterToggle.binding().read());
+        assertFalse(expandToggle.binding().read());
+
+        final String paramActionId = PaletteFlyoutPlugin.ACTION_ID_PREFIX
+                + PaletteIconCatalog.buttonIdFor(tabs.get(0).paletteId());
+        actions.get(paramActionId).handler().accept(null);
+        assertEquals(1, openedRequests.size());
+        assertFalse(openedRequests.get(0).syncScrollPosition());
+        assertFalse(openedRequests.get(0).syncSelection());
+        assertFalse(openedRequests.get(0).syncFilter());
+        assertFalse(openedRequests.get(0).syncExpandState());
+
+        scrollToggle.binding().write(true);
+        assertEquals("true", storedConfig.get(PaletteFlyoutSettings.SYNC_SCROLL_KEY));
+        assertEquals(1, closeCount.get());
+        assertEquals(2, openedRequests.size());
+        assertTrue(openedRequests.get(1).syncScrollPosition());
+
+        selectionToggle.binding().write(true);
+        assertEquals("true", storedConfig.get(PaletteFlyoutSettings.SYNC_SELECTION_KEY));
+        assertEquals(2, closeCount.get());
+        assertEquals(3, openedRequests.size());
+        assertTrue(openedRequests.get(2).syncSelection());
+
+        filterToggle.binding().write(true);
+        assertEquals("true", storedConfig.get(PaletteFlyoutSettings.SYNC_FILTER_KEY));
+        assertEquals(3, closeCount.get());
+        assertEquals(4, openedRequests.size());
+        assertTrue(openedRequests.get(3).syncFilter());
+
+        expandToggle.binding().write(true);
+        assertEquals("true", storedConfig.get(PaletteFlyoutSettings.SYNC_EXPAND_KEY));
+        assertEquals(4, closeCount.get());
+        assertEquals(5, openedRequests.size());
+        assertTrue(openedRequests.get(4).syncExpandState());
+
+        plugin.disable();
+    }
+
+    private static SettingsControl.Toggle findToggleById(
+            final List<SettingsContribution> contributions, final String id) {
+        return contributions.stream()
+                .map(SettingsContribution::control)
+                .filter(SettingsControl.Toggle.class::isInstance)
+                .map(SettingsControl.Toggle.class::cast)
+                .filter(toggle -> id.equals(toggle.id()))
+                .findFirst()
+                .orElseThrow();
+    }
+
     private static SettingsControl.Choice findChoiceByLabel(
             final List<SettingsContribution> contributions, final String label) {
         return contributions.stream()
