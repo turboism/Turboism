@@ -237,7 +237,7 @@ final class McpDocumentFileSchemas {
                 required.addAll(List.of("grantId", "documentSnapshotId"));
                 title = "Replace linked model on an animation track";
                 description =
-                        "Invokes typed REPLACE_MODEL on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[cmo3] and a current documents.read snapshot. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name). EXTERNAL_SIDE_EFFECT, no Undo. No raw paths/handles.";
+                        "Invokes typed REPLACE_MODEL on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[cmo3] and a current documents.read snapshot. Requires cubism.write permission. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name). Synchronizes CResourceManager/rootGroup, reloads model cache, and wraps changes in a native Undo transaction. No raw paths/handles.";
             }
             case McpDocumentFileDomain.REPLACE_MODEL_RESOURCE -> {
                 input.put("grantId", text(128));
@@ -246,7 +246,7 @@ final class McpDocumentFileSchemas {
                 required.addAll(List.of("grantId", "documentSnapshotId"));
                 title = "Replace source model resource on an animation track";
                 description =
-                        "Invokes typed REPLACE_MODEL_RESOURCE on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[cmo3] and a current documents.read snapshot. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name). EXTERNAL_SIDE_EFFECT, no Undo. No raw paths/handles.";
+                        "Invokes typed REPLACE_MODEL_RESOURCE on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[cmo3] and a current documents.read snapshot. Requires cubism.write permission. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name). Updates srcFile, triggers native model cache reload, synchronizes resource map, and wraps changes in a native Undo transaction. No raw paths/handles.";
             }
             case McpDocumentFileDomain.EXPORT_PART_PACKAGE -> {
                 input.put("grantId", text(128));

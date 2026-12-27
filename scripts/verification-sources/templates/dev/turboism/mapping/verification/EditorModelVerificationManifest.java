@@ -1279,8 +1279,11 @@ public final class EditorModelVerificationManifest {
                                                                                                                             .LOOP_MOTION_EDIT_ASSIST_EXTENSION_ALIASES),
                                                                                                             EditorAnimationSceneOperationSelectorContract
                                                                                                                     .EVAL_REQUIRED_ALIASES)))),
-                                                                            EditorAnimationResourceSelectorContract
-                                                                                    .WRITE_REQUIRED_ALIASES)),
+                                                                            union(
+                                                                                    EditorAnimationResourceSelectorContract
+                                                                                            .WRITE_REQUIRED_ALIASES,
+                                                                                    EditorAnimationResourceSelectorContract
+                                                                                            .RESET_ALL_VIEW_CONTEXT_EXTENSION_ALIASES))),
                                                             EditorModelInstanceReadSelectorContract.REQUIRED_ALIASES)),
                                             union(
                                                     union(
@@ -3457,6 +3460,7 @@ public final class EditorModelVerificationManifest {
         return unionAll(
                 cubism5_1_02Aliases(),
                 EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES,
+                EditorAnimationResourceSelectorContract.RESET_ALL_VIEW_CONTEXT_EXTENSION_ALIASES,
                 Set.of(
                         "cubism.editor-history.semantic.add-remove.marker-attr.class",
                         "cubism.editor-history.semantic.add-remove.marker-attr.item",

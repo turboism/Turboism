@@ -37,9 +37,11 @@ final class EditorAnimationResourceAccess {
     private static final int MAX_TRACK_DEPTH = 64;
 
     private final EditorTimelineAccessCore core;
+    private final EditorAnimationModelReplacementService replacementService;
 
     EditorAnimationResourceAccess(final EditorTimelineAccessCore core) {
         this.core = Objects.requireNonNull(core, "core");
+        this.replacementService = new EditorAnimationModelReplacementService(this.core);
     }
 
     AnimationResourceTree resources(final Object animation) {
@@ -122,32 +124,8 @@ final class EditorAnimationResourceAccess {
                 throw new IllegalArgumentException(
                         "Animation resource entry is not file-backed and cannot be relinked: " + resourceGuid);
             }
-            final Object rawPreviousFile =
-                    core.resolver.invoke("cubism.editor-model.resource-ref.src-file", resourceRef);
-            final File previousFile = rawPreviousFile instanceof File f ? f : null;
             final Object hostSceneDoc = core.anySceneDocument(fileContent);
-            core.writeWithLambdaUndo(
-                    hostSceneDoc,
-                    resourceManager,
-                    "Turboism: Relink Animation Resource",
-                    () -> {
-                        core.resolver.invoke(
-                                "cubism.editor-model.resource-file.set-src-file", resourceRef, previousFile);
-                        core.resolver.invoke("cubism.editor-model.resource-file.fire-reload", resourceRef);
-                        core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                    },
-                    () -> {
-                        core.resolver.invoke("cubism.editor-model.resource-file.set-src-file", resourceRef, newFile);
-                        core.resolver.invoke("cubism.editor-model.resource-file.fire-reload", resourceRef);
-                        core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                    },
-                    () -> {
-                        core.resolver.invoke("cubism.editor-model.resource-file.set-src-file", resourceRef, newFile);
-                        core.resolver.invoke("cubism.editor-model.resource-file.fire-reload", resourceRef);
-                        core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                    },
-                    () -> Objects.equals(
-                            newFile, core.resolver.invoke("cubism.editor-model.resource-ref.src-file", resourceRef)));
+            replacementService.relinkResource(hostSceneDoc, animation, resourceRef, newFile, false);
             return findProjectedEntry(readTreeOnHostThread(animation), resourceGuid);
         });
     }
