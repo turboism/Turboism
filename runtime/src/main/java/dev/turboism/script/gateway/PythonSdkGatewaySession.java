@@ -1157,8 +1157,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @return serialized wire return value
      * @throws Exception if receiver decoding, overload resolution, permission checks, or invocation fail
      */
-    // Reflective overload dispatch converts wire arguments to erased target parameter types.
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public Object handleOverload(
             final String ownerBinaryName, final String memberName, final Object wireReceiver, final List<?> wireArgs)
             throws Exception {
@@ -1177,6 +1175,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     }
 
+    // Reflective overload dispatch converts wire arguments to erased target parameter types.
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Object handleOverloadInternal(
             final String ownerBinaryName,
