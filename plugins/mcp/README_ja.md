@@ -44,7 +44,7 @@ interface: swing
 
 <!-- compatibility:begin -->
 **Cubism Editor バージョン対応（自動生成）：** 全審査済みバージョン（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05、21 個の正確なバージョン）.
-全機能（審査済みバージョン）：5.3.00–5.3.05。
+全機能（審査済みバージョン）：5.3.05。
 - アルファ合成（ブレンドモード） のみ 5.3.00–5.3.05（[Cubism 5.3.00 でBlend modes (independent RGB & Alpha composition)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 描画オブジェクトアルファ合成書き込み のみ 5.3.00–5.3.05（[Cubism 5.3.00 でBlend modes (independent RGB & Alpha composition)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - パーツクリッピングマスク ID のみ 5.3.00–5.3.05（[Cubism 5.3.00 でPart offscreen drawing (part opacity and clipping masks)を追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
@@ -55,8 +55,6 @@ interface: swing
 - 自動揺れバインド 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自動揺れ設定 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 揺れ変形設定 対象外 5.0.00–5.0.06（[Cubism 5.1.00 でAuto sway (Yure) generationを追加](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
-- MCP Editor コマンド実行 対象外 5.0.00–5.0.06
-- MCP Editor コマンド一覧 対象外 5.0.00–5.0.06
 完全なマトリクス: [compatibility matrix](../../compatibility/cubism/plugins_ja.md)
 <!-- compatibility:end -->
 

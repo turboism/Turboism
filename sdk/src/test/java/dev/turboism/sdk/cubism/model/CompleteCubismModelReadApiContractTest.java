@@ -79,6 +79,8 @@ class CompleteCubismModelReadApiContractTest {
                 "textures",
                 "update",
                 "updateHostConflictPolygons",
+                "validateDeformers",
+                "validateParameterMappings",
                 "warpDeformers");
         assertMethods(
                 CubismRenderedPixels.class, "argb", "argbAt", "equals", "hashCode", "height", "toString", "width");

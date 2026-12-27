@@ -49,6 +49,8 @@ final class McpOwUserDataTools {
     }
 
     McpToolCatalog tools() {
+        final List<String> versions = McpVersionMatrix.capability("cubism.ow.userdata");
+        final List<String> coreVersions = McpVersionMatrix.operationStep("ow.userdata.core");
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
@@ -62,6 +64,31 @@ final class McpOwUserDataTools {
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        "cubism.ow.userdata",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_LIST,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Lists loaded UserData entries in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_IMPORT,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Imports a userdata3.json file through an authorized READ grant."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_UNLOAD,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Unloads active UserData from Original Workflow Viewer."))),
                 execution,
                 this::dispatch)));
     }

@@ -220,6 +220,8 @@ class SwingFlatLafHostOperationsTest {
         Map<String, String> baseline = host.capture();
 
         host.replace(Map.of("CubismCommon.blue", "#112233"));
+        assertTrue(ThemeRuntimeProperties.isPublished());
+        assertTrue(ThemeRuntimeProperties.flush());
         assertTrue(java.nio.file.Files.exists(ThemeRuntimeProperties.path()));
         try {
             host.restore(baseline);
@@ -230,6 +232,8 @@ class SwingFlatLafHostOperationsTest {
 
         assertEquals(new Color(1, 2, 3), UIManager.get("CubismCommon.blue"));
         assertEquals("native-panel", UIManager.get("Panel.background"));
+        assertFalse(ThemeRuntimeProperties.isPublished());
+        assertTrue(ThemeRuntimeProperties.flush());
         assertFalse(java.nio.file.Files.exists(ThemeRuntimeProperties.path()));
     }
 
@@ -240,6 +244,8 @@ class SwingFlatLafHostOperationsTest {
                 new SwingFlatLafHostOperations(getClass().getClassLoader());
 
         host.replace(Map.of("CubismCommon.blue", "#112233"));
+        assertTrue(ThemeRuntimeProperties.isPublished());
+        assertTrue(ThemeRuntimeProperties.flush());
         assertTrue(java.nio.file.Files.exists(ThemeRuntimeProperties.path()));
 
         // refresh() requires the host FlatLaf class, absent from the unit-test
@@ -252,6 +258,47 @@ class SwingFlatLafHostOperationsTest {
         }
 
         assertFalse(UIManager.getDefaults().containsKey("CubismCommon.blue"));
+        assertFalse(ThemeRuntimeProperties.isPublished());
+        assertTrue(ThemeRuntimeProperties.flush());
         assertFalse(java.nio.file.Files.exists(ThemeRuntimeProperties.path()));
+    }
+
+    @Test
+    void replaceRestoreAndRestoreNativePerformZeroDiskIoOnTheEdtAndPreserveFinalState() throws Exception {
+        final List<Thread> ioThreads = java.util.Collections.synchronizedList(new ArrayList<>());
+        ThemeRuntimeProperties.setIoThreadObserverForTest(ioThreads::add);
+        try {
+            final SwingFlatLafHostOperations host = new SwingFlatLafHostOperations(flatLafLoader());
+            final Map<String, String> baseline = host.capture();
+
+            for (int i = 0; i < 20; i++) {
+                host.replace(Map.of("CubismCommon.blue", String.format("#%02X%02X%02X", i, i + 1, i + 2)));
+                assertTrue(ThemeRuntimeProperties.isPublished());
+                host.restoreNative();
+                assertFalse(ThemeRuntimeProperties.isPublished());
+            }
+            assertTrue(ThemeRuntimeProperties.flush());
+            assertFalse(java.nio.file.Files.exists(ThemeRuntimeProperties.path()));
+            assertFalse(ThemeRuntimeProperties.isPublished());
+
+            host.replace(Map.of("CubismCommon.blue", "#ABCDEF"));
+            host.restore(baseline);
+            host.replace(Map.of("CubismCommon.blue", "#123456"));
+            assertTrue(ThemeRuntimeProperties.isPublished());
+            assertTrue(ThemeRuntimeProperties.flush());
+            assertTrue(java.nio.file.Files.exists(ThemeRuntimeProperties.path()));
+            assertTrue(java.nio.file.Files.readString(ThemeRuntimeProperties.path())
+                    .contains("CubismCommon.blue=#123456"));
+
+            assertFalse(ioThreads.isEmpty(), "expected off-EDT disk I/O operations to be recorded");
+            for (final Thread thread : ioThreads) {
+                assertFalse(
+                        javax.swing.SwingUtilities.isEventDispatchThread() && thread == Thread.currentThread(),
+                        "disk I/O must never run on the EDT");
+                assertEquals("turboism-theme-properties-io", thread.getName());
+            }
+        } finally {
+            ThemeRuntimeProperties.setIoThreadObserverForTest(null);
+        }
     }
 }

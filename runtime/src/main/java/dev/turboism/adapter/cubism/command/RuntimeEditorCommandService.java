@@ -8,13 +8,19 @@ import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.command.EditorCreateSceneFromSoundsRequest;
+import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
@@ -491,6 +497,107 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             case EXPORT_SCENE_AS_VIDEO -> ExportLifecycleEvent.Kind.VIDEO;
             default -> null;
         };
+    }
+
+    @Override
+    public EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (!active.getAsBoolean()) {
+            return new EditorModelingStatisticsResult(
+                    result(request.commandId(), EditorCommandResult.Status.UNAVAILABLE), Optional.empty());
+        }
+        try {
+            requireParameterizedPermissions(request);
+        } catch (CubismPermissionException exception) {
+            return new EditorModelingStatisticsResult(
+                    result(request.commandId(), EditorCommandResult.Status.PERMISSION_DENIED), Optional.empty());
+        }
+        return runStructuredWithLifecycle(
+                request,
+                () -> {
+                    try {
+                        return adapter.executeModelingStatistics(request);
+                    } catch (RuntimeException exception) {
+                        return new EditorModelingStatisticsResult(
+                                result(request.commandId(), EditorCommandResult.Status.FAILED), Optional.empty());
+                    }
+                },
+                EditorModelingStatisticsResult::executed);
+    }
+
+    @Override
+    public EditorDeformerValidationResult executeDeformerValidation(final EditorValidateDeformerDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (!active.getAsBoolean()) {
+            return new EditorDeformerValidationResult(
+                    result(request.commandId(), EditorCommandResult.Status.UNAVAILABLE), Optional.empty());
+        }
+        try {
+            requireParameterizedPermissions(request);
+        } catch (CubismPermissionException exception) {
+            return new EditorDeformerValidationResult(
+                    result(request.commandId(), EditorCommandResult.Status.PERMISSION_DENIED), Optional.empty());
+        }
+        return runStructuredWithLifecycle(
+                request,
+                () -> {
+                    try {
+                        return adapter.executeDeformerValidation(request);
+                    } catch (RuntimeException exception) {
+                        return new EditorDeformerValidationResult(
+                                result(request.commandId(), EditorCommandResult.Status.FAILED), Optional.empty());
+                    }
+                },
+                EditorDeformerValidationResult::executed);
+    }
+
+    @Override
+    public EditorParameterMappingValidationResult executeParameterMappingValidation(
+            final EditorValidateParameterMappingDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (!active.getAsBoolean()) {
+            return new EditorParameterMappingValidationResult(
+                    result(request.commandId(), EditorCommandResult.Status.UNAVAILABLE), Optional.empty());
+        }
+        try {
+            requireParameterizedPermissions(request);
+        } catch (CubismPermissionException exception) {
+            return new EditorParameterMappingValidationResult(
+                    result(request.commandId(), EditorCommandResult.Status.PERMISSION_DENIED), Optional.empty());
+        }
+        return runStructuredWithLifecycle(
+                request,
+                () -> {
+                    try {
+                        return adapter.executeParameterMappingValidation(request);
+                    } catch (RuntimeException exception) {
+                        return new EditorParameterMappingValidationResult(
+                                result(request.commandId(), EditorCommandResult.Status.FAILED), Optional.empty());
+                    }
+                },
+                EditorParameterMappingValidationResult::executed);
+    }
+
+    private void requireParameterizedPermissions(final EditorParameterizedRequest request) {
+        for (String permission : parameterizedPermissions(request.command())) {
+            permissions.require(permission, "cubism.editor-command." + request.commandId());
+        }
+    }
+
+    private <R> R runStructuredWithLifecycle(
+            final EditorParameterizedRequest request,
+            final java.util.function.Supplier<R> action,
+            final java.util.function.Predicate<R> succeeded) {
+        final CubismOperation semanticOperation = semanticOperationOf(request.command());
+        if (semanticOperation == null || semanticLifecycle == null) {
+            return action.get();
+        }
+        return semanticLifecycle.runWithOutcome(
+                semanticOperation,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of(request.commandId()),
+                action,
+                succeeded);
     }
 
     private EditorCommandResult runParameterizedWithLifecycle(

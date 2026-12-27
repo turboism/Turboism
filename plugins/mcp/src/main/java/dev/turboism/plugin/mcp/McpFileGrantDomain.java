@@ -43,15 +43,33 @@ final class McpFileGrantDomain implements AutoCloseable {
     }
 
     McpToolCatalog tools() {
+        final String capabilityId = "cubism.editor-ui.file-commands";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
         var tools = new ArrayList<McpRegisteredTool>();
-        for (String name : List.of(REQUEST, STATUS, REVOKE))
+        for (String name : List.of(REQUEST, STATUS, REVOKE)) {
+            final boolean isRead = name.equals(STATUS);
+            final McpOperationEffect effect =
+                    isRead ? McpOperationEffect.READ : McpOperationEffect.EXTERNAL_SIDE_EFFECT;
+            final String operation =
+                    name.equals(REQUEST) ? "request_grant" : (isRead ? "grant_status" : "revoke_grant");
             tools.add(McpRegisteredTool.typed(
                     McpFileGrantSchemas.definition(name),
-                    name.equals(STATUS) ? McpOperationEffect.READ : McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                    effect,
                     McpExecutionAffinity.DIRECT,
-                    name.equals(STATUS),
+                    isRead,
+                    McpVersionSupport.exact(
+                            capabilityId,
+                            versions,
+                            List.of(McpVersionSupport.OperationSupport.available(
+                                    operation,
+                                    effect,
+                                    isRead,
+                                    McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                    versions,
+                                    "Session-scoped user file access grant operation " + operation))),
                     execution,
                     args -> call(name, args)));
+        }
         return McpToolCatalog.of(tools);
     }
 
