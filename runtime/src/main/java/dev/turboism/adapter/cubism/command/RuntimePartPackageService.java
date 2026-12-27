@@ -49,6 +49,17 @@ public final class RuntimePartPackageService implements PartPackageService {
         this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
     }
 
+    /**
+     * Derives a lightweight part-package service view sharing this service's command pipeline,
+     * adapter, file resolver, and active scope while enforcing {@code narrowedGate}.
+     *
+     * @param narrowedGate narrowed Cubism permission gate; must not be null
+     * @return a derived part-package service bound to {@code narrowedGate}
+     */
+    public RuntimePartPackageService withPermissionGate(final CubismPermissionGate narrowedGate) {
+        return new RuntimePartPackageService(editorCommands, adapter, fileResolver, narrowedGate, activeScope);
+    }
+
     @Override
     public boolean isAvailable() {
         return activeScope.getAsBoolean() && editorCommands.isAvailable() && adapter.isAvailable();
@@ -81,6 +92,8 @@ public final class RuntimePartPackageService implements PartPackageService {
         Objects.requireNonNull(destination, "destination");
         Objects.requireNonNull(overwritePolicy, "overwritePolicy");
         Objects.requireNonNull(options, "options");
+        permissions.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "partPackages.exportParts");
+        permissions.require(PermissionIds.TURBOISM_FILE_WRITE, "partPackages.exportParts");
         return editorCommands.execute(new EditorFileCommandRequest(
                 EditorFileCommand.EXPORT_MODEL_PART_PACKAGE, destination, overwritePolicy, Optional.of(options)));
     }
@@ -91,6 +104,9 @@ public final class RuntimePartPackageService implements PartPackageService {
         requireActiveScope();
         Objects.requireNonNull(sourceFile, "sourceFile");
         Objects.requireNonNull(options, "options");
+        permissions.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "partPackages.importParts");
+        permissions.require(CubismFacadeImpl.MODEL_WRITE_PERMISSION, "partPackages.importParts");
+        permissions.require(PermissionIds.TURBOISM_FILE_READ, "partPackages.importParts");
         return editorCommands.execute(new EditorFileCommandRequest(
                 EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
                 sourceFile,

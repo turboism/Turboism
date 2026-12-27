@@ -101,6 +101,10 @@ final class CubismModelGatewayPermissionExhaustiveTest {
     private static final Set<String> READ_ONLY_PERMISSIONS = Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ);
     private static final Set<String> READ_WRITE_PERMISSIONS =
             Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+    private static final Set<String> READ_WRITE_EDIT_PERMISSIONS = Set.of(
+            PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+            PermissionIds.TURBOISM_CUBISM_EDIT);
 
     /**
      * Explicit allowlist of non-void mutating methods on {@code dev.turboism.sdk.cubism.model}
@@ -553,16 +557,36 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                         } catch (CubismPermissionException expectedDenied) {
                             // Expected
                         }
+                        final boolean requiresCubismEdit = type.getSimpleName().equals("SkinningService")
+                                || type.getSimpleName().equals("DeformPathService");
+                        if (requiresCubismEdit) {
+                            try {
+                                GatewayPermissionPolicy.checkReceiverPermissions(
+                                        proxy,
+                                        method.getName(),
+                                        method.getParameterCount(),
+                                        dispatchReadOnly,
+                                        READ_WRITE_PERMISSIONS,
+                                        true);
+                                failures.add("Mutating Cubism edit method allowed without CUBISM_EDIT: "
+                                        + type.getName()
+                                        + "#"
+                                        + method.getName()
+                                        + descriptor);
+                            } catch (CubismPermissionException expectedDenied) {
+                                // Expected: SkinningService/DeformPathService writes require TURBOISM_CUBISM_EDIT
+                            }
+                        }
                         try {
                             GatewayPermissionPolicy.checkReceiverPermissions(
                                     proxy,
                                     method.getName(),
                                     method.getParameterCount(),
                                     dispatchReadOnly,
-                                    READ_WRITE_PERMISSIONS,
+                                    requiresCubismEdit ? READ_WRITE_EDIT_PERMISSIONS : READ_WRITE_PERMISSIONS,
                                     true);
                         } catch (CubismPermissionException unexpected) {
-                            failures.add("Mutating Cubism method denied with MODEL_WRITE: "
+                            failures.add("Mutating Cubism method denied with required write permissions: "
                                     + type.getName()
                                     + "#"
                                     + method.getName()

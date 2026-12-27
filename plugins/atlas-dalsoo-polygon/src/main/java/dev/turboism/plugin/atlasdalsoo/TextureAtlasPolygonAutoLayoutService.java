@@ -177,13 +177,7 @@ final class TextureAtlasPolygonAutoLayoutService {
                     }
                     canonical.append('\n');
                 });
-        try {
-            return java.util.HexFormat.of()
-                    .formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                            .digest(canonical.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)))
-                    .substring(0, 16);
-        } catch (java.security.NoSuchAlgorithmException failure) {
-            return "sha-unavailable";
-        }
+        return dev.turboism.plugin.ioutils.PluginSha256.hex(canonical.toString())
+                .substring(0, 16);
     }
 }

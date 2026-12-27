@@ -1,5 +1,6 @@
 package dev.turboism.plugin.paletteflyout;
 
+import dev.turboism.plugin.settingsbinding.SettingsContributionSupport;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -9,7 +10,6 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PaletteTabInfo;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
-import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsTab;
 import java.util.ArrayList;
@@ -17,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.OptionalInt;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
@@ -294,91 +293,64 @@ final class PaletteFlyoutSettings {
             return;
         }
         final SettingsTab tab = new SettingsTab(SETTINGS_TAB_ID, lastLocalization.text(KEY_SETTINGS_TITLE));
-        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
-                SECTION_SYNC_CONTROL_ID,
-                tab,
-                OptionalInt.of(SECTION_SYNC_INDEX),
-                new SettingsControl.Note(SECTION_SYNC_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_SECTION_SYNC)))));
-        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+        final SettingsContributionSupport support = new SettingsContributionSupport(tab, SETTINGS_TAB_ID + ".");
+        registerControl(lastUiHost.contributeSettings(support.section(
+                SECTION_SYNC_INDEX, SECTION_SYNC_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_SECTION_SYNC))));
+        registerControl(lastUiHost.contributeSettings(support.toggle(
+                SYNC_SCROLL_INDEX,
                 SYNC_SCROLL_CONTROL_ID,
-                tab,
-                OptionalInt.of(SYNC_SCROLL_INDEX),
-                new SettingsControl.Toggle(
-                        SYNC_SCROLL_CONTROL_ID,
-                        lastLocalization.text(KEY_SETTINGS_SYNC_SCROLL),
-                        SettingsBinding.of(
-                                this::isScrollSyncEnabled,
-                                value -> saveBooleanPreference(SYNC_SCROLL_KEY, DEFAULT_SYNC_SCROLL, value))))));
-        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                lastLocalization.text(KEY_SETTINGS_SYNC_SCROLL),
+                SettingsBinding.of(
+                        this::isScrollSyncEnabled,
+                        value -> saveBooleanPreference(SYNC_SCROLL_KEY, DEFAULT_SYNC_SCROLL, value)))));
+        registerControl(lastUiHost.contributeSettings(support.toggle(
+                SYNC_SELECTION_INDEX,
                 SYNC_SELECTION_CONTROL_ID,
-                tab,
-                OptionalInt.of(SYNC_SELECTION_INDEX),
-                new SettingsControl.Toggle(
-                        SYNC_SELECTION_CONTROL_ID,
-                        lastLocalization.text(KEY_SETTINGS_SYNC_SELECTION),
-                        SettingsBinding.of(
-                                this::isSelectionSyncEnabled,
-                                value -> saveBooleanPreference(SYNC_SELECTION_KEY, DEFAULT_SYNC_SELECTION, value))))));
-        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                lastLocalization.text(KEY_SETTINGS_SYNC_SELECTION),
+                SettingsBinding.of(
+                        this::isSelectionSyncEnabled,
+                        value -> saveBooleanPreference(SYNC_SELECTION_KEY, DEFAULT_SYNC_SELECTION, value)))));
+        registerControl(lastUiHost.contributeSettings(support.toggle(
+                SYNC_FILTER_INDEX,
                 SYNC_FILTER_CONTROL_ID,
-                tab,
-                OptionalInt.of(SYNC_FILTER_INDEX),
-                new SettingsControl.Toggle(
-                        SYNC_FILTER_CONTROL_ID,
-                        lastLocalization.text(KEY_SETTINGS_SYNC_FILTER),
-                        SettingsBinding.of(
-                                this::isFilterSyncEnabled,
-                                value -> saveBooleanPreference(SYNC_FILTER_KEY, DEFAULT_SYNC_FILTER, value))))));
-        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                lastLocalization.text(KEY_SETTINGS_SYNC_FILTER),
+                SettingsBinding.of(
+                        this::isFilterSyncEnabled,
+                        value -> saveBooleanPreference(SYNC_FILTER_KEY, DEFAULT_SYNC_FILTER, value)))));
+        registerControl(lastUiHost.contributeSettings(support.toggle(
+                SYNC_EXPAND_INDEX,
                 SYNC_EXPAND_CONTROL_ID,
-                tab,
-                OptionalInt.of(SYNC_EXPAND_INDEX),
-                new SettingsControl.Toggle(
-                        SYNC_EXPAND_CONTROL_ID,
-                        lastLocalization.text(KEY_SETTINGS_SYNC_EXPAND),
-                        SettingsBinding.of(
-                                this::isExpandSyncEnabled,
-                                value -> saveBooleanPreference(SYNC_EXPAND_KEY, DEFAULT_SYNC_EXPAND, value))))));
+                lastLocalization.text(KEY_SETTINGS_SYNC_EXPAND),
+                SettingsBinding.of(
+                        this::isExpandSyncEnabled,
+                        value -> saveBooleanPreference(SYNC_EXPAND_KEY, DEFAULT_SYNC_EXPAND, value)))));
 
-        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
-                SECTION_GROUPS_CONTROL_ID,
-                tab,
-                OptionalInt.of(SECTION_GROUPS_INDEX),
-                new SettingsControl.Note(
-                        SECTION_GROUPS_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_SECTION_GROUPS)))));
-        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
-                NOTE_CONTROL_ID,
-                tab,
-                OptionalInt.of(NOTE_INDEX),
-                new SettingsControl.Note(NOTE_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_NOTE)))));
+        registerControl(lastUiHost.contributeSettings(support.section(
+                SECTION_GROUPS_INDEX, SECTION_GROUPS_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_SECTION_GROUPS))));
+        registerControl(lastUiHost.contributeSettings(
+                support.note(NOTE_INDEX, NOTE_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_NOTE))));
 
         if (activeGroups.size() >= 2) {
-            registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+            registerControl(lastUiHost.contributeSettings(support.choice(
+                    DELETE_GROUP_INDEX,
                     DELETE_GROUP_CONTROL_ID,
-                    tab,
-                    OptionalInt.of(DELETE_GROUP_INDEX),
-                    new SettingsControl.Choice(
-                            DELETE_GROUP_CONTROL_ID,
-                            lastLocalization.text(KEY_SETTINGS_DELETE_GROUP),
-                            deleteGroupOptions(activeGroups, lastLocalization),
-                            SettingsBinding.of(() -> DELETE_GROUP_NONE_VALUE, this::deleteGroup)))));
+                    lastLocalization.text(KEY_SETTINGS_DELETE_GROUP),
+                    deleteGroupOptions(activeGroups, lastLocalization),
+                    SettingsBinding.of(() -> DELETE_GROUP_NONE_VALUE, this::deleteGroup))));
         }
 
         final List<SettingsControl.Option> options = groupOptions(activeGroups, lastLocalization);
         int panelIndex = PANEL_CHOICE_START_INDEX;
         for (final PaletteTabInfo info : trackedTabs) {
             final String controlId = controlIdFor(info.paletteId());
-            registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+            registerControl(lastUiHost.contributeSettings(support.choice(
+                    panelIndex++,
                     controlId,
-                    tab,
-                    OptionalInt.of(panelIndex++),
-                    new SettingsControl.Choice(
-                            controlId,
-                            info.title(),
-                            options,
-                            SettingsBinding.of(
-                                    () -> choiceValueFor(info.paletteId()),
-                                    value -> saveAssignment(info.paletteId(), value))))));
+                    info.title(),
+                    options,
+                    SettingsBinding.of(
+                            () -> choiceValueFor(info.paletteId()),
+                            value -> saveAssignment(info.paletteId(), value)))));
         }
     }
 

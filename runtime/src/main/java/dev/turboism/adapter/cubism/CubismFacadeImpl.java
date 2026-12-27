@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
+import dev.turboism.permissions.CubismFacadeNarrowable;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
@@ -27,6 +28,7 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.permission.PluginPermission;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -46,7 +48,7 @@ import java.util.function.Supplier;
  * track later host changes. Calls are expected to originate on the Cubism host thread. Where the host
  * offers no capability, the facade degrades to empty snapshots and no-op services instead of throwing.
  */
-public final class CubismFacadeImpl implements CubismFacade {
+public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowable {
 
     private static final String SKINNING_INSPECT = "skinning.inspect";
     private static final String SKINNING_APPLY = "skinning.apply";
@@ -1682,6 +1684,7 @@ public final class CubismFacadeImpl implements CubismFacade {
     private final HostSnapshotSource source;
     final CubismPermissionGate permissionGate;
     private final ImmutableSnapshotFactory snapshotFactory;
+    private final CubismModelAccess rawModelAccess;
     private final CubismModelAccess modelAccess;
     private final CubismHistory history;
     private final AuthoringTransactionService authoringTransactions;
@@ -1741,7 +1744,60 @@ public final class CubismFacadeImpl implements CubismFacade {
         this.pluginScope = builder.pluginScope;
         this.pluginSealed = builder.pluginSealed;
         this.editorBridgeServices = builder.editorBridgeServices;
+        this.rawModelAccess = builder.modelAccess;
         this.modelAccess = CubismFacadeAdapters.permissionCheckedModelAccess(this, builder.modelAccess);
+    }
+
+    private CubismFacadeImpl(final CubismFacadeImpl parent, final CubismPermissionGate narrowedGate) {
+        this.source = parent.source;
+        this.permissionGate = Objects.requireNonNull(narrowedGate, "narrowedGate");
+        this.snapshotFactory = parent.snapshotFactory;
+        this.parameterLifecycle = parent.parameterLifecycle;
+        this.partLifecycle = parent.partLifecycle;
+        this.textureAtlasLayouts = parent.textureAtlasLayouts instanceof RuntimeTextureAtlasLayoutService runtimeLayouts
+                ? runtimeLayouts.withPermissionGate(this.permissionGate)
+                : parent.textureAtlasLayouts;
+        this.editorObjectLifecycle = parent.editorObjectLifecycle;
+        this.activeScope = parent.activeScope;
+        this.coreRuntime = parent.coreRuntime;
+        this.textureAtlasEditorUi = parent.textureAtlasEditorUi;
+        this.textureAtlasEditorSession = parent.textureAtlasEditorSession;
+        this.textureAtlasAlgorithms = parent.textureAtlasAlgorithms;
+        this.history = parent.history;
+        this.authoringTransactions = parent.authoringTransactions;
+        this.editSessions = parent.editSessions;
+        this.warpMirror = parent.warpMirror;
+        this.skinningService = parent.skinningService;
+        this.modelTemplateService = parent.modelTemplateService;
+        this.deformPathService = parent.deformPathService;
+        this.partPackageService = parent.partPackageService
+                        instanceof dev.turboism.adapter.cubism.command.RuntimePartPackageService runtimePartPackages
+                ? runtimePartPackages.withPermissionGate(this.permissionGate)
+                : parent.partPackageService;
+        this.externalAppLink = parent.externalAppLink;
+        this.psdExportService = parent.psdExportService;
+        this.psdReplaceService = parent.psdReplaceService;
+        this.pluginScope = parent.pluginScope;
+        this.pluginSealed = parent.pluginSealed;
+        this.editorBridgeServices = parent.editorBridgeServices;
+        this.rawModelAccess = parent.rawModelAccess;
+        this.modelAccess = CubismFacadeAdapters.permissionCheckedModelAccess(this, parent.rawModelAccess);
+    }
+
+    /**
+     * Derives a lightweight facade view sharing this facade's host snapshot source, lifecycle scope,
+     * and audit channel while enforcing permissions narrowed to {@code allowedPermissions}.
+     *
+     * <p>The parent facade and its {@link CubismPermissionGate} remain unmodified. Every sub-service
+     * method on the derived view evaluates against the narrowed permission gate and records denials
+     * to the parent plugin's audit sink.</p>
+     *
+     * @param allowedPermissions narrowed permission grants for the derived view; must not be null
+     * @return a new facade view bound to the narrowed permission gate
+     */
+    @Override
+    public CubismFacadeImpl narrowPermissions(final List<PluginPermission> allowedPermissions) {
+        return new CubismFacadeImpl(this, permissionGate.narrow(allowedPermissions));
     }
 
     /**

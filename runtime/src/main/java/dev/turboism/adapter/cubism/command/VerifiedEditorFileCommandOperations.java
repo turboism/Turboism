@@ -39,8 +39,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -114,6 +116,13 @@ final class VerifiedEditorFileCommandOperations {
 
     static final String SCENE_ANIMATION = "cubism.editor-command.file.scene.animation";
     static final String ANIMATION_CURRENT_SCENE = "cubism.editor-command.file.animation.current-scene";
+    static final String ANIMATION_RESOURCE_MANAGER = "cubism.editor-command.file.animation.resource-manager";
+    static final String RESOURCE_MANAGER_GET_RESOURCE_FOR =
+            "cubism.editor-command.file.resource-manager.get-resource-for";
+    static final String RESOURCE_MANAGER_ROOT_GROUP = "cubism.editor-command.file.resource-manager.root-group";
+    static final String RESOURCE_LINKED_SOUND = "cubism.editor-command.file.resource.linked-sound";
+    static final String RESOURCE_LINKED_SOUND_CREATE = "cubism.editor-command.file.resource.linked-sound-create";
+    static final String RESOURCE_GROUP_ADD = "cubism.editor-command.file.resource-group.add";
     static final String SCENE_ALL_TRACKS = "cubism.editor-command.file.scene.all-tracks";
     static final String TRACK_LIVE2D_MODEL = "cubism.editor-command.file.track.live2d-model";
     static final String TRACK_MOTION_EXPORTABLE = "cubism.editor-command.file.track.motion-exportable";
@@ -124,8 +133,25 @@ final class VerifiedEditorFileCommandOperations {
     static final String RESOURCE_SET_SRC_FILE = "cubism.editor-command.file.resource.set-src-file";
     static final String RESOURCE_FIRE_RELOAD = "cubism.editor-command.file.resource.fire-reload";
 
+    static final String SERIALIZE_INSTANCE = "cubism.editor-command.file.serialize.instance";
+    static final String SERIALIZE_GET_XML_FROM_FILE = "cubism.editor-command.file.serialize.get-xml-from-file";
+    static final String SERIALIZE_READ_XML = "cubism.editor-command.file.serialize.read-xml";
+    static final String ANIMATION_CLASS = "cubism.editor-command.file.animation.class";
+    static final String ANIMATION_SCENES = "cubism.editor-command.file.animation.scenes";
     static final String IMPORT_SCENE_INSTANCE = "cubism.editor-command.file.import-scene.instance";
-    static final String IMPORT_SCENE_EXECUTE = "cubism.editor-command.file.import-scene.execute";
+    static final String IMPORT_SCENE_REBIND_RESOURCES = "cubism.editor-command.file.import-scene.rebind-resources";
+    static final String COPY_PARAM_MODE_NEW_GUID = "cubism.editor-command.file.copy-param.mode-new-guid";
+    static final String COPY_PARAM_CREATE = "cubism.editor-command.file.copy-param.create";
+    static final String COPY_PARAM_DRIVE = "cubism.editor-command.file.copy-param.drive";
+    static final String SCENE_SOURCE_DEEP_COPY = "cubism.editor-command.file.scene-source.deep-copy";
+    static final String ANIMATION_CONTENT_ADD_SCENE = "cubism.editor-command.file.animation-content.add-scene";
+    static final String ANIMATION_CONTENT_SCENE_DOCS = "cubism.editor-command.file.animation-content.scene-docs";
+    static final String ANIMATION_CONTENT_DELETE_SCENE = "cubism.editor-command.file.animation-content.delete-scene";
+    static final String ANIMATION_CONTENT_COMPLETE_PACK = "cubism.editor-command.file.animation-content.complete-pack";
+    static final String COMPLETE_PACK_UPDATE_MANAGER = "cubism.editor-command.file.complete-pack.update-manager";
+    static final String UPDATE_MANAGER_UPDATE_SCENE = "cubism.editor-command.file.update-manager.update-scene";
+    static final String ANIMATION_CONTENT_UPDATE_LAST_MODIFIED =
+            "cubism.editor-command.file.animation-content.update-last-modified";
 
     static final String EXPORT_TEMPLATE_INSTANCE = "cubism.editor-command.file.export-template.instance";
     static final String EXPORT_TEMPLATE_META_CREATE = "cubism.editor-command.file.export-template.meta-create";
@@ -1227,7 +1253,26 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult importSceneFromAnimation(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!sceneContext.hasSceneContentAliases() || !hasAll(IMPORT_SCENE_INSTANCE, IMPORT_SCENE_EXECUTE)) {
+        if (!sceneContext.hasSceneContentAliases()
+                || !hasAll(
+                        SERIALIZE_INSTANCE,
+                        SERIALIZE_GET_XML_FROM_FILE,
+                        SERIALIZE_READ_XML,
+                        ANIMATION_CLASS,
+                        ANIMATION_SCENES,
+                        IMPORT_SCENE_INSTANCE,
+                        IMPORT_SCENE_REBIND_RESOURCES,
+                        COPY_PARAM_MODE_NEW_GUID,
+                        COPY_PARAM_CREATE,
+                        COPY_PARAM_DRIVE,
+                        SCENE_SOURCE_DEEP_COPY,
+                        ANIMATION_CONTENT_ADD_SCENE,
+                        ANIMATION_CONTENT_SCENE_DOCS,
+                        ANIMATION_CONTENT_DELETE_SCENE,
+                        ANIMATION_CONTENT_COMPLETE_PACK,
+                        COMPLETE_PACK_UPDATE_MANAGER,
+                        UPDATE_MANAGER_UPDATE_SCENE,
+                        ANIMATION_CONTENT_UPDATE_LAST_MODIFIED)) {
             return unavailable(command);
         }
         final Object sceneDoc = activeSceneDocument();
@@ -1235,8 +1280,105 @@ final class VerifiedEditorFileCommandOperations {
         final Object content = sceneContext.animationContent(sceneDoc);
         if (content == null) return invalidState(command);
         final Object importer = resolver.readStaticField(IMPORT_SCENE_INSTANCE);
-        resolver.invoke(IMPORT_SCENE_EXECUTE, importer, List.of(command.file().toFile()), List.of(content), null);
-        return executed(command);
+        final Object serializer = resolver.readStaticField(SERIALIZE_INSTANCE);
+        final Object newGuidMode = resolver.readStaticField(COPY_PARAM_MODE_NEW_GUID);
+        if (importer == null || serializer == null || newGuidMode == null) {
+            return unavailable(command);
+        }
+        final List<Object> sourceScenes;
+        try {
+            final Object xmlDoc = resolver.invoke(
+                    SERIALIZE_GET_XML_FROM_FILE, serializer, command.file().toFile());
+            if (xmlDoc == null) {
+                return failed(command);
+            }
+            final Object deserialized = resolver.invoke(SERIALIZE_READ_XML, serializer, xmlDoc, new HashMap<>());
+            if (deserialized == null || !resolver.isInstance(ANIMATION_CLASS, deserialized)) {
+                return failed(command);
+            }
+            final Object rawScenes = resolver.invoke(ANIMATION_SCENES, deserialized);
+            if (!(rawScenes instanceof List<?> sceneList) || sceneList.isEmpty()) {
+                return invalidState(command);
+            }
+            final List<Object> validated = new ArrayList<>(sceneList.size());
+            for (final Object scene : sceneList) {
+                if (scene == null) {
+                    return failed(command);
+                }
+                validated.add(scene);
+            }
+            sourceScenes = List.copyOf(validated);
+        } catch (RuntimeException failure) {
+            return failed(command);
+        }
+        final List<Object> copiedScenes = new ArrayList<>(sourceScenes.size());
+        try {
+            for (final Object sourceScene : sourceScenes) {
+                resolver.invoke(IMPORT_SCENE_REBIND_RESOURCES, importer, sourceScene, content);
+                final Object copyParam = resolver.construct(COPY_PARAM_CREATE, newGuidMode, Boolean.FALSE);
+                if (copyParam == null) {
+                    return failed(command);
+                }
+                final Object copyCallback = resolver.createFunctionalArgumentProxy(
+                        COPY_PARAM_DRIVE,
+                        0,
+                        ignored -> resolver.invoke(SCENE_SOURCE_DEEP_COPY, sourceScene, copyParam));
+                final Object copiedScene = resolver.invoke(COPY_PARAM_DRIVE, copyParam, copyCallback);
+                if (copiedScene == null) {
+                    return failed(command);
+                }
+                copiedScenes.add(copiedScene);
+            }
+        } catch (RuntimeException failure) {
+            return failed(command);
+        }
+        final Set<Object> existingSceneDocs = snapshotSceneDocs(content);
+        try {
+            for (final Object copiedScene : copiedScenes) {
+                resolver.invoke(ANIMATION_CONTENT_ADD_SCENE, content, copiedScene, Boolean.FALSE);
+            }
+            final Object completePack = resolver.invoke(ANIMATION_CONTENT_COMPLETE_PACK, content);
+            if (completePack != null) {
+                final Object updateManager = resolver.invoke(COMPLETE_PACK_UPDATE_MANAGER, completePack);
+                if (updateManager != null) {
+                    resolver.invoke(UPDATE_MANAGER_UPDATE_SCENE, updateManager, content);
+                }
+            }
+            resolver.invoke(ANIMATION_CONTENT_UPDATE_LAST_MODIFIED, content);
+            return executed(command);
+        } catch (RuntimeException failure) {
+            rollbackAddedSceneDocs(content, existingSceneDocs);
+            return failed(command);
+        }
+    }
+
+    private Set<Object> snapshotSceneDocs(final Object content) {
+        final Set<Object> snapshot = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Object rawDocs = resolver.invoke(ANIMATION_CONTENT_SCENE_DOCS, content);
+        if (rawDocs instanceof List<?> docs) {
+            snapshot.addAll(docs);
+        }
+        return snapshot;
+    }
+
+    private void rollbackAddedSceneDocs(final Object content, final Set<Object> existingSceneDocs) {
+        try {
+            final Object rawDocs = resolver.invoke(ANIMATION_CONTENT_SCENE_DOCS, content);
+            if (!(rawDocs instanceof List<?> currentDocs)) {
+                return;
+            }
+            final List<Object> addedDocs = new ArrayList<>();
+            for (final Object doc : currentDocs) {
+                if (doc != null && !existingSceneDocs.contains(doc)) {
+                    addedDocs.add(doc);
+                }
+            }
+            for (int i = addedDocs.size() - 1; i >= 0; i--) {
+                resolver.invoke(ANIMATION_CONTENT_DELETE_SCENE, content, addedDocs.get(i));
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort rollback before reporting FAILED.
+        }
     }
 
     EditorCommandResult exportAsTemplate(final ResolvedEditorFileCommand command) {
@@ -2411,9 +2553,20 @@ final class VerifiedEditorFileCommandOperations {
         if (soundFiles == null || soundFiles.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
         }
+        for (final File soundFile : soundFiles) {
+            if (soundFile == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
+            }
+        }
         if (!sceneContext.hasSceneAnimationAliases()
                 || !hasAll(
                         ANIMATION_CURRENT_SCENE,
+                        ANIMATION_RESOURCE_MANAGER,
+                        RESOURCE_MANAGER_GET_RESOURCE_FOR,
+                        RESOURCE_MANAGER_ROOT_GROUP,
+                        RESOURCE_LINKED_SOUND,
+                        RESOURCE_LINKED_SOUND_CREATE,
+                        RESOURCE_GROUP_ADD,
                         SCENE_ALL_TRACKS,
                         TRACK_LIVE2D_MODEL,
                         TRACK_RESOURCE_REF,
@@ -2423,6 +2576,18 @@ final class VerifiedEditorFileCommandOperations {
         }
         final Object app = appInstance();
         if (app == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final Object animation = sceneContext.activeAnimation();
+        if (animation == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final Object resourceManager = resolver.invoke(ANIMATION_RESOURCE_MANAGER, animation);
+        if (resourceManager == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final Object rootGroup = resolver.invoke(RESOURCE_MANAGER_ROOT_GROUP, resourceManager);
+        if (rootGroup == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         final EditorModelTrackTarget target = targetModelName.isPresent()
@@ -2441,8 +2606,23 @@ final class VerifiedEditorFileCommandOperations {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }
         try {
+            final List<Object> soundResources = new ArrayList<>(soundFiles.size());
+            for (final File soundFile : soundFiles) {
+                final Object existing = resolver.invoke(RESOURCE_MANAGER_GET_RESOURCE_FOR, resourceManager, soundFile);
+                final Object soundResource;
+                if (existing != null && resolver.isInstance(RESOURCE_LINKED_SOUND, existing)) {
+                    soundResource = existing;
+                } else {
+                    soundResource = resolver.construct(RESOURCE_LINKED_SOUND_CREATE, soundFile);
+                    if (soundResource == null) {
+                        return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
+                    }
+                    resolver.invoke(RESOURCE_GROUP_ADD, rootGroup, soundResource, -1);
+                }
+                soundResources.add(soundResource);
+            }
             resolver.invokeStatic(
-                    CREATE_SCENE_FROM_SOUNDS_EXECUTE, timelineHelper, app, linkedModel, List.copyOf(soundFiles));
+                    CREATE_SCENE_FROM_SOUNDS_EXECUTE, timelineHelper, app, linkedModel, List.copyOf(soundResources));
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
         } catch (RuntimeException failure) {
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);

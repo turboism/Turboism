@@ -12,7 +12,16 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedFields": [ {
+        "owner": "com/live2d/graphics3d/component/a/b",
+        "name": "c",
+        "descriptor": "J"
+      }, {
+        "owner": "com/live2d/graphics3d/component/a/b",
+        "name": "e",
+        "descriptor": "I"
+      } ]
     }
   },
   "metadata": {

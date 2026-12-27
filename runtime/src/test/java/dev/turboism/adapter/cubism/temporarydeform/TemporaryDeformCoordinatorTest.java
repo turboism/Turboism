@@ -273,8 +273,14 @@ class TemporaryDeformCoordinatorTest {
                 }
             };
 
-            final NativeWarpDeformerTargetAdapter adapter =
-                    new NativeWarpDeformerTargetAdapter(new FakeDeformer(), new FakeModel(), 0, hostLoader);
+            final NativeWarpDeformerTargetAdapter adapter = new NativeWarpDeformerTargetAdapter(
+                    new FakeDeformer(),
+                    new FakeModel(),
+                    0,
+                    hostLoader,
+                    TemporaryDeformHostProfile.forVersion("5.3.03")
+                            .orElseThrow()
+                            .bezierCacheKeyClassName());
             adapter.setActionContext(actionContext);
             adapter.snapshotStrokeBaseline();
             adapter.applyConversionDeltas(Map.of(0, new dev.turboism.sdk.cubism.model.Point2(5.0F, -12.0F)));

@@ -7,6 +7,7 @@ files:
   - core/*/src/main/java/**/*.java
   - bootstrap/src/main/java/**/*.java
   - runtime/src/main/java/**/*.java
+  - plugins/**/src/main/java/**/*.java
 rule:
   any:
     - pattern: '@SuppressWarnings($$$)'

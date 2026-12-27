@@ -691,7 +691,7 @@ def case_unknown_rule(root: Path) -> None:
 
 
 def case_direct_invoke_and_wait(root: Path) -> None:
-    """A bare invokeAndWait in runtime production code must fail, even inside a comment."""
+    """A bare invokeAndWait in runtime production code must fail."""
     write(
         root,
         "runtime/src/main/java/dev/turboism/sample/Dispatched.java",
@@ -702,6 +702,107 @@ def case_direct_invoke_and_wait(root: Path) -> None:
     assert result.returncode == 1, "direct invokeAndWait must fail"
     assert "route through EdtDispatch" in result.stdout
     assert "Dispatched.java:6" in result.stdout
+
+
+def case_plugin_invoke_and_wait_rejected_and_javadoc_allowed(root: Path) -> None:
+    """Plugin production invokeAndWait must fail, while Javadoc/comments/strings and plugin tests pass."""
+    write(
+        root,
+        "plugins/perf-stats/src/main/java/dev/turboism/plugin/perfstats/PerfStatsPlugin.java",
+        "package dev.turboism.plugin.perfstats;\n\n"
+        "/** Host close blocks the calling thread on the Swing EDT (invokeAndWait). */\n"
+        "public final class PerfStatsPlugin {\n"
+        "    // Another mention of SwingUtilities.invokeAndWait in a line comment.\n"
+        '    private static final String DOC = "invokeAndWait";\n'
+        "}\n",
+    )
+    write(
+        root,
+        "plugins/demo/src/test/java/dev/turboism/plugin/demo/DemoPluginTest.java",
+        "package dev.turboism.plugin.demo;\n\n"
+        "class DemoPluginTest {\n"
+        "    void test() throws Exception {\n"
+        "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n"
+        "    }\n"
+        "}\n",
+    )
+    clean = run(root, "edt-dispatch")
+    assert clean.returncode == 0, (
+        f"Javadoc, comments, strings and plugin tests must pass:\n{clean.stdout}"
+    )
+
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/BadPlugin.java",
+        "package dev.turboism.plugin.demo;\n\n"
+        "/** Doc. */\n"
+        "public final class BadPlugin {\n"
+        "    void run() throws Exception {\n"
+        "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n"
+        "    }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "plugins/shared/helper/src/main/java/dev/turboism/plugin/shared/BadHelper.java",
+        "package dev.turboism.plugin.shared;\n\n"
+        "/** Doc. */\n"
+        "public final class BadHelper {\n"
+        "    void run() throws Exception {\n"
+        "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n"
+        "    }\n"
+        "}\n",
+    )
+    bad = run(root, "edt-dispatch")
+    assert bad.returncode == 1, "bare invokeAndWait in plugins/**/src/main/java must fail"
+    assert "plugins/demo/src/main/java/dev/turboism/plugin/demo/BadPlugin.java:6" in bad.stdout
+    assert (
+        "plugins/shared/helper/src/main/java/dev/turboism/plugin/shared/BadHelper.java:6"
+        in bad.stdout
+    )
+
+
+def case_edt_dispatch_handles_java_text_blocks(root: Path) -> None:
+    """Text blocks must not trigger false positives or let /* swallow later invokeAndWait calls."""
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/TextBlockClean.java",
+        "package dev.turboism.plugin.demo;\n\n"
+        "/** Doc. */\n"
+        "public final class TextBlockClean {\n"
+        '    private static final String DOC = """\n'
+        "        SwingUtilities.invokeAndWait(() -> { });\n"
+        '        escaped \\"\\"\\" still inside text block invokeAndWait\n'
+        '        """;\n'
+        "}\n",
+    )
+    clean = run(root, "edt-dispatch")
+    assert clean.returncode == 0, (
+        f"invokeAndWait inside a Java text block must pass, got:\n{clean.stdout}"
+    )
+
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/TextBlockWithCommentOpen.java",
+        "package dev.turboism.plugin.demo;\n\n"
+        "/** Doc. */\n"
+        "public final class TextBlockWithCommentOpen {\n"
+        '    private static final String DOC = """\n'
+        "        /* not a real block comment\n"
+        '        """;\n'
+        "    void run() throws Exception {\n"
+        "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n"
+        "    }\n"
+        "}\n",
+    )
+    bad = run(root, "edt-dispatch")
+    assert bad.returncode == 1, (
+        "/* inside a Java text block must not swallow a real invokeAndWait call later in the file"
+    )
+    assert (
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/TextBlockWithCommentOpen.java:9"
+        in bad.stdout
+    ), bad.stdout
 
 
 def case_invoke_and_wait_exemption_and_async_post(root: Path) -> None:
@@ -2744,6 +2845,112 @@ def case_host_mapping_scans_nested_shared_plugin_sources(root: Path) -> None:
     assert bad_main in bad_result.stdout, f"expected {bad_main} in output:\n{bad_result.stdout}"
 
 
+def case_shared_utils_rejects_unexempted_duplication(root: Path) -> None:
+    """shared-utils rejects raw ATOMIC_MOVE, raw MessageDigest.getInstance, and handwritten JSON parsers."""
+    atomic_bad = "plugins/sample/src/main/java/dev/turboism/plugin/sample/BadMove.java"
+    write(
+        root,
+        atomic_bad,
+        "package dev.turboism.plugin.sample;\n"
+        "import java.nio.file.Files;\n"
+        "import java.nio.file.Path;\n"
+        "import java.nio.file.StandardCopyOption;\n"
+        "final class BadMove {\n"
+        "    static void move(Path a, Path b) throws Exception {\n"
+        "        Files.move(a, b, StandardCopyOption.ATOMIC_MOVE);\n"
+        "    }\n"
+        "}\n",
+    )
+    sha_bad = "runtime/src/main/java/dev/turboism/sample/BadSha.java"
+    write(
+        root,
+        sha_bad,
+        "package dev.turboism.sample;\n"
+        "import java.security.MessageDigest;\n"
+        "final class BadSha {\n"
+        "    static byte[] hash(byte[] in) throws Exception {\n"
+        '        return MessageDigest.getInstance("SHA-256").digest(in);\n'
+        "    }\n"
+        "}\n",
+    )
+    json_bad = "plugins/sample/src/main/java/dev/turboism/plugin/sample/BadJson.java"
+    write(
+        root,
+        json_bad,
+        "package dev.turboism.plugin.sample;\n"
+        "final class BadJson {\n"
+        "    private static final class JsonParser {}\n"
+        "}\n",
+    )
+    comment_ok = "plugins/sample/src/main/java/dev/turboism/plugin/sample/CommentOnly.java"
+    write(
+        root,
+        comment_ok,
+        "package dev.turboism.plugin.sample;\n"
+        '// StandardCopyOption.ATOMIC_MOVE and MessageDigest.getInstance("SHA-256") in comments\n'
+        "final class CommentOnly {}\n",
+    )
+
+    result = run(root, "shared-utils")
+    assert result.returncode == 1, f"expected shared-utils failure, got:\n{result.stdout}"
+    for path in (atomic_bad, sha_bad, json_bad):
+        assert path in result.stdout, f"expected {path} in output:\n{result.stdout}"
+    assert comment_ok not in result.stdout, f"comments must be ignored:\n{result.stdout}"
+
+
+def case_shared_utils_allowlist_and_stale_entry_rejection(root: Path) -> None:
+    """shared-utils honors exact allowlist counts and fails closed on stale or exceeded entries."""
+    allowed = "runtime/src/main/java/dev/turboism/sample/AllowedMove.java"
+    write(
+        root,
+        allowed,
+        "package dev.turboism.sample;\n"
+        "import java.nio.file.Files;\n"
+        "import java.nio.file.Path;\n"
+        "import java.nio.file.StandardCopyOption;\n"
+        "final class AllowedMove {\n"
+        "    static void move(Path a, Path b) throws Exception {\n"
+        "        Files.move(a, b, StandardCopyOption.ATOMIC_MOVE);\n"
+        "    }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "scripts/test/shared-utils-guardrail-allowlist.json",
+        '{"entries": {"'
+        + allowed
+        + '": {"category": "directory-atomic-move", "max_matches": 1, "rationale": "Directory rename."}}}\n',
+    )
+    ok_result = run(root, "shared-utils")
+    assert ok_result.returncode == 0, f"allowlisted entry should pass:\n{ok_result.stdout}"
+
+    # Stale max_matches (2 instead of 1) must fail closed.
+    write(
+        root,
+        "scripts/test/shared-utils-guardrail-allowlist.json",
+        '{"entries": {"'
+        + allowed
+        + '": {"category": "directory-atomic-move", "max_matches": 2, "rationale": "Directory rename."}}}\n',
+    )
+    stale_count = run(root, "shared-utils")
+    assert stale_count.returncode == 1, f"stale max_matches must fail:\n{stale_count.stdout}"
+    assert "stale shared-utils allowlist max_matches" in stale_count.stdout
+
+    # Stale entry pointing to a non-matching file must fail closed.
+    write(
+        root,
+        "scripts/test/shared-utils-guardrail-allowlist.json",
+        '{"entries": {"'
+        + allowed
+        + '": {"category": "directory-atomic-move", "max_matches": 1, "rationale": "Directory rename."},'
+        ' "runtime/src/main/java/dev/turboism/sample/Gone.java":'
+        ' {"category": "directory-atomic-move", "max_matches": 1, "rationale": "Removed."}}}\n',
+    )
+    stale_entry = run(root, "shared-utils")
+    assert stale_entry.returncode == 1, f"stale allowlist entry must fail:\n{stale_entry.stdout}"
+    assert "stale shared-utils allowlist entry" in stale_entry.stdout
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -2779,6 +2986,8 @@ CASES = (
     case_control_character_in_script_and_kts,
     case_unknown_rule,
     case_direct_invoke_and_wait,
+    case_plugin_invoke_and_wait_rejected_and_javadoc_allowed,
+    case_edt_dispatch_handles_java_text_blocks,
     case_invoke_and_wait_exemption_and_async_post,
     case_ratchet_blocks_new_undocumented_api,
     case_ratchet_holds_when_backlog_matches,
@@ -2815,6 +3024,8 @@ CASES = (
     case_adapter_reflection_guardrail_scans_all_production_and_plugin_roots_except_core_reflect,
     case_core_reflect_public_signatures_synced_with_guardrail,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
+    case_shared_utils_rejects_unexempted_duplication,
+    case_shared_utils_allowlist_and_stale_entry_rejection,
 )
 
 

@@ -77,6 +77,20 @@ public interface SdkDispatchTable {
     int resolveMethodId(String ownerBinaryName, String memberName, Object[] args, SdkValueBridge bridge);
 
     /**
+     * Resolves a {@code methodId} by canonical binary owner name, Java member name, and exact
+     * erased parameter types from the dispatch table's overload metadata.
+     *
+     * @param ownerBinaryName public SDK class binary name (e.g. {@code dev.turboism.sdk.cubism.owproject.OwProjectService})
+     * @param memberName Java method name or {@code "<init>"}
+     * @param parameterTypes exact erased parameter types in declaration order
+     * @return matching {@code methodId}, or {@code -1} if no matching member exists or unsupported
+     */
+    default int resolveMethodId(
+            final String ownerBinaryName, final String memberName, final Class<?>... parameterTypes) {
+        return -1;
+    }
+
+    /**
      * Serializes a public SDK {@link Record} value into a field map without reflection if the type
      * is an admitted SDK record, or returns {@code null} when {@code value} is not an SDK record.
      *

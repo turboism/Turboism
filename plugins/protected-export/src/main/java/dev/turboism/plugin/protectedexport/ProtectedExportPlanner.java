@@ -3,14 +3,10 @@ package dev.turboism.plugin.protectedexport;
 import dev.turboism.sdk.cubism.export.ProtectedExportCensus;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlan;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlanResult;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -132,13 +128,7 @@ final class ProtectedExportPlanner implements dev.turboism.sdk.cubism.export.Pro
     }
 
     private static String sha256Hex(final String guid) {
-        final MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-        return HexFormat.of().formatHex(digest.digest(guid.getBytes(StandardCharsets.UTF_8)));
+        return dev.turboism.plugin.ioutils.PluginSha256.hex(guid);
     }
 
     /**

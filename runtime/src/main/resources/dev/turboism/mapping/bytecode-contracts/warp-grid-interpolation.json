@@ -15,7 +15,41 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
+        "method": "getBoundsRect",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GRectF",
+        "method": "contains",
+        "descriptor": "(FF)Z"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "method": "getX",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "method": "getY",
+        "descriptor": "()F"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
+        "name": "col",
+        "descriptor": "I"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
+        "name": "points",
+        "descriptor": "[F"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
+        "name": "row",
+        "descriptor": "I"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/grid/a",
+        "name": "i",
+        "descriptor": "Ljava/util/ArrayList;"
+      } ]
     },
     "simpleGridGet01Ex": {
       "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid",
