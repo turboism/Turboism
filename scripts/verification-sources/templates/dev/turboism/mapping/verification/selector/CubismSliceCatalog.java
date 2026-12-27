@@ -2108,6 +2108,154 @@ public final class CubismSliceCatalog {
             "${record:cubism-5.3.05-workspace-control.json:adapterSliceId}",
             "${record:cubism-5.3.05-workspace-control.json:profileId}");
 
+    private static final Candidate C_SHAPE_COPY_PASTE_5_0_00 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.0.00-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.0.00-shape-copy-paste.json",
+            "${record:cubism-5.0.00-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.0.00-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.0.00-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_0_01 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.0.01-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.0.01-shape-copy-paste.json",
+            "${record:cubism-5.0.01-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.0.01-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.0.01-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_0_02 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.0.02-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.0.02-shape-copy-paste.json",
+            "${record:cubism-5.0.02-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.0.02-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.0.02-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_0_03 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.0.03-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.0.03-shape-copy-paste.json",
+            "${record:cubism-5.0.03-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.0.03-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.0.03-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_0_04 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.0.04-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.0.04-shape-copy-paste.json",
+            "${record:cubism-5.0.04-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.0.04-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.0.04-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_0_05 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.0.05-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.0.05-shape-copy-paste.json",
+            "${record:cubism-5.0.05-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.0.05-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.0.05-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_0_06 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.0.06-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.0.06-shape-copy-paste.json",
+            "${record:cubism-5.0.06-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.0.06-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.0.06-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_1_00 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.1.00-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.1.00-shape-copy-paste.json",
+            "${record:cubism-5.1.00-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.1.00-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.1.00-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_1_01 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.1.01-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.1.01-shape-copy-paste.json",
+            "${record:cubism-5.1.01-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.1.01-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.1.01-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_1_02 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.1.02-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.1.02-shape-copy-paste.json",
+            "${record:cubism-5.1.02-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.1.02-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.1.02-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_1_03 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.1.03-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.1.03-shape-copy-paste.json",
+            "${record:cubism-5.1.03-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.1.03-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.1.03-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_2_00 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.2.00-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.2.00-shape-copy-paste.json",
+            "${record:cubism-5.2.00-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.2.00-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.2.00-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_2_01 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.2.01-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.2.01-shape-copy-paste.json",
+            "${record:cubism-5.2.01-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.2.01-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.2.01-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_2_02 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.2.02-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.2.02-shape-copy-paste.json",
+            "${record:cubism-5.2.02-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.2.02-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.2.02-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_2_03 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.2.03-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.2.03-shape-copy-paste.json",
+            "${record:cubism-5.2.03-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.2.03-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.2.03-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_3_00 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.3.00-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.3.00-shape-copy-paste.json",
+            "${record:cubism-5.3.00-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.3.00-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.3.00-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_3_01 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.3.01-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.3.01-shape-copy-paste.json",
+            "${record:cubism-5.3.01-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.3.01-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.3.01-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_3_02 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.3.02-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.3.02-shape-copy-paste.json",
+            "${record:cubism-5.3.02-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.3.02-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.3.02-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_3_03 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.3.03-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.3.03-shape-copy-paste.json",
+            "${record:cubism-5.3.03-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.3.03-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.3.03-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_3_04 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.3.04-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.3.04-shape-copy-paste.json",
+            "${record:cubism-5.3.04-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.3.04-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.3.04-shape-copy-paste.json:profileId}");
+    private static final Candidate C_SHAPE_COPY_PASTE_5_3_05 = new Candidate(
+            "shape-copy-paste",
+            "${record:cubism-5.3.05-shape-copy-paste.json:cubismVersion}",
+            "cubism-5.3.05-shape-copy-paste.json",
+            "${record:cubism-5.3.05-shape-copy-paste.json:verificationId}",
+            "${record:cubism-5.3.05-shape-copy-paste.json:adapterSliceId}",
+            "${record:cubism-5.3.05-shape-copy-paste.json:profileId}");
+
     private static final Candidate[] CANDIDATES_AUTOBACKUP = {
         C_AUTOBACKUP_5_0_00,
         C_AUTOBACKUP_5_0_01,
@@ -3589,6 +3737,30 @@ public final class CubismSliceCatalog {
         C_EDITOR_COMMAND_MODELING_5_3_05
     };
 
+    private static final Candidate[] CANDIDATES_SHAPE_COPY_PASTE = {
+        C_SHAPE_COPY_PASTE_5_0_00,
+        C_SHAPE_COPY_PASTE_5_0_01,
+        C_SHAPE_COPY_PASTE_5_0_02,
+        C_SHAPE_COPY_PASTE_5_0_03,
+        C_SHAPE_COPY_PASTE_5_0_04,
+        C_SHAPE_COPY_PASTE_5_0_05,
+        C_SHAPE_COPY_PASTE_5_0_06,
+        C_SHAPE_COPY_PASTE_5_1_00,
+        C_SHAPE_COPY_PASTE_5_1_01,
+        C_SHAPE_COPY_PASTE_5_1_02,
+        C_SHAPE_COPY_PASTE_5_1_03,
+        C_SHAPE_COPY_PASTE_5_2_00,
+        C_SHAPE_COPY_PASTE_5_2_01,
+        C_SHAPE_COPY_PASTE_5_2_02,
+        C_SHAPE_COPY_PASTE_5_2_03,
+        C_SHAPE_COPY_PASTE_5_3_00,
+        C_SHAPE_COPY_PASTE_5_3_01,
+        C_SHAPE_COPY_PASTE_5_3_02,
+        C_SHAPE_COPY_PASTE_5_3_03,
+        C_SHAPE_COPY_PASTE_5_3_04,
+        C_SHAPE_COPY_PASTE_5_3_05
+    };
+
     private static final Map<String, Candidate[]> BY_SLICE = buildIndex();
 
     private CubismSliceCatalog() {}
@@ -3609,6 +3781,7 @@ public final class CubismSliceCatalog {
         index.put("performance-render-scene", CANDIDATES_PERFORMANCE_RENDER_SCENE);
         index.put("project-workspace", CANDIDATES_PROJECT_WORKSPACE);
         index.put("protected-export", CANDIDATES_PROTECTED_EXPORT);
+        index.put("shape-copy-paste", CANDIDATES_SHAPE_COPY_PASTE);
         index.put("ui-bounding-box-overlay", CANDIDATES_UI_BOUNDING_BOX_OVERLAY);
         index.put("ui-control-appearance", CANDIDATES_UI_CONTROL_APPEARANCE);
         index.put("ui-embedded-panel", CANDIDATES_UI_EMBEDDED_PANEL);
@@ -3667,6 +3840,7 @@ public final class CubismSliceCatalog {
                     "editor-model",
                     "project-workspace",
                     "protected-export",
+                    "shape-copy-paste",
                     "workspace-control" -> "document";
             case "autobackup" -> "lifecycle";
             case "performance-render-scene" -> "performance";

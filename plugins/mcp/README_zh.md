@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.41` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 207 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 212 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -224,6 +224,11 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.ow.project` | 查询与更新 `OWData_Project` 状态，并执行无弹窗保存或经授权另存为。 |
 | `turboism.ow.diagnostics` | 从 OWViewer 读取模型统计信息与 Cubism `5.3.00+` 渲染顺序快照。 |
 | `turboism.animation.keyframe.batch_write` | 在单次原生 Undo 中批量写入动画关键帧、曲线类型与属性设置。 |
+| `turboism.shape.copy` | 不打开对话框也不修改系统剪贴板，将显式指定模型对象 ID 的当前插值形状复制到无头会话快照中。 |
+| `turboism.shape.blend_paste` | 在单次原子原生 Undo 事务中，将已复制的形状会话以混合粘贴方式应用到单个或多个目标对象。 |
+| `turboism.shape.mapped_paste` | 在单次原子原生 Undo 事务中执行显式源到目标的多对象映射形状粘贴（Cubism `5.2.00+`；`5.3.00+` 支持 `CPart` 与 `CAlias`）。 |
+| `turboism.shape.constraint_paste` | 在单次原子原生 Undo 事务中将单个源对象的变形目标混合权重约束复制到目标对象（Cubism `5.3.00+`）。 |
+| `turboism.shape.paste_blend_settings` | 在 Cubism `5.0.00–5.3.05` 范围内读取或更新宿主粘贴混合设置（`overwriteKeyform`、`blendWeight`），并在失败时执行回读校验与回滚。 |
 
 整个批次会在首次写入前完成输入 Schema 检查。后面的条目存在格式错误时，前面的条目也不会执行。格式正确的批次仍可能因运行时失败而部分成功；已完成结果会保留，`stopOnError` 决定是否继续执行。单个原生子操作的原子性不代表整个 MCP 批次具有事务性。
 
@@ -320,7 +325,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 207 个类型化工具工作流。 |
+| `mcp.tools` | 发布 212 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

@@ -313,6 +313,10 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         return coordinators.dynamicExternalAppLink();
     }
 
+    dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPasteService() {
+        return coordinators.dynamicShapeCopyPaste();
+    }
+
     @Override
     public ParameterLifecycleCoordinator parameterLifecycle() {
         return coordinators.parameterLifecycle();
@@ -566,6 +570,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 coordinators.dynamicCoreRuntime(),
                 coordinators.dynamicEditorCommands(),
                 coordinators.dynamicExternalAppLink(),
+                coordinators.dynamicShapeCopyPaste(),
                 parameterLifecycle(),
                 partLifecycle(),
                 textureAtlasLayouts(),

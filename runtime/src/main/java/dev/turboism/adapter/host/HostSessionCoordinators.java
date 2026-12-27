@@ -57,6 +57,7 @@ final class HostSessionCoordinators {
     private final DynamicEditorCommandAdapter dynamicEditorCommands =
             new DynamicEditorCommandAdapter(editorObjectLifecycle.clipboardEvents());
     private final DynamicExternalAppLinkService dynamicExternalAppLink = new DynamicExternalAppLinkService();
+    private final DynamicShapeCopyPasteService dynamicShapeCopyPaste = new DynamicShapeCopyPasteService();
     private final ParameterLifecycleCoordinator parameterLifecycle = new ParameterLifecycleCoordinator();
     private final PartLifecycleCoordinator partLifecycle = new PartLifecycleCoordinator();
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts = new TextureAtlasLayoutCoordinator();
@@ -322,6 +323,10 @@ final class HostSessionCoordinators {
         return dynamicExternalAppLink;
     }
 
+    DynamicShapeCopyPasteService dynamicShapeCopyPaste() {
+        return dynamicShapeCopyPaste;
+    }
+
     RuntimeEventBroker currentEventBroker() {
         synchronized (eventBrokerLock) {
             return attachedEventBroker;
@@ -562,6 +567,7 @@ final class HostSessionCoordinators {
         editorObjectLifecycle.clipboardEvents().deactivate();
         dynamicEditorCommands.deactivate();
         dynamicExternalAppLink.deactivate();
+        dynamicShapeCopyPaste.deactivate();
         final Outcome outcome = Outcome.attempt(dynamic::deactivate);
         recordDetachStep(timeline, mark, "bindings");
         final long bindingsMillis = (System.nanoTime() - mark[0]) / 1_000_000L;
