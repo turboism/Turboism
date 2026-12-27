@@ -342,7 +342,11 @@ final class HostTableJarVerifierTest {
         jars.put(
                 "5.0.00",
                 HostTableJarVerifier.JarInventory.fromClassesAndMembers(
-                        Set.of("com/live2d/cubism/HolderOld", "com/live2d/cubism/Helper", "b/a"),
+                        Set.of(
+                                "com/live2d/cubism/HolderOld",
+                                "com/live2d/cubism/Helper",
+                                "com/live2d/cubism/Helper$a",
+                                "b/a"),
                         Map.of(
                                 "com/live2d/cubism/HolderOld",
                                 HostTableJarVerifier.parseClassMembers(holderV1Bytes),
@@ -351,7 +355,11 @@ final class HostTableJarVerifierTest {
         jars.put(
                 "5.3.05",
                 HostTableJarVerifier.JarInventory.fromClassesAndMembers(
-                        Set.of("com/live2d/cubism/HolderNew", "com/live2d/cubism/Helper", "b/a"),
+                        Set.of(
+                                "com/live2d/cubism/HolderNew",
+                                "com/live2d/cubism/Helper",
+                                "com/live2d/cubism/Helper$a",
+                                "b/a"),
                         Map.of(
                                 "com/live2d/cubism/HolderNew",
                                 HostTableJarVerifier.parseClassMembers(holderV2Bytes),
@@ -384,7 +392,8 @@ final class HostTableJarVerifierTest {
                       "shortClass": "b/a",
                       "flagLiteral": "false",
                       "plainDesc": "()V",
-                      "innerSuffix": "$a"
+                      "innerSuffix": "$a",
+                      "pkgPrefix": "com/live2d/cubism/"
                     },
                     "overrides": {
                       "5.0.00": { "holderMethod": "a" }
@@ -404,7 +413,8 @@ final class HostTableJarVerifierTest {
                       "shortClass": { "kind": "class" },
                       "flagLiteral": { "kind": "literal" },
                       "plainDesc": { "kind": "non_host_descriptor" },
-                      "innerSuffix": { "kind": "prefix" }
+                      "innerSuffix": { "kind": "class_suffix", "base": "@value:helperOwner" },
+                      "pkgPrefix": { "kind": "prefix" }
                     }
                   }
                 }
@@ -426,7 +436,8 @@ final class HostTableJarVerifierTest {
                       "shortClass": { "kind": "class" },
                       "flagLiteral": { "kind": "literal" },
                       "plainDesc": { "kind": "non_host_descriptor" },
-                      "innerSuffix": { "kind": "prefix" }
+                      "innerSuffix": { "kind": "class_suffix", "base": "@value:helperOwner" },
+                      "pkgPrefix": { "kind": "prefix" }
                     }
                   }
                 }
@@ -1019,6 +1030,486 @@ final class HostTableJarVerifierTest {
         assertTrue(
                 summary.contains("values.reasonlessExternalField")
                         && summary.contains("external_member binding requires non-blank 'reason'"),
+                summary);
+    }
+
+    @Test
+    void verifiesClassSuffixAcrossBaseReferencesAndDetectsCrossVersionDrift() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> jars = new LinkedHashMap<>();
+        jars.put(
+                "5.0.00",
+                HostTableJarVerifier.JarInventory.fromClasses(Set.of(
+                        "com/live2d/cubism/ui/Q",
+                        "com/live2d/cubism/ui/Q$b",
+                        "com/live2d/cubism/param/k",
+                        "com/live2d/cubism/param/k$b",
+                        "com/live2d/cubism/atlas/b/a/a",
+                        "com/live2d/cubism/sym/Host",
+                        "com/live2d/cubism/sym/Host$a")));
+        jars.put(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClasses(Set.of(
+                        "com/live2d/cubism/ui/ac",
+                        "com/live2d/cubism/ui/ac$b",
+                        "com/live2d/cubism/param/s",
+                        "com/live2d/cubism/param/s$b",
+                        "com/live2d/cubism/atlas/b/a/a",
+                        "com/live2d/cubism/sym/Host",
+                        "com/live2d/cubism/sym/Host$a")));
+
+        final Path catalog = writeFile("class-suffix-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "cubism.param.owner": {
+                      "default": "com/live2d/cubism/param/s",
+                      "overrides": { "5.0.00": "com/live2d/cubism/param/k" }
+                    }
+                  }
+                }
+                """);
+        final Path hostSymbols = writeFile("host-symbols.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/sym/Host"],
+                  "values": {
+                    "default": {
+                      "baseHost": "com.live2d.cubism.sym.Host"
+                    }
+                  }
+                }
+                """);
+        final Path table = writeFile("class-suffix-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/ui/ac"],
+                  "overrides": {
+                    "5.0.00": ["com/live2d/cubism/ui/Q"]
+                  },
+                  "values": {
+                    "default": {
+                      "owner": "com/live2d/cubism/ui/ac",
+                      "contextSuffix": "$b",
+                      "highlightSuffix": "$b",
+                      "relPath": "b/a/a",
+                      "hostSymSuffix": "$a"
+                    },
+                    "overrides": {
+                      "5.0.00": { "owner": "com/live2d/cubism/ui/Q" }
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("class-suffix-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "class-suffix-table.json": {
+                      "contextSuffix": { "kind": "class_suffix", "base": "@value:owner" },
+                      "highlightSuffix": { "kind": "class_suffix", "base": "@cubism.param.owner" },
+                      "relPath": { "kind": "class_suffix", "base": "com/live2d/cubism/atlas/" },
+                      "hostSymSuffix": { "kind": "class_suffix", "base": "@hostSymbol:baseHost" }
+                    }
+                  }
+                }
+                """);
+
+        final var offlineOk = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.0.00", "5.3.05"), catalog, hostSymbols, List.of(table), sidecar);
+        assertTrue(offlineOk.isSuccess(), offlineOk.formatFailureSummary());
+
+        final var jarOk = HostTableJarVerifier.verifyInventories(jars, catalog, hostSymbols, List.of(table), sidecar);
+        assertTrue(jarOk.isSuccess(), jarOk.formatFailureSummary());
+
+        // Tamper suffix ($b -> $z) and relative path (b/a/a -> b/a/z) -> both fail in JAR verification
+        final Path tamperedTable = writeFile("class-suffix-tampered.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/ui/ac"],
+                  "overrides": {
+                    "5.0.00": ["com/live2d/cubism/ui/Q"]
+                  },
+                  "values": {
+                    "default": {
+                      "owner": "com/live2d/cubism/ui/ac",
+                      "contextSuffix": "$z",
+                      "relPath": "b/a/z"
+                    },
+                    "overrides": {
+                      "5.0.00": { "owner": "com/live2d/cubism/ui/Q" }
+                    }
+                  }
+                }
+                """);
+        final Path tamperedSidecar = writeFile("class-suffix-tampered-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "class-suffix-tampered.json": {
+                      "contextSuffix": { "kind": "class_suffix", "base": "@value:owner" },
+                      "relPath": { "kind": "class_suffix", "base": "com/live2d/cubism/atlas/" }
+                    }
+                  }
+                }
+                """);
+        final var driftResult = HostTableJarVerifier.verifyInventories(
+                jars, catalog, hostSymbols, List.of(tamperedTable), tamperedSidecar);
+        assertFalse(driftResult.isSuccess());
+        final String summary = driftResult.formatFailureSummary();
+        assertTrue(summary.contains("com/live2d/cubism/ui/Q$z"), summary);
+        assertTrue(summary.contains("com/live2d/cubism/ui/ac$z"), summary);
+        assertTrue(summary.contains("com/live2d/cubism/atlas/b/a/z"), summary);
+
+        // Missing or unresolved base fails offline verification
+        final Path brokenOfflineSidecar = writeFile("class-suffix-broken-offline.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "class-suffix-tampered.json": {
+                      "contextSuffix": { "kind": "class_suffix" },
+                      "relPath": { "kind": "class_suffix", "base": "@value:noSuchKey" }
+                    }
+                  }
+                }
+                """);
+        final var offlineFailed = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, hostSymbols, List.of(tamperedTable), brokenOfflineSidecar);
+        assertFalse(offlineFailed.isSuccess());
+        assertTrue(offlineFailed.formatFailureSummary().contains("<unresolved sidecar base 'null'>"));
+        assertTrue(offlineFailed.formatFailureSummary().contains("<unresolved sidecar base '@value:noSuchKey'>"));
+    }
+
+    @Test
+    void verifiesDescriptorFragmentWithAsmAndDetectsMismatch() throws Exception {
+        final byte[] graphBytes = generateClassBytes(
+                "com/live2d/cubism/GraphEditor", Map.of("Companion", "Lcom/live2d/cubism/GraphEditor$g;"), Map.of());
+        final byte[] collectionBytes = generateClassBytes(
+                "com/live2d/graphics3d/tri/k",
+                Map.of(),
+                Map.of(
+                        "a", "(Lcom/live2d/graphics3d/tri/j;)Z",
+                        "<init>", "(Lcom/live2d/graphics3d/tri/TriPoint;)V"));
+        final byte[] menuBytes = generateClassBytes(
+                "com/live2d/cubism/ui/ac", Map.of(), Map.of("a", "(Lcom/live2d/cubism/ui/ac$b;II)V"));
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                        Set.of(
+                                "com/live2d/cubism/GraphEditor",
+                                "com/live2d/graphics3d/tri/k",
+                                "com/live2d/cubism/ui/ac"),
+                        Map.of(
+                                "com/live2d/cubism/GraphEditor",
+                                HostTableJarVerifier.parseClassMembers(graphBytes),
+                                "com/live2d/graphics3d/tri/k",
+                                HostTableJarVerifier.parseClassMembers(collectionBytes),
+                                "com/live2d/cubism/ui/ac",
+                                HostTableJarVerifier.parseClassMembers(menuBytes))));
+
+        final Path catalog = writeFile("frag-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path table = writeFile("frag-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/GraphEditor"],
+                  "values": {
+                    "default": {
+                      "collection": "com/live2d/graphics3d/tri/k",
+                      "menuOwner": "com/live2d/cubism/ui/ac",
+                      "companionDescSuffix": "$g;",
+                      "appendCall": ".a(L",
+                      "initCall": "k.<init>(L",
+                      "methodDescSuffix": "II)V"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("frag-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "frag-table.json": {
+                      "companionDescSuffix": {
+                        "kind": "descriptor_fragment",
+                        "owner": "com/live2d/cubism/GraphEditor",
+                        "memberKind": "field"
+                      },
+                      "appendCall": {
+                        "kind": "descriptor_fragment",
+                        "owner": "@value:collection",
+                        "memberKind": "method"
+                      },
+                      "initCall": {
+                        "kind": "descriptor_fragment",
+                        "owner": "@value:collection",
+                        "memberKind": "method"
+                      },
+                      "methodDescSuffix": {
+                        "kind": "descriptor_fragment",
+                        "owner": "@value:menuOwner",
+                        "memberKind": "method"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final var offlineOk = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertTrue(offlineOk.isSuccess(), offlineOk.formatFailureSummary());
+
+        final var jarOk = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), sidecar);
+        assertTrue(jarOk.isSuccess(), jarOk.formatFailureSummary());
+
+        // Tamper fragments -> ASM verification fails accurately
+        final Path tamperedTable = writeFile("frag-tampered.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/GraphEditor"],
+                  "values": {
+                    "default": {
+                      "collection": "com/live2d/graphics3d/tri/k",
+                      "companionDescSuffix": "$z;",
+                      "appendCall": ".z(L"
+                    }
+                  }
+                }
+                """);
+        final Path tamperedSidecar = writeFile("frag-tampered-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "frag-tampered.json": {
+                      "companionDescSuffix": {
+                        "kind": "descriptor_fragment",
+                        "owner": "com/live2d/cubism/GraphEditor",
+                        "memberKind": "field"
+                      },
+                      "appendCall": {
+                        "kind": "descriptor_fragment",
+                        "owner": "@value:collection",
+                        "memberKind": "method"
+                      }
+                    }
+                  }
+                }
+                """);
+        final var failed =
+                HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(tamperedTable), tamperedSidecar);
+        assertFalse(failed.isSuccess());
+        final String summary = failed.formatFailureSummary();
+        assertTrue(summary.contains("com/live2d/cubism/GraphEditor<descriptor_fragment:$z;>"), summary);
+        assertTrue(summary.contains("com/live2d/graphics3d/tri/k<descriptor_fragment:.z(L>"), summary);
+    }
+
+    @Test
+    void strictPrefixRejectsObfuscatedFragmentsAndVerifiesMatchingJarClasses() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClasses(Set.of(
+                        "com/live2d/cubism/view/context/Sample",
+                        "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a")));
+
+        final Path catalog = writeFile("prefix-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path validTable = writeFile("prefix-valid.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "appearanceSettingsPackage": "com/live2d/cubism/view/context/",
+                      "buildTreeDescPrefix": "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/"
+                    }
+                  }
+                }
+                """);
+        final Path validSidecar = writeFile("prefix-valid-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "prefix-valid.json": {
+                      "appearanceSettingsPackage": { "kind": "prefix" },
+                      "buildTreeDescPrefix": { "kind": "prefix" }
+                    }
+                  }
+                }
+                """);
+        assertTrue(HostTableJarVerifier.verifySidecarBindingsOffline(
+                        List.of("5.3.05"), catalog, null, List.of(validTable), validSidecar)
+                .isSuccess());
+        assertTrue(HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(validTable), validSidecar)
+                .isSuccess());
+
+        // Missing classes under valid package prefix fails JAR check
+        final Map<String, HostTableJarVerifier.JarInventory> emptyJar =
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClasses(Set.of("com/live2d/cubism/Other")));
+        final var missingPrefixHit =
+                HostTableJarVerifier.verifyInventories(emptyJar, catalog, null, List.of(validTable), validSidecar);
+        assertFalse(missingPrefixHit.isSuccess());
+        assertTrue(missingPrefixHit.formatFailureSummary().contains("com/live2d/cubism/view/context/*"));
+        assertTrue(missingPrefixHit
+                .formatFailureSummary()
+                .contains("com/live2d/cubism/view/palette/parts/CPartsTreeTable/*"));
+
+        // Obfuscated fragments with '$' or single-letter segments fail both offline and JAR checks
+        final Path illegalTable = writeFile("prefix-illegal.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "innerSuffix": "$a",
+                      "singleChar": "h",
+                      "shortRel": "b/a/a",
+                      "obfPackage": "com/live2d/cubism/a/",
+                      "methodFrag": ".a(L"
+                    }
+                  }
+                }
+                """);
+        final Path illegalSidecar = writeFile("prefix-illegal-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "prefix-illegal.json": {
+                      "innerSuffix": { "kind": "prefix" },
+                      "singleChar": { "kind": "prefix" },
+                      "shortRel": { "kind": "prefix" },
+                      "obfPackage": { "kind": "prefix" },
+                      "methodFrag": { "kind": "prefix" }
+                    }
+                  }
+                }
+                """);
+        final var offlineRejected = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(illegalTable), illegalSidecar);
+        assertFalse(offlineRejected.isSuccess());
+        final String offlineSummary = offlineRejected.formatFailureSummary();
+        assertTrue(offlineSummary.contains("values.innerSuffix") && offlineSummary.contains("invalid prefix binding"));
+        assertTrue(offlineSummary.contains("values.singleChar") && offlineSummary.contains("invalid prefix binding"));
+        assertTrue(offlineSummary.contains("values.shortRel") && offlineSummary.contains("invalid prefix binding"));
+        assertTrue(offlineSummary.contains("values.obfPackage") && offlineSummary.contains("invalid prefix binding"));
+        assertTrue(offlineSummary.contains("values.methodFrag") && offlineSummary.contains("invalid prefix binding"));
+    }
+
+    @Test
+    void verifiesExternalizedSharedDrawablePanelClassAndWrapperField() throws Exception {
+        final byte[] panelBytes = generateClassBytes(
+                "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b",
+                Map.of("b", "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"),
+                Map.of());
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                        Set.of("com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b"),
+                        Map.of(
+                                "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b",
+                                HostTableJarVerifier.parseClassMembers(panelBytes))));
+
+        final Path catalog = writeFile("glj-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path hostSymbols = writeFile("host-symbols-glj.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "sharedDrawable.panelClass": "com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper$b",
+                      "sharedDrawable.wrapper": "b"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("glj-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "host-symbols-glj.json": {
+                      "sharedDrawable.wrapper": {
+                        "owner": "@value:sharedDrawable.panelClass",
+                        "memberKind": "field"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        assertTrue(HostTableJarVerifier.verifyInventories(jars, catalog, hostSymbols, List.of(), sidecar)
+                .isSuccess());
+
+        // Tamper GLJPanelWrapper$b -> GLJPanelWrapper$z fails both class and field binding
+        final Path tamperedHostSymbols = writeFile("host-symbols-glj-tampered.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "sharedDrawable.panelClass": "com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper$z",
+                      "sharedDrawable.wrapper": "b"
+                    }
+                  }
+                }
+                """);
+        final Path tamperedSidecar = writeFile("glj-tampered-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "host-symbols-glj-tampered.json": {
+                      "sharedDrawable.wrapper": {
+                        "owner": "@value:sharedDrawable.panelClass",
+                        "memberKind": "field"
+                      }
+                    }
+                  }
+                }
+                """);
+        final var failed =
+                HostTableJarVerifier.verifyInventories(jars, catalog, tamperedHostSymbols, List.of(), tamperedSidecar);
+        assertFalse(failed.isSuccess());
+        final String summary = failed.formatFailureSummary();
+        assertTrue(
+                summary.contains(
+                        "values.sharedDrawable.panelClass] -> com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$z"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "values.sharedDrawable.wrapper] -> com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$z"),
                 summary);
     }
 

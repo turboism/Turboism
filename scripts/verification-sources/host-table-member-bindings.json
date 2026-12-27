@@ -489,7 +489,8 @@
         "memberKind": "method"
       },
       "companionSuffixMatch": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/modeling/ui/template/a"
       },
       "componentPoint": {
         "owner": "com/live2d/cubism/view/context/actionManager/b",
@@ -836,7 +837,8 @@
         "memberKind": "method"
       },
       "innerTemplateCompanionSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/modeling/ui/template/gl_testDraw/ModelDrawWrapper"
       },
       "inspectorField": {
         "owner": "@value:actionBaseClass",
@@ -1559,19 +1561,24 @@
         "memberKind": "field"
       },
       "presetInputClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/CPhysicsPreset"
       },
       "presetInputItemClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/CPhysicsPreset"
       },
       "presetNormalizationClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/CPhysicsPreset"
       },
       "presetPendulumClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/CPhysicsPreset"
       },
       "presetPendulumItemClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/CPhysicsPreset"
       },
       "proxyMethodA": {
         "owner": "@value:actionContextClass",
@@ -1849,8 +1856,8 @@
         "memberKind": "method"
       },
       "sharedDrawable.wrapper": {
-        "owner": "com/live2d/core/a",
-        "memberKind": "method"
+        "owner": "@value:sharedDrawable.panelClass",
+        "memberKind": "field"
       },
       "shuffleStateRead": {
         "owner": "@value:angleInterpolationClass",
@@ -2478,7 +2485,25 @@
         "kind": "prefix"
       },
       "appearanceSettingsSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/view/context/bJ",
+        "overrides": {
+          "5.0.00..5.0.06": {
+            "base": "com/live2d/cubism/view/context/bG"
+          },
+          "5.2.00..5.2.02": {
+            "base": "com/live2d/cubism/view/context/bO"
+          },
+          "5.2.03..5.3.02": {
+            "base": "com/live2d/cubism/view/context/bR"
+          },
+          "5.3.03": {
+            "base": "com/live2d/cubism/view/context/bS"
+          },
+          "5.3.04..5.3.05": {
+            "base": "com/live2d/cubism/view/context/bT"
+          }
+        }
       },
       "backgroundPanelMethod": {
         "owner": "@cubism.view.context.canvasDrawInnerA",
@@ -2539,13 +2564,18 @@
         "memberKind": "method"
       },
       "graphEditorClassDescriptorSuffix": {
-        "kind": "prefix"
+        "kind": "descriptor_fragment",
+        "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+        "memberKind": "field"
       },
       "graphEditorMovieInfoClassDescriptorContinuation": {
-        "kind": "prefix"
+        "kind": "descriptor_fragment",
+        "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$g",
+        "memberKind": "method"
       },
       "graphEditorMovieInfoClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor"
       },
       "graphEditorMovieInfoMethodA": {
         "owner": "@value:graphicsWrapperOwner",
@@ -2669,7 +2699,8 @@
         "memberKind": "method"
       },
       "companionClass": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/graphics3d/editableMesh/GEditableMesh2"
       },
       "companionFill": {
         "owner": "@value:viewportCanvasOwner",
@@ -2713,7 +2744,8 @@
         "memberKind": "method"
       },
       "dataModelCompanionOwner": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/"
       },
       "dataModelFillColorGetter": {
         "owner": "jp/noids/design/layer/core/a",
@@ -2740,7 +2772,8 @@
         "memberKind": "method"
       },
       "delaunaySolverSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/graphics3d/editableMesh/triangulation/"
       },
       "drawableGroupsMethod": {
         "owner": "@value:pathWrapper",
@@ -2838,7 +2871,8 @@
         "kind": "class"
       },
       "itemClass": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList"
       },
       "kAMethod": {
         "owner": "@value:layerInfoReader",
@@ -2890,7 +2924,8 @@
         "memberKind": "method"
       },
       "layerUpdateEventOwner": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/"
       },
       "layerWidth": {
         "owner": "@value:metaClass",
@@ -3074,7 +3109,8 @@
         "memberKind": "method"
       },
       "switchClass": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList"
       },
       "textureUpdateFieldA": {
         "owner": "@value:textureUpdateLoop",
@@ -3773,7 +3809,13 @@
         "memberKind": "method"
       },
       "inner": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/model/morphTarget/C",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "base": "com/live2d/cubism/doc/model/morphTarget/x"
+          }
+        }
       },
       "innerMethodA": {
         "owner": "@value:immediateDrawerOwner",
@@ -3828,7 +3870,8 @@
         "memberKind": "field"
       },
       "keyClass": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension"
       },
       "legacyOverlayMethod": {
         "owner": "@cubism.appCtrlImpl.a",
@@ -3992,7 +4035,9 @@
         "memberKind": "method"
       },
       "appendCall": {
-        "kind": "prefix"
+        "kind": "descriptor_fragment",
+        "owner": "@value:collection",
+        "memberKind": "method"
       },
       "boundsContainsDefaultMethod": {
         "owner": "com/live2d/graphics3d/type/GBounds",
@@ -4244,7 +4289,9 @@
         "memberKind": "method"
       },
       "init": {
-        "kind": "prefix"
+        "kind": "descriptor_fragment",
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/j",
+        "memberKind": "method"
       },
       "interpolate": {
         "owner": "@value:helperOwner",
@@ -4421,21 +4468,25 @@
         "memberKind": "method"
       },
       "pBoolClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/graphics3d/editableMesh/triangulation/"
       },
       "pBoolMethodB": {
         "owner": "@value:edge",
         "memberKind": "method"
       },
       "pClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/graphics3d/editableMesh/triangulation/"
       },
       "pFieldA": {
         "owner": "@value:edge",
         "memberKind": "field"
       },
       "pMemberFragment": {
-        "kind": "prefix"
+        "kind": "descriptor_fragment",
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/c",
+        "memberKind": "field"
       },
       "patchShapeClass": {
         "kind": "class"
@@ -4465,7 +4516,9 @@
         "memberKind": "method"
       },
       "queryCall": {
-        "kind": "prefix"
+        "kind": "descriptor_fragment",
+        "owner": "@value:collection",
+        "memberKind": "method"
       },
       "rFieldA": {
         "owner": "@value:edge",
@@ -4613,7 +4666,9 @@
         "memberKind": "method"
       },
       "triangulationMembershipMethod": {
-        "kind": "prefix"
+        "kind": "descriptor_fragment",
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/h",
+        "memberKind": "method"
       },
       "triangulationMembershipMethodA": {
         "owner": "@value:edge",
@@ -4760,7 +4815,8 @@
         "memberKind": "field"
       },
       "highlightInnerSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "@cubism.view.palette.parameter.rowRepaintOwner"
       },
       "isSafeControllerDeferMethodAe": {
         "owner": "@cubism.view.context.actionManager.N",
@@ -5188,7 +5244,8 @@
         "memberKind": "method"
       },
       "inlineProbe": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/model/exporter/b"
       },
       "inspectorClassField": {
         "owner": "@value:inspectorCtrlOwner",
@@ -5227,10 +5284,12 @@
         "memberKind": "method"
       },
       "isClonerCandidateClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/model/exporter/b"
       },
       "isClonerWithLinearScansClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/model/exporter/b"
       },
       "isInternCallMethodB": {
         "owner": "@value:utilKOwner",
@@ -5273,7 +5332,8 @@
         "memberKind": "method"
       },
       "mocBuilderClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/model/morphTarget"
       },
       "mocBuilderMethodC": {
         "owner": "@value:utilByteStreamTarget",
@@ -5339,7 +5399,8 @@
         "memberKind": "method"
       },
       "visitTypeInsnClassSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "com/live2d/cubism/doc/model/morphTarget"
       },
       "wrapperCallbacksField": {
         "owner": "@value:glWrapperOwner",
@@ -6836,10 +6897,13 @@
     },
     "parameter-point-context-menu.json": {
       "contextSuffix": {
-        "kind": "prefix"
+        "kind": "class_suffix",
+        "base": "@value:owner"
       },
       "methodDescriptorSuffix": {
-        "kind": "prefix"
+        "kind": "descriptor_fragment",
+        "owner": "@value:owner",
+        "memberKind": "method"
       },
       "primaryMenuGetter": {
         "owner": "@value:owner",

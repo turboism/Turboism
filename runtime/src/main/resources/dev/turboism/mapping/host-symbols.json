@@ -520,6 +520,7 @@
       "setDragCountMethod": "c",
       "setName": "a",
       "shaderHolderClass": "com.live2d.graphics3d.shader.a",
+      "sharedDrawable.panelClass": "com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper$b",
       "sharedDrawable.wrapper": "b",
       "shuffleStateRead": "a",
       "shuffleStateWrite": "a",
