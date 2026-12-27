@@ -93499,6 +93499,1086 @@
           "id": "cubism.mapping.editor_model.class.track_motion_exportable"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.undo-manager.add-edit",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/ui/l/n",
+        "memberName": "addEdit",
+        "descriptor": "(Ljavax/swing/undo/UndoableEdit;)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.page_edit_undo_manager_add_edit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.container.child-count",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/design/layer/core/ContainerLayer",
+        "memberName": "getChildCount",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.page_edit_container_child_count"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.container.set-dirty",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/design/layer/core/ContainerLayer",
+        "memberName": "setDirty",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.page_edit_container_set_dirty"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.add.redo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/a",
+        "memberName": "redo",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.page_edit_command_add_redo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.delete.redo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/b",
+        "memberName": "redo",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.page_edit_command_delete_redo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.resize.redo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/c",
+        "memberName": "redo",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.page_edit_command_resize_redo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.set-can-redo",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/ui/l/h",
+        "memberName": "b",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.page_edit_command_set_can_redo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.add-listener",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/ui/l/h",
+        "memberName": "a",
+        "descriptor": "(Ljp/noids/ui/l/p;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.page_edit_command_add_listener"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.data-model.pages",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberName": "h",
+        "descriptor": "()Ljava/util/ArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_data_model_pages"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.data-model.pages",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberName": "k",
+        "descriptor": "()Ljava/util/ArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-",
+      "mappingId": [
+        {
+          "versions": "5.0.05-",
+          "id": "cubism.mapping.v5_0_05.texture_atlas.page_edit_data_model_pages"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.data-model.undo-manager",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberName": "j",
+        "descriptor": "()Ljp/noids/ui/l/n;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_data_model_undo_manager"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.data-model.undo-manager",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberName": "m",
+        "descriptor": "()Ljp/noids/ui/l/n;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-",
+      "mappingId": [
+        {
+          "versions": "5.0.05-",
+          "id": "cubism.mapping.v5_0_05.texture_atlas.page_edit_data_model_undo_manager"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;ILjava/lang/String;IILjp/noids/ui/l/n;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_page_state_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.width",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O",
+        "memberName": "f",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_page_state_width"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.height",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O",
+        "memberName": "g",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_page_state_height"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.resize",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O",
+        "memberName": "a",
+        "descriptor": "(II)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_page_state_resize"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.add.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/a",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O;I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_command_add_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.delete.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/b",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_command_delete_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.resize.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/c",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O;IIII)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_command_resize_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.view.rebuild-tabs",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v",
+        "memberName": "v",
+        "descriptor": "()V",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.page_edit_view_rebuild_tabs"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;ILjava/lang/String;IILjp/noids/ui/l/n;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.page_edit_page_state_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.width",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q",
+        "memberName": "f",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.page_edit_page_state_width"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.height",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q",
+        "memberName": "g",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.page_edit_page_state_height"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.resize",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q",
+        "memberName": "a",
+        "descriptor": "(II)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.page_edit_page_state_resize"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.add.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/a",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q;I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.page_edit_command_add_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.delete.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/b",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.page_edit_command_delete_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.resize.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/c",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q;IIII)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.page_edit_command_resize_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.view.rebuild-tabs",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v",
+        "memberName": "x",
+        "descriptor": "()V",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.page_edit_view_rebuild_tabs"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;ILjava/lang/String;IILjp/noids/ui/l/n;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_page_state_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.width",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S",
+        "memberName": "f",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_page_state_width"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.height",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S",
+        "memberName": "g",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_page_state_height"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.page-state.resize",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S",
+        "memberName": "a",
+        "descriptor": "(II)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_page_state_resize"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.add.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/a",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S;I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_command_add_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.delete.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/b",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_command_delete_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.command.resize.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c/c",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S;IIII)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_command_resize_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.page-edit.view.rebuild-tabs",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v",
+        "memberName": "B",
+        "descriptor": "()V",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_view_rebuild_tabs"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -95500,7 +96580,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2517,
+        2519,
+        2521,
+        2522,
+        2523,
+        2524,
+        2525,
+        2526,
+        2527,
+        2528
       ]
     },
     {
@@ -97503,7 +98601,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2517,
+        2519,
+        2521,
+        2522,
+        2523,
+        2524,
+        2525,
+        2526,
+        2527,
+        2528
       ]
     },
     {
@@ -99507,7 +100623,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2517,
+        2519,
+        2521,
+        2522,
+        2523,
+        2524,
+        2525,
+        2526,
+        2527,
+        2528
       ]
     },
     {
@@ -101512,7 +102646,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2529,
+        2530,
+        2531,
+        2532,
+        2533,
+        2534,
+        2535,
+        2536
       ]
     },
     {
@@ -103613,7 +104765,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2529,
+        2530,
+        2531,
+        2532,
+        2533,
+        2534,
+        2535,
+        2536
       ]
     },
     {
@@ -105719,7 +106889,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2529,
+        2530,
+        2531,
+        2532,
+        2533,
+        2534,
+        2535,
+        2536
       ]
     },
     {
@@ -107825,7 +109013,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2529,
+        2530,
+        2531,
+        2532,
+        2533,
+        2534,
+        2535,
+        2536
       ]
     },
     {
@@ -110058,7 +111264,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2537,
+        2538,
+        2539,
+        2540,
+        2541,
+        2542,
+        2543,
+        2544
       ]
     },
     {
@@ -112291,7 +113515,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2537,
+        2538,
+        2539,
+        2540,
+        2541,
+        2542,
+        2543,
+        2544
       ]
     },
     {
@@ -114615,7 +115857,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2537,
+        2538,
+        2539,
+        2540,
+        2541,
+        2542,
+        2543,
+        2544
       ]
     },
     {
@@ -116947,7 +118207,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2537,
+        2538,
+        2539,
+        2540,
+        2541,
+        2542,
+        2543,
+        2544
       ]
     },
     {
@@ -119279,7 +120557,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2537,
+        2538,
+        2539,
+        2540,
+        2541,
+        2542,
+        2543,
+        2544
       ]
     },
     {
@@ -121611,7 +122907,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2537,
+        2538,
+        2539,
+        2540,
+        2541,
+        2542,
+        2543,
+        2544
       ]
     },
     {
@@ -123943,7 +125257,25 @@
         2505,
         2506,
         2507,
-        2508
+        2508,
+        2509,
+        2510,
+        2511,
+        2512,
+        2513,
+        2514,
+        2515,
+        2516,
+        2518,
+        2520,
+        2537,
+        2538,
+        2539,
+        2540,
+        2541,
+        2542,
+        2543,
+        2544
       ]
     }
   ],
