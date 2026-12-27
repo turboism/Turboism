@@ -41,15 +41,16 @@ final class HostSessionShapeCopyPasteWiringTest {
     void hostSessionBindsLiveShapeCopyPasteServiceThroughCubismFacadeImplAndFailsClosedOnDetach() {
         FakeUtil.instance = new FakeUtil();
         FakeApp.instance = new FakeApp();
-        FakeApp.currentModel =
-                new FakeModel(Map.of("mesh1", new FakeArtMesh(List.of("p1", "p2"), new float[] {0.5f})));
+        FakeApp.currentModel = new FakeModel(Map.of("mesh1", new FakeArtMesh(List.of("p1", "p2"), new float[] {0.5f})));
 
         final VerifiedMemberResolver editorModelResolver = editorModelResolver();
         final VerifiedMemberResolver shapeCopyPasteResolver = shapeCopyPasteResolver();
         final VerifiedMemberResolver topMenuResolver = topMenuResolver();
 
         final HostVerificationEvidence.Slice dummySlice = new HostVerificationEvidence.Slice(
-                Path.of("record.json"), Path.of("host.jar"), HostSessionShapeCopyPasteWiringTest.class.getClassLoader());
+                Path.of("record.json"),
+                Path.of("host.jar"),
+                HostSessionShapeCopyPasteWiringTest.class.getClassLoader());
         final HostInstanceDescriptor descriptor =
                 new HostInstanceDescriptor("session-shape", HostVerificationEvidence.projectOnly(dummySlice));
 
@@ -85,8 +86,7 @@ final class HostSessionShapeCopyPasteWiringTest {
             assertEquals(HostSession.State.ACTIVE, session.refresh());
 
             final RuntimeHostAdapterAccess access = session.adapterAccess();
-            final CubismFacadeImpl facade = CubismFacadeImpl.builder(
-                            presentHostSnapshotSource(), fullPermissionsGate())
+            final CubismFacadeImpl facade = CubismFacadeImpl.builder(presentHostSnapshotSource(), fullPermissionsGate())
                     .shapeCopyPaste(access.shapeCopyPaste())
                     .build();
 
@@ -103,7 +103,8 @@ final class HostSessionShapeCopyPasteWiringTest {
             currentDescriptor.set(Optional.empty());
             assertEquals(HostSession.State.SAFE_MODE, session.refresh());
 
-            assertThrows(IllegalStateException.class, () -> facade.shapeCopyPaste().copyShapes(List.of("mesh1")));
+            assertThrows(
+                    IllegalStateException.class, () -> facade.shapeCopyPaste().copyShapes(List.of("mesh1")));
         }
     }
 
@@ -201,11 +202,7 @@ final class HostSessionShapeCopyPasteWiringTest {
                                 "()L" + doc + ";",
                                 PUBLIC),
                         StaticSelector.method(
-                                "cubism.editor-command.canvas.edit-mode",
-                                view,
-                                "editMode",
-                                "()L" + edit + ";",
-                                PUBLIC),
+                                "cubism.editor-command.canvas.edit-mode", view, "editMode", "()L" + edit + ";", PUBLIC),
                         StaticSelector.classSelector("cubism.editor-command.canvas.edit-mode-main", edit),
                         StaticSelector.method(
                                 "cubism.editor-command.canvas.model-source",
@@ -214,11 +211,7 @@ final class HostSessionShapeCopyPasteWiringTest {
                                 "()L" + modelSource + ";",
                                 PUBLIC),
                         StaticSelector.method(
-                                "cubism.editor-command.canvas.canvas",
-                                view,
-                                "canvas",
-                                "()L" + canvas + ";",
-                                PUBLIC),
+                                "cubism.editor-command.canvas.canvas", view, "canvas", "()L" + canvas + ";", PUBLIC),
                         StaticSelector.method(
                                 "cubism.editor-command.canvas.is-editing", edit, "isEditing", "()Z", PUBLIC),
                         StaticSelector.method(

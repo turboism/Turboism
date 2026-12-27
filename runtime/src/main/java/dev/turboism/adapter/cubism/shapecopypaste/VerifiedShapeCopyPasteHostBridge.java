@@ -160,8 +160,8 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     public Optional<ResolvedObject> findObject(final String objectId) {
         return session.findHostObject(objectId)
                 .flatMap(hostObject -> classify(hostObject)
-                        .map(kind -> new ResolvedObject(
-                                objectId, kind, hostObject, resolveVertexCount(hostObject), 0)));
+                        .map(kind ->
+                                new ResolvedObject(objectId, kind, hostObject, resolveVertexCount(hostObject), 0)));
     }
 
     @Override
@@ -247,8 +247,7 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                 }
                 for (final Object constraint : sourceConstraints) {
                     final Object morphParam = resolver.invoke(ALIAS_V53_CONSTRAINT_MORPH_PARAM, constraint);
-                    final Object constraintParam =
-                            resolver.invoke(ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM, constraint);
+                    final Object constraintParam = resolver.invoke(ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM, constraint);
                     final float constraintValue = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_VALUE, constraint);
                     final float blendWeight = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_WEIGHT, constraint);
                     final Object added = resolver.invoke(

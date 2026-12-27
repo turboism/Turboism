@@ -103,8 +103,7 @@ public final class SliceRegistry {
 
     /** Headless shape copy/paste slice descriptor. */
     public static final SliceDescriptor SHAPE_COPY_PASTE = new SliceDescriptor(
-            ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3,
-            ShapeCopyPasteVerificationManifest::forArtifact);
+            ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, ShapeCopyPasteVerificationManifest::forArtifact);
 
     /** Status bar slice descriptor. */
     public static final SliceDescriptor STATUS_BAR = new SliceDescriptor(

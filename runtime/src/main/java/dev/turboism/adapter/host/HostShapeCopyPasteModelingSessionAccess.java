@@ -212,8 +212,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     }
 
     @Override
-    public PasteBlendSettingsSnapshot writePasteBlendSettings(
-            final boolean overwriteKeyform, final float blendWeight) {
+    public PasteBlendSettingsSnapshot writePasteBlendSettings(final boolean overwriteKeyform, final float blendWeight) {
         final VerifiedMemberResolver extended = requireExtendedResolver();
         if (hasV52PasteBlend(extended)) {
             return writePasteBlendV52(extended, overwriteKeyform, blendWeight);

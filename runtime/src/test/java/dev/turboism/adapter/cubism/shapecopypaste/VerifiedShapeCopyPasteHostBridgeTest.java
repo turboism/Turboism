@@ -51,8 +51,8 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         assertEquals(4, snapshot.entries().get(0).vertexCount());
         assertEquals(3, snapshot.entries().get(0).pointWeightCount());
 
-        final ShapeCopyPasteResult mismatched = service.blendPaste(
-                new ShapeBlendPasteRequest(snapshot.sessionId(), List.of("meshB"), 0.5f, false));
+        final ShapeCopyPasteResult mismatched =
+                service.blendPaste(new ShapeBlendPasteRequest(snapshot.sessionId(), List.of("meshB"), 0.5f, false));
         assertEquals(Status.TYPE_MISMATCH, mismatched.status());
         assertEquals(0, host.undoGroupCount);
     }
