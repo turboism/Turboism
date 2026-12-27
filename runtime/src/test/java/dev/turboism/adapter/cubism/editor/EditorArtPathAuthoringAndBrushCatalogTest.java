@@ -333,6 +333,40 @@ final class EditorArtPathAuthoringAndBrushCatalogTest {
         assertEquals(Optional.of(negScreen), negHandle.snapshot().screenColor());
     }
 
+    @Test
+    void authoringReadDegradesMissingOptionalColorsAndRejectsDuplicateOrForeignGridBindings() {
+        final FakeArtPathSource source = new FakeArtPathSource();
+        final VerifiedMemberResolver withoutColors = authoringResolver(false, false);
+        final ArtPathAuthoringSnapshot snapshot = EditorHostThread.dispatch(
+                "read without optional colors",
+                () -> new EditorArtPathAuthoringReadAccess(withoutColors).read(ID, source));
+        assertTrue(snapshot.forms().stream().allMatch(f -> f.opacity().isEmpty()));
+        assertTrue(snapshot.forms().stream().allMatch(f -> f.multiplyColor().isEmpty()));
+        assertTrue(snapshot.forms().stream().allMatch(f -> f.screenColor().isEmpty()));
+
+        final FakeArtPathSource duplicate = new FakeArtPathSource();
+        duplicate.grid.bindings.add(duplicate.grid.bindings.get(0));
+        final IllegalStateException duplicateFailure = assertThrows(
+                IllegalStateException.class,
+                () -> EditorHostThread.dispatch(
+                        "duplicate binding",
+                        () -> new EditorArtPathAuthoringReadAccess(withoutColors).read(ID, duplicate)));
+        assertEquals("duplicate native grid binding", duplicateFailure.getMessage());
+
+        final FakeArtPathSource foreign = new FakeArtPathSource();
+        final FakeBinding foreignBinding =
+                new FakeBinding(foreign.grid.bindings.get(0).parameter, "ParamForeign", List.of(-1.0F, 0.0F, 1.0F));
+        foreign.grid.cellsForGuid.put(
+                "f-pos",
+                List.of(new FakeKeyformOnGrid(new FakeAccessKey(List.of(new FakeKeyOnParam(foreignBinding, 1.0F))))));
+        final IllegalStateException foreignFailure = assertThrows(
+                IllegalStateException.class,
+                () -> EditorHostThread.dispatch(
+                        "foreign binding",
+                        () -> new EditorArtPathAuthoringReadAccess(withoutColors).read(ID, foreign)));
+        assertEquals("cell refers to a foreign grid binding", foreignFailure.getMessage());
+    }
+
     private static VerifiedMemberResolver authoringResolverWithColors() {
         final var selectors = new ArrayList<StaticSelector>();
         selectors.add(method(M + "art-mesh-source.guid", FakeArtPathSource.class, "guid"));
@@ -934,7 +968,7 @@ final class EditorArtPathAuthoringAndBrushCatalogTest {
         final java.util.Map<String, List<FakeKeyformOnGrid>> cellsForGuid = new java.util.LinkedHashMap<>();
 
         FakeGrid(final List<FakeBinding> bindings) {
-            this.bindings = bindings;
+            this.bindings = new ArrayList<>(bindings);
         }
 
         public List<FakeBinding> bindings() {

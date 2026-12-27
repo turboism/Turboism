@@ -475,9 +475,12 @@ public final class McpAtlasDomain implements AutoCloseable {
             filterPageIndex = addedIndex;
         } else if (ACTION_DELETE_PAGE.equals(action)) {
             if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
-            int targetIndex = resolveTargetPageIndex(editor, args);
+            var currentPages = editor.pages();
+            int targetIndex = resolveTargetPageIndex(currentPages, args);
             if (targetIndex < 0) return error("NOT_FOUND");
-            if (!editor.deletePage(targetIndex)) return error("INVALID_ARGUMENT");
+            if (currentPages.size() <= 1) return error("LAST_PAGE_CANNOT_BE_DELETED");
+            if (!currentPages.get(targetIndex).items().isEmpty()) return error("PAGE_NOT_EMPTY");
+            if (!editor.deletePage(targetIndex)) return error("UNAVAILABLE");
             filterPageIndex = null;
         } else if (ACTION_RESIZE_PAGE.equals(action)) {
             if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
@@ -491,7 +494,7 @@ public final class McpAtlasDomain implements AutoCloseable {
                     || heightPixels > McpAtlasLayout.MAX_DIMENSION) {
                 return error("INVALID_ARGUMENT");
             }
-            if (!editor.resizePage(targetIndex, widthPixels, heightPixels)) return error("INVALID_ARGUMENT");
+            if (!editor.resizePage(targetIndex, widthPixels, heightPixels)) return error("UNAVAILABLE");
             filterPageIndex = targetIndex;
         } else if (ACTION_RUN_LAYOUT.equals(action)) {
             if (!editor.isAvailable() || !editor.isWindowOpen()) return error("UNAVAILABLE");
@@ -530,18 +533,22 @@ public final class McpAtlasDomain implements AutoCloseable {
     }
 
     private static int resolveTargetPageIndex(TextureAtlasEditorSession editor, Map<String, Object> args) {
+        return resolveTargetPageIndex(editor.pages(), args);
+    }
+
+    private static int resolveTargetPageIndex(List<TextureAtlasEditorPage> pages, Map<String, Object> args) {
         if (args.get("pageIndex") != null) {
             int index = McpAtlasLayout.integer(args.get("pageIndex"));
-            return index >= 0 && index < editor.pages().size() ? index : -1;
+            return index >= 0 && index < pages.size() ? index : -1;
         }
         if (args.get("pageName") != null) {
             String targetName = McpDomainSupport.text(args.get("pageName"), 256);
-            for (var page : editor.pages()) {
+            for (var page : pages) {
                 if (targetName.equals(page.name())) return page.pageIndex();
             }
             return -1;
         }
-        throw new IllegalArgumentException("select_page requires pageIndex or pageName");
+        throw new IllegalArgumentException("page operation requires pageIndex or pageName");
     }
 
     private static List<TextureAtlasItemTransform> parseItemTransforms(Object rawPlacements) {

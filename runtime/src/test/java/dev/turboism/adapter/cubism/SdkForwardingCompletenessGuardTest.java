@@ -136,11 +136,13 @@ class SdkForwardingCompletenessGuardTest {
                             path -> path.getFileName().toString().endsWith(".java"))
                     .sorted()
                     .toList()) {
+                final String fileName = file.getFileName().toString();
+                final String topLevelName = fileName.substring(0, fileName.length() - ".java".length());
                 final String source = Files.readString(file);
                 final Matcher matcher =
                         Pattern.compile("\\bpublic\\s+interface\\s+(\\w+)").matcher(stripComments(source));
-                if (matcher.find()) {
-                    interfaces.add(Class.forName(SDK_MODEL_PACKAGE + "." + matcher.group(1)));
+                if (matcher.find() && matcher.group(1).equals(topLevelName)) {
+                    interfaces.add(Class.forName(SDK_MODEL_PACKAGE + "." + topLevelName));
                 }
             }
         }

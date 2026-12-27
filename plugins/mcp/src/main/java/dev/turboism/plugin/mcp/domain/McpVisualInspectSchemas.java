@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,10 @@ final class McpVisualInspectSchemas {
     private static final List<String> ART_MESH_MODES = List.of("texture", "deformed");
     private static final List<String> FRAMING_MODES = List.of("roi", "targets", "full_model");
     private static final List<String> COORDINATE_SPACES = List.of("pixel", "model");
+    private static final List<String> PIXEL_ATTRIBUTION_MODES = List.of(
+            McpPixelDiagnostics.ATTRIBUTION_SOURCE_OVER, McpPixelDiagnostics.ATTRIBUTION_UNSUPPORTED_COMPOSITING);
+    private static final List<String> PIXEL_LAYER_KINDS =
+            List.of(McpPixelDiagnostics.KIND_ART_MESH, McpPixelDiagnostics.KIND_ART_PATH);
     private static final int MAX_DIMENSION = McpMeshRasterizer.MAX_DIMENSION;
     private static final int MAX_PADDING = McpMeshRasterizer.MAX_PADDING;
     static final int MAX_TARGET_ART_MESHES = 128;
@@ -101,6 +106,7 @@ final class McpVisualInspectSchemas {
                         entry("includeChildDeformers", booleanSchema()),
                         entry("includeChildParts", booleanSchema()),
                         entry("overlays", overlaysInputSchema()),
+                        entry("pixelDiagnostics", pixelDiagnosticsInputSchema()),
                         entry("expectedState", McpRenderDomain.bindingSchema())),
                 List.of());
         return definition(
@@ -109,8 +115,10 @@ final class McpVisualInspectSchemas {
                 "Composites the full visible model in its current evaluated pose using the software mesh rasterizer, "
                         + "framed by an explicit model-space roi or auto-framed around artMeshIds, deformerIds, or "
                         + "partIds with optional paddingModel. Returns an exact reversible modelToPixelTransform "
-                        + "(including visibleRoi) and supports toggleable wireframe, deformation strain heatmap, "
-                        + "chain-colored deformer hierarchy, bounding boxes, and target isolation/dimming overlays. "
+                        + "(including visibleRoi), supports toggleable wireframe, deformation strain heatmap, "
+                        + "chain-colored deformer hierarchy, bounding boxes, and target isolation/dimming overlays, "
+                        + "and optional same-frame pixelDiagnostics for rectangular-region source_over layer "
+                        + "attribution and single-mesh exclusion ablation (withoutArtMeshId) computed prior to overlays. "
                         + "Read-only; never modifies visibility, parameters, selection, or Undo history.",
                 input,
                 inspectOutput());
@@ -201,6 +209,56 @@ final class McpVisualInspectSchemas {
                         entry("backgroundDimOpacity", boundedNumber(0.0, 1.0)),
                         entry("targetOnly", booleanSchema())),
                 List.of());
+    }
+
+    private static Map<String, Object> pixelDiagnosticsInputSchema() {
+        return object(
+                properties(
+                        entry("region", array(nonNegativeInteger(), 4, 4)),
+                        entry("threshold", boundedInt(0, McpPixelDiagnostics.MAX_THRESHOLD)),
+                        entry("withoutArtMeshId", id())),
+                List.of("region"));
+    }
+
+    private static Map<String, Object> pixelDiagnosticsOutputSchema() {
+        final Map<String, Object> rgbaSchema = array(boundedInt(0, 255), 4, 4);
+        final Map<String, Object> rectSchema = array(nonNegativeInteger(), 4, 4);
+        final Map<String, Object> runSchema = array(nonNegativeInteger(), 3, 3);
+        final Map<String, Object> layerProps = new LinkedHashMap<>();
+        layerProps.put("id", stringSchema());
+        layerProps.put("artMeshId", nullableString());
+        layerProps.put("name", stringSchema());
+        layerProps.put("kind", enumSchema(PIXEL_LAYER_KINDS));
+        layerProps.put("drawOrder", integerSchema());
+        layerProps.put("blendMode", stringSchema());
+        layerProps.put("maskIds", array(stringSchema()));
+        layerProps.put("invertedMask", booleanSchema());
+        layerProps.put("visiblePixels", nonNegativeInteger());
+        layerProps.put("bounds", nullable(rectSchema));
+        layerProps.put("visibleRuns", array(runSchema));
+        layerProps.put("coverageAlpha", boundedInt(0, 255));
+        layerProps.put("contributionAlpha", numberSchema());
+        layerProps.put("isolatedRgba", rgbaSchema);
+        final Map<String, Object> layerSchema = object(
+                Map.copyOf(layerProps),
+                List.of("id", "artMeshId", "name", "kind", "drawOrder", "blendMode", "maskIds", "invertedMask"));
+        final Map<String, Object> withoutMeshSchema = object(
+                properties(
+                        entry("artMeshId", stringSchema()),
+                        entry("changedPixels", nonNegativeInteger()),
+                        entry("bounds", nullable(rectSchema)),
+                        entry("maxRgbaDelta", rgbaSchema)),
+                List.of("artMeshId", "changedPixels", "bounds", "maxRgbaDelta"));
+        return object(
+                properties(
+                        entry("region", rectSchema),
+                        entry("threshold", boundedInt(0, McpPixelDiagnostics.MAX_THRESHOLD)),
+                        entry("attribution", enumSchema(PIXEL_ATTRIBUTION_MODES)),
+                        entry("rgba", nullable(rgbaSchema)),
+                        entry("frontArtMeshId", nullableString()),
+                        entry("layers", array(layerSchema)),
+                        entry("withoutMesh", nullable(withoutMeshSchema))),
+                List.of("region", "threshold", "attribution", "layers"));
     }
 
     private static Map<String, Object> overlaysOutputSchema() {
@@ -486,6 +544,7 @@ final class McpVisualInspectSchemas {
         props.put("renderer", stringSchema());
         props.put("pixelCoordinates", stringSchema());
         props.put("modelToPixelTransform", inspectModelToPixelTransformSchema());
+        props.put("pixelDiagnostics", nullable(pixelDiagnosticsOutputSchema()));
         return oneOf(
                 object(
                         Map.copyOf(props),

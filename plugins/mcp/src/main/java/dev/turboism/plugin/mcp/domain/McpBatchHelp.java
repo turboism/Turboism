@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Public discovery requests must never enter a write handler or a transaction. */
-final class McpBatchHelp {
+public final class McpBatchHelp {
     private static final String INPUT = "inputSchema";
     private static final String OUTPUT = "outputSchema";
     private static final String PROPERTIES = "properties";
@@ -86,7 +86,14 @@ final class McpBatchHelp {
         return SAMPLES.containsKey(name) ? GUIDE : "";
     }
 
-    static boolean requested(final String name, final Map<String, Object> arguments) {
+    /**
+     * Checks whether the tool invocation is a read-only batch help discovery request.
+     *
+     * @param name the registered tool name
+     * @param arguments the tool call arguments
+     * @return {@code true} if the call requests batch help
+     */
+    public static boolean requested(final String name, final Map<String, Object> arguments) {
         return SAMPLES.containsKey(name) && REQUEST.equals(arguments.get(OPERATIONS));
     }
 

@@ -209,6 +209,26 @@ class EditorArtMeshAuthoringReadAccessTest {
                 "outer", () -> EditorHostThread.dispatch("inner", () -> access.read(ID, new Source()))));
     }
 
+    @Test
+    void degradesOptionalColorsWhenSelectorsAbsentAndReportsDuplicateOrForeignGridBindings() {
+        final ArtMeshAuthoringSnapshot withoutColors = read(new Source(), resolver("5.3.02", null, null));
+        assertTrue(
+                withoutColors.forms().stream().allMatch(f -> f.multiplyColor().isEmpty()));
+        assertTrue(withoutColors.forms().stream().allMatch(f -> f.screenColor().isEmpty()));
+
+        final Source duplicate = new Source();
+        duplicate.grid.bindings.add(duplicate.grid.bindings.get(0));
+        final IllegalStateException duplicateFailure =
+                assertThrows(IllegalStateException.class, () -> read(duplicate, resolver("5.3.02", null, null)));
+        assertEquals("duplicate native grid binding", duplicateFailure.getMessage());
+
+        final Source foreign = new Source();
+        foreign.grid.rows.get("f0").get(0).key.coordinates.get(0).binding = new Binding("foreign");
+        final IllegalStateException foreignFailure =
+                assertThrows(IllegalStateException.class, () -> read(foreign, resolver("5.3.02", null, null)));
+        assertEquals("cell refers to a foreign grid binding", foreignFailure.getMessage());
+    }
+
     private static ArtMeshAuthoringSnapshot read(final Source source, final VerifiedMemberResolver resolver) {
         return EditorHostThread.dispatch(
                 "test stored authoring", () -> new EditorArtMeshAuthoringReadAccess(resolver).read(ID, source));

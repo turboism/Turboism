@@ -103,28 +103,120 @@ class RuntimeTextureAtlasEditorSessionTest {
     }
 
     @Test
-    void supportsAddDeleteAndResizePageControls() {
+    void supportsNativeAddResizeAndDeletePageCommandsWithUndoRedoAndLiveIsolation() throws Exception {
         final Fixture fixture = new Fixture();
         final RuntimeTextureAtlasEditorSession session = new RuntimeTextureAtlasEditorSession(
                 () -> new RuntimeTextureAtlasEditorSession.GenerationBinding(1, resolver(), fixture.view));
 
+        final int initialLiveCount = fixture.modelSource.liveAtlases.size();
+        assertEquals(2, session.pages().size());
+        assertEquals(2, fixture.view.tabs.getTabCount());
+
+        // 1. Add page via native AddPageCommand
         final int addedIndex = session.addPage("Extra Page", 512, 1024);
-        assertEquals(1, addedIndex);
-        assertEquals(1, fixture.dataModel.addedPages.size());
-        assertEquals("Extra Page:512x1024", fixture.dataModel.addedPages.get(0));
+        assertEquals(2, addedIndex);
+        assertEquals(3, fixture.dataModel.pages.size());
+        assertEquals(3, fixture.view.tabs.getTabCount());
+        assertEquals(2, fixture.view.tabs.getSelectedIndex());
+        assertEquals(1, fixture.undoManager.edits.size());
+        assertEquals(initialLiveCount, fixture.modelSource.liveAtlases.size(), "live atlas list must remain untouched");
+        assertEquals(3, session.pages().size());
+        assertEquals("Extra Page", session.pages().get(2).name());
+        assertEquals(512, session.pages().get(2).width());
+        assertEquals(1024, session.pages().get(2).height());
+        assertTrue(session.selectPage(2));
+        assertEquals(2, session.selectedPageIndex());
 
-        assertTrue(session.resizePage(0, 1024, 2048));
-        assertEquals("0:1024x2048", fixture.dataModel.lastResized);
+        // 2. Resize page via native ResizePageCommand (does not mutate live CTextureAtlas dimensions)
+        final Atlas originalAtlas = fixture.dataModel.pages.get(2).atlas();
+        assertTrue(session.resizePage(2, 1024, 2048));
+        assertEquals(2, fixture.undoManager.edits.size());
+        assertEquals(1024, session.pages().get(2).width());
+        assertEquals(2048, session.pages().get(2).height());
+        assertEquals(512, originalAtlas.width(), "live atlas width must remain unchanged before OK");
+        assertEquals(1024, originalAtlas.height(), "live atlas height must remain unchanged before OK");
+        assertTrue(fixture.dataModel.pages.get(2).container().dirtyCount > 0, "container must be marked dirty");
 
-        assertTrue(session.deletePage(0));
-        assertEquals(0, fixture.dataModel.lastDeletedIndex);
+        // 3. Delete empty page via native DeletePageCommand
+        assertTrue(session.deletePage(2));
+        assertEquals(3, fixture.undoManager.edits.size());
+        assertEquals(2, fixture.dataModel.pages.size());
+        assertEquals(2, fixture.view.tabs.getTabCount());
+        assertEquals(2, session.pages().size());
+        assertEquals(initialLiveCount, fixture.modelSource.liveAtlases.size(), "live atlas list must remain untouched");
 
+        // 4. Undo/Redo inside editor fires tab-rebuild listener on the EDT
+        final int rebuildsBeforeUndo = fixture.view.rebuildCount;
+        SwingUtilities.invokeAndWait(fixture.undoManager::undo); // undoes delete -> back to 3 pages
+        assertEquals(3, fixture.dataModel.pages.size());
+        assertEquals(3, fixture.view.tabs.getTabCount());
+        assertTrue(fixture.view.rebuildCount > rebuildsBeforeUndo, "undo must trigger view tab rebuild");
+
+        SwingUtilities.invokeAndWait(fixture.undoManager::undo); // undoes resize -> back to 512x1024
+        assertEquals(512, session.pages().get(2).width());
+        assertEquals(1024, session.pages().get(2).height());
+
+        SwingUtilities.invokeAndWait(fixture.undoManager::redo); // redoes resize -> 1024x2048
+        assertEquals(1024, session.pages().get(2).width());
+        assertEquals(2048, session.pages().get(2).height());
+
+        SwingUtilities.invokeAndWait(fixture.undoManager::redo); // redoes delete -> back to 2 pages
+        assertEquals(2, fixture.dataModel.pages.size());
+        assertEquals(2, fixture.view.tabs.getTabCount());
+    }
+
+    @Test
+    void pageEditBoundariesRejectNonEmptyLastPageInvalidDimensionsAndOverflow() {
+        final Fixture fixture = new Fixture();
+        final RuntimeTextureAtlasEditorSession session = new RuntimeTextureAtlasEditorSession(
+                () -> new RuntimeTextureAtlasEditorSession.GenerationBinding(1, resolver(), fixture.view));
+
+        // Page 0 has childCount = 2 -> cannot delete non-empty page
+        assertFalse(session.deletePage(0));
+        assertEquals(2, fixture.dataModel.pages.size());
+
+        // Out-of-range indices
+        assertFalse(session.deletePage(-1));
         assertFalse(session.deletePage(99));
+        assertFalse(session.resizePage(-1, 512, 512));
         assertFalse(session.resizePage(99, 512, 512));
+
+        // Invalid dimensions
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalArgumentException.class, () -> session.addPage("Bad", 0, 512));
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalArgumentException.class, () -> session.resizePage(0, 16385, 512));
+
+        // Page 1 is empty -> delete succeeds, leaving 1 page
+        assertTrue(session.deletePage(1));
+        assertEquals(1, fixture.dataModel.pages.size());
+
+        // Even if remaining page is empty, deleting the last remaining page must return false
+        fixture.dataModel.pages.get(0).container().childCount = 0;
+        assertFalse(session.deletePage(0));
+        assertEquals(1, fixture.dataModel.pages.size());
+
+        // Maximum 32 pages guard
+        while (fixture.dataModel.pages.size() < 32) {
+            final int idx = session.addPage(null, 256, 256);
+            assertTrue(idx >= 0);
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> session.addPage("Overflow", 256, 256));
+    }
+
+    @Test
+    void pageEditsFailClosedWhenAnyRequiredPageEditAliasIsMissing() {
+        final Fixture fixture = new Fixture();
+        for (final String omittedAlias : VerifiedTextureAtlasSelectorContract.PAGE_EDIT_ALIASES) {
+            final RuntimeTextureAtlasEditorSession session =
+                    new RuntimeTextureAtlasEditorSession(() -> new RuntimeTextureAtlasEditorSession.GenerationBinding(
+                            1, resolverWithout(omittedAlias), fixture.view));
+            assertEquals(-1, session.addPage("Fail", 512, 512), "addPage must fail closed without " + omittedAlias);
+            assertFalse(session.deletePage(1), "deletePage must fail closed without " + omittedAlias);
+            assertFalse(session.resizePage(0, 512, 512), "resizePage must fail closed without " + omittedAlias);
+        }
+        assertEquals(0, fixture.undoManager.edits.size(), "no edits should be recorded when failing closed");
     }
 
     @Test
@@ -402,30 +494,106 @@ class RuntimeTextureAtlasEditorSessionTest {
     }
 
     private static VerifiedMemberResolver resolver() {
+        return resolverWithout(null);
+    }
+
+    private static VerifiedMemberResolver resolverWithout(final String omittedAlias) {
+        final List<StaticSelector> all = List.of(
+                method(
+                        VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_VIEW_DATA_MODEL,
+                        View.class,
+                        "dataModel",
+                        descriptor(DataModel.class)),
+                method(
+                        VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_DATA_MODEL_CURRENT_PAGE,
+                        DataModel.class,
+                        "currentPage",
+                        descriptor(PageState.class)),
+                method(
+                        VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_PAGE_STATE_ATLAS,
+                        PageState.class,
+                        "atlas",
+                        descriptor(Atlas.class)),
+                method(
+                        VerifiedTextureAtlasNativeInvocationAdapter.IMPL_CONTAINER,
+                        PageState.class,
+                        "container",
+                        descriptor(Container.class)),
+                method(
+                        "cubism.texture-atlas.data-model.model-source",
+                        DataModel.class,
+                        "modelSource",
+                        descriptor(ModelSource.class)),
+                constructor(
+                        "cubism.texture-atlas.atlas.create",
+                        Atlas.class,
+                        "(" + typeDesc(ModelSource.class) + "Ljava/lang/String;II)V"),
+                method("cubism.texture-atlas.atlas.name", Atlas.class, "name", "()Ljava/lang/String;"),
+                method("cubism.texture-atlas.atlas.width", Atlas.class, "width", "()I"),
+                method("cubism.texture-atlas.atlas.height", Atlas.class, "height", "()I"),
+                method("cubism.texture-atlas.atlas.entries", Atlas.class, "entries", "()Ljava/util/List;"),
+                method("cubism.texture-atlas.entry.image", Entry.class, "image", descriptor(Image.class)),
+                method("cubism.texture-atlas.image.width", Image.class, "width", "()I"),
+                method("cubism.texture-atlas.image.height", Image.class, "height", "()I"),
+                method(
+                        "cubism.texture-atlas.page-edit.data-model.pages",
+                        DataModel.class,
+                        "pages",
+                        "()Ljava/util/ArrayList;"),
+                method(
+                        "cubism.texture-atlas.page-edit.data-model.undo-manager",
+                        DataModel.class,
+                        "undoManager",
+                        descriptor(UndoManager.class)),
+                constructor(
+                        "cubism.texture-atlas.page-edit.page-state.create",
+                        PageState.class,
+                        "(" + typeDesc(Atlas.class) + "ILjava/lang/String;II" + typeDesc(UndoManager.class) + ")V"),
+                method("cubism.texture-atlas.page-edit.page-state.width", PageState.class, "width", "()I"),
+                method("cubism.texture-atlas.page-edit.page-state.height", PageState.class, "height", "()I"),
+                method("cubism.texture-atlas.page-edit.page-state.resize", PageState.class, "resize", "(II)V"),
+                method("cubism.texture-atlas.page-edit.container.child-count", Container.class, "getChildCount", "()I"),
+                method("cubism.texture-atlas.page-edit.container.set-dirty", Container.class, "setDirty", "()V"),
+                constructor(
+                        "cubism.texture-atlas.page-edit.command.add.create",
+                        AddPageCommand.class,
+                        "(" + typeDesc(DataModel.class) + typeDesc(PageState.class) + "I)V"),
+                method("cubism.texture-atlas.page-edit.command.add.redo", AddPageCommand.class, "redo", "()V"),
+                constructor(
+                        "cubism.texture-atlas.page-edit.command.delete.create",
+                        DeletePageCommand.class,
+                        "(" + typeDesc(DataModel.class) + typeDesc(PageState.class) + ")V"),
+                method("cubism.texture-atlas.page-edit.command.delete.redo", DeletePageCommand.class, "redo", "()V"),
+                constructor(
+                        "cubism.texture-atlas.page-edit.command.resize.create",
+                        ResizePageCommand.class,
+                        "(" + typeDesc(PageState.class) + "IIII)V"),
+                method("cubism.texture-atlas.page-edit.command.resize.redo", ResizePageCommand.class, "redo", "()V"),
+                method("cubism.texture-atlas.page-edit.command.set-can-redo", BaseCommand.class, "setCanRedo", "(Z)V"),
+                method(
+                        "cubism.texture-atlas.page-edit.command.add-listener",
+                        BaseCommand.class,
+                        "addListener",
+                        "(" + typeDesc(UndoRedoListener.class) + ")V"),
+                method(
+                        "cubism.texture-atlas.page-edit.undo-manager.add-edit",
+                        UndoManager.class,
+                        "addEdit",
+                        "(Ljavax/swing/undo/UndoableEdit;)Z"),
+                StaticSelector.method(
+                        "cubism.texture-atlas.page-edit.view.rebuild-tabs",
+                        View.class.getName().replace('.', '/'),
+                        "rebuildTabs",
+                        "()V",
+                        StaticSelector.ACCESS_PRIVATE));
+        final List<StaticSelector> filtered = omittedAlias == null
+                ? all
+                : all.stream().filter(s -> !s.alias().equals(omittedAlias)).toList();
         return TestVerifiedResolvers.create(
                 "5.3.02",
                 VerifiedTextureAtlasSelectorContract.ADAPTER_SLICE_ID,
                 Set.of(VerifiedTextureAtlasSelectorContract.CAPABILITY_ID),
-                List.of(
-                        method(
-                                VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_VIEW_DATA_MODEL,
-                                View.class,
-                                "dataModel",
-                                descriptor(DataModel.class)),
-                        method(
-                                VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_DATA_MODEL_CURRENT_PAGE,
-                                DataModel.class,
-                                "currentPage",
-                                descriptor(PageState.class)),
-                        method(
-                                VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_PAGE_STATE_ATLAS,
-                                PageState.class,
-                                "atlas",
-                                descriptor(Atlas.class)),
-                        method("cubism.texture-atlas.atlas.entries", Atlas.class, "entries", "()Ljava/util/List;"),
-                        method("cubism.texture-atlas.entry.image", Entry.class, "image", descriptor(Image.class)),
-                        method("cubism.texture-atlas.image.width", Image.class, "width", "()I"),
-                        method("cubism.texture-atlas.image.height", Image.class, "height", "()I")),
+                filtered,
                 RuntimeTextureAtlasEditorSessionTest.class.getClassLoader());
     }
 
@@ -435,69 +603,364 @@ class RuntimeTextureAtlasEditorSessionTest {
                 alias, owner.getName().replace('.', '/'), name, descriptor, StaticSelector.ACCESS_PUBLIC);
     }
 
-    private static String descriptor(final Class<?> type) {
-        return "()L" + type.getName().replace('.', '/') + ";";
+    private static StaticSelector constructor(final String alias, final Class<?> owner, final String descriptor) {
+        return StaticSelector.constructor(
+                alias, owner.getName().replace('.', '/'), descriptor, StaticSelector.ACCESS_PUBLIC);
     }
 
-    public static final class View {
+    private static String descriptor(final Class<?> type) {
+        return "()" + typeDesc(type);
+    }
+
+    private static String typeDesc(final Class<?> type) {
+        return "L" + type.getName().replace('.', '/') + ";";
+    }
+
+    @FunctionalInterface
+    public interface UndoRedoListener {
+        void onEvent(Object event);
+    }
+
+    public abstract static class BaseCommand extends javax.swing.undo.AbstractUndoableEdit {
+        private boolean canRedo;
+        private final java.util.List<UndoRedoListener> listeners = new java.util.ArrayList<>();
+
+        public void setCanRedo(final boolean value) {
+            this.canRedo = value;
+        }
+
+        public void addListener(final UndoRedoListener listener) {
+            this.listeners.add(listener);
+        }
+
+        @Override
+        public boolean canRedo() {
+            return canRedo;
+        }
+
+        @Override
+        public void redo() {
+            if (!canRedo) {
+                throw new javax.swing.undo.CannotRedoException();
+            }
+            doRedo();
+            canRedo = false;
+            fireListeners();
+        }
+
+        @Override
+        public void undo() {
+            doUndo();
+            canRedo = true;
+            fireListeners();
+        }
+
+        private void fireListeners() {
+            for (final UndoRedoListener listener : listeners) {
+                listener.onEvent(this);
+            }
+        }
+
+        protected abstract void doRedo();
+
+        protected abstract void doUndo();
+    }
+
+    public static final class AddPageCommand extends BaseCommand {
         private final DataModel dataModel;
+        private final PageState pageState;
+        private final int insertIndex;
+
+        public AddPageCommand(final DataModel dataModel, final PageState pageState, final int insertIndex) {
+            this.dataModel = dataModel;
+            this.pageState = pageState;
+            this.insertIndex = insertIndex;
+        }
+
+        @Override
+        public void redo() {
+            super.redo();
+        }
+
+        @Override
+        protected void doRedo() {
+            final int index = insertIndex < 0 ? dataModel.pages.size() : insertIndex;
+            dataModel.pages.add(index, pageState);
+        }
+
+        @Override
+        protected void doUndo() {
+            dataModel.pages.remove(pageState);
+        }
+    }
+
+    public static final class DeletePageCommand extends BaseCommand {
+        private final DataModel dataModel;
+        private final PageState pageState;
+        private int removedIndex = -1;
+
+        public DeletePageCommand(final DataModel dataModel, final PageState pageState) {
+            this.dataModel = dataModel;
+            this.pageState = pageState;
+        }
+
+        @Override
+        public void redo() {
+            super.redo();
+        }
+
+        @Override
+        protected void doRedo() {
+            removedIndex = dataModel.pages.indexOf(pageState);
+            if (removedIndex >= 0) {
+                dataModel.pages.remove(removedIndex);
+            }
+        }
+
+        @Override
+        protected void doUndo() {
+            if (removedIndex >= 0) {
+                dataModel.pages.add(Math.min(removedIndex, dataModel.pages.size()), pageState);
+            }
+        }
+    }
+
+    public static final class ResizePageCommand extends BaseCommand {
+        private final PageState pageState;
+        private final int oldWidth;
+        private final int oldHeight;
+        private final int newWidth;
+        private final int newHeight;
+
+        public ResizePageCommand(
+                final PageState pageState,
+                final int oldWidth,
+                final int oldHeight,
+                final int newWidth,
+                final int newHeight) {
+            this.pageState = pageState;
+            this.oldWidth = oldWidth;
+            this.oldHeight = oldHeight;
+            this.newWidth = newWidth;
+            this.newHeight = newHeight;
+        }
+
+        @Override
+        public void redo() {
+            super.redo();
+        }
+
+        @Override
+        protected void doRedo() {
+            pageState.resize(newWidth, newHeight);
+        }
+
+        @Override
+        protected void doUndo() {
+            pageState.resize(oldWidth, oldHeight);
+        }
+    }
+
+    public static final class UndoManager {
+        final java.util.List<BaseCommand> edits = new java.util.ArrayList<>();
+        int cursor;
+
+        public boolean addEdit(final javax.swing.undo.UndoableEdit edit) {
+            while (edits.size() > cursor) {
+                edits.remove(edits.size() - 1);
+            }
+            edits.add((BaseCommand) edit);
+            cursor = edits.size();
+            return true;
+        }
+
+        void undo() {
+            if (cursor > 0) {
+                cursor--;
+                edits.get(cursor).undo();
+            }
+        }
+
+        void redo() {
+            if (cursor < edits.size()) {
+                edits.get(cursor).redo();
+                cursor++;
+            }
+        }
+    }
+
+    public static final class ModelSource {
+        final java.util.List<Atlas> liveAtlases = new java.util.ArrayList<>();
+    }
+
+    public static final class Container {
+        int childCount;
+        int dirtyCount;
+
+        Container(final int childCount) {
+            this.childCount = childCount;
+        }
+
+        public int getChildCount() {
+            return childCount;
+        }
+
+        public void setDirty() {
+            dirtyCount++;
+        }
+    }
+
+    public static final class View extends JPanel {
+        private final DataModel dataModel;
+        final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
+        int rebuildCount;
 
         View(final DataModel dataModel) {
+            super(new BorderLayout());
             this.dataModel = dataModel;
+            add(tabs, BorderLayout.CENTER);
+            tabs.addChangeListener(event -> {
+                final int idx = tabs.getSelectedIndex();
+                if (idx >= 0 && idx < dataModel.pages.size()) {
+                    dataModel.currentPage = dataModel.pages.get(idx);
+                }
+            });
+            rebuildTabs();
         }
 
         public DataModel dataModel() {
             return dataModel;
         }
+
+        private final void rebuildTabs() {
+            rebuildCount++;
+            tabs.removeAll();
+            for (final PageState page : dataModel.pages) {
+                tabs.addTab(page.name, new JPanel());
+            }
+            if (!dataModel.pages.isEmpty()) {
+                final int idx = dataModel.pages.indexOf(dataModel.currentPage);
+                tabs.setSelectedIndex(idx >= 0 ? idx : 0);
+            }
+        }
     }
 
     public static final class DataModel {
         private PageState currentPage;
-        final java.util.List<String> addedPages = new java.util.ArrayList<>();
-        String lastResized;
-        int lastDeletedIndex = -1;
+        final java.util.ArrayList<PageState> pages = new java.util.ArrayList<>();
+        final UndoManager undoManager;
+        final ModelSource modelSource;
 
-        DataModel(final PageState currentPage) {
-            this.currentPage = currentPage;
+        DataModel(
+                final PageState initialPage,
+                final PageState secondPage,
+                final UndoManager undoManager,
+                final ModelSource modelSource) {
+            this.currentPage = initialPage;
+            this.pages.add(initialPage);
+            this.pages.add(secondPage);
+            this.undoManager = undoManager;
+            this.modelSource = modelSource;
         }
 
         public PageState currentPage() {
             return currentPage;
         }
 
-        public int addPage(final String name, final int width, final int height) {
-            addedPages.add(name + ":" + width + "x" + height);
-            return addedPages.size();
+        public java.util.ArrayList<PageState> pages() {
+            return pages;
         }
 
-        public boolean deletePage(final int pageIndex) {
-            lastDeletedIndex = pageIndex;
-            return true;
+        public UndoManager undoManager() {
+            return undoManager;
         }
 
-        public boolean resizePage(final int pageIndex, final int width, final int height) {
-            lastResized = pageIndex + ":" + width + "x" + height;
-            return true;
+        public ModelSource modelSource() {
+            return modelSource;
         }
     }
 
     public static final class PageState {
         private final Atlas atlas;
+        private final Container container;
+        private final String name;
+        private int width;
+        private int height;
 
-        PageState(final Atlas atlas) {
+        PageState(final Atlas atlas, final int childCount) {
             this.atlas = atlas;
+            this.container = new Container(childCount);
+            this.name = atlas.name();
+            this.width = atlas.width();
+            this.height = atlas.height();
+        }
+
+        public PageState(
+                final Atlas atlas,
+                final int index,
+                final String name,
+                final int width,
+                final int height,
+                final UndoManager undoManager) {
+            this.atlas = atlas;
+            this.container = new Container(0);
+            this.name = name;
+            this.width = width;
+            this.height = height;
         }
 
         public Atlas atlas() {
             return atlas;
         }
+
+        public Container container() {
+            return container;
+        }
+
+        public int width() {
+            return width;
+        }
+
+        public int height() {
+            return height;
+        }
+
+        public void resize(final int width, final int height) {
+            this.width = width;
+            this.height = height;
+        }
     }
 
     public static final class Atlas {
+        private final String name;
+        private final int width;
+        private final int height;
         private final List<Entry> entries;
 
-        Atlas(final List<Entry> entries) {
+        Atlas(final String name, final int width, final int height, final List<Entry> entries) {
+            this.name = name;
+            this.width = width;
+            this.height = height;
             this.entries = entries;
+        }
+
+        public Atlas(final ModelSource modelSource, final String name, final int width, final int height) {
+            this.name = name;
+            this.width = width;
+            this.height = height;
+            this.entries = List.of();
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public int width() {
+            return width;
+        }
+
+        public int height() {
+            return height;
         }
 
         public List<Entry> entries() {
@@ -536,9 +999,21 @@ class RuntimeTextureAtlasEditorSessionTest {
     }
 
     private static final class Fixture {
-        final PageState secondPage = new PageState(new Atlas(List.of(new Entry(new Image(8, 8)))));
-        final DataModel dataModel = new DataModel(
-                new PageState(new Atlas(List.of(new Entry(new Image(4, 3)), new Entry(new Image(2, 2))))));
-        final View view = new View(dataModel);
+        final ModelSource modelSource = new ModelSource();
+        final UndoManager undoManager = new UndoManager();
+        final Atlas firstAtlas =
+                new Atlas("Texture 0", 512, 512, List.of(new Entry(new Image(4, 3)), new Entry(new Image(2, 2))));
+        final Atlas secondAtlas = new Atlas("Texture 1", 256, 256, List.of(new Entry(new Image(8, 8))));
+        final PageState firstPage = new PageState(firstAtlas, 2);
+        final PageState secondPage = new PageState(secondAtlas, 0);
+        final DataModel dataModel;
+        final View view;
+
+        Fixture() {
+            modelSource.liveAtlases.add(firstAtlas);
+            modelSource.liveAtlases.add(secondAtlas);
+            dataModel = new DataModel(firstPage, secondPage, undoManager, modelSource);
+            view = new View(dataModel);
+        }
     }
 }

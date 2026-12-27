@@ -75,6 +75,7 @@ public final class McpExecutionBridge {
     public <T> T ui(final Supplier<T> invocation) {
         McpRequestRegistry.throwIfCancelled();
         final McpRequestRegistry.Cancellation cancellation = McpRequestRegistry.currentCancellation();
+        final Runnable markHostSubmitted = McpRequestRegistry.currentHostSubmissionMarker();
         final String sessionId = McpRequestRegistry.currentSessionId();
         final Supplier<T> guarded = McpWriteAdmission.capture(invocation);
         final CompletableFuture<T> result = new CompletableFuture<>();
@@ -87,6 +88,7 @@ public final class McpExecutionBridge {
             if (cancellation.cancelled()) {
                 result.cancel(false);
             } else {
+                markHostSubmitted.run();
                 complete(result, () -> McpRequestRegistry.inSession(sessionId, guarded));
             }
         });

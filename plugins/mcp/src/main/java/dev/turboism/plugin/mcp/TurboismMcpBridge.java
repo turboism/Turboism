@@ -90,6 +90,11 @@ public final class TurboismMcpBridge {
             "Turboism MCP authentication failed (HTTP 401). Reconnect the stdio bridge;"
                     + " this is a credential failure, not a read-only tool limitation.";
     private static final String UNREACHABLE_MESSAGE = "Turboism MCP server is unreachable";
+    private static final String TRANSPORT_INTERRUPTED_MESSAGE =
+            "MCP transport interrupted before response was received; request outcome is unknown.";
+    private static final String TRANSPORT_INTERRUPTED_RECOVERY =
+            "Resend the exact original JSON-RPC request with the same id in this MCP session to safely recover "
+                    + "the cached outcome without re-executing a committed write.";
 
     private final Path stateDir;
     private final HttpClient client;
@@ -258,7 +263,7 @@ public final class TurboismMcpBridge {
                 // The wire error is fixed text; the exception detail (paths, class
                 // names, endpoint internals) stays on stderr of the bridge process.
                 System.err.println("turboism-mcp-bridge: relay failure: " + failure);
-                return id == null ? null : error(id, RELAY_FAILURE_CODE, "bridge relay failure");
+                return id == null ? null : transportInterruptedError(id, sessionId);
             } catch (IllegalArgumentException failure) {
                 System.err.println("turboism-mcp-bridge: relay failure: " + failure);
                 return id == null ? null : error(id, RELAY_FAILURE_CODE, "bridge relay failure");
@@ -814,10 +819,29 @@ public final class TurboismMcpBridge {
         return error(id, RELAY_FAILURE_CODE, message);
     }
 
+    static String transportInterruptedError(final String id, final String currentSession) {
+        final StringBuilder data = new StringBuilder(256);
+        data.append("{\"code\":\"OUTCOME_UNKNOWN\",\"retryWithSameId\":true");
+        if (currentSession != null && !currentSession.isBlank()) {
+            data.append(",\"sessionId\":\"").append(escape(currentSession)).append('"');
+        }
+        data.append(",\"recovery\":\"")
+                .append(escape(TRANSPORT_INTERRUPTED_RECOVERY))
+                .append("\"}");
+        return errorWithData(id, RELAY_FAILURE_CODE, TRANSPORT_INTERRUPTED_MESSAGE, data.toString());
+    }
+
     private static String error(final String id, final int code, final String message) {
         return "{\"jsonrpc\":\"2.0\",\"id\":" + id
                 + ",\"error\":{\"code\":" + code + ",\"message\":\""
                 + escape(message) + "\"}}";
+    }
+
+    private static String errorWithData(
+            final String id, final int code, final String message, final String rawJsonData) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + id
+                + ",\"error\":{\"code\":" + code + ",\"message\":\""
+                + escape(message) + "\",\"data\":" + rawJsonData + "}}";
     }
 
     private static String escape(final String value) {

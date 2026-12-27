@@ -142,7 +142,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
                     }
                 }
                 frameState.clearActive();
-                properties.putAll(callbacks);
+                HostSlotRegistry.putAll(properties, callbacks);
                 installed = true;
             }
         }
@@ -310,7 +310,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
             synchronized (properties) {
                 callbacks.forEach((key, value) -> {
                     if (properties.get(key) == value) {
-                        properties.remove(key);
+                        HostSlotRegistry.remove(properties, key);
                     }
                 });
             }

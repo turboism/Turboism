@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain;
 
 import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
 import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
@@ -733,12 +734,13 @@ public final class McpVisualInspectDomain {
                     "includeChildDeformers",
                     "includeChildParts",
                     "overlays",
+                    "pixelDiagnostics",
                     "expectedState");
             if (!allowed.containsAll(arguments.keySet())) {
                 throw new IllegalArgumentException(
                         "inspect accepts optional roi, paddingModel, maxDimension, width, height, padding, "
                                 + "artMeshIds, deformerIds, partIds, includeHidden, includeChildDeformers, "
-                                + "includeChildParts, overlays, expectedState");
+                                + "includeChildParts, overlays, pixelDiagnostics, expectedState");
             }
             final McpMeshRasterizer.ModelRoi roi = arguments.containsKey("roi") && arguments.get("roi") != null
                     ? parseRoi(arguments.get("roi"))
@@ -772,6 +774,8 @@ public final class McpVisualInspectDomain {
             final boolean includeChildDeformers = optionalBoolean(arguments, "includeChildDeformers", true);
             final boolean includeChildParts = optionalBoolean(arguments, "includeChildParts", true);
             final McpMeshRasterizer.InspectOverlays overlays = parseOverlays(arguments.get("overlays"));
+            final McpPixelDiagnostics.Request pixelDiagnostics =
+                    parsePixelDiagnostics(arguments.get("pixelDiagnostics"));
             final Object expectedState = arguments.get("expectedState");
             return new McpRegisteredTool.PrepareResult.Ready<>(new InspectRequest(
                     roi,
@@ -787,6 +791,7 @@ public final class McpVisualInspectDomain {
                     includeChildDeformers,
                     includeChildParts,
                     overlays,
+                    pixelDiagnostics,
                     expectedState));
         } catch (RuntimeException failure) {
             return new McpRegisteredTool.PrepareResult.Complete<>(failure(failure));
@@ -831,6 +836,26 @@ public final class McpVisualInspectDomain {
             final List<Drawable> allDrawables = model.drawables().all();
             final List<ArtPath> allArtPaths = safeCall(() -> model.artPaths().all(), List.<ArtPath>of());
             final Set<String> referencedMaskIds = collectReferencedMaskIds(partStates, allDrawables, allArtPaths);
+
+            InspectRequest resolvedRequest = request;
+            if (request.pixelDiagnostics() != null && request.pixelDiagnostics().withoutArtMeshId() != null) {
+                final String rawWithoutId = request.pixelDiagnostics().withoutArtMeshId();
+                final String resolvedWithoutId = resolveAliasId(aliasMap, rawWithoutId, ModelObjectKind.ART_MESH);
+                boolean foundWithout = false;
+                for (Drawable drawable : allDrawables) {
+                    if (resolvedWithoutId.equals(drawable.id().value())) {
+                        foundWithout = true;
+                        break;
+                    }
+                }
+                if (!foundWithout) {
+                    throw new McpPixelDiagnostics.MissingMesh("ArtMesh not found: " + rawWithoutId);
+                }
+                if (!resolvedWithoutId.equals(rawWithoutId)) {
+                    resolvedRequest = request.withPixelDiagnostics(
+                            request.pixelDiagnostics().withResolvedWithoutArtMeshId(resolvedWithoutId));
+                }
+            }
 
             final List<McpMeshRasterizer.InspectMesh> inspectMeshes = new ArrayList<>();
             final Map<String, McpMeshRasterizer.RenderMesh> extraMaskMeshes = new LinkedHashMap<>();
@@ -1005,7 +1030,7 @@ public final class McpVisualInspectDomain {
                 throw new McpDomainSupport.Stale("Document, history, or pose changed during full-model inspect");
             }
             return new InspectSnapshot(
-                    request,
+                    resolvedRequest,
                     after.state(),
                     after.parameters(),
                     framingMode,
@@ -1047,7 +1072,8 @@ public final class McpVisualInspectDomain {
                     request.height(),
                     request.maxDimension(),
                     request.padding(),
-                    request.overlays());
+                    request.overlays(),
+                    request.pixelDiagnostics());
             final BufferedImage image = result.image();
             final int outWidth = image.getWidth();
             final int outHeight = image.getHeight();
@@ -1088,9 +1114,14 @@ public final class McpVisualInspectDomain {
             output.put("renderer", RENDERER_SOFTWARE);
             output.put("pixelCoordinates", PIXEL_COORDINATES);
             output.put("modelToPixelTransform", result.transform().toMap());
+            if (result.pixelDiagnostics() != null) {
+                output.put("pixelDiagnostics", result.pixelDiagnostics().toMap());
+            }
             return envelope(output, Base64.getEncoder().encodeToString(png));
         } catch (IOException failure) {
             return error("ENCODING_FAILED", "Full-model inspect composite could not be encoded as PNG");
+        } catch (McpDomainSupport.Budget budget) {
+            return error("RESOURCE_LIMIT", Objects.requireNonNullElse(budget.getMessage(), "RESOURCE_LIMIT"));
         } catch (RuntimeException failure) {
             return failure(failure);
         }
@@ -1571,6 +1602,35 @@ public final class McpVisualInspectDomain {
                 wireframe, strain, deformers, bounds, isolate, dimBackground, backgroundDimOpacity, targetOnly);
     }
 
+    private static McpPixelDiagnostics.Request parsePixelDiagnostics(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        final Map<String, Object> map = McpDomainSupport.requireObject(
+                raw, "pixelDiagnostics", Set.of("region", "threshold", "withoutArtMeshId"));
+        if (!map.containsKey("region") || map.get("region") == null) {
+            throw new IllegalArgumentException("pixelDiagnostics requires region [left, top, right, bottom]");
+        }
+        final Object rawRegion = map.get("region");
+        if (!(rawRegion instanceof List<?> list) || list.size() != 4) {
+            throw new IllegalArgumentException("pixelDiagnostics.region must be an array of 4 integers");
+        }
+        final int left = McpDomainSupport.integer(list.get(0));
+        final int top = McpDomainSupport.integer(list.get(1));
+        final int right = McpDomainSupport.integer(list.get(2));
+        final int bottom = McpDomainSupport.integer(list.get(3));
+        if (left < 0 || top < 0 || left >= right || top >= bottom) {
+            throw new IllegalArgumentException(
+                    "pixelDiagnostics.region must satisfy 0 <= left < right and 0 <= top < bottom");
+        }
+        final int threshold = optionalBoundedInt(
+                map, "threshold", McpPixelDiagnostics.DEFAULT_THRESHOLD, 0, McpPixelDiagnostics.MAX_THRESHOLD);
+        final String withoutArtMeshId = map.containsKey("withoutArtMeshId") && map.get("withoutArtMeshId") != null
+                ? McpDomainSupport.text(map.get("withoutArtMeshId"), MAX_ID_LENGTH)
+                : null;
+        return new McpPixelDiagnostics.Request(left, top, right, bottom, threshold, withoutArtMeshId);
+    }
+
     private static List<String> optionalIdList(
             final Map<String, Object> arguments, final String key, final int maxItems) {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
@@ -1849,9 +1909,11 @@ public final class McpVisualInspectDomain {
     private static Map<String, Object> failure(final RuntimeException failure) {
         final String code = failure instanceof UnavailablePixels
                 ? "TEXTURE_PIXELS_UNAVAILABLE"
-                : failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException
-                        ? "UNAVAILABLE"
-                        : McpDomainSupport.errorCode(failure, "RENDER_FAILED");
+                : failure instanceof McpPixelDiagnostics.MissingMesh
+                        ? "MISSING_MESH"
+                        : failure instanceof dev.turboism.sdk.cubism.CubismEditorApiUnavailableException
+                                ? "UNAVAILABLE"
+                                : McpDomainSupport.errorCode(failure, "RENDER_FAILED");
         final String message = failure instanceof IllegalArgumentException
                         || failure instanceof NoSuchElementException
                         || failure instanceof UnavailablePixels
@@ -1973,7 +2035,27 @@ public final class McpVisualInspectDomain {
             boolean includeChildDeformers,
             boolean includeChildParts,
             McpMeshRasterizer.InspectOverlays overlays,
-            Object expectedState) {}
+            McpPixelDiagnostics.Request pixelDiagnostics,
+            Object expectedState) {
+        InspectRequest withPixelDiagnostics(final McpPixelDiagnostics.Request updated) {
+            return new InspectRequest(
+                    roi,
+                    paddingModel,
+                    width,
+                    height,
+                    maxDimension,
+                    padding,
+                    artMeshIds,
+                    deformerIds,
+                    partIds,
+                    includeHidden,
+                    includeChildDeformers,
+                    includeChildParts,
+                    overlays,
+                    updated,
+                    expectedState);
+        }
+    }
 
     private record EffectivePartState(
             boolean visibleInHierarchy,

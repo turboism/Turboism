@@ -132,6 +132,14 @@ history.icon.rotation-deformer
 history.icon.warp-deformer
 history.panel.count
 history.panel.empty
+history.panel.navigation.binding-changed
+history.panel.navigation.entry-missing
+history.panel.navigation.identity-unavailable
+history.panel.navigation.in-progress
+history.panel.navigation.stopped-failed
+history.panel.navigation.stopped-partial
+history.panel.navigation.stopped-stale
+history.panel.navigation.stopped-unavailable
 history.panel.sub-editor.domain-header
 history.panel.sub-editor.header
 history.panel.title

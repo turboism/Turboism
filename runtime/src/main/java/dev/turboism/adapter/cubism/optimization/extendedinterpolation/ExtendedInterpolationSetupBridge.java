@@ -314,10 +314,10 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
                 active.set(false);
                 throw new IllegalStateException("extended interpolation setup slot occupied");
             }
-            properties.put(CONSULT_PROPERTY, consult);
-            properties.put(SCOPE_ENTER_PROPERTY, scopeEnter);
-            properties.put(SCOPE_EXIT_PROPERTY, scopeExit);
-            properties.put(STATS_PROPERTY, statistics);
+            HostSlotRegistry.put(properties, CONSULT_PROPERTY, consult);
+            HostSlotRegistry.put(properties, SCOPE_ENTER_PROPERTY, scopeEnter);
+            HostSlotRegistry.put(properties, SCOPE_EXIT_PROPERTY, scopeExit);
+            HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
             installedProperties = properties;
         }
     }
@@ -335,10 +335,10 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null) {
             synchronized (properties) {
-                properties.remove(CONSULT_PROPERTY, consult);
-                properties.remove(SCOPE_ENTER_PROPERTY, scopeEnter);
-                properties.remove(SCOPE_EXIT_PROPERTY, scopeExit);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, CONSULT_PROPERTY, consult);
+                HostSlotRegistry.remove(properties, SCOPE_ENTER_PROPERTY, scopeEnter);
+                HostSlotRegistry.remove(properties, SCOPE_EXIT_PROPERTY, scopeExit);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
         }
     }
