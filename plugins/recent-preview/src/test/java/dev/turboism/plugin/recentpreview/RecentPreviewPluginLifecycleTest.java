@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
@@ -86,8 +87,7 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.init(
                 context(List.of(file), renderers, captures, refreshes, warnings, new RecordingTaskScheduler(), events));
         plugin.enable();
-        plugin.onModelOpened(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
         awaitCaptures(captures, 1);
         awaitCondition(() -> !events.published.isEmpty());
 
@@ -171,8 +171,7 @@ final class RecentPreviewPluginLifecycleTest {
                 events,
                 cacheBroker));
         plugin.enable();
-        plugin.onModelOpened(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
         awaitCaptures(captures, 1);
         awaitCondition(() -> !events.published.isEmpty());
         events.published.clear();
@@ -275,34 +274,31 @@ final class RecentPreviewPluginLifecycleTest {
 
         final java.awt.Component canvas = new javax.swing.JPanel();
         pressMouseButton(canvas);
-        plugin.beforeOpenModel(new ProjectFileOperation(
+        plugin.onProjectFileBefore(new ProjectFileLifecycleEvent.Before(new ProjectFileOperation(
                 ProjectContentKind.MODEL,
                 ProjectFileOperationType.OPEN,
                 Optional.of("content-1"),
                 "One.cmo3",
-                Optional.of("One.cmo3")));
-        plugin.onModelOpened(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+                Optional.of("One.cmo3"))));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
         assertEquals(0, captures[0]);
         assertTrue(plugin.hasPendingDeferredCapture());
         releaseMouseButton(canvas);
         awaitCaptures(captures, 1);
 
-        plugin.beforeSaveModel(new ProjectFileOperation(
+        plugin.onProjectFileBefore(new ProjectFileLifecycleEvent.Before(new ProjectFileOperation(
                 ProjectContentKind.MODEL,
                 ProjectFileOperationType.SAVE,
                 Optional.of("content-1"),
                 "One.cmo3",
-                Optional.of("One.cmo3")));
+                Optional.of("One.cmo3"))));
         assertEquals(1, captures[0]);
 
         plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
                 dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
         pressMouseButton(canvas);
-        plugin.onModelSaved(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
-        plugin.onModelSaved(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
         assertEquals(1, captures[0]);
         assertTrue(plugin.hasPendingDeferredCapture());
         releaseMouseButton(canvas);
@@ -342,8 +338,7 @@ final class RecentPreviewPluginLifecycleTest {
 
         final java.awt.Component canvas = new javax.swing.JPanel();
         pressMouseButton(canvas);
-        plugin.onModelSaved(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
         assertEquals(0, captures[0], "held mouse button must block deferred capture");
         assertTrue(plugin.hasPendingDeferredCapture());
 
@@ -373,8 +368,7 @@ final class RecentPreviewPluginLifecycleTest {
         assertTrue(tasks.fixedDelay.isEmpty(), "enable() must not schedule a fixed-delay polling task");
 
         // Model open triggers a capture.
-        plugin.onModelOpened(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
         awaitCaptures(captures, 1);
         awaitCondition(() -> !plugin.hasPendingDeferredCapture());
 
@@ -418,8 +412,7 @@ final class RecentPreviewPluginLifecycleTest {
 
         plugin.init(context(List.of(file), renderers, screenshots, refreshes, warnings, tasks));
         plugin.enable();
-        plugin.onModelOpened(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
         awaitCondition(() -> captures.get() >= 1);
 
         final RecentPreviewRenderer renderer = renderers.get(0);
@@ -445,8 +438,7 @@ final class RecentPreviewPluginLifecycleTest {
 
         plugin.init(context(List.of(file), renderers, screenshots, refreshes, warnings, new RecordingTaskScheduler()));
         plugin.enable();
-        plugin.onModelOpened(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
 
         awaitCondition(() -> refreshes.get() >= 1);
         assertTrue(warnings.isEmpty());
@@ -464,8 +456,7 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.enable();
         plugin.disable();
 
-        plugin.onModelOpened(
-                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
         assertEquals(0, captures[0]);
         assertTrue(renderers.isEmpty());
     }
@@ -523,8 +514,7 @@ final class RecentPreviewPluginLifecycleTest {
                     0,
                     java.awt.event.KeyEvent.VK_SPACE,
                     ' ')));
-            plugin.onModelSaved(new ProjectContentSnapshot(
-                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
             assertEquals(0, captures[0], "held key must defer capture");
             assertTrue(plugin.hasPendingDeferredCapture());
 
@@ -542,8 +532,7 @@ final class RecentPreviewPluginLifecycleTest {
             plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
             pressMouseButton(canvas);
-            plugin.onModelSaved(new ProjectContentSnapshot(
-                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
             assertEquals(1, captures[0], "held mouse button must defer capture until focus is lost");
             assertTrue(plugin.hasPendingDeferredCapture());
 
@@ -605,8 +594,7 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.enable();
         try {
             awaitCondition(() -> events.published.size() >= 2);
-            plugin.onModelOpened(new ProjectContentSnapshot(
-                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
             awaitCondition(() -> !plugin.hasPendingDeferredCapture());
             plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.OPEN,
@@ -623,8 +611,7 @@ final class RecentPreviewPluginLifecycleTest {
             // Flush the worker by performing an edit + save on Two and verifying only that 1 capture occurred.
             plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
-            plugin.onModelSaved(new ProjectContentSnapshot(
-                    "content-2", "Two", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-2", "Two"));
             awaitCaptures(captures, 1);
         } finally {
             plugin.shutdown();
@@ -651,8 +638,7 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.enable();
         try {
             // Initial open captures uncached model.
-            plugin.onModelOpened(new ProjectContentSnapshot(
-                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
             awaitCaptures(captures, 1);
             awaitCondition(() -> !events.published.isEmpty());
             events.published.clear();
@@ -660,8 +646,7 @@ final class RecentPreviewPluginLifecycleTest {
             // Failed history event and repeated unedited saves (both callbacks) must not re-render.
             plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, false, 1, 1));
-            plugin.onModelSaved(new ProjectContentSnapshot(
-                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
             plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
                     true,
@@ -674,8 +659,7 @@ final class RecentPreviewPluginLifecycleTest {
                     dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, true, 1, 0));
             final java.awt.Component canvas = new javax.swing.JPanel();
             pressMouseButton(canvas);
-            plugin.onModelSaved(new ProjectContentSnapshot(
-                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
             plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
                     true,
@@ -690,6 +674,14 @@ final class RecentPreviewPluginLifecycleTest {
         } finally {
             plugin.shutdown();
         }
+    }
+
+    private static ProjectFileLifecycleEvent.On modelFileOn(
+            final ProjectFileOperationType operation, final String contentId, final String name) {
+        return new ProjectFileLifecycleEvent.On(
+                new ProjectFileOperation(
+                        ProjectContentKind.MODEL, operation, Optional.of(contentId), name, Optional.empty()),
+                new ProjectContentSnapshot(contentId, name, ProjectContentKind.MODEL, Optional.empty(), List.of()));
     }
 
     private static void awaitCaptures(final int[] captures, final int expected) {

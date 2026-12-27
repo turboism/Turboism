@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.mirror-relation",
   "name": "Mirror Relation",
-  "version": "0.70.16",
+  "version": "0.70.17",
   "description": "Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and Rotation Deformers with real-time sync, topology verification, configurable parameter mapping, and Parts tree custom nodes.",
   "entrypoints": [ "dev.turboism.plugin.mirrorrelation.MirrorRelationPlugin" ],
   "turboismApi": "[0.70.19,)",
@@ -49,7 +49,7 @@
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",
-    "reason": "Restore persisted Mirror Relations on model open and clean up on model close."
+    "reason": "Observe editor startup lifecycle events to restore persisted Mirror Relations for the active model."
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",

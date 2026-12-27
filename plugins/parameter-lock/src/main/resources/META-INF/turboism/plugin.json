@@ -29,11 +29,15 @@
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",
-    "reason": "Receive model open/create/close lifecycle callbacks to manage lock persistence."
+    "reason": "Observe model open/create/close lifecycle events to manage lock persistence."
   }, {
     "id": "turboism.cubism.model.intercept",
     "scope": "application",
     "reason": "Intercept parameter value writes before they reach the host to prevent modification of locked parameters."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribe to parameter value interception and model file lifecycle events."
   }, {
     "id": "turboism.file.read",
     "scope": "application",

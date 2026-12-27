@@ -3,8 +3,7 @@ package dev.turboism.plugin.mirrorrelation;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismPlugin;
-import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
-import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -273,8 +272,12 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         }
     }
 
-    @Override
-    public void onEditorStarted(final EditorLifecycleSnapshot editor) {
+    /** Restores mirror relations for the active model when editor startup completes. */
+    @SubscribeEvent
+    public void onEditorStartup(final EditorStartupEvent.On event) {
+        if (closed.get()) {
+            return;
+        }
         dispatchToUi(() -> restoreActiveModelRelations(null, false));
     }
 
@@ -329,24 +332,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             Thread.currentThread().interrupt();
             storageIo.shutdownNow();
         }
-    }
-
-    @Override
-    public void onModelOpened(final ProjectContentSnapshot model) {
-        final String contentId = model == null ? null : model.contentId();
-        dispatchToUi(() -> restoreActiveModelRelations(contentId, true));
-    }
-
-    @Override
-    public void onModelCreated(final ProjectContentSnapshot model) {
-        final String contentId = model == null ? null : model.contentId();
-        dispatchToUi(() -> restoreActiveModelRelations(contentId, true));
-    }
-
-    @Override
-    public void onModelClosed(final ProjectContentSnapshot model) {
-        final String contentId = model == null ? null : model.contentId();
-        handleModelClosed(contentId);
     }
 
     private void handleModelClosed(final String contentId) {

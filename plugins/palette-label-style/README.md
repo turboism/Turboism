@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.palette-label-style
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds text and background color controls to Deformer, Part, and Parameter palette
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.palette-label-style` |
 | Category | `appearance` |
 | Tags | palette, labels, typography |
@@ -116,6 +116,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Custom color is rejected | Enter a valid six-digit RGB color through the provided dialog. |
 
 ## Changelog
+
+### 0.68.6
+
+- Migrate model open/create lifecycle hooks to typed `EventBus` subscriptions (`ProjectFileLifecycleEvent.On`).
 
 ### 0.68.5
 
