@@ -691,13 +691,13 @@ final class SharedComponentPortal {
             return;
         }
         target.removeHierarchyListener(externalReclaimListener);
-        closeViewStateAdapter();
+        Throwable fatalFailure =
+                runReclaimActionMergingFatal("closeViewStateAdapter", this::closeViewStateAdapter, null);
         if (originalParent != null && dockView != null && dockView.getParent() == originalParent) {
             originalParent.remove(dockView);
             originalParent.revalidate();
             originalParent.repaint();
         }
-        Throwable fatalFailure = null;
         for (final Runnable callback : callbacks) {
             fatalFailure = runReclaimActionMergingFatal("externalReclaimCallback", callback, fatalFailure);
         }

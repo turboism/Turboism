@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.mirror;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -12,6 +14,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
 import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
 import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
@@ -189,6 +192,173 @@ final class RuntimeObjectMirrorRelationServiceTest {
                     "rel-diag", "model-diag", MirrorRelationHealthStatus.TOPOLOGY_MISMATCH, "after unload"));
             broker.awaitPendingDeliveries(Duration.ofSeconds(1));
             assertEquals(0, afterUnloadCalls.get());
+            coordinator.close();
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void closedScopeRollsBackCoordinatorRelationAndBrokerSubscriptions() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.mirror-closed-scope");
+            owner.activate();
+
+            final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+            coordinator.attachEventBroker(broker);
+
+            final PermissionChecker allowAll = (permissionId, operation) -> {};
+            final RuntimeObjectMirrorRelationService service = new RuntimeObjectMirrorRelationService(
+                    "dev.example.mirror-closed-scope", allowAll, coordinator, scope, broker, owner.key());
+
+            scope.seal();
+
+            final AtomicInteger leakedCalls = new AtomicInteger();
+            final MirrorRelationListener listener = new MirrorRelationListener() {
+                @Override
+                public void onSimultaneousEditBlocked(final MirrorConflictEvent event) {
+                    leakedCalls.incrementAndGet();
+                }
+
+                @Override
+                public void onHealthChanged(final MirrorRelationHealthEvent event) {
+                    leakedCalls.incrementAndGet();
+                }
+
+                @Override
+                public void onParametersAutoMapped(
+                        final String relationId, final List<MirrorParameterRule> updatedRules) {
+                    leakedCalls.incrementAndGet();
+                }
+            };
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> service.activateRelation(relation("rel-sealed", "model-sealed"), listener));
+
+            assertFalse(coordinator.hasAnyRelations(), "coordinator relation must be rolled back on scope rejection");
+
+            // Publish matching events directly on the broker to verify all 3 subscriptions were unsubscribed.
+            broker.publishRuntime(new MirrorConflictEvent("rel-sealed", "model-sealed", "L", "R", "conflict"));
+            broker.publishRuntime(new MirrorRelationHealthEvent(
+                    "rel-sealed", "model-sealed", MirrorRelationHealthStatus.MISSING_LEFT, "health"));
+            broker.publishRuntime(new MirrorParametersAutoMappedEvent(
+                    "rel-sealed",
+                    "model-sealed",
+                    List.of(MirrorParameterRule.existingCounterpart("ParamL", "ParamR", false, false))));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+
+            assertEquals(0, leakedCalls.get(), "broker subscriptions must be rolled back on scope rejection");
+            coordinator.close();
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void replacingRelationWithoutClosingOldHandleRetiresStaleListener() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.mirror-replace");
+            owner.activate();
+
+            final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+            coordinator.attachEventBroker(broker);
+
+            final PermissionChecker allowAll = (permissionId, operation) -> {};
+            final RuntimeObjectMirrorRelationService service = new RuntimeObjectMirrorRelationService(
+                    "dev.example.mirror-replace", allowAll, coordinator, scope, broker, owner.key());
+
+            final AtomicInteger staleCalls = new AtomicInteger();
+            final CountDownLatch replacementDelivered = new CountDownLatch(3);
+            final List<String> replacementReceived = new CopyOnWriteArrayList<>();
+
+            // Activate initial relation and intentionally do NOT close reg1 before replacing it.
+            final Registration reg1 =
+                    service.activateRelation(relation("rel-1", "model-replace"), new MirrorRelationListener() {
+                        @Override
+                        public void onSimultaneousEditBlocked(final MirrorConflictEvent event) {
+                            staleCalls.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onHealthChanged(final MirrorRelationHealthEvent event) {
+                            staleCalls.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onParametersAutoMapped(
+                                final String relationId, final List<MirrorParameterRule> updatedRules) {
+                            staleCalls.incrementAndGet();
+                        }
+                    });
+
+            final Registration reg2 =
+                    service.activateRelation(relation("rel-1", "model-replace"), new MirrorRelationListener() {
+                        @Override
+                        public void onSimultaneousEditBlocked(final MirrorConflictEvent event) {
+                            replacementReceived.add("conflict");
+                            replacementDelivered.countDown();
+                        }
+
+                        @Override
+                        public void onHealthChanged(final MirrorRelationHealthEvent event) {
+                            replacementReceived.add("health");
+                            replacementDelivered.countDown();
+                        }
+
+                        @Override
+                        public void onParametersAutoMapped(
+                                final String relationId, final List<MirrorParameterRule> updatedRules) {
+                            replacementReceived.add("auto");
+                            replacementDelivered.countDown();
+                        }
+                    });
+
+            coordinator.notifySimultaneousEditBlocked(
+                    new MirrorConflictEvent("rel-1", "model-replace", "Eye L", "Eye R", "conflict"));
+            coordinator.notifyHealthChanged(new MirrorRelationHealthEvent(
+                    "rel-1", "model-replace", MirrorRelationHealthStatus.MISSING_RIGHT, "health"));
+            coordinator.appendAutoMappedRules(
+                    "model-replace",
+                    "rel-1",
+                    List.of(MirrorParameterRule.existingCounterpart("ParamL", "ParamR", false, false)));
+
+            assertTrue(replacementDelivered.await(5, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+
+            assertEquals(0, staleCalls.get(), "replaced listener must not receive events");
+            assertEquals(3, replacementReceived.size());
+
+            // Closing the already-replaced handle must not deactivate the active replacement.
+            reg1.close();
+            assertTrue(coordinator.hasAnyRelations());
+
+            // Evicting via same endpoint pair with a new relationId must also retire reg2's listener.
+            final CountDownLatch evictedNewDelivered = new CountDownLatch(1);
+            service.activateRelation(relation("rel-2", "model-replace"), new MirrorRelationListener() {
+                @Override
+                public void onHealthChanged(final MirrorRelationHealthEvent event) {
+                    evictedNewDelivered.countDown();
+                }
+            });
+            broker.publishRuntime(new MirrorRelationHealthEvent(
+                    "rel-1", "model-replace", MirrorRelationHealthStatus.HEALTHY, "stale rel-1 event"));
+            coordinator.notifyHealthChanged(new MirrorRelationHealthEvent(
+                    "rel-2", "model-replace", MirrorRelationHealthStatus.HEALTHY, "active rel-2 event"));
+
+            assertTrue(evictedNewDelivered.await(5, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+
+            assertEquals(3, replacementReceived.size(), "evicted relation listener must not receive further events");
+            reg2.close();
             coordinator.close();
         } finally {
             scope.close();

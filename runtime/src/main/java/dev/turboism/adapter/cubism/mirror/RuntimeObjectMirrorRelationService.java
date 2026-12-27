@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Permission-checked, plugin-scoped runtime facade for {@link ObjectMirrorRelationService}.
@@ -35,6 +36,7 @@ public final class RuntimeObjectMirrorRelationService implements ObjectMirrorRel
 
     private static final String OP_READ = "cubism.mirror-relation.read";
     private static final String OP_WRITE = "cubism.mirror-relation.write";
+    private static final int BROKER_SUBSCRIPTION_COUNT = 3;
 
     private final String pluginId;
     private final PermissionChecker permissions;
@@ -105,54 +107,100 @@ public final class RuntimeObjectMirrorRelationService implements ObjectMirrorRel
         permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_WRITE);
         final String modelGuid = relation.modelGuid();
         final String relationId = relation.relationId();
-        final List<Registration> registrations = new ArrayList<>(4);
+        final Object registrationToken = new Object();
+        final AtomicBoolean closed = new AtomicBoolean();
+        final List<Registration> brokerRegistrations = new ArrayList<>(BROKER_SUBSCRIPTION_COUNT);
+        final AtomicReference<Registration> coordinatorRegistration = new AtomicReference<>();
+        final AtomicReference<Registration> scopeRegistration = new AtomicReference<>();
+        final Registration composite;
         try {
             // Use subscribeInternal so legacy plugins holding only TURBOISM_CUBISM_MODEL_WRITE
             // (without TURBOISM_CUBISM_MODEL_OBSERVE) continue to receive their own relation
             // callbacks via the plugin's async mailbox, slow-callback diagnostics, and unload barrier.
-            registrations.add(eventBroker.subscribeInternal(
+            brokerRegistrations.add(eventBroker.subscribeInternal(
                     eventOwner, MirrorConflictEvent.class, EventPriority.NORMAL, event -> {
-                        if (modelGuid.equals(event.modelGuid()) && relationId.equals(event.relationId())) {
+                        if (!closed.get()
+                                && modelGuid.equals(event.modelGuid())
+                                && relationId.equals(event.relationId())
+                                && coordinator.isRegistrationActive(modelGuid, relationId, registrationToken)) {
                             listener.onSimultaneousEditBlocked(event);
                         }
                     }));
-            registrations.add(eventBroker.subscribeInternal(
+            brokerRegistrations.add(eventBroker.subscribeInternal(
                     eventOwner, MirrorRelationHealthEvent.class, EventPriority.NORMAL, event -> {
-                        if (modelGuid.equals(event.modelGuid()) && relationId.equals(event.relationId())) {
+                        if (!closed.get()
+                                && modelGuid.equals(event.modelGuid())
+                                && relationId.equals(event.relationId())
+                                && coordinator.isRegistrationActive(modelGuid, relationId, registrationToken)) {
                             listener.onHealthChanged(event);
                         }
                     }));
-            registrations.add(eventBroker.subscribeInternal(
+            brokerRegistrations.add(eventBroker.subscribeInternal(
                     eventOwner, MirrorParametersAutoMappedEvent.class, EventPriority.NORMAL, event -> {
-                        if (modelGuid.equals(event.modelGuid()) && relationId.equals(event.relationId())) {
+                        if (!closed.get()
+                                && modelGuid.equals(event.modelGuid())
+                                && relationId.equals(event.relationId())
+                                && coordinator.isRegistrationActive(modelGuid, relationId, registrationToken)) {
                             listener.onParametersAutoMapped(event.relationId(), event.updatedRules());
                         }
                     }));
-            registrations.add(coordinator.activateRelation(pluginId, relation));
+            final List<Registration> committedBrokerRegistrations = List.copyOf(brokerRegistrations);
+            composite = () -> {
+                if (!closed.compareAndSet(false, true)) {
+                    return;
+                }
+                final Throwable failure = closeAllMergingFailures(
+                        coordinatorRegistration.getAndSet(null), committedBrokerRegistrations, null);
+                if (failure != null) {
+                    throw FatalErrors.propagate(failure);
+                }
+            };
+            final Runnable retireOnReplace = () -> {
+                final Registration handle = scopeRegistration.getAndSet(null);
+                if (handle != null) {
+                    handle.close();
+                } else {
+                    composite.close();
+                }
+            };
+            coordinatorRegistration.set(
+                    coordinator.activateRelation(pluginId, relation, registrationToken, retireOnReplace));
+            final Registration scopeHandle = scope.register(composite);
+            scopeRegistration.set(scopeHandle);
+            if (closed.get()) {
+                scopeHandle.close();
+            }
         } catch (final Throwable failure) {
             // @containment-exempt: roll back partial registrations before rethrowing activation failure
-            throw FatalErrors.propagate(closeAllMergingFailures(registrations, failure));
+            closed.set(true);
+            throw FatalErrors.propagate(
+                    closeAllMergingFailures(coordinatorRegistration.getAndSet(null), brokerRegistrations, failure));
         }
-        final AtomicBoolean closed = new AtomicBoolean();
-        final Registration composite = () -> {
-            if (!closed.compareAndSet(false, true)) {
-                return;
+        return () -> {
+            final Registration handle = scopeRegistration.getAndSet(null);
+            if (handle != null) {
+                handle.close();
             }
-            final Throwable failure = closeAllMergingFailures(registrations, null);
-            if (failure != null) {
-                throw FatalErrors.propagate(failure);
-            }
+            composite.close();
         };
-        scope.register(composite);
-        return composite;
     }
 
     private static Throwable closeAllMergingFailures(
-            final List<Registration> registrations, final Throwable primaryFailure) {
+            final Registration coordinatorRegistration,
+            final List<Registration> brokerRegistrations,
+            final Throwable primaryFailure) {
         Throwable merged = primaryFailure;
-        for (int i = registrations.size() - 1; i >= 0; i--) {
+        if (coordinatorRegistration != null) {
             try {
-                registrations.get(i).close();
+                coordinatorRegistration.close();
+            } catch (final Throwable closeFailure) {
+                // @containment-exempt: release mirror relation and broker subscriptions before propagating
+                merged = FatalErrors.mergeForCleanup(merged, closeFailure);
+            }
+        }
+        for (int i = brokerRegistrations.size() - 1; i >= 0; i--) {
+            try {
+                brokerRegistrations.get(i).close();
             } catch (final Throwable closeFailure) {
                 // @containment-exempt: release every mirror relation and broker subscription before propagating
                 merged = FatalErrors.mergeForCleanup(merged, closeFailure);

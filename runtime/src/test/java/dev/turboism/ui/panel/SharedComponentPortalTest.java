@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.ui.host.SharedViewStateAdapter;
 import java.awt.BorderLayout;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -77,6 +79,46 @@ final class SharedComponentPortalTest {
                 throw thrown.get();
             }
         });
+        assertEquals(1, disposed.get());
+    }
+
+    @Test
+    void externalReclaimIsolatesViewStateAdapterCloseFailureAndStillRunsCallbacksAndOnDisposed() throws Exception {
+        final List<String> events = new CopyOnWriteArrayList<>();
+        final AtomicInteger disposed = new AtomicInteger();
+
+        runOnEdt(() -> {
+            final JPanel originalParent = new JPanel(new BorderLayout());
+            final JPanel target = new JPanel();
+            originalParent.add(target, BorderLayout.CENTER);
+
+            final SharedViewStateAdapter failingAdapter = new SharedViewStateAdapter() {
+                @Override
+                public Object captureViewState(final JComponent component) {
+                    return null;
+                }
+
+                @Override
+                public void applyViewState(final JComponent component, final Object state) {}
+
+                @Override
+                public void closeViewStateAdapter(final JComponent component) {
+                    events.add("adapter-close");
+                    throw new IllegalStateException("view state adapter close boom");
+                }
+            };
+
+            final SharedComponentPortal portal = SharedComponentPortal.attach(
+                    target, "card-adapter-fail", null, disposed::incrementAndGet, false, failingAdapter);
+            portal.openSecondaryView(false, true, () -> events.add("reclaim-callback"));
+
+            final JPanel externalParent = new JPanel(new BorderLayout());
+            externalParent.add(target, BorderLayout.CENTER);
+
+            assertTrue(portal.isClosed());
+        });
+
+        assertEquals(List.of("adapter-close", "reclaim-callback"), events);
         assertEquals(1, disposed.get());
     }
 
