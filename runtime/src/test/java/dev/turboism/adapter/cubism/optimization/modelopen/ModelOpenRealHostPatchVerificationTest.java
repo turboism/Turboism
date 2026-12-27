@@ -75,8 +75,8 @@ final class ModelOpenRealHostPatchVerificationTest {
             ModelVerifyAssertionPatcher.TARGET,
             DropCompletePatcher.EVENT_DROP_HELPER,
             ModelOpenFlowPatcher.DOCUMENT_LOADER,
-            FloatArrayDeserializerPatcher.TARGET_INTERNAL_NAME,
-            IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME,
+            PrimitiveArrayDeserializerPatcher.FLOAT.targetInternalName(),
+            PrimitiveArrayDeserializerPatcher.INT.targetInternalName(),
             ArchiveReadPatcher.ARCHIVE_READER,
             ArchiveReadPatcher.GRAPHICS_READ_LAMBDA,
             ArchiveReadPatcher.SERIALIZE_READ_LAMBDA,
@@ -175,7 +175,9 @@ final class ModelOpenRealHostPatchVerificationTest {
                                         new ClassReader(patched), "turboism$addLoadedBytes", "(I)V"),
                                 "Atomic stats helper missing in " + version);
                     }
-                    if (IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME.equals(internalName)) {
+                    if (PrimitiveArrayDeserializerPatcher.INT
+                            .targetInternalName()
+                            .equals(internalName)) {
                         verifyImplHCoexistenceBothOrders(hostLoader, transformer, original);
                     }
                     if (internalName.equals("com/live2d/cubism/view/palette/parameter/k")
@@ -217,8 +219,8 @@ final class ModelOpenRealHostPatchVerificationTest {
             for (final String internalName : List.of(
                     ImageDecodePatcher.IMAGE_RESOURCE,
                     ImageDecodePatcher.UT_IMAGE,
-                    FloatArrayDeserializerPatcher.TARGET_INTERNAL_NAME,
-                    IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME,
+                    PrimitiveArrayDeserializerPatcher.FLOAT.targetInternalName(),
+                    PrimitiveArrayDeserializerPatcher.INT.targetInternalName(),
                     ArchiveReadPatcher.SERIALIZE_READ_LAMBDA,
                     "com/live2d/graphics/psd/d/c",
                     PsdOptimizationTransformer.STEP001_PREANALYZE,
@@ -574,15 +576,16 @@ final class ModelOpenRealHostPatchVerificationTest {
             final ClassLoader loader, final ModelOpenAccelerationTransformer transformer, final byte[] originalH) {
         final byte[] withSaveFirst = addSyntheticCreateElementHook(originalH);
         final byte[] bothOrderA = transformer.transform(
-                loader, IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, null, null, withSaveFirst);
-        assertNotNull(bothOrderA, "IntArrayDeserializerPatcher must compose after synthetic createElement patch");
+                loader, PrimitiveArrayDeserializerPatcher.INT.targetInternalName(), null, null, withSaveFirst);
+        assertNotNull(
+                bothOrderA, "PrimitiveArrayDeserializerPatcher.INT must compose after synthetic createElement patch");
         assertTrue(HostClassWriters.callsOwner(new ClassReader(bothOrderA), "test/SyntheticSavePerfBridge"));
         assertTrue(HostClassWriters.callsOwner(
                 new ClassReader(bothOrderA),
                 "dev/turboism/adapter/cubism/optimization/modelopen/IntArrayDeserializerBridge"));
 
-        final byte[] withOpenFirst =
-                transformer.transform(loader, IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, null, null, originalH);
+        final byte[] withOpenFirst = transformer.transform(
+                loader, PrimitiveArrayDeserializerPatcher.INT.targetInternalName(), null, null, originalH);
         assertNotNull(withOpenFirst);
         final byte[] bothOrderB = addSyntheticCreateElementHook(withOpenFirst);
         assertTrue(HostClassWriters.callsOwner(new ClassReader(bothOrderB), "test/SyntheticSavePerfBridge"));

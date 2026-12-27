@@ -39,8 +39,12 @@ public final class ModelOpenAccelerationTransformer implements TargetedClassFile
                 .exact(ModelVerifyAssertionPatcher.TARGET, ModelVerifyAssertionPatcher::tryPatch)
                 .exact(DropCompletePatcher.EVENT_DROP_HELPER, DropCompletePatcher::tryPatch)
                 .exact(ModelOpenFlowPatcher.DOCUMENT_LOADER, ModelOpenFlowPatcher::tryPatch)
-                .exact(FloatArrayDeserializerPatcher.TARGET_INTERNAL_NAME, FloatArrayDeserializerPatcher::tryPatch)
-                .exact(IntArrayDeserializerPatcher.TARGET_INTERNAL_NAME, IntArrayDeserializerPatcher::tryPatch)
+                .exact(
+                        PrimitiveArrayDeserializerPatcher.FLOAT.targetInternalName(),
+                        PrimitiveArrayDeserializerPatcher.FLOAT::tryPatch)
+                .exact(
+                        PrimitiveArrayDeserializerPatcher.INT.targetInternalName(),
+                        PrimitiveArrayDeserializerPatcher.INT::tryPatch)
                 .exact(ArchiveReadPatcher.ARCHIVE_READER, ArchiveReadPatcher::tryPatch)
                 .exact(ArchiveReadPatcher.GRAPHICS_READ_LAMBDA, ArchiveReadPatcher::tryPatch)
                 .exact(ArchiveReadPatcher.SERIALIZE_READ_LAMBDA, ArchiveReadPatcher::tryPatch)
