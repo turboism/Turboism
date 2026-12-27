@@ -1244,6 +1244,523 @@ class CoordinatedPluginUpdateTest {
         org.junit.jupiter.api.Assertions.assertArrayEquals(original, Files.readAllBytes(journal));
     }
 
+    @Test
+    void downloadAndPrepareRunsBoundedConcurrentWaveUpToFourAndPreservesOrder() throws Exception {
+        final int count = 6;
+        final List<BuiltArtifact> built = new ArrayList<>();
+        final List<String> pluginsJson = new ArrayList<>();
+        final Map<URI, byte[]> artifacts = new java.util.HashMap<>();
+        final Map<URI, Long> delayByUri = new java.util.HashMap<>();
+        for (int i = 0; i < count; i++) {
+            final String id = "dev.turboism.plugin.wave" + i;
+            final String slug = "wave-" + i;
+            final BuiltArtifact art = buildArtifact(id, slug, "1.1.0", "[0.43.0,0.45.0)", false, List.of());
+            built.add(art);
+            pluginsJson.add(pluginJson(
+                    id,
+                    slug,
+                    "official",
+                    List.of(releaseJson(
+                            "1.1.0", "stable", "active", "[0.43.0,0.45.0)", false, List.of(), List.of(), art))));
+            final URI uri = URI.create(art.url());
+            artifacts.put(uri, art.bytes());
+            // Earlier indices intentionally sleep longer so completions arrive out of order.
+            delayByUri.put(uri, (long) (count - i) * 35L);
+        }
+        final byte[] catalogBytes = catalogWithPlugins(1L, pluginsJson);
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = verifier.verify(catalogBytes, sigBytes);
+
+        final java.util.concurrent.atomic.AtomicInteger inFlight = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger maxInFlight = new java.util.concurrent.atomic.AtomicInteger();
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(10), uri -> {
+                    final byte[] bytes = artifacts.get(uri);
+                    if (bytes == null) {
+                        return new StubHttpConnection(uri, 404, new byte[0]);
+                    }
+                    return new StubHttpConnection(uri, 200, bytes) {
+                        @Override
+                        public InputStream getInputStream() {
+                            final int current = inFlight.incrementAndGet();
+                            maxInFlight.accumulateAndGet(current, Math::max);
+                            try {
+                                Thread.sleep(delayByUri.getOrDefault(uri, 0L));
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                            } finally {
+                                inFlight.decrementAndGet();
+                            }
+                            return super.getInputStream();
+                        }
+                    };
+                });
+
+        final CoordinatedPluginUpdateService service = new CoordinatedPluginUpdateService(
+                tempHome,
+                client,
+                new PendingPluginOperations(tempHome),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginVersion.parse("0.43.0"));
+        final List<PluginUpdateRow> rows = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            final PluginCatalog.CatalogPlugin plugin = catalog.plugins().get(i);
+            final PluginAutoUpdatePlanner.PlannedUpdate planned = new PluginAutoUpdatePlanner.PlannedUpdate(
+                    plugin, plugin.releases().get(0), PluginVersion.parse("1.0.0"), PluginVersion.parse("1.1.0"));
+            rows.add(new PluginUpdateRow(
+                    plugin.id(),
+                    plugin.name(),
+                    "1.0.0",
+                    "1.1.0",
+                    true,
+                    true,
+                    CompatibilityStatus.DUAL_COMPATIBLE,
+                    "ok",
+                    List.of(),
+                    Optional.of(planned)));
+        }
+
+        final List<PluginCatalogClient.DownloadProgress> progressEvents =
+                java.util.Collections.synchronizedList(new ArrayList<>());
+        final long startNanos = System.nanoTime();
+        final DownloadResult result = service.downloadAndPrepare(
+                rows,
+                Optional.of(PluginVersion.parse("0.44.0")),
+                new PluginCatalogClient.DownloadControl(),
+                progressEvents::add);
+        final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+
+        assertTrue(result.succeeded(), result.code() + ": " + result.message());
+        assertEquals(count, result.prepared().size());
+        for (int i = 0; i < count; i++) {
+            assertEquals(
+                    "dev.turboism.plugin.wave" + i,
+                    result.prepared().get(i).descriptor().id());
+        }
+        assertTrue(
+                maxInFlight.get() > 1 && maxInFlight.get() <= RuntimePluginAutoUpdater.MAX_CONCURRENT_DOWNLOADS,
+                "Expected bounded concurrency in (1, 4], observed " + maxInFlight.get());
+        final long totalBytes = built.stream().mapToLong(BuiltArtifact::size).sum();
+        assertEquals(totalBytes, progressEvents.get(progressEvents.size() - 1).receivedBytes());
+        assertEquals(totalBytes, progressEvents.get(progressEvents.size() - 1).totalBytes());
+        // Serial sleep sum is (6+5+4+3+2+1)*35 = 735ms; bounded 4-way concurrency finishes well under serial sum.
+        assertTrue(elapsedMs < 650L, "Expected concurrent wave faster than serial 735ms, took " + elapsedMs + "ms");
+    }
+
+    @Test
+    void downloadAndPrepareCascadesParentCancelToAllConcurrentChildrenAndLeavesNoResiduals() throws Exception {
+        final int count = 4;
+        final List<String> pluginsJson = new ArrayList<>();
+        final Map<URI, byte[]> artifacts = new java.util.HashMap<>();
+        for (int i = 0; i < count; i++) {
+            final String id = "dev.turboism.plugin.cancel" + i;
+            final String slug = "cancel-" + i;
+            final BuiltArtifact art = buildArtifact(id, slug, "1.1.0", "[0.43.0,0.45.0)", false, List.of());
+            pluginsJson.add(pluginJson(
+                    id,
+                    slug,
+                    "official",
+                    List.of(releaseJson(
+                            "1.1.0", "stable", "active", "[0.43.0,0.45.0)", false, List.of(), List.of(), art))));
+            artifacts.put(URI.create(art.url()), art.bytes());
+        }
+        final byte[] catalogBytes = catalogWithPlugins(1L, pluginsJson);
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = verifier.verify(catalogBytes, sigBytes);
+
+        final CountDownLatch allConnected = new CountDownLatch(count);
+        final java.util.concurrent.atomic.AtomicInteger disconnectedCount =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(10), uri -> {
+                    final byte[] bytes = artifacts.get(uri);
+                    if (bytes == null) {
+                        return new StubHttpConnection(uri, 404, new byte[0]);
+                    }
+                    final CountDownLatch disconnected = new CountDownLatch(1);
+                    return new StubHttpConnection(uri, 200, bytes) {
+                        @Override
+                        public void disconnect() {
+                            if (disconnected.getCount() > 0) {
+                                disconnectedCount.incrementAndGet();
+                                disconnected.countDown();
+                            }
+                        }
+
+                        @Override
+                        public InputStream getInputStream() {
+                            return new InputStream() {
+                                @Override
+                                public int read() throws IOException {
+                                    allConnected.countDown();
+                                    try {
+                                        disconnected.await(5, TimeUnit.SECONDS);
+                                    } catch (InterruptedException interrupted) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    throw new IOException("socket closed");
+                                }
+                            };
+                        }
+                    };
+                });
+
+        final CoordinatedPluginUpdateService service = new CoordinatedPluginUpdateService(
+                tempHome,
+                client,
+                new PendingPluginOperations(tempHome),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginVersion.parse("0.43.0"));
+        final List<PluginUpdateRow> rows = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            final PluginCatalog.CatalogPlugin plugin = catalog.plugins().get(i);
+            final PluginAutoUpdatePlanner.PlannedUpdate planned = new PluginAutoUpdatePlanner.PlannedUpdate(
+                    plugin, plugin.releases().get(0), PluginVersion.parse("1.0.0"), PluginVersion.parse("1.1.0"));
+            rows.add(new PluginUpdateRow(
+                    plugin.id(),
+                    plugin.name(),
+                    "1.0.0",
+                    "1.1.0",
+                    true,
+                    true,
+                    CompatibilityStatus.DUAL_COMPATIBLE,
+                    "ok",
+                    List.of(),
+                    Optional.of(planned)));
+        }
+
+        final PluginCatalogClient.DownloadControl parentControl = new PluginCatalogClient.DownloadControl();
+        final CompletableFuture<DownloadResult> future = CompletableFuture.supplyAsync(
+                () -> service.downloadAndPrepare(rows, Optional.of(PluginVersion.parse("0.44.0")), parentControl));
+
+        assertTrue(allConnected.await(5, TimeUnit.SECONDS), "All 4 downloads should start concurrently");
+        assertTrue(parentControl.cancel());
+
+        final DownloadResult result = future.get(5, TimeUnit.SECONDS);
+        assertFalse(result.succeeded());
+        assertEquals("DOWNLOAD_CANCELLED", result.code());
+        assertTrue(disconnectedCount.get() >= count, "All active child connections must be disconnected");
+        final Path stagingPackages = tempHome.resolve("state/runtime/plugin-management/packages");
+        try (var stream = Files.list(stagingPackages)) {
+            assertEquals(0L, stream.count(), "No temp or staged files may remain after cancellation");
+        }
+    }
+
+    @Test
+    void downloadAndPrepareSingleFailureFastAbortsSiblingsAndLeavesNoResiduals() throws Exception {
+        final int count = 4;
+        final List<String> pluginsJson = new ArrayList<>();
+        final Map<URI, byte[]> artifacts = new java.util.HashMap<>();
+        URI failingUri = null;
+        for (int i = 0; i < count; i++) {
+            final String id = "dev.turboism.plugin.failfast" + i;
+            final String slug = "failfast-" + i;
+            final BuiltArtifact art = buildArtifact(id, slug, "1.1.0", "[0.43.0,0.45.0)", false, List.of());
+            pluginsJson.add(pluginJson(
+                    id,
+                    slug,
+                    "official",
+                    List.of(releaseJson(
+                            "1.1.0", "stable", "active", "[0.43.0,0.45.0)", false, List.of(), List.of(), art))));
+            final URI uri = URI.create(art.url());
+            if (i == 0) {
+                failingUri = uri;
+            } else {
+                artifacts.put(uri, art.bytes());
+            }
+        }
+        final URI targetFailUri = failingUri;
+        final byte[] catalogBytes = catalogWithPlugins(1L, pluginsJson);
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = verifier.verify(catalogBytes, sigBytes);
+
+        final CountDownLatch siblingsBlocked = new CountDownLatch(count - 1);
+        final java.util.concurrent.atomic.AtomicInteger siblingDisconnects =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(10), uri -> {
+                    if (uri.equals(targetFailUri)) {
+                        try {
+                            siblingsBlocked.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return new StubHttpConnection(uri, 500, new byte[0]);
+                    }
+                    final byte[] bytes = artifacts.get(uri);
+                    if (bytes == null) {
+                        return new StubHttpConnection(uri, 404, new byte[0]);
+                    }
+                    final CountDownLatch disconnected = new CountDownLatch(1);
+                    return new StubHttpConnection(uri, 200, bytes) {
+                        @Override
+                        public void disconnect() {
+                            if (disconnected.getCount() > 0) {
+                                siblingDisconnects.incrementAndGet();
+                                disconnected.countDown();
+                            }
+                        }
+
+                        @Override
+                        public InputStream getInputStream() {
+                            return new InputStream() {
+                                @Override
+                                public int read() throws IOException {
+                                    siblingsBlocked.countDown();
+                                    try {
+                                        disconnected.await(5, TimeUnit.SECONDS);
+                                    } catch (InterruptedException interrupted) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    throw new IOException("aborted");
+                                }
+                            };
+                        }
+                    };
+                });
+
+        final CoordinatedPluginUpdateService service = new CoordinatedPluginUpdateService(
+                tempHome,
+                client,
+                new PendingPluginOperations(tempHome),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginVersion.parse("0.43.0"));
+        final List<PluginUpdateRow> rows = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            final PluginCatalog.CatalogPlugin plugin = catalog.plugins().get(i);
+            final PluginAutoUpdatePlanner.PlannedUpdate planned = new PluginAutoUpdatePlanner.PlannedUpdate(
+                    plugin, plugin.releases().get(0), PluginVersion.parse("1.0.0"), PluginVersion.parse("1.1.0"));
+            rows.add(new PluginUpdateRow(
+                    plugin.id(),
+                    plugin.name(),
+                    "1.0.0",
+                    "1.1.0",
+                    true,
+                    true,
+                    CompatibilityStatus.DUAL_COMPATIBLE,
+                    "ok",
+                    List.of(),
+                    Optional.of(planned)));
+        }
+
+        final PluginCatalogClient.DownloadControl callerControl = new PluginCatalogClient.DownloadControl();
+        final DownloadResult result =
+                service.downloadAndPrepare(rows, Optional.of(PluginVersion.parse("0.44.0")), callerControl);
+        assertFalse(result.succeeded());
+        assertEquals("PLUGIN_DOWNLOAD_FAILED", result.code());
+        assertFalse(callerControl.isCancelled(), "Internal fast-fail abort must not mark caller control cancelled");
+        assertTrue(siblingDisconnects.get() >= count - 1, "All sibling downloads must be fast-aborted");
+        final Path stagingPackages = tempHome.resolve("state/runtime/plugin-management/packages");
+        try (var stream = Files.list(stagingPackages)) {
+            assertEquals(0L, stream.count(), "No temp or staged files may remain after batch failure");
+        }
+    }
+
+    @Test
+    void downloadAndPrepareHandlesMirrorFallbackProgressResetWithoutDoubleCounting() throws Exception {
+        final BuiltArtifact art = buildArtifact(
+                "dev.turboism.plugin.mirrorfallback", "mirror-fallback", "1.1.0", "[0.43.0,0.45.0)", false, List.of());
+        final byte[] catalogBytes = catalogWithPlugins(
+                1L,
+                List.of(pluginJson(
+                        "dev.turboism.plugin.mirrorfallback",
+                        "mirror-fallback",
+                        "official",
+                        List.of(releaseJson(
+                                "1.1.0", "stable", "active", "[0.43.0,0.45.0)", false, List.of(), List.of(), art)))));
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = verifier.verify(catalogBytes, sigBytes);
+        final URI githubUri = URI.create(art.url());
+
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(10), uri -> {
+                    if (uri.equals(githubUri)) {
+                        return new StubHttpConnection(uri, 200, art.bytes());
+                    }
+                    // Mirror emits partial bytes then fails mid-stream, triggering fallback reset to 0.
+                    return new StubHttpConnection(uri, 200, art.bytes()) {
+                        @Override
+                        public InputStream getInputStream() {
+                            return new InputStream() {
+                                private int sent;
+
+                                @Override
+                                public int read() throws IOException {
+                                    if (sent < 32) {
+                                        return art.bytes()[sent++] & 0xff;
+                                    }
+                                    throw new IOException("mirror reset");
+                                }
+                            };
+                        }
+                    };
+                });
+
+        final CoordinatedPluginUpdateService service = new CoordinatedPluginUpdateService(
+                tempHome,
+                client,
+                new PendingPluginOperations(tempHome),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginVersion.parse("0.43.0"));
+        final PluginCatalog.CatalogPlugin plugin = catalog.plugins().get(0);
+        final PluginAutoUpdatePlanner.PlannedUpdate planned = new PluginAutoUpdatePlanner.PlannedUpdate(
+                plugin, plugin.releases().get(0), PluginVersion.parse("1.0.0"), PluginVersion.parse("1.1.0"));
+        final List<PluginUpdateRow> rows = List.of(new PluginUpdateRow(
+                plugin.id(),
+                plugin.name(),
+                "1.0.0",
+                "1.1.0",
+                true,
+                true,
+                CompatibilityStatus.DUAL_COMPATIBLE,
+                "ok",
+                List.of(),
+                Optional.of(planned)));
+
+        final List<PluginCatalogClient.DownloadProgress> events = new ArrayList<>();
+        final DownloadResult result = service.downloadAndPrepare(
+                rows,
+                Optional.of(PluginVersion.parse("0.44.0")),
+                new PluginCatalogClient.DownloadControl(),
+                events::add);
+        assertTrue(result.succeeded(), result.code() + ": " + result.message());
+        for (PluginCatalogClient.DownloadProgress event : events) {
+            assertTrue(
+                    event.receivedBytes() >= 0 && event.receivedBytes() <= art.size(),
+                    "Progress must never exceed totalBytes after mirror fallback reset: " + event);
+        }
+        assertEquals(art.size(), events.get(events.size() - 1).receivedBytes());
+    }
+
+    @Test
+    void downloadAndPrepareSinglePassPythonZipAndJavaJarPreserveErrorCodes() throws Exception {
+        final String currentApi = FrameworkBuildInfo.current().apiVersion().toString();
+        final String apiRange = "[" + currentApi + ",99.0.0)";
+        final String pyManifest = """
+                {
+                  "schemaVersion": 3,
+                  "id": "dev.turboism.plugin.singlepass-py",
+                  "name": "Single Pass Py",
+                  "version": "1.1.0",
+                  "language": "python",
+                  "entry": "main.py",
+                  "turboismApi": "%s",
+                  "environment": {"requiresCubism": false, "ui": "none"},
+                  "category": "integration",
+                  "tags": ["official", "python"]
+                }
+                """.formatted(apiRange);
+        final byte[] pyManifestBytes = pyManifest.getBytes(StandardCharsets.UTF_8);
+        final ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(zipOut, StandardCharsets.UTF_8)) {
+            zos.putNextEntry(new ZipEntry("plugin.json"));
+            zos.write(pyManifestBytes);
+            zos.closeEntry();
+            zos.putNextEntry(new ZipEntry("main.py"));
+            zos.write("def enable(): pass\n".getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+        final byte[] pyZipBytes = zipOut.toByteArray();
+        final String pyUrl =
+                "https://github.com/turboism/turboism-plugin-directory/releases/download/py-v1.1.0/singlepass-py-1.1.0.zip";
+        final String pyRelease = "{"
+                + "\"version\":\"1.1.0\",\"channel\":\"stable\",\"status\":\"active\","
+                + "\"publishedAt\":\"2026-10-01T00:00:00Z\",\"category\":\"integration\","
+                + "\"tags\":[\"official\",\"python\"],\"turboismApi\":\"" + apiRange + "\","
+                + "\"requiresCubism\":false,\"cubismVersions\":[],\"platforms\":[\"windows-x64\"],"
+                + "\"dependencies\":[],\"permissions\":[],"
+                + "\"releaseUrl\":\"https://github.com/turboism/turboism-plugin-directory/releases/tag/py-1.1.0\","
+                + "\"artifact\":{\"mediaType\":\"application/zip\",\"fileName\":\"singlepass-py-1.1.0.zip\","
+                + "\"url\":\"" + pyUrl + "\",\"sha256\":\"" + sha256Hex(pyZipBytes) + "\","
+                + "\"descriptorSha256\":\""
+                + dev.turboism.core.io.Sha256.hex(dev.turboism.core.io.Sha256.bytes(pyManifestBytes))
+                + "\",\"size\":" + pyZipBytes.length + "}}";
+
+        final BuiltArtifact jarArt = buildArtifact(
+                "dev.turboism.plugin.singlepass-jar", "singlepass-jar", "1.1.0", apiRange, true, List.of("5.3.05"));
+        final byte[] catalogBytes = catalogWithPlugins(
+                1L,
+                List.of(
+                        pluginJson(
+                                "dev.turboism.plugin.singlepass-py", "singlepass-py", "official", List.of(pyRelease)),
+                        pluginJson(
+                                "dev.turboism.plugin.singlepass-jar",
+                                "singlepass-jar",
+                                "official",
+                                List.of(releaseJson(
+                                        "1.1.0",
+                                        "stable",
+                                        "active",
+                                        apiRange,
+                                        true,
+                                        List.of("5.3.05"),
+                                        List.of(),
+                                        jarArt)))));
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = verifier.verify(catalogBytes, sigBytes);
+        final PluginCatalogClient client = stubClient(
+                catalogBytes,
+                sigBytes,
+                Map.of(URI.create(pyUrl), pyZipBytes, URI.create(jarArt.url()), jarArt.bytes()));
+
+        final CoordinatedPluginUpdateService service = new CoordinatedPluginUpdateService(
+                tempHome,
+                client,
+                new PendingPluginOperations(tempHome),
+                FrameworkBuildInfo.Channel.STABLE,
+                () -> Optional.of("5.3.05"),
+                FrameworkBuildInfo.current().apiVersion());
+        final List<PluginUpdateRow> rows = new ArrayList<>();
+        for (PluginCatalog.CatalogPlugin plugin : catalog.plugins()) {
+            final PluginAutoUpdatePlanner.PlannedUpdate planned = new PluginAutoUpdatePlanner.PlannedUpdate(
+                    plugin, plugin.releases().get(0), PluginVersion.parse("1.0.0"), PluginVersion.parse("1.1.0"));
+            rows.add(new PluginUpdateRow(
+                    plugin.id(),
+                    plugin.name(),
+                    "1.0.0",
+                    "1.1.0",
+                    true,
+                    true,
+                    CompatibilityStatus.DUAL_COMPATIBLE,
+                    "ok",
+                    List.of(),
+                    Optional.of(planned)));
+        }
+
+        final long pyInspectBefore = PythonPluginZipInstaller.inspectZipCount();
+        final DownloadResult ok = service.downloadAndPrepare(
+                rows,
+                Optional.of(FrameworkBuildInfo.current().apiVersion()),
+                new PluginCatalogClient.DownloadControl());
+        assertTrue(ok.succeeded(), ok.code() + ": " + ok.message());
+        assertEquals(2, ok.prepared().size());
+        assertEquals(
+                pyInspectBefore + 1,
+                PythonPluginZipInstaller.inspectZipCount(),
+                "Python ZIP must be opened and hashed exactly once during coordinated downloadAndPrepare");
+        service.discardUncommitted(ok.prepared());
+
+        // Incompatible Cubism sidecar must still fail with PLUGIN_VERIFICATION_FAILED
+        final CoordinatedPluginUpdateService wrongCubismService = new CoordinatedPluginUpdateService(
+                tempHome,
+                client,
+                new PendingPluginOperations(tempHome),
+                FrameworkBuildInfo.Channel.STABLE,
+                () -> Optional.of("5.2.00"),
+                FrameworkBuildInfo.current().apiVersion());
+        final DownloadResult badCubism = wrongCubismService.downloadAndPrepare(
+                List.of(rows.get(1)),
+                Optional.of(FrameworkBuildInfo.current().apiVersion()),
+                new PluginCatalogClient.DownloadControl());
+        assertFalse(badCubism.succeeded());
+        assertEquals("PLUGIN_VERIFICATION_FAILED", badCubism.code());
+        assertTrue(badCubism.message().contains("CUBISM_SIDECAR_INCOMPATIBLE"), badCubism.message());
+    }
+
     private static CorePluginManagement.PluginInfo info(final String id, final boolean enabled) {
         return new CorePluginManagement.PluginInfo(
                 id,

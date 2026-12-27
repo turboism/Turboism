@@ -12,6 +12,7 @@ import dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogDependency;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +29,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.jar.JarEntry;
@@ -306,6 +313,10 @@ public class CoordinatedPluginUpdateService {
         }
     }
 
+    private static final long DOWNLOAD_THREAD_KEEP_ALIVE_SECONDS = 30L;
+    private static final Set<String> JAR_PREFLIGHT_REJECTION_CODES = Set.of(
+            "PLUGIN_CONTENT_CONTAMINATION", "PLUGIN_CONTRACT_ARTIFACTS_REMOVED", "PLUGIN_META_BAD_VERSION_RANGE");
+
     private final Path home;
     private final Path pluginsDirectory;
     private final Path stagingPackages;
@@ -314,6 +325,7 @@ public class CoordinatedPluginUpdateService {
     private final Supplier<FrameworkBuildInfo.Channel> channelSupplier;
     private final java.util.function.Supplier<Optional<String>> cubismVersion;
     private final PluginVersion currentApiVersion;
+    private final ThreadPoolExecutor downloadExecutor;
 
     public CoordinatedPluginUpdateService(
             final Path home,
@@ -351,6 +363,17 @@ public class CoordinatedPluginUpdateService {
         this.channelSupplier = Objects.requireNonNull(channelSupplier, "channelSupplier");
         this.cubismVersion = Objects.requireNonNull(cubismVersion, "cubismVersion");
         this.currentApiVersion = Objects.requireNonNull(currentApiVersion, "currentApiVersion");
+        this.downloadExecutor = createDownloadExecutor();
+    }
+
+    private static ThreadPoolExecutor createDownloadExecutor() {
+        final ThreadPoolExecutor lane = RuntimeThreads.fixedLane(
+                RuntimePluginAutoUpdater.MAX_CONCURRENT_DOWNLOADS,
+                new LinkedBlockingQueue<>(),
+                RuntimeThreads.daemonThreads("turboism-coordinated-plugin-download"));
+        lane.setKeepAliveTime(DOWNLOAD_THREAD_KEEP_ALIVE_SECONDS, TimeUnit.SECONDS);
+        lane.allowCoreThreadTimeOut(true);
+        return lane;
     }
 
     /**
@@ -688,126 +711,326 @@ public class CoordinatedPluginUpdateService {
             return DownloadResult.success(List.of());
         }
 
-        final List<Path> tempDownloadFiles = new ArrayList<>();
-        final List<PreparedPluginJar> preparedList = new ArrayList<>();
+        final ConcurrentLinkedQueue<Path> tempDownloadFiles = new ConcurrentLinkedQueue<>();
         final long totalBytes = selectedUpdates.stream()
                 .mapToLong(update -> update.release().artifact().size())
                 .sum();
-        long completedBytes = 0;
-        progress.accept(new PluginCatalogClient.DownloadProgress(0, totalBytes));
+        final long[] receivedByTask = new long[selectedUpdates.size()];
+        final long[] aggregateReceived = new long[1];
+        final Object progressLock = new Object();
+        synchronized (progressLock) {
+            progress.accept(new PluginCatalogClient.DownloadProgress(0, totalBytes));
+        }
 
-        try {
+        final List<PreparedPluginJar> preparedForCleanup = new ArrayList<>();
+        try (PluginCatalogClient.DownloadControl.ChildControl batchHandle = control.createChild()) {
+            final PluginCatalogClient.DownloadControl batchControl = batchHandle.control();
             Files.createDirectories(stagingPackages);
             final Optional<String> activeCubism = cubismVersion.get();
 
-            for (PluginAutoUpdatePlanner.PlannedUpdate update : selectedUpdates) {
-                if (cancelled.getAsBoolean()) {
-                    cleanupTemp(tempDownloadFiles, preparedList);
-                    return DownloadResult.cancelled();
-                }
-
-                final CatalogArtifact artifact = update.release().artifact();
-                final boolean isZip = artifact.isZip();
-                final Path tempDownload =
-                        Files.createTempFile(stagingPackages, "coord-download-", isZip ? ".zip" : ".jar");
-                tempDownloadFiles.add(tempDownload);
-
-                try {
-                    final long precedingBytes = completedBytes;
-                    client.downloadArtifact(
-                            artifact,
-                            tempDownload,
-                            control,
-                            value -> progress.accept(new PluginCatalogClient.DownloadProgress(
-                                    precedingBytes + value.receivedBytes(), totalBytes)));
-                    completedBytes += artifact.size();
-                } catch (IOException downloadError) {
-                    cleanupTemp(tempDownloadFiles, preparedList);
-                    return cancelled.getAsBoolean()
-                            ? DownloadResult.cancelled()
-                            : DownloadResult.failure(
-                                    "PLUGIN_DOWNLOAD_FAILED",
-                                    "Failed to download " + update.pluginId() + ": " + downloadError.getMessage());
-                }
-
-                if (cancelled.getAsBoolean()) {
-                    cleanupTemp(tempDownloadFiles, preparedList);
-                    return DownloadResult.cancelled();
-                }
-
-                // Strict verification reusing inspectDownloadedJar / inspectDownloadedZip
-                final RuntimePluginAutoUpdater.JarCheckResult check = isZip
-                        ? RuntimePluginAutoUpdater.inspectDownloadedZip(update, tempDownload, activeCubism, home)
-                        : RuntimePluginAutoUpdater.inspectDownloadedJar(update, tempDownload, activeCubism);
-                if (check != RuntimePluginAutoUpdater.JarCheckResult.VALID) {
-                    cleanupTemp(tempDownloadFiles, preparedList);
-                    return DownloadResult.failure(
-                            "PLUGIN_VERIFICATION_FAILED",
-                            "Downloaded " + (isZip ? "ZIP" : "JAR") + " failed verification check (" + check + ") for "
-                                    + update.pluginId());
-                }
-
-                // Verify actual descriptor dual API compatibility
-                final PluginDescriptor descriptor =
-                        isZip ? readPythonZipDescriptor(tempDownload) : readJarDescriptor(tempDownload);
-                if (descriptor == null) {
-                    cleanupTemp(tempDownloadFiles, preparedList);
-                    return DownloadResult.failure(
-                            "DESCRIPTOR_PARSE_FAILED", "Failed to parse descriptor from " + update.pluginId());
-                }
-                final VersionRange apiRange = VersionRange.parse(descriptor.turboismApi());
-                if (!apiRange.contains(currentApiVersion)) {
-                    cleanupTemp(tempDownloadFiles, preparedList);
-                    return DownloadResult.failure(
-                            "CURRENT_API_INCOMPATIBLE",
-                            "Downloaded artifact " + update.pluginId() + " does not support current API "
-                                    + currentApiVersion);
-                }
-                if (targetApiVersion.isPresent() && !apiRange.contains(targetApiVersion.get())) {
-                    cleanupTemp(tempDownloadFiles, preparedList);
-                    return DownloadResult.failure(
-                            "TARGET_API_INCOMPATIBLE",
-                            "Downloaded artifact " + update.pluginId() + " does not support target API "
-                                    + targetApiVersion.get());
-                }
-
-                final PreparedPluginJar prepared;
-                if (isZip) {
-                    final PythonPluginZipInstaller.PreparationResult pyPrep =
-                            PythonPluginZipInstaller.prepareZip(tempDownload, stagingPackages, home);
-                    Files.deleteIfExists(tempDownload);
-                    tempDownloadFiles.remove(tempDownload);
-                    if (!pyPrep.accepted() || pyPrep.prepared() == null) {
-                        cleanupTemp(tempDownloadFiles, preparedList);
-                        return DownloadResult.failure(
-                                pyPrep.code(),
-                                "Plugin " + update.pluginId() + " rejected by preflight: " + pyPrep.code());
-                    }
-                    prepared = pyPrep.prepared();
-                } else {
-                    // Prepare via LocalPluginJarPreparer
-                    final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
-                    final LocalPluginJarPreparer.Preparation prep = preparer.prepare(tempDownload, stagingPackages);
-                    Files.deleteIfExists(tempDownload);
-                    tempDownloadFiles.remove(tempDownload);
-
-                    if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
-                        cleanupTemp(tempDownloadFiles, preparedList);
-                        return DownloadResult.failure(
-                                rejected.code(),
-                                "Plugin " + update.pluginId() + " rejected by preflight: " + rejected.code());
-                    }
-
-                    prepared = ((LocalPluginJarPreparer.Prepared) prep).value();
-                }
-                preparedList.add(prepared);
+            if (cancelled.getAsBoolean() || control.isCancelled()) {
+                return DownloadResult.cancelled();
             }
 
-            return DownloadResult.success(preparedList);
+            final List<CompletableFuture<TaskOutcome>> futures = new ArrayList<>(selectedUpdates.size());
+            for (int index = 0; index < selectedUpdates.size(); index++) {
+                final int taskIndex = index;
+                final PluginAutoUpdatePlanner.PlannedUpdate update = selectedUpdates.get(index);
+                futures.add(CompletableFuture.supplyAsync(
+                        () -> downloadAndPrepareSingle(
+                                taskIndex,
+                                update,
+                                targetApiVersion,
+                                activeCubism,
+                                cancelled,
+                                control,
+                                batchControl,
+                                tempDownloadFiles,
+                                receivedByTask,
+                                aggregateReceived,
+                                totalBytes,
+                                progressLock,
+                                progress),
+                        downloadExecutor));
+            }
+
+            boolean interrupted = false;
+            try {
+                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
+                        .get();
+            } catch (InterruptedException interruptedException) {
+                interrupted = true;
+                batchControl.cancel();
+                waitForAllQuietly(futures);
+                Thread.currentThread().interrupt();
+            } catch (ExecutionException executionException) {
+                batchControl.cancel();
+                waitForAllQuietly(futures);
+            }
+
+            final List<TaskOutcome> outcomes = new ArrayList<>(futures.size());
+            for (CompletableFuture<TaskOutcome> future : futures) {
+                final TaskOutcome outcome = extractOutcome(future);
+                outcomes.add(outcome);
+                if (outcome.prepared() != null) {
+                    preparedForCleanup.add(outcome.prepared());
+                }
+            }
+
+            if (interrupted || cancelled.getAsBoolean() || control.isCancelled()) {
+                cleanupTemp(tempDownloadFiles, preparedForCleanup);
+                return DownloadResult.cancelled();
+            }
+
+            for (TaskOutcome outcome : outcomes) {
+                if (outcome.failure() != null) {
+                    cleanupTemp(tempDownloadFiles, preparedForCleanup);
+                    return outcome.failure();
+                }
+            }
+
+            final List<PreparedPluginJar> orderedPrepared = new ArrayList<>(outcomes.size());
+            for (TaskOutcome outcome : outcomes) {
+                if (outcome.prepared() == null) {
+                    cleanupTemp(tempDownloadFiles, preparedForCleanup);
+                    return DownloadResult.cancelled();
+                }
+                orderedPrepared.add(outcome.prepared());
+            }
+            return DownloadResult.success(orderedPrepared);
 
         } catch (Exception failure) {
-            cleanupTemp(tempDownloadFiles, preparedList);
-            return DownloadResult.failure("PREPARE_FAILED", failure.getMessage());
+            cleanupTemp(tempDownloadFiles, preparedForCleanup);
+            return cancelled.getAsBoolean() || control.isCancelled()
+                    ? DownloadResult.cancelled()
+                    : DownloadResult.failure("PREPARE_FAILED", failure.getMessage());
+        }
+    }
+
+    private TaskOutcome downloadAndPrepareSingle(
+            final int taskIndex,
+            final PluginAutoUpdatePlanner.PlannedUpdate update,
+            final Optional<PluginVersion> targetApiVersion,
+            final Optional<String> activeCubism,
+            final java.util.function.BooleanSupplier cancelled,
+            final PluginCatalogClient.DownloadControl callerControl,
+            final PluginCatalogClient.DownloadControl batchControl,
+            final ConcurrentLinkedQueue<Path> tempDownloadFiles,
+            final long[] receivedByTask,
+            final long[] aggregateReceived,
+            final long totalBytes,
+            final Object progressLock,
+            final java.util.function.Consumer<PluginCatalogClient.DownloadProgress> progress) {
+        Path tempDownload = null;
+        boolean tempConsumed = false;
+        try (PluginCatalogClient.DownloadControl.ChildControl taskHandle = batchControl.createChild()) {
+            final PluginCatalogClient.DownloadControl taskControl = taskHandle.control();
+            if (isAborted(cancelled, callerControl, batchControl, taskControl)) {
+                return TaskOutcome.cancelled();
+            }
+
+            final CatalogArtifact artifact = update.release().artifact();
+            final boolean isZip = artifact.isZip();
+            tempDownload = Files.createTempFile(stagingPackages, "coord-download-", isZip ? ".zip" : ".jar");
+            tempDownloadFiles.add(tempDownload);
+
+            try {
+                client.downloadArtifact(artifact, tempDownload, taskControl, value -> {
+                    if (cancelled.getAsBoolean()) {
+                        batchControl.cancel();
+                        return;
+                    }
+                    synchronized (progressLock) {
+                        final long clamped = Math.max(0L, Math.min(value.receivedBytes(), artifact.size()));
+                        final long delta = clamped - receivedByTask[taskIndex];
+                        if (delta != 0L) {
+                            receivedByTask[taskIndex] = clamped;
+                            aggregateReceived[0] += delta;
+                            progress.accept(new PluginCatalogClient.DownloadProgress(aggregateReceived[0], totalBytes));
+                        }
+                    }
+                });
+            } catch (IOException downloadError) {
+                batchControl.cancel();
+                return isAborted(cancelled, callerControl, batchControl, taskControl)
+                                && (cancelled.getAsBoolean() || callerControl.isCancelled())
+                        ? TaskOutcome.cancelled()
+                        : TaskOutcome.failed(DownloadResult.failure(
+                                "PLUGIN_DOWNLOAD_FAILED",
+                                "Failed to download " + update.pluginId() + ": " + downloadError.getMessage()));
+            }
+
+            if (isAborted(cancelled, callerControl, batchControl, taskControl)) {
+                return TaskOutcome.cancelled();
+            }
+
+            if (isZip) {
+                final RuntimePluginAutoUpdater.ZipInspectionResult inspectedZip =
+                        RuntimePluginAutoUpdater.inspectDownloadedZipDetailed(update, tempDownload, activeCubism, home);
+                if (inspectedZip.check() != RuntimePluginAutoUpdater.JarCheckResult.VALID
+                        || inspectedZip.validated() == null) {
+                    batchControl.cancel();
+                    return TaskOutcome.failed(DownloadResult.failure(
+                            "PLUGIN_VERIFICATION_FAILED",
+                            "Downloaded ZIP failed verification check (" + inspectedZip.check() + ") for "
+                                    + update.pluginId()));
+                }
+                final PluginDescriptor descriptor = inspectedZip.validated().descriptor();
+                final DownloadResult apiFailure = checkDualApiCompatibility(update, descriptor, targetApiVersion);
+                if (apiFailure != null) {
+                    batchControl.cancel();
+                    return TaskOutcome.failed(apiFailure);
+                }
+                final PythonPluginZipInstaller.PreparationResult pyPrep = PythonPluginZipInstaller.stageValidatedZip(
+                        tempDownload, stagingPackages, inspectedZip.validated(), artifact.sha256(), home);
+                if (!pyPrep.accepted() || pyPrep.prepared() == null) {
+                    batchControl.cancel();
+                    return TaskOutcome.failed(DownloadResult.failure(
+                            pyPrep.code(), "Plugin " + update.pluginId() + " rejected by preflight: " + pyPrep.code()));
+                }
+                tempConsumed = true;
+                return TaskOutcome.ready(pyPrep.prepared());
+            }
+
+            final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
+            final LocalPluginJarPreparer.StagedInspection jarInspection =
+                    preparer.inspectForStaging(tempDownload, tempDownload.toString());
+            if (jarInspection instanceof LocalPluginJarPreparer.StagedInspectionRejected rejected) {
+                batchControl.cancel();
+                if (JAR_PREFLIGHT_REJECTION_CODES.contains(rejected.code())) {
+                    return TaskOutcome.failed(DownloadResult.failure(
+                            rejected.code(),
+                            "Plugin " + update.pluginId() + " rejected by preflight: " + rejected.code()));
+                }
+                return TaskOutcome.failed(DownloadResult.failure(
+                        "PLUGIN_VERIFICATION_FAILED",
+                        "Downloaded JAR failed verification check ("
+                                + RuntimePluginAutoUpdater.JarCheckResult.INVALID
+                                + ") for "
+                                + update.pluginId()));
+            }
+
+            final LocalPluginJarPreparer.StagedInspectionPassed inspectedJar =
+                    (LocalPluginJarPreparer.StagedInspectionPassed) jarInspection;
+            final RuntimePluginAutoUpdater.JarCheckResult check = RuntimePluginAutoUpdater.verifyInspectedJar(
+                    update,
+                    tempDownload,
+                    inspectedJar.descriptor(),
+                    inspectedJar.descriptorSha256(),
+                    inspectedJar.cubismSidecar(),
+                    activeCubism);
+            if (check != RuntimePluginAutoUpdater.JarCheckResult.VALID) {
+                batchControl.cancel();
+                return TaskOutcome.failed(DownloadResult.failure(
+                        "PLUGIN_VERIFICATION_FAILED",
+                        "Downloaded JAR failed verification check (" + check + ") for " + update.pluginId()));
+            }
+
+            final DownloadResult apiFailure =
+                    checkDualApiCompatibility(update, inspectedJar.descriptor(), targetApiVersion);
+            if (apiFailure != null) {
+                batchControl.cancel();
+                return TaskOutcome.failed(apiFailure);
+            }
+
+            final LocalPluginJarPreparer.Preparation prep = preparer.publishVerifiedStaged(
+                    tempDownload, stagingPackages, inspectedJar, artifact.sha256(), artifact.size());
+            if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
+                batchControl.cancel();
+                return TaskOutcome.failed(DownloadResult.failure(
+                        rejected.code(), "Plugin " + update.pluginId() + " rejected by preflight: " + rejected.code()));
+            }
+            tempConsumed = true;
+            return TaskOutcome.ready(((LocalPluginJarPreparer.Prepared) prep).value());
+        } catch (Exception failure) {
+            batchControl.cancel();
+            return cancelled.getAsBoolean() || callerControl.isCancelled()
+                    ? TaskOutcome.cancelled()
+                    : TaskOutcome.failed(DownloadResult.failure("PREPARE_FAILED", failure.getMessage()));
+        } finally {
+            if (tempDownload != null) {
+                if (!tempConsumed) {
+                    try {
+                        Files.deleteIfExists(tempDownload);
+                    } catch (IOException ignored) {
+                        // Best-effort cleanup of temp download
+                    }
+                }
+                tempDownloadFiles.remove(tempDownload);
+            }
+        }
+    }
+
+    private DownloadResult checkDualApiCompatibility(
+            final PluginAutoUpdatePlanner.PlannedUpdate update,
+            final PluginDescriptor descriptor,
+            final Optional<PluginVersion> targetApiVersion) {
+        final VersionRange apiRange = VersionRange.parse(descriptor.turboismApi());
+        if (!apiRange.contains(currentApiVersion)) {
+            return DownloadResult.failure(
+                    "CURRENT_API_INCOMPATIBLE",
+                    "Downloaded artifact " + update.pluginId() + " does not support current API " + currentApiVersion);
+        }
+        if (targetApiVersion.isPresent() && !apiRange.contains(targetApiVersion.get())) {
+            return DownloadResult.failure(
+                    "TARGET_API_INCOMPATIBLE",
+                    "Downloaded artifact " + update.pluginId() + " does not support target API "
+                            + targetApiVersion.get());
+        }
+        return null;
+    }
+
+    private static boolean isAborted(
+            final java.util.function.BooleanSupplier cancelled,
+            final PluginCatalogClient.DownloadControl callerControl,
+            final PluginCatalogClient.DownloadControl batchControl,
+            final PluginCatalogClient.DownloadControl taskControl) {
+        return cancelled.getAsBoolean()
+                || callerControl.isCancelled()
+                || batchControl.isCancelled()
+                || taskControl.isCancelled()
+                || Thread.currentThread().isInterrupted();
+    }
+
+    private static void waitForAllQuietly(final List<CompletableFuture<TaskOutcome>> futures) {
+        boolean interrupted = false;
+        for (CompletableFuture<TaskOutcome> future : futures) {
+            while (true) {
+                try {
+                    future.get();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                } catch (ExecutionException | RuntimeException ignored) {
+                    break;
+                }
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static TaskOutcome extractOutcome(final CompletableFuture<TaskOutcome> future) {
+        try {
+            return future.getNow(TaskOutcome.cancelled());
+        } catch (RuntimeException failure) {
+            final Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+            return TaskOutcome.failed(DownloadResult.failure("PREPARE_FAILED", cause.getMessage()));
+        }
+    }
+
+    private record TaskOutcome(PreparedPluginJar prepared, DownloadResult failure) {
+        static TaskOutcome ready(final PreparedPluginJar prepared) {
+            return new TaskOutcome(prepared, null);
+        }
+
+        static TaskOutcome failed(final DownloadResult failure) {
+            return new TaskOutcome(null, failure);
+        }
+
+        static TaskOutcome cancelled() {
+            return new TaskOutcome(null, null);
         }
     }
 
@@ -1074,7 +1297,8 @@ public class CoordinatedPluginUpdateService {
         }
     }
 
-    private void cleanupTemp(final List<Path> tempDownloads, final List<PreparedPluginJar> preparedList) {
+    private void cleanupTemp(
+            final java.util.Collection<Path> tempDownloads, final List<PreparedPluginJar> preparedList) {
         for (Path p : tempDownloads) {
             try {
                 Files.deleteIfExists(p);
