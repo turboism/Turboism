@@ -85,12 +85,14 @@ val dependencyInventoryRaw by tasks.registering {
 
 tasks.register<Exec>("checkDependencyInventory") {
     group = "verification"
-    description = "Verifies the committed module graph and :runtime package cycle baseline."
+    description =
+        "Verifies the committed module graph, :runtime, and multi-package plugin cycle baselines."
     workingDir(rootDir)
     dependsOn(dependencyInventoryRaw)
     inputs.file("scripts/dev/dependency_inventory.py")
     inputs.file(committedDependencyInventory)
     inputs.files(fileTree("runtime/src/main/java") { include("**/*.java") })
+    inputs.files(fileTree("plugins") { include("*/src/main/java/**/*.java") })
     VerificationStamps.apply(this)
     commandLine(
         "python3",

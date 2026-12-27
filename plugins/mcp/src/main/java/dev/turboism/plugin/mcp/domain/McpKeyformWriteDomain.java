@@ -3,7 +3,6 @@ package dev.turboism.plugin.mcp.domain;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
-import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
 import dev.turboism.plugin.mcp.support.McpDigests;

@@ -3,8 +3,7 @@ package dev.turboism.plugin.mcp.transport;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
-import dev.turboism.plugin.mcp.domain.McpListQuery;
-import dev.turboism.plugin.mcp.domain.McpParameterDomain;
+import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -96,8 +95,10 @@ public final class McpEventBroker implements AutoCloseable {
     /**
      * Publishes {@code notifications/resources/updated} to every session subscribed to a URI
      * matching any of {@code affectedBaseUris}.
+     *
+     * @param affectedBaseUris set of affected base resource URIs
      */
-    synchronized void publishResourceUpdated(final Set<String> affectedBaseUris) {
+    public synchronized void publishResourceUpdated(final Set<String> affectedBaseUris) {
         if (closed || affectedBaseUris == null || affectedBaseUris.isEmpty()) return;
         for (SessionState state : sessions.values()) {
             if (state.subscriptions.isEmpty()) continue;
@@ -114,7 +115,7 @@ public final class McpEventBroker implements AutoCloseable {
     }
 
     /** Publishes {@code notifications/resources/list_changed} to sessions with subscriptions or streams. */
-    synchronized void publishResourceListChanged() {
+    public synchronized void publishResourceListChanged() {
         if (closed) return;
         final String payload = Json.stringify(
                 linked(entry("jsonrpc", "2.0"), entry("method", "notifications/resources/list_changed")));
@@ -279,12 +280,13 @@ public final class McpEventBroker implements AutoCloseable {
         if (affectedBaseUris.contains(subscribedUri)) {
             return true;
         }
-        final String base = McpListQuery.base(subscribedUri);
+        final int queryIndex = subscribedUri.indexOf('?');
+        final String base = queryIndex >= 0 ? subscribedUri.substring(0, queryIndex) : subscribedUri;
         if (affectedBaseUris.contains(base)) {
             return true;
         }
-        if (affectedBaseUris.contains(McpParameterDomain.PARAMETERS_URI)
-                && base.startsWith(McpParameterDomain.PARAMETERS_URI + "/")) {
+        if (affectedBaseUris.contains(McpProtocolConstants.PARAMETERS_URI)
+                && base.startsWith(McpProtocolConstants.PARAMETERS_URI + "/")) {
             return true;
         }
         return false;

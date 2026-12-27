@@ -1879,6 +1879,101 @@ private val pluginSubPackageSpecs: Map<String, PluginSubPackageSpec> =
                         ),
                     ),
             ),
+        ":plugins:atlas-dalsoo-polygon" to
+            PluginSubPackageSpec(
+                rootPackage = "dev.turboism.plugin.atlasdalsoo",
+                allowedRootFiles =
+                    setOf(
+                        "PolygonLayoutSettingsBinding.java",
+                        "TextureAtlasDalsooPlugin.java",
+                        "TextureAtlasPolygonAutoLayoutService.java",
+                    ),
+                classifiedSubPackages = setOf("dalsoo", "layout"),
+                rules =
+                    listOf(
+                        PluginSubPackageRule(
+                            "dalsoo/",
+                            setOf("layout/"),
+                            "atlasdalsoo.dalsoo must stay pure packing geometry without importing layout",
+                        )
+                    ),
+            ),
+        ":plugins:clipmask-viewer" to
+            PluginSubPackageSpec(
+                rootPackage = "dev.turboism.plugin.clipmaskviewer",
+                allowedRootFiles = setOf("ClipMaskViewerPlugin.java"),
+                classifiedSubPackages = setOf("domain", "ui"),
+                rules =
+                    listOf(
+                        PluginSubPackageRule(
+                            "domain/",
+                            setOf("ui/"),
+                            "clipmaskviewer.domain must not import ui",
+                        )
+                    ),
+            ),
+        ":plugins:parameter-sync" to
+            PluginSubPackageSpec(
+                rootPackage = "dev.turboism.plugin.parametersync",
+                allowedRootFiles = setOf("ParameterSyncPlugin.java"),
+                classifiedSubPackages = setOf("domain", "service", "ui"),
+                rules =
+                    listOf(
+                        PluginSubPackageRule(
+                            "domain/",
+                            setOf("service/", "ui/"),
+                            "parametersync.domain must stay a leaf package without importing service or ui",
+                        ),
+                        PluginSubPackageRule(
+                            "service/",
+                            setOf("ui/"),
+                            "parametersync.service must not import ui",
+                        ),
+                    ),
+            ),
+        ":plugins:turbo-mesh" to
+            PluginSubPackageSpec(
+                rootPackage = "dev.turboism.plugin.turbomesh",
+                allowedRootFiles = setOf("TurboMeshPlacement.java", "TurboMeshPlugin.java"),
+                classifiedSubPackages = setOf("algorithm", "domain"),
+                rules =
+                    listOf(
+                        PluginSubPackageRule(
+                            "domain/",
+                            setOf("algorithm/"),
+                            "turbomesh.domain must not import algorithm",
+                        ),
+                        PluginSubPackageRule(
+                            "domain/model/",
+                            setOf("domain/", "algorithm/"),
+                            "turbomesh.domain.model must stay a leaf model package",
+                        ),
+                        PluginSubPackageRule(
+                            "domain/features/",
+                            setOf("domain/", "algorithm/"),
+                            "turbomesh.domain.features may only reference domain.model",
+                            allowedTargetPrefixes = setOf("domain/model/"),
+                        ),
+                        PluginSubPackageRule(
+                            "domain/constraints/",
+                            setOf("domain/", "algorithm/"),
+                            "turbomesh.domain.constraints may only reference domain.model and domain.features",
+                            allowedTargetPrefixes = setOf("domain/model/", "domain/features/"),
+                        ),
+                        PluginSubPackageRule(
+                            "domain/regions/",
+                            setOf("domain/", "algorithm/"),
+                            "turbomesh.domain.regions may only reference domain.model and domain.features",
+                            allowedTargetPrefixes = setOf("domain/model/", "domain/features/"),
+                        ),
+                        PluginSubPackageRule(
+                            "domain/sampler/",
+                            setOf("domain/", "algorithm/"),
+                            "turbomesh.domain.sampler may only reference domain.model and domain.features",
+                            allowedTargetPrefixes = setOf("domain/model/", "domain/features/"),
+                        ),
+                    ),
+            ),
     )
 
 /**
@@ -1887,35 +1982,9 @@ private val pluginSubPackageSpecs: Map<String, PluginSubPackageSpec> =
  * [checkPluginSubPackageWaivers]: removing the waived import fails [checkPluginBoundaries] until
  * the waiver entry is deleted too.
  */
-private val pluginSubPackageWaivers: Map<String, Map<String, Set<String>>> =
-    mapOf(
-        ":plugins:mcp" to
-            mapOf(
-                // Pre-existing cross-layer cycles documented during initial 5-sub-package split;
-                // burn down incrementally without introducing new reverse edges.
-                "geometry/McpHead3dLibrary.java" to setOf("domain/", "transport/"),
-                "geometry/McpHead3dRenderer.java" to setOf("domain/"),
-                "geometry/McpKeyformContinuity.java" to setOf("domain/"),
-                "geometry/McpMeshRasterizer.java" to setOf("domain/"),
-                "geometry/McpSoftwarePoseEvaluator.java" to setOf("domain/"),
-                "support/McpDomainSupport.java" to setOf("domain/"),
-                "support/McpPluginSettings.java" to setOf("transport/"),
-                "transport/McpEventBroker.java" to setOf("domain/"),
-                "transport/McpEventBusBridge.java" to setOf("domain/"),
-                "transport/McpHttpServer.java" to setOf("domain/", "ui/"),
-                "transport/McpProtocol.java" to setOf("domain/"),
-            ),
-        ":plugins:acp" to
-            mapOf(
-                // Pre-existing cross-layer cycles documented during initial 4-sub-package split;
-                // burn down incrementally without introducing new reverse edges.
-                "protocol/AcpClient.java" to setOf("session/", "ui/"),
-                "protocol/AcpListener.java" to setOf("session/"),
-                "session/AcpChatController.java" to setOf("ui/"),
-                "support/AcpPluginSettings.java" to setOf("protocol/", "ui/"),
-                "support/AgentLocator.java" to setOf("protocol/"),
-            ),
-    )
+private val pluginSubPackageWaivers: Map<String, Map<String, Set<String>>> = emptyMap()
+
+private val pluginPackageDeclarationPattern = Regex("^\\s*package\\s+([\\w.]+)\\s*;")
 
 private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
     val state = BoundaryState(root.logger)
@@ -1933,8 +2002,9 @@ private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
 }
 
 private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, state: BoundaryState) {
-    val spec = pluginSubPackageSpecs[plugin.path] ?: return
     val srcDirs = configuredMainJavaSrcDirs(plugin)
+    checkPluginPackageAcyclicity(root, plugin, srcDirs, state)
+    val spec = pluginSubPackageSpecs[plugin.path] ?: return
     val pluginWaivers = pluginSubPackageWaivers[plugin.path].orEmpty()
     srcDirs.forEach { srcDir ->
         val pkgRoot = java.io.File(srcDir, spec.rootPackageSlash)
@@ -2028,6 +2098,121 @@ private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, stat
                 }
             }
     }
+}
+
+private fun checkPluginPackageAcyclicity(
+    root: Project,
+    plugin: Project,
+    srcDirs: List<java.io.File>,
+    state: BoundaryState,
+) {
+    val filesByPackage = linkedMapOf<String, MutableList<JavaSourceScan.SourceFile>>()
+    srcDirs
+        .filter { it.isDirectory }
+        .forEach { srcDir ->
+            srcDir
+                .walkTopDown()
+                .filter { it.isFile && it.name.endsWith(".java") }
+                .sortedBy { it.path }
+                .forEach { file ->
+                    val lines = file.readLines()
+                    val declaredPackage =
+                        lines.firstNotNullOfOrNull { line ->
+                            pluginPackageDeclarationPattern.find(line)?.groupValues?.get(1)
+                        } ?: return@forEach
+                    val source =
+                        JavaSourceScan.SourceFile(
+                            file.relativeTo(root.projectDir).path.replace('\\', '/'),
+                            lines,
+                        )
+                    filesByPackage.getOrPut(declaredPackage) { mutableListOf() }.add(source)
+                }
+        }
+    if (filesByPackage.size <= 1) {
+        return
+    }
+    val declaredPackages = filesByPackage.keys
+    val adjacency = linkedMapOf<String, MutableSet<String>>()
+    declaredPackages.sorted().forEach { pkg -> adjacency[pkg] = linkedSetOf() }
+
+    fun resolveDeclaredPackage(target: String): String? {
+        val parts = target.split('.')
+        for (len in parts.size downTo 1) {
+            val candidate = parts.subList(0, len).joinToString(".")
+            if (candidate in declaredPackages) {
+                return candidate
+            }
+        }
+        return null
+    }
+
+    filesByPackage.forEach { (sourcePackage, sources) ->
+        val targets = adjacency.getValue(sourcePackage)
+        sources.forEach { source ->
+            JavaSourceScan.runtimePackageReferences(source).forEach { ref ->
+                val targetPackage = resolveDeclaredPackage(ref.target())
+                if (targetPackage != null && targetPackage != sourcePackage) {
+                    targets.add(targetPackage)
+                }
+            }
+        }
+    }
+
+    // Tarjan's strongly connected components algorithm (deterministic sorted traversal).
+    var nextIndex = 0
+    val indices = mutableMapOf<String, Int>()
+    val lowLink = mutableMapOf<String, Int>()
+    val onStack = mutableSetOf<String>()
+    val stack = ArrayDeque<String>()
+    val cycles = mutableListOf<List<String>>()
+
+    fun strongConnect(node: String) {
+        indices[node] = nextIndex
+        lowLink[node] = nextIndex
+        nextIndex++
+        stack.addLast(node)
+        onStack.add(node)
+
+        adjacency[node].orEmpty().sorted().forEach { neighbor ->
+            if (neighbor !in indices) {
+                strongConnect(neighbor)
+                lowLink[node] = minOf(lowLink.getValue(node), lowLink.getValue(neighbor))
+            } else if (neighbor in onStack) {
+                lowLink[node] = minOf(lowLink.getValue(node), indices.getValue(neighbor))
+            }
+        }
+
+        if (lowLink.getValue(node) == indices.getValue(node)) {
+            val component = mutableListOf<String>()
+            while (true) {
+                val member = stack.removeLast()
+                onStack.remove(member)
+                component.add(member)
+                if (member == node) {
+                    break
+                }
+            }
+            if (component.size > 1) {
+                cycles.add(component.sorted())
+            }
+        }
+    }
+
+    declaredPackages.sorted().forEach { pkg ->
+        if (pkg !in indices) {
+            strongConnect(pkg)
+        }
+    }
+
+    cycles
+        .sortedWith(compareByDescending<List<String>> { it.size }.thenBy { it.joinToString(",") })
+        .forEach { cycle ->
+            state.reject(
+                "Plugin package cycle detected in ${plugin.path}: " +
+                    cycle.joinToString(" <-> ") +
+                    " (all multi-package plugins must maintain an acyclic package graph)"
+            )
+        }
 }
 
 private fun checkPluginSubPackageWaivers(root: Project, state: BoundaryState) {

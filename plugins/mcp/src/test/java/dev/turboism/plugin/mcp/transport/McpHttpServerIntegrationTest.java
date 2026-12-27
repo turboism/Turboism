@@ -52,6 +52,7 @@ import dev.turboism.plugin.mcp.domain.McpPsdRoundTripDomain;
 import dev.turboism.plugin.mcp.domain.McpReferenceDomain;
 import dev.turboism.plugin.mcp.domain.McpReferenceTransfers;
 import dev.turboism.plugin.mcp.domain.McpRenderDomain;
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.plugin.mcp.domain.McpShapeCopyPasteTools;
 import dev.turboism.plugin.mcp.domain.McpSkinningDomain;
 import dev.turboism.plugin.mcp.domain.McpSourcePropertiesDomain;
@@ -61,7 +62,6 @@ import dev.turboism.plugin.mcp.domain.McpTransactionDomain;
 import dev.turboism.plugin.mcp.domain.McpValidationDomain;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
-import dev.turboism.plugin.mcp.ui.McpConnectionHistory;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -133,8 +133,8 @@ public final class McpHttpServerIntegrationTest {
     @Test
     void exposesStableDefaultPortAndSupportsExplicitEphemeralBinding() throws Exception {
         assertEquals(43123, McpHttpServer.DEFAULT_PORT);
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             assertTrue(server.endpoint().getPort() > 0);
         } finally {
@@ -149,7 +149,7 @@ public final class McpHttpServerIntegrationTest {
                 "dev.turboism.sdk.cubism.CubismFacade#authoringTransactions()",
                 Optional.of("5.0.02"),
                 List.of("5.2.03"));
-        final var legacy = new McpHttpServer.Dependencies(
+        final var legacy = new McpServerLauncher.Dependencies(
                 original.logger(),
                 original.modelObjects(),
                 original.hierarchyQuery(),
@@ -167,7 +167,7 @@ public final class McpHttpServerIntegrationTest {
                 original.port(),
                 original.requestsPerMinute(),
                 original.requireAuthForRead());
-        try (final McpHttpServer server = McpHttpServer.start(legacy)) {
+        try (final McpHttpServer server = McpServerLauncher.start(legacy)) {
             assertTrue(server.endpoint().getPort() > 0);
             assertTrue(Files.isRegularFile(temporaryDirectory.resolve("mcp-connection.json")));
         }
@@ -176,8 +176,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void acceptsCredentialFreeLoopbackReadsAndPublishesNoSecretMaterial() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             final String connectionText = Files.readString(server.connectionFile());
             final Map<String, Object> connection =
@@ -221,7 +221,7 @@ public final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final CapturingLogger logger = new CapturingLogger();
-        final McpHttpServer server = McpHttpServer.start(dependencies(logger, objects, readsWithActiveModel()));
+        final McpHttpServer server = McpServerLauncher.start(dependencies(logger, objects, readsWithActiveModel()));
         final Path connectionFile = server.connectionFile();
         try {
             assertEquals("127.0.0.1", server.endpoint().getHost());
@@ -630,7 +630,7 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void nonJoiningWriteToolsAreDiscoverablyExcludedFromTransactions() throws Exception {
-        try (McpHttpServer server = McpHttpServer.start(
+        try (McpHttpServer server = McpServerLauncher.start(
                 dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()))) {
             final Map<String, Object> capabilities = structuredResult(
                     toolCall(server.endpoint(), 90, McpCapabilitiesDomain.CAPABILITIES_READ, Map.of()));
@@ -674,7 +674,7 @@ public final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         try (McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()))) {
+                McpServerLauncher.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()))) {
             ensureSession(server.endpoint());
             final Object requestId = "invalid_id".equals(caseKind) ? List.of(100) : 100;
             final Map<String, Object> arguments = "malformed_tail".equals(caseKind)
@@ -746,7 +746,7 @@ public final class McpHttpServerIntegrationTest {
 
         final McpHttpServer.McpStartupFailure failure = assertThrows(
                 McpHttpServer.McpStartupFailure.class,
-                () -> McpHttpServer.start(
+                () -> McpServerLauncher.start(
                         dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices())));
 
         assertEquals(expectedStage, failure.stage());
@@ -756,8 +756,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void enforcesStreamableHttpSessionLifecycle() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             final HttpResponse<byte[]> get = HttpClient.newHttpClient()
                     .send(
@@ -870,8 +870,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void unsupportedProtocolVersionReturnsFxCompatibleNegotiationError() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             final String requested = "2026-07-28";
             final HttpResponse<byte[]> response = request(
@@ -908,8 +908,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void doesNotCreateSessionForFailedInitialize() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             final HttpResponse<byte[]> initialize = request(
                     server.endpoint(),
@@ -937,8 +937,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void bindsSessionToNegotiatedProtocolVersion() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             final String olderVersion = "2025-03-26";
             final HttpResponse<byte[]> initialize = request(
@@ -1271,8 +1271,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void readMethodsIgnoreBearerAndWritesRequireIt() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             final Map<String, Object> ping = Map.of("jsonrpc", "2.0", "id", 1, "method", "ping");
             ensureSession(server.endpoint());
@@ -1339,8 +1339,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void authoringReadToolsRemainReadOnlyWithoutBearer() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             ensureSession(server.endpoint());
             for (var call : List.of(
@@ -1377,8 +1377,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void mutatingToolsRequireBearerWhileResultQueriesRemainReadOnly() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             ensureSession(server.endpoint());
             final String session = SESSIONS.get(server.endpoint());
@@ -1461,7 +1461,7 @@ public final class McpHttpServerIntegrationTest {
             }
         };
         final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
+                McpServerLauncher.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
         try {
             final HttpResponse<byte[]> response = toolCall(
                     server.endpoint(),
@@ -1518,7 +1518,7 @@ public final class McpHttpServerIntegrationTest {
             }
         };
         final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), unavailable, readsWithActiveModel()));
+                McpServerLauncher.start(dependencies(new CapturingLogger(), unavailable, readsWithActiveModel()));
         try {
             final HttpResponse<byte[]> response = toolCall(
                     server.endpoint(),
@@ -1581,7 +1581,7 @@ public final class McpHttpServerIntegrationTest {
         reads.cubism.document(document);
         reads.cubism.model(model);
 
-        final McpHttpServer server = McpHttpServer.start(dependencies(new CapturingLogger(), objects, reads));
+        final McpHttpServer server = McpServerLauncher.start(dependencies(new CapturingLogger(), objects, reads));
         try {
             ensureSession(server.endpoint());
             final String sessionId = SESSIONS.get(server.endpoint());
@@ -1706,7 +1706,7 @@ public final class McpHttpServerIntegrationTest {
         reads.cubism.model(model);
 
         final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), reads));
+                McpServerLauncher.start(dependencies(new CapturingLogger(), new MutableObjects(), reads));
         try {
             ensureSession(server.endpoint());
             final Map<String, Object> resource = readResourceJson(
@@ -1722,8 +1722,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void servesEmptyInspectionResources() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             ensureSession(server.endpoint());
             final Map<String, Object> document = readResourceJson(
@@ -1742,7 +1742,7 @@ public final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
+                McpServerLauncher.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
         try {
             ensureSession(server.endpoint());
             final String sessionId = SESSIONS.get(server.endpoint());
@@ -1819,7 +1819,7 @@ public final class McpHttpServerIntegrationTest {
     @Test
     void requireAuthForReadProtectsReadToolsResourceReadsAndDiscoveryMethods() throws Exception {
         final var base = dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices());
-        final var protectedDeps = new McpHttpServer.Dependencies(
+        final var protectedDeps = new McpServerLauncher.Dependencies(
                 base.logger(),
                 base.modelObjects(),
                 base.hierarchyQuery(),
@@ -1837,7 +1837,7 @@ public final class McpHttpServerIntegrationTest {
                 base.port(),
                 base.requestsPerMinute(),
                 true);
-        final McpHttpServer server = McpHttpServer.start(protectedDeps);
+        final McpHttpServer server = McpServerLauncher.start(protectedDeps);
         try {
             final Map<String, Object> initialConnection =
                     object(Json.parseObject(Files.readAllBytes(server.connectionFile())));
@@ -1996,8 +1996,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void defaultReadAuthDisabledAllowsUnauthenticatedResourceReadsAndDiscovery() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             ensureSession(server.endpoint());
             final String sessionId = SESSIONS.get(server.endpoint());
@@ -2039,7 +2039,7 @@ public final class McpHttpServerIntegrationTest {
     void sessionDeletionAndServerCloseDisposeNativeFileGrants() throws Exception {
         final var fixture = new McpFileGrantDomainTest.Fixture();
         final var base = dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices());
-        final var dependencies = new McpHttpServer.Dependencies(
+        final var dependencies = new McpServerLauncher.Dependencies(
                 base.logger(),
                 base.modelObjects(),
                 base.hierarchyQuery(),
@@ -2058,7 +2058,7 @@ public final class McpHttpServerIntegrationTest {
                 base.requestsPerMinute(),
                 base.requireAuthForRead(),
                 fixture.service);
-        final var server = McpHttpServer.start(dependencies);
+        final var server = McpServerLauncher.start(dependencies);
         try {
             ensureSession(server.endpoint());
             String session = SESSIONS.get(server.endpoint());
@@ -2137,8 +2137,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void sessionCloseRequiresThePublishedBearerToken() throws Exception {
-        final McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer server = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             ensureSession(server.endpoint());
             final String sessionId = SESSIONS.get(server.endpoint());
@@ -2168,8 +2168,8 @@ public final class McpHttpServerIntegrationTest {
 
     @Test
     void publishesPersistentOwnerOnlyTokenAndStdioBridge() throws Exception {
-        final McpHttpServer first =
-                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        final McpHttpServer first = McpServerLauncher.start(
+                dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
         try {
             final Path tokenFile = temporaryDirectory.resolve(McpAccessToken.FILE_NAME);
             assertTrue(Files.isRegularFile(tokenFile));
@@ -2199,7 +2199,7 @@ public final class McpHttpServerIntegrationTest {
             first.close();
 
             final String persisted = bearer();
-            try (McpHttpServer second = McpHttpServer.start(
+            try (McpHttpServer second = McpServerLauncher.start(
                     dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()))) {
                 assertEquals(persisted, bearer());
                 assertEquals(
@@ -2229,8 +2229,9 @@ public final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, partId), initialName, Optional.empty()));
         final McpHttpServer server = "spaced state dir".equals(stateDirType)
-                ? McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel(), stateDir))
-                : McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
+                ? McpServerLauncher.start(
+                        dependencies(new CapturingLogger(), objects, readsWithActiveModel(), stateDir))
+                : McpServerLauncher.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
         try {
             final dev.turboism.sdk.mcp.McpStdioLaunch launch =
                     server.stdioLaunch().orElseThrow();
@@ -2276,7 +2277,7 @@ public final class McpHttpServerIntegrationTest {
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final Path access = temporaryDirectory.resolve("project-access");
         try (McpHttpServer server =
-                        McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
+                        McpServerLauncher.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()));
                 BridgeProcess bridge =
                         spawnBridge(server.stdioLaunch().orElseThrow(), access.toString(), "--portable-tool-names")) {
             bridge.call(initializeMessage(1));
@@ -2315,7 +2316,7 @@ public final class McpHttpServerIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         try (McpHttpServer server =
-                McpHttpServer.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()))) {
+                McpServerLauncher.start(dependencies(new CapturingLogger(), objects, readsWithActiveModel()))) {
             final Path tokenFile = temporaryDirectory.resolve(McpAccessToken.FILE_NAME);
             final String currentToken = bearer();
             final String staleToken = "0".repeat(64).equals(currentToken) ? "1".repeat(64) : "0".repeat(64);
@@ -2743,7 +2744,7 @@ public final class McpHttpServerIntegrationTest {
     void stalledHostWriteInTheSharedPoolDoesNotStarveLifecycleRequests() throws Exception {
         // Given: four committed host writes that never reach the UI thread.
         final StalledUi ui = new StalledUi();
-        final McpHttpServer server = McpHttpServer.start(dependencies(
+        final McpHttpServer server = McpServerLauncher.start(dependencies(
                 new CapturingLogger(), new MutableObjects(), new FakeReadServices(), temporaryDirectory, ui));
         final ExecutorService callers = Executors.newFixedThreadPool(4, task -> {
             final Thread thread = new Thread(task, "stalled-mcp-write");
@@ -2867,18 +2868,18 @@ public final class McpHttpServerIntegrationTest {
         return number.doubleValue();
     }
 
-    private McpHttpServer.Dependencies dependencies(
+    private McpServerLauncher.Dependencies dependencies(
             final PluginLogger logger, final ModelObjectService objects, final FakeReadServices reads) {
         return dependencies(logger, objects, reads, temporaryDirectory);
     }
 
-    private McpHttpServer.Dependencies dependencies(
+    private McpServerLauncher.Dependencies dependencies(
             final PluginLogger logger,
             final ModelObjectService objects,
             final FakeReadServices reads,
             final Path stateDir,
             final UiScheduler uiScheduler) {
-        return new McpHttpServer.Dependencies(
+        return new McpServerLauncher.Dependencies(
                 logger,
                 objects,
                 reads.hierarchy,
@@ -2889,7 +2890,7 @@ public final class McpHttpServerIntegrationTest {
                 reads.cubism.history(),
                 WorkspaceService.unavailable(),
                 WorkspaceLayoutService.unavailable(),
-                McpHttpServer.Dependencies.emptyDiagnostics(),
+                McpServerLauncher.Dependencies.emptyDiagnostics(),
                 EditorCommandService.unavailable(),
                 uiScheduler,
                 stateDir,
@@ -2898,7 +2899,7 @@ public final class McpHttpServerIntegrationTest {
                 false);
     }
 
-    private McpHttpServer.Dependencies dependencies(
+    private McpServerLauncher.Dependencies dependencies(
             final PluginLogger logger,
             final ModelObjectService objects,
             final FakeReadServices reads,
@@ -2940,8 +2941,8 @@ public final class McpHttpServerIntegrationTest {
                                 .fallback(dev.turboism.sdk.plugin.PluginServices.of((PluginContext) proxy))
                                 .build();
                     case "cubism" -> reads.cubism;
-                    case "eventBus" -> McpHttpServer.Dependencies.noopEventBus();
-                    case "diagnostics" -> McpHttpServer.Dependencies.emptyDiagnostics();
+                    case "eventBus" -> McpServerLauncher.Dependencies.noopEventBus();
+                    case "diagnostics" -> McpServerLauncher.Dependencies.emptyDiagnostics();
                     case "userFiles" -> dev.turboism.sdk.ui.UserFileAccessService.unavailable();
                     case "uiScheduler" -> immediateUi();
                     case "actions" -> ui;

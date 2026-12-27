@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.McpProductionDomainCatalog;
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
@@ -75,7 +76,7 @@ final class McpWriteIdempotencyIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final FakeReadServices read = readsWithActiveModel();
-        try (McpHttpServer server = McpHttpServer.start(dependencies(objects, read))) {
+        try (McpHttpServer server = McpServerLauncher.start(dependencies(objects, read))) {
             final String token = bearer();
             final String sessionId = initializeSession(server.endpoint(), token);
 
@@ -173,7 +174,7 @@ final class McpWriteIdempotencyIntegrationTest {
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final FakeReadServices read = readsWithActiveModel();
         final ExecutorService pool = Executors.newFixedThreadPool(4);
-        try (McpHttpServer server = McpHttpServer.start(dependencies(objects, read))) {
+        try (McpHttpServer server = McpServerLauncher.start(dependencies(objects, read))) {
             final String token = bearer();
             final String sessionId = initializeSession(server.endpoint(), token);
 
@@ -253,7 +254,7 @@ final class McpWriteIdempotencyIntegrationTest {
         objects.put(new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
         final FakeReadServices read = readsWithActiveModel();
-        try (McpHttpServer server = McpHttpServer.start(dependencies(objects, read));
+        try (McpHttpServer server = McpServerLauncher.start(dependencies(objects, read));
                 DroppingHttpProxy proxy =
                         new DroppingHttpProxy(server.endpoint().getPort(), writeCommitted)) {
             final Path bridgeStateDir = Files.createTempDirectory(stateDir, "bridge-state-");
@@ -357,8 +358,8 @@ final class McpWriteIdempotencyIntegrationTest {
         }
     }
 
-    private McpHttpServer.Dependencies dependencies(final MutableObjects objects, final FakeReadServices read) {
-        return new McpHttpServer.Dependencies(
+    private McpServerLauncher.Dependencies dependencies(final MutableObjects objects, final FakeReadServices read) {
+        return new McpServerLauncher.Dependencies(
                 new CapturingLogger(),
                 objects,
                 read.hierarchy,
@@ -369,7 +370,7 @@ final class McpWriteIdempotencyIntegrationTest {
                 read.cubism.history(),
                 WorkspaceService.unavailable(),
                 WorkspaceLayoutService.unavailable(),
-                McpHttpServer.Dependencies.emptyDiagnostics(),
+                McpServerLauncher.Dependencies.emptyDiagnostics(),
                 EditorCommandService.unavailable(),
                 FakeDirectUiScheduler.direct(),
                 stateDir,

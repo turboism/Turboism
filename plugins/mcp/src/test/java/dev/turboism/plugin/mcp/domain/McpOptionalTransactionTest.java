@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.CubismHistory;
@@ -22,7 +21,7 @@ public class McpOptionalTransactionTest {
                 "dev.turboism.sdk.cubism.CubismFacade#authoringTransactions()",
                 Optional.of("5.0.02"),
                 List.of("5.2.03"));
-        final var service = McpHttpServer.optionalAuthoringTransactions(facade(failure));
+        final var service = McpServerLauncher.optionalAuthoringTransactions(facade(failure));
         assertSame(AuthoringTransactionService.unavailable(), service);
         final var result = service.execute(AuthoringTransactionOptions.of("legacy"), () -> {
             throw new AssertionError("unavailable backend ran mutation");
@@ -37,7 +36,8 @@ public class McpOptionalTransactionTest {
             assertSame(
                     failure,
                     assertThrows(
-                            failure.getClass(), () -> McpHttpServer.optionalAuthoringTransactions(facade(failure))));
+                            failure.getClass(),
+                            () -> McpServerLauncher.optionalAuthoringTransactions(facade(failure))));
         }
     }
 
@@ -45,7 +45,7 @@ public class McpOptionalTransactionTest {
     void unadmittedHistoryCapabilityDegradesToUnavailableSentinel() {
         final var failure = new CubismEditorApiUnavailableException(
                 "dev.turboism.sdk.cubism.CubismFacade#history()", Optional.empty(), List.of("5.2.00"));
-        assertSame(CubismHistory.unavailable(), McpHttpServer.optionalHistory(facadeThrowing("history", failure)));
+        assertSame(CubismHistory.unavailable(), McpServerLauncher.optionalHistory(facadeThrowing("history", failure)));
     }
 
     @Test
@@ -55,7 +55,7 @@ public class McpOptionalTransactionTest {
                 failure,
                 assertThrows(
                         IllegalStateException.class,
-                        () -> McpHttpServer.optionalHistory(facadeThrowing("history", failure))));
+                        () -> McpServerLauncher.optionalHistory(facadeThrowing("history", failure))));
     }
 
     public static CubismFacade facade(RuntimeException failure) {

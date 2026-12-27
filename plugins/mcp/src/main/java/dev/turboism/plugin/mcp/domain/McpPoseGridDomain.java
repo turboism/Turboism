@@ -1,8 +1,8 @@
 package dev.turboism.plugin.mcp.domain;
 
-import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
@@ -93,7 +93,7 @@ public final class McpPoseGridDomain {
                 Map<String, Float> poseValues,
                 int width,
                 int height,
-                McpRenderDomain.Crop crop);
+                McpRenderGeometry.Crop crop);
     }
 
     private final CubismFacade cubism;
@@ -423,9 +423,9 @@ public final class McpPoseGridDomain {
             }
             final int width = inspection == null ? McpRenderDomain.dimension(args.get("width")) : inspection.width;
             final int height = inspection == null ? McpRenderDomain.dimension(args.get("height")) : inspection.height;
-            final McpRenderDomain.Crop crop = args.containsKey("crop")
+            final McpRenderGeometry.Crop crop = args.containsKey("crop")
                     ? McpRenderDomain.crop(args.get("crop"), width, height)
-                    : new McpRenderDomain.Crop(0, 0, width, height);
+                    : new McpRenderGeometry.Crop(0, 0, width, height);
             final McpHead3dRenderer.Config headRefConfig =
                     parseHeadReference(args, prepared.sessionId(), snapshot.canvasWidth(), snapshot.canvasHeight());
             final List<Pose> poses = inspection == null ? parsePoses(args.get("poses")) : inspection.poses;
@@ -633,7 +633,7 @@ public final class McpPoseGridDomain {
             Set<String> targets,
             int width,
             int height,
-            McpRenderDomain.Crop crop,
+            McpRenderGeometry.Crop crop,
             McpHead3dRenderer.Config headRefConfig,
             boolean referenceOnly) {
         final int count = poses.size();
@@ -721,7 +721,7 @@ public final class McpPoseGridDomain {
         if (batchSize <= 0) {
             return;
         }
-        final McpRenderDomain.Crop fullCrop = new McpRenderDomain.Crop(0, 0, width, height);
+        final McpRenderGeometry.Crop fullCrop = new McpRenderGeometry.Crop(0, 0, width, height);
         if (!shouldParallelize(false, batchSize)) {
             for (int i = fromIndex; i < toIndex; i++) {
                 running.boundary(cancellation, clock.getAsLong() - start, timeMs);
@@ -803,7 +803,7 @@ public final class McpPoseGridDomain {
             Map<String, Float> desired,
             int width,
             int height,
-            McpRenderDomain.Crop crop,
+            McpRenderGeometry.Crop crop,
             McpHead3dRenderer.Config headRefConfig,
             boolean referenceOnly) {
         final BufferedImage finalImage;
@@ -911,7 +911,7 @@ public final class McpPoseGridDomain {
             McpHead3dRenderer.Config headRefConfig,
             int width,
             int height,
-            McpRenderDomain.Crop crop,
+            McpRenderGeometry.Crop crop,
             Map<String, Float> desired) {
         try {
             return McpHead3dRenderer.renderReferenceOnly(headRefConfig, width, height, crop, desired);
@@ -925,7 +925,7 @@ public final class McpPoseGridDomain {
             McpHead3dRenderer.Config headRefConfig,
             int width,
             int height,
-            McpRenderDomain.Crop crop,
+            McpRenderGeometry.Crop crop,
             Map<String, Float> desired) {
         try {
             return McpHead3dRenderer.compositePoseImage(rendered, headRefConfig, width, height, crop, desired);
@@ -946,7 +946,7 @@ public final class McpPoseGridDomain {
             Map<String, Float> desired,
             int width,
             int height,
-            McpRenderDomain.Crop crop) {
+            McpRenderGeometry.Crop crop) {
         try {
             final BufferedImage rendered = compiledSnapshot != null
                     ? McpSoftwarePoseEvaluator.renderPose(compiledSnapshot, desired, width, height, crop)
@@ -979,7 +979,7 @@ public final class McpPoseGridDomain {
             int outHeight,
             int renderWidth,
             int renderHeight,
-            McpRenderDomain.Crop crop,
+            McpRenderGeometry.Crop crop,
             byte[] pngBytes) {
         final Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("captureId", UUID.randomUUID().toString());

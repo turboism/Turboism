@@ -1,6 +1,6 @@
 package dev.turboism.plugin.turbomesh.domain.features;
 
-import dev.turboism.plugin.turbomesh.domain.PropertyOverrides;
+import dev.turboism.plugin.turbomesh.domain.model.PropertyOverrides;
 
 /** Tunables for the 0.2.0 feature-aware placement path. All lengths are UV units. */
 public record FeatureOptions(

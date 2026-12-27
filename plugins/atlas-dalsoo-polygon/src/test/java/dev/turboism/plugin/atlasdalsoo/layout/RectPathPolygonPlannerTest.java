@@ -2,7 +2,6 @@ package dev.turboism.plugin.atlasdalsoo.layout;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.plugin.atlasdalsoo.PolygonLayoutSettings;
 import dev.turboism.sdk.cubism.textureatlas.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;

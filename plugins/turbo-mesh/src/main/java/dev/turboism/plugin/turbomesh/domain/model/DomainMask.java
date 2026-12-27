@@ -1,4 +1,4 @@
-package dev.turboism.plugin.turbomesh.domain;
+package dev.turboism.plugin.turbomesh.domain.model;
 
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.Arrays;
@@ -441,12 +441,12 @@ public final class DomainMask {
     }
 
     /** Per-cell luminance in [0,1], or {@code 0} outside the raster / absent channel. */
-    float luminanceAt(final int cell) {
+    public float luminanceAt(final int cell) {
         return cell >= 0 && cell < solid.length && luminance.length > 0 ? luminance[cell] : 0f;
     }
 
     /** Per-cell RGB (alpha stripped), or {@code 0} outside the raster / absent channel. */
-    int rgbAt(final int cell) {
+    public int rgbAt(final int cell) {
         return cell >= 0 && cell < solid.length && rgb.length > 0 ? rgb[cell] : 0;
     }
 

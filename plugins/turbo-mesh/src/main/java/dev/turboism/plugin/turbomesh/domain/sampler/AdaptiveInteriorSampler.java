@@ -1,11 +1,11 @@
 package dev.turboism.plugin.turbomesh.domain.sampler;
 
-import dev.turboism.plugin.turbomesh.domain.DomainMask;
-import dev.turboism.plugin.turbomesh.domain.InteriorSampler;
-import dev.turboism.plugin.turbomesh.domain.PlacementSettings;
-import dev.turboism.plugin.turbomesh.domain.RegionSegmenter;
 import dev.turboism.plugin.turbomesh.domain.features.FeatureField;
 import dev.turboism.plugin.turbomesh.domain.features.FeatureOptions;
+import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
+import dev.turboism.plugin.turbomesh.domain.model.InteriorSampler;
+import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
+import dev.turboism.plugin.turbomesh.domain.model.RegionSegmenter;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;
@@ -109,9 +109,9 @@ public final class AdaptiveInteriorSampler {
         for (int i = 0; i < order.length; i++) {
             order[i] = i;
         }
-        long rng = dev.turboism.plugin.turbomesh.domain.InteriorSampler.mix64(settings.seed() ^ 0xC0FFEE1234ABL);
+        long rng = dev.turboism.plugin.turbomesh.domain.model.InteriorSampler.mix64(settings.seed() ^ 0xC0FFEE1234ABL);
         for (int i = order.length - 1; i > 0; i--) {
-            rng = dev.turboism.plugin.turbomesh.domain.InteriorSampler.mix64(rng);
+            rng = dev.turboism.plugin.turbomesh.domain.model.InteriorSampler.mix64(rng);
             final int j = (int) (InteriorSampler.toUnit(rng) % (i + 1));
             final int tmp = order[i];
             order[i] = order[j];
@@ -207,9 +207,9 @@ public final class AdaptiveInteriorSampler {
                 final int cell = latticeCell[li];
                 final double u = u0 + (cell % w) * cellUv;
                 final double v = v0 + (cell / w) * cellUv;
-                rng = dev.turboism.plugin.turbomesh.domain.InteriorSampler.mix64(rng);
+                rng = dev.turboism.plugin.turbomesh.domain.model.InteriorSampler.mix64(rng);
                 final double ju = (InteriorSampler.toUnit(rng) - 0.5) * 0.5 * rMin;
-                rng = dev.turboism.plugin.turbomesh.domain.InteriorSampler.mix64(rng);
+                rng = dev.turboism.plugin.turbomesh.domain.model.InteriorSampler.mix64(rng);
                 final double jv = (InteriorSampler.toUnit(rng) - 0.5) * 0.5 * rMin;
                 final double pu = u + ju;
                 final double pv = v + jv;

@@ -3,15 +3,9 @@ package dev.turboism.plugin.mcp.transport;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
-import dev.turboism.plugin.mcp.domain.McpBatchHelp;
-import dev.turboism.plugin.mcp.domain.McpGuideResources;
-import dev.turboism.plugin.mcp.domain.McpListQuery;
-import dev.turboism.plugin.mcp.domain.McpPromptCatalog;
-import dev.turboism.plugin.mcp.domain.McpResourceCatalog;
-import dev.turboism.plugin.mcp.domain.McpToolCatalog;
-import dev.turboism.plugin.mcp.domain.McpTools;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
@@ -34,19 +28,19 @@ public final class McpProtocol {
                     + "Append ?contains=Eye&page=1&pageSize=10 to overview, clip-masks or parameters. Follow pagination.nextPage "
                     + "and pass documentId, modelId, historyGeneration, historyRevision from pagination.snapshotState on subsequent pages. "
                     + "Use turboism://active/document?view=full only for a full snapshot. "
-                    + "For rigging guidance, read " + McpGuideResources.MODELING_REFERENCE
-                    + " for the baseline workflow, " + McpGuideResources.ADVANCED_RIGGING_REFERENCE
+                    + "For rigging guidance, read " + McpProtocolConstants.MODELING_REFERENCE
+                    + " for the baseline workflow, " + McpProtocolConstants.ADVANCED_RIGGING_REFERENCE
                     + " for advanced masks, clothing, chest and joint physics, "
-                    + McpGuideResources.FACE_HEAD_REFINEMENT_REFERENCE
+                    + McpProtocolConstants.FACE_HEAD_REFINEMENT_REFERENCE
                     + " for face artwork layers, chin masks, pose shadows, nose alignment and corner QA, and "
-                    + McpGuideResources.LIVE2D_CONCEPTS
+                    + McpProtocolConstants.LIVE2D_CONCEPTS
                     + " for file, parameter, interpolation, physics and SDK concepts "
                     + "when advertised. For Glue, Skinning, Apply 3D Rotation Expression, AI generation and Cubism 5.2/5.3 tools, read "
-                    + McpGuideResources.CUBISM5_ADVANCED_FEATURES + ". "
+                    + McpProtocolConstants.CUBISM5_ADVANCED_FEATURES + ". "
                     + "For VTuber models, keep Target SDK 5.0 for VTube Studio, which currently supports only Cubism 5.0 SDK. "
-                    + "For Live2D animation, read " + McpGuideResources.LIVE2D_ANIMATION_REFERENCE
+                    + "For Live2D animation, read " + McpProtocolConstants.LIVE2D_ANIMATION_REFERENCE
                     + " for scene setup, keyframing, curves, seamless loops, physics baking and export. "
-                    + "For Turboism plugin development, read " + McpGuideResources.PLUGIN_DEVELOPMENT
+                    + "For Turboism plugin development, read " + McpProtocolConstants.PLUGIN_DEVELOPMENT
                     + " for the workflow and links to official documentation and the public SDK. "
                     + "Resource not found indicates an unknown URI. "
                     + "Read relevant resources before writes. Use stable Cubism IDs and respect returned "
@@ -58,7 +52,7 @@ public final class McpProtocol {
      */
     public static final int DEFAULT_PAGE_SIZE = 256;
 
-    private final McpToolCatalog tools;
+    private final McpToolDispatcher tools;
     private static final String TOOL_NAME = "name";
     private static final String PARAMS = "params";
     private static final String CALL = "tools/call";
@@ -66,36 +60,27 @@ public final class McpProtocol {
     private static final char NAMESPACE_SEPARATOR = '.';
     private static final char PORTABLE_SEPARATOR = '_';
     private final Map<String, String> portableNames;
-    private final McpResourceCatalog resources;
-    private final McpPromptCatalog prompts;
+    private final McpResourceProvider resources;
+    private final McpPromptProvider prompts;
     private final McpRequestRegistry requests;
     private final McpEventBroker events;
 
-    McpProtocol(final McpTools legacyTools) {
-        this(
-                new McpToolCatalog(legacyTools.definitions(), legacyTools::call),
-                McpResourceCatalog.empty(),
-                McpPromptCatalog.defaults(),
-                new McpRequestRegistry(),
-                new McpEventBroker());
-    }
-
-    McpProtocol(final McpToolCatalog tools, final McpResourceCatalog resources, final McpPromptCatalog prompts) {
+    McpProtocol(final McpToolDispatcher tools, final McpResourceProvider resources, final McpPromptProvider prompts) {
         this(tools, resources, prompts, new McpRequestRegistry(), new McpEventBroker());
     }
 
     McpProtocol(
-            final McpToolCatalog tools,
-            final McpResourceCatalog resources,
-            final McpPromptCatalog prompts,
+            final McpToolDispatcher tools,
+            final McpResourceProvider resources,
+            final McpPromptProvider prompts,
             final McpRequestRegistry requests) {
         this(tools, resources, prompts, requests, new McpEventBroker());
     }
 
     McpProtocol(
-            final McpToolCatalog tools,
-            final McpResourceCatalog resources,
-            final McpPromptCatalog prompts,
+            final McpToolDispatcher tools,
+            final McpResourceProvider resources,
+            final McpPromptProvider prompts,
             final McpRequestRegistry requests,
             final McpEventBroker events) {
         this.tools = Objects.requireNonNull(tools, "tools");
@@ -122,7 +107,7 @@ public final class McpProtocol {
      * @return the result
      */
     public static McpProtocol forCatalogs(
-            final McpToolCatalog tools, final McpResourceCatalog resources, final McpPromptCatalog prompts) {
+            final McpToolDispatcher tools, final McpResourceProvider resources, final McpPromptProvider prompts) {
         return new McpProtocol(tools, resources, prompts);
     }
 
@@ -136,9 +121,9 @@ public final class McpProtocol {
      * @return the result
      */
     public static McpProtocol forCatalogs(
-            final McpToolCatalog tools,
-            final McpResourceCatalog resources,
-            final McpPromptCatalog prompts,
+            final McpToolDispatcher tools,
+            final McpResourceProvider resources,
+            final McpPromptProvider prompts,
             final McpRequestRegistry requests) {
         return new McpProtocol(tools, resources, prompts, requests);
     }
@@ -154,9 +139,9 @@ public final class McpProtocol {
      * @return the result
      */
     public static McpProtocol forCatalogs(
-            final McpToolCatalog tools,
-            final McpResourceCatalog resources,
-            final McpPromptCatalog prompts,
+            final McpToolDispatcher tools,
+            final McpResourceProvider resources,
+            final McpPromptProvider prompts,
             final McpRequestRegistry requests,
             final McpEventBroker events) {
         return new McpProtocol(tools, resources, prompts, requests, events);
@@ -262,7 +247,7 @@ public final class McpProtocol {
                         default -> throw new MethodNotFound(method);
                     };
             return Outcome.response(200, success(id, result));
-        } catch (McpResourceCatalog.ResourceNotFound failure) {
+        } catch (McpResourceProvider.ResourceNotFoundException failure) {
             return Outcome.response(
                     200,
                     error(
@@ -272,11 +257,11 @@ public final class McpProtocol {
                             failure.getMessage()
                                     + ". Discover valid URIs with resources/list and resources/templates/list before reading. "
                                     + "An unknown resource URI is not a connection failure and does not mean Cubism is closed."));
-        } catch (McpResourceCatalog.ResourceFailure failure) {
+        } catch (McpResourceProvider.ResourceFailureException failure) {
             return Outcome.response(200, resourceFailure(id, failure));
         } catch (MethodNotFound failure) {
             return Outcome.response(200, error(id, -32601, "Method not found", failure.getMessage()));
-        } catch (McpToolCatalog.SchemaMismatch failure) {
+        } catch (McpToolDispatcher.SchemaMismatchException failure) {
             return Outcome.response(200, error(id, -32602, failure.getMessage(), null));
         } catch (IllegalArgumentException failure) {
             return Outcome.response(200, error(id, -32602, "Invalid params", failure.getMessage()));
@@ -313,11 +298,10 @@ public final class McpProtocol {
             return Outcome.response(200, error(id, -32602, "Invalid params", unknownTool.getMessage()));
         }
 
-        if (registration.effect() == McpOperationEffect.READ
-                || McpBatchHelp.requested(registration.name(), arguments)) {
+        if (registration.effect() == McpOperationEffect.READ || tools.isReadOnlyCall(registration.name(), arguments)) {
             try (McpRequestRegistry.Scope ignored = requests.enter(sessionId, id)) {
                 return Outcome.response(200, success(id, tools.call(registration.name(), arguments)));
-            } catch (McpToolCatalog.SchemaMismatch failure) {
+            } catch (McpToolDispatcher.SchemaMismatchException failure) {
                 return Outcome.response(200, error(id, -32602, failure.getMessage(), null));
             } catch (IllegalArgumentException failure) {
                 return Outcome.response(200, error(id, -32602, "Invalid params", failure.getMessage()));
@@ -350,7 +334,7 @@ public final class McpProtocol {
             outcome = Outcome.response(200, success(responseId, result));
             cacheable = !isPreExecutionRejection(result);
             return outcome;
-        } catch (McpToolCatalog.SchemaMismatch failure) {
+        } catch (McpToolDispatcher.SchemaMismatchException failure) {
             outcome = Outcome.response(200, error(responseId, -32602, failure.getMessage(), null));
             return outcome;
         } catch (IllegalArgumentException failure) {
@@ -523,8 +507,8 @@ public final class McpProtocol {
     }
 
     private static Map<String, Object> resourceFailure(
-            final Object id, final McpResourceCatalog.ResourceFailure failure) {
-        return switch (failure.kind()) {
+            final Object id, final McpResourceProvider.ResourceFailureException failure) {
+        return switch (failure.failureKind()) {
             case INVALID_QUERY -> error(id, -32602, "Invalid params", failure.getMessage());
             case PERMISSION_DENIED -> error(id, -32001, "Resource permission denied", failure.getMessage());
             case UNAVAILABLE -> error(id, -32003, "Resource unavailable", failure.getMessage());
@@ -537,7 +521,7 @@ public final class McpProtocol {
                         linked(
                                 entry("code", "STALE_STATE"),
                                 entry("message", failure.getMessage()),
-                                entry("recovery", McpListQuery.STALE_RECOVERY_HINT)));
+                                entry("recovery", McpProtocolConstants.STALE_RECOVERY_HINT)));
             case FAILED -> error(id, -32603, "Internal error", "resource read failed");
         };
     }
@@ -649,7 +633,7 @@ public final class McpProtocol {
         only(params, "uri", "_meta");
         final String uri = McpToolArgParsers.requiredNonBlankString(params, "uri");
         if (!resources.supportsUri(uri)) {
-            throw new McpResourceCatalog.ResourceNotFound(uri);
+            throw new McpResourceProvider.ResourceNotFoundException(uri);
         }
         events.subscribe(sessionId, uri);
         return Map.of();
@@ -659,7 +643,7 @@ public final class McpProtocol {
         only(params, "uri", "_meta");
         final String uri = McpToolArgParsers.requiredNonBlankString(params, "uri");
         if (!resources.supportsUri(uri)) {
-            throw new McpResourceCatalog.ResourceNotFound(uri);
+            throw new McpResourceProvider.ResourceNotFoundException(uri);
         }
         events.unsubscribe(sessionId, uri);
         return Map.of();
