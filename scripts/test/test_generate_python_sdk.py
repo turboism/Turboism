@@ -4650,6 +4650,108 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                         sys.modules.pop(k, None)
                 sys.modules.update(saved_modules)
 
+    def test_root_module_declares_explicit_all_pyi_reexports_and_python_docstring(self) -> None:
+        plugin_cls = _make_class("dev/turboism/sdk/plugin/DemoPlugin")
+        admitted_by_name = {plugin_cls.name: plugin_cls}
+        kinds = {plugin_cls.name: "obj"}
+        emitted_bases = {plugin_cls.name: []}
+        javadoc_catalog = {
+            "packages": {
+                "dev.turboism.sdk": {
+                    "description": (
+                        "Public contracts for Turboism plugins. "
+                        "Use dev.turboism.sdk.plugin.PluginContext and sdk/plugin-author-guide.md."
+                    )
+                },
+                "dev.turboism.sdk.plugin": {
+                    "description": "Plugin lifecycle contracts.",
+                },
+            },
+            "types": {},
+            "members": {},
+        }
+
+        py_code, pyi_code = gen.render_module_files(
+            "",
+            [],
+            ["plugin", "ui"],
+            {},
+            {},
+            {},
+            admitted_by_name,
+            kinds,
+            emitted_bases,
+            javadoc_catalog=javadoc_catalog,
+        )
+
+        # Root docstring must be Python-specific and never leak Java package-info paths.
+        py_tree = ast.parse(py_code)
+        pyi_tree = ast.parse(pyi_code)
+        py_doc = ast.get_docstring(py_tree) or ""
+        pyi_doc = ast.get_docstring(pyi_tree) or ""
+        self.assertEqual(py_doc, pyi_doc)
+        self.assertIn("Python SDK", py_doc)
+        self.assertNotIn("dev.turboism.sdk.", py_doc)
+        self.assertNotIn("sdk/plugin-author-guide.md", py_doc)
+
+        # Non-root submodules continue to use Javadoc package comments.
+        self.assertEqual(
+            gen._format_module_docstring("plugin", javadoc_catalog),
+            "Plugin lifecycle contracts.",
+        )
+
+        expected_public_symbols = {
+            "DeferredAuthoringTransaction",
+            "SdkEnum",
+            "SdkEnumValue",
+            "SdkException",
+            "SdkFuture",
+            "SdkInputStream",
+            "SdkObject",
+            "SdkRecord",
+            "SharedArrayView",
+            "active_context",
+            "authoring_transaction",
+            "register_event_subscribers",
+            "script_args",
+            "subscribe_event",
+        }
+        excluded_internal_symbols = {
+            "register_generated_class",
+            "_extract_handle",
+            "_invoke_overload",
+            "_invoke_static",
+            "_SdkStaticField",
+        }
+
+        def extract_all(tree: ast.Module) -> list[str]:
+            for node in tree.body:
+                if (
+                    isinstance(node, ast.Assign)
+                    and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                    and node.targets[0].id == "__all__"
+                ):
+                    val = ast.literal_eval(node.value)
+                    assert isinstance(val, list)
+                    return val
+            self.fail("Expected explicit __all__ assignment in root module")
+
+        py_all = extract_all(py_tree)
+        pyi_all = extract_all(pyi_tree)
+        self.assertEqual(py_all, pyi_all)
+        self.assertEqual(set(py_all), expected_public_symbols | {"plugin", "ui"})
+        self.assertTrue(set(py_all).isdisjoint(excluded_internal_symbols))
+        self.assertNotIn("DemoPlugin", py_all)
+
+        # Root __init__.pyi must explicitly re-export all 14 public symbols with `X as X`.
+        for symbol in sorted(expected_public_symbols):
+            self.assertIn(f"    {symbol} as {symbol},", pyi_code)
+
+        # Existing `from turboism import <SubmoduleSymbol>` compatibility remains intact.
+        self.assertIn("from turboism.plugin import *", py_code)
+        self.assertIn("import turboism.plugin as plugin", py_code)
+
 
 if __name__ == "__main__":
     unittest.main()
