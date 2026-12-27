@@ -212,6 +212,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.complete-pack.get-update-manager": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.controllable-instance.get-calculated-form": [
       {
         "versions": "5.0.00-5.3.05",
@@ -260,6 +266,42 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.deformer-id.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.deformer.get-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.deformer.set-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable-id.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable.get-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.drawable.set-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.form.get-all-point-ref": [
       {
         "versions": "5.0.00-5.3.05",
@@ -272,19 +314,31 @@
         "template": 1
       }
     ],
-    "cubism.editor-command.extended.id-converter.engine.convert-parameter-id": [
+    "cubism.editor-command.extended.id-converter.engine.convert-to-21": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-command.extended.id-converter.engine.convert-part-id": [
+    "cubism.editor-command.extended.id-converter.engine.convert-to-30": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
     "cubism.editor-command.extended.id-converter.engine.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.id-map.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.id-map.register": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -302,6 +356,30 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.model-handler.create-unique-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-source.get-all-art-meshes": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-source.get-all-art-paths": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-source.get-all-deformers": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.model-source.get-all-parameters": [
       {
         "versions": "5.0.00-5.3.05",
@@ -309,6 +387,12 @@
       }
     ],
     "cubism.editor-command.extended.model-source.get-all-parts": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-source.get-handler": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -410,6 +494,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.parameter-group-id.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.parameter-group-set.get-groups": [
       {
         "versions": "5.0.00-5.3.05",
@@ -435,6 +525,12 @@
       }
     ],
     "cubism.editor-command.extended.parameter-group.set-description": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.parameter-group.set-id": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -728,6 +824,24 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.update-manager.update-deformer": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.update-manager.update-parameter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.update-manager.update-part": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.validate-deformer-dialog": [
       {
         "versions": "5.0.00-5.3.05",
@@ -756,6 +870,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.view-context.get-complete-pack": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.extended.viewer-setting.get-track-cursor-settings": [

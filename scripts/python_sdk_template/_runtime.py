@@ -1439,6 +1439,27 @@ class SdkRecord:
             return_type=return_type,
         )
 
+    @staticmethod
+    def _hashable_value(value: Any) -> Any:
+        if isinstance(value, (set, frozenset)):
+            return frozenset(SdkRecord._hashable_value(item) for item in value)
+        if isinstance(value, (list, tuple)):
+            return tuple(SdkRecord._hashable_value(item) for item in value)
+        if isinstance(value, dict):
+            return frozenset(
+                (SdkRecord._hashable_value(k), SdkRecord._hashable_value(v))
+                for k, v in value.items()
+            )
+        if isinstance(value, SdkRecord) and is_dataclass(value):
+            return (
+                type(value),
+                tuple(SdkRecord._hashable_value(getattr(value, f.name)) for f in fields(value)),
+            )
+        return value
+
+    def _record_hash_code(self) -> int:
+        return hash(self._hashable_value(self))
+
 
 class SdkObject:
     """Remote proxy to a stateful Java SDK object owned by a host handle bucket."""

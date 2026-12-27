@@ -533,6 +533,47 @@ def _is_classvar_annotation(annotation: str | None) -> bool:
     return cleaned == "ClassVar" or cleaned.startswith("ClassVar[")
 
 
+def _is_initvar_annotation(annotation: str | None) -> bool:
+    if not annotation:
+        return False
+    cleaned = _normalize_base_name(annotation)
+    return cleaned == "InitVar" or cleaned.startswith("InitVar[")
+
+
+def _is_kw_only_sentinel(annotation: str | None) -> bool:
+    if not annotation:
+        return False
+    return _normalize_base_name(annotation) == "KW_ONLY"
+
+
+def _extract_dataclass_field_flags(value: ast.expr | None) -> tuple[bool, bool]:
+    """Return ``(init, kw_only)`` flags from a ``dataclasses.field(...)`` call."""
+    fld_init = True
+    fld_kw_only = False
+    if not isinstance(value, ast.Call):
+        return fld_init, fld_kw_only
+    func = value.func
+    is_field = (isinstance(func, ast.Name) and func.id == "field") or (
+        isinstance(func, ast.Attribute) and func.attr == "field"
+    )
+    if not is_field:
+        return fld_init, fld_kw_only
+    for kw in value.keywords:
+        if (
+            kw.arg == "init"
+            and isinstance(kw.value, ast.Constant)
+            and isinstance(kw.value.value, bool)
+        ):
+            fld_init = kw.value.value
+        elif (
+            kw.arg == "kw_only"
+            and isinstance(kw.value, ast.Constant)
+            and isinstance(kw.value.value, bool)
+        ):
+            fld_kw_only = kw.value.value
+    return fld_init, fld_kw_only
+
+
 def _extract_class(
     cls_node: ast.ClassDef,
     qual_prefix: str,
@@ -544,6 +585,7 @@ def _extract_class(
     qualname = f"{qual_prefix}.{cls_name}" if qual_prefix else cls_name
     dc_options = _extract_dataclass_options(cls_node.decorator_list)
     is_dataclass = dc_options is not None
+    seen_kw_only_sentinel = False
     bases = [ast.unparse(b) for b in cls_node.bases]
 
     cls_dep = _extract_decorator_deprecation(cls_node.decorator_list)
@@ -575,13 +617,23 @@ def _extract_class(
                 methods[stmt.name] = [sig]
         elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             fname = stmt.target.id
+            ann_str = _unparse_opt(stmt.annotation)
+            if is_dataclass and _is_kw_only_sentinel(ann_str):
+                seen_kw_only_sentinel = True
+                continue
             if not _is_public_name(fname):
                 continue
             fld: dict[str, Any] = {
-                "annotation": _unparse_opt(stmt.annotation),
+                "annotation": ann_str,
                 "has_default": stmt.value is not None,
                 "order": field_order,
             }
+            if is_dataclass:
+                fld_init, fld_kw_only = _extract_dataclass_field_flags(stmt.value)
+                if not fld_init:
+                    fld["init"] = False
+                if fld_kw_only or seen_kw_only_sentinel:
+                    fld["kw_only"] = True
             has_val, lit_val = _extract_safe_literal(stmt.value)
             if has_val:
                 fld["value"] = lit_val
@@ -1144,6 +1196,10 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
                         f_merged["value"] = py_fld["value"]
                     elif "value" in pyi_fld:
                         f_merged["value"] = pyi_fld["value"]
+                    if py_fld.get("init") is False or pyi_fld.get("init") is False:
+                        f_merged["init"] = False
+                    if py_fld.get("kw_only") is True or pyi_fld.get("kw_only") is True:
+                        f_merged["kw_only"] = True
                     f_dep = _merge_deprecation(
                         py_fld.get("deprecation"), pyi_fld.get("deprecation")
                     )
@@ -2142,12 +2198,51 @@ def check_python_compatibility(
             old_methods = old_cls.get("methods", {})
             new_methods = new_cls.get("methods", {})
             for mname in sorted(old_methods):
+                target_new_sigs = new_methods.get(mname)
+                new_dc_opts = new_cls.get("dataclass_options") or {}
+                if (
+                    mname == "__init__"
+                    and target_new_sigs is None
+                    and not old_cls.get("is_dataclass")
+                    and new_cls.get("is_dataclass")
+                    and new_dc_opts.get("init", True)
+                    and not any(
+                        _is_initvar_annotation(fld.get("annotation")) for fld in new_fields.values()
+                    )
+                ):
+                    cls_kw_only = bool(new_dc_opts.get("kw_only", False))
+                    dc_params = [
+                        {
+                            "name": fld_name,
+                            "annotation": fld.get("annotation"),
+                            "has_default": bool(fld.get("has_default", False)),
+                            "kind": (
+                                "kwonly"
+                                if (cls_kw_only or fld.get("kw_only", False))
+                                else "pos_or_kw"
+                            ),
+                        }
+                        for fld_name, fld in sorted(
+                            new_fields.items(),
+                            key=lambda item: (item[1].get("order", 0), item[0]),
+                        )
+                        if not _is_classvar_annotation(fld.get("annotation"))
+                        and fld.get("init", True)
+                    ]
+                    target_new_sigs = [
+                        {
+                            "is_async": False,
+                            "kind": "method",
+                            "params": dc_params,
+                            "return_annotation": "None",
+                        }
+                    ]
                 _check_callable_overloads(
                     symbol=f"{cls_symbol}.{mname}",
                     code_removed="PY_METHOD_REMOVED",
                     code_sig="PY_METHOD_SIGNATURE_CHANGED",
                     old_sigs=old_methods[mname],
-                    new_sigs=new_methods.get(mname),
+                    new_sigs=target_new_sigs,
                     violations=violations,
                     old_type_vars=old_type_vars,
                     new_type_vars=new_type_vars,
