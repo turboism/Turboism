@@ -132,14 +132,14 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
                 if (properties.containsKey(key)) throw new IllegalStateException("clip mask probe slots occupied");
             }
             try {
-                properties.put(FRAME_PROPERTY, frame);
-                properties.put(MASK_DISPATCH_ENTER_PROPERTY, maskEnter);
-                properties.put(MASK_DISPATCH_EXIT_PROPERTY, maskExit);
-                properties.put(MASK_SET_PROPERTY, maskSet);
-                properties.put(BIND_PROPERTY, bind);
-                properties.put(GROUP_ENTER_PROPERTY, groupEnter);
-                properties.put(GROUP_EXIT_PROPERTY, groupExit);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, FRAME_PROPERTY, frame);
+                HostSlotRegistry.put(properties, MASK_DISPATCH_ENTER_PROPERTY, maskEnter);
+                HostSlotRegistry.put(properties, MASK_DISPATCH_EXIT_PROPERTY, maskExit);
+                HostSlotRegistry.put(properties, MASK_SET_PROPERTY, maskSet);
+                HostSlotRegistry.put(properties, BIND_PROPERTY, bind);
+                HostSlotRegistry.put(properties, GROUP_ENTER_PROPERTY, groupEnter);
+                HostSlotRegistry.put(properties, GROUP_EXIT_PROPERTY, groupExit);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
             } catch (RuntimeException | Error failure) {
                 removeSlots(properties);
                 throw failure;
@@ -165,14 +165,14 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
     }
 
     private void removeSlots(final Properties properties) {
-        properties.remove(FRAME_PROPERTY, frame);
-        properties.remove(MASK_DISPATCH_ENTER_PROPERTY, maskEnter);
-        properties.remove(MASK_DISPATCH_EXIT_PROPERTY, maskExit);
-        properties.remove(MASK_SET_PROPERTY, maskSet);
-        properties.remove(BIND_PROPERTY, bind);
-        properties.remove(GROUP_ENTER_PROPERTY, groupEnter);
-        properties.remove(GROUP_EXIT_PROPERTY, groupExit);
-        properties.remove(STATS_PROPERTY, statistics);
+        HostSlotRegistry.remove(properties, FRAME_PROPERTY, frame);
+        HostSlotRegistry.remove(properties, MASK_DISPATCH_ENTER_PROPERTY, maskEnter);
+        HostSlotRegistry.remove(properties, MASK_DISPATCH_EXIT_PROPERTY, maskExit);
+        HostSlotRegistry.remove(properties, MASK_SET_PROPERTY, maskSet);
+        HostSlotRegistry.remove(properties, BIND_PROPERTY, bind);
+        HostSlotRegistry.remove(properties, GROUP_ENTER_PROPERTY, groupEnter);
+        HostSlotRegistry.remove(properties, GROUP_EXIT_PROPERTY, groupExit);
+        HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
     }
 
     private void onFrame() {

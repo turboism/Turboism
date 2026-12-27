@@ -1,5 +1,6 @@
 package dev.turboism.ui.overlay;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.Objects;
@@ -46,15 +47,15 @@ public final class NativeBoundingBoxOverlayButtonBridge {
      * before a plugin registers custom buttons.
      */
     public static Registration installStableSlots() {
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
-            properties.putIfAbsent(SETUP_PROPERTY, STABLE_SETUP);
-            properties.putIfAbsent(FAILURE_PROPERTY, STABLE_FAILURE);
+            HostSlotRegistry.putIfAbsent(properties, SETUP_PROPERTY, STABLE_SETUP);
+            HostSlotRegistry.putIfAbsent(properties, FAILURE_PROPERTY, STABLE_FAILURE);
         }
         return () -> {
             synchronized (properties) {
-                properties.remove(SETUP_PROPERTY, STABLE_SETUP);
-                properties.remove(FAILURE_PROPERTY, STABLE_FAILURE);
+                HostSlotRegistry.remove(properties, SETUP_PROPERTY, STABLE_SETUP);
+                HostSlotRegistry.remove(properties, FAILURE_PROPERTY, STABLE_FAILURE);
             }
         };
     }
@@ -70,7 +71,7 @@ public final class NativeBoundingBoxOverlayButtonBridge {
         if (!HANDLER.compareAndSet(null, requested)) {
             throw new IllegalStateException("bounding-box overlay bridge is already installed");
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         final boolean usingStableSlots;
         synchronized (properties) {
             usingStableSlots = properties.get(SETUP_PROPERTY) == STABLE_SETUP
@@ -93,8 +94,8 @@ public final class NativeBoundingBoxOverlayButtonBridge {
                 if (properties.containsKey(SETUP_PROPERTY) || properties.containsKey(FAILURE_PROPERTY)) {
                     throw new IllegalStateException("bounding-box overlay callback property is already installed");
                 }
-                properties.put(SETUP_PROPERTY, setup);
-                properties.put(FAILURE_PROPERTY, failure);
+                HostSlotRegistry.put(properties, SETUP_PROPERTY, setup);
+                HostSlotRegistry.put(properties, FAILURE_PROPERTY, failure);
                 ACTIVE_GENERATION.set(generation);
             }
         } catch (RuntimeException | Error installFailure) {
@@ -136,7 +137,7 @@ public final class NativeBoundingBoxOverlayButtonBridge {
     private static Throwable removeExpected(
             final Properties properties, final String key, final Object expected, final Throwable prior) {
         try {
-            properties.remove(key, expected);
+            HostSlotRegistry.remove(properties, key, expected);
             return prior;
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: property cleanup failure is merged and rethrown by rethrowCleanupFailure with fatal

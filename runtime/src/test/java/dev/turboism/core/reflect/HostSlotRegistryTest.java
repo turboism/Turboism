@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.invoke.MethodHandles;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -111,15 +113,47 @@ class HostSlotRegistryTest {
                 HostAccessorFactory.defineHiddenInstance(HostSlotRegistryTest.class, cw.toByteArray(), Predicate.class);
 
         final Predicate<Object> callback = "ok"::equals;
+        // Delayed publish: invoking before publish must not cache null permanently.
+        assertFalse(probe.test("ok"));
         try (HostSlotRegistry.Lease ignored = HostSlotRegistry.publish(KEY_A, callback)) {
             assertTrue(probe.test("ok"));
             assertFalse(probe.test("no"));
         }
-        // Note: ConstantDynamic resolves once on Java 11+ classfiles; verify fallback on a fresh hidden probe.
-        @SuppressWarnings("unchecked")
-        final Predicate<Object> afterClose =
-                HostAccessorFactory.defineHiddenInstance(HostSlotRegistryTest.class, cw.toByteArray(), Predicate.class);
-        assertFalse(afterClose.test("ok"));
+        // Same woven Java 17 class immediately falls back after Lease.close() without retransform.
+        assertFalse(probe.test("ok"));
+
+        // Re-publishing under the same key immediately activates on the same woven class.
+        final Predicate<Object> replacement = "yes"::equals;
+        try (HostSlotRegistry.Lease ignored = HostSlotRegistry.publish(KEY_A, replacement)) {
+            assertFalse(probe.test("ok"));
+            assertTrue(probe.test("yes"));
+        }
+        assertFalse(probe.test("yes"));
         assertTrue(MethodHandles.lookup().lookupClass() == HostSlotRegistryTest.class);
+    }
+
+    @Test
+    void putAllPutIfAbsentAndPropertiesOverloadsStaySynchronized() {
+        final Object v1 = new Object();
+        final Object v2 = new Object();
+        final Object v3 = new Object();
+        assertNull(HostSlotRegistry.putIfAbsent(KEY_A, v1));
+        assertSame(v1, HostSlotRegistry.putIfAbsent(KEY_A, v2));
+        assertSame(v1, HostSlotRegistry.get(KEY_A));
+
+        HostSlotRegistry.putAll(Map.of(KEY_A, v2, KEY_B, v3));
+        assertSame(v2, HostSlotRegistry.get(KEY_A));
+        assertSame(v3, HostSlotRegistry.get(KEY_B));
+        assertFalse(HostSlotRegistry.remove(KEY_A, v1));
+        assertSame(v2, HostSlotRegistry.get(KEY_A));
+        assertTrue(HostSlotRegistry.remove(KEY_A, v2));
+        assertNull(HostSlotRegistry.get(KEY_A));
+
+        final Properties isolated = new Properties();
+        assertNull(HostSlotRegistry.put(isolated, KEY_A, v1));
+        assertSame(v1, isolated.get(KEY_A));
+        assertNull(HostSlotRegistry.get(KEY_A));
+        assertTrue(HostSlotRegistry.remove(isolated, KEY_A, v1));
+        assertNull(isolated.get(KEY_A));
     }
 }

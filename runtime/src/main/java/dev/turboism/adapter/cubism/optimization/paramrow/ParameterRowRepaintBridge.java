@@ -151,12 +151,12 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                     || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException(SLOTS_OCCUPIED_MESSAGE);
             }
-            properties.put(SELECTION_UPDATE_PROPERTY, selectionCallback);
-            properties.put(INVALIDATE_PROPERTY, invalidateCallback);
-            properties.put(MORPH_KEYS_PROPERTY, morphKeysHandle);
-            properties.put(MORPH_INVALIDATE_PROPERTY, morphInvalidateHandle);
-            properties.put(KEYFORM_GRID_EPOCH_PROPERTY, keyformGridEpoch);
-            properties.put(STATS_PROPERTY, statistics);
+            HostSlotRegistry.put(properties, SELECTION_UPDATE_PROPERTY, selectionCallback);
+            HostSlotRegistry.put(properties, INVALIDATE_PROPERTY, invalidateCallback);
+            HostSlotRegistry.put(properties, MORPH_KEYS_PROPERTY, morphKeysHandle);
+            HostSlotRegistry.put(properties, MORPH_INVALIDATE_PROPERTY, morphInvalidateHandle);
+            HostSlotRegistry.put(properties, KEYFORM_GRID_EPOCH_PROPERTY, keyformGridEpoch);
+            HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
             installedProperties = properties;
             keyformGridEpoch.incrementAndGet();
             morphCache.clear();
@@ -183,12 +183,12 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null) {
             synchronized (properties) {
-                properties.remove(SELECTION_UPDATE_PROPERTY, selectionCallback);
-                properties.remove(INVALIDATE_PROPERTY, invalidateCallback);
-                properties.remove(MORPH_KEYS_PROPERTY, morphKeysHandle);
-                properties.remove(MORPH_INVALIDATE_PROPERTY, morphInvalidateHandle);
-                properties.remove(KEYFORM_GRID_EPOCH_PROPERTY, keyformGridEpoch);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, SELECTION_UPDATE_PROPERTY, selectionCallback);
+                HostSlotRegistry.remove(properties, INVALIDATE_PROPERTY, invalidateCallback);
+                HostSlotRegistry.remove(properties, MORPH_KEYS_PROPERTY, morphKeysHandle);
+                HostSlotRegistry.remove(properties, MORPH_INVALIDATE_PROPERTY, morphInvalidateHandle);
+                HostSlotRegistry.remove(properties, KEYFORM_GRID_EPOCH_PROPERTY, keyformGridEpoch);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
         }
     }
