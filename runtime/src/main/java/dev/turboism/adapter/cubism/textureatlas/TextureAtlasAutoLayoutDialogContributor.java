@@ -192,7 +192,7 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         }
         final JComboBox<String> rotationCombo = new JComboBox<>(rotationLabels);
         rotationCombo.setSelectedIndex(
-                indexOf(rotations, System.getProperty(ROTATION_KEY, TextureAtlasRotationMode.QUARTER.name())));
+                indexOf(rotations, readOption(ROTATION_KEY, TextureAtlasRotationMode.QUARTER.name())));
         rotationCombo.setToolTipText(bundle.getString("dialog.rotation.tooltip"));
 
         final TextureAtlasLayoutQuality[] qualities = TextureAtlasLayoutQuality.values();
@@ -203,7 +203,7 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         }
         final JComboBox<String> qualityCombo = new JComboBox<>(qualityLabels);
         qualityCombo.setSelectedIndex(
-                indexOfQuality(System.getProperty(QUALITY_KEY, TextureAtlasLayoutQuality.BALANCED.name())));
+                indexOfQuality(readOption(QUALITY_KEY, TextureAtlasLayoutQuality.BALANCED.name())));
         qualityCombo.setToolTipText(bundle.getString("dialog.quality.tooltip"));
 
         final String[] lockLabels = new String[LOCK_PRESETS.length];
@@ -211,29 +211,28 @@ public final class TextureAtlasAutoLayoutDialogContributor {
             lockLabels[i] = bundle.getString("dialog.lock.option." + LOCK_PRESETS[i].toLowerCase(Locale.ROOT));
         }
         final JComboBox<String> lockCombo = new JComboBox<>(lockLabels);
-        lockCombo.setSelectedIndex(indexOf(LOCK_PRESETS, System.getProperty(LOCK_PRESET_KEY, LOCK_PRESETS[0])));
+        lockCombo.setSelectedIndex(indexOf(LOCK_PRESETS, readOption(LOCK_PRESET_KEY, LOCK_PRESETS[0])));
         lockCombo.setToolTipText(bundle.getString("dialog.lock.tooltip"));
 
         final String[] scaleModeLabels = {
             bundle.getString("dialog.scale-mode.option.auto"), bundle.getString("dialog.scale-mode.option.fixed")
         };
         final JComboBox<String> scaleModeCombo = new JComboBox<>(scaleModeLabels);
-        scaleModeCombo.setSelectedIndex("false".equals(System.getProperty(AUTO_SCALE_KEY, "true")) ? 1 : 0);
+        scaleModeCombo.setSelectedIndex("false".equals(readOption(AUTO_SCALE_KEY, "true")) ? 1 : 0);
         scaleModeCombo.setToolTipText(bundle.getString("dialog.scale-mode.tooltip"));
 
-        final JTextField fixedScaleField = new JTextField(System.getProperty(FIXED_SCALE_PERCENT_KEY, "100"), 6);
+        final JTextField fixedScaleField = new JTextField(readOption(FIXED_SCALE_PERCENT_KEY, "100"), 6);
         fixedScaleField.setToolTipText(bundle.getString("dialog.fixed-scale.tooltip"));
-        final JTextField toleranceField =
-                new JTextField(toleranceText(System.getProperty(AUTO_SCALE_TOLERANCE_KEY)), 6);
+        final JTextField toleranceField = new JTextField(toleranceText(readOption(AUTO_SCALE_TOLERANCE_KEY, null)), 6);
         toleranceField.setToolTipText(bundle.getString("dialog.auto-scale-tolerance.tooltip"));
-        final JTextField maxTryField = new JTextField(System.getProperty(AUTO_SCALE_MAX_TRY_KEY, "0"), 6);
+        final JTextField maxTryField = new JTextField(readOption(AUTO_SCALE_MAX_TRY_KEY, "0"), 6);
         maxTryField.setToolTipText(bundle.getString("dialog.auto-scale-max-try.tooltip"));
 
         final String[] kernelLabels = {
             bundle.getString("dialog.kernel.option.abey"), bundle.getString("dialog.kernel.option.dalalah")
         };
         final JComboBox<String> kernelCombo = new JComboBox<>(kernelLabels);
-        kernelCombo.setSelectedIndex(indexOf(KERNELS, System.getProperty(KERNEL_KEY, KERNELS[0])));
+        kernelCombo.setSelectedIndex(indexOf(KERNELS, readOption(KERNEL_KEY, KERNELS[0])));
         kernelCombo.setToolTipText(bundle.getString("dialog.kernel.tooltip"));
 
         final JCheckBox parallelCheck = new JCheckBox(bundle.getString("dialog.parallel.check"), current.parallel());
@@ -270,7 +269,7 @@ public final class TextureAtlasAutoLayoutDialogContributor {
             // supportsPolygonOptions; other selections leave them disabled and
             // the bridged values are ignored by every other planner
             final boolean polygon = selected != null && selected.supportsPolygonOptions();
-            final boolean autoScale = !"false".equals(System.getProperty(AUTO_SCALE_KEY, "true"));
+            final boolean autoScale = !"false".equals(readOption(AUTO_SCALE_KEY, "true"));
             rotationCombo.setEnabled(polygon);
             qualityCombo.setEnabled(polygon);
             lockCombo.setEnabled(polygon);
@@ -288,18 +287,16 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         });
         parallelCheck.addActionListener(event -> publishSelection.run());
         rotationCombo.addActionListener(
-                event -> HostSlotRegistry.put(ROTATION_KEY, rotations[rotationCombo.getSelectedIndex()].name()));
+                event -> writeOption(ROTATION_KEY, rotations[rotationCombo.getSelectedIndex()].name()));
         qualityCombo.addActionListener(
-                event -> HostSlotRegistry.put(QUALITY_KEY, qualities[qualityCombo.getSelectedIndex()].name()));
-        lockCombo.addActionListener(
-                event -> HostSlotRegistry.put(LOCK_PRESET_KEY, LOCK_PRESETS[lockCombo.getSelectedIndex()]));
+                event -> writeOption(QUALITY_KEY, qualities[qualityCombo.getSelectedIndex()].name()));
+        lockCombo.addActionListener(event -> writeOption(LOCK_PRESET_KEY, LOCK_PRESETS[lockCombo.getSelectedIndex()]));
         scaleModeCombo.addActionListener(event -> {
-            HostSlotRegistry.put(
+            writeOption(
                     AUTO_SCALE_KEY, SCALE_MODES[scaleModeCombo.getSelectedIndex()].equals("auto") ? "true" : "false");
             syncControls.run();
         });
-        kernelCombo.addActionListener(
-                event -> HostSlotRegistry.put(KERNEL_KEY, KERNELS[kernelCombo.getSelectedIndex()]));
+        kernelCombo.addActionListener(event -> writeOption(KERNEL_KEY, KERNELS[kernelCombo.getSelectedIndex()]));
         wireIntField(fixedScaleField, FIXED_SCALE_PERCENT_KEY, 1, MAX_FIXED_SCALE_PERCENT);
         wireToleranceField(toleranceField);
         wireIntField(maxTryField, AUTO_SCALE_MAX_TRY_KEY, 0, MAX_AUTO_SCALE_TRY);
@@ -393,18 +390,32 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         return 0;
     }
 
+    private String readOption(final String key, final String fallback) {
+        final String registryValue = registry.dialogOption(key);
+        if (registryValue != null) {
+            return registryValue;
+        }
+        final String systemValue = System.getProperty(key);
+        return systemValue != null ? systemValue : fallback;
+    }
+
+    private void writeOption(final String key, final String value) {
+        registry.setDialogOption(key, value);
+        HostSlotRegistry.put(key, value);
+    }
+
     /** Commits a bounded integer field into its bridge key; invalid input reverts. */
-    private static void wireIntField(final JTextField field, final String key, final int min, final int max) {
+    private void wireIntField(final JTextField field, final String key, final int min, final int max) {
         final Runnable commit = () -> {
             try {
                 final int value = Integer.parseInt(field.getText().trim());
                 if (value >= min && value <= max) {
-                    HostSlotRegistry.put(key, String.valueOf(value));
+                    writeOption(key, String.valueOf(value));
                     return;
                 }
             } catch (NumberFormatException ignored) {
             }
-            field.setText(System.getProperty(key, String.valueOf(min)));
+            field.setText(readOption(key, String.valueOf(min)));
         };
         field.addActionListener(event -> commit.run());
         field.addFocusListener(new FocusAdapter() {
@@ -416,17 +427,17 @@ public final class TextureAtlasAutoLayoutDialogContributor {
     }
 
     /** Tolerance is bridged in per-mille (0 falls back to the built-in default). */
-    private static void wireToleranceField(final JTextField field) {
+    private void wireToleranceField(final JTextField field) {
         final Runnable commit = () -> {
             try {
                 final double value = Double.parseDouble(field.getText().trim());
                 if (value > 0 && value <= 1 && Double.isFinite(value)) {
-                    HostSlotRegistry.put(AUTO_SCALE_TOLERANCE_KEY, String.valueOf((int) Math.round(value * 1000)));
+                    writeOption(AUTO_SCALE_TOLERANCE_KEY, String.valueOf((int) Math.round(value * 1000)));
                     return;
                 }
             } catch (NumberFormatException ignored) {
             }
-            field.setText(toleranceText(System.getProperty(AUTO_SCALE_TOLERANCE_KEY)));
+            field.setText(toleranceText(readOption(AUTO_SCALE_TOLERANCE_KEY, null)));
         };
         field.addActionListener(event -> commit.run());
         field.addFocusListener(new FocusAdapter() {

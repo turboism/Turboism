@@ -434,6 +434,76 @@ class TextureAtlasAutoLayoutDialogTransformerTest {
         }
     }
 
+    @Test
+    void dialogInitializesAllEightPolygonOptionsFromNonGlobalRegistrySeedWithoutSystemProperties() {
+        final RuntimeTextureAtlasLayoutAlgorithmRegistry registry = new RuntimeTextureAtlasLayoutAlgorithmRegistry();
+        registry.register(new dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithm(
+                "dalsoo", "Dalsoo Polygon", true, true, (items, constraints) -> {
+                    throw new UnsupportedOperationException();
+                }));
+        registry.selectIfUnset(new dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection("dalsoo", true));
+        registry.seedDialogOptions(java.util.Map.of(
+                TextureAtlasAutoLayoutDialogContributor.ROTATION_KEY,
+                "FREE",
+                TextureAtlasAutoLayoutDialogContributor.QUALITY_KEY,
+                "DENSE",
+                TextureAtlasAutoLayoutDialogContributor.LOCK_PRESET_KEY,
+                "ANGLE_SCALE",
+                TextureAtlasAutoLayoutDialogContributor.AUTO_SCALE_KEY,
+                "false",
+                TextureAtlasAutoLayoutDialogContributor.FIXED_SCALE_PERCENT_KEY,
+                "150",
+                TextureAtlasAutoLayoutDialogContributor.AUTO_SCALE_TOLERANCE_KEY,
+                "20",
+                TextureAtlasAutoLayoutDialogContributor.AUTO_SCALE_MAX_TRY_KEY,
+                "7",
+                TextureAtlasAutoLayoutDialogContributor.KERNEL_KEY,
+                "dalalah"));
+
+        final JPanel center = new JPanel(new GridBagLayout());
+        final AtomicReference<Object> received = new AtomicReference<>();
+        System.getProperties()
+                .put(TextureAtlasAutoLayoutDialogContributor.VALIDATION_OBSERVER_KEY, (Consumer<Object>) received::set);
+        try {
+            new TextureAtlasAutoLayoutDialogContributor(registry, java.util.Locale.ENGLISH).injectInto(center);
+            final var observation = (TextureAtlasAutoLayoutDialogContributor.DialogObservation) received.get();
+            assertNotNull(observation);
+            assertEquals(1, observation.algorithmCombo().getSelectedIndex());
+            assertTrue(observation.parallelCheck().isSelected());
+
+            assertEquals(2, ((JComboBox<?>) observation.optionControls().get("rotation")).getSelectedIndex());
+            assertEquals(2, ((JComboBox<?>) observation.optionControls().get("quality")).getSelectedIndex());
+            assertEquals(4, ((JComboBox<?>) observation.optionControls().get("lockPreset")).getSelectedIndex());
+            assertEquals(1, ((JComboBox<?>) observation.optionControls().get("scaleMode")).getSelectedIndex());
+            assertEquals(
+                    "150",
+                    ((javax.swing.JTextField) observation.optionControls().get("fixedScale")).getText());
+            assertEquals(
+                    "0.02",
+                    ((javax.swing.JTextField) observation.optionControls().get("autoScaleTolerance")).getText());
+            assertEquals(
+                    "7", ((javax.swing.JTextField) observation.optionControls().get("autoScaleMaxTry")).getText());
+            assertEquals(1, ((JComboBox<?>) observation.optionControls().get("kernel")).getSelectedIndex());
+
+            assertTrue(observation.optionControls().get("fixedScale").isEnabled());
+            assertFalse(observation.optionControls().get("autoScaleTolerance").isEnabled());
+            assertFalse(observation.optionControls().get("autoScaleMaxTry").isEnabled());
+
+            // Editing a control updates the connection-scoped registry options as well
+            ((JComboBox<?>) observation.optionControls().get("rotation")).setSelectedIndex(0);
+            assertEquals("NONE", registry.dialogOptions().get(TextureAtlasAutoLayoutDialogContributor.ROTATION_KEY));
+        } finally {
+            for (final String key : new String[] {
+                TextureAtlasAutoLayoutDialogContributor.VALIDATION_OBSERVER_KEY,
+                TextureAtlasAutoLayoutDialogContributor.ALGORITHM_KEY,
+                TextureAtlasAutoLayoutDialogContributor.PARALLEL_KEY,
+                TextureAtlasAutoLayoutDialogContributor.ROTATION_KEY
+            }) {
+                System.getProperties().remove(key);
+            }
+        }
+    }
+
     private static byte[] fixtureClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/AtlasDialog", null, "java/lang/Object", null);

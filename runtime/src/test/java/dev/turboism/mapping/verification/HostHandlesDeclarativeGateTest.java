@@ -7,8 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.reflect.HostHandles;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,12 +25,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.ConstantDynamic;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -196,6 +205,110 @@ final class HostHandlesDeclarativeGateTest {
                 Map.of("dev/turboism/bootstrap/Agent", 1));
 
         assertTrue(evaluateRatchet(expected, actual).isEmpty());
+    }
+
+    @Test
+    void track1ScannerRejectsMethodReferenceAndLdcHandleConstantBypasses() throws Exception {
+        final List<String> methodRefViolations = new ArrayList<>();
+        try (InputStream in = classBytesOf(Track1MethodRefBypassFixture.class)) {
+            scanTrack1Class(RUNTIME_MODULE, in, methodRefViolations);
+        }
+        assertEquals(1, methodRefViolations.size(), methodRefViolations.toString());
+        assertTrue(methodRefViolations.get(0).contains("HostHandles.field"), methodRefViolations.get(0));
+
+        final Handle forbiddenHandle = new Handle(
+                Opcodes.H_INVOKESTATIC,
+                HOST_HANDLES_OWNER,
+                "field",
+                "(Ljava/lang/Class;Ljava/lang/String;)Ldev/turboism/core/reflect/HostHandles$HostField;",
+                false);
+        final byte[] ldcBytecode = syntheticLdcHandleClass("dev/turboism/test/Track1LdcBypass", forbiddenHandle);
+        final List<String> ldcViolations = new ArrayList<>();
+        scanTrack1Class(RUNTIME_MODULE, new ByteArrayInputStream(ldcBytecode), ldcViolations);
+        assertEquals(1, ldcViolations.size(), ldcViolations.toString());
+        assertTrue(ldcViolations.get(0).contains("HostHandles.field"), ldcViolations.get(0));
+    }
+
+    @Test
+    void track2ScannerDetectsMethodReferenceAndLdcHandleConstantBypasses() throws Exception {
+        final Map<String, Integer> methodRefCounts = new TreeMap<>();
+        try (InputStream in = classBytesOf(Track2MethodRefBypassFixture.class)) {
+            scanTrack2Class(in, methodRefCounts);
+        }
+        final String fixtureTopLevel = topLevelInternalName(
+                Track2MethodRefBypassFixture.class.getName().replace('.', '/'));
+        assertEquals(2, methodRefCounts.getOrDefault(fixtureTopLevel, 0), methodRefCounts.toString());
+
+        final Handle declaredMethodsHandle = new Handle(
+                Opcodes.H_INVOKEVIRTUAL, CLASS_OWNER, "getDeclaredMethods", "()[Ljava/lang/reflect/Method;", false);
+        final byte[] ldcBytecode = syntheticLdcHandleClass("dev/turboism/test/Track2LdcBypass", declaredMethodsHandle);
+        final Map<String, Integer> ldcCounts = new TreeMap<>();
+        scanTrack2Class(new ByteArrayInputStream(ldcBytecode), ldcCounts);
+        assertEquals(1, ldcCounts.getOrDefault("dev/turboism/test/Track2LdcBypass", 0), ldcCounts.toString());
+
+        final Handle lookupHandle = new Handle(
+                Opcodes.H_INVOKESTATIC,
+                METHOD_HANDLES_OWNER,
+                "lookup",
+                "()Ljava/lang/invoke/MethodHandles$Lookup;",
+                false);
+        final ConstantDynamic condy = new ConstantDynamic(
+                "lookupCondy",
+                "Ljava/lang/Object;",
+                new Handle(
+                        Opcodes.H_INVOKESTATIC,
+                        "dev/turboism/test/Bootstrap",
+                        "bsm",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;Ljava/lang/Object;)Ljava/lang/Object;",
+                        false),
+                lookupHandle);
+        final byte[] condyBytecode = syntheticLdcHandleClass("dev/turboism/test/Track2CondyBypass", condy);
+        final Map<String, Integer> condyCounts = new TreeMap<>();
+        scanTrack2Class(new ByteArrayInputStream(condyBytecode), condyCounts);
+        assertEquals(1, condyCounts.getOrDefault("dev/turboism/test/Track2CondyBypass", 0), condyCounts.toString());
+    }
+
+    private static InputStream classBytesOf(final Class<?> type) {
+        final String resource = "/" + type.getName().replace('.', '/') + ".class";
+        final InputStream in = type.getResourceAsStream(resource);
+        assertNotNull(in, "Missing compiled fixture bytecode: " + resource);
+        return in;
+    }
+
+    private static byte[] syntheticLdcHandleClass(final String internalName, final Object constant) {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        final MethodVisitor mv = writer.visitMethod(Opcodes.ACC_STATIC, "load", "()Ljava/lang/Object;", null, null);
+        mv.visitCode();
+        mv.visitLdcInsn(constant);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(1, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    @FunctionalInterface
+    private interface HostFieldLookup {
+        HostHandles.HostField apply(Class<?> owner, String name) throws Exception;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class Track1MethodRefBypassFixture {
+        static HostFieldLookup ref() {
+            return HostHandles::field;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class Track2MethodRefBypassFixture {
+        static Function<Class<?>, Method[]> declaredMethodsRef() {
+            return Class::getDeclaredMethods;
+        }
+
+        static Supplier<MethodHandles.Lookup> lookupRef() {
+            return MethodHandles::lookup;
+        }
     }
 
     static List<String> evaluateRatchet(
@@ -395,6 +508,43 @@ final class HostHandlesDeclarativeGateTest {
                                     final String name,
                                     final String descriptor,
                                     final boolean isInterface) {
+                                recordIfForbidden(owner, name, descriptor);
+                            }
+
+                            @Override
+                            public void visitInvokeDynamicInsn(
+                                    final String name,
+                                    final String descriptor,
+                                    final Handle bootstrapMethodHandle,
+                                    final Object... bootstrapMethodArguments) {
+                                inspectConstant(bootstrapMethodHandle);
+                                if (bootstrapMethodArguments != null) {
+                                    for (final Object arg : bootstrapMethodArguments) {
+                                        inspectConstant(arg);
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void visitLdcInsn(final Object value) {
+                                inspectConstant(value);
+                            }
+
+                            private void inspectConstant(final Object value) {
+                                if (value instanceof Handle handle) {
+                                    if (isMethodHandle(handle)) {
+                                        recordIfForbidden(handle.getOwner(), handle.getName(), handle.getDesc());
+                                    }
+                                } else if (value instanceof ConstantDynamic condy) {
+                                    inspectConstant(condy.getBootstrapMethod());
+                                    for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {
+                                        inspectConstant(condy.getBootstrapMethodArgument(i));
+                                    }
+                                }
+                            }
+
+                            private void recordIfForbidden(
+                                    final String owner, final String name, final String descriptor) {
                                 if (HOST_HANDLES_OWNER.equals(owner)
                                         && FORBIDDEN_STRING_BASED_SIGNATURES.contains(name + descriptor)) {
                                     violations.add(module
@@ -454,6 +604,42 @@ final class HostHandlesDeclarativeGateTest {
                                     final String name,
                                     final String descriptor,
                                     final boolean isInterface) {
+                                recordIfImperative(owner, name);
+                            }
+
+                            @Override
+                            public void visitInvokeDynamicInsn(
+                                    final String name,
+                                    final String descriptor,
+                                    final Handle bootstrapMethodHandle,
+                                    final Object... bootstrapMethodArguments) {
+                                inspectConstant(bootstrapMethodHandle);
+                                if (bootstrapMethodArguments != null) {
+                                    for (final Object arg : bootstrapMethodArguments) {
+                                        inspectConstant(arg);
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void visitLdcInsn(final Object value) {
+                                inspectConstant(value);
+                            }
+
+                            private void inspectConstant(final Object value) {
+                                if (value instanceof Handle handle) {
+                                    if (isMethodHandle(handle)) {
+                                        recordIfImperative(handle.getOwner(), handle.getName());
+                                    }
+                                } else if (value instanceof ConstantDynamic condy) {
+                                    inspectConstant(condy.getBootstrapMethod());
+                                    for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {
+                                        inspectConstant(condy.getBootstrapMethodArgument(i));
+                                    }
+                                }
+                            }
+
+                            private void recordIfImperative(final String owner, final String name) {
                                 if (isTrack2ImperativeCall(owner, name)) {
                                     countsByTopLevelClass.merge(topLevelClass, 1, Integer::sum);
                                 }
@@ -462,6 +648,17 @@ final class HostHandlesDeclarativeGateTest {
                     }
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static boolean isMethodHandle(final Handle handle) {
+        return switch (handle.getTag()) {
+            case Opcodes.H_INVOKEVIRTUAL,
+                    Opcodes.H_INVOKESTATIC,
+                    Opcodes.H_INVOKESPECIAL,
+                    Opcodes.H_NEWINVOKESPECIAL,
+                    Opcodes.H_INVOKEINTERFACE -> true;
+            default -> false;
+        };
     }
 
     private static boolean isTrack2ImperativeCall(final String owner, final String name) {
