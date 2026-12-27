@@ -82,6 +82,17 @@ class SemanticHistoryContractParityTest {
     private static final Pattern UNLOCALIZED_SUMMARY_LITERAL_PATTERN = Pattern.compile(
             "\"((?:[^\"\\n]*[,;(\\s])?[a-zA-Z][a-zA-Z0-9_]*=[^\"\\n]*|[^\"\\n]*(?:\\bparams\\[|\\bpaint\\[|\\bgradient\\(|\\bpoint\\(w=)[^\"\\n]*)\"");
 
+    private static final Pattern RAW_ENUM_NAME_PATTERN = Pattern.compile("\\.name\\s*\\(\\s*\\)");
+
+    private static final Pattern RAW_ENUM_TO_STRING_PATTERN = Pattern.compile(
+            "instanceof\\s+Enum(?:<[^>]*>)?\\s+([a-zA-Z_][a-zA-Z0-9_]*)[^;\\n]*?\\b\\1\\.toString\\s*\\(\\s*\\)"
+                    + "|\\(\\s*\\(\\s*Enum(?:<[^>]*>)?\\s*\\)[^)]+\\)\\s*\\.toString\\s*\\(\\s*\\)");
+
+    private static final Pattern GET_SIMPLE_NAME_PATTERN = Pattern.compile("\\.getSimpleName\\s*\\(\\s*\\)");
+
+    private static final Pattern UNGUARDED_STRING_VALUE_OF_IN_TOKEN_PATTERN = Pattern.compile(
+            "(?:[a-zA-Z0-9_.]+\\.)?HistoryVocabulary\\.encodeValueToken\\s*\\([^;]*?\\bString\\.valueOf\\s*\\(\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\)");
+
     @Test
     void everyCatalogedScalarPropertyIsAllowlistedInPropertyUndoDecoderAndBoundedCollectionsStayExcluded() {
         final Set<String> allowlisted = PropertyUndoDecoder.allowlistedProperties();
@@ -334,6 +345,30 @@ class SemanticHistoryContractParityTest {
     }
 
     @Test
+    void editorHistoryEnumsCatalogMatchesSharedHistoryVocabulary() {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final List<HistoryEnumValueEncoder.EnumSpec> specs =
+                HistoryEnumValueEncoder.instance().specs();
+        assertEquals(
+                HistoryEnumValueEncoder.Domain.values().length,
+                specs.size(),
+                "editor-history-enums.json must cover every HistoryEnumValueEncoder.Domain");
+        for (final HistoryEnumValueEncoder.EnumSpec spec : specs) {
+            assertFalse(spec.constantToToken().isEmpty(), "Empty enum mapping for " + spec.domain());
+            for (final Map.Entry<String, String> entry : spec.constantToToken().entrySet()) {
+                final Optional<HistoryVocabulary.ValueTokenEntry> token = vocabulary.valueToken(entry.getValue());
+                assertTrue(
+                        token.isPresent(),
+                        "editor-history-enums.json token missing from HistoryVocabulary: " + entry.getValue());
+                assertEquals(
+                        0,
+                        token.orElseThrow().arity(),
+                        "editor-history-enums.json token must have arity 0: " + entry.getValue());
+            }
+        }
+    }
+
+    @Test
     void summaryValueGuardReportsRawEnglishLiteralsAndUndeclaredValueTokensWithLineNumbers() {
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
         final String syntheticSource = """
@@ -355,6 +390,18 @@ class SemanticHistoryContractParityTest {
                     }
                     static String badToken(int n) {
                         return HistoryVocabulary.encodeValueToken("UNDECLARED_TOKEN_XYZ", Integer.toString(n));
+                    }
+                    static String badEnumName(Enum<?> e) {
+                        return e.name();
+                    }
+                    static String badEnumToString(Object v) {
+                        return v instanceof Enum<?> e ? e.toString() : "";
+                    }
+                    static String badSimpleName(Object p) {
+                        return p.getClass().getSimpleName();
+                    }
+                    static String badStringValueOf(Object duration) {
+                        return HistoryVocabulary.encodeValueToken("MOVIE_DURATION", String.valueOf(duration));
                     }
                 }
                 """;
@@ -385,6 +432,22 @@ class SemanticHistoryContractParityTest {
                 violations.stream()
                         .anyMatch(v -> v.contains("UNDECLARED_TOKEN_XYZ") && v.contains("SyntheticDecoder.java:18")),
                 "Expected violation for undeclared value token at line 18: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains(".name()") && v.contains("SyntheticDecoder.java:21")),
+                "Expected violation for raw Enum.name() at line 21: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains("Enum.toString()") && v.contains("SyntheticDecoder.java:24")),
+                "Expected violation for raw Enum.toString() at line 24: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains(".getSimpleName()") && v.contains("SyntheticDecoder.java:27")),
+                "Expected violation for .getSimpleName() at line 27: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(
+                                v -> v.contains("String.valueOf(duration)") && v.contains("SyntheticDecoder.java:30")),
+                "Expected violation for unguarded String.valueOf(duration) at line 30: " + violations);
     }
 
     private static void scanDecoderSummaryViolations(
@@ -418,6 +481,39 @@ class SemanticHistoryContractParityTest {
                     + displayPath
                     + ":"
                     + lineNumber(stripped, rawLiteralMatcher.start()));
+        }
+        final boolean isEnumEncoder = displayPath.endsWith("HistoryEnumValueEncoder.java");
+        if (!isEnumEncoder) {
+            final Matcher rawEnumNameMatcher = RAW_ENUM_NAME_PATTERN.matcher(stripped);
+            while (rawEnumNameMatcher.find()) {
+                violations.add("Raw .name() call in decoder (use HistoryEnumValueEncoder) at "
+                        + displayPath
+                        + ":"
+                        + lineNumber(stripped, rawEnumNameMatcher.start()));
+            }
+        }
+        final Matcher rawEnumToStringMatcher = RAW_ENUM_TO_STRING_PATTERN.matcher(stripped);
+        while (rawEnumToStringMatcher.find()) {
+            violations.add("Raw Enum.toString() call in decoder (use HistoryEnumValueEncoder) at "
+                    + displayPath
+                    + ":"
+                    + lineNumber(stripped, rawEnumToStringMatcher.start()));
+        }
+        final Matcher simpleNameMatcher = GET_SIMPLE_NAME_PATTERN.matcher(stripped);
+        while (simpleNameMatcher.find()) {
+            violations.add("Forbidden .getSimpleName() call in decoder at "
+                    + displayPath
+                    + ":"
+                    + lineNumber(stripped, simpleNameMatcher.start()));
+        }
+        final Matcher stringValueOfMatcher = UNGUARDED_STRING_VALUE_OF_IN_TOKEN_PATTERN.matcher(stripped);
+        while (stringValueOfMatcher.find()) {
+            violations.add("Unguarded String.valueOf("
+                    + stringValueOfMatcher.group(1)
+                    + ") in HistoryVocabulary.encodeValueToken(...) at "
+                    + displayPath
+                    + ":"
+                    + lineNumber(stripped, stringValueOfMatcher.start()));
         }
     }
 

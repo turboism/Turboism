@@ -8,7 +8,10 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.awt.Color;
 import java.awt.GradientPaint;
+import java.awt.LinearGradientPaint;
 import java.awt.Paint;
+import java.awt.RadialGradientPaint;
+import java.awt.TexturePaint;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -161,8 +164,8 @@ final class SwingUndoDecoderSupport {
         if (value instanceof Boolean flag) {
             return Optional.of(HistoryVocabulary.encodeBoolean(flag));
         }
-        if (value instanceof Enum<?>) {
-            return Optional.of(value.toString());
+        if (value instanceof Enum<?> enumValue) {
+            return Optional.of(HistoryEnumValueEncoder.encodeByHostClassOrUnknown(enumValue));
         }
         if (value instanceof CharSequence) {
             return optionalText(value, MAX_VALUE_LENGTH);
@@ -371,12 +374,17 @@ final class SwingUndoDecoderSupport {
             return Optional.of(HistoryVocabulary.encodeValueToken(
                     "PAINT_GRADIENT", formatAwtColor(gradient.getColor1()), formatAwtColor(gradient.getColor2())));
         }
+        if (paint instanceof LinearGradientPaint) {
+            return Optional.of(HistoryVocabulary.encodeValueToken("PAINT_LINEAR_GRADIENT"));
+        }
+        if (paint instanceof RadialGradientPaint) {
+            return Optional.of(HistoryVocabulary.encodeValueToken("PAINT_RADIAL_GRADIENT"));
+        }
+        if (paint instanceof TexturePaint) {
+            return Optional.of(HistoryVocabulary.encodeValueToken("PAINT_TEXTURE"));
+        }
         if (paint instanceof Paint) {
-            final String simpleName = sanitize(paint.getClass().getSimpleName(), MAX_VALUE_LENGTH);
-            return Optional.of(
-                    simpleName.isEmpty()
-                            ? HistoryVocabulary.encodeValueToken("PAINT_GENERIC")
-                            : HistoryVocabulary.encodeValueToken("PAINT_NAMED", simpleName));
+            return Optional.of(HistoryVocabulary.encodeValueToken("PAINT_GENERIC"));
         }
         return Optional.empty();
     }

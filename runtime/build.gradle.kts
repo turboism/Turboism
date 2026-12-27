@@ -525,6 +525,9 @@ val hostTableArtifactTest by
             rootProject.file(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-domains.json"
             ),
+            rootProject.file(
+                "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-enums.json"
+            ),
             rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
             rootProject.file(
                 "scripts/verification-sources/host-table-descriptor-coverage-baseline.json"

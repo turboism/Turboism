@@ -40,7 +40,7 @@ class BasicDataUndoDecoderTest {
                 new HostGuid("brush-2"),
                 12,
                 TestEnum.CENTER,
-                TestEnum.SMOOTH,
+                TestEnum.SNS,
                 true);
         final ArtPathBasicDataDouble undo = new ArtPathBasicDataDouble(
                 target,
@@ -50,8 +50,8 @@ class BasicDataUndoDecoderTest {
                 false,
                 new HostGuid("brush-1"),
                 6,
-                TestEnum.LEFT,
-                TestEnum.LINEAR,
+                TestEnum.LEFT_CCW,
+                TestEnum.LCNS,
                 false);
         final SimpleEntryDouble entry = new SimpleEntryDouble(target, undo, null);
 
@@ -69,16 +69,24 @@ class BasicDataUndoDecoderTest {
         assertChange(byProp, "invertClippingMask", "false", "true");
         assertChange(byProp, "brushGuid", "brush-1", "brush-2");
         assertChange(byProp, "divNum", "6", "12");
-        assertChange(byProp, "lineAlignment", "LEFT", "CENTER");
-        assertChange(byProp, "lineAlgorithm", "LINEAR", "SMOOTH");
+        assertChange(
+                byProp,
+                "lineAlignment",
+                HistoryVocabulary.encodeValueToken("ENUM_LINE_ALIGN_LEFT_CCW"),
+                HistoryVocabulary.encodeValueToken("ENUM_LINE_ALIGN_CENTER"));
+        assertChange(
+                byProp,
+                "lineAlgorithm",
+                HistoryVocabulary.encodeValueToken("ENUM_LINE_ALGO_LCNS"),
+                HistoryVocabulary.encodeValueToken("ENUM_LINE_ALGO_SNS"));
         assertChange(byProp, "closed", "false", "true");
     }
 
     @Test
     void decodesArtPathBrushUndoPayload() {
         final ArtPathBrushDouble target =
-                new ArtPathBrushDouble(new HostGuid("brush-guid-1"), "InkBrush", TestEnum.SPLINE, 1.5f);
-        final ArtPathBrushUndoDouble undo = new ArtPathBrushUndoDouble(target, "Pencil", TestEnum.POLYLINE, 0.75f);
+                new ArtPathBrushDouble(new HostGuid("brush-guid-1"), "InkBrush", TestEnum.UV_MANAGED, 1.5f);
+        final ArtPathBrushUndoDouble undo = new ArtPathBrushUndoDouble(target, "Pencil", TestEnum.SIMPLE, 0.75f);
         final SimpleEntryDouble entry = new SimpleEntryDouble(target, undo, null);
 
         final NativeHistoryDecodeResult result = decode(fullResolver(true), entry, "Edit ArtPath Brush", true);
@@ -90,7 +98,11 @@ class BasicDataUndoDecoderTest {
 
         final Map<String, HistoryChange> byProp = changesByProperty(detail.changes());
         assertChange(byProp, "name", "Pencil", "InkBrush");
-        assertChange(byProp, "drawingCurveType", "POLYLINE", "SPLINE");
+        assertChange(
+                byProp,
+                "drawingCurveType",
+                HistoryVocabulary.encodeValueToken("ENUM_DRAWING_CURVE_SIMPLE"),
+                HistoryVocabulary.encodeValueToken("ENUM_DRAWING_CURVE_UV_MANAGED"));
         assertChange(byProp, "widthCoefficient", "0.75", "1.5");
     }
 
@@ -130,8 +142,16 @@ class BasicDataUndoDecoderTest {
         assertChange(byProp, "referenceObjectGuid", "ref-guid-1", "ref-guid-2");
         assertChange(byProp, "useOffscreen", "false", "true");
         assertChange(byProp, "invertClippingMask", "false", "true");
-        assertChange(byProp, "colorComposition", "NORMAL", "MULTIPLY");
-        assertChange(byProp, "alphaComposition", "ATOP", "OVER");
+        assertChange(
+                byProp,
+                "colorComposition",
+                HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_NORMAL"),
+                HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_MULTIPLY"));
+        assertChange(
+                byProp,
+                "alphaComposition",
+                HistoryVocabulary.encodeValueToken("ENUM_ALPHA_COMP_ATOP"),
+                HistoryVocabulary.encodeValueToken("ENUM_ALPHA_COMP_OVER"));
 
         // Unauthorized (Cubism 5.0.00 - 5.2.03)
         final NativeHistoryDecodeResult unauthorized = decode(fullResolver(false), entry, "Edit Alias", true);
@@ -242,7 +262,7 @@ class BasicDataUndoDecoderTest {
                 new HostGuid("scene-1"),
                 "IntroScene",
                 "main",
-                TestEnum.SDK5,
+                TestEnum.FOR_UNITY_SDK,
                 true,
                 true,
                 true,
@@ -253,7 +273,16 @@ class BasicDataUndoDecoderTest {
 
         // SceneSourceBasicData_forUndo
         final SceneBasicDataDouble sceneUndo = new SceneBasicDataDouble(
-                scene, "OldScene", "draft", TestEnum.SDK4, false, false, false, true, TestEnum.LINEAR, TestEnum.STEP);
+                scene,
+                "OldScene",
+                "draft",
+                TestEnum.FOR_SDK,
+                false,
+                false,
+                false,
+                true,
+                TestEnum.LINEAR,
+                TestEnum.STEP);
         final var rBasic = decode(resolver, new SimpleEntryDouble(scene, sceneUndo, null), "Edit Scene", true);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rBasic.outcome());
         final var basicDetail = rBasic.detail().orElseThrow();
@@ -263,13 +292,25 @@ class BasicDataUndoDecoderTest {
         final var basicProps = changesByProperty(basicDetail.changes());
         assertChange(basicProps, "name", "OldScene", "IntroScene");
         assertChange(basicProps, "tag", "draft", "main");
-        assertChange(basicProps, "targetVersion", "SDK4", "SDK5");
+        assertChange(
+                basicProps,
+                "targetVersion",
+                HistoryVocabulary.encodeValueToken("ENUM_ANIM_TARGET_VER_FOR_SDK"),
+                HistoryVocabulary.encodeValueToken("ENUM_ANIM_TARGET_VER_FOR_UNITY_SDK"));
         assertChange(basicProps, "fixAspect", "false", "true");
         assertChange(basicProps, "exportMotionFile", "false", "true");
         assertChange(basicProps, "lockMarker", "false", "true");
         assertChange(basicProps, "lockOnionSkinMarker", "true", "false");
-        assertChange(basicProps, "defaultParameterCurveType", "LINEAR", "BEZIER");
-        assertChange(basicProps, "defaultPartCurveType", "STEP", "LINEAR");
+        assertChange(
+                basicProps,
+                "defaultParameterCurveType",
+                HistoryVocabulary.encodeValueToken("ENUM_CURVE_TYPE_LINEAR"),
+                HistoryVocabulary.encodeValueToken("ENUM_CURVE_TYPE_BEZIER"));
+        assertChange(
+                basicProps,
+                "defaultPartCurveType",
+                HistoryVocabulary.encodeValueToken("ENUM_CURVE_TYPE_STEP"),
+                HistoryVocabulary.encodeValueToken("ENUM_CURVE_TYPE_LINEAR"));
 
         // SceneSourceSelectionInfo_forUndo
         final SceneSelectionInfoDouble selUndo = new SceneSelectionInfoDouble(
@@ -394,10 +435,10 @@ class BasicDataUndoDecoderTest {
                 "brush-2",
                 12,
                 TestEnum.CENTER,
-                TestEnum.SMOOTH,
+                TestEnum.SNS,
                 true);
         final ArtPathBasicDataDouble undo = new ArtPathBasicDataDouble(
-                target, "OldOutline", true, false, false, "brush-1", 6, TestEnum.LEFT, TestEnum.LINEAR, false);
+                target, "OldOutline", true, false, false, "brush-1", 6, TestEnum.LEFT_CCW, TestEnum.LCNS, false);
         final SimpleEntryDouble entry = new SimpleEntryDouble(target, undo, null);
 
         final NativeHistoryDecodeResult result = decode(fullResolver(true), entry, "Edit ArtPath", false);
@@ -1016,18 +1057,19 @@ class BasicDataUndoDecoderTest {
     }
 
     public enum TestEnum {
-        LEFT,
+        LEFT_CCW,
         CENTER,
-        LINEAR,
-        SMOOTH,
-        SPLINE,
-        POLYLINE,
+        LCNS,
+        SNS,
+        SIMPLE,
+        UV_MANAGED,
         NORMAL,
         MULTIPLY,
         ATOP,
         OVER,
-        SDK4,
-        SDK5,
+        FOR_SDK,
+        FOR_UNITY_SDK,
+        LINEAR,
         BEZIER,
         STEP
     }
