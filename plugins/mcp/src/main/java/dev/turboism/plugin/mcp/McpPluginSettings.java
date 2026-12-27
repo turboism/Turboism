@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.plugin.settingsbinding.SettingsContributionSupport;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -8,15 +9,11 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
-import dev.turboism.sdk.ui.settings.SettingsChangeDecision;
-import dev.turboism.sdk.ui.settings.SettingsChangeValidator;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
-import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsTab;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.OptionalInt;
 
 /**
  * Persists user-configurable MCP server preferences and contributes them to Plugin Settings.
@@ -124,55 +121,50 @@ final class McpPluginSettings {
     /** Builds the Plugin Settings contributions for this plugin. */
     List<SettingsContribution> buildContributions(final PluginLocalization localization) {
         final SettingsTab tab = new SettingsTab(SETTINGS_TAB_ID, localization.text(I18N_TITLE, "MCP Server"));
+        final SettingsContributionSupport support = new SettingsContributionSupport(tab, SETTINGS_TAB_ID + ".");
         final String invalidTitle = localization.text(I18N_INVALID_TITLE, "Invalid MCP Setting");
         return List.of(
-                new SettingsContribution(
+                support.note(
+                        ORDER_NOTE,
                         CONTROL_NOTE_ID,
-                        tab,
-                        OptionalInt.of(ORDER_NOTE),
-                        new SettingsControl.Note(
-                                CONTROL_NOTE_ID,
-                                localization.text(
-                                        I18N_NOTE,
-                                        "Rate limit, session idle timeout, and read authentication apply immediately."
-                                                + " Port changes apply after restarting the plugin or Cubism."))),
-                boundedIntContribution(
-                        tab,
+                        localization.text(
+                                I18N_NOTE,
+                                "Rate limit, session idle timeout, and read authentication apply immediately."
+                                        + " Port changes apply after restarting the plugin or Cubism.")),
+                support.boundedIntText(
                         ORDER_REQUESTS_PER_MINUTE,
                         CONTROL_REQUESTS_PER_MINUTE_ID,
                         localization.text(I18N_REQUESTS_PER_MINUTE, "Requests per minute (10-12000)"),
+                        NUMERIC_FIELD_COLUMNS,
                         McpHttpServer.MIN_REQUESTS_PER_MINUTE,
                         McpHttpServer.MAX_REQUESTS_PER_MINUTE,
                         invalidTitle,
                         localization.text(I18N_INVALID_REQUESTS_PER_MINUTE, "Enter an integer between 10 and 12000."),
                         this::requestsPerMinute,
                         value -> saveInt(KEY_REQUESTS_PER_MINUTE, value, true)),
-                boundedIntContribution(
-                        tab,
+                support.boundedIntText(
                         ORDER_SESSION_IDLE_TIMEOUT,
                         CONTROL_SESSION_IDLE_TIMEOUT_ID,
                         localization.text(I18N_SESSION_IDLE_TIMEOUT, "Session idle timeout in minutes (1-240)"),
+                        NUMERIC_FIELD_COLUMNS,
                         McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
                         McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES,
                         invalidTitle,
                         localization.text(I18N_INVALID_SESSION_IDLE_TIMEOUT, "Enter an integer between 1 and 240."),
                         this::sessionIdleTimeoutMinutes,
                         value -> saveInt(KEY_SESSION_IDLE_TIMEOUT_MINUTES, value, true)),
-                new SettingsContribution(
+                support.toggle(
+                        ORDER_REQUIRE_AUTH_FOR_READ,
                         CONTROL_REQUIRE_AUTH_FOR_READ_ID,
-                        tab,
-                        OptionalInt.of(ORDER_REQUIRE_AUTH_FOR_READ),
-                        new SettingsControl.Toggle(
-                                CONTROL_REQUIRE_AUTH_FOR_READ_ID,
-                                localization.text(
-                                        I18N_REQUIRE_AUTH_FOR_READ,
-                                        "Require Bearer token for read calls, resource reads, and discovery"),
-                                SettingsBinding.of(this::requireAuthForRead, this::saveRequireAuthForRead))),
-                boundedIntContribution(
-                        tab,
+                        localization.text(
+                                I18N_REQUIRE_AUTH_FOR_READ,
+                                "Require Bearer token for read calls, resource reads, and discovery"),
+                        SettingsBinding.of(this::requireAuthForRead, this::saveRequireAuthForRead)),
+                support.boundedIntText(
                         ORDER_PORT,
                         CONTROL_PORT_ID,
                         localization.text(I18N_PORT, "Loopback HTTP port (0 for ephemeral, 1-65535; restart required)"),
+                        NUMERIC_FIELD_COLUMNS,
                         McpHttpServer.MIN_PORT,
                         McpHttpServer.MAX_PORT,
                         invalidTitle,
@@ -212,38 +204,6 @@ final class McpPluginSettings {
             closeRegistrations(controlRegistrations);
             logger.warn("MCP Plugin Settings registration failed safely: " + failure.getMessage());
         }
-    }
-
-    private SettingsContribution boundedIntContribution(
-            final SettingsTab tab,
-            final int order,
-            final String controlId,
-            final String label,
-            final int min,
-            final int max,
-            final String errorTitle,
-            final String errorMessage,
-            final java.util.function.IntSupplier getter,
-            final java.util.function.IntConsumer setter) {
-        final SettingsChangeValidator<String> validator =
-                (previous, proposed) -> parseBoundedIntOrNull(proposed, min, max) != null
-                        ? SettingsChangeDecision.allow()
-                        : SettingsChangeDecision.rejected(errorTitle, errorMessage);
-        return new SettingsContribution(
-                controlId,
-                tab,
-                OptionalInt.of(order),
-                new SettingsControl.Text(
-                        controlId,
-                        label,
-                        NUMERIC_FIELD_COLUMNS,
-                        SettingsBinding.of(() -> Integer.toString(getter.getAsInt()), raw -> {
-                            final Integer parsed = parseBoundedIntOrNull(raw, min, max);
-                            if (parsed != null) {
-                                setter.accept(parsed);
-                            }
-                        }),
-                        validator));
     }
 
     private void saveInt(final String key, final int value, final boolean liveRuntime) {
@@ -292,15 +252,7 @@ final class McpPluginSettings {
     }
 
     static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            final int parsed = Integer.parseInt(raw.strip());
-            return parsed >= min && parsed <= max ? parsed : null;
-        } catch (NumberFormatException failure) {
-            return null;
-        }
+        return SettingsContributionSupport.parseBoundedIntOrNull(raw, min, max);
     }
 
     private static boolean parseBoolean(final String raw) {
