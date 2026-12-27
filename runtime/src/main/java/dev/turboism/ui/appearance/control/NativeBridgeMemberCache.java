@@ -1,5 +1,6 @@
 package dev.turboism.ui.appearance.control;
 
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.reflect.ReflectHandles;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -43,12 +44,7 @@ final class NativeBridgeMemberCache {
 
     private static final AtomicLong COLD_RESOLUTIONS = new AtomicLong();
 
-    private static final ClassValue<TypeCache> TYPES = new ClassValue<>() {
-        @Override
-        protected TypeCache computeValue(final Class<?> type) {
-            return new TypeCache(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<TypeCache> TYPES = ReflectCaches.perClass(TypeCache::new);
 
     private NativeBridgeMemberCache() {}
 

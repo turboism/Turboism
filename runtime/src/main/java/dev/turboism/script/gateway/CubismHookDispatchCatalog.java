@@ -3,7 +3,9 @@ package dev.turboism.script.gateway;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.lang.reflect.Method;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -53,9 +55,33 @@ public final class CubismHookDispatchCatalog {
         }
     }
 
+    /**
+     * Precomputed dispatch metadata for one declared {@link dev.turboism.sdk.cubism.CubismPlugin}
+     * hook method.
+     *
+     * @param mode authoritative dispatch mode for the hook method
+     * @param synchronousVoid {@code true} when the method is one of the 13 synchronous {@code void} hooks
+     * @param diagnosticName preformatted {@code <DeclaringInterfaceSimpleName>#<methodName>} identifier
+     */
+    public record HookDispatchMetadata(DispatchMode mode, boolean synchronousVoid, String diagnosticName) {
+        /**
+         * Validates that the dispatch mode and diagnostic identifier are non-null.
+         *
+         * @param mode authoritative dispatch mode for the hook method
+         * @param synchronousVoid {@code true} when the method is one of the 13 synchronous {@code void} hooks
+         * @param diagnosticName preformatted {@code <DeclaringInterfaceSimpleName>#<methodName>} identifier
+         */
+        public HookDispatchMetadata {
+            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(diagnosticName, "diagnosticName");
+        }
+    }
+
     private static final Set<Class<?>> HOOK_INTERFACES = resolveHookInterfaces();
 
     private static final Set<HookMethodKey> SYNCHRONOUS_VOID_HOOKS = resolveSynchronousVoidHooks();
+
+    private static final Map<Method, HookDispatchMetadata> METHOD_METADATA = buildMethodMetadata();
 
     private static Set<Class<?>> resolveHookInterfaces() {
         final LinkedHashSet<Class<?>> interfaces = new LinkedHashSet<>();
@@ -86,6 +112,28 @@ public final class CubismHookDispatchCatalog {
                 new HookMethodKey(animationFileHooks, "beforeSaveAnimation"),
                 new HookMethodKey(animationFileHooks, "beforeCloseAnimation"),
                 new HookMethodKey(semanticOperationHooks, "beforeCubismOperation"));
+    }
+
+    private static Map<Method, HookDispatchMetadata> buildMethodMetadata() {
+        final Map<Method, HookDispatchMetadata> metadata = new HashMap<>(128);
+        for (final Class<?> iface : HOOK_INTERFACES) {
+            final String simpleName = iface.getSimpleName();
+            for (final Method method : iface.getDeclaredMethods()) {
+                if (method.isSynthetic() || method.isBridge()) {
+                    continue;
+                }
+                final Class<?> returnType = method.getReturnType();
+                final boolean isVoid = returnType == void.class || returnType == Void.class;
+                final boolean syncVoid =
+                        isVoid && SYNCHRONOUS_VOID_HOOKS.contains(new HookMethodKey(iface, method.getName()));
+                final DispatchMode mode = !isVoid
+                        ? DispatchMode.SYNC_TRANSFORM
+                        : (syncVoid ? DispatchMode.SYNC_VOID : DispatchMode.ASYNC_OBSERVE);
+                final String diagnosticName = simpleName + "#" + method.getName();
+                metadata.put(method, new HookDispatchMetadata(mode, syncVoid, diagnosticName));
+            }
+        }
+        return Map.copyOf(metadata);
     }
 
     private static Class<?> requireHookInterface(final String simpleName) {
@@ -119,6 +167,18 @@ public final class CubismHookDispatchCatalog {
     }
 
     /**
+     * Returns the precomputed dispatch metadata for a declared {@link dev.turboism.sdk.cubism.CubismPlugin}
+     * hook method without allocating temporary keys or strings.
+     *
+     * @param method hook interface method, may be {@code null}
+     * @return precomputed {@link HookDispatchMetadata}, or {@code null} when {@code method} is not
+     *     declared on one of the 8 {@code *Hooks} interfaces
+     */
+    public static HookDispatchMetadata metadata(final Method method) {
+        return method == null ? null : METHOD_METADATA.get(method);
+    }
+
+    /**
      * Reports whether {@code method} is one of the 13 declared synchronous {@code void} hooks.
      *
      * @param method hook interface method, may be {@code null}
@@ -128,7 +188,8 @@ public final class CubismHookDispatchCatalog {
         if (method == null) {
             return false;
         }
-        return SYNCHRONOUS_VOID_HOOKS.contains(new HookMethodKey(method.getDeclaringClass(), method.getName()));
+        final HookDispatchMetadata entry = METHOD_METADATA.get(method);
+        return entry != null && entry.synchronousVoid();
     }
 
     /**
@@ -141,15 +202,11 @@ public final class CubismHookDispatchCatalog {
      */
     public static DispatchMode classify(final Method method) {
         Objects.requireNonNull(method, "method");
-        final Class<?> declaring = method.getDeclaringClass();
-        if (!HOOK_INTERFACES.contains(declaring)) {
+        final HookDispatchMetadata entry = METHOD_METADATA.get(method);
+        if (entry == null) {
             throw new IllegalArgumentException("Method is not declared on a CubismPlugin hook interface: " + method);
         }
-        final Class<?> returnType = method.getReturnType();
-        if (returnType != void.class && returnType != Void.class) {
-            return DispatchMode.SYNC_TRANSFORM;
-        }
-        return isSynchronousVoidHook(method) ? DispatchMode.SYNC_VOID : DispatchMode.ASYNC_OBSERVE;
+        return entry.mode();
     }
 
     /**
@@ -161,6 +218,10 @@ public final class CubismHookDispatchCatalog {
      */
     public static String diagnosticName(final Method method) {
         Objects.requireNonNull(method, "method");
+        final HookDispatchMetadata entry = METHOD_METADATA.get(method);
+        if (entry != null) {
+            return entry.diagnosticName();
+        }
         return method.getDeclaringClass().getSimpleName() + "#" + method.getName();
     }
 }
