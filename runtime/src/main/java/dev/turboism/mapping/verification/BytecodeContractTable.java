@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -1276,17 +1277,13 @@ public final class BytecodeContractTable {
     }
 
     private static String requireString(final Map<String, Object> obj, final String key, final String source) {
-        if (!obj.containsKey(key) || obj.get(key) == null) {
-            throw new IllegalStateException("missing required string field '" + key + "' in " + source);
-        }
-        return asNonBlankString(obj.get(key), key, source);
+        return RuntimeJsonFields.requireNonBlankString(
+                obj, key, msg -> new IllegalStateException(msg + " in " + source));
     }
 
     private static String optionalString(final Map<String, Object> obj, final String key, final String source) {
-        if (!obj.containsKey(key) || obj.get(key) == null) {
-            return null;
-        }
-        return asNonBlankString(obj.get(key), key, source);
+        return RuntimeJsonFields.optionalNonBlankString(
+                obj, key, msg -> new IllegalStateException(msg + " in " + source));
     }
 
     private static String optionalVersion(
@@ -1375,18 +1372,13 @@ public final class BytecodeContractTable {
     }
 
     private static int requireNonNegativeInt(final Map<String, Object> obj, final String key, final String source) {
-        if (!obj.containsKey(key) || obj.get(key) == null) {
-            throw new IllegalStateException("missing required integer field '" + key + "' in " + source);
-        }
-        return asNonNegativeInt(obj.get(key), key, source);
+        return RuntimeJsonFields.requireNonNegativeInt(
+                obj, key, msg -> new IllegalStateException(msg + " in " + source));
     }
 
     private static Map<String, Object> requireObject(
             final Map<String, Object> obj, final String key, final String source) {
-        if (!obj.containsKey(key) || obj.get(key) == null) {
-            throw new IllegalStateException("missing required object field '" + key + "' in " + source);
-        }
-        return asObject(obj.get(key), key, source);
+        return RuntimeJsonFields.requireObject(obj, key, msg -> new IllegalStateException(msg + " in " + source));
     }
 
     // JSON object maps parsed by Json.parse always use String keys.

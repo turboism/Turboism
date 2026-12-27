@@ -6,6 +6,7 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -1198,11 +1199,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     }
 
     private void flushDeferredUpdatesAsyncOrEdt() {
-        if (SwingUtilities.isEventDispatchThread()) {
-            flushDeferredUpdatesOnEdt();
-        } else {
-            SwingUtilities.invokeLater(this::flushDeferredUpdatesOnEdt);
-        }
+        EdtDispatch.post("edit drag flush deferred updates", this::flushDeferredUpdatesOnEdt);
     }
 
     private void flushDeferredUpdatesOnEdt() {

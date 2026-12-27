@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -182,10 +183,10 @@ public final class McpShapeCopyPasteTools {
 
     private Map<String, Object> blendPaste(final Map<String, Object> args) {
         try {
-            final String sessionId = requiredString(args, "sessionId");
+            final String sessionId = McpToolArgParsers.requiredTrimmedText(args, "sessionId");
             final List<String> targetObjectIds = requiredStringList(args, "targetObjectIds");
-            final float blendWeight = requiredFloat(args, "blendWeight");
-            final boolean overwriteKeyform = requiredBoolean(args, "overwriteKeyform");
+            final float blendWeight = McpToolArgParsers.requiredFloat(args, "blendWeight");
+            final boolean overwriteKeyform = McpToolArgParsers.requiredBoolean(args, "overwriteKeyform");
             final ShapeCopyPasteResult result = service()
                     .blendPaste(new ShapeBlendPasteRequest(sessionId, targetObjectIds, blendWeight, overwriteKeyform));
             return envelope(resultMap(result));
@@ -196,10 +197,10 @@ public final class McpShapeCopyPasteTools {
 
     private Map<String, Object> mappedPaste(final Map<String, Object> args) {
         try {
-            final String sessionId = requiredString(args, "sessionId");
+            final String sessionId = McpToolArgParsers.requiredTrimmedText(args, "sessionId");
             final List<ShapeMappedPastePair> mappings = requiredMappings(args);
-            final float blendWeight = requiredFloat(args, "blendWeight");
-            final boolean overwriteKeyform = requiredBoolean(args, "overwriteKeyform");
+            final float blendWeight = McpToolArgParsers.requiredFloat(args, "blendWeight");
+            final boolean overwriteKeyform = McpToolArgParsers.requiredBoolean(args, "overwriteKeyform");
             final ShapeCopyPasteResult result = service()
                     .mappedPaste(new ShapeMappedPasteRequest(sessionId, mappings, blendWeight, overwriteKeyform));
             return envelope(resultMap(result));
@@ -210,9 +211,9 @@ public final class McpShapeCopyPasteTools {
 
     private Map<String, Object> constraintPaste(final Map<String, Object> args) {
         try {
-            final String sourceObjectId = requiredString(args, "sourceObjectId");
+            final String sourceObjectId = McpToolArgParsers.requiredTrimmedText(args, "sourceObjectId");
             final List<String> targetObjectIds = requiredStringList(args, "targetObjectIds");
-            final boolean overwriteExisting = optionalBoolean(args, "overwriteExisting", true);
+            final boolean overwriteExisting = McpToolArgParsers.optionalBoolean(args, "overwriteExisting", true);
             final ShapeCopyPasteResult result = service()
                     .constraintPaste(
                             new ShapeConstraintPasteRequest(sourceObjectId, targetObjectIds, overwriteExisting));
@@ -224,15 +225,15 @@ public final class McpShapeCopyPasteTools {
 
     private Map<String, Object> pasteBlendSettings(final Map<String, Object> args) {
         try {
-            final String action = requiredString(args, "action");
+            final String action = McpToolArgParsers.requiredTrimmedText(args, "action");
             final PasteBlendSettingsSnapshot snapshot =
                     switch (action) {
                         case "get" -> service().pasteBlendSettings();
                         case "set" ->
                             service()
                                     .updatePasteBlendSettings(
-                                            requiredBoolean(args, "overwriteKeyform"),
-                                            requiredFloat(args, "blendWeight"));
+                                            McpToolArgParsers.requiredBoolean(args, "overwriteKeyform"),
+                                            McpToolArgParsers.requiredFloat(args, "blendWeight"));
                         default -> throw new IllegalArgumentException("action must be 'get' or 'set'");
                     };
             final Map<String, Object> out = new LinkedHashMap<>();
@@ -279,14 +280,6 @@ public final class McpShapeCopyPasteTools {
         return envelope(out);
     }
 
-    private static String requiredString(final Map<String, Object> args, final String key) {
-        final Object value = args == null ? null : args.get(key);
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " must be a non-blank string");
-        }
-        return text.strip();
-    }
-
     private static List<String> requiredStringList(final Map<String, Object> args, final String key) {
         final Object value = args == null ? null : args.get(key);
         if (!(value instanceof List<?> raw) || raw.isEmpty()) {
@@ -324,34 +317,6 @@ public final class McpShapeCopyPasteTools {
             out.add(new ShapeMappedPastePair(srcText.strip(), dstText.strip()));
         }
         return out;
-    }
-
-    private static float requiredFloat(final Map<String, Object> args, final String key) {
-        final Object value = args == null ? null : args.get(key);
-        if (!(value instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a number");
-        }
-        final float result = number.floatValue();
-        if (!Float.isFinite(result)) {
-            throw new IllegalArgumentException(key + " must be finite");
-        }
-        return result;
-    }
-
-    private static boolean requiredBoolean(final Map<String, Object> args, final String key) {
-        final Object value = args == null ? null : args.get(key);
-        if (!(value instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static boolean optionalBoolean(
-            final Map<String, Object> args, final String key, final boolean defaultValue) {
-        if (args == null || !args.containsKey(key)) {
-            return defaultValue;
-        }
-        return requiredBoolean(args, key);
     }
 
     private static Map<String, Object> copyInputSchema() {

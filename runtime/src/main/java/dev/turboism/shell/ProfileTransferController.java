@@ -10,6 +10,7 @@ import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.keybinding.KeybindingStore;
 import dev.turboism.keybinding.RuntimeKeybindingService;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -589,7 +590,7 @@ final class ProfileTransferController {
                     BorderFactory.createLineBorder(restartColors.border()),
                     BorderFactory.createEmptyBorder(8, 10, 8, 10)));
             final JLabel notice = new JLabel("<html><body style='width: 500px'>"
-                    + escapeHtml(text(PREVIEW_RESTART_NOTICE_KEY))
+                    + TurboismCardPageView.escapeHtml(text(PREVIEW_RESTART_NOTICE_KEY))
                     + "</body></html>");
             notice.setForeground(restartColors.foreground());
             notice.setFont(notice.getFont().deriveFont(Font.BOLD));
@@ -993,10 +994,6 @@ final class ProfileTransferController {
 
     private static void appendHeading(final StringBuilder out, final String heading) {
         out.append(heading).append('\n');
-    }
-
-    private static String escapeHtml(final String raw) {
-        return raw.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private String text(final String key) {

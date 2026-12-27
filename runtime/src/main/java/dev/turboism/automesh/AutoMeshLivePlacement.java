@@ -12,7 +12,6 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 
 /**
  * Re-runs the host's own live-update route after the selector row stores a change.
@@ -58,11 +57,7 @@ final class AutoMeshLivePlacement {
             return;
         }
         final Runnable task = () -> apply(container, diagnostics);
-        if (SwingUtilities.isEventDispatchThread()) {
-            task.run();
-        } else {
-            EdtDispatch.post(POST_LABEL, task);
-        }
+        EdtDispatch.post(POST_LABEL, task);
     }
 
     private static void apply(final Object container, final Consumer<String> diagnostics) {

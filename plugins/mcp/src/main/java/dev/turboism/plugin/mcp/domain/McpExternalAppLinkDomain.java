@@ -5,6 +5,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -136,7 +137,7 @@ public final class McpExternalAppLinkDomain {
     }
 
     private Map<String, Object> dispatchRead(final Map<String, Object> args) {
-        final String action = requiredText(args, "action", 64);
+        final String action = McpToolArgParsers.requiredTrimmedText(args, "action", 64);
         try {
             final ExternalAppLinkService service = cubism.externalAppLink();
             return switch (action) {
@@ -178,8 +179,10 @@ public final class McpExternalAppLinkDomain {
                     yield Collections.unmodifiableMap(out);
                 }
                 case "get_auth" -> {
-                    final String token = requiredText(args, "clientToken", McpExternalAppLinkSchemas.MAX_TOKEN_LENGTH);
-                    final String origin = optionalText(args, "origin", McpExternalAppLinkSchemas.MAX_ORIGIN_LENGTH);
+                    final String token = McpToolArgParsers.requiredTrimmedText(
+                            args, "clientToken", McpExternalAppLinkSchemas.MAX_TOKEN_LENGTH);
+                    final String origin = McpToolArgParsers.optionalTrimmedText(
+                            args, "origin", McpExternalAppLinkSchemas.MAX_ORIGIN_LENGTH);
                     final ExternalAppAuthState auth = service.getAuth(token, origin);
                     final Map<String, Object> out = new LinkedHashMap<>();
                     out.put("ok", true);
@@ -196,7 +199,7 @@ public final class McpExternalAppLinkDomain {
     }
 
     private Map<String, Object> dispatchWrite(final Map<String, Object> args) {
-        final String action = requiredText(args, "action", 64);
+        final String action = McpToolArgParsers.requiredTrimmedText(args, "action", 64);
         try {
             final ExternalAppLinkService service = cubism.externalAppLink();
             final ExternalAppOperationResult result =
@@ -205,18 +208,18 @@ public final class McpExternalAppLinkDomain {
                         case "stop" -> service.stop();
                         case "restart" -> service.restart(readConfig(args));
                         case "set_auth" -> {
-                            final String token =
-                                    requiredText(args, "clientToken", McpExternalAppLinkSchemas.MAX_TOKEN_LENGTH);
-                            final String origin =
-                                    optionalText(args, "origin", McpExternalAppLinkSchemas.MAX_ORIGIN_LENGTH);
-                            final boolean authorized = requiredBoolean(args, "authorized");
+                            final String token = McpToolArgParsers.requiredTrimmedText(
+                                    args, "clientToken", McpExternalAppLinkSchemas.MAX_TOKEN_LENGTH);
+                            final String origin = McpToolArgParsers.optionalTrimmedText(
+                                    args, "origin", McpExternalAppLinkSchemas.MAX_ORIGIN_LENGTH);
+                            final boolean authorized = McpToolArgParsers.requiredBoolean(args, "authorized");
                             yield service.setAuth(token, origin, authorized);
                         }
                         case "revoke_auth" -> {
-                            final String token =
-                                    requiredText(args, "clientToken", McpExternalAppLinkSchemas.MAX_TOKEN_LENGTH);
-                            final String origin =
-                                    optionalText(args, "origin", McpExternalAppLinkSchemas.MAX_ORIGIN_LENGTH);
+                            final String token = McpToolArgParsers.requiredTrimmedText(
+                                    args, "clientToken", McpExternalAppLinkSchemas.MAX_TOKEN_LENGTH);
+                            final String origin = McpToolArgParsers.optionalTrimmedText(
+                                    args, "origin", McpExternalAppLinkSchemas.MAX_ORIGIN_LENGTH);
                             yield service.revokeAuth(token, origin);
                         }
                         case "save_auth" -> service.saveAuth();
@@ -247,8 +250,8 @@ public final class McpExternalAppLinkDomain {
     }
 
     private static ExternalAppLinkConfig readConfig(final Map<String, Object> args) {
-        final int port = optionalInt(args, "port", DEFAULT_PORT);
-        final boolean allowRemote = optionalBoolean(args, "allowRemote", false);
+        final int port = McpToolArgParsers.optionalInt(args, "port", DEFAULT_PORT);
+        final boolean allowRemote = McpToolArgParsers.optionalBoolean(args, "allowRemote", false);
         return new ExternalAppLinkConfig(port, allowRemote);
     }
 
@@ -461,66 +464,5 @@ public final class McpExternalAppLinkDomain {
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 RESET_AUTH_SUPPORTED_VERSIONS,
                                 "Reset external-application authorization table via CExternalAppAuthManager.reset() (Cubism 5.1.02+).")));
-    }
-
-    private static String requiredText(final Map<String, Object> args, final String key, final int maxLength) {
-        final Object raw = args.get(key);
-        if (!(raw instanceof String text)) {
-            throw new IllegalArgumentException(key + " is required and must be a string");
-        }
-        final String trimmed = text.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(key + " must not be blank");
-        }
-        if (trimmed.length() > maxLength) {
-            throw new IllegalArgumentException(key + " exceeds maximum length " + maxLength);
-        }
-        return trimmed;
-    }
-
-    private static String optionalText(final Map<String, Object> args, final String key, final int maxLength) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof String text)) {
-            throw new IllegalArgumentException(key + " must be a string");
-        }
-        final String trimmed = text.trim();
-        if (trimmed.length() > maxLength) {
-            throw new IllegalArgumentException(key + " exceeds maximum length " + maxLength);
-        }
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static boolean requiredBoolean(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (!(raw instanceof Boolean value)) {
-            throw new IllegalArgumentException(key + " is required and must be a boolean");
-        }
-        return value;
-    }
-
-    private static boolean optionalBoolean(
-            final Map<String, Object> args, final String key, final boolean defaultValue) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return defaultValue;
-        }
-        if (!(raw instanceof Boolean value)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return value;
-    }
-
-    private static int optionalInt(final Map<String, Object> args, final String key, final int defaultValue) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return defaultValue;
-        }
-        if (!(raw instanceof Number value)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        return value.intValue();
     }
 }

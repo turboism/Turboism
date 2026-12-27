@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -954,45 +955,21 @@ public final class HostBindingTable {
     }
 
     private static String requireString(final Map<String, Object> obj, final String key, final String source) {
-        final String value = optionalString(obj, key, source);
-        if (value == null) {
-            throw new IllegalStateException("missing required string '" + key + "' in " + source);
-        }
-        return value;
+        return RuntimeJsonFields.requireString(obj, key, msg -> new IllegalStateException(msg + " in " + source));
     }
 
     private static String optionalString(final Map<String, Object> obj, final String key, final String source) {
-        final Object value = obj.get(key);
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof String str) {
-            return str;
-        }
-        throw new IllegalStateException("expected string for '" + key + "' in " + source);
+        return RuntimeJsonFields.optionalString(obj, key, msg -> new IllegalStateException(msg + " in " + source));
     }
 
     private static Integer requireInt(final Map<String, Object> obj, final String key, final String source) {
-        final Object value = obj.get(key);
-        if (value instanceof Integer i) {
-            return i;
-        }
-        if (value instanceof Long l && l >= Integer.MIN_VALUE && l <= Integer.MAX_VALUE) {
-            return l.intValue();
-        }
-        throw new IllegalStateException("missing or non-integer '" + key + "' in " + source);
+        return RuntimeJsonFields.requireInt(obj, key, msg -> new IllegalStateException(msg + " in " + source));
     }
 
     private static boolean optionalBoolean(
             final Map<String, Object> obj, final String key, final boolean fallback, final String source) {
-        final Object value = obj.get(key);
-        if (value == null) {
-            return fallback;
-        }
-        if (value instanceof Boolean b) {
-            return b;
-        }
-        throw new IllegalStateException("expected boolean for '" + key + "' in " + source);
+        return RuntimeJsonFields.optionalBoolean(
+                obj, key, fallback, msg -> new IllegalStateException(msg + " in " + source));
     }
 
     private static Map<String, ?> parseJsonObject(final String json, final String source) {

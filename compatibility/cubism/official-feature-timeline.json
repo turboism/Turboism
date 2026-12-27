@@ -191,7 +191,8 @@
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/",
    "relatedCapabilities": [
     "cubism.editor-model.parameter-controller.read",
-    "cubism.editor-model.parameter-controller.write"
+    "cubism.editor-model.parameter-controller.write",
+    "cubism.editor-model.parameter-controller.timeline"
    ],
    "relatedCommands": [
     "EditorCommand.PARAM_CONTROLLER_CONVERT_TO_LINE_PARAM_CTRL",
@@ -206,7 +207,11 @@
    ],
    "relatedSdkApis": [
     "dev.turboism.sdk.cubism.model.ParameterControllers",
-    "dev.turboism.sdk.cubism.model.ParameterControllerMarker"
+    "dev.turboism.sdk.cubism.model.ParameterControllerMarker",
+    "dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect",
+    "dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerTracks()",
+    "dev.turboism.sdk.cubism.model.AnimationTrack#parameterControllers()",
+    "dev.turboism.sdk.cubism.model.AnimationTrack#paramCtrlGroupsEffect()"
    ]
   },
   {
@@ -503,6 +508,20 @@
    "relatedSdkApis": [
     "dev.turboism.sdk.cubism.model.Deformers#applyToChildren()"
    ]
+  },
+  {
+   "id": "param-controller-group-blend",
+   "introducedIn": "5.3.00",
+   "nameZh": "参数控制器分组混合权重曲线",
+   "nameEn": "Parameter controller group blend-weight curve",
+   "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/",
+   "relatedCapabilities": [
+    "cubism.editor-model.parameter-controller.group-blend"
+   ],
+   "relatedSdkApis": [
+    "dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute()"
+   ],
+   "notes": "CMvEffect_ParamCtrlGroups#findParamCtrlGroupBlendAttr introduced in 5.3.00."
   }
  ]
 }

@@ -86,6 +86,38 @@ SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("cubism.editor-model.parameter-controller.select-lock",),
     ),
     (
+        "dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute",
+        ("cubism.editor-model.parameter-controller.group-blend",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect",
+        ("cubism.editor-model.parameter-controller.timeline",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationTrack#paramCtrlGroupsEffect",
+        ("cubism.editor-model.parameter-controller.timeline",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationTrack#parameterControllers",
+        ("cubism.editor-model.parameter-controller.read",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerTracks",
+        ("cubism.editor-model.parameter-controller.timeline",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationScene#parameterControllerCalculationOrder",
+        ("cubism.editor-model.parameter-controller.read",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationScene#setParameterControllerCalculationOrder",
+        ("cubism.editor-model.parameter-controller.write",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.AnimationScene#previewBakeParameterControllers",
+        ("cubism.editor-model.parameter-controller.write",),
+    ),
+    (
         "dev.turboism.sdk.cubism.model.ParameterController",
         (
             "cubism.editor-model.parameter-controller.read",

@@ -8,6 +8,7 @@ import static dev.turboism.plugin.mcp.support.McpToolArgParsers.requiredTrimmedT
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -251,7 +252,7 @@ public final class McpOwMotionTools {
                     yield envelope(out);
                 }
                 case ACTION_LIST -> {
-                    final String groupName = optionalRawString(args, ARG_GROUP_NAME);
+                    final String groupName = McpToolArgParsers.optionalRawString(args, ARG_GROUP_NAME, MAX_NAME_LENGTH);
                     final List<MotionSnapshot> motions = groupName == null
                             ? execution.ui(() -> service().listMotions())
                             : execution.ui(() -> service().listMotions(groupName));
@@ -263,7 +264,7 @@ public final class McpOwMotionTools {
                     yield envelope(motionPayload(action, motion));
                 }
                 case ACTION_IMPORT -> {
-                    final String groupName = optionalRawString(args, ARG_GROUP_NAME);
+                    final String groupName = McpToolArgParsers.optionalRawString(args, ARG_GROUP_NAME, MAX_NAME_LENGTH);
                     final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                     final String session = McpRequestRegistry.currentSessionId();
                     try (McpFileGrantDomain.Lease lease =
@@ -275,7 +276,8 @@ public final class McpOwMotionTools {
                 }
                 case ACTION_ASSIGN_GROUP -> {
                     final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
-                    final String targetGroup = optionalRawString(args, ARG_TARGET_GROUP_NAME);
+                    final String targetGroup =
+                            McpToolArgParsers.optionalRawString(args, ARG_TARGET_GROUP_NAME, MAX_NAME_LENGTH);
                     final MotionSnapshot updated =
                             execution.ui(() -> service().assignGroup(motionId, targetGroup == null ? "" : targetGroup));
                     yield envelope(motionPayload(action, updated));
@@ -432,20 +434,6 @@ public final class McpOwMotionTools {
         out.put("text", msg.text());
         out.put("addedTimeMs", msg.addedTimeMs());
         return out;
-    }
-
-    private static String optionalRawString(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof String text)) {
-            throw new IllegalArgumentException(key + " must be a string");
-        }
-        if (text.length() > MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException(key + " exceeds maximum length " + MAX_NAME_LENGTH);
-        }
-        return text;
     }
 
     private static Map<String, Object> inputSchema() {

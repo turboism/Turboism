@@ -142,6 +142,43 @@ class PerformanceProbeMethodTransformerTest {
         }
     }
 
+    @Test
+    void weaveListenerFailuresDoNotDiscardTransformedBytecodeOrBlockRemainingListeners() {
+        final var target = new PerformanceProbeMethodTransformer.Target(
+                "fixture/RenderTarget", "render", "(Z)V", PerformanceProbeMetric.RENDER_SCENE);
+        final var transformer = new PerformanceProbeMethodTransformer(null, null, List.of(target));
+        final List<String> observed = new java.util.ArrayList<>();
+
+        transformer.addWeaveListener(() -> {
+            observed.add("first");
+            throw new IllegalStateException("weave runtime failure");
+        });
+        transformer.addWeaveListener(() -> {
+            observed.add("second");
+            throw new NoClassDefFoundError("weave.MissingType");
+        });
+        transformer.addWeaveListener(() -> observed.add("third"));
+
+        final byte[] transformed =
+                transformer.transform(null, null, "fixture/RenderTarget", null, null, fixtureClass());
+        assertNotNull(transformed);
+        assertEquals(List.of("first", "second", "third"), observed);
+    }
+
+    @Test
+    void weaveListenerPropagatesVirtualMachineError() {
+        final var target = new PerformanceProbeMethodTransformer.Target(
+                "fixture/RenderTarget", "render", "(Z)V", PerformanceProbeMetric.RENDER_SCENE);
+        final var transformer = new PerformanceProbeMethodTransformer(null, null, List.of(target));
+        transformer.addWeaveListener(() -> {
+            throw new OutOfMemoryError("synthetic weave oom");
+        });
+
+        assertThrows(
+                OutOfMemoryError.class,
+                () -> transformer.transform(null, null, "fixture/RenderTarget", null, null, fixtureClass()));
+    }
+
     private static void installCarrier(final PerformanceProbeRecorder recorder) throws Exception {
         final Class<?> callback = Class.forName("dev.turboism.bootstrap.carrier.PerformanceProbeCallback");
         final Object proxy = Proxy.newProxyInstance(
