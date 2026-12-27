@@ -54,7 +54,7 @@ Semantic event lifecycle
 
 **Active workflow focus:**
 
-- **3D character workflow (`plugins/model-import-3d`)**: Standalone 3D viewing and editable native glTF/GLB/OBJ import (including Blend Shape Morph Targets, structural Parts, nested Warp parents, Undo/Redo, and save/reopen) pass on Cubism 5.3.05. Remaining work focuses on angle-conditioned depth/pose corrections for non-neutral yaw/pitch views and optional anatomical/rigging presets.
+- **3D character workflow (`plugins/model-import-3d`)**: Standalone 3D viewing and editable native glTF/GLB/OBJ import (including Blend Shape Morph Targets, structural Parts, nested Warp parents, Undo/Redo, and save/reopen) pass on Cubism 5.3.04 (declared compatible through 5.3.05). Remaining work focuses on angle-conditioned depth/pose corrections for non-neutral yaw/pitch views and optional anatomical/rigging presets.
 - **Cross-version parity**: Keep bundled plugins verified on Tier-1 Cubism hosts (`5.2.03` and `5.3.02+`) and expand automated host-probe coverage where gaps remain in [the plugin matrix](../compatibility/cubism/plugins.md).
 
 ### Track F — Hook and render ingress

@@ -183,11 +183,12 @@ final class McpPluginDevelopmentGuideTest {
         assertTrue(
                 guide.contains("Phase-aware callback cleanup"),
                 "Guide must document phase-aware init()/enable() callback cleanup boundaries");
+        assertFalse(
+                guide.contains("EventBus.subscribeDescriptor"),
+                "Guide must not reference internal EventBus.subscribeDescriptor wire overload");
         assertTrue(
-                guide.contains("`EventBus.subscribeDescriptor`"),
-                "Guide must document EventBus.subscribeDescriptor bridging");
-        assertTrue(
-                guide.contains("`no_failure_interception`"), "Guide must document the no_failure_interception option");
+                guide.contains("`no_failure_interception=True`") && guide.contains("`@ExceptionAdvice`"),
+                "Guide must document @subscribe_event(..., no_failure_interception=True) skipping @ExceptionAdvice failure interception");
         assertTrue(
                 guide.contains("`scripts/python-sdk-static-permission-manifest.json`"),
                 "Guide must reference scripts/python-sdk-static-permission-manifest.json for static SDK permission gating");

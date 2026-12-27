@@ -80,7 +80,7 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 ### プラグインの作成、有効化、アップロード
 
 - **ACP で作成**：クイックコマンドまたは直接の指示でプラグインを作成できます。エージェントは `turboism://guides/plugin-development` を参照し、公式ドキュメントと公開 SDK に沿ってローカルプロジェクトへファイルを生成します。Java プラグインは `dev.turboism:sdk` を `compileOnly` で参照し、Python プラグインおよびスクリプトは Python 3.10+ と `turboism-sdk` を使用します。
-- **Python マニフェスト**：Python プラグインは `"schemaVersion": 3`（`3`〜`5` 対応、既定 `3`）、`"language": "py"`、および相対 `entry` ファイルまたは `entry: "file.py:Symbol"` を含む `plugin.json` を使用します。Python スクリプトは `<turboism.home>/scripts/<script-dir>/` 配下の `script.json`（`"schemaVersion": 2`）を使用します。
+- **Python マニフェスト**：Python プラグインは `"schemaVersion": 3`（`3`〜`5` 対応、既定 `3`；レガシー `2` も非推奨警告付きで受理）、`"language": "py"`、および相対 `entry` ファイルまたは `entry: "file.py:Symbol"` を含む `plugin.json` を使用します。Python スクリプトは `<turboism.home>/scripts/<script-dir>/` 配下の `script.json`（`"schemaVersion": 2`）を使用します。
 - **パッケージ化・有効化・提出**：Java プラグインは JAR、Python プラグインは ZIP にパッケージ化し、**Turboism → プラグイン管理… → インストール** から導入します。公開時は [プラグインディレクトリ提出ページ](https://turboism.dev/plugins/submit) の直接アップロードまたは GitHub Release インポートから事前検証と審査 PR を作成できます。エージェントはプロジェクト外への書き込み、ローカルプラグインの有効化、外部サービスへのアップロードを行う前に必ずユーザー承認を求めます。
 
 ### 画像とファイル

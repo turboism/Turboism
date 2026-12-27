@@ -83,7 +83,7 @@ interface: swing
 ### 插件编写、启用与上传
 
 - **通过 ACP 编写**：使用 **创建新插件**，或直接向 Agent 描述需求。Agent 会阅读 `turboism://guides/plugin-development`，遵循官方文档与公开 SDK，并在本地项目文件夹中写入文件。Java 插件以 `compileOnly` 方式针对 `dev.turboism:sdk` 编译。Python 插件与脚本使用 Python 3.10+ 及生成的 `turboism-sdk`。
-- **Python 清单**：Python 插件使用 `plugin.json`，其中默认包含 `"schemaVersion": 3`（兼容 `3` 至 `5`）、`"language": "py"`，以及相对 `entry` 文件或 `entry: "file.py:Symbol"`。Python 脚本使用位于 `<turboism.home>/scripts/<script-dir>/` 的 `script.json`，其中包含 `"schemaVersion": 2`。
+- **Python 清单**：Python 插件使用 `plugin.json`，其中默认包含 `"schemaVersion": 3`（兼容 `3` 至 `5`，仍接受旧版 `2` 并输出弃用警告）、`"language": "py"`，以及相对 `entry` 文件或 `entry: "file.py:Symbol"`。Python 脚本使用位于 `<turboism.home>/scripts/<script-dir>/` 的 `script.json`，其中包含 `"schemaVersion": 2`。
 - **打包结果**：Java 插件通过模板 Gradle 构建生成 JAR。Python 插件生成 ZIP，`plugin.json` 位于根目录或唯一顶层文件夹内。运行时会在安装前校验清单、权限、API 范围与入口文件，并拒绝不安全的 ZIP 路径。
 - **启用插件**：打开 **Turboism → 插件管理…**，选择 **安装** 并选中 JAR 或 ZIP 文件，确认本地／未验证来源提示。声明 `hotReload` 的插件可立即生效，其余插件需重启 Cubism。使用 **启用** 或 **禁用** 修改目标状态，并在重启后确认实际状态。经用户批准的手动 Python 备用方式：将完整插件文件夹复制到 `<turboism.home>/plugins/<plugin-dir>/`，确认 `disabledPlugins` 中没有该插件 ID，然后重启 Cubism。脚本无需启用操作，将脚本文件夹放入 `<turboism.home>/scripts/` 并通过 `ScriptService` 调用即可。
 - **提交或上传插件**：使用 **提交插件** 对 ID、版本、清单、语言、权限、许可证、README、兼容性和测试证据进行提交前检查。通过[插件目录提交页面](https://turboism.dev/plugins/submit)的直接上传或 GitHub Release 导入提交包。向导会运行预检并打开审核 PR。插件目录采用审核制，提交不保证收录。

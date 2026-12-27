@@ -79,7 +79,7 @@ interface: swing
 ### 플러그인 작성, 활성화 및 업로드
 
 - **ACP로 작성**: **플러그인 만들기**를 사용하거나 에이전트에게 직접 요청합니다. 에이전트는 `turboism://guides/plugin-development`를 읽고 공식 문서와 공개 SDK에 따라 로컬 프로젝트 폴더에 파일을 작성합니다. Java 플러그인은 `compileOnly`로 `dev.turboism:sdk`를 참조하며, Python 플러그인·스크립트는 Python 3.10+와 `turboism-sdk`를 사용합니다.
-- **Python 매니페스트**: Python 플러그인은 `"schemaVersion": 3`(`3`–`5` 지원, 기본값 `3`), `"language": "py"`, 상대 경로 `entry` 파일 또는 `entry: "file.py:Symbol"`을 포함한 `plugin.json`을 사용하며, Python 스크립트는 `<turboism.home>/scripts/<script-dir>/` 아래 `"schemaVersion": 2`의 `script.json`을 사용합니다.
+- **Python 매니페스트**: Python 플러그인은 `"schemaVersion": 3`(`3`–`5` 지원, 기본값 `3`; 레거시 `2`도 지원 중단 경고와 함께 허용), `"language": "py"`, 상대 경로 `entry` 파일 또는 `entry: "file.py:Symbol"`을 포함한 `plugin.json`을 사용하며, Python 스크립트는 `<turboism.home>/scripts/<script-dir>/` 아래 `"schemaVersion": 2`의 `script.json`을 사용합니다.
 - **패키징 및 활성화**: Java 플러그인은 JAR, Python 플러그인은 ZIP으로 패키징한 뒤 **Turboism → 플러그인 관리… → 설치**에서 설치합니다. `hotReload`를 선언한 플러그인은 즉시 적용되며 그 외 플러그인은 Cubism 재시작이 필요합니다.
 - **제출 및 승인 경계**: **플러그인 제출**로 사전 검사를 실행한 뒤 [플러그인 디렉터리 제출 페이지](https://turboism.dev/plugins/submit)에 업로드할 수 있습니다. 에이전트는 프로젝트 외부 쓰기, 로컬 플러그인 활성화, 외부 서비스 업로드 전에 반드시 사용자 승인을 요청해야 하며, ACP는 브라우저 로그인의 GitHub 자격 증명을 절대 수신하지 않습니다.
 

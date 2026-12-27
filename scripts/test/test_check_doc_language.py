@@ -95,6 +95,23 @@ class DocumentPolicyTest(unittest.TestCase):
         with TreeFixture(**{"rigging.md": mixed}) as tree:
             self.assertEqual(["rigging.md"], scanned(tree))
 
+    def test_standalone_backtick_wrapped_prose_still_fails(self):
+        wrapped = (
+            "# Notes\n\n"
+            "`\u672c\u76ee\u5f55\u5b58\u653e\u53ef\u81ea\u52a8\u6267\u884c\u7684\u6d4b\u8bd5\u4ee3\u7801\uff0c\u4e0e\u4eba\u5de5\u63a2\u9488\u8bc1\u636e\u5206\u5f00\u7ba1\u7406\u3002`\n"
+        )
+        with TreeFixture(**{"notes.md": wrapped}) as tree:
+            self.assertEqual(["notes.md"], scanned(tree))
+
+    def test_overlong_backtick_wrapped_prose_with_english_prefix_still_fails(self):
+        long_cjk = (
+            "\u672c\u76ee\u5f55\u5b58\u653e\u53ef\u81ea\u52a8\u6267\u884c\u7684\u6d4b\u8bd5\u4ee3\u7801"
+            * 5
+        )
+        wrapped = f"# Notes\n\nNote: `{long_cjk}`\n"
+        with TreeFixture(**{"notes.md": wrapped}) as tree:
+            self.assertEqual(["notes.md"], scanned(tree))
+
     def test_localized_product_paths_are_exempt(self):
         with TreeFixture(
             **{

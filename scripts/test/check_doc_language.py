@@ -71,18 +71,20 @@ LOCALIZED_FILES = frozenset(
     }
 )
 # A line whose CJK share dominates its Latin letters is translated prose. A quoted
-# native caption or backtick-wrapped CJK search keyword inside an English sentence
-# or glossary row is data and is removed before the ratio is measured, while pure
-# ASCII backtick identifiers stay counted as English.
+# native caption or short backtick-wrapped CJK search keyword inside an English
+# sentence or glossary row is data and is removed before the ratio is measured,
+# while pure ASCII backtick identifiers stay counted as English and standalone or
+# overlong backtick-wrapped CJK prose is still caught.
 _PROSE_RATIO = 0.3
 _MIN_PROSE_CHARS_DOC = 8
 _MIN_PROSE_CHARS_COMMENT = 4
+_MAX_BACKTICK_CJK_LEN = 64
 _CJK_CLASS = (
     r"\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6"
 )
-_QUOTED_CAPTION = re.compile(
-    rf"`[^`\n]*[{_CJK_CLASS}][^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』"
-)
+_QUOTED_CAPTION = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』")
+_BACKTICK_CJK_SPAN = re.compile(rf"`[^`\n]*[{_CJK_CLASS}][^`\n]*`")
+_ENGLISH_WORD = re.compile(r"[A-Za-z]{2,}")
 
 _JAVA_LINE_COMMENT = re.compile(r"//[^\n]*")
 _JAVA_BLOCK_COMMENT = re.compile(r"/\*[\s\S]*?\*/")
@@ -108,13 +110,27 @@ def is_localized(relative: Path) -> bool:
     return bool(_LOCALIZED_PATH.search(text) or _LOCALIZED_NAME.search(relative.name))
 
 
+def _strip_bounded_backtick_cjk(text: str) -> str:
+    """Remove short backtick-wrapped CJK spans only when surrounding English text is present."""
+    stripped = _BACKTICK_CJK_SPAN.sub(
+        lambda match: " " if len(match.group(0)) <= _MAX_BACKTICK_CJK_LEN else match.group(0),
+        text,
+    )
+    if not _ENGLISH_WORD.search(stripped):
+        return text
+    return stripped
+
+
 def is_prose(text: str, minimum: int = _MIN_PROSE_CHARS_DOC) -> bool:
     """Report whether text reads as translated prose rather than an identifier or caption.
 
     A quoted caption is data a probe must match, so it is removed before the ratio
-    is measured; the surrounding prose then decides the verdict.
+    is measured; short backtick-wrapped CJK keywords embedded in English text are
+    similarly removed, while standalone or overlong backtick-wrapped CJK prose is
+    retained so the surrounding prose decides the verdict.
     """
     prose = _QUOTED_CAPTION.sub(" ", text)
+    prose = _strip_bounded_backtick_cjk(prose)
     cjk = len(_CJK.findall(prose))
     if cjk < minimum:
         return False
