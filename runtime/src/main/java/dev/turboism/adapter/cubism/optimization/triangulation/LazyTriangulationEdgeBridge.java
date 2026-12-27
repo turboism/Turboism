@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.core.reflect.ReflectCaches;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -14,7 +14,7 @@ import java.util.function.Function;
  * covers the entire method, including its exceptional exit.
  */
 public final class LazyTriangulationEdgeBridge {
-    private static final String HOST = OptimizationHostNames.HOST;
+    private static final String HOST = OptimizationCommonHostNames.HOST;
     private static final String MESH = "com.live2d.graphics3d.editableMesh.GEditableMesh2";
     private static final ReferenceQueue<ClassLoader> RELEASED = new ReferenceQueue<>();
     private static final Map<LoaderKey, Function<Class<?>, Admission>> PLANS = new HashMap<>();

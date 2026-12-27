@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.scenehandler;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -26,7 +26,7 @@ public record SceneHandlerCacheTarget(HostArtifactDigest digest, String version)
     public static final String INPUT_EVENT_METHOD = "onInputEvent_exe";
 
     /** Descriptor of {@code CEViewContext.onInputEvent_exe(h)}. */
-    public static final String INPUT_EVENT_DESCRIPTOR = OptimizationHostNames.INPUT_EVENT_DESCRIPTOR;
+    public static final String INPUT_EVENT_DESCRIPTOR = OptimizationRenderHostNames.INPUT_EVENT_DESCRIPTOR;
 
     /** Scene entity owner. */
     public static final String ENTITY_OWNER = "com/live2d/graphics3d/entity/GEntity";
@@ -92,7 +92,7 @@ public record SceneHandlerCacheTarget(HostArtifactDigest digest, String version)
     public static final String COMPONENTS_OWNER = "com/live2d/graphics3d/entity/Components";
 
     /** Backing list accessor and mutator name on {@code Components}. */
-    public static final String COMPONENTS_METHOD = OptimizationHostNames.COMPONENTS_METHOD;
+    public static final String COMPONENTS_METHOD = OptimizationRenderHostNames.COMPONENTS_METHOD;
 
     /** Descriptor of {@code Components.a()} returning the backing component list. */
     public static final String COMPONENTS_LIST_DESCRIPTOR = "()Ljava/util/List;";

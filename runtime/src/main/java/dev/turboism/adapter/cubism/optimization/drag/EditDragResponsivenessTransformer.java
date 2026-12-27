@@ -246,7 +246,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                 return null;
             }
             final ClassReader reader = HostClassWriters.newClassReader(reference);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, null);
+            final ClassWriter writer = HostClassWriters.newObjectFrameWriter(reader);
             final boolean[] applied = {false};
             reader.accept(
                     HostClassWriters.preservingClassVersion(reference, new ClassVisitor(Opcodes.ASM9, writer) {
