@@ -391,6 +391,7 @@ url = "http://127.0.0.1:43123/mcp"
 ### 0.68.41
 
 - `PartPackageService` と `UserFileAccessService` のファイル許可に裏打ちされたダイアログなしの `.cmp3` Cubism パーツパッケージ検査・エクスポート・インポートツール（`turboism.documents.inspect_part_package`、`turboism.documents.export_part_package`、`turboism.documents.import_part_package`）を追加しました。
+- `ExternalAppLinkStateChangedEvent` とあわせて `ExternalAppLinkLifecycleEvent.After` を購読し、外部アプリケーション連携のライフサイクル変更時に MCP リソース更新通知をプッシュするようにしました。
 
 ### 0.68.40
 

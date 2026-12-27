@@ -26129,6 +26129,436 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ExternalAppLinkLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "descriptor": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.Descriptor"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ExternalAppLinkLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "before_status": {
+              "annotation": "_sdk_cubism_externalapp.ExternalAppLinkStatus",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "descriptor": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "result": {
+              "annotation": "_sdk_cubism_externalapp.ExternalAppOperationResult",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.Operation"
+              }
+            ],
+            "succeeded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ExternalAppLinkLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "before_status": {
+              "annotation": "_sdk_cubism_externalapp.ExternalAppLinkStatus",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "descriptor": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ExternalAppLinkLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ExternalAppLinkLifecycleEvent.Descriptor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "descriptor"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_externalapp.ExternalAppLinkStatus",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "before_status"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "before_status": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_externalapp.ExternalAppLinkStatus"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "descriptor": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.Descriptor"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ExternalAppLinkLifecycleEvent.Descriptor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "descriptor"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_externalapp.ExternalAppLinkStatus",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "before_status"
+                  }
+                ],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.BeforeVeto.Callback"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkLifecycleEvent.Descriptor": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "allow_remote_connections": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "authorized": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "masked_client_token": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "origin": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "target_port": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "simple": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  }
+                ],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.Descriptor"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ExternalAppLinkLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "descriptor": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "status": {
+              "annotation": "_sdk_cubism_externalapp.ExternalAppLinkStatus",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CLEAR_OLD_AUTH": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$Operation",
+                "CLEAR_OLD_AUTH"
+              ]
+            },
+            "RESET_AUTH": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$Operation",
+                "RESET_AUTH"
+              ]
+            },
+            "RESTART": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$Operation",
+                "RESTART"
+              ]
+            },
+            "REVOKE_AUTH": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$Operation",
+                "REVOKE_AUTH"
+              ]
+            },
+            "SAVE_AUTH": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$Operation",
+                "SAVE_AUTH"
+              ]
+            },
+            "SET_AUTH": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$Operation",
+                "SET_AUTH"
+              ]
+            },
+            "START": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$Operation",
+                "START"
+              ]
+            },
+            "STOP": {
+              "annotation": "ExternalAppLinkLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$Operation",
+                "STOP"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ExternalAppLinkStateChangedEvent": {
           "bases": [
             "SdkRecord",
@@ -29116,6 +29546,9 @@
         }
       },
       "constants": {
+        "Descriptor": {
+          "annotation": null
+        },
         "Kind": {
           "annotation": null
         }
@@ -29130,6 +29563,7 @@
         "DeformerLockEvent",
         "DeformerOpacityEvent",
         "DeformerVisibilityEvent",
+        "Descriptor",
         "DrawableGeometryEvent",
         "DrawableLockEvent",
         "DrawableOpacityEvent",
@@ -29138,6 +29572,7 @@
         "EditorClipboardLifecycleEvent",
         "EditorExitEvent",
         "EditorStartupEvent",
+        "ExternalAppLinkLifecycleEvent",
         "ExternalAppLinkStateChangedEvent",
         "HistoryLifecycleEvent",
         "Kind",
@@ -33190,6 +33625,27 @@
           },
           "is_dataclass": true,
           "methods": {
+            "cancelled": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  },
+                  {
+                    "annotation": "ExternalAppLinkStatus",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "snapshot"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
             "succeeded": [
               {
                 "is_async": false,
@@ -33227,6 +33683,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult$Status",
                 "ALREADY_CONNECTED"
+              ]
+            },
+            "CANCELLED": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult$Status",
+                "CANCELLED"
               ]
             },
             "FAILED": {
@@ -92349,7 +92814,7 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 62
+              "order": 63
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
@@ -92434,6 +92899,12 @@
               "has_default": false,
               "order": 40,
               "value": "turboism.cubism.export.observe"
+            },
+            "TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 59,
+              "value": "turboism.cubism.external-app-link.intercept"
             },
             "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
               "annotation": "Final[str]",
@@ -92558,13 +93029,13 @@
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 61,
+              "order": 62,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 60,
+              "order": 61,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
@@ -92594,7 +93065,7 @@
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 59,
+              "order": 60,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {

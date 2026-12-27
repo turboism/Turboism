@@ -402,6 +402,7 @@ url = "http://127.0.0.1:43123/mcp"
 ### 0.68.41
 
 - 新增由 `PartPackageService` 与 `UserFileAccessService` 文件授权支持的无弹窗 `.cmp3` Cubism 部件包检查、导出和导入工具（`turboism.documents.inspect_part_package`、`turboism.documents.export_part_package`、`turboism.documents.import_part_package`）。
+- 与 `ExternalAppLinkStateChangedEvent` 一同订阅 `ExternalAppLinkLifecycleEvent.After`，在外部应用程序链接生命周期变更时推送 MCP 资源更新通知。
 
 ### 0.68.40
 

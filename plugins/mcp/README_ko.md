@@ -506,6 +506,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 ### 0.68.41
 
 - `PartPackageService`와 `UserFileAccessService` 파일 권한을 기반으로 하는 대화 상자 없는 `.cmp3` Cubism 파츠 패키지 검사·내보내기·가져오기 도구(`turboism.documents.inspect_part_package`, `turboism.documents.export_part_package`, `turboism.documents.import_part_package`)를 추가했습니다.
+- `ExternalAppLinkStateChangedEvent`와 함께 `ExternalAppLinkLifecycleEvent.After`를 구독하여 외부 애플리케이션 링크 수명 주기 변경 시 MCP 리소스 업데이트 알림을 푸시합니다.
 
 ### 0.68.40
 

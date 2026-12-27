@@ -3691,9 +3691,13 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
             for cls in repo_surface.classes.values()
             if "sealed" in cls.flags and cls.display_name.endswith("LifecycleEvent")
         )
-        self.assertGreaterEqual(len(lifecycle_symbols), 10)
+        self.assertGreaterEqual(len(lifecycle_symbols), 11)
         self.assertIn(
             "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",
+            lifecycle_symbols,
+        )
+        self.assertIn(
+            "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent",
             lifecycle_symbols,
         )
         self.assertIn(

@@ -85,7 +85,7 @@
   }, {
     "id": "turboism.network.fetch",
     "scope": "application",
-    "reason": "Allows the typed external-application settings command requested through MCP and binds the Origin-guarded loopback HTTP transport."
+    "reason": "Allows the typed external-application settings command requested through MCP, observes Cubism external-application WebSocket link state and lifecycle events to push MCP resource subscription notifications over SSE without polling, and binds the Origin-guarded loopback HTTP transport."
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",

@@ -674,6 +674,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.41
 
 - Add modal-free `.cmp3` Cubism part package inspection, export, and import tools (`turboism.documents.inspect_part_package`, `turboism.documents.export_part_package`, `turboism.documents.import_part_package`) backed by `PartPackageService` and `UserFileAccessService` grants.
+- Subscribe to `ExternalAppLinkLifecycleEvent.After` alongside `ExternalAppLinkStateChangedEvent` to push MCP resource updates on external-application link lifecycle changes.
 
 ### 0.68.40
 
