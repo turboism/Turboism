@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -118,11 +119,11 @@ final class EditorModelObjectLifecycleSupport {
         String summary = null;
         try {
             final T result = events.runWithinActiveScope(action);
-            succeeded = true;
             if (result != null) {
                 createdRef = Optional.ofNullable(referenceExtractor.apply(result));
                 summary = nameExtractor.apply(result);
             }
+            succeeded = true;
             events.on(
                     ModelObjectLifecycleEvent.Operation.CREATE,
                     kind,
@@ -132,6 +133,7 @@ final class EditorModelObjectLifecycleSupport {
                     nonBlankName(summary));
             return result;
         } catch (RuntimeException failure) {
+            succeeded = false;
             summary = failure.getMessage();
             throw failure;
         } finally {
@@ -186,33 +188,39 @@ final class EditorModelObjectLifecycleSupport {
                     requestedNames.get(i));
         }
         boolean succeeded = false;
-        List<T> created = List.of();
+        final List<Optional<ModelObjectReference>> refs = new ArrayList<>(count);
+        final List<Optional<String>> summaries = new ArrayList<>(count);
         String failureSummary = null;
         try {
-            created = events.runWithinActiveScope(action);
+            final List<T> created = events.runWithinActiveScope(action);
+            for (int i = 0; i < count; i++) {
+                final T item = created != null && i < created.size() ? created.get(i) : null;
+                refs.add(item == null ? Optional.empty() : Optional.ofNullable(referenceExtractor.apply(item)));
+                summaries.add(item == null ? Optional.empty() : nonBlankName(nameExtractor.apply(item)));
+            }
             succeeded = true;
             for (int i = 0; i < count; i++) {
                 final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
-                final T item = created != null && i < created.size() ? created.get(i) : null;
-                final Optional<ModelObjectReference> ref =
-                        item == null ? Optional.empty() : Optional.ofNullable(referenceExtractor.apply(item));
-                final Optional<String> summary =
-                        item == null ? Optional.empty() : nonBlankName(nameExtractor.apply(item));
-                events.on(ModelObjectLifecycleEvent.Operation.CREATE, kind, ref, parent, Optional.empty(), summary);
+                events.on(
+                        ModelObjectLifecycleEvent.Operation.CREATE,
+                        kind,
+                        refs.get(i),
+                        parent,
+                        Optional.empty(),
+                        summaries.get(i));
             }
             return created;
         } catch (RuntimeException failure) {
+            succeeded = false;
             failureSummary = failure.getMessage();
             throw failure;
         } finally {
             for (int i = 0; i < count; i++) {
                 final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
-                final T item = succeeded && created != null && i < created.size() ? created.get(i) : null;
                 final Optional<ModelObjectReference> ref =
-                        item == null ? Optional.empty() : Optional.ofNullable(referenceExtractor.apply(item));
-                final Optional<String> summary = succeeded
-                        ? (item == null ? Optional.empty() : nonBlankName(nameExtractor.apply(item)))
-                        : nonBlankName(failureSummary);
+                        succeeded && i < refs.size() ? refs.get(i) : Optional.empty();
+                final Optional<String> summary =
+                        succeeded && i < summaries.size() ? summaries.get(i) : nonBlankName(failureSummary);
                 events.after(
                         ModelObjectLifecycleEvent.Operation.CREATE,
                         kind,

@@ -72,7 +72,7 @@ public final class MeshEditLifecycleEvents {
      * when no outer scope is already active on the current thread.
      *
      * @param operation mesh-edit operation kind
-     * @param requestedCount number of requested items
+     * @param requestedCount number of requested points or edges, or {@code 1} for whole-mesh operations
      * @param onVetoed supplier producing the result when {@code BeforeVeto} cancels the operation
      * @param action the underlying mesh-edit operation
      * @param succeededPredicate predicate deciding whether the returned result counts as succeeded
@@ -128,7 +128,7 @@ public final class MeshEditLifecycleEvents {
      * Consults the synchronous {@link MeshEditLifecycleEvent.BeforeVeto} state.
      *
      * @param operation mesh-edit operation kind
-     * @param requestedCount number of requested points or edges
+     * @param requestedCount number of requested points or edges, or {@code 1} for whole-mesh operations
      * @return veto reason if cancelled, or empty if admitted
      */
     public Optional<String> veto(final MeshEditLifecycleEvent.Operation operation, final int requestedCount) {
@@ -163,7 +163,7 @@ public final class MeshEditLifecycleEvents {
      * Announces synchronously that an admitted mesh-edit operation is starting.
      *
      * @param operation mesh-edit operation kind
-     * @param requestedCount number of requested points or edges
+     * @param requestedCount number of requested points or edges, or {@code 1} for whole-mesh operations
      */
     public void before(final MeshEditLifecycleEvent.Operation operation, final int requestedCount) {
         publishSync(new MeshEditLifecycleEvent.Before(Objects.requireNonNull(operation, "operation"), requestedCount));
@@ -173,7 +173,7 @@ public final class MeshEditLifecycleEvents {
      * Announces asynchronously that a mesh-edit operation took effect.
      *
      * @param operation mesh-edit operation kind
-     * @param requestedCount number of requested points or edges
+     * @param requestedCount number of requested points or edges, or {@code 1} for whole-mesh operations
      * @param partiallyApplied whether the operation was only partially applied
      */
     public void on(
@@ -188,7 +188,7 @@ public final class MeshEditLifecycleEvents {
      * Announces asynchronously that a mesh-edit operation settled.
      *
      * @param operation mesh-edit operation kind
-     * @param requestedCount number of requested points or edges
+     * @param requestedCount number of requested points or edges, or {@code 1} for whole-mesh operations
      * @param succeeded whether the operation succeeded
      * @param partiallyApplied whether the operation was only partially applied
      */

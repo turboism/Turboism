@@ -11,8 +11,9 @@ import java.util.Optional;
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
- * before {@code MeshEditService} adds, deletes, or moves mesh vertices or edges, so a subscriber
- * holding {@code turboism.cubism.mesh-edit.intercept} may call {@link BeforeVeto#cancel(String)}
+ * before {@code MeshEditService}, direct {@code Drawable} mesh operations, or parameterized
+ * modeling mesh commands mutate mesh topology, so a subscriber holding
+ * {@code turboism.cubism.mesh-edit.intercept} may call {@link BeforeVeto#cancel(String)}
  * to reject the topology change. {@link Before} is published synchronously once admitted, while
  * {@link On} and {@link After} are asynchronous observations. Only {@code BeforeVeto} can veto.</p>
  */
@@ -31,9 +32,12 @@ public sealed interface MeshEditLifecycleEvent extends TurboismEvent
     Operation operation();
 
     /**
-     * Returns the number of points or edges requested by the caller.
+     * Returns the number of points or edges requested by the caller for point/edge edits, or
+     * {@code 1} for whole-mesh operations ({@link Operation#RESIZE_WITH_SCALE},
+     * {@link Operation#FIT_CONTOUR}, {@link Operation#AUTO_CONNECT}, {@link Operation#RESET_MESH},
+     * and {@link Operation#GENERATE_MESH}).
      *
-     * @return the requested item count
+     * @return the requested item count, or {@code 1} for whole-mesh operations
      */
     int requestedCount();
 
@@ -65,7 +69,7 @@ public sealed interface MeshEditLifecycleEvent extends TurboismEvent
      * State published synchronously when an admitted mesh-edit operation starts.
      *
      * @param operation the operation that is starting
-     * @param requestedCount the number of requested points or edges
+     * @param requestedCount the number of requested points or edges, or {@code 1} for whole-mesh operations
      */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Operation operation, int requestedCount) implements MeshEditLifecycleEvent {
@@ -103,7 +107,7 @@ public sealed interface MeshEditLifecycleEvent extends TurboismEvent
          * Creates a new {@code BeforeVeto} instance.
          *
          * @param operation the operation that is about to run
-         * @param requestedCount the number of requested points or edges
+         * @param requestedCount the number of requested points or edges, or {@code 1} for whole-mesh operations
          */
         public BeforeVeto(final Operation operation, final int requestedCount) {
             this(operation, requestedCount, null);
@@ -216,7 +220,7 @@ public sealed interface MeshEditLifecycleEvent extends TurboismEvent
      * State published when the mesh-edit operation committed its host Undo group.
      *
      * @param operation the operation that ran
-     * @param requestedCount the number of requested points or edges
+     * @param requestedCount the number of requested points or edges, or {@code 1} for whole-mesh operations
      * @param partiallyApplied whether some requested items were rejected while others applied
      */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
@@ -240,7 +244,7 @@ public sealed interface MeshEditLifecycleEvent extends TurboismEvent
      * State published after the mesh-edit operation settled.
      *
      * @param operation the operation that ran
-     * @param requestedCount the number of requested points or edges
+     * @param requestedCount the number of requested points or edges, or {@code 1} for whole-mesh operations
      * @param succeeded whether the operation applied (fully or partially) without refusal
      * @param partiallyApplied whether the edit was partially applied
      */

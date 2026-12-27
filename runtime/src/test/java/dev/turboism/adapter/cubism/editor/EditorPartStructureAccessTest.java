@@ -76,6 +76,120 @@ class EditorPartStructureAccessTest {
         assertEquals(0, fixture.editMode.edits.size());
     }
 
+    @Test
+    void publishesLifecycleEventsForPartsAddAndPartsCopyWithResolvedPayload() throws Exception {
+        final Fixture fixture = new Fixture();
+        final PartSource parentPart = new PartSource("ParentPart", fixture.source);
+        parentPart.parent = fixture.root;
+        fixture.root.children.add(parentPart);
+        fixture.source.sources.add(parentPart);
+        fixture.source.model.parts.add(new PartView("ParentPart", parentPart));
+        final PartSource nested = new PartSource("NestedPart", fixture.source);
+        nested.localName = "Nested Display";
+        nested.parent = parentPart;
+        parentPart.children.add(nested);
+        fixture.source.sources.add(nested);
+        fixture.source.model.parts.add(new PartView("NestedPart", nested));
+        Host.install(fixture);
+
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner =
+                    broker.admit("test.production-entrypoints.lifecycle");
+            owner.activate();
+            final dev.turboism.core.event.PluginEventBus bus = new dev.turboism.core.event.PluginEventBus(
+                    broker, owner.key(), dev.turboism.permissions.PermissionChecker.allowAll());
+
+            final java.util.List<dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent> modelRecorded =
+                    new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.atomic.AtomicBoolean vetoModel =
+                    new java.util.concurrent.atomic.AtomicBoolean(true);
+            final java.util.concurrent.CountDownLatch modelAfterLatch = new java.util.concurrent.CountDownLatch(2);
+
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class, e -> {
+                modelRecorded.add(e);
+                if (vetoModel.get()) {
+                    e.cancel("model-veto-" + e.operation());
+                }
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class, modelRecorded::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.On.class, modelRecorded::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After.class, e -> {
+                modelRecorded.add(e);
+                modelAfterLatch.countDown();
+            });
+
+            final var modelEvents = new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
+            modelEvents.attachEventBroker(broker);
+
+            final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+            access.bindModelObjectLifecycleEvents(modelEvents);
+            final var model = access.active();
+            final var parts = model.parts();
+
+            // Canonical model identity matches EditorModelGeneration (session-a:<modelId>:<gen>).
+            assertTrue(access.currentModelIdentity().startsWith("session-a:"));
+
+            // 1. Veto blocks Parts.add and Parts.copy before host writes.
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> parts.add(new PartId("VetoedPart"), new PartId("ParentPart")));
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> parts.copy(new PartId("NestedPart")));
+            assertEquals(0, fixture.editMode.edits.size(), "vetoed writes must not open host edits");
+            assertEquals(2, modelRecorded.size());
+            assertTrue(modelRecorded.stream()
+                    .allMatch(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class::isInstance));
+            final var copyVeto =
+                    (dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto) modelRecorded.get(1);
+            assertEquals(
+                    java.util.Optional.of(new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                            dev.turboism.sdk.cubism.model.ModelObjectKind.PART, "ParentPart")),
+                    copyVeto.parent(),
+                    "Parts.copy must publish the source part's parent reference");
+            assertEquals(
+                    java.util.Optional.of("Nested Display"),
+                    copyVeto.requestedName(),
+                    "Parts.copy must publish the source part's display name");
+
+            // 2. Allowed Parts.add and Parts.copy emit full 4-phase lifecycle with resolved payloads.
+            modelRecorded.clear();
+            vetoModel.set(false);
+            final Part added = parts.add(new PartId("AddedChild"), new PartId("ParentPart"));
+            assertEquals(new PartId("AddedChild"), added.id());
+            final Part copied = parts.copy(new PartId("NestedPart"));
+            assertTrue(copied.id().value().startsWith("NestedPart_"));
+            assertTrue(modelAfterLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            final var ons = modelRecorded.stream()
+                    .filter(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.On.class::isInstance)
+                    .map(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.On.class::cast)
+                    .toList();
+            assertEquals(2, ons.size());
+            assertEquals(
+                    java.util.Optional.of(new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                            dev.turboism.sdk.cubism.model.ModelObjectKind.PART, "AddedChild")),
+                    ons.get(0).target());
+            assertEquals(
+                    java.util.Optional.of(new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                            dev.turboism.sdk.cubism.model.ModelObjectKind.PART, "ParentPart")),
+                    ons.get(0).parent());
+            assertEquals(
+                    java.util.Optional.of(new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                            dev.turboism.sdk.cubism.model.ModelObjectKind.PART,
+                            copied.id().value())),
+                    ons.get(1).target());
+            assertEquals(
+                    java.util.Optional.of(new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                            dev.turboism.sdk.cubism.model.ModelObjectKind.PART, "ParentPart")),
+                    ons.get(1).parent());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static VerifiedMemberResolver resolver(final boolean includeCapability) {
         return TestVerifiedResolvers.create(
                 "5.3.02",
@@ -85,6 +199,7 @@ class EditorPartStructureAccessTest {
                                 "cubism.editor-model.read",
                                 "cubism.editor-history.read",
                                 EditorPartStructureSelectorContract.CAPABILITY_ID,
+                                dev.turboism.mapping.verification.selector.EditorPartNameSelectorContract.CAPABILITY_ID,
                                 dev.turboism.mapping.verification.selector.EditorPartTreeSelectorContract.CAPABILITY_ID)
                         : java.util.Set.of("cubism.editor-model.read", "cubism.editor-history.read"),
                 hierarchySelectors(),

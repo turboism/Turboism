@@ -111,7 +111,12 @@ final class HostConnectionBinding {
         final var editorCommands = candidate.editorCommands();
         if (editorCommands
                 instanceof dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter verifiedCommands) {
-            verifiedCommands.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
+            final java.util.function.Supplier<String> modelIdentitySupplier = candidate.modelAccess()
+                            instanceof dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorAccess
+                    ? editorAccess::currentModelIdentity
+                    : null;
+            verifiedCommands.bindPsdTextureReplaceLifecycleEvents(
+                    coordinators.psdTextureReplaceLifecycleEvents(), modelIdentitySupplier);
             final var meshEvents = coordinators.meshEditLifecycleEvents();
             verifiedCommands.bindMeshEditCommandLifecycle((operation, commandId, action) -> meshEvents.runLifecycle(
                     operation,

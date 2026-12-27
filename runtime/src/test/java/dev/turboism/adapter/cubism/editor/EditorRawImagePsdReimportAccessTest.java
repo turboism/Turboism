@@ -118,6 +118,18 @@ public class EditorRawImagePsdReimportAccessTest {
             final var target2 = new SyntheticRawLayeredImage("raw-2", "Outfit.psd");
             final var modelSource = new SyntheticModelSource(
                     new SyntheticTextureManager(List.of(new SyntheticWrapper(target1), new SyntheticWrapper(target2))));
+            final String canonicalModelIdentity = "session-psd:model-guid-42:3";
+            final RawImageId expectedIncoming = new RawImageId("incoming-lifecycle-reimport.psd");
+            SyntheticReplaceProcess.onReplace = incoming -> {
+                modelSource
+                        .getTextureManager()
+                        .getRawImages()
+                        .removeIf(w -> w.getImage()
+                                .getGuid()
+                                .getValue()
+                                .equals(incoming.getGuid().getValue()));
+                modelSource.getTextureManager().getRawImages().add(new SyntheticWrapper(incoming));
+            };
 
             // Single-target re-import
             final EditorCommandResult single = EditorRawImagePsdReimportAccess.replaceRawImages(
@@ -128,6 +140,7 @@ public class EditorRawImagePsdReimportAccessTest {
                     List.of(new RawImageId("raw-1")),
                     psd,
                     "reimport.psd",
+                    canonicalModelIdentity,
                     lifecycleEvents);
             assertEquals(EditorCommandResult.Status.EXECUTED, single.status());
             assertFalse(lifecycleEvents.isActiveOnCurrentThread());
@@ -141,11 +154,15 @@ public class EditorRawImagePsdReimportAccessTest {
                     List.of(new RawImageId("raw-1"), new RawImageId("raw-2")),
                     psd,
                     "reimport.psd",
+                    canonicalModelIdentity,
                     lifecycleEvents);
             assertEquals(EditorCommandResult.Status.EXECUTED, multi.status());
             assertFalse(lifecycleEvents.isActiveOnCurrentThread());
 
             assertTrue(afterLatch.await(5, TimeUnit.SECONDS));
+            assertTrue(
+                    recorded.stream().allMatch(e -> canonicalModelIdentity.equals(e.modelIdentity())),
+                    "every PSD re-import lifecycle event must carry the canonical EditorModelGeneration identity");
             assertEquals(
                     3,
                     recorded.stream()
@@ -156,17 +173,21 @@ public class EditorRawImagePsdReimportAccessTest {
                     recorded.stream()
                             .filter(PsdTextureReplaceLifecycleEvent.Before.class::isInstance)
                             .count());
-            assertEquals(
-                    3,
-                    recorded.stream()
-                            .filter(PsdTextureReplaceLifecycleEvent.On.class::isInstance)
-                            .count());
+            final List<PsdTextureReplaceLifecycleEvent.On> ons = recorded.stream()
+                    .filter(PsdTextureReplaceLifecycleEvent.On.class::isInstance)
+                    .map(PsdTextureReplaceLifecycleEvent.On.class::cast)
+                    .toList();
+            assertEquals(3, ons.size());
+            assertTrue(
+                    ons.stream().allMatch(e -> e.replacedRawImage().equals(java.util.Optional.of(expectedIncoming))),
+                    "On events must report the observed incoming RawImageId");
             final List<PsdTextureReplaceLifecycleEvent.After> afters = recorded.stream()
                     .filter(PsdTextureReplaceLifecycleEvent.After.class::isInstance)
                     .map(PsdTextureReplaceLifecycleEvent.After.class::cast)
                     .toList();
             assertEquals(3, afters.size());
             assertTrue(afters.stream().allMatch(PsdTextureReplaceLifecycleEvent.After::succeeded));
+            assertTrue(afters.stream().allMatch(e -> "EXECUTED".equals(e.statusCode())));
             assertTrue(afters.stream()
                     .allMatch(e -> e.operation()
                             == PsdTextureReplaceLifecycleEvent.Operation.REIMPORT_PSD_REPLACE_RAW_IMAGES));
@@ -182,9 +203,86 @@ public class EditorRawImagePsdReimportAccessTest {
                             List.of(new RawImageId("raw-1")),
                             psd,
                             "reimport.psd",
+                            canonicalModelIdentity,
                             lifecycleEvents));
             assertEquals(EditorCommandResult.Status.EXECUTED, suppressed.status());
             assertTrue(recorded.isEmpty(), "nested active scope must not double-publish PSD lifecycle events");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void suppressesOnAndMarksAfterFailedWhenNativeReplaceIsUnobserved(@TempDir final Path temp) throws Exception {
+        final Path psd = temp.resolve("unobserved-reimport.psd");
+        Files.writeString(psd, "8BPS-fake-psd-payload");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.psd-reimport.unobserved");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<PsdTextureReplaceLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final CountDownLatch afterLatch = new CountDownLatch(1);
+
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.BeforeVeto.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.After.class, e -> {
+                recorded.add(e);
+                afterLatch.countDown();
+            });
+
+            final PsdTextureReplaceLifecycleEvents lifecycleEvents = new PsdTextureReplaceLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+
+            final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
+            final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
+                    new EditorRawImagePsdReplaceNativeFixture.SyntheticEditMode(false));
+            final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+            final var modelSource =
+                    new SyntheticModelSource(new SyntheticTextureManager(List.of(new SyntheticWrapper(target1))));
+            final String canonicalModelIdentity = "session-psd:model-guid-99:1";
+
+            // SyntheticReplaceProcess does not insert the incoming raw image into modelSource -> unobserved.
+            final EditorCommandResult result = EditorRawImagePsdReimportAccess.replaceRawImages(
+                    resolver("5.3.05"),
+                    app,
+                    document,
+                    modelSource,
+                    List.of(new RawImageId("raw-1")),
+                    psd,
+                    "reimport.psd",
+                    canonicalModelIdentity,
+                    lifecycleEvents);
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS));
+
+            assertTrue(recorded.stream().allMatch(e -> canonicalModelIdentity.equals(e.modelIdentity())));
+            assertEquals(
+                    1,
+                    recorded.stream()
+                            .filter(PsdTextureReplaceLifecycleEvent.BeforeVeto.class::isInstance)
+                            .count());
+            assertEquals(
+                    1,
+                    recorded.stream()
+                            .filter(PsdTextureReplaceLifecycleEvent.Before.class::isInstance)
+                            .count());
+            assertEquals(
+                    0,
+                    recorded.stream()
+                            .filter(PsdTextureReplaceLifecycleEvent.On.class::isInstance)
+                            .count(),
+                    "On must not be emitted when replacement is not observed in modelSource");
+            final List<PsdTextureReplaceLifecycleEvent.After> afters = recorded.stream()
+                    .filter(PsdTextureReplaceLifecycleEvent.After.class::isInstance)
+                    .map(PsdTextureReplaceLifecycleEvent.After.class::cast)
+                    .toList();
+            assertEquals(1, afters.size());
+            assertFalse(afters.get(0).succeeded());
+            assertEquals("NATIVE_RETURNED_UNVERIFIED", afters.get(0).statusCode());
         } finally {
             scheduler.shutdown();
         }
@@ -858,6 +956,7 @@ public class EditorRawImagePsdReimportAccessTest {
         public static int callCount;
         public static boolean replaceCalledOnEdt;
         public static boolean stageExistedDuringReplace;
+        public static java.util.function.Consumer<SyntheticRawLayeredImage> onReplace;
 
         public static void reset() {
             lastAppController = null;
@@ -868,6 +967,7 @@ public class EditorRawImagePsdReimportAccessTest {
             callCount = 0;
             replaceCalledOnEdt = false;
             stageExistedDuringReplace = false;
+            onReplace = null;
         }
 
         public void a(
@@ -884,6 +984,10 @@ public class EditorRawImagePsdReimportAccessTest {
             lastStage = stage;
             lastDocument = document;
             lastTargets = List.copyOf(targets);
+            final var hook = onReplace;
+            if (hook != null) {
+                hook.accept(incoming);
+            }
         }
     }
 

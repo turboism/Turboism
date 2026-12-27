@@ -361,4 +361,82 @@ final class Tier1LifecycleWriteBoundariesTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    void runCreateAndRunCreateManyReportAfterFailedWhenPostActionExtractorThrows() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.extractor-failure.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<ModelObjectLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final CountDownLatch afterLatch = new CountDownLatch(3);
+
+            bus.subscribe(ModelObjectLifecycleEvent.BeforeVeto.class, recorded::add);
+            bus.subscribe(ModelObjectLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(ModelObjectLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(ModelObjectLifecycleEvent.After.class, e -> {
+                recorded.add(e);
+                afterLatch.countDown();
+            });
+
+            final ModelObjectLifecycleEvents events = new ModelObjectLifecycleEvents();
+            events.attachEventBroker(broker);
+            final ModelObjectReference parent = new ModelObjectReference(ModelObjectKind.PART, "PartRoot");
+
+            // 1. runCreate extractor throws -> caller receives exception, no On emitted, After.succeeded == false.
+            final IllegalStateException singleFailure = assertThrows(
+                    IllegalStateException.class,
+                    () -> EditorModelObjectLifecycleSupport.runCreate(
+                            events,
+                            ModelObjectKind.PART,
+                            Optional.of(parent),
+                            Optional.of("PartX"),
+                            () -> "created-part",
+                            ignored -> {
+                                throw new IllegalStateException("extractor-boom");
+                            },
+                            ignored -> "PartX"));
+            assertEquals("extractor-boom", singleFailure.getMessage());
+
+            // 2. runCreateMany extractor throws -> caller receives exception, no On emitted, all After.succeeded ==
+            // false.
+            final IllegalStateException batchFailure = assertThrows(
+                    IllegalStateException.class,
+                    () -> EditorModelObjectLifecycleSupport.runCreateMany(
+                            events,
+                            ModelObjectKind.PART,
+                            List.of(Optional.of(parent), Optional.of(parent)),
+                            List.of(Optional.of("PartA"), Optional.of("PartB")),
+                            () -> List.of("a", "b"),
+                            id -> new ModelObjectReference(ModelObjectKind.PART, id),
+                            id -> {
+                                if ("b".equals(id)) {
+                                    throw new IllegalStateException("batch-name-boom");
+                                }
+                                return id;
+                            }));
+            assertEquals("batch-name-boom", batchFailure.getMessage());
+
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS));
+            assertEquals(
+                    0,
+                    recorded.stream()
+                            .filter(ModelObjectLifecycleEvent.On.class::isInstance)
+                            .count(),
+                    "On must not be emitted when post-action extraction throws");
+            final List<ModelObjectLifecycleEvent.After> afters = recorded.stream()
+                    .filter(ModelObjectLifecycleEvent.After.class::isInstance)
+                    .map(ModelObjectLifecycleEvent.After.class::cast)
+                    .toList();
+            assertEquals(3, afters.size());
+            assertTrue(afters.stream().noneMatch(ModelObjectLifecycleEvent.After::succeeded));
+            assertEquals(Optional.of("extractor-boom"), afters.get(0).resultSummary());
+            assertEquals(Optional.of("batch-name-boom"), afters.get(1).resultSummary());
+            assertEquals(Optional.of("batch-name-boom"), afters.get(2).resultSummary());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 }

@@ -1319,15 +1319,44 @@ final class EditorDeformerAndGlueReadViews {
         @Override
         public dev.turboism.sdk.cubism.model.AutoCreateDeformersResult autoCreate(
                 final java.util.Map<ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot> assignments) {
-            return NativeDeformerLifecycleBridge.autoCreate(
-                    resolver,
-                    currentGuard,
-                    authoringCoordinator,
-                    authoringBinding,
-                    identity,
-                    source,
-                    model,
-                    assignments);
+            if (assignments == null || assignments.isEmpty()) {
+                throw new IllegalArgumentException("assignments must not be null or empty");
+            }
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.WARP_DEFORMER,
+                    Optional.empty(),
+                    Optional.empty(),
+                    () -> NativeDeformerLifecycleBridge.autoCreate(
+                            resolver,
+                            currentGuard,
+                            authoringCoordinator,
+                            authoringBinding,
+                            identity,
+                            source,
+                            model,
+                            assignments),
+                    result -> {
+                        final var created = result.createdDeformers();
+                        if (created.isEmpty()) {
+                            return null;
+                        }
+                        final var first = created.entrySet().iterator().next();
+                        final ModelObjectKind refKind = first.getKey().name().endsWith("_ROT")
+                                ? ModelObjectKind.ROTATION_DEFORMER
+                                : ModelObjectKind.WARP_DEFORMER;
+                        return new ModelObjectReference(
+                                refKind, first.getValue().value());
+                    },
+                    result -> {
+                        final var created = result.createdDeformers();
+                        if (created.isEmpty()) {
+                            return null;
+                        }
+                        return created.values().stream()
+                                .map(DeformerId::value)
+                                .collect(java.util.stream.Collectors.joining(", "));
+                    });
         }
 
         @Override

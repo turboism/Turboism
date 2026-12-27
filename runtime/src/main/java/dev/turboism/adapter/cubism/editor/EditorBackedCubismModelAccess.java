@@ -339,6 +339,16 @@ public final class EditorBackedCubismModelAccess
     }
 
     /**
+     * Returns the canonical active model identity minted by {@link EditorModelGeneration},
+     * matching {@code ModelTextures#sessionIdentity()} for cross-operation subscriber correlation.
+     *
+     * @return the canonical active model identity
+     */
+    public String currentModelIdentity() {
+        return modelGeneration.mint().identity();
+    }
+
+    /**
      * Binds the session lifecycle event publisher for PSD texture replacement operations.
      *
      * @param events the lifecycle event publisher owned by the host session

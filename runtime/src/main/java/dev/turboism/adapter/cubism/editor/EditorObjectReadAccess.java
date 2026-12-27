@@ -771,14 +771,28 @@ final class EditorObjectReadAccess {
 
         @Override
         public boolean autoGenerateMesh(final String preset) {
-            final ObjectRef value = current();
-            return writes.autoGenerateArtMesh(modelSource, value, preset);
+            return EditorModelObjectLifecycleSupport.runMeshEdit(
+                    meshEditLifecycleEvents,
+                    MeshEditLifecycleEvent.Operation.GENERATE_MESH,
+                    1,
+                    () -> {
+                        final ObjectRef value = current();
+                        return writes.autoGenerateArtMesh(modelSource, value, preset);
+                    },
+                    Boolean::booleanValue);
         }
 
         @Override
         public boolean autoGenerateMesh(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
-            final ObjectRef value = current();
-            return writes.autoGenerateArtMesh(modelSource, value, options);
+            return EditorModelObjectLifecycleSupport.runMeshEdit(
+                    meshEditLifecycleEvents,
+                    MeshEditLifecycleEvent.Operation.GENERATE_MESH,
+                    1,
+                    () -> {
+                        final ObjectRef value = current();
+                        return writes.autoGenerateArtMesh(modelSource, value, options);
+                    },
+                    Boolean::booleanValue);
         }
 
         @Override

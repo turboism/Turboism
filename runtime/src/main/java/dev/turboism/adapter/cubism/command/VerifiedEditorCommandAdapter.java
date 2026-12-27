@@ -582,12 +582,24 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
      * @param events the session PSD texture replace lifecycle publisher
      */
     public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        bindPsdTextureReplaceLifecycleEvents(events, null);
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher and canonical
+     * model-identity supplier for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
+     */
+    public void bindPsdTextureReplaceLifecycleEvents(
+            final PsdTextureReplaceLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
         Objects.requireNonNull(events, "events");
         if (typed != null) {
-            typed.bindPsdTextureReplaceLifecycleEvents(events);
+            typed.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
         }
         if (typedFileCommands != null) {
-            typedFileCommands.bindPsdTextureReplaceLifecycleEvents(events);
+            typedFileCommands.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
         }
     }
 
