@@ -1464,6 +1464,8 @@ public final class EditorDocumentTestFixtures {
     public static final class FormAnimationSet {
         final java.util.Map<Object, FormKeyForms> globalFormMap = new java.util.LinkedHashMap<>();
         final java.util.Map<Object, FormKeyForms> localFormMap = new java.util.LinkedHashMap<>();
+        final java.util.Map<String, java.util.function.Supplier<FormObject>> formFactories =
+                new java.util.LinkedHashMap<>();
         int updateTrackInstanceCalls;
         int prepareUndoCalls;
         int resetKeyFrameCalls;
@@ -1494,23 +1496,26 @@ public final class EditorDocumentTestFixtures {
                     return existing.targetForm;
                 }
             }
-            final java.util.List<PointRef> pts = new java.util.ArrayList<>();
-            final java.util.List<PointRef> origPts = new java.util.ArrayList<>();
+            final FormObject form;
+            final FormObject origForm;
             if (copyPrevious && !track.keyframes.isEmpty()) {
-                for (PointRef p : track.keyframes.get(track.keyframes.size() - 1).targetForm.points) {
-                    pts.add(new PointRef(p.pos.x, p.pos.y));
-                }
-                for (PointRef p : track.keyframes.get(track.keyframes.size() - 1).originalForm.points) {
-                    origPts.add(new PointRef(p.pos.x, p.pos.y));
-                }
+                final FormFrame previous = track.keyframes.get(track.keyframes.size() - 1);
+                form = previous.targetForm.copy();
+                origForm = previous.originalForm.copy();
+            } else if (formFactories.containsKey(guid.value())) {
+                final java.util.function.Supplier<FormObject> factory = formFactories.get(guid.value());
+                form = factory.get();
+                origForm = factory.get();
             } else {
+                final java.util.List<PointRef> pts = new java.util.ArrayList<>();
+                final java.util.List<PointRef> origPts = new java.util.ArrayList<>();
                 pts.add(new PointRef(0.0f, 0.0f));
                 pts.add(new PointRef(1.0f, 1.0f));
                 origPts.add(new PointRef(0.0f, 0.0f));
                 origPts.add(new PointRef(1.0f, 1.0f));
+                form = new FormObject(pts);
+                origForm = new FormObject(origPts);
             }
-            final FormObject form = new FormObject(pts);
-            final FormObject origForm = new FormObject(origPts);
             track.keyframes.add(new FormFrame(frame, form, origForm));
             return form;
         }
@@ -1534,10 +1539,7 @@ public final class EditorDocumentTestFixtures {
             if (track != null) {
                 for (FormFrame kf : track.keyframes) {
                     if (kf.pos == frame) {
-                        for (int i = 0; i < kf.targetForm.points.size() && i < kf.originalForm.points.size(); i++) {
-                            final GVector2 orig = kf.originalForm.points.get(i).pos;
-                            kf.targetForm.points.get(i).pos = new GVector2(orig.x, orig.y);
-                        }
+                        kf.targetForm.copyFrom(kf.originalForm);
                     }
                 }
             }
@@ -1613,20 +1615,10 @@ public final class EditorDocumentTestFixtures {
                 }
             }
             if (prev.pos == next.pos) {
-                final java.util.List<PointRef> copy = new java.util.ArrayList<>();
-                for (PointRef p : prev.targetForm.points) {
-                    copy.add(new PointRef(p.pos.x, p.pos.y));
-                }
-                return new FormObject(copy);
+                return prev.targetForm.copy();
             }
             final float t = (frame - prev.pos) / (float) (next.pos - prev.pos);
-            final java.util.List<PointRef> interp = new java.util.ArrayList<>();
-            for (int i = 0; i < prev.targetForm.points.size() && i < next.targetForm.points.size(); i++) {
-                final GVector2 a = prev.targetForm.points.get(i).pos;
-                final GVector2 b = next.targetForm.points.get(i).pos;
-                interp.add(new PointRef(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
-            }
-            return new FormObject(interp);
+            return prev.targetForm.interpolateWith(next.targetForm, t);
         }
     }
 
@@ -1658,7 +1650,7 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
-    public static final class FormObject {
+    public static class FormObject {
         final java.util.List<PointRef> points;
         boolean updated;
 
@@ -1672,6 +1664,518 @@ public final class EditorDocumentTestFixtures {
 
         public void setUpdated() {
             this.updated = true;
+        }
+
+        java.util.List<PointRef> copyPoints() {
+            final java.util.List<PointRef> copy = new java.util.ArrayList<>();
+            for (PointRef p : points) {
+                copy.add(new PointRef(p.pos.x, p.pos.y));
+            }
+            return copy;
+        }
+
+        java.util.List<PointRef> interpolatePoints(final FormObject other, final float t) {
+            final java.util.List<PointRef> interp = new java.util.ArrayList<>();
+            for (int i = 0; i < points.size() && i < other.points.size(); i++) {
+                final GVector2 a = points.get(i).pos;
+                final GVector2 b = other.points.get(i).pos;
+                interp.add(new PointRef(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+            }
+            return interp;
+        }
+
+        FormObject copy() {
+            return new FormObject(copyPoints());
+        }
+
+        void copyFrom(final FormObject other) {
+            for (int i = 0; i < points.size() && i < other.points.size(); i++) {
+                final GVector2 orig = other.points.get(i).pos;
+                points.get(i).pos = new GVector2(orig.x, orig.y);
+            }
+        }
+
+        FormObject interpolateWith(final FormObject other, final float t) {
+            return new FormObject(interpolatePoints(other, t));
+        }
+    }
+
+    public static final class FloatColor {
+        float red;
+        float green;
+        float blue;
+        float alpha;
+
+        FloatColor(final float red, final float green, final float blue, final float alpha) {
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+            this.alpha = alpha;
+        }
+
+        public float red() {
+            return red;
+        }
+
+        public float green() {
+            return green;
+        }
+
+        public float blue() {
+            return blue;
+        }
+
+        public float alpha() {
+            return alpha;
+        }
+
+        public void setRed(final float red) {
+            this.red = red;
+        }
+
+        public void setGreen(final float green) {
+            this.green = green;
+        }
+
+        public void setBlue(final float blue) {
+            this.blue = blue;
+        }
+
+        public void setAlpha(final float alpha) {
+            this.alpha = alpha;
+        }
+
+        FloatColor copy() {
+            return new FloatColor(red, green, blue, alpha);
+        }
+
+        void copyFrom(final FloatColor other) {
+            this.red = other.red;
+            this.green = other.green;
+            this.blue = other.blue;
+            this.alpha = other.alpha;
+        }
+
+        FloatColor interpolateWith(final FloatColor other, final float t) {
+            return new FloatColor(
+                    red + (other.red - red) * t,
+                    green + (other.green - green) * t,
+                    blue + (other.blue - blue) * t,
+                    alpha + (other.alpha - alpha) * t);
+        }
+    }
+
+    public static class DrawableFormObject extends FormObject {
+        int drawOrder;
+        float opacity;
+        final FloatColor multiplyColor;
+        final FloatColor screenColor;
+
+        DrawableFormObject(
+                final java.util.List<PointRef> points,
+                final int drawOrder,
+                final float opacity,
+                final FloatColor multiplyColor,
+                final FloatColor screenColor) {
+            super(points);
+            this.drawOrder = drawOrder;
+            this.opacity = opacity;
+            this.multiplyColor = multiplyColor;
+            this.screenColor = screenColor;
+        }
+
+        public int drawOrder() {
+            return drawOrder;
+        }
+
+        public void setDrawOrder(final int drawOrder) {
+            this.drawOrder = drawOrder;
+        }
+
+        public float opacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float opacity) {
+            this.opacity = opacity;
+        }
+
+        public FloatColor multiplyColor() {
+            return multiplyColor;
+        }
+
+        public FloatColor screenColor() {
+            return screenColor;
+        }
+
+        @Override
+        FormObject copy() {
+            return new DrawableFormObject(copyPoints(), drawOrder, opacity, multiplyColor.copy(), screenColor.copy());
+        }
+
+        @Override
+        void copyFrom(final FormObject other) {
+            super.copyFrom(other);
+            if (other instanceof DrawableFormObject drawable) {
+                this.drawOrder = drawable.drawOrder;
+                this.opacity = drawable.opacity;
+                this.multiplyColor.copyFrom(drawable.multiplyColor);
+                this.screenColor.copyFrom(drawable.screenColor);
+            }
+        }
+
+        @Override
+        FormObject interpolateWith(final FormObject other, final float t) {
+            if (other instanceof DrawableFormObject drawable) {
+                return new DrawableFormObject(
+                        interpolatePoints(other, t),
+                        Math.round(drawOrder + (drawable.drawOrder - drawOrder) * t),
+                        opacity + (drawable.opacity - opacity) * t,
+                        multiplyColor.interpolateWith(drawable.multiplyColor, t),
+                        screenColor.interpolateWith(drawable.screenColor, t));
+            }
+            return super.interpolateWith(other, t);
+        }
+    }
+
+    public static final class SplineCurvePointFixture {
+        GVector2 point;
+
+        SplineCurvePointFixture(final float x, final float y) {
+            this.point = new GVector2(x, y);
+        }
+
+        public GVector2 point() {
+            return point;
+        }
+
+        public void setPoint(final GVector2 point) {
+            this.point = point;
+        }
+    }
+
+    public static final class ArtPathPointFixture {
+        final Id id;
+        final SplineCurvePointFixture curvePosition;
+        float width;
+        float opacity;
+        final FloatColor color;
+        boolean corner;
+
+        ArtPathPointFixture(
+                final String id,
+                final float x,
+                final float y,
+                final float width,
+                final float opacity,
+                final FloatColor color,
+                final boolean corner) {
+            this.id = new Id(id);
+            this.curvePosition = new SplineCurvePointFixture(x, y);
+            this.width = width;
+            this.opacity = opacity;
+            this.color = color;
+            this.corner = corner;
+        }
+
+        public Id id() {
+            return id;
+        }
+
+        public SplineCurvePointFixture curvePosition() {
+            return curvePosition;
+        }
+
+        public float width() {
+            return width;
+        }
+
+        public void setWidth(final float width) {
+            this.width = width;
+        }
+
+        public float opacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float opacity) {
+            this.opacity = opacity;
+        }
+
+        public FloatColor color() {
+            return color;
+        }
+
+        public boolean corner() {
+            return corner;
+        }
+
+        public void setCorner(final boolean corner) {
+            this.corner = corner;
+        }
+
+        ArtPathPointFixture copy() {
+            return new ArtPathPointFixture(
+                    id.value(), curvePosition.point.x, curvePosition.point.y, width, opacity, color.copy(), corner);
+        }
+
+        void copyFrom(final ArtPathPointFixture other) {
+            this.curvePosition.point = new GVector2(other.curvePosition.point.x, other.curvePosition.point.y);
+            this.width = other.width;
+            this.opacity = other.opacity;
+            this.color.copyFrom(other.color);
+            this.corner = other.corner;
+        }
+
+        ArtPathPointFixture interpolateWith(final ArtPathPointFixture other, final float t) {
+            return new ArtPathPointFixture(
+                    id.value(),
+                    curvePosition.point.x + (other.curvePosition.point.x - curvePosition.point.x) * t,
+                    curvePosition.point.y + (other.curvePosition.point.y - curvePosition.point.y) * t,
+                    width + (other.width - width) * t,
+                    opacity + (other.opacity - opacity) * t,
+                    color.interpolateWith(other.color, t),
+                    t < 0.5f ? corner : other.corner);
+        }
+    }
+
+    public static final class ArtPathFormObject extends DrawableFormObject {
+        final java.util.List<ArtPathPointFixture> positions;
+
+        ArtPathFormObject(
+                final java.util.List<PointRef> points,
+                final int drawOrder,
+                final float opacity,
+                final FloatColor multiplyColor,
+                final FloatColor screenColor,
+                final java.util.List<ArtPathPointFixture> positions) {
+            super(points, drawOrder, opacity, multiplyColor, screenColor);
+            this.positions = positions;
+        }
+
+        public java.util.List<ArtPathPointFixture> positions() {
+            return positions;
+        }
+
+        @Override
+        FormObject copy() {
+            final java.util.List<ArtPathPointFixture> copiedPositions = new java.util.ArrayList<>();
+            for (ArtPathPointFixture p : positions) {
+                copiedPositions.add(p.copy());
+            }
+            return new ArtPathFormObject(
+                    copyPoints(), drawOrder, opacity, multiplyColor.copy(), screenColor.copy(), copiedPositions);
+        }
+
+        @Override
+        void copyFrom(final FormObject other) {
+            super.copyFrom(other);
+            if (other instanceof ArtPathFormObject artPath) {
+                for (int i = 0; i < positions.size() && i < artPath.positions.size(); i++) {
+                    positions.get(i).copyFrom(artPath.positions.get(i));
+                }
+            }
+        }
+
+        @Override
+        FormObject interpolateWith(final FormObject other, final float t) {
+            if (other instanceof ArtPathFormObject artPath) {
+                final java.util.List<ArtPathPointFixture> interpPositions = new java.util.ArrayList<>();
+                for (int i = 0; i < positions.size() && i < artPath.positions.size(); i++) {
+                    interpPositions.add(positions.get(i).interpolateWith(artPath.positions.get(i), t));
+                }
+                return new ArtPathFormObject(
+                        interpolatePoints(other, t),
+                        Math.round(drawOrder + (artPath.drawOrder - drawOrder) * t),
+                        opacity + (artPath.opacity - opacity) * t,
+                        multiplyColor.interpolateWith(artPath.multiplyColor, t),
+                        screenColor.interpolateWith(artPath.screenColor, t),
+                        interpPositions);
+            }
+            return super.interpolateWith(other, t);
+        }
+    }
+
+    public static class DeformerFormObject extends FormObject {
+        float opacity;
+        final FloatColor multiplyColor;
+        final FloatColor screenColor;
+
+        DeformerFormObject(
+                final java.util.List<PointRef> points,
+                final float opacity,
+                final FloatColor multiplyColor,
+                final FloatColor screenColor) {
+            super(points);
+            this.opacity = opacity;
+            this.multiplyColor = multiplyColor;
+            this.screenColor = screenColor;
+        }
+
+        public float opacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float opacity) {
+            this.opacity = opacity;
+        }
+
+        public FloatColor multiplyColor() {
+            return multiplyColor;
+        }
+
+        public FloatColor screenColor() {
+            return screenColor;
+        }
+
+        @Override
+        FormObject copy() {
+            return new DeformerFormObject(copyPoints(), opacity, multiplyColor.copy(), screenColor.copy());
+        }
+
+        @Override
+        void copyFrom(final FormObject other) {
+            super.copyFrom(other);
+            if (other instanceof DeformerFormObject deformer) {
+                this.opacity = deformer.opacity;
+                this.multiplyColor.copyFrom(deformer.multiplyColor);
+                this.screenColor.copyFrom(deformer.screenColor);
+            }
+        }
+
+        @Override
+        FormObject interpolateWith(final FormObject other, final float t) {
+            if (other instanceof DeformerFormObject deformer) {
+                return new DeformerFormObject(
+                        interpolatePoints(other, t),
+                        opacity + (deformer.opacity - opacity) * t,
+                        multiplyColor.interpolateWith(deformer.multiplyColor, t),
+                        screenColor.interpolateWith(deformer.screenColor, t));
+            }
+            return super.interpolateWith(other, t);
+        }
+    }
+
+    public static final class RotationDeformerFormObject extends DeformerFormObject {
+        float angle;
+        float originX;
+        float originY;
+        float scale;
+        boolean reflectX;
+        boolean reflectY;
+
+        RotationDeformerFormObject(
+                final java.util.List<PointRef> points,
+                final float opacity,
+                final FloatColor multiplyColor,
+                final FloatColor screenColor,
+                final float angle,
+                final float originX,
+                final float originY,
+                final float scale,
+                final boolean reflectX,
+                final boolean reflectY) {
+            super(points, opacity, multiplyColor, screenColor);
+            this.angle = angle;
+            this.originX = originX;
+            this.originY = originY;
+            this.scale = scale;
+            this.reflectX = reflectX;
+            this.reflectY = reflectY;
+        }
+
+        public float angle() {
+            return angle;
+        }
+
+        public void setAngle(final float angle) {
+            this.angle = angle;
+        }
+
+        public float originX() {
+            return originX;
+        }
+
+        public void setOriginX(final float originX) {
+            this.originX = originX;
+        }
+
+        public float originY() {
+            return originY;
+        }
+
+        public void setOriginY(final float originY) {
+            this.originY = originY;
+        }
+
+        public float scale() {
+            return scale;
+        }
+
+        public void setScale(final float scale) {
+            this.scale = scale;
+        }
+
+        public boolean reflectX() {
+            return reflectX;
+        }
+
+        public void setReflectX(final boolean reflectX) {
+            this.reflectX = reflectX;
+        }
+
+        public boolean reflectY() {
+            return reflectY;
+        }
+
+        public void setReflectY(final boolean reflectY) {
+            this.reflectY = reflectY;
+        }
+
+        @Override
+        FormObject copy() {
+            return new RotationDeformerFormObject(
+                    copyPoints(),
+                    opacity,
+                    multiplyColor.copy(),
+                    screenColor.copy(),
+                    angle,
+                    originX,
+                    originY,
+                    scale,
+                    reflectX,
+                    reflectY);
+        }
+
+        @Override
+        void copyFrom(final FormObject other) {
+            super.copyFrom(other);
+            if (other instanceof RotationDeformerFormObject rotation) {
+                this.angle = rotation.angle;
+                this.originX = rotation.originX;
+                this.originY = rotation.originY;
+                this.scale = rotation.scale;
+                this.reflectX = rotation.reflectX;
+                this.reflectY = rotation.reflectY;
+            }
+        }
+
+        @Override
+        FormObject interpolateWith(final FormObject other, final float t) {
+            if (other instanceof RotationDeformerFormObject rotation) {
+                return new RotationDeformerFormObject(
+                        interpolatePoints(other, t),
+                        opacity + (rotation.opacity - opacity) * t,
+                        multiplyColor.interpolateWith(rotation.multiplyColor, t),
+                        screenColor.interpolateWith(rotation.screenColor, t),
+                        angle + (rotation.angle - angle) * t,
+                        originX + (rotation.originX - originX) * t,
+                        originY + (rotation.originY - originY) * t,
+                        scale + (rotation.scale - scale) * t,
+                        t < 0.5f ? reflectX : rotation.reflectX,
+                        t < 0.5f ? reflectY : rotation.reflectY);
+            }
+            return super.interpolateWith(other, t);
         }
     }
 
