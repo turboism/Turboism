@@ -272,7 +272,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         }
     }
 
-    /** Restores mirror relations for the active model when editor startup completes. */
+    /**
+     * Restores mirror relations for the active model when editor startup completes.
+     *
+     * @param event editor startup completion event
+     */
     @SubscribeEvent
     public void onEditorStartup(final EditorStartupEvent.On event) {
         if (closed.get()) {
