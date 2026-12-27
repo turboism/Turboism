@@ -79,6 +79,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private volatile Supplier<Optional<String>> cubismVersion = Optional::empty;
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
     private volatile Supplier<Map<String, String>> loadFailureCodes = Map::of;
+    private volatile Supplier<Optional<StartupSummary>> startupSummarySupplier = Optional::empty;
     private volatile java.util.function.ToIntFunction<String> quarantinedEventRouteResetter;
     private final Object mutationLock = new Object();
     private final Map<Path, CachedInstalledSummary> installedSummaryCache = new ConcurrentHashMap<>();
@@ -282,6 +283,21 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
      */
     public void bindLoadFailureCodes(final Supplier<Map<String, String>> supplier) {
         this.loadFailureCodes = Objects.requireNonNull(supplier, "supplier");
+    }
+
+    /**
+     * Binds the startup window timing summary supplier from the kernel load coordinator.
+     *
+     * @param supplier supplier returning the most recent startup summary, if recorded
+     */
+    public void bindStartupSummary(final Supplier<Optional<StartupSummary>> supplier) {
+        this.startupSummarySupplier = Objects.requireNonNull(supplier, "supplier");
+    }
+
+    @Override
+    public Optional<StartupSummary> startupSummary() {
+        final Optional<StartupSummary> summary = startupSummarySupplier.get();
+        return summary == null ? Optional.empty() : summary;
     }
 
     /**
@@ -1330,7 +1346,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 plugin.pendingOperation(),
                 plugin.category(),
                 plugin.tags(),
-                plugin.authors());
+                plugin.authors(),
+                plugin.startupMetrics());
     }
 
     private static PluginInfo withDesired(
@@ -1347,7 +1364,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 Optional.ofNullable(pendingOperation),
                 plugin.category(),
                 plugin.tags(),
-                plugin.authors());
+                plugin.authors(),
+                plugin.startupMetrics());
     }
 
     private static PluginInfo withCoreFlag(final PluginInfo plugin) {
@@ -1362,7 +1380,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 plugin.pendingOperation(),
                 plugin.category(),
                 plugin.tags(),
-                plugin.authors());
+                plugin.authors(),
+                plugin.startupMetrics());
     }
 
     private static PluginInfo corePlugin() {
