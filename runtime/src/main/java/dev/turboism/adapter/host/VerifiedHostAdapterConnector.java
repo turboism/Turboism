@@ -78,6 +78,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final EditorCommandResolverFactory editorCommandAnimationResolverFactory;
     private final EditorCommandResolverFactory editorCommandExportResolverFactory;
     private final EditorCommandResolverFactory editorCommandExtendedResolverFactory;
+    private final ShapeCopyPasteResolverFactory shapeCopyPasteResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
     private final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
@@ -127,6 +128,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.editorCommandAnimationResolverFactory = builder.editorCommandAnimationResolverFactory;
         this.editorCommandExportResolverFactory = builder.editorCommandExportResolverFactory;
         this.editorCommandExtendedResolverFactory = builder.editorCommandExtendedResolverFactory;
+        this.shapeCopyPasteResolverFactory = builder.shapeCopyPasteResolverFactory;
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
         this.dockMaintenance = builder.dockMaintenance;
         this.appearanceProviderFactory = builder.appearanceProviderFactory;
@@ -173,6 +175,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 slice -> resolverForSlice(slice, SliceRegistry.EDITOR_COMMAND_EXPORT.resolverFactory());
         private EditorCommandResolverFactory editorCommandExtendedResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.EDITOR_COMMAND_EXTENDED.resolverFactory());
+        private ShapeCopyPasteResolverFactory shapeCopyPasteResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.SHAPE_COPY_PASTE.resolverFactory());
         private dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance =
                 new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator();
         private AppearanceProviderFactory appearanceProviderFactory =
@@ -275,6 +279,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         Builder editorCommandExtendedResolverFactory(
                 final EditorCommandResolverFactory editorCommandExtendedResolverFactory) {
             this.editorCommandExtendedResolverFactory = editorCommandExtendedResolverFactory;
+            return this;
+        }
+
+        Builder shapeCopyPasteResolverFactory(final ShapeCopyPasteResolverFactory shapeCopyPasteResolverFactory) {
+            this.shapeCopyPasteResolverFactory = shapeCopyPasteResolverFactory;
             return this;
         }
 
@@ -527,6 +536,14 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                 "editor-command-extended",
                                 evidence.editorCommandExtended(),
                                 editorCommandExtendedResolverFactory));
+                final Future<TimedValue<EditorCommandSliceResolution>> shapeCopyPasteFuture = submitWiringTask(
+                        lane,
+                        parentScope,
+                        submitted,
+                        () -> optionalEditorCommandResolver(
+                                "shape-copy-paste",
+                                evidence.shapeCopyPaste(),
+                                shapeCopyPasteResolverFactory == null ? null : shapeCopyPasteResolverFactory::create));
                 final Future<TimedValue<OverlayMaterial>> overlayFuture =
                         submitWiringTask(lane, parentScope, submitted, () -> optionalOverlayMaterial(evidence));
 
@@ -583,12 +600,15 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         awaitEditorCommandSlice(editorCommandAnimationFuture, wiringTimeline, "editorCommandAnimation"),
                         awaitEditorCommandSlice(editorCommandExportFuture, wiringTimeline, "editorCommandExport"),
                         awaitEditorCommandSlice(editorCommandExtendedFuture, wiringTimeline, "editorCommandExtended"));
+                final VerifiedMemberResolver shapeCopyPaste =
+                        awaitEditorCommandSlice(shapeCopyPasteFuture, wiringTimeline, "shapeCopyPaste");
                 final OverlayMaterial overlay = awaitStep(overlayFuture, wiringTimeline, "overlay");
                 if (toolbar == null
                         && panel == null
                         && topMenu == null
                         && fileCommands == null
                         && !editorCommandResolvers.hasAny()
+                        && shapeCopyPaste == null
                         && overlay == null
                         && workspace == null
                         && textureAtlasProvider == null
@@ -615,6 +635,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         controlAppearance,
                         externalApp,
                         editorCommandResolvers,
+                        shapeCopyPaste,
                         overlay,
                         appearanceProvider,
                         core,
@@ -1081,6 +1102,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final VerifiedMemberResolver controlAppearance,
             final VerifiedMemberResolver externalApp,
             final EditorCommandResolvers editorCommandResolvers,
+            final VerifiedMemberResolver shapeCopyPaste,
             final OverlayMaterial overlay,
             final AppearanceHostProvider appearanceProvider,
             final RuntimeCoreModelBackend core,
@@ -1189,6 +1211,16 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 @Override
                 public Optional<VerifiedMemberResolver> topMenuResolver() {
                     return topMenu == null ? Optional.empty() : Optional.ofNullable(topMenu.resolver());
+                }
+
+                @Override
+                public Optional<VerifiedMemberResolver> shapeCopyPasteResolver() {
+                    return Optional.ofNullable(shapeCopyPaste);
+                }
+
+                @Override
+                public Optional<VerifiedMemberResolver> editorCommandExtendedResolver() {
+                    return Optional.ofNullable(editorCommandResolvers.extended());
                 }
 
                 private long menuGeneration = Long.MIN_VALUE;
@@ -1844,6 +1876,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     @FunctionalInterface
     interface EditorCommandResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ShapeCopyPasteResolverFactory {
         VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
     }
 }
