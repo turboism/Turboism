@@ -561,6 +561,180 @@ final class AcpChatWindowTest {
         assertEquals(640, javax.imageio.ImageIO.read(jpgOut.toFile()).getWidth());
     }
 
+    @Test
+    void sanitizeCustomCommandPreservesFullLongCommandAndEscapesControlChars() {
+        final String longSegment = "segment/".repeat(40);
+        final String raw = "/usr/local/bin/" + longSegment + "agent-cli --flag <html><b>bold</b></html>"
+                + "\r\n\t\u001b[31m --tail-arg=secret-check";
+        assertTrue(raw.length() > 300);
+
+        final String sanitized = AcpChatWindow.sanitizeCustomCommandForDialog(raw);
+
+        assertFalse(sanitized.endsWith("…"), "long command must not be truncated with an ellipsis");
+        assertTrue(sanitized.contains(longSegment), "full command path must be preserved");
+        assertTrue(sanitized.contains("<html><b>bold</b></html>"), "literal HTML tags must be preserved");
+        assertTrue(sanitized.endsWith("--tail-arg=secret-check"), "trailing arguments must not be dropped");
+        assertTrue(sanitized.contains("\\r\\n\\t\\u001b[31m"), "control characters must be visibly escaped");
+        assertFalse(sanitized.contains("\r"));
+        assertFalse(sanitized.contains("\n"));
+        assertFalse(sanitized.contains("\t"));
+        assertFalse(sanitized.contains("\u001b"));
+    }
+
+    @Test
+    void customCommandDialogUsesScrollableWrappingMonospaceAreaAndDefaultsToCancel() throws Exception {
+        final PluginLocalization i18n = keyEchoLocalization();
+        final String longToken = "a".repeat(320);
+        final String command = "/opt/agents/" + longToken + " <html>--exec\n--verify-tail=ok";
+
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(i18n, "antigravity", "", "");
+            try {
+                final var approvedOnCancel = new java.util.concurrent.atomic.AtomicBoolean(false);
+                final javax.swing.JDialog cancelDialog =
+                        window.createCustomCommandDialog(window.settingsFrameForTest(), command, approvedOnCancel);
+                assertNotNull(cancelDialog);
+                try {
+                    assertTrue(cancelDialog.isModal());
+                    assertEquals(window.settingsFrameForTest(), cancelDialog.getOwner());
+
+                    final javax.swing.JLabel intro = findNamed(
+                            cancelDialog.getContentPane(),
+                            "turboism-acp.confirm-custom-command.intro",
+                            javax.swing.JLabel.class);
+                    final javax.swing.JLabel question = findNamed(
+                            cancelDialog.getContentPane(),
+                            "turboism-acp.confirm-custom-command.question",
+                            javax.swing.JLabel.class);
+                    assertNotNull(intro);
+                    assertNotNull(question);
+                    assertEquals(Boolean.TRUE, intro.getClientProperty("html.disable"));
+                    assertEquals(Boolean.TRUE, question.getClientProperty("html.disable"));
+
+                    final JTextArea commandArea = findNamed(
+                            cancelDialog.getContentPane(),
+                            "turboism-acp.confirm-custom-command.command",
+                            JTextArea.class);
+                    assertNotNull(commandArea);
+                    assertFalse(commandArea.isEditable());
+                    assertTrue(commandArea.getLineWrap());
+                    assertFalse(commandArea.getWrapStyleWord());
+                    assertEquals(java.awt.Font.MONOSPACED, commandArea.getFont().getName());
+                    assertEquals(0, commandArea.getCaretPosition());
+                    assertEquals(AcpChatWindow.sanitizeCustomCommandForDialog(command), commandArea.getText());
+
+                    final javax.swing.JScrollPane scroll = findNamed(
+                            cancelDialog.getContentPane(),
+                            "turboism-acp.confirm-custom-command.scroll",
+                            javax.swing.JScrollPane.class);
+                    assertNotNull(scroll);
+                    assertEquals(
+                            javax.swing.JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, scroll.getVerticalScrollBarPolicy());
+                    assertEquals(
+                            javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_NEVER, scroll.getHorizontalScrollBarPolicy());
+                    assertEquals(commandArea, scroll.getViewport().getView());
+                    assertTrue(scroll.getPreferredSize().height > 0 && scroll.getPreferredSize().height <= 200);
+
+                    final javax.swing.JButton cancelButton = findNamed(
+                            cancelDialog.getContentPane(),
+                            "turboism-acp.confirm-custom-command.cancel",
+                            javax.swing.JButton.class);
+                    final javax.swing.JButton confirmButton = findNamed(
+                            cancelDialog.getContentPane(),
+                            "turboism-acp.confirm-custom-command.confirm",
+                            javax.swing.JButton.class);
+                    assertNotNull(cancelButton);
+                    assertNotNull(confirmButton);
+                    assertEquals(cancelButton, cancelDialog.getRootPane().getDefaultButton());
+                    assertNotNull(cancelDialog
+                            .getRootPane()
+                            .getActionForKeyStroke(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0)));
+
+                    cancelButton.doClick();
+                    assertFalse(approvedOnCancel.get());
+                } finally {
+                    cancelDialog.dispose();
+                }
+
+                final var approvedOnConfirm = new java.util.concurrent.atomic.AtomicBoolean(false);
+                final javax.swing.JDialog confirmDialog =
+                        window.createCustomCommandDialog(window.agentFrameForTest(), command, approvedOnConfirm);
+                assertNotNull(confirmDialog);
+                try {
+                    final javax.swing.JButton confirmButton = findNamed(
+                            confirmDialog.getContentPane(),
+                            "turboism-acp.confirm-custom-command.confirm",
+                            javax.swing.JButton.class);
+                    assertNotNull(confirmButton);
+                    confirmButton.doClick();
+                    assertTrue(approvedOnConfirm.get());
+                } finally {
+                    confirmDialog.dispose();
+                }
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void resolveCustomCommandDialogOwnerPrefersActiveOrSoleVisibleSettingsFrame() throws Exception {
+        final PluginLocalization i18n = keyEchoLocalization();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(i18n, "antigravity", "", "");
+            try {
+                assertEquals(
+                        window.settingsFrameForTest(),
+                        window.resolveCustomCommandDialogOwner(true, true, true),
+                        "active visible settings frame must own the dialog even when agent frame is visible");
+                assertEquals(
+                        window.settingsFrameForTest(),
+                        window.resolveCustomCommandDialogOwner(true, false, false),
+                        "sole visible settings frame must own the dialog");
+                assertEquals(
+                        window.agentFrameForTest(),
+                        window.resolveCustomCommandDialogOwner(true, false, true),
+                        "inactive settings frame with visible agent frame should fall back to agent frame");
+                assertEquals(window.agentFrameForTest(), window.resolveCustomCommandDialogOwner(false, false, true));
+                assertEquals(
+                        window.agentFrameForTest(),
+                        window.resolveCustomCommandDialogOwner(false, false, false),
+                        "when both frames are hidden, owner must fall back to agent frame");
+
+                // Live visibility checks on the actual Swing frames.
+                assertEquals(window.agentFrameForTest(), window.resolveCustomCommandDialogOwner());
+                window.settingsFrameForTest().setVisible(true);
+                assertEquals(window.settingsFrameForTest(), window.resolveCustomCommandDialogOwner());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    private static PluginLocalization keyEchoLocalization() {
+        return new PluginLocalization() {
+            @Override
+            public Locale locale() {
+                return Locale.ENGLISH;
+            }
+
+            @Override
+            public String text(final String key) {
+                return key;
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                return key;
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return true;
+            }
+        };
+    }
+
     private static PluginLocalization catalog(final Map<String, String> entries) {
         return new PluginLocalization() {
             @Override

@@ -182,7 +182,8 @@ public final class McpPromptCatalog {
                                         + ". Compile only against the public SDK at " + PLUGIN_DOCS_SDK_API + " and "
                                         + PLUGIN_SDK_SOURCE + ". "
                                         + "For Python plugin work, start from " + PYTHON_PLUGIN_TEMPLATE
-                                        + " and use Python 3.10+ with turboism-sdk. Follow plugin.json schema 2 for plugins and script.json schema 2 for scripts. "
+                                        + " and use Python 3.10+ with turboism-sdk. Follow plugin.json schema 3 to 5 (default schemaVersion 3) for plugins and script.json schema 2 for scripts. "
+                                        + "Use the turboism-plugin CLI (init, validate, package) to scaffold projects, run offline preflight validation, and build deterministic ZIP packages, and include a root cubism-versions.json sidecar whenever environment.requiresCubism is true. "
                                         + "Verify manifest, permissions, lifecycle hooks, thread rules, version ranges and cleanup. "
                                         + "Do not depend on runtime internals or bundle SDK JARs. "
                                         + "Package Java plugins as JARs and Python plugins as ZIPs with plugin.json at the root or in one top-level folder. "

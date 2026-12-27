@@ -3238,6 +3238,14 @@ public final class PythonHostManager implements AutoCloseable {
         // Synchronize teardown so shutdown callers wait for process exit and IPC cleanup.
         void closeQuietly() {
             closing.set(true);
+            final IllegalStateException workerClosed =
+                    new IllegalStateException("Companion Python worker closed during synchronous callback");
+            for (Map.Entry<Long, PendingCallback> entry : pendingCallbacks.entrySet()) {
+                final PendingCallback pending = entry.getValue();
+                if (pending.worker == this && pendingCallbacks.remove(entry.getKey(), pending)) {
+                    pending.future.completeExceptionally(workerClosed);
+                }
+            }
             synchronized (closeLock) {
                 if (closeCompleted) {
                     return;

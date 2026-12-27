@@ -75,7 +75,6 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -119,6 +118,8 @@ public final class AcpChatWindow implements AcpChatController.View {
     private static final int POPOVER_MAX_SCROLL_HEIGHT = 220;
     private static final int POPOVER_WIDTH = 300;
     private static final int PERMISSION_DETAIL_SCROLL_HEIGHT = 150;
+    private static final int CUSTOM_COMMAND_SCROLL_WIDTH = 440;
+    private static final int CUSTOM_COMMAND_SCROLL_HEIGHT = 140;
     private static final int SETTINGS_WINDOW_MIN_WIDTH = 560;
     private static final int SETTINGS_WINDOW_MIN_HEIGHT = 440;
     private static final int SETTINGS_WINDOW_PREF_WIDTH = 640;
@@ -163,6 +164,7 @@ public final class AcpChatWindow implements AcpChatController.View {
     private static final String TOOL_STATUS_COMPLETED = "completed";
     private static final String TOOL_STATUS_FAILED = "failed";
     private static final Dimension PERMISSION_DIALOG_MINIMUM = new Dimension(460, 200);
+    private static final Dimension CUSTOM_COMMAND_DIALOG_MINIMUM = new Dimension(460, 220);
     private static final float TIMESTAMP_MIN_FONT_SIZE = 11.0F;
     private static final float TIMESTAMP_FONT_DELTA = 1.5F;
     private static final String MESSAGE_TIMESTAMP_PATTERN = "yyyy/M/d HH:mm";
@@ -214,6 +216,7 @@ public final class AcpChatWindow implements AcpChatController.View {
     private static final int MESSAGE_FONT_SIZE = 13;
     private final JFrame settingsFrame;
     private JDialog activePermissionDialog;
+    private JDialog activeCustomCommandDialog;
     private TurboismProgressDialog sessionCreateProgress;
     private boolean creatingSession;
     private AcpGuideWindow guideWindow;
@@ -710,6 +713,10 @@ public final class AcpChatWindow implements AcpChatController.View {
         return agentFrame;
     }
 
+    JFrame settingsFrameForTest() {
+        return settingsFrame;
+    }
+
     /**
      * Handles claim auto connect.
      *
@@ -769,6 +776,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         settingsFrame.dispose();
         closeSessionCreateProgress();
         if (activePermissionDialog != null) activePermissionDialog.dispose();
+        if (activeCustomCommandDialog != null) activeCustomCommandDialog.dispose();
     }
 
     @Override
@@ -1475,35 +1483,130 @@ public final class AcpChatWindow implements AcpChatController.View {
         return approved.get();
     }
 
-    private boolean confirmCustomCommandDialog(final String command) {
-        showAgentAndFront();
-        taskbarAttention.request(agentFrame);
-        final String displayCommand = sanitizeCustomCommandForDialog(command);
-        final String title = localization.text("confirm.custom-command.title");
-        final String message = localization.text("confirm.custom-command.message", displayCommand);
-        final String confirmLabel = localization.text("confirm.custom-command.confirm");
-        final String cancelLabel = localization.text("confirm.custom-command.cancel");
-        final Object[] options = {confirmLabel, cancelLabel};
-        final int choice = JOptionPane.showOptionDialog(
-                agentFrame,
-                message,
-                title,
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE,
-                null,
-                options,
-                cancelLabel);
-        return choice == 0;
+    JFrame resolveCustomCommandDialogOwner() {
+        return resolveCustomCommandDialogOwner(
+                settingsFrame.isVisible(), settingsFrame.isActive(), agentFrame.isVisible());
     }
 
-    private static String sanitizeCustomCommandForDialog(final String command) {
-        final int maxChars = 240;
-        final StringBuilder sanitized = new StringBuilder(Math.min(command.length(), maxChars + 8));
-        for (int i = 0; i < command.length(); i++) {
-            if (sanitized.length() >= maxChars) {
-                sanitized.append("…");
-                break;
+    JFrame resolveCustomCommandDialogOwner(
+            final boolean settingsVisible, final boolean settingsActive, final boolean agentVisible) {
+        return settingsVisible && (settingsActive || !agentVisible) ? settingsFrame : agentFrame;
+    }
+
+    private boolean confirmCustomCommandDialog(final String command) {
+        final JFrame owner = resolveCustomCommandDialogOwner();
+        if (owner == settingsFrame) {
+            showAndFront(settingsFrame, null);
+        } else {
+            showAgentAndFront();
+        }
+        taskbarAttention.request(owner);
+        final AtomicBoolean approved = new AtomicBoolean(false);
+        final JDialog dialog = createCustomCommandDialog(owner, command, approved);
+        if (dialog == null) return false;
+        activeCustomCommandDialog = dialog;
+        try {
+            dialog.setVisible(true);
+            return approved.get();
+        } finally {
+            activeCustomCommandDialog = null;
+            dialog.dispose();
+        }
+    }
+
+    JDialog createCustomCommandDialog(final JFrame owner, final String command, final AtomicBoolean approved) {
+        final String title = localization.text("confirm.custom-command.title");
+        final JDialog dialog = TurboismWindowFactory.dialog(owner, title, true);
+        if (dialog == null) return null;
+        dialog.setName("turboism-acp.confirm-custom-command");
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setMinimumSize(new Dimension(CUSTOM_COMMAND_DIALOG_MINIMUM));
+
+        final String displayCommand = sanitizeCustomCommandForDialog(command);
+        final JPanel body = new JPanel();
+        body.setLayout(new javax.swing.BoxLayout(body, javax.swing.BoxLayout.Y_AXIS));
+        body.setBorder(BorderFactory.createEmptyBorder(16, 18, 10, 18));
+
+        final JLabel introLabel = new JLabel(localization.text("confirm.custom-command.intro"));
+        introLabel.setName("turboism-acp.confirm-custom-command.intro");
+        introLabel.putClientProperty("html.disable", true);
+        introLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(introLabel);
+
+        body.add(javax.swing.Box.createVerticalStrut(10));
+
+        final JTextArea commandArea = new JTextArea(displayCommand);
+        commandArea.setName("turboism-acp.confirm-custom-command.command");
+        commandArea.setEditable(false);
+        commandArea.setLineWrap(true);
+        commandArea.setWrapStyleWord(false);
+        commandArea.setFont(new Font(
+                Font.MONOSPACED, Font.PLAIN, Math.max(11, commandArea.getFont().getSize() - 1)));
+        commandArea.setMargin(new Insets(8, 8, 8, 8));
+        commandArea.setCaretPosition(0);
+
+        final JScrollPane commandScroll = new JScrollPane(
+                commandArea, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        commandScroll.setName("turboism-acp.confirm-custom-command.scroll");
+        commandScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+        commandScroll.setBorder(AcpThemeControls.dynamicLineBorder());
+        AcpThemeControls.configureScrollPane(commandScroll, true);
+        commandScroll.setPreferredSize(new Dimension(CUSTOM_COMMAND_SCROLL_WIDTH, CUSTOM_COMMAND_SCROLL_HEIGHT));
+        body.add(commandScroll);
+
+        body.add(javax.swing.Box.createVerticalStrut(10));
+
+        final JLabel questionLabel = new JLabel(localization.text("confirm.custom-command.question"));
+        questionLabel.setName("turboism-acp.confirm-custom-command.question");
+        questionLabel.putClientProperty("html.disable", true);
+        questionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(questionLabel);
+
+        final JButton cancelButton = new JButton(localization.text("confirm.custom-command.cancel"));
+        cancelButton.setName("turboism-acp.confirm-custom-command.cancel");
+        AcpThemeControls.styleButton(cancelButton, AcpThemeControls.ButtonVariant.SECONDARY);
+        cancelButton.addActionListener(ignored -> dialog.dispose());
+
+        final JButton confirmButton = new JButton(localization.text("confirm.custom-command.confirm"));
+        confirmButton.setName("turboism-acp.confirm-custom-command.confirm");
+        AcpThemeControls.styleButton(confirmButton, AcpThemeControls.ButtonVariant.PRIMARY);
+        confirmButton.addActionListener(ignored -> {
+            approved.set(true);
+            dialog.dispose();
+        });
+
+        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 10));
+        buttons.setBorder(BorderFactory.createEmptyBorder(0, 10, 6, 10));
+        buttons.add(cancelButton);
+        buttons.add(confirmButton);
+
+        final JPanel content = new JPanel(new BorderLayout()) {
+            @Override
+            public void updateUI() {
+                super.updateUI();
+                if (themeReady) SwingUtilities.invokeLater(() -> applyThemeTree(this));
             }
+        };
+        content.add(body, BorderLayout.CENTER);
+        content.add(buttons, BorderLayout.SOUTH);
+        applyThemeTree(content);
+
+        dialog.getRootPane()
+                .registerKeyboardAction(
+                        ignored -> dialog.dispose(),
+                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                        javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.setContentPane(content);
+        dialog.getRootPane().setDefaultButton(cancelButton);
+        dialog.pack();
+        ensureMinimumSize(dialog, new Dimension(CUSTOM_COMMAND_DIALOG_MINIMUM));
+        dialog.setLocationRelativeTo(owner);
+        return dialog;
+    }
+
+    static String sanitizeCustomCommandForDialog(final String command) {
+        final StringBuilder sanitized = new StringBuilder(command.length());
+        for (int i = 0; i < command.length(); i++) {
             final char ch = command.charAt(i);
             if (ch == '\r') {
                 sanitized.append("\\r");
@@ -5180,6 +5283,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         sessionList.setSelectionBackground(AcpChatTheme.selectedSession());
         sessionList.setSelectionForeground(Color.WHITE);
         if (activePermissionDialog != null) applyThemeTree(activePermissionDialog.getContentPane());
+        if (activeCustomCommandDialog != null) applyThemeTree(activeCustomCommandDialog.getContentPane());
         for (Component child : agentFrame.getContentPane().getComponents()) {
             if (child instanceof JSplitPane split
                     && split.getUI() instanceof javax.swing.plaf.basic.BasicSplitPaneUI ui) {
@@ -5212,6 +5316,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         agentFrame.repaint();
         settingsFrame.repaint();
         if (activePermissionDialog != null) activePermissionDialog.repaint();
+        if (activeCustomCommandDialog != null) activeCustomCommandDialog.repaint();
     }
 
     private static void applyThemeTree(final Component component) {
