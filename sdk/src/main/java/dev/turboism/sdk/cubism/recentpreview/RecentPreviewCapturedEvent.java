@@ -30,6 +30,7 @@ import java.util.Objects;
  * @param image the image
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record RecentPreviewCapturedEvent(RecentFileId id, String displayName, ScreenshotImage image)
         implements TurboismEvent {
 
