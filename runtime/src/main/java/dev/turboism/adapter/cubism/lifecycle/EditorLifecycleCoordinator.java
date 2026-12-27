@@ -34,6 +34,7 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
             new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<StartupListenerBinding> brokerStartupBindings = new CopyOnWriteArrayList<>();
     private final AtomicBoolean startupPublished = new AtomicBoolean(false);
+    private boolean closed;
     private volatile PluginEventOwnerKey internalOwner;
     private volatile EditorLifecycleSnapshot current;
 
@@ -119,22 +120,36 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
      */
     public Registration registerStartupListener(final Consumer<EditorLifecycleSnapshot> listener) {
         final Consumer<EditorLifecycleSnapshot> target = Objects.requireNonNull(listener, "listener");
+        final RuntimeEventBroker broker;
+        final PluginEventOwnerKey owner;
         final EditorLifecycleSnapshot replaySnapshot;
-        final StartupListenerBinding brokerBinding;
         synchronized (listenerLock) {
-            final RuntimeEventBroker broker = registrations.eventBroker();
-            final PluginEventOwnerKey owner = internalOwner;
+            if (closed) {
+                return () -> {};
+            }
+            broker = registrations.eventBroker();
+            owner = internalOwner;
             if (broker != null && owner != null) {
-                brokerBinding = bindStartupListener(broker, owner, target, startupPublished.get());
-                brokerStartupBindings.add(brokerBinding);
                 replaySnapshot = null;
             } else {
-                brokerBinding = null;
                 startupListeners.add(target);
                 replaySnapshot = startupPublished.get() ? current : null;
             }
         }
-        if (brokerBinding != null) {
+        if (broker != null && owner != null) {
+            // Subscribe outside listenerLock because subscribeInternalRetained synchronously
+            // replays EditorStartupEvent.Before when startup has already been published.
+            final StartupListenerBinding brokerBinding = bindStartupListener(broker, owner, target, true);
+            final boolean keep;
+            synchronized (listenerLock) {
+                keep = !closed && registrations.eventBroker() == broker && Objects.equals(internalOwner, owner);
+                if (keep) {
+                    brokerStartupBindings.add(brokerBinding);
+                }
+            }
+            if (!keep) {
+                brokerBinding.registration().close();
+            }
             return () -> removeStartupListener(target);
         }
         if (replaySnapshot != null) {
@@ -275,6 +290,7 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
     public void close() {
         final List<Registration> toClose = new ArrayList<>();
         synchronized (listenerLock) {
+            closed = true;
             for (StartupListenerBinding binding : brokerStartupBindings) {
                 toClose.add(binding.registration());
             }

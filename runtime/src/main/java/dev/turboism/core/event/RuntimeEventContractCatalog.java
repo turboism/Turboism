@@ -51,10 +51,13 @@ import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
 import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Runtime authority for event ownership, lane classification, publication rules, and synchronous
@@ -187,7 +190,51 @@ public final class RuntimeEventContractCatalog {
             RotationDeformerBaseAngleEvent.Before.class,
             RotationDeformerFormEvent.Before.class);
 
+    private static final int MAX_DYNAMIC_CRITICAL_NAME_CACHE_SIZE = 512;
+
+    private static final Set<String> KNOWN_CRITICAL_EVENT_TYPE_NAMES = buildKnownCriticalEventTypeNames();
+
+    private static final Set<String> KNOWN_NON_CRITICAL_EVENT_TYPE_NAMES = buildKnownNonCriticalEventTypeNames();
+
+    private static final ConcurrentMap<String, Boolean> RESOLVED_CRITICAL_NAME_CACHE = new ConcurrentHashMap<>();
+
     RuntimeEventContractCatalog() {}
+
+    private static Set<String> buildKnownCriticalEventTypeNames() {
+        final Set<String> names = new HashSet<>();
+        for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
+            collectEventHierarchyNames(family, names);
+        }
+        return Set.copyOf(names);
+    }
+
+    private static Set<String> buildKnownNonCriticalEventTypeNames() {
+        final Set<String> names = new HashSet<>();
+        for (Class<? extends EventBus.TurboismEvent> family : RUNTIME_OWNED_FAMILIES) {
+            if (!isCritical(family)) {
+                collectEventHierarchyNames(family, names);
+            }
+        }
+        names.removeAll(KNOWN_CRITICAL_EVENT_TYPE_NAMES);
+        return Set.copyOf(names);
+    }
+
+    private static void collectEventHierarchyNames(final Class<?> type, final Set<String> out) {
+        if (type == null || !out.add(type.getName())) {
+            return;
+        }
+        final Class<?>[] permitted = type.getPermittedSubclasses();
+        if (permitted != null) {
+            for (Class<?> sub : permitted) {
+                collectEventHierarchyNames(sub, out);
+            }
+        }
+        for (Class<?> nested : type.getDeclaredClasses()) {
+            if (EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
+                collectEventHierarchyNames(nested, out);
+            }
+        }
+    }
 
     /**
      * Returns the authoritative unmodifiable set of the 13 mutable object-state {@code Before}
@@ -269,6 +316,41 @@ public final class RuntimeEventContractCatalog {
     /** Reports whether {@code eventType} belongs to the critical lifecycle lane. */
     static boolean isCritical(final Class<?> eventType) {
         return deliveryLane(eventType) == DeliveryLane.CRITICAL;
+    }
+
+    /**
+     * Reports whether the concrete event identified by binary class name {@code eventTypeName}
+     * belongs to the critical lifecycle lane, falling back to {@code fallbackType} when the class
+     * name cannot be resolved.
+     */
+    static boolean isCritical(final String eventTypeName, final Class<?> fallbackType) {
+        if (eventTypeName == null || eventTypeName.isBlank()) {
+            return fallbackType != null && isCritical(fallbackType);
+        }
+        if (KNOWN_CRITICAL_EVENT_TYPE_NAMES.contains(eventTypeName)) {
+            return true;
+        }
+        if (KNOWN_NON_CRITICAL_EVENT_TYPE_NAMES.contains(eventTypeName)) {
+            return false;
+        }
+        final Boolean cached = RESOLVED_CRITICAL_NAME_CACHE.get(eventTypeName);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            final Class<?> resolved =
+                    Class.forName(eventTypeName, false, RuntimeEventContractCatalog.class.getClassLoader());
+            if (EventBus.TurboismEvent.class.isAssignableFrom(resolved)) {
+                final boolean critical = isCritical(resolved);
+                if (RESOLVED_CRITICAL_NAME_CACHE.size() < MAX_DYNAMIC_CRITICAL_NAME_CACHE_SIZE) {
+                    RESOLVED_CRITICAL_NAME_CACHE.putIfAbsent(eventTypeName, critical);
+                }
+                return critical;
+            }
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            // Unresolved plugin-private or external event class name; fall back to route type.
+        }
+        return fallbackType != null && isCritical(fallbackType);
     }
 
     /** Reports whether {@code eventType} is a synchronous delivery contract. */

@@ -11,6 +11,7 @@ import dev.turboism.sdk.event.PluginCustomEvent;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.BooleanSupplier;
 import javax.swing.SwingUtilities;
 
 /**
@@ -117,30 +118,54 @@ final class EventDeliveryPipeline {
      * synchronous document cleanup) that must complete before the host call returns.
      */
     <T extends EventBus.TurboismEvent> void publishSynchronous(final T event) {
+        publishSynchronous(event, null, UNRETAINED_SEQUENCE);
+    }
+
+    /**
+     * Routes one Runtime-owned event synchronously on the caller's thread in deterministic
+     * dispatch-plan order, optionally claiming {@code (retentionKey, sequence)} on each admitted
+     * subscription so subsequent retained replay does not duplicate the delivery.
+     */
+    <T extends EventBus.TurboismEvent> void publishSynchronous(
+            final T event, final RetainedEventKey retentionKey, final long sequence) {
         final Class<?> concreteType = event.getClass();
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(concreteType)) {
-            if (!subscription.active() || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
-                continue;
-            }
-            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
-            if (owner == null
-                    || !mayDeliver(subscription, concreteType)
-                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
-                continue;
-            }
-            final long startedNanos = System.nanoTime();
-            try {
-                subscription.deliverDispatched(event);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                diagnostics.report(
-                        owner.key(),
-                        concreteType.getName(),
-                        RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-            } finally {
-                owner.deliveryFinished();
-                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), concreteType, startedNanos);
-            }
+            deliverSynchronous(event, subscription, retentionKey, sequence, null);
+        }
+    }
+
+    /**
+     * Delivers one event synchronously to a single subscription with exception containment,
+     * slow-delivery diagnostics, and optional retained-sequence claiming.
+     */
+    void deliverSynchronous(
+            final EventBus.TurboismEvent event,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final RetainedEventKey retentionKey,
+            final long sequence,
+            final BooleanSupplier stillRetained) {
+        final Class<?> concreteType = event.getClass();
+        if (!subscription.active()
+                || !subscription.type().isInstance(event)
+                || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
+            return;
+        }
+        final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+        if (owner == null
+                || !mayDeliver(subscription, concreteType)
+                || !owner.beginSynchronousDeliverySnapshot(subscription, retentionKey, sequence, stillRetained)) {
+            return;
+        }
+        final long startedNanos = System.nanoTime();
+        try {
+            subscription.deliverDispatched(event);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            diagnostics.report(
+                    owner.key(), concreteType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+        } finally {
+            owner.deliveryFinished();
+            diagnostics.reportSlowDeliveryIfOverrun(owner.key(), concreteType, startedNanos);
         }
     }
 
@@ -156,6 +181,29 @@ final class EventDeliveryPipeline {
             final EventSubscription<? extends EventBus.TurboismEvent> subscription,
             final RetainedEventKey retentionKey,
             final long sequence) {
+        enqueueInternal(event, subscription, retentionKey, sequence, false, null);
+    }
+
+    /**
+     * Admits one retained replay snapshot into its owner mailbox lane, tagged so a concurrent or
+     * subsequent eviction can suppress or drop it without touching live events.
+     */
+    void enqueueRetainedReplay(
+            final EventBus.TurboismEvent event,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final RetainedEventKey retentionKey,
+            final long sequence,
+            final BooleanSupplier stillRetained) {
+        enqueueInternal(event, subscription, retentionKey, sequence, true, stillRetained);
+    }
+
+    private void enqueueInternal(
+            final EventBus.TurboismEvent event,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final RetainedEventKey retentionKey,
+            final long sequence,
+            final boolean retainedReplay,
+            final BooleanSupplier stillRetained) {
         if (!subscription.active() || !subscription.type().isInstance(event)) {
             return;
         }
@@ -171,8 +219,9 @@ final class EventDeliveryPipeline {
                 || !mayDeliver(subscription, concreteType)) {
             return;
         }
-        final EventDelivery delivery = new EventDelivery(event, subscription);
-        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(delivery, lane, retentionKey, sequence);
+        final EventDelivery delivery = new EventDelivery(event, subscription, retentionKey, retainedReplay);
+        final EventOwnerGenerations.EnqueueResult result =
+                owner.enqueue(delivery, lane, retentionKey, sequence, stillRetained);
         if (result == EventOwnerGenerations.EnqueueResult.SCHEDULE) {
             scheduleDrain(owner);
         } else if (result == EventOwnerGenerations.EnqueueResult.SATURATED) {

@@ -198,6 +198,28 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
         return true;
     }
 
+    /**
+     * Removes any claimed retained sequence for {@code key}, clearing the backing map when empty.
+     * Callers must hold the owner mailbox monitor that serializes this route's admissions.
+     */
+    void evictRetainedSequence(final RetainedEventKey key) {
+        if (retainedSequences == null) {
+            return;
+        }
+        retainedSequences.remove(key);
+        if (retainedSequences.isEmpty()) {
+            retainedSequences = null;
+        }
+    }
+
+    /**
+     * Returns the number of currently tracked retained keys for this route. Callers must hold the
+     * owner mailbox monitor.
+     */
+    int retainedSequenceCount() {
+        return retainedSequences == null ? 0 : retainedSequences.size();
+    }
+
     void deliverDispatched(final EventBus.TurboismEvent event) {
         if (type.isInstance(event)) {
             listener.accept(type.cast(event));
