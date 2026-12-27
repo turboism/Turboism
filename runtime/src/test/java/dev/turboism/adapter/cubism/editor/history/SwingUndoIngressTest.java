@@ -590,6 +590,194 @@ final class SwingUndoIngressTest {
     }
 
     @Test
+    void standardSwingUndoManagerMidStackUndoOrRedoUpdatesShadowCursorAndPublishesWithoutFullProjection()
+            throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final UndoManager manager = new UndoManager();
+
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer =
+                    broker.admit("standard-swing-undo-or-redo-observer");
+            final List<String> lifecycle = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> lifecycle.add("on:" + event.kind() + ":" + event.position() + "/" + event.entryCount()));
+            observer.activate();
+
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 88L, () -> Optional.of(swingResolver));
+            provider.attachEventBroker(broker);
+
+            final List<PublishedCall> published = new ArrayList<>();
+            final List<Runnable> drains = new ArrayList<>();
+            try (SwingUndoIngress ingress = new SwingUndoIngress(
+                    swingResolver,
+                    provider,
+                    (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                    drains::add)) {
+                ingress.attach();
+
+                // Push 3 edits on standard javax.swing.undo.UndoManager
+                for (int i = 1; i <= 3; i++) {
+                    final String name = "Edit " + i;
+                    final UndoableEdit edit = new AbstractUndoableEdit() {
+                        @Override
+                        public String getPresentationName() {
+                            return name;
+                        }
+                    };
+                    manager.addEdit(edit);
+                    SwingUndoBridge.ingress().accept(manager, edit);
+                }
+                drains.remove(0).run();
+                assertEquals(0L, provider.swingProjectCount());
+
+                // Undo twice back to mid-stack position 1 (canUndo == true && canRedo == true)
+                manager.undo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO);
+                drains.remove(0).run();
+                manager.undo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO);
+                drains.remove(0).run();
+                assertTrue(manager.canUndo());
+                assertTrue(manager.canRedo());
+                assertEquals(0L, provider.swingProjectCount());
+
+                // 1st undoOrRedo at position 1 -> REDO to position 2
+                manager.undoOrRedo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+                drains.remove(0).run();
+                assertEquals(
+                        CubismOperation.REDO,
+                        published.get(published.size() - 1).operation());
+                assertEquals(
+                        CubismOperationOrigin.REDO,
+                        published.get(published.size() - 1).origin());
+                assertEquals(0L, provider.swingProjectCount());
+
+                // 2nd undoOrRedo at position 2 -> REDO to position 3 (tip)
+                manager.undoOrRedo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+                drains.remove(0).run();
+                assertEquals(
+                        CubismOperation.REDO,
+                        published.get(published.size() - 1).operation());
+                assertEquals(
+                        CubismOperationOrigin.REDO,
+                        published.get(published.size() - 1).origin());
+                assertEquals(0L, provider.swingProjectCount());
+
+                // 3rd undoOrRedo at position 3 (tip) -> UNDO to position 2
+                manager.undoOrRedo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+                drains.remove(0).run();
+                assertEquals(
+                        CubismOperation.UNDO,
+                        published.get(published.size() - 1).operation());
+                assertEquals(
+                        CubismOperationOrigin.UNDO,
+                        published.get(published.size() - 1).origin());
+                assertEquals(0L, provider.swingProjectCount());
+
+                final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+                while (lifecycle.size() < 6 && System.nanoTime() < deadline) {
+                    Thread.sleep(10L);
+                }
+                assertEquals(
+                        List.of(
+                                "on:RECORD:3/3",
+                                "on:UNDO:2/3",
+                                "on:UNDO:1/3",
+                                "on:MOVE_TO:2/3",
+                                "on:MOVE_TO:3/3",
+                                "on:MOVE_TO:2/3"),
+                        lifecycle);
+
+                final HistorySnapshot snapshot = provider.swingSnapshot(manager, swingResolver);
+                assertEquals(3, snapshot.entries().size());
+                assertEquals(2, snapshot.position());
+                assertEquals(manager.canUndo(), snapshot.canUndo());
+                assertEquals(manager.canRedo(), snapshot.canRedo());
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void standardSwingUndoManagerUndoOrRedoSkipsInsignificantEdits() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final UndoManager manager = new UndoManager();
+
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(Optional::empty, () -> 89L, () -> Optional.of(swingResolver));
+        final List<PublishedCall> published = new ArrayList<>();
+        final List<Runnable> drains = new ArrayList<>();
+        try (SwingUndoIngress ingress = new SwingUndoIngress(
+                swingResolver,
+                provider,
+                (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                drains::add)) {
+            ingress.attach();
+
+            final UndoableEdit sig1 = namedEdit("Sig 1", true);
+            final UndoableEdit insig1 = namedEdit("Insig 1", false);
+            final UndoableEdit sig2 = namedEdit("Sig 2", true);
+            final UndoableEdit insig2 = namedEdit("Insig 2", false);
+            for (final UndoableEdit edit : List.of(sig1, insig1, sig2, insig2)) {
+                manager.addEdit(edit);
+                SwingUndoBridge.ingress().accept(manager, edit);
+            }
+            drains.remove(0).run();
+            assertEquals(0L, provider.swingProjectCount());
+
+            // undoOrRedo at tip (4) skips insig2 and undoes sig2 -> position 2
+            manager.undoOrRedo();
+            SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+            drains.remove(0).run();
+            assertEquals(
+                    CubismOperation.UNDO, published.get(published.size() - 1).operation());
+            assertEquals(0L, provider.swingProjectCount());
+
+            // undoOrRedo at position 2 redoes sig2 -> position 3 (canRedo == false because only insig2 remains)
+            manager.undoOrRedo();
+            SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+            drains.remove(0).run();
+            assertEquals(
+                    CubismOperation.REDO, published.get(published.size() - 1).operation());
+            assertEquals(0L, provider.swingProjectCount());
+
+            final HistorySnapshot snapshot = provider.swingSnapshot(manager, swingResolver);
+            assertEquals(4, snapshot.entries().size());
+            assertEquals(3, snapshot.position());
+            assertEquals(manager.canUndo(), snapshot.canUndo());
+            assertEquals(manager.canRedo(), snapshot.canRedo());
+        }
+    }
+
+    private static UndoableEdit namedEdit(final String name, final boolean significant) {
+        return new AbstractUndoableEdit() {
+            @Override
+            public String getPresentationName() {
+                return name;
+            }
+
+            @Override
+            public boolean isSignificant() {
+                return significant;
+            }
+        };
+    }
+
+    @Test
     void swingUndoBridgeEnforcesMaxPendingCapWithConstantTimeCounter() {
         final Object manager = new Object();
         SwingUndoBridge.bind(() -> {});

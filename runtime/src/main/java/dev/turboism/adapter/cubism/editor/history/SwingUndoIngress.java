@@ -180,6 +180,8 @@ public final class SwingUndoIngress implements AutoCloseable {
     private void acceptUndoOrRedo(
             final Object manager, final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations) {
         pendingObservations.remove(manager);
+        final int shadowDelta =
+                isStandardSwingUndoManager(manager) ? snapshotProvider.recordShadowSwingUndoOrRedo(manager) : 0;
         final Optional<EditorHistorySnapshotProvider.SwingObservationSummary> observed =
                 snapshotProvider.observeSwing(manager, swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO);
         if (observed.isEmpty()) {
@@ -194,9 +196,25 @@ public final class SwingUndoIngress implements AutoCloseable {
         if (previousPosition != null) {
             if (summary.position() < previousPosition) {
                 publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
-            } else if (summary.position() > previousPosition) {
+                return;
+            }
+            if (summary.position() > previousPosition) {
+                publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
+                return;
+            }
+            if (shadowDelta < 0) {
+                publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
+            } else if (shadowDelta > 0) {
                 publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
             }
+            return;
+        }
+        if (shadowDelta < 0) {
+            publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
+            return;
+        }
+        if (shadowDelta > 0) {
+            publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
             return;
         }
         if (!summary.canUndo() && summary.canRedo()) {
