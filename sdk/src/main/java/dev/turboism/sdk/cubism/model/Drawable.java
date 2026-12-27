@@ -56,6 +56,17 @@ public interface Drawable {
     }
 
     /**
+     * Returns whether this ArtMesh is a Hit-Test ArtMesh (bound to
+     * {@code CModelImageGuid.EMPTY_MODEL_IMAGE}).
+     *
+     * @return {@code true} if this ArtMesh is backed by the native empty hit-test model image
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean isHitTest() {
+        throw unavailable("ArtMesh hit-test state");
+    }
+
+    /**
      * Returns this ArtMesh's current evaluation state.
      *
      * @return the evaluation state

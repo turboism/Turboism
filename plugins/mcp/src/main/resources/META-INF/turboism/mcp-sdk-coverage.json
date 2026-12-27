@@ -8222,6 +8222,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads Drawable#invertedMask through MCP drawable, geometry, mask, keyform, and source-properties read tools."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#isHitTest()Z",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.drawables.read",
+    "operation": "find",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads Drawable#isHitTest through MCP drawable read tools (list and find)."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#locked()Z",
     "classification": "MCP_READ",
     "endpoint": "turboism.authoring.properties.read",
@@ -8741,6 +8751,16 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bounded new source/default mesh planning/creation; optional existing-image binding in owned transaction; exact host admission and recovery remain authoritative."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawables#createHitTest(Ldev/turboism/sdk/cubism/model/Drawables$HitTestArtMeshRequest;)Ldev/turboism/sdk/cubism/model/Drawable;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.drawables.write",
+    "operation": "create_hit_test",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Headless Hit-Test ArtMesh creation with lazy EMPTY_MODEL_IMAGE initialization in a single native GroupUndo transaction; expectedState CAS enforced."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawables#createWithSourceGeometry(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/Part;ILdev/turboism/sdk/cubism/model/ArtMeshGeometry;Ljava/util/List;)Ldev/turboism/sdk/cubism/model/Drawable;",
     "classification": "MCP_WRITE_UNDOABLE",

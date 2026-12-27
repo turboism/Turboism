@@ -4753,6 +4753,12 @@
         "template": 14
       }
     ],
+    "cubism.editor-model.model-image-guid.empty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
     "cubism.editor-model.model-image.class": [
       {
         "versions": "5.0.00-5.3.05",

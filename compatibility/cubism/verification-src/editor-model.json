@@ -95007,6 +95007,44 @@
           "id": "cubism.mapping.v5_2_00.texture_atlas.page_edit_view_rebuild_tabs"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.model-image-guid.empty",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/type/CModelImageGuid",
+        "memberName": "access$getEMPTY_MODEL_IMAGE$cp",
+        "descriptor": "()Lcom/live2d/type/CModelImageGuid;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.model_image_guid_empty"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.model_image_guid_empty"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.model_image_guid_empty"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -97037,7 +97075,8 @@
         2539,
         2540,
         2541,
-        2542
+        2542,
+        2559
       ]
     },
     {
@@ -99069,7 +99108,8 @@
         2539,
         2540,
         2541,
-        2542
+        2542,
+        2559
       ]
     },
     {
@@ -101102,7 +101142,8 @@
         2539,
         2540,
         2541,
-        2542
+        2542,
+        2559
       ]
     },
     {
@@ -103136,7 +103177,8 @@
         2547,
         2548,
         2549,
-        2550
+        2550,
+        2559
       ]
     },
     {
@@ -105266,7 +105308,8 @@
         2547,
         2548,
         2549,
-        2550
+        2550,
+        2559
       ]
     },
     {
@@ -107401,7 +107444,8 @@
         2547,
         2548,
         2549,
-        2550
+        2550,
+        2559
       ]
     },
     {
@@ -109536,7 +109580,8 @@
         2547,
         2548,
         2549,
-        2550
+        2550,
+        2559
       ]
     },
     {
@@ -111801,7 +111846,8 @@
         2555,
         2556,
         2557,
-        2558
+        2558,
+        2559
       ]
     },
     {
@@ -114066,7 +114112,8 @@
         2555,
         2556,
         2557,
-        2558
+        2558,
+        2559
       ]
     },
     {
@@ -116422,7 +116469,8 @@
         2555,
         2556,
         2557,
-        2558
+        2558,
+        2559
       ]
     },
     {
@@ -118786,7 +118834,8 @@
         2555,
         2556,
         2557,
-        2558
+        2558,
+        2559
       ]
     },
     {
@@ -121150,7 +121199,8 @@
         2555,
         2556,
         2557,
-        2558
+        2558,
+        2559
       ]
     },
     {
@@ -123514,7 +123564,8 @@
         2555,
         2556,
         2557,
-        2558
+        2558,
+        2559
       ]
     },
     {
@@ -125878,7 +125929,8 @@
         2555,
         2556,
         2557,
-        2558
+        2558,
+        2559
       ]
     }
   ],

@@ -3479,6 +3479,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Drawable",
+    "method": "isHitTest",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Drawable",
     "method": "locked",
     "readOnly": true
   }, {
@@ -3612,6 +3616,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Drawables",
     "method": "create",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Drawables",
+    "method": "createHitTest",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Drawables",
