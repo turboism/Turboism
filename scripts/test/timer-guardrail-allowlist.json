@@ -27,9 +27,9 @@
       "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
     },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/ui/McpConnectionWindow.java": {
-      "category": "plugin-legacy",
+      "category": "ui-debounce",
       "max_matches": 2,
-      "rationale": "Existing plugin connection window refresh timer; tracked separately."
+      "rationale": "Single-shot 3s copy-feedback reset timer (copyFeedbackTimer with setRepeats(false)) in McpConnectionWindow.showCopyFeedback."
     },
     "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/PsdThumbnails.java": {
       "category": "ui-debounce",

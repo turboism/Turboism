@@ -75,7 +75,7 @@ public final class RuntimeEventContractCatalog {
 
     /** Mailbox delivery lane for asynchronous event observations. */
     enum DeliveryLane {
-        /** Reserved-capacity lane for low-frequency critical lifecycle events; dequeued first. */
+        /** Reserved-capacity lane for critical lifecycle events; dequeued first. */
         CRITICAL,
         /** Latest-snapshot lane overwriting pending entries by {@code (subscription, concreteType)}. */
         COALESCED,
@@ -97,7 +97,15 @@ public final class RuntimeEventContractCatalog {
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
-            ExternalAppLinkLifecycleEvent.class);
+            ExternalAppLinkLifecycleEvent.class,
+            PhysicsSettingsLifecycleEvent.class,
+            PhysicsBakeLifecycleEvent.class,
+            ModelTemplateLifecycleEvent.class,
+            MeshEditLifecycleEvent.class,
+            PsdTextureReplaceLifecycleEvent.class,
+            HistoryLifecycleEvent.class,
+            EditorClipboardLifecycleEvent.class,
+            TextureAtlasLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
