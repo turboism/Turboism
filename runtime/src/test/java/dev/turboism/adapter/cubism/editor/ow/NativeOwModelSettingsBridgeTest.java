@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.ow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -188,6 +189,100 @@ final class NativeOwModelSettingsBridgeTest {
         assertEquals(beforeConstructed + 1, FakeV1PhysicsController.constructedCount);
         assertEquals(2, created.stepCount);
         assertEquals(0.032f, created.lastDeltaTime);
+    }
+
+    @Test
+    void v1FallbackCacheIsolatesDistinctPhysicsInstancesByIdentity() {
+        final OwModelSettingsHostProfile lateV1 = latestV1Profile();
+        final ClassLoader loader = v1HostClassLoader(lateV1);
+
+        final FakeV1PhysicsSet physicsSetA = new FakeV1PhysicsSet();
+        final FakeModel modelA = new FakeModel(physicsSetA);
+        final FakeV1Physics physicsA = new FakeV1Physics(physicsSetA, "shared-collision-key");
+        final FakeV1Project projectA = new FakeV1Project(modelA, physicsA);
+        final NativeOwWindowController.LiveOwSession sessionA = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), projectA, new FakeV1PreviewWidget(null), null, null);
+
+        final FakeV1PhysicsSet physicsSetB = new FakeV1PhysicsSet();
+        final FakeModel modelB = new FakeModel(physicsSetB);
+        final FakeV1Physics physicsB = new FakeV1Physics(physicsSetB, "shared-collision-key");
+        final FakeV1Project projectB = new FakeV1Project(modelB, physicsB);
+        final NativeOwWindowController.LiveOwSession sessionB = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), projectB, new FakeV1PreviewWidget(null), null, null);
+
+        // Distinct instances that compare equal via equals/hashCode must still get isolated controllers.
+        assertEquals(physicsA, physicsB);
+        assertEquals(physicsA.hashCode(), physicsB.hashCode());
+        assertNotSame(physicsA, physicsB);
+
+        final int beforeConstructed = FakeV1PhysicsController.constructedCount;
+        final OwModelSettingsService bridgeA = new NativeOwModelSettingsBridge(() -> sessionA, lateV1, loader);
+        final OwModelSettingsService bridgeB = new NativeOwModelSettingsBridge(() -> sessionB, lateV1, loader);
+
+        assertTrue(bridgeA.applyPhysicsToModel(0.016f).applied());
+        final FakeV1PhysicsController controllerA = FakeV1PhysicsController.lastConstructed;
+        assertNotNull(controllerA);
+        assertEquals(beforeConstructed + 1, FakeV1PhysicsController.constructedCount);
+
+        assertTrue(bridgeB.applyPhysicsToModel(0.024f).applied());
+        final FakeV1PhysicsController controllerB = FakeV1PhysicsController.lastConstructed;
+        assertNotNull(controllerB);
+        assertEquals(beforeConstructed + 2, FakeV1PhysicsController.constructedCount);
+        assertNotSame(controllerA, controllerB);
+
+        assertEquals(1, controllerA.stepCount);
+        assertEquals(0.016f, controllerA.lastDeltaTime);
+        assertEquals(1, controllerB.stepCount);
+        assertEquals(0.024f, controllerB.lastDeltaTime);
+
+        // Subsequent step on A reuses controllerA without affecting controllerB.
+        assertTrue(bridgeA.applyPhysicsToModel(0.032f).applied());
+        assertEquals(beforeConstructed + 2, FakeV1PhysicsController.constructedCount);
+        assertEquals(2, controllerA.stepCount);
+        assertEquals(0.032f, controllerA.lastDeltaTime);
+        assertEquals(1, controllerB.stepCount);
+    }
+
+    @Test
+    void v1PreviewControllerAccumulatesConsecutiveStepsWithoutTouchingClocks() {
+        final OwModelSettingsHostProfile lateV1 = latestV1Profile();
+        final FakeV1PhysicsSet physicsSet = new FakeV1PhysicsSet();
+        final FakeModel model = new FakeModel(physicsSet);
+        final FakeV1Physics v1Physics = new FakeV1Physics(physicsSet);
+        final FakeV1Project project = new FakeV1Project(model, v1Physics);
+        final FakeV1PhysicsController previewController = new FakeV1PhysicsController(physicsSet);
+        final FakeV1PreviewWidget previewWidget = new FakeV1PreviewWidget(previewController);
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), project, previewWidget, null, null);
+        final OwModelSettingsService service =
+                new NativeOwModelSettingsBridge(() -> session, lateV1, v1HostClassLoader(lateV1));
+
+        final int beforeConstructed = FakeV1PhysicsController.constructedCount;
+
+        final PhysicsApplyResult step1 = service.applyPhysicsToModel(0.016f);
+        assertTrue(step1.applied());
+        assertEquals(1, previewController.stepCount);
+        assertEquals(0.016f, previewController.lastDeltaTime);
+        assertEquals(0.42f, model.writtenParams.get("ParamHairFront"), 1e-6f);
+        assertEquals(1.0f, model.writtenWeights.get("ParamHairFront"));
+
+        final PhysicsApplyResult step2 = service.applyPhysicsToModel(0.020f);
+        assertTrue(step2.applied());
+        assertEquals(2, previewController.stepCount);
+        assertEquals(0.020f, previewController.lastDeltaTime);
+        assertEquals(0.84f, model.writtenParams.get("ParamHairFront"), 1e-6f);
+        assertEquals(1.0f, model.writtenWeights.get("ParamHairFront"));
+
+        final PhysicsApplyResult step3 = service.applyPhysicsToModel(0.032f);
+        assertTrue(step3.applied());
+        assertEquals(3, previewController.stepCount);
+        assertEquals(0.032f, previewController.lastDeltaTime);
+        assertEquals(1.26f, model.writtenParams.get("ParamHairFront"), 1e-6f);
+        assertEquals(1.0f, model.writtenWeights.get("ParamHairFront"));
+
+        assertEquals(beforeConstructed, FakeV1PhysicsController.constructedCount);
+        assertEquals(12.5, previewWidget.physics_lastTime);
+        assertEquals(99.5, previewWidget.physics_lastSystemTime);
     }
 
     @Test
@@ -614,7 +709,7 @@ final class NativeOwModelSettingsBridgeTest {
             controller.lastGravity = gravity;
             controller.lastWind = wind;
             controller.lastCopiedParamSet = copiedParamSet;
-            outputParams.put(new FakeParameterId("ParamHairFront"), 0.42f);
+            outputParams.put(new FakeParameterId("ParamHairFront"), 0.42f * controller.stepCount);
         }
     }
 
@@ -662,9 +757,15 @@ final class NativeOwModelSettingsBridgeTest {
 
     public static final class FakeV1Physics {
         private final FakeV1PhysicsSet physicsSet;
+        private final String equalityKey;
 
         FakeV1Physics(final FakeV1PhysicsSet physicsSet) {
+            this(physicsSet, null);
+        }
+
+        FakeV1Physics(final FakeV1PhysicsSet physicsSet, final String equalityKey) {
             this.physicsSet = physicsSet;
+            this.equalityKey = equalityKey;
         }
 
         public String getFilePath() {
@@ -673,6 +774,19 @@ final class NativeOwModelSettingsBridgeTest {
 
         public FakeV1PhysicsSet getPhysicsSet() {
             return physicsSet;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (equalityKey == null) {
+                return super.equals(other);
+            }
+            return other instanceof FakeV1Physics that && equalityKey.equals(that.equalityKey);
+        }
+
+        @Override
+        public int hashCode() {
+            return equalityKey == null ? super.hashCode() : equalityKey.hashCode();
         }
     }
 

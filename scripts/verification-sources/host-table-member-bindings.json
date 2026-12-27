@@ -8448,6 +8448,10 @@
         "memberKind": "method",
         "descriptor": "()Ljava/lang/String;"
       },
+      "v1PhysicsControllerClass": {
+        "kind": "class",
+        "requiredConstructors": [ "(Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;)V" ]
+      },
       "v1PhysicsControllerStepMethod": {
         "owner": "@value:v1PhysicsControllerClass",
         "memberKind": "method",
@@ -8492,6 +8496,10 @@
         "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "v1PhysicsSolverClass": {
+        "kind": "class",
+        "requiredConstructors": [ "()V" ]
       },
       "v1PreviewWidgetPhysicsControllerField": {
         "owner": "@value:v1PreviewWidgetClass",

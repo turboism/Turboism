@@ -1,16 +1,16 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -36,14 +36,17 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
     private static final String TEXTURE_UNSUPPORTED_REASON =
             "OWTextureSettingWidget is not available in this Cubism Editor release.";
     private static final int V1_COPYABLE_DEFAULT_MASK = 1;
-    private static final int V1_PHYSICS_STEP_DEFAULT_MASK = 704;
+    private static final int V1_PHYSICS_STEP_DEFAULT_MASK = (1 << 6) | (1 << 7) | (1 << 9);
+    private static final float V1_PHYSICS_PARAM_WEIGHT = 1.0f;
 
     /**
-     * Weakly-keyed fallback cache of V1 native physics controllers keyed by the live
+     * Identity-keyed weak fallback cache of V1 native physics controllers keyed by the live
      * {@code OWData_Physics} asset instance when {@code OWPreviewWidget} or its
      * {@code physicsController} field is unavailable.
      */
-    private static final Map<Object, Object> V1_FALLBACK_CONTROLLERS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ReferenceQueue<Object> V1_FALLBACK_COLLECTED = new ReferenceQueue<>();
+
+    private static final Map<WeakIdentityKey, Object> V1_FALLBACK_CONTROLLERS = new HashMap<>();
 
     private final Supplier<NativeOwWindowController.LiveOwSession> sessionSupplier;
     private final OwModelSettingsHostProfile profile;
@@ -498,7 +501,7 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
                     model,
                     profile.v1ModelSetParamFloatMethod(),
                     new Class<?>[] {String.class, float.class, float.class},
-                    new Object[] {paramId, number.floatValue(), 1.0f});
+                    new Object[] {paramId, number.floatValue(), V1_PHYSICS_PARAM_WEIGHT});
         }
 
         OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
@@ -521,7 +524,9 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
             }
         }
         synchronized (V1_FALLBACK_CONTROLLERS) {
-            final Object cached = V1_FALLBACK_CONTROLLERS.get(physics);
+            drainCollectedFallbackControllers();
+            final WeakIdentityKey probe = new WeakIdentityKey(physics, null);
+            final Object cached = V1_FALLBACK_CONTROLLERS.get(probe);
             if (cached != null) {
                 return cached;
             }
@@ -536,8 +541,41 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
                 }
             }
             final Object created = OwViewerSessionKernel.newInstanceSingleArg(controllerClass, settingsCopy);
-            V1_FALLBACK_CONTROLLERS.put(physics, created);
+            V1_FALLBACK_CONTROLLERS.put(new WeakIdentityKey(physics, V1_FALLBACK_COLLECTED), created);
             return created;
+        }
+    }
+
+    private static void drainCollectedFallbackControllers() {
+        WeakIdentityKey collected;
+        while ((collected = (WeakIdentityKey) V1_FALLBACK_COLLECTED.poll()) != null) {
+            V1_FALLBACK_CONTROLLERS.remove(collected);
+        }
+    }
+
+    private static final class WeakIdentityKey extends WeakReference<Object> {
+        private final int identityHash;
+
+        private WeakIdentityKey(final Object referent, final ReferenceQueue<Object> queue) {
+            super(referent, queue);
+            this.identityHash = System.identityHashCode(referent);
+        }
+
+        @Override
+        public int hashCode() {
+            return identityHash;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof WeakIdentityKey key)) {
+                return false;
+            }
+            final Object referent = get();
+            return referent != null && referent == key.get();
         }
     }
 
