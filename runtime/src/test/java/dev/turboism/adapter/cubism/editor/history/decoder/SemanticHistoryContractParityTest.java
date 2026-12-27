@@ -40,8 +40,15 @@ import org.junit.jupiter.api.Test;
  */
 class SemanticHistoryContractParityTest {
 
-    private static final Set<String> BOUNDED_COLLECTION_PROPERTIES =
-            Set.of("vertexPositions", "controlPointPositions", "meshTopology", "formAnimation");
+    private static final Set<String> BOUNDED_COLLECTION_PROPERTIES = Set.of(
+            "vertexPositions",
+            "controlPointPositions",
+            "controlPointWidths",
+            "controlPointOpacities",
+            "controlPointColors",
+            "controlPointCorners",
+            "meshTopology",
+            "formAnimation");
 
     private static final Set<String> EXPECTED_UNMAPPED_OPERATION_PAIRS = Set.of();
 
@@ -713,6 +720,13 @@ class SemanticHistoryContractParityTest {
                 "cubism.editor-model.art-path-source.class"));
         assertTrue(EditorHistorySemanticSelectorContract.ART_PATH_FORM_REQUIRED_ALIASES.contains(
                 "cubism.editor-history.semantic.art-path-form.source"));
+        assertTrue(EditorHistorySemanticSelectorContract.ART_PATH_FORM_REQUIRED_ALIASES.containsAll(Set.of(
+                "cubism.editor-model.drawable-form.multiply-color",
+                "cubism.editor-model.drawable-form.screen-color",
+                "cubism.editor-model.art-path-point.width",
+                "cubism.editor-model.art-path-point.opacity",
+                "cubism.editor-model.art-path-point.color",
+                "cubism.editor-model.art-path-point.corner")));
         assertTrue(EditorHistorySemanticSelectorContract.BASIC_DATA_ART_PATH_REQUIRED_ALIASES.contains(
                 "cubism.editor-history.semantic.basic-data.art-path.class"));
         assertTrue(EditorHistorySemanticSelectorContract.REQUIRED_ALIASES.containsAll(
@@ -733,6 +747,26 @@ class SemanticHistoryContractParityTest {
         assertMapped(
                 "ART_PATH",
                 "controlPointPositions",
+                HistoryChange.Operation.SET,
+                CubismOperation.SET_ART_PATH_CONTROL_POINTS);
+        assertMapped(
+                "ART_PATH",
+                "controlPointWidths",
+                HistoryChange.Operation.SET,
+                CubismOperation.SET_ART_PATH_CONTROL_POINTS);
+        assertMapped(
+                "ART_PATH",
+                "controlPointOpacities",
+                HistoryChange.Operation.SET,
+                CubismOperation.SET_ART_PATH_CONTROL_POINTS);
+        assertMapped(
+                "ART_PATH",
+                "controlPointColors",
+                HistoryChange.Operation.SET,
+                CubismOperation.SET_ART_PATH_CONTROL_POINTS);
+        assertMapped(
+                "ART_PATH",
+                "controlPointCorners",
                 HistoryChange.Operation.SET,
                 CubismOperation.SET_ART_PATH_CONTROL_POINTS);
         assertMapped("ART_PATH", "visible", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_VISIBLE);

@@ -103,6 +103,26 @@
     "operation": "SET_ART_PATH_CONTROL_POINTS"
   }, {
     "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointWidths",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointOpacities",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointColors",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointCorners",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
     "changeOperation": "MOVE",
     "property": "translation",
     "operation": "MOVE_DRAWABLE"

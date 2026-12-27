@@ -245,8 +245,275 @@ class ArtPathHistoryDecoderTest {
                 "ART_MESH", meshBasic.detail().orElseThrow().targets().get(0).type());
     }
 
+    @Test
+    void listUndoDecodesArtPathMultiplyAndScreenColors() {
+        final ArtPathSource source = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final VerifiedMemberResolver resolver = resolver(allArtPathSelectors());
+        final List<ArtPathPoint> pts = List.of(pt(0, 0), pt(10, 0));
+
+        final ArtPathForm before = new ArtPathForm(
+                source, "f-def", 1.0f, 500, new FloatColor(1.0f, 1.0f, 1.0f), new FloatColor(0.0f, 0.0f, 0.0f), pts);
+
+        // Multiply color only
+        final ArtPathForm multiplyAfter = new ArtPathForm(
+                source, "f-def", 1.0f, 500, new FloatColor(1.0f, 0.5f, 0.0f), new FloatColor(0.0f, 0.0f, 0.0f), pts);
+        final var multiplyRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(multiplyAfter)), "Multiply color");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, multiplyRes.outcome());
+        final var multiplyDetail = multiplyRes.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, multiplyDetail.detailLevel());
+        assertEquals(1, multiplyDetail.changes().size());
+        assertEquals(
+                Optional.of("multiplyColor"), multiplyDetail.changes().get(0).property());
+        assertEquals(
+                Optional.of(SemanticHistoryValueCodec.rgb(255, 255, 255)),
+                multiplyDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(SemanticHistoryValueCodec.rgb(255, 128, 0)),
+                multiplyDetail.changes().get(0).after());
+
+        // Screen color only
+        final ArtPathForm screenAfter = new ArtPathForm(
+                source, "f-def", 1.0f, 500, new FloatColor(1.0f, 1.0f, 1.0f), new FloatColor(0.0f, 0.2f, 1.0f), pts);
+        final var screenRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(screenAfter)), "Screen color");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, screenRes.outcome());
+        final var screenDetail = screenRes.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, screenDetail.detailLevel());
+        assertEquals(1, screenDetail.changes().size());
+        assertEquals(Optional.of("screenColor"), screenDetail.changes().get(0).property());
+        assertEquals(
+                Optional.of(SemanticHistoryValueCodec.rgb(0, 0, 0)),
+                screenDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(SemanticHistoryValueCodec.rgb(0, 51, 255)),
+                screenDetail.changes().get(0).after());
+    }
+
+    @Test
+    void listUndoDecodesArtPathControlPointAttributesAndCountChanges() {
+        final ArtPathSource source = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final VerifiedMemberResolver resolver = resolver(allArtPathSelectors());
+
+        final ArtPathPoint p0 = pt(0, 0, 1.0f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), false);
+        final ArtPathPoint p1 = pt(10, 0, 1.0f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), false);
+        final ArtPathForm before = new ArtPathForm(source, "f-def", 1.0f, 500, List.of(p0, p1));
+
+        // Width-only edit
+        final ArtPathForm widthAfter = new ArtPathForm(
+                source,
+                "f-def",
+                1.0f,
+                500,
+                List.of(p0, pt(10, 0, 2.5f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), false)));
+        final var widthDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(widthAfter)), "Edit point width")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, widthDetail.detailLevel());
+        assertEquals(1, widthDetail.changes().size());
+        assertEquals(
+                Optional.of("controlPointWidths"), widthDetail.changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_COUNT", "2")),
+                widthDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "2", "1")),
+                widthDetail.changes().get(0).after());
+
+        // Opacity-only edit
+        final ArtPathForm opacityAfter = new ArtPathForm(
+                source,
+                "f-def",
+                1.0f,
+                500,
+                List.of(p0, pt(10, 0, 1.0f, 0.4f, new FloatColor(1.0f, 1.0f, 1.0f), false)));
+        final var opacityDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(opacityAfter)), "Edit point opacity")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, opacityDetail.detailLevel());
+        assertEquals(1, opacityDetail.changes().size());
+        assertEquals(
+                Optional.of("controlPointOpacities"),
+                opacityDetail.changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "2", "1")),
+                opacityDetail.changes().get(0).after());
+
+        // Color-only edit
+        final ArtPathForm colorAfter = new ArtPathForm(
+                source,
+                "f-def",
+                1.0f,
+                500,
+                List.of(p0, pt(10, 0, 1.0f, 1.0f, new FloatColor(0.0f, 0.5f, 1.0f), false)));
+        final var colorDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(colorAfter)), "Edit point color")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, colorDetail.detailLevel());
+        assertEquals(1, colorDetail.changes().size());
+        assertEquals(
+                Optional.of("controlPointColors"), colorDetail.changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "2", "1")),
+                colorDetail.changes().get(0).after());
+
+        // Corner-only edit
+        final ArtPathForm cornerAfter = new ArtPathForm(
+                source, "f-def", 1.0f, 500, List.of(p0, pt(10, 0, 1.0f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), true)));
+        final var cornerDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(cornerAfter)), "Toggle point corner")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, cornerDetail.detailLevel());
+        assertEquals(1, cornerDetail.changes().size());
+        assertEquals(
+                Optional.of("controlPointCorners"),
+                cornerDetail.changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "2", "1")),
+                cornerDetail.changes().get(0).after());
+
+        // Combined edit + control point addition (2 -> 3 points, with shared index 1 width also modified)
+        final ArtPathPoint p1Modified = pt(10, 0, 3.0f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), false);
+        final ArtPathPoint p2Added = pt(20, 5, 1.0f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), false);
+        final ArtPathForm addedAfter = new ArtPathForm(source, "f-def", 1.0f, 500, List.of(p0, p1Modified, p2Added));
+        final var addedDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(addedAfter)), "Add control point")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, addedDetail.detailLevel());
+        assertEquals(5, addedDetail.changes().size());
+        assertEquals(
+                Optional.of("controlPointPositions"),
+                addedDetail.changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "3", "1")),
+                addedDetail.changes().get(0).after());
+        assertEquals(
+                Optional.of("controlPointWidths"), addedDetail.changes().get(1).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "3", "2")),
+                addedDetail.changes().get(1).after());
+        assertEquals(
+                Optional.of("controlPointOpacities"),
+                addedDetail.changes().get(2).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "3", "1")),
+                addedDetail.changes().get(2).after());
+        assertEquals(
+                Optional.of("controlPointColors"), addedDetail.changes().get(3).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "3", "1")),
+                addedDetail.changes().get(3).after());
+        assertEquals(
+                Optional.of("controlPointCorners"), addedDetail.changes().get(4).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "3", "1")),
+                addedDetail.changes().get(4).after());
+    }
+
+    @Test
+    void invalidArtPathPointValuesDegradeWithoutThrowingAndPreserveOtherFields() {
+        final ArtPathSource source = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final VerifiedMemberResolver resolver = resolver(allArtPathSelectors());
+        final ArtPathPoint validPt = pt(0, 0, 1.0f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), false);
+        final ArtPathForm before = new ArtPathForm(source, "f-def", 1.0f, 500, List.of(validPt));
+
+        // NaN width + valid corner toggle -> PARTIAL with history.value-codec-unavailable, corner change preserved
+        final ArtPathForm nanWidthAfter = new ArtPathForm(
+                source, "f-def", 1.0f, 500, List.of(pt(0, 0, Float.NaN, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), true)));
+        final var nanRes = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(nanWidthAfter)), "NaN width");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nanRes.outcome());
+        final var nanDetail = nanRes.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nanDetail.detailLevel());
+        assertEquals(Optional.of("history.value-codec-unavailable"), nanDetail.degradationCode());
+        assertEquals(1, nanDetail.changes().size());
+        assertEquals(
+                Optional.of("controlPointCorners"), nanDetail.changes().get(0).property());
+
+        // Infinite opacity + valid width edit -> PARTIAL with history.value-codec-unavailable, width change preserved
+        final ArtPathForm infOpacityAfter = new ArtPathForm(
+                source,
+                "f-def",
+                1.0f,
+                500,
+                List.of(pt(0, 0, 2.0f, Float.POSITIVE_INFINITY, new FloatColor(1.0f, 1.0f, 1.0f), false)));
+        final var infDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(infOpacityAfter)), "Inf opacity")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, infDetail.detailLevel());
+        assertEquals(Optional.of("history.value-codec-unavailable"), infDetail.degradationCode());
+        assertEquals(1, infDetail.changes().size());
+        assertEquals(
+                Optional.of("controlPointWidths"), infDetail.changes().get(0).property());
+
+        // Out-of-range color channel -> PARTIAL with history.value-codec-unavailable, opacity preserved
+        final ArtPathForm badColorAfter = new ArtPathForm(
+                source, "f-def", 0.75f, 500, List.of(pt(0, 0, 1.0f, 1.0f, new FloatColor(1.5f, 0.0f, 0.0f), false)));
+        final var badColorDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(badColorAfter)), "Out-of-range color")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, badColorDetail.detailLevel());
+        assertEquals(Optional.of("history.value-codec-unavailable"), badColorDetail.degradationCode());
+        assertEquals(1, badColorDetail.changes().size());
+        assertEquals(Optional.of("opacity"), badColorDetail.changes().get(0).property());
+
+        // Null point color -> PARTIAL with history.value-codec-unavailable, drawOrder preserved
+        final ArtPathForm nullColorAfter =
+                new ArtPathForm(source, "f-def", 1.0f, 510, List.of(pt(0, 0, 1.0f, 1.0f, null, false)));
+        final var nullColorDetail = new NativeHistoryDecoderRegistry()
+                .decode(resolver, new ListEntry(List.of(before), List.of(nullColorAfter)), "Null color")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nullColorDetail.detailLevel());
+        assertEquals(Optional.of("history.value-codec-unavailable"), nullColorDetail.degradationCode());
+        assertEquals(1, nullColorDetail.changes().size());
+        assertEquals(Optional.of("drawOrder"), nullColorDetail.changes().get(0).property());
+    }
+
+    @Test
+    void missingAnyNewlyRequiredArtPathSelectorFailsClosed() {
+        final ArtPathSource artPath = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final ArtPathForm fBefore = new ArtPathForm(artPath, "f-def", 1.0f, 500, List.of(pt(0, 0)));
+        final ArtPathForm fAfter = new ArtPathForm(artPath, "f-def", 0.5f, 500, List.of(pt(0, 0)));
+
+        for (final String requiredAlias : List.of(
+                "cubism.editor-model.drawable-form.multiply-color",
+                "cubism.editor-model.drawable-form.screen-color",
+                "cubism.editor-model.art-path-point.width",
+                "cubism.editor-model.art-path-point.opacity",
+                "cubism.editor-model.art-path-point.color",
+                "cubism.editor-model.art-path-point.corner")) {
+            final List<StaticSelector> reduced = allArtPathSelectors().stream()
+                    .filter(s -> !s.alias().equals(requiredAlias))
+                    .toList();
+            final var res = new NativeHistoryDecoderRegistry()
+                    .decode(resolver(reduced), new ListEntry(List.of(fBefore), List.of(fAfter)), "Opacity");
+            assertEquals(
+                    NativeHistoryDecodeResult.Outcome.UNSUPPORTED,
+                    res.outcome(),
+                    "Expected fail-closed UNSUPPORTED when missing " + requiredAlias);
+        }
+    }
+
     private static ArtPathPoint pt(final float x, final float y) {
-        return new ArtPathPoint(new SplinePoint(new Vec(x, y)));
+        return pt(x, y, 1.0f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f), false);
+    }
+
+    private static ArtPathPoint pt(
+            final float x,
+            final float y,
+            final float width,
+            final float opacity,
+            final FloatColor color,
+            final boolean corner) {
+        return new ArtPathPoint(new SplinePoint(new Vec(x, y)), width, opacity, color, corner);
     }
 
     private static VerifiedMemberResolver resolver(final List<StaticSelector> selectors) {
@@ -362,6 +629,16 @@ class ArtPathHistoryDecoderTest {
         selectors.add(method("cubism.editor-model.drawable-form.opacity", ArtPathForm.class, "getOpacity", "()F"));
         selectors.add(method("cubism.editor-model.drawable-form.draw-order", ArtPathForm.class, "getDrawOrder", "()I"));
         selectors.add(method(
+                "cubism.editor-model.drawable-form.multiply-color",
+                ArtPathForm.class,
+                "getMultiplyColor",
+                desc(FloatColor.class)));
+        selectors.add(method(
+                "cubism.editor-model.drawable-form.screen-color",
+                ArtPathForm.class,
+                "getScreenColor",
+                desc(FloatColor.class)));
+        selectors.add(method(
                 "cubism.editor-model.art-path-form.positions",
                 ArtPathForm.class,
                 "getPositions",
@@ -373,6 +650,11 @@ class ArtPathHistoryDecoderTest {
                 ArtPathPoint.class,
                 "getCurvePosition",
                 desc(SplinePoint.class)));
+        selectors.add(method("cubism.editor-model.art-path-point.width", ArtPathPoint.class, "getWidth", "()F"));
+        selectors.add(method("cubism.editor-model.art-path-point.opacity", ArtPathPoint.class, "getOpacity", "()F"));
+        selectors.add(method(
+                "cubism.editor-model.art-path-point.color", ArtPathPoint.class, "getColor", desc(FloatColor.class)));
+        selectors.add(method("cubism.editor-model.art-path-point.corner", ArtPathPoint.class, "isCorner", "()Z"));
         selectors.add(
                 method("cubism.editor-model.spline-curve-point.point", SplinePoint.class, "getPoint", desc(Vec.class)));
         selectors.add(method("cubism.editor-model.vector.x", Vec.class, "getX", "()F"));
@@ -510,16 +792,26 @@ class ArtPathHistoryDecoderTest {
     }
 
     static final class FloatColor {
+        private final float red;
+        private final float green;
+        private final float blue;
+
+        FloatColor(final float red, final float green, final float blue) {
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+        }
+
         public float r() {
-            return 1.0f;
+            return red;
         }
 
         public float g() {
-            return 1.0f;
+            return green;
         }
 
         public float b() {
-            return 1.0f;
+            return blue;
         }
     }
 
@@ -687,13 +979,42 @@ class ArtPathHistoryDecoderTest {
 
     static final class ArtPathPoint {
         private final SplinePoint curvePosition;
+        private final float width;
+        private final float opacity;
+        private final FloatColor color;
+        private final boolean corner;
 
-        ArtPathPoint(final SplinePoint curvePosition) {
+        ArtPathPoint(
+                final SplinePoint curvePosition,
+                final float width,
+                final float opacity,
+                final FloatColor color,
+                final boolean corner) {
             this.curvePosition = curvePosition;
+            this.width = width;
+            this.opacity = opacity;
+            this.color = color;
+            this.corner = corner;
         }
 
         public SplinePoint getCurvePosition() {
             return curvePosition;
+        }
+
+        public float getWidth() {
+            return width;
+        }
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public FloatColor getColor() {
+            return color;
+        }
+
+        public boolean isCorner() {
+            return corner;
         }
     }
 
@@ -702,6 +1023,8 @@ class ArtPathHistoryDecoderTest {
         private final FormGuid guid;
         private final float opacity;
         private final int drawOrder;
+        private final FloatColor multiplyColor;
+        private final FloatColor screenColor;
         private final List<ArtPathPoint> positions;
 
         ArtPathForm(
@@ -710,10 +1033,30 @@ class ArtPathHistoryDecoderTest {
                 final float opacity,
                 final int drawOrder,
                 final List<ArtPathPoint> positions) {
+            this(
+                    source,
+                    id,
+                    opacity,
+                    drawOrder,
+                    new FloatColor(1.0f, 1.0f, 1.0f),
+                    new FloatColor(0.0f, 0.0f, 0.0f),
+                    positions);
+        }
+
+        ArtPathForm(
+                final ArtPathSource source,
+                final String id,
+                final float opacity,
+                final int drawOrder,
+                final FloatColor multiplyColor,
+                final FloatColor screenColor,
+                final List<ArtPathPoint> positions) {
             this.source = source;
             this.guid = new FormGuid(id);
             this.opacity = opacity;
             this.drawOrder = drawOrder;
+            this.multiplyColor = multiplyColor;
+            this.screenColor = screenColor;
             this.positions = positions;
         }
 
@@ -731,6 +1074,14 @@ class ArtPathHistoryDecoderTest {
 
         public int getDrawOrder() {
             return drawOrder;
+        }
+
+        public FloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FloatColor getScreenColor() {
+            return screenColor;
         }
 
         public List<ArtPathPoint> getPositions() {
