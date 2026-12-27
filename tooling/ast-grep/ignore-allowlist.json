@@ -6,12 +6,12 @@
     "count": 1,
     "rationale": "deadline-bounded probe target admission wait"
   }, {
-    "file": "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java",
+    "file": "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/AcpMotion.java",
     "rule": "no-repeating-swing-timer",
     "count": 1,
     "rationale": "UI motion frame interpolation timer"
   }, {
-    "file": "plugins/acp/src/main/java/dev/turboism/plugin/acp/TaskbarAttention.java",
+    "file": "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/TaskbarAttention.java",
     "rule": "no-repeating-swing-timer",
     "count": 1,
     "rationale": "taskbar attention flash interval animation"
