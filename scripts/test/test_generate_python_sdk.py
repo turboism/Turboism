@@ -4652,7 +4652,9 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
 
     def test_generated_dispatcher_emits_owner_binary_names_and_static_call_bits(self) -> None:
         owner = _make_class("dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine")
-        helper = _make_class("dev/turboism/sdk/cubism/CubismFacade", access=ACC_PUBLIC | ACC_INTERFACE)
+        helper = _make_class(
+            "dev/turboism/sdk/cubism/CubismFacade", access=ACC_PUBLIC | ACC_INTERFACE
+        )
         admitted = [owner, helper]
         members = [
             _make_member(
@@ -4681,10 +4683,16 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         self.assertIn("dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine", java_src)
         self.assertIn("dev.turboism.sdk.cubism.CubismFacade", java_src)
 
-    def test_validate_static_permission_manifest_rejects_unregistered_and_stale_entries(self) -> None:
-        facade = _make_class("dev/turboism/sdk/cubism/CubismFacade", access=ACC_PUBLIC | ACC_INTERFACE)
+    def test_validate_static_permission_manifest_rejects_unregistered_and_stale_entries(
+        self,
+    ) -> None:
+        facade = _make_class(
+            "dev/turboism/sdk/cubism/CubismFacade", access=ACC_PUBLIC | ACC_INTERFACE
+        )
         engine = _make_class("dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine")
-        val_rec = _make_class("dev/turboism/sdk/cubism/export/RuntimeExportPreflightOptions", is_record=True)
+        val_rec = _make_class(
+            "dev/turboism/sdk/cubism/export/RuntimeExportPreflightOptions", is_record=True
+        )
         admitted = [facade, engine, val_rec]
         by_name = {c.name: c for c in admitted}
         members = [

@@ -1556,7 +1556,9 @@ def load_static_permission_manifest(
 
     for idx, raw_entry in enumerate(entries):
         if not isinstance(raw_entry, dict):
-            raise ValueError(f"Static permission manifest {path} entry #{idx} must be a JSON object")
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} must be a JSON object"
+            )
         owner = raw_entry.get("owner")
         method = raw_entry.get("method")
         if not isinstance(owner, str) or not owner.startswith("dev/turboism/sdk/"):
@@ -2589,7 +2591,9 @@ def render_java_dispatcher(
     lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
     lines.append("            return false;")
     lines.append("        }")
-    lines.append("        return (STATIC_CALL_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
+    lines.append(
+        "        return (STATIC_CALL_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;"
+    )
     lines.append("    }")
     lines.append("")
     NAME_CHUNK = 500

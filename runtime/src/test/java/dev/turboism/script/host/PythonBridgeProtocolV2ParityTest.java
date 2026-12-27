@@ -1168,8 +1168,10 @@ final class PythonBridgeProtocolV2ParityTest {
             }
         };
 
-        final List<String> permissions =
-                List.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
+        final List<String> permissions = List.of(
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                PermissionIds.TURBOISM_CUBISM_PROJECT_READ,
+                PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
 
         final DisposableScope scope = new DisposableScope();
         final PluginContext context = FakePluginContext.builder()

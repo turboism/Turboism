@@ -9,6 +9,7 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.SdkBoundaryNarrowable;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
+import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.appearance.AppearanceService;
@@ -2066,7 +2067,7 @@ final class GatewayPermissionPolicy {
     }
 
     private static StaticPermissionManifest loadStaticPermissionManifest() {
-        final ObjectMapper mapper = new ObjectMapper();
+        final ObjectMapper mapper = RuntimeJson.strict();
         try (InputStream resource =
                 GatewayPermissionPolicy.class.getResourceAsStream(STATIC_PERMISSION_MANIFEST_RESOURCE)) {
             if (resource != null) {
