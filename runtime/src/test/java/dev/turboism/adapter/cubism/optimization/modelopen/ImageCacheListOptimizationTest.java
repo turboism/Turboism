@@ -302,7 +302,8 @@ final class ImageCacheListOptimizationTest {
     private static List<Path> discoverAllTwentyOneJars() throws IOException {
         final List<Path> jars = new ArrayList<>();
         final Path home = Path.of(System.getProperty("user.home"));
-        final Path artifacts = home.resolve(ARTIFACTS_DIR_NAME);
+        final Path artifacts = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
+                home.resolve(ARTIFACTS_DIR_NAME));
         if (Files.isDirectory(artifacts)) {
             try (var stream = Files.list(artifacts)) {
                 stream.filter(Files::isDirectory).sorted().forEach(dir -> {

@@ -273,9 +273,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/host-table-jar-verification.yml", rel_gate)
         self.assertIn("secrets: inherit", rel_gate)
         self.assertIn("source_sha: ${{ github.sha }}", rel_gate)
-        self.assertIn(
-            "require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", rel_gate
-        )
+        self.assertIn("require_token: true", rel_gate)
         for gated in ("sign-framework-update", "verify-release-candidate", "publish-nightly"):
             block = job_block(release_text, gated)
             self.assertRegex(block, r"needs:\s*\[[^\]]*\bhost-table-jar-verification\b")
@@ -295,7 +293,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("default: true", reusable_text)
         self.assertIn("REQUIRE_TOKEN", reusable_text)
         self.assertIn("exit 1", reusable_text)
-        self.assertIn(":runtime:hostTableArtifactTest", reusable_text)
+        self.assertIn("verifyReviewedCubismArtifacts", reusable_text)
         self.assertIn("checkCubismVersionCoverage", reusable_text)
         self.assertIn("-PturboismRequireCubismJars=true", reusable_text)
 
