@@ -1,13 +1,17 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.editor.EditorAnimationModelReplacementService;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -123,6 +127,7 @@ final class VerifiedEditorFileCommandOperations {
     static final String RESOURCE_MANAGER_GET_RESOURCE_FOR =
             "cubism.editor-command.file.resource-manager.get-resource-for";
     static final String RESOURCE_MANAGER_ROOT_GROUP = "cubism.editor-command.file.resource-manager.root-group";
+    static final String RESOURCE_MANAGER_UPDATE_MAP = "cubism.editor-command.file.resource-manager.update-map";
     static final String RESOURCE_LINKED_SOUND = "cubism.editor-command.file.resource.linked-sound";
     static final String RESOURCE_LINKED_SOUND_CREATE = "cubism.editor-command.file.resource.linked-sound-create";
     static final String RESOURCE_GROUP_ADD = "cubism.editor-command.file.resource-group.add";
@@ -131,10 +136,18 @@ final class VerifiedEditorFileCommandOperations {
     static final String TRACK_MOTION_EXPORTABLE = "cubism.editor-command.file.track.motion-exportable";
     static final String TRACK_RESET_MODEL = "cubism.editor-command.file.track.reset-model";
     static final String TRACK_RESOURCE_REF = "cubism.editor-command.file.track.resource-ref";
+    static final String RESOURCE_LINKED_MODEL = "cubism.editor-command.file.resource.linked-model";
     static final String RESOURCE_LINKED_MODEL_CREATE = "cubism.editor-command.file.resource.linked-model-create";
+    static final String RESOURCE_LINKED_MODEL_RELOAD = "cubism.editor-command.file.resource.linked-model-reload";
+    static final String RESOURCE_REF_RELOAD = "cubism.editor-command.file.resource-ref.reload";
+    static final String RESOURCE_RELOAD_CONTEXT_COMPANION =
+            "cubism.editor-command.file.resource.reload-context-companion";
+    static final String RESOURCE_RELOAD_CONTEXT_CREATE = "cubism.editor-command.file.resource.reload-context-create";
     static final String RESOURCE_FILE_BASE = "cubism.editor-command.file.resource.file-base";
     static final String RESOURCE_SET_SRC_FILE = "cubism.editor-command.file.resource.set-src-file";
     static final String RESOURCE_FIRE_RELOAD = "cubism.editor-command.file.resource.fire-reload";
+    static final String SCENE_RESET_ALL_VIEW_CONTEXT =
+            "cubism.editor-command.file.scene-document.reset-all-view-context";
 
     static final String SERIALIZE_INSTANCE = "cubism.editor-command.file.serialize.instance";
     static final String SERIALIZE_GET_XML_FROM_FILE = "cubism.editor-command.file.serialize.get-xml-from-file";
@@ -2102,22 +2115,47 @@ final class VerifiedEditorFileCommandOperations {
         if (!sceneContext.hasSceneAnimationAliases()
                 || !hasAll(
                         ANIMATION_CURRENT_SCENE,
+                        ANIMATION_RESOURCE_MANAGER,
+                        RESOURCE_MANAGER_GET_RESOURCE_FOR,
+                        RESOURCE_MANAGER_ROOT_GROUP,
+                        RESOURCE_MANAGER_UPDATE_MAP,
+                        RESOURCE_GROUP_ADD,
                         SCENE_ALL_TRACKS,
                         TRACK_LIVE2D_MODEL,
                         TRACK_RESET_MODEL,
-                        RESOURCE_LINKED_MODEL_CREATE)) {
+                        TRACK_RESOURCE_REF,
+                        RESOURCE_LINKED_MODEL,
+                        RESOURCE_LINKED_MODEL_CREATE,
+                        RESOURCE_LINKED_MODEL_RELOAD,
+                        RESOURCE_REF_RELOAD,
+                        RESOURCE_RELOAD_CONTEXT_COMPANION,
+                        RESOURCE_RELOAD_CONTEXT_CREATE)
+                || !EditorAnimationModelReplacementService.hasRequiredReplacementAliases(editorModelResolver)) {
             return unavailable(command);
         }
+        final Object sceneDoc = sceneContext.activeSceneDocument();
+        final Object animation = sceneDoc == null ? null : sceneContext.animation(sceneDoc);
+        if (sceneDoc == null || animation == null) return invalidState(command);
         final EditorModelTrackTarget target =
                 command.options().orElse(null) instanceof EditorModelTrackSelectionOptions selectionOptions
                         ? selectionOptions.targetTrack()
                         : EditorModelTrackTarget.first();
         final Object modelTrack = resolveLive2DModelTrack(target);
         if (modelTrack == null) return invalidState(command);
-        final Object linkedModel =
-                resolver.construct(RESOURCE_LINKED_MODEL_CREATE, command.file().toFile());
-        resolver.invoke(TRACK_RESET_MODEL, modelTrack, linkedModel);
-        return executed(command);
+        try {
+            new EditorAnimationModelReplacementService(editorModelResolver, authoringCoordinator())
+                    .replaceModelOnTrack(
+                            sceneDoc, animation, modelTrack, command.file().toFile());
+            return executed(command);
+        } catch (VerifiedAccessException accessFailure) {
+            return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
+                    ? unavailable(command)
+                    : failed(command);
+        } catch (EditorAmbientTransactionRejection rejected) {
+            return invalidState(command);
+        } catch (RuntimeException failure) {
+            return failed(command);
+        }
     }
 
     EditorCommandResult replaceModelResource(final ResolvedEditorFileCommand command) {
@@ -2125,14 +2163,23 @@ final class VerifiedEditorFileCommandOperations {
         if (!sceneContext.hasSceneAnimationAliases()
                 || !hasAll(
                         ANIMATION_CURRENT_SCENE,
+                        ANIMATION_RESOURCE_MANAGER,
+                        RESOURCE_MANAGER_UPDATE_MAP,
                         SCENE_ALL_TRACKS,
                         TRACK_LIVE2D_MODEL,
                         TRACK_RESOURCE_REF,
                         RESOURCE_FILE_BASE,
                         RESOURCE_SET_SRC_FILE,
-                        RESOURCE_FIRE_RELOAD)) {
+                        RESOURCE_REF_RELOAD,
+                        RESOURCE_LINKED_MODEL_RELOAD,
+                        RESOURCE_RELOAD_CONTEXT_COMPANION,
+                        RESOURCE_RELOAD_CONTEXT_CREATE)
+                || !EditorAnimationModelReplacementService.hasRequiredRelinkAliases(editorModelResolver)) {
             return unavailable(command);
         }
+        final Object sceneDoc = sceneContext.activeSceneDocument();
+        final Object animation = sceneDoc == null ? null : sceneContext.animation(sceneDoc);
+        if (sceneDoc == null || animation == null) return invalidState(command);
         final EditorModelTrackTarget target =
                 command.options().orElse(null) instanceof EditorModelTrackSelectionOptions selectionOptions
                         ? selectionOptions.targetTrack()
@@ -2141,9 +2188,23 @@ final class VerifiedEditorFileCommandOperations {
         if (modelTrack == null) return invalidState(command);
         final Object ref = resolver.invoke(TRACK_RESOURCE_REF, modelTrack);
         if (ref == null || !resolver.isInstance(RESOURCE_FILE_BASE, ref)) return invalidState(command);
-        resolver.invoke(RESOURCE_SET_SRC_FILE, ref, command.file().toFile());
-        resolver.invoke(RESOURCE_FIRE_RELOAD, ref);
-        return executed(command);
+        try {
+            new EditorAnimationModelReplacementService(editorModelResolver, authoringCoordinator())
+                    .relinkResource(sceneDoc, animation, ref, command.file().toFile(), true);
+            return executed(command);
+        } catch (VerifiedAccessException accessFailure) {
+            return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
+                    ? unavailable(command)
+                    : failed(command);
+        } catch (EditorAmbientTransactionRejection rejected) {
+            return invalidState(command);
+        } catch (RuntimeException failure) {
+            return failed(command);
+        }
+    }
+
+    private EditorAuthoringTransactionCoordinator authoringCoordinator() {
+        return authoringWriter == null ? null : authoringWriter.coordinator();
     }
 
     EditorCommandResult exportSceneAsPngSequence(final ResolvedEditorFileCommand command) {

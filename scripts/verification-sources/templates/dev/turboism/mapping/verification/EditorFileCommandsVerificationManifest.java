@@ -54,10 +54,20 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.track.motion-exportable",
             "cubism.editor-command.file.track.reset-model",
             "cubism.editor-command.file.track.resource-ref",
+            "cubism.editor-command.file.resource.linked-model",
             "cubism.editor-command.file.resource.linked-model-create",
             "cubism.editor-command.file.resource.file-base",
             "cubism.editor-command.file.resource.set-src-file",
-            "cubism.editor-command.file.resource.fire-reload");
+            "cubism.editor-command.file.resource.fire-reload",
+            "cubism.editor-command.file.resource-ref.reload",
+            "cubism.editor-command.file.resource.linked-model-reload",
+            "cubism.editor-command.file.resource.reload-context-companion",
+            "cubism.editor-command.file.resource.reload-context-create",
+            "cubism.editor-command.file.resource-manager.update-map");
+    /** Optional 5.2.00+ selector alias for resetting scene view contexts after model reload; absent on 5.0-5.1. */
+    public static final Set<String> RESET_ALL_VIEW_CONTEXT_V52_ALIASES =
+            Set.of("cubism.editor-command.file.scene-document.reset-all-view-context");
+
     public static final Set<String> IMPORT_SCENE_ALIASES = Set.of(
             "cubism.editor-command.file.import-scene.instance",
             "cubism.editor-command.file.import-scene.rebind-resources",
@@ -396,6 +406,9 @@ public final class EditorFileCommandsVerificationManifest {
         aliases.addAll(PART_PACKAGE_ALIASES);
         if (version.compareTo("5.0.03") >= 0) {
             aliases.addAll(IMPORT_SCENE_ALIASES);
+        }
+        if (version.compareTo("5.2.00") >= 0) {
+            aliases.addAll(RESET_ALL_VIEW_CONTEXT_V52_ALIASES);
         }
         if (version.compareTo("5.3.00") >= 0) {
             aliases.addAll(EXPORT_MOTION_V53_RESULT_ALIASES);

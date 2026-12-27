@@ -53,16 +53,26 @@ public final class EditorAnimationResourceSelectorContract {
             "cubism.editor-model.resource-linked-guide-images.class",
             "cubism.editor-model.resource-linked-qt-clone.class");
 
-    /** Record aliases additionally consumed by undo-protected resource/group mutations and relinking. */
+    /** Record aliases additionally consumed by undo-protected resource/group mutations, relinking, and model replacement. */
     public static final Set<String> WRITE_RECORD_ALIASES = Set.of(
             "cubism.editor-model.resource-manager.update-map",
+            "cubism.editor-model.resource-manager.get-resource-for",
             "cubism.editor-model.resource-data.rename",
             "cubism.editor-model.resource-group.create",
             "cubism.editor-model.resource-group.set-name",
             "cubism.editor-model.resource-group.add-entry",
+            "cubism.editor-model.resource-group.add-ref",
             "cubism.editor-model.resource-group.remove-entry",
             "cubism.editor-model.resource-file.set-src-file",
-            "cubism.editor-model.resource-file.fire-reload");
+            "cubism.editor-model.resource-ref.reload",
+            "cubism.editor-model.resource-linked-model.reload",
+            "cubism.editor-model.resource-reload-context.companion",
+            "cubism.editor-model.resource-reload-context.create",
+            "cubism.editor-model.track-model.reset-model");
+
+    /** Optional 5.2+ extension alias for resetting scene view contexts after model reload; absent on 5.0-5.1. */
+    public static final Set<String> RESET_ALL_VIEW_CONTEXT_EXTENSION_ALIASES =
+            Set.of("cubism.editor-model.scene-document.reset-all-view-context");
 
     /** Every alias newly contributed to the verification records by this contract. */
     public static final Set<String> RECORD_ALIASES = union(READ_RECORD_ALIASES, WRITE_RECORD_ALIASES);
