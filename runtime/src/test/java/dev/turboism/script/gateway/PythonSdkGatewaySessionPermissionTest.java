@@ -3,6 +3,7 @@ package dev.turboism.script.gateway;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -3210,37 +3211,92 @@ final class PythonSdkGatewaySessionPermissionTest {
     }
 
     @Test
-    void narrowedContextFailsClosedWhenCubismFacadeDoesNotImplementCubismFacadeNarrowable() throws Exception {
+    void narrowedContextEnforcesRestrictiveFallbackProxyWhenCubismFacadeDoesNotImplementCubismFacadeNarrowable()
+            throws Exception {
         final DisposableScope scope = new DisposableScope();
         try {
-            final CubismFacade nonNarrowableFacade = stubService(CubismFacade.class);
+            final dev.turboism.sdk.cubism.owproject.OwProjectService owProjectStub =
+                    stubService(dev.turboism.sdk.cubism.owproject.OwProjectService.class);
+            final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppStub =
+                    stubService(dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class);
+            final CubismFacade nonNarrowableFacade = (CubismFacade) java.lang.reflect.Proxy.newProxyInstance(
+                    CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
+                        if ("owProject".equals(method.getName())) {
+                            return owProjectStub;
+                        }
+                        if ("externalAppLink".equals(method.getName())) {
+                            return externalAppStub;
+                        }
+                        return method.getReturnType() == boolean.class ? false : null;
+                    });
             final PluginContext callerContext = FakePluginContext.builder()
                     .disposableScope(scope)
                     .cubism(nonNarrowableFacade)
-                    .permissions(List.of(perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ)))
+                    .permissions(List.of(
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            perm(PermissionIds.TURBOISM_CUBISM_EDIT),
+                            perm(PermissionIds.TURBOISM_NETWORK),
+                            perm(PermissionIds.TURBOISM_PROCESS),
+                            perm(PermissionIds.TURBOISM_FILE_WRITE)))
                     .build();
 
             final PluginContext narrowedContext = GatewayPermissionPolicy.narrowContext(
-                    callerContext, Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
-            final CubismPermissionException directFailure =
-                    assertThrows(CubismPermissionException.class, narrowedContext::cubism);
-            assertTrue(directFailure.getMessage().contains("CubismFacadeNarrowable"));
-
-            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
-            handles.openBucket(OWNER_ID, scope);
-            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
-                    OWNER_ID,
                     callerContext,
-                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
-                    handles,
-                    GeneratedSdkDispatcher.INSTANCE,
-                    null,
-                    (cb, ctx, args) -> {},
-                    Duration.ofSeconds(3));
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+            final CubismFacade narrowedFacade = narrowedContext.cubism();
+            assertNotSame(
+                    nonNarrowableFacade,
+                    narrowedFacade,
+                    "Non-narrowable CubismFacade must not be returned raw (fail-open)");
+
+            // Allowed read call succeeds through the fallback proxy.
+            assertNotNull(narrowedFacade.owProject());
+
+            // Disallowed methods on the fallback proxy and returned sub-services fail closed.
+            assertThrows(CubismPermissionException.class, narrowedFacade::edit);
+            assertThrows(CubismPermissionException.class, narrowedFacade::externalAppLink);
+            final UserFileHandle fileHandleStub = stubService(UserFileHandle.class);
             assertThrows(
                     CubismPermissionException.class,
-                    () -> session.handleOverload(
-                            PluginContext.class.getName(), "cubism", session.rootContextHandleId(), List.of()));
+                    () -> narrowedFacade.owProject().saveProjectAs(fileHandleStub));
+
+            // Network-only narrowed session can obtain externalAppLink() and call reads, but not writes.
+            final PluginContext networkOnlyContext =
+                    GatewayPermissionPolicy.narrowContext(callerContext, Set.of(PermissionIds.TURBOISM_NETWORK));
+            final CubismFacade networkOnlyFacade = networkOnlyContext.cubism();
+            assertThrows(CubismPermissionException.class, networkOnlyFacade::activeModel);
+            final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService narrowedExternalApp =
+                    networkOnlyFacade.externalAppLink();
+            assertNotSame(externalAppStub, narrowedExternalApp);
+            narrowedExternalApp.isAvailable();
+            assertThrows(CubismPermissionException.class, narrowedExternalApp::stop);
+
+            // Empty-permission narrowed session fails closed on all CubismFacade entrypoints.
+            final PluginContext emptyPermContext = GatewayPermissionPolicy.narrowContext(callerContext, Set.of());
+            final CubismFacade emptyPermFacade = emptyPermContext.cubism();
+            assertNotSame(nonNarrowableFacade, emptyPermFacade);
+            assertThrows(CubismPermissionException.class, emptyPermFacade::activeModel);
+            assertThrows(CubismPermissionException.class, emptyPermFacade::edit);
+            assertThrows(CubismPermissionException.class, emptyPermFacade::externalAppLink);
+            assertThrows(CubismPermissionException.class, emptyPermFacade::owProject);
+
+            // Null delegate CubismFacade stays null per BoundaryNarrowingPolicy contract.
+            final PluginContext nullCubismContext = (PluginContext) java.lang.reflect.Proxy.newProxyInstance(
+                    PluginContext.class.getClassLoader(),
+                    new Class<?>[] {PluginContext.class},
+                    (proxy, method, args) -> {
+                        if ("permissions".equals(method.getName())) {
+                            return List.of(perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+                        }
+                        if ("services".equals(method.getName())) {
+                            return callerContext.services();
+                        }
+                        return null;
+                    });
+            final PluginContext narrowedNullContext = GatewayPermissionPolicy.narrowContext(
+                    nullCubismContext, Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            assertNull(narrowedNullContext.cubism());
         } finally {
             scope.close();
         }

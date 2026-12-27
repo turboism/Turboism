@@ -83,6 +83,7 @@ import dev.turboism.sdk.ui.HostViewPanel;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.appearance.PaletteEntry;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
@@ -97,6 +98,7 @@ import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
 import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -1331,7 +1333,8 @@ final class GatewayPermissionPolicy {
                     final NarrowedEventBus winner = narrowedEventBusRef.get();
                     return winner != null && winner.delegate == delegateEventBus ? winner : wrapped;
                 },
-                delegateCubism -> narrowCubismFacadeCached(delegateCubism, filteredPermissions, narrowedCubismRef));
+                delegateCubism -> narrowCubismFacadeCached(
+                        delegateCubism, filteredPermissions, effectivePermissionIds, narrowedCubismRef));
         if (delegate instanceof SdkBoundaryNarrowable narrowable) {
             return narrowable.narrow(narrowingPolicy);
         }
@@ -1418,7 +1421,7 @@ final class GatewayPermissionPolicy {
                         }
                     }
                     try {
-                        return invokeContextMethod(delegate, method, args);
+                        return invokeDelegateMethod(delegate, method, args);
                     } catch (InvocationTargetException targetFailure) {
                         final Throwable cause = targetFailure.getCause();
                         FatalErrors.rethrowIfFatal(cause);
@@ -1460,20 +1463,19 @@ final class GatewayPermissionPolicy {
     private static CubismFacade narrowCubismFacadeCached(
             final CubismFacade delegateCubism,
             final List<PluginPermission> filteredPermissions,
+            final Set<String> effectivePermissionIds,
             final AtomicReference<NarrowedCubismFacadeEntry> cache) {
-        if (!(delegateCubism instanceof CubismFacadeNarrowable narrowable)) {
-            throw new CubismPermissionException("Narrowed script session denied CubismFacade access because "
-                    + (delegateCubism == null
-                            ? "null"
-                            : delegateCubism.getClass().getName())
-                    + " does not implement CubismFacadeNarrowable");
+        if (delegateCubism == null) {
+            throw new CubismPermissionException(
+                    "Narrowed script session denied CubismFacade access because delegate CubismFacade is null");
         }
         final NarrowedCubismFacadeEntry cached = cache.get();
         if (cached != null && cached.delegate == delegateCubism) {
             return cached.narrowed;
         }
-        final CubismFacade narrowedFacade =
-                Objects.requireNonNull(narrowable.narrowPermissions(filteredPermissions), "narrowedCubismFacade");
+        final CubismFacade narrowedFacade = delegateCubism instanceof CubismFacadeNarrowable narrowable
+                ? Objects.requireNonNull(narrowable.narrowPermissions(filteredPermissions), "narrowedCubismFacade")
+                : wrapFallbackCubismFacade(delegateCubism, effectivePermissionIds);
         final NarrowedCubismFacadeEntry entry = new NarrowedCubismFacadeEntry(delegateCubism, narrowedFacade);
         if (cache.compareAndSet(cached, entry)) {
             return narrowedFacade;
@@ -1482,7 +1484,151 @@ final class GatewayPermissionPolicy {
         return winner != null && winner.delegate == delegateCubism ? winner.narrowed : narrowedFacade;
     }
 
+    private static CubismFacade wrapFallbackCubismFacade(
+            final CubismFacade delegateCubism, final Set<String> effectivePermissionIds) {
+        return (CubismFacade) Proxy.newProxyInstance(
+                CubismFacade.class.getClassLoader(),
+                new Class<?>[] {CubismFacade.class},
+                new FallbackCubismInvocationHandler(delegateCubism, CubismFacade.class, effectivePermissionIds, null));
+    }
+
+    private static Object wrapFallbackResult(
+            final Object result,
+            final Class<?> declaredReturnType,
+            final Set<String> effectivePermissionIds,
+            final HandleCapabilityScope propagatedScope) {
+        if (result == null) {
+            return null;
+        }
+        if (result instanceof Optional<?> opt) {
+            if (opt.isEmpty()) {
+                return opt;
+            }
+            final Object inner = opt.get();
+            final Object wrapped = wrapFallbackSdkObject(inner, null, effectivePermissionIds, propagatedScope);
+            return wrapped == inner ? opt : Optional.of(wrapped);
+        }
+        if (result instanceof List<?> list && !list.isEmpty()) {
+            boolean changed = false;
+            final List<Object> wrappedItems = new ArrayList<>(list.size());
+            for (final Object item : list) {
+                final Object wrapped = wrapFallbackSdkObject(item, null, effectivePermissionIds, propagatedScope);
+                if (wrapped != item) {
+                    changed = true;
+                }
+                wrappedItems.add(wrapped);
+            }
+            return changed ? Collections.unmodifiableList(wrappedItems) : list;
+        }
+        return wrapFallbackSdkObject(result, declaredReturnType, effectivePermissionIds, propagatedScope);
+    }
+
+    private static Object wrapFallbackSdkObject(
+            final Object value,
+            final Class<?> declaredReturnType,
+            final Set<String> effectivePermissionIds,
+            final HandleCapabilityScope propagatedScope) {
+        if (value == null || value instanceof Enum<?>) {
+            return value;
+        }
+        if (Proxy.isProxyClass(value.getClass())
+                && Proxy.getInvocationHandler(value) instanceof FallbackCubismInvocationHandler) {
+            return value;
+        }
+        if (declaredReturnType != null && declaredReturnType != Object.class && !declaredReturnType.isInterface()) {
+            return value;
+        }
+        final ClassPermissionMetadata metadata = CLASS_METADATA.get(value.getClass());
+        if (metadata.unprivilegedSdkValueType() || metadata.unprivilegedInfrastructure()) {
+            return value;
+        }
+        final LinkedHashSet<Class<?>> proxyInterfaces = new LinkedHashSet<>();
+        for (final Class<?> sdkType : metadata.publicSdkTypes()) {
+            if (sdkType.isInterface() && Modifier.isPublic(sdkType.getModifiers())) {
+                proxyInterfaces.add(sdkType);
+            }
+        }
+        if (declaredReturnType != null && declaredReturnType != Object.class && declaredReturnType.isInterface()) {
+            if (!declaredReturnType.isInstance(value)) {
+                return value;
+            }
+            proxyInterfaces.add(declaredReturnType);
+        }
+        if (proxyInterfaces.isEmpty()) {
+            return value;
+        }
+        final Class<?> primaryInterface =
+                declaredReturnType != null && declaredReturnType != Object.class && declaredReturnType.isInterface()
+                        ? declaredReturnType
+                        : proxyInterfaces.iterator().next();
+        return Proxy.newProxyInstance(
+                primaryInterface.getClassLoader(),
+                proxyInterfaces.toArray(new Class<?>[0]),
+                new FallbackCubismInvocationHandler(value, primaryInterface, effectivePermissionIds, propagatedScope));
+    }
+
+    private static boolean isGeneratedReadOnly(final Class<?> primaryInterface, final Method method) {
+        int methodId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                primaryInterface.getName(), method.getName(), method.getParameterTypes());
+        if (methodId < 0 && method.getDeclaringClass() != primaryInterface) {
+            methodId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    method.getDeclaringClass().getName(), method.getName(), method.getParameterTypes());
+        }
+        return methodId >= 0 && GeneratedSdkDispatcher.INSTANCE.isReadOnly(methodId);
+    }
+
     private record NarrowedCubismFacadeEntry(CubismFacade delegate, CubismFacade narrowed) {}
+
+    private static final class FallbackCubismInvocationHandler implements InvocationHandler {
+
+        private final Object delegate;
+        private final Class<?> primaryInterface;
+        private final Set<String> effectivePermissionIds;
+        private final HandleCapabilityScope capabilityScope;
+
+        private FallbackCubismInvocationHandler(
+                final Object delegate,
+                final Class<?> primaryInterface,
+                final Set<String> effectivePermissionIds,
+                final HandleCapabilityScope capabilityScope) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+            this.primaryInterface = Objects.requireNonNull(primaryInterface, "primaryInterface");
+            this.effectivePermissionIds = Objects.requireNonNull(effectivePermissionIds, "effectivePermissionIds");
+            this.capabilityScope = capabilityScope;
+        }
+
+        @Override
+        public Object invoke(final Object proxy, final Method method, final Object[] args) throws Throwable {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "NarrowedCubismFallbackProxy[" + primaryInterface.getName() + "]";
+                    default -> throw new IllegalStateException("Unexpected Object method: " + method);
+                };
+            }
+            final int argCount = args == null ? 0 : args.length;
+            final boolean readOnly = isGeneratedReadOnly(primaryInterface, method);
+            final HandleCapabilityScope nextScope = checkReceiverPermissions(
+                    delegate, capabilityScope, method.getName(), argCount, readOnly, effectivePermissionIds, true);
+            if (delegate instanceof OwProjectService
+                    && "saveProjectAs".equals(method.getName())
+                    && argCount == 1
+                    && (args[0] instanceof UserFileHandle
+                            || (method.getParameterCount() == 1
+                                    && UserFileHandle.class.isAssignableFrom(method.getParameterTypes()[0])))) {
+                checkOwProjectSaveAsUserFileHandle(effectivePermissionIds);
+            }
+            try {
+                final Object result = invokeDelegateMethod(delegate, method, args);
+                return wrapFallbackResult(result, method.getReturnType(), effectivePermissionIds, nextScope);
+            } catch (InvocationTargetException targetFailure) {
+                final Throwable cause = targetFailure.getCause();
+                FatalErrors.rethrowIfFatal(cause);
+                throw cause;
+            }
+        }
+    }
 
     private static final class NarrowedEventBus implements EventBus {
 
@@ -1811,7 +1957,7 @@ final class GatewayPermissionPolicy {
         return false;
     }
 
-    private static Object invokeContextMethod(final PluginContext delegate, final Method method, final Object[] args)
+    private static Object invokeDelegateMethod(final Object delegate, final Method method, final Object[] args)
             throws IllegalAccessException, InvocationTargetException {
         return method.invoke(delegate, args);
     }
