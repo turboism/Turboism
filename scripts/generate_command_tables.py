@@ -51,6 +51,8 @@ if str(_SCRIPTS_DIR) not in sys.path:
 ROOT = Path(__file__).resolve().parents[1]
 BOUNDARIES = Path("compatibility/cubism/version-boundaries.json")
 FILE_COMMAND_RECORD = Path("compatibility/cubism/verification-src/editor-file-commands.json")
+MODEL_TEMPLATE_RECORD = Path("compatibility/cubism/verification-src/editor-model-template.json")
+FILE_COMMAND_RECORDS = (FILE_COMMAND_RECORD, MODEL_TEMPLATE_RECORD)
 ENUM_DIR = Path("sdk/src/main/java/dev/turboism/sdk/cubism/command")
 
 BOUNDARY_PREFIX = "command:"
@@ -181,8 +183,11 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.file.physics.export-json",
     ),
     "MODELING_TEMPLATE": (
-        "cubism.editor-command.file.app-controller.instance",
-        "cubism.editor-command.file.open-model",
+        "cubism.editor-model.template.chooser-loader.class",
+        "cubism.editor-model.template.chooser-loader.init",
+        "cubism.editor-model.template.merge-config.companion",
+        "cubism.editor-model.template.merge-config.default",
+        "cubism.editor-model.template.merge-config.init",
     ),
     "REPLACE_MODEL": (
         "cubism.editor-command.canvas.current-view-context",
@@ -352,21 +357,22 @@ def menu_command_sets(
 
 
 def record_alias_versions(root: Path, versions: list[str]) -> dict[str, set[str]]:
-    """Alias -> releases whose file-command record resolves it."""
-    document = read_json(root / FILE_COMMAND_RECORD)
+    """Alias -> releases whose file-command or template record resolves it."""
     resolved: dict[str, set[str]] = {}
-    for selector in document.get("selectors", ()):
-        alias = selector.get("base", {}).get("alias", "")
-        spec = selector.get("versions")
-        if not alias or not isinstance(spec, str):
-            raise CommandTableError(
-                f"{root / FILE_COMMAND_RECORD}: selector without alias or versions"
-            )
-        try:
-            span = set(expand_ranges(spec, versions))
-        except ValueError as failure:
-            raise CommandTableError(f"{alias}: bad record span {spec!r}: {failure}") from failure
-        resolved[alias] = resolved.get(alias, set()).union(span)
+    for record_path in FILE_COMMAND_RECORDS:
+        document = read_json(root / record_path)
+        for selector in document.get("selectors", ()):
+            alias = selector.get("base", {}).get("alias", "")
+            spec = selector.get("versions")
+            if not alias or not isinstance(spec, str):
+                raise CommandTableError(f"{root / record_path}: selector without alias or versions")
+            try:
+                span = set(expand_ranges(spec, versions))
+            except ValueError as failure:
+                raise CommandTableError(
+                    f"{alias}: bad record span {spec!r}: {failure}"
+                ) from failure
+            resolved[alias] = resolved.get(alias, set()).union(span)
     return resolved
 
 

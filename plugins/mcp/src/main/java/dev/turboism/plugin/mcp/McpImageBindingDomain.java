@@ -76,6 +76,16 @@ final class McpImageBindingDomain {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.texture.read",
+                                McpVersionMatrix.capability("cubism.editor-model.texture.read"),
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "result",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.capability("cubism.editor-model.texture.read"),
+                                        "Reads status and summary for an image binding operation"))),
                         execution,
                         this::result)));
     }
