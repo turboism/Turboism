@@ -469,6 +469,7 @@ CATALOG_SLICES = (
     "editor-model",
     "performance-render-scene",
     "project-workspace",
+    "shape-copy-paste",
     "ui-bounding-box-overlay",
     "ui-control-appearance",
     "ui-embedded-panel",

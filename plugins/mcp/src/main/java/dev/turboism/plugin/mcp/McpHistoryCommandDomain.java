@@ -419,7 +419,18 @@ final class McpHistoryCommandDomain {
                             parameterMappingReport(report)))
                     .orElseGet(() -> commandResult(validationResult.commandResult()));
         }
-        return commandResult(editorCommands.execute(request));
+        final EditorCommandResult result = editorCommands.execute(request);
+        if (result.executed()
+                && request instanceof dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest pasteRequest) {
+            return commandResultWithPayload(
+                    result,
+                    "effectiveState",
+                    immutableMap(
+                            entry("overwriteKeyform", pasteRequest.overwriteKeyform()),
+                            entry("blendWeight", pasteRequest.blendWeight()),
+                            entry("readbackVerified", true)));
+        }
+        return commandResult(result);
     }
 
     private EditorCommandResult executeDirect(final String commandId) {

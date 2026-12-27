@@ -111,6 +111,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     private static final String MOTION_SYNC_OW_WRITE = "motionSync.ow.write";
     private static final String OW_HIT_AREAS_READ = "owHitAreas.read";
     private static final String OW_HIT_AREAS_WRITE = "owHitAreas.write";
+    private static final String SHAPE_COPY_PASTE_READ = "shapeCopyPaste.read";
+    private static final String SHAPE_COPY_PASTE_WRITE = "shapeCopyPaste.write";
     private static final String OW_MOTIONS_READ = "owMotions.read";
     private static final String OW_MOTIONS_WRITE = "owMotions.write";
     private static final String OW_USER_DATA_READ = "owUserData.read";
@@ -1066,6 +1068,72 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     }
 
     @Override
+    public dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
+        return shapeCopyPaste(shapeCopyPaste);
+    }
+
+    dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste(
+            final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService unavailable =
+                dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
+        return new dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService() {
+            @Override
+            public ShapeCopySnapshot copyShapes(final List<String> objectIds) {
+                requireModelRead(SHAPE_COPY_PASTE_READ);
+                if (!source.isHostPresent()) return unavailable.copyShapes(objectIds);
+                return live.copyShapes(objectIds);
+            }
+
+            @Override
+            public ShapeCopyPasteResult blendPaste(final ShapeBlendPasteRequest request) {
+                requireModelWrite(SHAPE_COPY_PASTE_WRITE);
+                if (!source.isHostPresent()) return unavailable.blendPaste(request);
+                return live.blendPaste(request);
+            }
+
+            @Override
+            public ShapeCopyPasteResult mappedPaste(final ShapeMappedPasteRequest request) {
+                requireModelWrite(SHAPE_COPY_PASTE_WRITE);
+                if (!source.isHostPresent()) return unavailable.mappedPaste(request);
+                return live.mappedPaste(request);
+            }
+
+            @Override
+            public ShapeCopyPasteResult constraintPaste(final ShapeConstraintPasteRequest request) {
+                requireModelWrite(SHAPE_COPY_PASTE_WRITE);
+                if (!source.isHostPresent()) return unavailable.constraintPaste(request);
+                return live.constraintPaste(request);
+            }
+
+            @Override
+            public PasteBlendSettingsSnapshot pasteBlendSettings() {
+                requireModelRead(SHAPE_COPY_PASTE_READ);
+                if (!source.isHostPresent()) return unavailable.pasteBlendSettings();
+                return live.pasteBlendSettings();
+            }
+
+            @Override
+            public PasteBlendSettingsSnapshot updatePasteBlendSettings(
+                    final boolean overwriteKeyform, final float blendWeight) {
+                requireModelWrite(SHAPE_COPY_PASTE_WRITE);
+                if (!source.isHostPresent()) {
+                    return unavailable.updatePasteBlendSettings(overwriteKeyform, blendWeight);
+                }
+                return live.updatePasteBlendSettings(overwriteKeyform, blendWeight);
+            }
+
+            @Override
+            public boolean releaseSession(final String sessionId) {
+                requireModelRead(SHAPE_COPY_PASTE_READ);
+                if (!source.isHostPresent()) return unavailable.releaseSession(sessionId);
+                return live.releaseSession(sessionId);
+            }
+        };
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.owmotion.OwMotionService owMotions() {
         return owMotions(editorBridgeServices.owMotions());
     }
@@ -1696,6 +1764,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     private final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService;
     private final dev.turboism.sdk.cubism.model.PartPackageService partPackageService;
     private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
+    private final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -1740,6 +1809,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         this.deformPathService = builder.deformPathService;
         this.partPackageService = builder.partPackageService;
         this.externalAppLink = builder.externalAppLink;
+        this.shapeCopyPaste = builder.shapeCopyPaste;
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
         this.pluginScope = builder.pluginScope;
@@ -1777,6 +1847,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 ? narrowedPartPackages
                 : parent.partPackageService;
         this.externalAppLink = parent.externalAppLink;
+        this.shapeCopyPaste = parent.shapeCopyPaste;
         this.psdExportService = parent.psdExportService;
         this.psdReplaceService = parent.psdReplaceService;
         this.pluginScope = parent.pluginScope;
@@ -1852,6 +1923,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 dev.turboism.sdk.cubism.model.PartPackageService.unavailable();
         private dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink =
                 dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
+        private dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste =
+                dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
         private RuntimePsdExportService psdExportService;
         private RuntimePsdReplaceService psdReplaceService;
         private dev.turboism.sdk.plugin.DisposableScope pluginScope;
@@ -2154,6 +2227,18 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         public Builder externalAppLink(
                 final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink) {
             this.externalAppLink = Objects.requireNonNull(externalAppLink, "externalAppLink");
+            return this;
+        }
+
+        /**
+         * Sets the headless shape copy/paste service.
+         *
+         * @param shapeCopyPaste shape copy/paste service
+         * @return this builder
+         */
+        public Builder shapeCopyPaste(
+                final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste) {
+            this.shapeCopyPaste = Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
             return this;
         }
 

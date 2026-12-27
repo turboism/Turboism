@@ -104,6 +104,16 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     }
 
     /**
+     * @return the headless shape copy/paste service; never null
+     */
+    default dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
+        if (this instanceof HostSession session) {
+            return session.shapeCopyPasteService();
+        }
+        return dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
+    }
+
+    /**
      * @return the parameter write/lifecycle coordinator; never null
      */
     ParameterLifecycleCoordinator parameterLifecycle();
@@ -309,6 +319,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntimeInfo;
     private final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands;
     private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
+    private final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
     private final ParameterLifecycleCoordinator parameterLifecycle;
     private final PartLifecycleCoordinator partLifecycle;
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts;
@@ -363,6 +374,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntimeInfo,
             final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands,
             final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink,
+            final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste,
             final ParameterLifecycleCoordinator parameterLifecycle,
             final PartLifecycleCoordinator partLifecycle,
             final TextureAtlasLayoutCoordinator textureAtlasLayouts,
@@ -417,6 +429,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
         this.coreRuntimeInfo = java.util.Objects.requireNonNull(coreRuntimeInfo, "coreRuntimeInfo");
         this.editorCommands = java.util.Objects.requireNonNull(editorCommands, "editorCommands");
         this.externalAppLink = java.util.Objects.requireNonNull(externalAppLink, "externalAppLink");
+        this.shapeCopyPaste = java.util.Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
         this.parameterLifecycle = java.util.Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
         this.partLifecycle = java.util.Objects.requireNonNull(partLifecycle, "partLifecycle");
         this.textureAtlasLayouts = java.util.Objects.requireNonNull(textureAtlasLayouts, "textureAtlasLayouts");
@@ -533,6 +546,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
         return externalAppLink;
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
+        return shapeCopyPaste;
     }
 
     @Override

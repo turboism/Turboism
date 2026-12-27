@@ -526,6 +526,42 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.multi-paste-shape.get-enabled";
         static final String EXTENDED_MULTI_PASTE_SET_ENABLED =
                 "cubism.editor-command.extended.multi-paste-shape.set-enabled";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_CLASS =
+                "cubism.editor-command.extended.paste-blend.v50.setting-class";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_CTOR =
+                "cubism.editor-command.extended.paste-blend.v50.setting-ctor";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_LOAD =
+                "cubism.editor-command.extended.paste-blend.v50.setting-load";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_SAVE =
+                "cubism.editor-command.extended.paste-blend.v50.setting-save";
+        static final String EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING =
+                "cubism.editor-command.extended.paste-blend.v50.get-blend-setting";
+        static final String EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100 =
+                "cubism.editor-command.extended.paste-blend.v50.get-weight100";
+        static final String EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100 =
+                "cubism.editor-command.extended.paste-blend.v50.set-weight100";
+        static final String EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE =
+                "cubism.editor-command.extended.paste-blend.v52.manager-instance";
+        static final String EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA =
+                "cubism.editor-command.extended.paste-blend.v52.manager-get-data";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.data-get-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.data-set-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE =
+                "cubism.editor-command.extended.paste-blend.v52.data-get-overwrite";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE =
+                "cubism.editor-command.extended.paste-blend.v52.data-set-overwrite";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_FIELD =
+                "cubism.editor-command.extended.paste-blend.v52.state-field";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.state-get-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.state-set-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG =
+                "cubism.editor-command.extended.paste-blend.v52.state-get-flag";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG =
+                "cubism.editor-command.extended.paste-blend.v52.state-set-flag";
         static final String EXTENDED_CONTROLLABLE_GET_ID = "cubism.editor-command.extended.controllable.get-id";
         static final String EXTENDED_ID_CONVERTER_ENGINE_INSTANCE =
                 "cubism.editor-command.extended.id-converter.engine.instance";
