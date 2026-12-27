@@ -1,7 +1,12 @@
-package dev.turboism.plugin.mcp;
+package dev.turboism.plugin.mcp.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.support.McpJsonSchema;
+import dev.turboism.plugin.mcp.support.McpOutputSchemas;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;

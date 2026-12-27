@@ -52,6 +52,7 @@ import dev.turboism.plugin.mcp.domain.McpPsdRoundTripDomain;
 import dev.turboism.plugin.mcp.domain.McpReferenceDomain;
 import dev.turboism.plugin.mcp.domain.McpReferenceTransfers;
 import dev.turboism.plugin.mcp.domain.McpRenderDomain;
+import dev.turboism.plugin.mcp.domain.McpShapeCopyPasteTools;
 import dev.turboism.plugin.mcp.domain.McpSkinningDomain;
 import dev.turboism.plugin.mcp.domain.McpSourcePropertiesDomain;
 import dev.turboism.plugin.mcp.domain.McpSpatialSummaryDomain;

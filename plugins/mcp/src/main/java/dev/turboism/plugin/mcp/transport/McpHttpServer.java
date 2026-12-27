@@ -59,6 +59,7 @@ import dev.turboism.plugin.mcp.domain.McpRenderDomain;
 import dev.turboism.plugin.mcp.domain.McpResourceCatalog;
 import dev.turboism.plugin.mcp.domain.McpRotate3DDomain;
 import dev.turboism.plugin.mcp.domain.McpRuntimeDiagnostics;
+import dev.turboism.plugin.mcp.domain.McpShapeCopyPasteTools;
 import dev.turboism.plugin.mcp.domain.McpSkinningDomain;
 import dev.turboism.plugin.mcp.domain.McpSourcePropertiesDomain;
 import dev.turboism.plugin.mcp.domain.McpSpatialSummaryDomain;

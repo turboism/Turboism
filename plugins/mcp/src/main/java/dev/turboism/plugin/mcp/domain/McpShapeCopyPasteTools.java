@@ -1,8 +1,14 @@
-package dev.turboism.plugin.mcp;
+package dev.turboism.plugin.mcp.domain;
 
-import static dev.turboism.plugin.mcp.McpSchemas.*;
-import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
+import static dev.turboism.plugin.mcp.support.McpSchemas.*;
+import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
+import dev.turboism.plugin.mcp.support.ReviewedVersions;
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
@@ -23,13 +29,22 @@ import java.util.Objects;
  * Independent MCP tool domain for headless Cubism modeling shape copy/paste, multi-object
  * mapped paste, constraint paste, and paste-blend settings.
  */
-final class McpShapeCopyPasteTools {
+public final class McpShapeCopyPasteTools {
 
-    static final String TOOL_COPY = "turboism.shape.copy";
-    static final String TOOL_BLEND_PASTE = "turboism.shape.blend_paste";
-    static final String TOOL_MAPPED_PASTE = "turboism.shape.mapped_paste";
-    static final String TOOL_CONSTRAINT_PASTE = "turboism.shape.constraint_paste";
-    static final String TOOL_PASTE_BLEND_SETTINGS = "turboism.shape.paste_blend_settings";
+    /** Tool name for headless shape copy. */
+    public static final String TOOL_COPY = "turboism.shape.copy";
+
+    /** Tool name for headless blend paste. */
+    public static final String TOOL_BLEND_PASTE = "turboism.shape.blend_paste";
+
+    /** Tool name for headless multi-object mapped paste. */
+    public static final String TOOL_MAPPED_PASTE = "turboism.shape.mapped_paste";
+
+    /** Tool name for headless morph-target constraint paste. */
+    public static final String TOOL_CONSTRAINT_PASTE = "turboism.shape.constraint_paste";
+
+    /** Tool name for reading or updating paste-blend settings. */
+    public static final String TOOL_PASTE_BLEND_SETTINGS = "turboism.shape.paste_blend_settings";
 
     private static final List<String> VERSIONS_5_0_PLUS =
             ReviewedVersions.since("5.0.00").stream().sorted().toList();
@@ -41,12 +56,23 @@ final class McpShapeCopyPasteTools {
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
 
-    McpShapeCopyPasteTools(final CubismFacade cubism, final McpExecutionBridge execution) {
+    /**
+     * Creates a new {@code McpShapeCopyPasteTools} instance.
+     *
+     * @param cubism the Cubism facade
+     * @param execution the MCP execution bridge
+     */
+    public McpShapeCopyPasteTools(final CubismFacade cubism, final McpExecutionBridge execution) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.execution = Objects.requireNonNull(execution, "execution");
     }
 
-    McpToolCatalog tools() {
+    /**
+     * Builds the MCP tool catalog for shape copy/paste operations.
+     *
+     * @return the tool catalog
+     */
+    public McpToolCatalog tools() {
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         toolDefinition(
