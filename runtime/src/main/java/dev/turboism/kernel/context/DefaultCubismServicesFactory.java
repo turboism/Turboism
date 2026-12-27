@@ -393,7 +393,9 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         permissionGate,
                         editorFiles,
                         () -> !scopeClosed.get(),
-                        editorObjectLifecycle.semantic());
+                        editorObjectLifecycle.semantic(),
+                        editorObjectLifecycle.exportLifecycle(),
+                        () -> activeExportIdentity(hostAdapters.projectWorkspace()));
         final dev.turboism.sdk.cubism.model.PartPackageService partPackageService =
                 new dev.turboism.adapter.cubism.command.RuntimePartPackageService(
                         editorCommandService, editorCommands, editorFiles, permissionGate, () -> !scopeClosed.get());
@@ -496,6 +498,21 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 editorCommandService,
                 backupCoordinator);
         return CubismEditorApiAvailabilityInterceptor.intercept(services, effectiveBoundaryProxy);
+    }
+
+    private static dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity activeExportIdentity(
+            final dev.turboism.adapter.cubism.ProjectWorkspaceAdapter projectWorkspace) {
+        final dev.turboism.diagnostics.AdapterResult<java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot>>
+                result = projectWorkspace.activeDocument();
+        if (!result.isAvailable() || result.value().isEmpty()) {
+            return dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity.EMPTY;
+        }
+        return result.value()
+                .orElseThrow()
+                .map(snapshot -> new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity(
+                        java.util.Optional.ofNullable(snapshot.documentId()),
+                        snapshot.model().map(dev.turboism.sdk.cubism.ModelSnapshot::modelId)))
+                .orElse(dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity.EMPTY);
     }
 
     /**

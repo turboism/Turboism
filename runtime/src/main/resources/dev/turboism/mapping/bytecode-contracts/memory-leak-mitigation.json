@@ -6,8 +6,8 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "partsRebuild": {
-      "owner": "@targetTable:optimization-host-names#partsPanelOwner",
-      "method": "@targetTable:optimization-host-names#partsRebuildMethod",
+      "owner": "@targetTable:optimization-persistence-host-names#partsPanelOwner",
+      "method": "@targetTable:optimization-persistence-host-names#partsRebuildMethod",
       "descriptor": "(ZZ)V",
       "scratchSlots": {
         "budget": 0,
@@ -15,8 +15,8 @@
       }
     },
     "partsSetTree": {
-      "owner": "@targetTable:optimization-host-names#partsPanelOwner",
-      "method": "@targetTable:optimization-host-names#partsSetTreeMethod",
+      "owner": "@targetTable:optimization-persistence-host-names#partsPanelOwner",
+      "method": "@targetTable:optimization-persistence-host-names#partsSetTreeMethod",
       "descriptor": "(Lcom/live2d/ui/treeTable/CTreeTable;)V",
       "scratchSlots": {
         "budget": 0,
@@ -24,8 +24,8 @@
       }
     },
     "deformerUpdate": {
-      "owner": "@targetTable:optimization-host-names#deformerHandlerOwner",
-      "method": "@targetTable:optimization-host-names#deformerUpdateMethod",
+      "owner": "@targetTable:optimization-persistence-host-names#deformerHandlerOwner",
+      "method": "@targetTable:optimization-persistence-host-names#deformerUpdateMethod",
       "descriptor": "(Z)V",
       "scratchSlots": {
         "budget": 0,
@@ -33,8 +33,8 @@
       }
     },
     "glBufferFloatUpload": {
-      "owner": "@targetTable:optimization-host-names#glBufferFloatOwner",
-      "method": "@targetTable:optimization-host-names#glBufferUploadMethod",
+      "owner": "@targetTable:optimization-persistence-host-names#glBufferFloatOwner",
+      "method": "@targetTable:optimization-persistence-host-names#glBufferUploadMethod",
       "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
       "scratchSlots": {
         "budget": 0,
@@ -42,8 +42,8 @@
       }
     },
     "glBufferIntUpload": {
-      "owner": "@targetTable:optimization-host-names#glBufferIntOwner",
-      "method": "@targetTable:optimization-host-names#glBufferUploadMethod",
+      "owner": "@targetTable:optimization-persistence-host-names#glBufferIntOwner",
+      "method": "@targetTable:optimization-persistence-host-names#glBufferUploadMethod",
       "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
       "scratchSlots": {
         "budget": 0,
@@ -51,8 +51,8 @@
       }
     },
     "sentinelImage": {
-      "owner": "@targetTable:optimization-host-names#cImageCompanionOwner",
-      "method": "@targetTable:optimization-host-names#sentinelImageMethod",
+      "owner": "@targetTable:optimization-persistence-host-names#cImageCompanionOwner",
+      "method": "@targetTable:optimization-persistence-host-names#sentinelImageMethod",
       "descriptor": "()Ljava/awt/image/BufferedImage;",
       "scratchSlots": {
         "budget": 0,
