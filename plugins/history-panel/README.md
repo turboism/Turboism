@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.15
+version: 0.68.16
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Projects the active document's native Undo history into a toolbar flyout with tr
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.15` |
+| Version | `0.68.16` |
 | Plugin ID | `dev.turboism.plugin.historypanel` |
 | Category | `workflow` |
 | Tags | history, navigation, floating-window |
@@ -124,9 +124,13 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 
 ## Changelog
 
-### 0.68.15
+### 0.68.16
 
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
+
+### 0.68.15
+
+- Replace per-entry move action registration churn with a single parameterized `history.panel.move` action, use O(1) structural panel fingerprinting, and cache row presentations for incremental panel reconciliation.
 
 ### 0.68.14
 

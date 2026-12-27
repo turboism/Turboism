@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.15
+version: 0.68.16
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.15` |
+| バージョン | `0.68.16` |
 | プラグイン ID | `dev.turboism.plugin.historypanel` |
 | カテゴリ | `workflow` |
 | タグ | history, navigation, floating-window |
@@ -115,9 +115,13 @@ interface: embedded
 
 ## 変更履歴
 
-### 0.68.15
+### 0.68.16
 
 - ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
+
+### 0.68.15
+
+- 項目ごとの移動アクション登録を単一のパラメータ化 `history.panel.move` アクションに置き換え、O(1) 構造パネルフィンガープリントと行表示キャッシュによる差分更新を導入しました。
 
 ### 0.1.0
 

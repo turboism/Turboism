@@ -45,7 +45,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
-Full feature set (reviewed versions): 5.3.00–5.3.05.
+Full feature set (reviewed versions): 5.3.05.
 - Alpha composition (blend modes) only on 5.3.00–5.3.05（[Cubism 5.3.00 added Blend modes (independent RGB & Alpha composition)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - Drawable alpha composition writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Blend modes (independent RGB & Alpha composition)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - Part clipping mask IDs only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
@@ -56,8 +56,6 @@ Full feature set (reviewed versions): 5.3.00–5.3.05.
 - Auto sway bindings not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - Auto sway config not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - Sway deformation config not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
-- MCP editor command execution not on 5.0.00–5.0.06
-- MCP editor-command listing not on 5.0.00–5.0.06
 Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 <!-- compatibility:end -->
 

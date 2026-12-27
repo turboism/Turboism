@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.15
+version: 0.68.16
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.15` |
+| 버전 | `0.68.16` |
 | 플러그인 ID | `dev.turboism.plugin.historypanel` |
 | 카테고리 | `workflow` |
 | 태그 | history, navigation, floating-window |
@@ -118,9 +118,13 @@ Turboism Full 릴리스에 포함되어 있습니다. Full 패키지를 설치�
 
 ## 변경 이력
 
-### 0.68.15
+### 0.68.16
 
 - 현지화된 README를 수정하고 Cubism 호환성 문서를 자동 생성 호환성 매트릭스와 일치시켰습니다.
+
+### 0.68.15
+
+- 항목별 이동 액션 등록을 단일 매개변수화 `history.panel.move` 액션으로 대체하고, O(1) 구조 패널 핑거프린트와 행 표시 캐시를 통해 증분 패널 갱신을 적용했습니다.
 
 ### 0.68.14
 

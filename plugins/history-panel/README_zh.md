@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.15
+version: 0.68.16
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.15` |
+| 版本 | `0.68.16` |
 | 插件 ID | `dev.turboism.plugin.historypanel` |
 | 类别 | `workflow` |
 | 标签 | history, navigation, floating-window |
@@ -115,9 +115,13 @@ interface: embedded
 
 ## 更新日志
 
-### 0.68.15
+### 0.68.16
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
+
+### 0.68.15
+
+- 以单一参数化 `history.panel.move` 动作替代逐项移动动作注册，使用 O(1) 结构面板指纹并缓存行展示以支持增量面板协调。
 
 ### 0.1.0
 
