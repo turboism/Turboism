@@ -1,13 +1,16 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -543,7 +546,12 @@ class TemporaryDeformNativeTransformerTest {
         final kotlin.jvm.functions.Function1<Object, kotlin.Unit> wrapper = item -> kotlin.Unit.INSTANCE;
         final kotlin.jvm.functions.Function1<Object, kotlin.Unit> host1 = item -> kotlin.Unit.INSTANCE;
         final kotlin.jvm.functions.Function1<Object, kotlin.Unit> host2 = item -> kotlin.Unit.INSTANCE;
-        try {
+        final kotlin.jvm.functions.Function1<Object, kotlin.Unit> hostAfterTeardown = item -> kotlin.Unit.INSTANCE;
+        try (Registration comboBridge = TemporaryDeformComboBoxCallbackBridge.install()) {
+            assertTrue(
+                    HostSlotRegistry.containsKey(
+                            TemporaryDeformComboBoxCallbackBridge.ON_COMBO_SET_ON_SELECTED_PROPERTY),
+                    "combo callback slot must be published while installed");
             TemporaryDeformComboBoxCallbackBridge.registerWrapper(combo, wrapper, host1);
             setOnSelected.invoke(combo, host2);
             assertEquals(wrapper, field.get(combo), "host rebind must keep Turboism wrapper installed");
@@ -552,6 +560,15 @@ class TemporaryDeformNativeTransformerTest {
                     TemporaryDeformComboBoxCallbackBridge.currentOriginal(combo, wrapper),
                     "latest host callback must be captured for delegation");
 
+            // Explicit host clear setOnSelected(null) must be distinguished from "no update recorded".
+            setOnSelected.invoke(combo, new Object[] {null});
+            assertEquals(wrapper, field.get(combo), "host null clear must keep Turboism wrapper installed");
+            final var clearedState = TemporaryDeformComboBoxCallbackBridge.currentOriginalState(combo, wrapper);
+            assertTrue(clearedState.active());
+            assertTrue(clearedState.hasCapturedOriginal(), "explicit null clear must mark hasCapturedOriginal");
+            assertNull(clearedState.callback(), "explicit null clear must clear captured callback");
+
+            setOnSelected.invoke(combo, host2);
             final Object toRestore = TemporaryDeformComboBoxCallbackBridge.unregisterWrapper(combo, wrapper);
             assertEquals(host2, toRestore);
             TemporaryDeformComboBoxCallbackBridge.runRestoring(combo, () -> {
@@ -565,6 +582,14 @@ class TemporaryDeformNativeTransformerTest {
         } finally {
             TemporaryDeformComboBoxCallbackBridge.clearForTests();
         }
+        assertFalse(
+                HostSlotRegistry.containsKey(TemporaryDeformComboBoxCallbackBridge.ON_COMBO_SET_ON_SELECTED_PROPERTY),
+                "closing combo callback bridge registration must remove the published host slot");
+        setOnSelected.invoke(combo, hostAfterTeardown);
+        assertEquals(
+                hostAfterTeardown,
+                field.get(combo),
+                "woven combo setter must pass through cleanly after slot teardown");
     }
 
     private static byte[] syntheticComboBoxBytes(

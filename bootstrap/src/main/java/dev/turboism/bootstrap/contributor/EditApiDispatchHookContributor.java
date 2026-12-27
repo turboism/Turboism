@@ -173,13 +173,16 @@ public final class EditApiDispatchHookContributor implements HookContributor {
         if (NativeOptimizationPolicy.nativeEditToggleWithdrawn()) {
             return Optional.empty();
         }
-        final var resolver = environment.runtime().orElseThrow().editorModelResolver();
-        final EditToggleState state = new EditToggleState();
+        final var runtime = environment.runtime().orElseThrow();
+        final var resolver = runtime.editorModelResolver();
+        final EditToggleState state = new EditToggleState(runtime.eventBroker());
         final Optional<NativeEditToggleInjector> injector =
                 NativeEditToggleInjector.fromVerifiedResolver(resolver, state);
         if (injector.isEmpty()) {
+            state.close();
             return Optional.empty();
         }
+        toggleResources.add(state::close);
         EditToggleConfigStore.fromVerifiedResolver(resolver).ifPresent(store -> {
             state.setEnabled(store.load());
             toggleResources.add(state.subscribe(store::store));

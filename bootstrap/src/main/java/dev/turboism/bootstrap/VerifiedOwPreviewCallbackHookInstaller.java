@@ -1,28 +1,33 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.bytecode.ow.OwPreviewCameraScaleMethodTransformer;
+import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleCallbackBridge;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleHookTarget;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Owns the exact-reviewed {@code OWPreviewWidget#setOnCameraScaleChanged} callback guard bytecode
- * hook and its reversible {@link HookInstallSession} lifecycle.
+ * hook, its loader-neutral {@link OwPreviewCameraScaleCallbackBridge} host slot lease, and its
+ * reversible {@link HookInstallSession} lifecycle.
  *
  * <p>Resolves the target preview widget class and {@code setOnCameraScaleChanged} method
- * exclusively from {@link OwPreviewCameraScaleHookTarget#of(HostArtifactDigest)}, weaves method
- * entry to route incoming host callbacks through
- * {@code OwPreviewCameraScaleCallbackBridge.interceptSetOnCameraScaleChanged}, retransforms the
- * target class if already loaded, and restores original bytecode when closed.</p>
+ * exclusively from {@link OwPreviewCameraScaleHookTarget#of(HostArtifactDigest)}, publishes the
+ * loader-neutral callback slot, weaves method entry to route incoming host callbacks through the
+ * slot, retransforms the target class if already loaded, and restores original bytecode and removes
+ * the host slot when closed.</p>
  */
 final class VerifiedOwPreviewCallbackHookInstaller implements AutoCloseable {
 
     private final OwPreviewCameraScaleMethodTransformer transformer;
     private final HookInstallSession session;
+    private final AtomicReference<Registration> bridgeRegistration = new AtomicReference<>();
 
     VerifiedOwPreviewCallbackHookInstaller(
             final Instrumentation instrumentation,
@@ -54,11 +59,27 @@ final class VerifiedOwPreviewCallbackHookInstaller implements AutoCloseable {
         this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
                 .loadedClasses(loadedClasses)
                 .transformer(transformer)
+                .bridge(this::installBridgeSlot, this::uninstallBridgeSlot)
                 .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
                 .retransformUnavailableMessage("OW Preview callback guard retransformation is unavailable.")
                 .installFailureMessage("OW Preview callback guard hook installation failed.")
                 .restoreFailureMessage("OW Preview callback guard hook restoration failed.")
                 .build();
+    }
+
+    private void installBridgeSlot() {
+        final Registration registration = OwPreviewCameraScaleCallbackBridge.install();
+        final Registration previous = bridgeRegistration.getAndSet(registration);
+        if (previous != null) {
+            previous.close();
+        }
+    }
+
+    private void uninstallBridgeSlot() {
+        final Registration registration = bridgeRegistration.getAndSet(null);
+        if (registration != null) {
+            registration.close();
+        }
     }
 
     private static OwPreviewCameraScaleHookTarget resolveTargetForExactArtifact(final Path hostArtifact)

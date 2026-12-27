@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@link NativeEditToggleInjector} drives it from the injected checkbox's item events, and
  * {@link EditToggleApprovalGate} answers the bridge's approval queries from this state.</p>
  */
-public final class EditToggleState {
+public final class EditToggleState implements AutoCloseable {
 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.edit-toggle-state";
 
@@ -113,6 +113,21 @@ public final class EditToggleState {
     /** Registers {@code listener} for state transitions; never invoked for no-op writes. */
     public void addListener(final Listener listener) {
         subscribe(listener);
+    }
+
+    /**
+     * Closes all active listener registrations (including legacy {@link #addListener(Listener)}
+     * registrations) and detaches from any attached live {@link RuntimeEventBroker}.
+     */
+    @Override
+    public void close() {
+        synchronized (listenerLock) {
+            for (final ListenerBinding binding : listeners) {
+                binding.closeLocked();
+            }
+            listeners.clear();
+            eventBroker = RuntimeEventBroker.synchronousOnly();
+        }
     }
 
     private static final class ListenerBinding {

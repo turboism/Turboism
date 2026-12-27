@@ -721,6 +721,16 @@ public final class KernelRuntime implements AutoCloseable {
         return hostIngress.adapterAccess();
     }
 
+    /**
+     * Returns the live {@link dev.turboism.core.event.RuntimeEventBroker} owned by this runtime's
+     * plugin runtime, or {@code null} when constructed via the minimal shutdown test seam.
+     *
+     * @return live runtime event broker, or {@code null}
+     */
+    public dev.turboism.core.event.RuntimeEventBroker eventBroker() {
+        return pluginRuntime != null ? pluginRuntime.eventBroker() : null;
+    }
+
     /** Runtime file-chooser history service (lazily bound; persistence via plugin provider). */
     public dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistoryService() {
         dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService service = fileChooserHistoryService;

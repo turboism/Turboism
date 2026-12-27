@@ -766,6 +766,9 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 if (!discard) {
                     panelSurfaces.removeIf(entry -> entry.get() == null || entry.closed.get());
                     panelSurfaces.add(new TrackedPanelReference(surface, retentionKey, panelClosed));
+                    if (eventBroker != null && eventBroker != surfaceBroker) {
+                        surface.attachEventBroker(eventBroker);
+                    }
                 }
             }
             if (discard) {

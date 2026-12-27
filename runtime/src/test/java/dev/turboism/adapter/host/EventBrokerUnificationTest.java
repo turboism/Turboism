@@ -62,6 +62,11 @@ class EventBrokerUnificationTest {
         assertEquals(List.of(true), received);
         assertEquals(2, legacyCalls.get());
         assertFalse(state.isEnabled());
+
+        // Closing EditToggleState cleans up legacy addListener() registrations so none leak on the live broker.
+        state.close();
+        state.setEnabled(true);
+        assertEquals(2, legacyCalls.get());
     }
 
     @Test

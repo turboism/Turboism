@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.ow;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleCallbackBridge;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleHookTarget;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -11,29 +12,31 @@ import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /**
  * Instruments the entry of Cubism's {@code OWPreviewWidget#setOnCameraScaleChanged} method so
- * every incoming callback argument passes through
- * {@code OwPreviewCameraScaleCallbackBridge.interceptSetOnCameraScaleChanged(Object, Object)}.
+ * every incoming callback argument passes through the loader-neutral
+ * {@link java.util.function.BiFunction} slot published by
+ * {@link OwPreviewCameraScaleCallbackBridge#install()}.
  *
  * <p>All target class names, method names, and descriptors come exclusively from
- * {@link OwPreviewCameraScaleHookTarget}; no host symbols are hardcoded here. Transformation fails
- * closed when the loader, artifact code source, or non-static single-object void method signature
- * does not match, and introduces zero extra local scratch slots.</p>
+ * {@link OwPreviewCameraScaleHookTarget}; no host symbols are hardcoded here and emitted bytecode
+ * contains zero {@code dev/turboism/*} references. Transformation fails closed when the loader,
+ * artifact code source, or non-static single-object void method signature does not match, and
+ * introduces zero extra local scratch slots.</p>
  */
 public final class OwPreviewCameraScaleMethodTransformer implements ClassFileTransformer {
 
     private static final String CONTRACT_ID = "ow-preview-callback";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
-    private static final String BRIDGE_OWNER =
-            "dev/turboism/adapter/cubism/editor/ow/OwPreviewCameraScaleCallbackBridge";
-    private static final String INTERCEPT_METHOD_NAME = "interceptSetOnCameraScaleChanged";
-    private static final String INTERCEPT_METHOD_DESCRIPTOR =
+    private static final String BIFUNCTION_OWNER = "java/util/function/BiFunction";
+    private static final String BIFUNCTION_APPLY_DESCRIPTOR =
             "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String THROWABLE_OWNER = "java/lang/Throwable";
 
     private final OwPreviewCameraScaleHookTarget target;
     private final String parameterInternalName;
@@ -119,16 +122,50 @@ public final class OwPreviewCameraScaleMethodTransformer implements ClassFileTra
                             @Override
                             public void visitCode() {
                                 super.visitCode();
+                                final Label tryStart = new Label();
+                                final Label tryEnd = new Label();
+                                final Label catchHandler = new Label();
+                                final Label skip = new Label();
+                                final Label done = new Label();
+
+                                super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, THROWABLE_OWNER);
+                                super.visitLabel(tryStart);
+                                super.visitMethodInsn(
+                                        Opcodes.INVOKESTATIC,
+                                        "java/lang/System",
+                                        "getProperties",
+                                        "()Ljava/util/Properties;",
+                                        false);
+                                super.visitLdcInsn(
+                                        OwPreviewCameraScaleCallbackBridge.ON_SET_CAMERA_SCALE_CHANGED_PROPERTY);
+                                super.visitMethodInsn(
+                                        Opcodes.INVOKEVIRTUAL,
+                                        "java/util/Properties",
+                                        "get",
+                                        "(Ljava/lang/Object;)Ljava/lang/Object;",
+                                        false);
+                                super.visitInsn(Opcodes.DUP);
+                                super.visitTypeInsn(Opcodes.INSTANCEOF, BIFUNCTION_OWNER);
+                                super.visitJumpInsn(Opcodes.IFEQ, skip);
+                                super.visitTypeInsn(Opcodes.CHECKCAST, BIFUNCTION_OWNER);
                                 super.visitVarInsn(Opcodes.ALOAD, 0);
                                 super.visitVarInsn(Opcodes.ALOAD, 1);
                                 super.visitMethodInsn(
-                                        Opcodes.INVOKESTATIC,
-                                        BRIDGE_OWNER,
-                                        INTERCEPT_METHOD_NAME,
-                                        INTERCEPT_METHOD_DESCRIPTOR,
-                                        false);
+                                        Opcodes.INVOKEINTERFACE,
+                                        BIFUNCTION_OWNER,
+                                        "apply",
+                                        BIFUNCTION_APPLY_DESCRIPTOR,
+                                        true);
                                 super.visitTypeInsn(Opcodes.CHECKCAST, parameterInternalName);
                                 super.visitVarInsn(Opcodes.ASTORE, 1);
+                                super.visitJumpInsn(Opcodes.GOTO, tryEnd);
+                                super.visitLabel(skip);
+                                super.visitInsn(Opcodes.POP);
+                                super.visitLabel(tryEnd);
+                                super.visitJumpInsn(Opcodes.GOTO, done);
+                                super.visitLabel(catchHandler);
+                                super.visitInsn(Opcodes.POP);
+                                super.visitLabel(done);
                                 instrumentedMethods[0]++;
                             }
                         };

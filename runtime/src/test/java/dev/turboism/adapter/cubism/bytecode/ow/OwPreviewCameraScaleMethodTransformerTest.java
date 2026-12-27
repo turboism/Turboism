@@ -1,13 +1,18 @@
 package dev.turboism.adapter.cubism.bytecode.ow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleCallbackBridge;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleHookTarget;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.sdk.plugin.Registration;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.CodeSource;
 import java.security.ProtectionDomain;
@@ -48,6 +53,13 @@ class OwPreviewCameraScaleMethodTransformerTest {
                 originalMaxLocals,
                 readMaxLocals(transformed, SET_METHOD, SET_DESC),
                 "entry guard must not introduce extra local scratch slots");
+        final String bytesAsAscii = new String(transformed, StandardCharsets.ISO_8859_1);
+        assertFalse(
+                bytesAsAscii.contains("dev/turboism/"),
+                "emitted OW preview callback bytecode must remain loader-neutral with zero dev/turboism/ references");
+        assertTrue(
+                bytesAsAscii.contains("java/util/function/BiFunction"),
+                "expected loader-neutral BiFunction slot lookup in woven bytecode");
 
         final Class<?> widgetClass = loader.define(WIDGET_INTERNAL.replace('/', '.'), transformed);
         final Object widget = widgetClass.getDeclaredConstructor().newInstance();
@@ -57,30 +69,50 @@ class OwPreviewCameraScaleMethodTransformerTest {
         final Object turboismProxy = new Object();
         final Object hostCallback1 = new Object();
         final Object hostCallback2 = new Object();
+        final Object hostCallbackAfterTeardown = new Object();
 
-        OwPreviewCameraScaleCallbackBridge.registerProxy(widget, turboismProxy);
-        try {
-            setter.invoke(widget, hostCallback1);
-            assertSame(turboismProxy, getter.invoke(widget), "host rebind must keep Turboism proxy active");
-            assertSame(hostCallback1, OwPreviewCameraScaleCallbackBridge.currentHostDelegate(widget, turboismProxy));
+        try (Registration bridgeReg = OwPreviewCameraScaleCallbackBridge.install()) {
+            assertTrue(
+                    HostSlotRegistry.containsKey(
+                            OwPreviewCameraScaleCallbackBridge.ON_SET_CAMERA_SCALE_CHANGED_PROPERTY),
+                    "bridge slot must be published while installed");
+            OwPreviewCameraScaleCallbackBridge.registerProxy(widget, turboismProxy);
+            try {
+                setter.invoke(widget, hostCallback1);
+                assertSame(turboismProxy, getter.invoke(widget), "host rebind must keep Turboism proxy active");
+                assertSame(
+                        hostCallback1, OwPreviewCameraScaleCallbackBridge.currentHostDelegate(widget, turboismProxy));
 
-            setter.invoke(widget, hostCallback2);
-            assertSame(turboismProxy, getter.invoke(widget));
-            assertSame(hostCallback2, OwPreviewCameraScaleCallbackBridge.currentHostDelegate(widget, turboismProxy));
+                setter.invoke(widget, hostCallback2);
+                assertSame(turboismProxy, getter.invoke(widget));
+                assertSame(
+                        hostCallback2, OwPreviewCameraScaleCallbackBridge.currentHostDelegate(widget, turboismProxy));
 
-            final Object toRestore = OwPreviewCameraScaleCallbackBridge.unregisterProxy(widget, turboismProxy);
-            assertSame(hostCallback2, toRestore);
-            OwPreviewCameraScaleCallbackBridge.runRestoring(widget, () -> {
-                try {
-                    setter.invoke(widget, toRestore);
-                } catch (final Exception failure) {
-                    throw new AssertionError(failure);
-                }
-            });
-            assertSame(hostCallback2, getter.invoke(widget), "restoring after last close must reinstate host callback");
-        } finally {
-            OwPreviewCameraScaleCallbackBridge.unregisterProxy(widget, turboismProxy);
+                final Object toRestore = OwPreviewCameraScaleCallbackBridge.unregisterProxy(widget, turboismProxy);
+                assertSame(hostCallback2, toRestore);
+                OwPreviewCameraScaleCallbackBridge.runRestoring(widget, () -> {
+                    try {
+                        setter.invoke(widget, toRestore);
+                    } catch (final Exception failure) {
+                        throw new AssertionError(failure);
+                    }
+                });
+                assertSame(
+                        hostCallback2,
+                        getter.invoke(widget),
+                        "restoring after last close must reinstate host callback");
+            } finally {
+                OwPreviewCameraScaleCallbackBridge.unregisterProxy(widget, turboismProxy);
+            }
         }
+        assertFalse(
+                HostSlotRegistry.containsKey(OwPreviewCameraScaleCallbackBridge.ON_SET_CAMERA_SCALE_CHANGED_PROPERTY),
+                "closing bridge registration must remove the published host slot");
+        setter.invoke(widget, hostCallbackAfterTeardown);
+        assertSame(
+                hostCallbackAfterTeardown,
+                getter.invoke(widget),
+                "woven setter must pass through cleanly after slot teardown");
     }
 
     @Test

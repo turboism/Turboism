@@ -273,6 +273,15 @@ final class NativeOwPreviewBridgeTest {
             widget.fireCameraScaleChanged(3.0f);
             assertEquals(List.of(1.75f, 2.25f), subscriber2Scales);
             assertEquals(List.of(1.75f, 2.25f, 3.0f), hostScales);
+
+            // Re-subscribing after close must install a fresh proxy and deliver events cleanly.
+            final List<Float> resubscribedScales = new ArrayList<>();
+            final OwPreviewService.CameraScaleSubscription sub3 = bridge.onCameraScaleChanged(resubscribedScales::add);
+            assertTrue(sub3.active());
+            widget.fireCameraScaleChanged(4.0f);
+            assertEquals(List.of(4.0f), resubscribedScales);
+            sub3.close();
+            assertFalse(sub3.active());
         } finally {
             brokerReg.close();
         }
