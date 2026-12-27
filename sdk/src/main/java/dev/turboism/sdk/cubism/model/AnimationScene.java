@@ -692,4 +692,64 @@ public interface AnimationScene {
         throw new UnsupportedOperationException(
                 "Animation scene keyframe batch writing is unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Returns all tracks in this scene that support Parameter Controllers
+     * ({@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3}) as reported by
+     * native {@code IParamCtrlTrackSourceProvider.getAllParamCtrlTrackSource()} (Cubism Editor
+     * 5.2.00+).
+     *
+     * <p>Returns an empty list on Cubism Editor 5.0.00–5.1.03 or when this scene has no
+     * Parameter-Controller-capable tracks.</p>
+     *
+     * @return immutable list of Parameter-Controller-capable tracks in this scene
+     */
+    @CubismEditor(from = "5.2.00")
+    default List<AnimationTrack> parameterControllerTracks() {
+        return List.of();
+    }
+
+    /**
+     * Returns the ordered Parameter Controller calculation groups for this animation scene
+     * (Cubism Editor 5.2.00+).
+     *
+     * <p>Returns an empty list on Cubism Editor 5.0.00–5.1.03 or when this scene has no
+     * Parameter Controller calculation groups.</p>
+     *
+     * @return immutable list of calculation order entries in execution order
+     */
+    @CubismEditor(from = "5.2.00")
+    default List<ParameterControllers.CalculationOrderEntry> parameterControllerCalculationOrder() {
+        return List.of();
+    }
+
+    /**
+     * Reorders and/or toggles enabled state for Parameter Controller calculation groups in this
+     * animation scene inside a single native Editor Undo step (Cubism Editor 5.2.00+).
+     *
+     * @param order non-null ordered list of calculation-order updates
+     * @throws NullPointerException when {@code order} is {@code null}
+     * @throws UnsupportedOperationException when the host version is earlier than Cubism Editor
+     *     5.2.00 or lacks verified Parameter Controller write evidence
+     */
+    @CubismEditor(from = "5.2.00")
+    default void setParameterControllerCalculationOrder(final List<ParameterControllers.CalculationOrderUpdate> order) {
+        java.util.Objects.requireNonNull(order, "order");
+        throw new UnsupportedOperationException(
+                "Animation scene Parameter Controller calculation order writes require Cubism Editor 5.2.00 or later.");
+    }
+
+    /**
+     * Executes a headless Parameter Controller preview bake into this animation scene's timeline
+     * via the native animation baking pipeline (Cubism Editor 5.2.00+).
+     *
+     * @return immutable summary of the preview bake execution
+     * @throws UnsupportedOperationException when the host version is earlier than Cubism Editor
+     *     5.2.00 or lacks verified Parameter Controller write evidence
+     */
+    @CubismEditor(from = "5.2.00")
+    default ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+        throw new UnsupportedOperationException(
+                "Animation scene Parameter Controller preview bake requires Cubism Editor 5.2.00 or later.");
+    }
 }

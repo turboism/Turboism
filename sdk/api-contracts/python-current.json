@@ -50757,6 +50757,88 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationParamCtrlGroupsEffect": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "groups": {
+              "annotation": "list[AnimationParamCtrlGroupsEffect.Group]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "marker_attributes": {
+              "annotation": "list[AnimationAttribute]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParamCtrlGroupsEffect.Group": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "blend_attribute": {
+              "annotation": "AnimationAttribute | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "controller_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "expanded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "head_controller_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationResourceEntry": {
           "bases": [
             "SdkRecord"
@@ -51324,12 +51406,36 @@
                 "return_annotation": "str"
               }
             ],
+            "parameter_controller_calculation_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterControllers.CalculationOrderEntry]"
+              }
+            ],
+            "parameter_controller_tracks": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AnimationTrack]"
+              }
+            ],
             "playhead_frame": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "int"
+              }
+            ],
+            "preview_bake_parameter_controllers": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterControllers.PreviewBakeResult"
               }
             ],
             "remove_marker": [
@@ -51609,6 +51715,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "label"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_parameter_controller_calculation_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ParameterControllers.CalculationOrderUpdate]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "order"
                   }
                 ],
                 "return_annotation": "None"
@@ -52400,6 +52521,22 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "Point2"
+              }
+            ],
+            "param_ctrl_groups_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationParamCtrlGroupsEffect | None"
+              }
+            ],
+            "parameter_controllers": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterControllers | None"
               }
             ],
             "remove_child": [
@@ -75810,6 +75947,9 @@
         "Geometry": {
           "annotation": null
         },
+        "Group": {
+          "annotation": null
+        },
         "GroupSpec": {
           "annotation": null
         },
@@ -76001,6 +76141,7 @@
         "AnimationKeyframeBatchOperation",
         "AnimationKeyframeBatchResult",
         "AnimationLipSyncEffect",
+        "AnimationParamCtrlGroupsEffect",
         "AnimationResourceEntry",
         "AnimationResourceGroup",
         "AnimationResourceKind",
@@ -76119,6 +76260,7 @@
         "GlueKeyformValues",
         "GlueVertexBinding",
         "Glues",
+        "Group",
         "GroupSpec",
         "HitTestArtMeshRequest",
         "HitTestBounds",
