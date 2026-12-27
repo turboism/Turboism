@@ -1043,6 +1043,32 @@ class ClosureUndoProjectionClassificationTest {
         s.add(method(
                 "cubism.editor-model.model-image.name", ModelImageDouble.class, "getName", "()Ljava/lang/String;"));
         s.add(StaticSelector.classSelector(
+                "cubism.editor-model.project-tree-model-image-wrapper.class",
+                internal(ProjectTreeModelImageWrapperDouble.class)));
+        s.add(method(
+                "cubism.editor-model.project-tree-model-image-wrapper.guid",
+                ProjectTreeModelImageWrapperDouble.class,
+                "getGuid",
+                desc(GuidDouble.class)));
+        s.add(method(
+                "cubism.editor-model.project-tree-model-image-wrapper.name",
+                ProjectTreeModelImageWrapperDouble.class,
+                "getName",
+                "()Ljava/lang/String;"));
+        s.add(method(
+                "cubism.editor-model.project-tree-model-image-wrapper.memo",
+                ProjectTreeModelImageWrapperDouble.class,
+                "getMemo",
+                "()Ljava/lang/String;"));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.project-tree-model-image-group-wrapper.class",
+                internal(ProjectTreeModelImageGroupWrapperDouble.class)));
+        s.add(method(
+                "cubism.editor-model.project-tree-model-image-group-wrapper.name",
+                ProjectTreeModelImageGroupWrapperDouble.class,
+                "getName",
+                "()Ljava/lang/String;"));
+        s.add(StaticSelector.classSelector(
                 "cubism.editor-model.layered-image-wrapper.class", internal(LayeredImageWrapperDouble.class)));
         s.add(method(
                 "cubism.editor-model.layered-image-wrapper.image",
@@ -1416,6 +1442,26 @@ class ClosureUndoProjectionClassificationTest {
 
         public GuidDouble getModelImageGuid() {
             return guid;
+        }
+    }
+
+    public static final class ProjectTreeModelImageWrapperDouble {
+        public GuidDouble getGuid() {
+            return new GuidDouble("img-1");
+        }
+
+        public String getName() {
+            return "Image";
+        }
+
+        public String getMemo() {
+            return "";
+        }
+    }
+
+    public static final class ProjectTreeModelImageGroupWrapperDouble {
+        public String getName() {
+            return "Group";
         }
     }
 }
