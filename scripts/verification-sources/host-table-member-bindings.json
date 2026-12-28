@@ -22128,14 +22128,6 @@
         "memberKind": "method",
         "descriptor": "@value:parameterSourceIdDescriptor"
       },
-      "primaryUndoRecordingField": {
-        "owner": "@noids.ui.l.n",
-        "memberKind": "field",
-        "descriptor": "@value:primaryUndoRecordingFieldDescriptor"
-      },
-      "primaryUndoRecordingFieldDescriptor": {
-        "kind": "non_host_descriptor"
-      },
       "nativeUndoEnabledField": {
         "owner": "@value:nativeUndoManagerOwner",
         "memberKind": "field",

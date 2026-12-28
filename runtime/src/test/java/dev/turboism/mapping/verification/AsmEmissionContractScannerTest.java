@@ -779,6 +779,165 @@ final class AsmEmissionContractScannerTest {
                 report.unresolvableEmittedMembers().toString());
     }
 
+    @Test
+    void resolvesVerifiedMemberResolverSelectorsAcrossVersionsAndFlagsUnknownAlias() throws Exception {
+        final String cls = BASE_PKG + "VerifiedSelectorEmitter";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, cls, null, "org/objectweb/asm/MethodVisitor", null);
+        cw.visitSource("VerifiedSelectorEmitter.java", null);
+
+        emitContractBindingInit(cw, cls, CONTRACT_ID);
+
+        // Emit GETFIELD using VerifiedMemberResolver.verifiedSelector(MANAGER_RECORDING_ENABLED_ALIAS)
+        // routed through Requirements.text(...)
+        final MethodVisitor resolvedMethod = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "emitVerifiedField",
+                "(Ldev/turboism/mapping/verification/VerifiedMemberResolver;)V",
+                null,
+                null);
+        resolvedMethod.visitCode();
+        resolvedMethod.visitVarInsn(Opcodes.ALOAD, 1);
+        resolvedMethod.visitLdcInsn(EditorSwingHistorySliceLoader.MANAGER_RECORDING_ENABLED_ALIAS);
+        resolvedMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "dev/turboism/mapping/verification/VerifiedMemberResolver",
+                "verifiedSelector",
+                "(Ljava/lang/String;)Ldev/turboism/mapping/verification/StaticSelector;",
+                false);
+        resolvedMethod.visitVarInsn(Opcodes.ASTORE, 2);
+
+        resolvedMethod.visitVarInsn(Opcodes.ALOAD, 0);
+        resolvedMethod.visitIntInsn(Opcodes.SIPUSH, Opcodes.GETFIELD);
+
+        resolvedMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        resolvedMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "dev/turboism/mapping/verification/StaticSelector",
+                "ownerInternalName",
+                "()Ljava/lang/String;",
+                false);
+        resolvedMethod.visitLdcInsn("owner");
+        resolvedMethod.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "dev/turboism/internal/Requirements",
+                "text",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                false);
+
+        resolvedMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        resolvedMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "dev/turboism/mapping/verification/StaticSelector",
+                "memberName",
+                "()Ljava/lang/String;",
+                false);
+        resolvedMethod.visitLdcInsn("name");
+        resolvedMethod.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "dev/turboism/internal/Requirements",
+                "text",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                false);
+
+        resolvedMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        resolvedMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "dev/turboism/mapping/verification/StaticSelector",
+                "descriptor",
+                "()Ljava/lang/String;",
+                false);
+        resolvedMethod.visitLdcInsn("desc");
+        resolvedMethod.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "dev/turboism/internal/Requirements",
+                "text",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                false);
+
+        resolvedMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitFieldInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                false);
+        resolvedMethod.visitInsn(Opcodes.RETURN);
+        resolvedMethod.visitMaxs(0, 0);
+        resolvedMethod.visitEnd();
+
+        // Unknown alias must remain unresolvable
+        final MethodVisitor unknownMethod = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "emitUnknownAliasField",
+                "(Ldev/turboism/mapping/verification/VerifiedMemberResolver;)V",
+                null,
+                null);
+        unknownMethod.visitCode();
+        unknownMethod.visitVarInsn(Opcodes.ALOAD, 1);
+        unknownMethod.visitLdcInsn("cubism.editor-swing-history.manager.doesNotExist");
+        unknownMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "dev/turboism/mapping/verification/VerifiedMemberResolver",
+                "verifiedSelector",
+                "(Ljava/lang/String;)Ldev/turboism/mapping/verification/StaticSelector;",
+                false);
+        unknownMethod.visitVarInsn(Opcodes.ASTORE, 2);
+
+        unknownMethod.visitVarInsn(Opcodes.ALOAD, 0);
+        unknownMethod.visitIntInsn(Opcodes.SIPUSH, Opcodes.GETFIELD);
+        unknownMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        unknownMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "dev/turboism/mapping/verification/StaticSelector",
+                "ownerInternalName",
+                "()Ljava/lang/String;",
+                false);
+        unknownMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        unknownMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "dev/turboism/mapping/verification/StaticSelector",
+                "memberName",
+                "()Ljava/lang/String;",
+                false);
+        unknownMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        unknownMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "dev/turboism/mapping/verification/StaticSelector",
+                "descriptor",
+                "()Ljava/lang/String;",
+                false);
+        unknownMethod.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitFieldInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                false);
+        unknownMethod.visitInsn(Opcodes.RETURN);
+        unknownMethod.visitMaxs(0, 0);
+        unknownMethod.visitEnd();
+
+        cw.visitEnd();
+        writeClass(cls, cw.toByteArray());
+
+        final var declarations = Map.of(
+                CONTRACT_ID,
+                new AsmEmissionContractScanner.ContractMemberDeclarations(Set.of(), Set.of("jp/noids/ui/l/n.c:Z")));
+        final var report = AsmEmissionContractScanner.scan(
+                tempDir, Set.of(), Map.of(), Set.of(CONTRACT_ID), declarations, BytecodeContractTable.DEFAULT_RESOLVER);
+
+        assertEquals(1, report.resolvedHostFields(), report.toString());
+        assertTrue(
+                report.undeclaredEmittedFields().isEmpty(),
+                report.undeclaredEmittedFields().toString());
+        assertEquals(
+                1,
+                report.unresolvableEmittedMembers().size(),
+                report.unresolvableEmittedMembers().toString());
+        assertTrue(
+                report.unresolvableEmittedMembers().iterator().next().contains("emitUnknownAliasField"),
+                report.unresolvableEmittedMembers().toString());
+    }
+
     private static void emitContractBindingInit(final ClassWriter cw, final String cls, final String contractId) {
         final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();

@@ -5833,6 +5833,10 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+    "method": "simulateTransient",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
     "method": "updatePreset",
     "readOnly": false
   }, {

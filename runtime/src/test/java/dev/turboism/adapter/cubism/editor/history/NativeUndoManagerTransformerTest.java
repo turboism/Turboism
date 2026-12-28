@@ -947,6 +947,12 @@ final class NativeUndoManagerTransformerTest {
                     swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_UNDO_OR_REDO_ALIAS);
             final StaticSelector swingDiscard =
                     swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_DISCARD_ALL_EDITS_ALIAS);
+            final StaticSelector swingRecordingEnabled =
+                    swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_RECORDING_ENABLED_ALIAS);
+            assertEquals(
+                    swingAdd.ownerInternalName(),
+                    swingRecordingEnabled.ownerInternalName(),
+                    "recording-enabled field must belong to primary Swing UndoManager on Cubism " + version);
 
             final StaticSelector altAdd =
                     swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.ALT_MANAGER_ADD_EDIT_ALIAS);
@@ -982,7 +988,11 @@ final class NativeUndoManagerTransformerTest {
                                             swingDiscard.memberName(),
                                             swingDiscard.descriptor(),
                                             SwingUndoBridge.OP_DISCARD_ALL_EDITS)),
-                            List.of()),
+                            List.of(),
+                            new SwingUndoTransformer.RecordingFieldGuard(
+                                    swingRecordingEnabled.ownerInternalName(),
+                                    swingRecordingEnabled.memberName(),
+                                    swingRecordingEnabled.descriptor())),
                     new SwingUndoTransformer.ClassTarget(
                             altAdd.ownerInternalName(),
                             List.of(
