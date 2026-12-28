@@ -21,6 +21,7 @@ import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterType;
+import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -31,6 +32,7 @@ import dev.turboism.sdk.ui.ChoiceDialogRefresher;
 import dev.turboism.sdk.ui.settings.SettingsChangeDecision;
 import dev.turboism.sdk.ui.settings.SettingsChangeValidator;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -39,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -1006,6 +1009,162 @@ final class PythonCallbackProtocolParityTest {
             assertNotNull(secondEdtErr.get());
             assertTrue(secondEdtErr.get() instanceof IllegalStateException);
         } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void edtTurnReadOnlyCallScopedSyncCallbackReleasesInlineWithoutDuplicateCleanerRelease() throws Exception {
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        final DisposableScope scope = new DisposableScope();
+        handles.openBucket("owner-edt-cb-ctx", scope);
+
+        final AtomicReference<WeakReference<Object>> weakProxyRef = new AtomicReference<>();
+        final AtomicBoolean executedOnEdt = new AtomicBoolean(false);
+        final List<List<Integer>> releasedBatches = new CopyOnWriteArrayList<>();
+
+        final SdkDispatchTable testDispatcher = new SdkDispatchTable() {
+            @Override
+            public Object invoke(
+                    final int methodId, final Object receiver, final Object[] wireArgs, final SdkValueBridge bridge)
+                    throws Exception {
+                if (methodId == 1) {
+                    executedOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    final Object proxy = bridge.fromWire(wireArgs[0], Predicate.class);
+                    weakProxyRef.set(new WeakReference<>(proxy));
+                    return List.of();
+                }
+                throw new IllegalArgumentException("Unknown methodId: " + methodId);
+            }
+
+            @Override
+            public int resolveMethodId(
+                    final String ownerBinaryName,
+                    final String memberName,
+                    final Object[] wireArgs,
+                    final SdkValueBridge bridge) {
+                return "filter".equals(memberName) ? 1 : -1;
+            }
+
+            @Override
+            public String ownerBinaryName(final int methodId) {
+                return methodId == 1 ? Parameters.class.getName() : "";
+            }
+
+            @Override
+            public String memberName(final int methodId) {
+                return methodId == 1 ? "filter" : "";
+            }
+
+            @Override
+            public boolean requiresUiThread(final int methodId) {
+                return methodId == 1;
+            }
+
+            @Override
+            public boolean isReadOnly(final int methodId) {
+                return methodId == 1;
+            }
+
+            @Override
+            public Object decodeValueType(
+                    final String typeBinaryName, final Object wireValue, final SdkValueBridge bridge) {
+                return wireValue;
+            }
+
+            @Override
+            public Object tryEncodeRecord(final Object recordValue, final SdkValueBridge bridge) {
+                return null;
+            }
+
+            @Override
+            public Class<?> resolveSdkClass(final String binaryName) {
+                return Object.class;
+            }
+        };
+
+        final CountDownLatch callbackStarted = new CountDownLatch(1);
+        final AtomicReference<CompletableFuture<Object>> callbackFutureRef = new AtomicReference<>();
+        final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public CompletableFuture<Object> startSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout) {
+                final CompletableFuture<Object> future = new CompletableFuture<>();
+                callbackFutureRef.set(future);
+                callbackStarted.countDown();
+                return future;
+            }
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                releasedBatches.add(List.copyOf(callbackIds));
+            }
+        };
+
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .permissions(List.of(perm(PermissionIds.TURBOISM_CUBISM_PARAMETER_READ)))
+                .build();
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                "owner-edt-cb-ctx",
+                context,
+                Set.of(PermissionIds.TURBOISM_CUBISM_PARAMETER_READ),
+                handles,
+                testDispatcher,
+                null,
+                sender,
+                Duration.ofSeconds(3),
+                Duration.ofSeconds(5));
+        try {
+            @SuppressWarnings("unchecked")
+            final Predicate<String> edtCallback = session.fromWire(Map.of("$cb", 701), Predicate.class);
+            final CountDownLatch edtDone = new CountDownLatch(1);
+            final AtomicReference<Throwable> edtErr = new AtomicReference<>();
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    edtCallback.test("trigger-edt-turn");
+                } catch (Throwable failure) {
+                    edtErr.set(failure);
+                } finally {
+                    edtDone.countDown();
+                }
+            });
+            assertTrue(callbackStarted.await(5, TimeUnit.SECONDS), "EDT callback turn must start");
+
+            // Read-only Parameters#filter routed through edtTurn.executeOnOwnerThread must propagate
+            // CallCallbackContext, defer Cleaner registration, and release callback 702 inline.
+            final PythonSdkGatewaySession.InvokeResponse response =
+                    session.handleInvokeWithMetadata(1, null, List.of(Map.of("$cb", 702)));
+            callbackFutureRef.get().complete(Boolean.TRUE);
+            assertTrue(edtDone.await(5, TimeUnit.SECONDS), "EDT callback must complete cleanly");
+            assertEquals(null, edtErr.get());
+            assertTrue(executedOnEdt.get(), "Parameters#filter must execute on EDT via edtTurn");
+            assertEquals(List.of(702), response.releasedCallbackIds());
+
+            final WeakReference<Object> weakProxy = weakProxyRef.get();
+            assertNotNull(weakProxy);
+            final CountDownLatch gcWait = new CountDownLatch(1);
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (weakProxy.get() != null && System.nanoTime() < deadlineNanos) {
+                System.gc();
+                gcWait.await(25, TimeUnit.MILLISECONDS);
+            }
+            System.gc();
+            gcWait.await(50, TimeUnit.MILLISECONDS);
+            assertTrue(
+                    releasedBatches.stream().noneMatch(batch -> batch.contains(702)),
+                    () -> "edtTurn one-shot callback 702 must not emit duplicate CB_RELEASE after GC: "
+                            + releasedBatches);
+        } finally {
+            session.close();
             scope.close();
         }
     }

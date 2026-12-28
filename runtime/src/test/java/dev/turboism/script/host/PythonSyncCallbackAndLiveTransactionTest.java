@@ -35,14 +35,17 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.script.ScriptId;
 import dev.turboism.sdk.script.ScriptRunRequest;
 import dev.turboism.sdk.script.ScriptRunResult;
 import dev.turboism.sdk.script.ScriptRunStatus;
+import dev.turboism.test.event.RecordingEventBus;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -503,6 +506,140 @@ final class PythonSyncCallbackAndLiveTransactionTest {
         }
     }
 
+    @Test
+    void deferredTransactionBatchManagesMixedCallbacksPublishCustomAndZeroLeaksOnAbortOrRollback() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final MutableParameter paramAngleX = new MutableParameter("ParamAngleX", "Angle X", 4.0f, -30.0f, 30.0f, 0.0f);
+        final MutableParameter paramEyeL = new MutableParameter("ParamEyeLOpen", "Eye L Open", 1.0f, 0.0f, 1.0f, 1.0f);
+        final FakeModel fakeModel = new FakeModel(List.of(paramAngleX, paramEyeL));
+        final RollbackTransactionService txService = new RollbackTransactionService(List.of(paramAngleX, paramEyeL));
+
+        final List<Map.Entry<String, Map<String, ?>>> publishedCustom = new CopyOnWriteArrayList<>();
+        final AtomicInteger liveSubscriptions = new AtomicInteger();
+        final List<Consumer<?>> retainedListeners = new CopyOnWriteArrayList<>();
+        final EventBus recordingBus = new RecordingEventBus() {
+            @Override
+            public <T extends TurboismEvent> Registration subscribe(final Class<T> type, final Consumer<T> listener) {
+                retainedListeners.add(listener);
+                liveSubscriptions.incrementAndGet();
+                final AtomicInteger closed = new AtomicInteger();
+                return () -> {
+                    if (closed.compareAndSet(0, 1)) {
+                        retainedListeners.remove(listener);
+                        liveSubscriptions.decrementAndGet();
+                    }
+                };
+            }
+
+            @Override
+            public void publishCustom(final String eventId, final Map<String, ?> payload) {
+                publishedCustom.add(Map.entry(eventId, payload == null ? Map.of() : Map.copyOf(payload)));
+            }
+        };
+
+        final List<String> permissions = List.of(
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                PermissionIds.TURBOISM_CUBISM_PARAMETER_READ,
+                PermissionIds.TURBOISM_CUBISM_SELECTION_OBSERVE,
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_EVENT_PUBLISH);
+
+        final DisposableScope scope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(new FakeFacade(fakeModel, txService))
+                .eventBus(recordingBus)
+                .disposableScope(scope)
+                .service(AuthoringTransactionService.class, txService)
+                .permissions(permissions.stream()
+                        .map(PythonSyncCallbackAndLiveTransactionTest::perm)
+                        .toList())
+                .build();
+
+        writeScript("tx-mixed-callbacks", "tx.mixed_callbacks", permissions, """
+                from turboism import active_context, authoring_transaction
+                from turboism._runtime import _current_connection
+                from turboism.cubism.event import SelectionChangedEvent
+
+                conn = _current_connection()
+                ctx = active_context()
+                bus = ctx.event_bus()
+                params = ctx.cubism().model().active().parameters()
+
+                # 1. Mixed batch: two Registration subscriptions, one one-shot Parameters.filter, and publishCustom
+                with authoring_transaction("Mixed Callbacks Batch") as tx:
+                    reg_a = bus.subscribe(SelectionChangedEvent, lambda e: None)
+                    tx.record_overload(
+                        "dev.turboism.sdk.cubism.model.Parameters",
+                        "filter",
+                        params._handle_id,
+                        (lambda p: p.id().value == "ParamAngleX",),
+                    )
+                    reg_b = bus.subscribe(SelectionChangedEvent, lambda e: None)
+                    bus.publish_custom("demo.tx_event", {"tag": "mixed", "nested": {"n": 3}})
+
+                assert tx.result is not None
+                assert tx.result.outcome == "COMMITTED", f"Unexpected outcome: {tx.result.outcome}"
+                assert len(tx.result.value[1]) == 1, f"Expected 1 filtered parameter, got {tx.result.value[1]}"
+                assert len(conn._callbacks) == 2, f"One-shot callback must be released via RES.relCbs, left={len(conn._callbacks)}"
+
+                reg_a.close()
+                assert len(conn._callbacks) == 1, f"Closing reg_a must release only its callback, left={len(conn._callbacks)}"
+                reg_b.close()
+                assert len(conn._callbacks) == 0, f"Closing reg_b must leave 0 callbacks, left={len(conn._callbacks)}"
+
+                # 2. Python exception inside with-block must release all recorded callbacks
+                try:
+                    with authoring_transaction("Python Abort Batch"):
+                        bus.subscribe(SelectionChangedEvent, lambda e: None)
+                        raise RuntimeError("abort before commit")
+                except RuntimeError:
+                    pass
+                assert len(conn._callbacks) == 0, f"Python exception exit leaked callbacks: {len(conn._callbacks)}"
+
+                # 3. Host-side mid-batch failure/rollback must close intermediate registration and release all callbacks
+                with authoring_transaction("Host Rollback Batch") as rb_tx:
+                    bus.subscribe(SelectionChangedEvent, lambda e: None)
+                    # Calling find with a missing parameter ID inside batch triggers NoSuchElementException -> ROLLED_BACK
+                    rb_tx.record_overload(
+                        "dev.turboism.sdk.cubism.model.Parameters",
+                        "find",
+                        params._handle_id,
+                        ("NonExistentParam",),
+                    )
+                assert rb_tx.result is not None
+                assert rb_tx.result.outcome == "ROLLED_BACK", f"Expected ROLLED_BACK, got {rb_tx.result.outcome}"
+                assert len(conn._callbacks) == 0, f"Host rollback leaked callbacks: {len(conn._callbacks)}"
+                print("MIXED_TX_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service = new RuntimeScriptService(home, context, scope, host, ignored -> {});
+            final ScriptRunResult result = service.run(
+                            new ScriptRunRequest(new ScriptId("tx.mixed_callbacks"), Map.of()))
+                    .completion()
+                    .toCompletableFuture()
+                    .get(20, TimeUnit.SECONDS);
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    result.status(),
+                    () -> "Mixed batch script failed: " + result.failure()
+                            + " / txRollbackCause=" + txService.lastFailure.get()
+                            + " / " + result.output());
+            assertTrue(result.output().contains("MIXED_TX_OK"), result.output());
+            assertEquals(1, publishedCustom.size(), "publishCustom inside batch must deliver decoded payload");
+            assertEquals("demo.tx_event", publishedCustom.get(0).getKey());
+            assertEquals(
+                    Map.of("tag", "mixed", "nested", Map.of("n", 3L)),
+                    publishedCustom.get(0).getValue());
+            assertEquals(0, liveSubscriptions.get(), "Rollback intermediate registration must be closed on host");
+        } finally {
+            scope.close();
+        }
+    }
+
     private void writeScript(
             final String dirName, final String scriptId, final List<String> permissions, final String pythonCode)
             throws Exception {
@@ -546,6 +683,7 @@ final class PythonSyncCallbackAndLiveTransactionTest {
         private final List<MutableParameter> parameters;
         private final AtomicInteger commitCount = new AtomicInteger();
         private final AtomicInteger rollbackCount = new AtomicInteger();
+        private final AtomicReference<Exception> lastFailure = new AtomicReference<>();
         private final List<String> labels = new CopyOnWriteArrayList<>();
 
         private RollbackTransactionService(final List<MutableParameter> parameters) {
@@ -571,6 +709,7 @@ final class PythonSyncCallbackAndLiveTransactionTest {
                         Optional.of("hist-" + commitCount.get()));
                 return AuthoringTransactionResult.committed(val, receipt);
             } catch (Exception failure) {
+                lastFailure.set(failure);
                 for (int i = 0; i < parameters.size(); i++) {
                     parameters.get(i).setValue(snapshot.get(i));
                 }

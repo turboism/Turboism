@@ -31,6 +31,7 @@ import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPackingException;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.EventBus;
@@ -848,11 +849,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     private <T> T withCallCallbackContext(final CallCallbackContext context, final Callable<T> action)
             throws Exception {
-        if (context == null) {
+        final CallCallbackContext previous = activeCallCallbackContext.get();
+        if (previous == context) {
             return action.call();
         }
-        final CallCallbackContext previous = activeCallCallbackContext.get();
-        activeCallCallbackContext.set(context);
+        if (context == null) {
+            activeCallCallbackContext.remove();
+        } else {
+            activeCallCallbackContext.set(context);
+        }
         try {
             return action.call();
         } finally {
@@ -862,6 +867,18 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 activeCallCallbackContext.set(previous);
             }
         }
+    }
+
+    private record CallExecutionContext(HandleCapabilityScope capabilityScope, CallCallbackContext callbackContext) {}
+
+    private <T> T withExecutionContext(final CallExecutionContext executionContext, final Callable<T> action)
+            throws Exception {
+        if (executionContext == null) {
+            return action.call();
+        }
+        return withCallCallbackContext(
+                executionContext.callbackContext(),
+                () -> withCapabilityScope(executionContext.capabilityScope(), action));
     }
 
     private static boolean isCallScopedSynchronousMethod(
@@ -914,14 +931,30 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return lazyCallbackIds != null ? lazyCallbackIds.resolve() : List.of();
         }
 
-        private void registerCleanable(final ArmedCleanable cleanable) {
-            if (pendingCleanables == null) {
-                pendingCleanables = new ArrayList<>(2);
-            }
-            pendingCleanables.add(cleanable);
+        private synchronized boolean isTrackedByRegistration() {
+            return trackedByRegistration;
         }
 
-        private void recordDeferredProxy(final Object proxy, final List<Integer> proxyCallbackIds) {
+        private void registerCleanable(final ArmedCleanable cleanable) {
+            final boolean alreadyTracked;
+            synchronized (this) {
+                alreadyTracked = trackedByRegistration;
+                if (!alreadyTracked) {
+                    if (pendingCleanables == null) {
+                        pendingCleanables = new ArrayList<>(2);
+                    }
+                    pendingCleanables.add(cleanable);
+                }
+            }
+            if (alreadyTracked) {
+                cleanable.disarm();
+            }
+        }
+
+        private synchronized void recordDeferredProxy(final Object proxy, final List<Integer> proxyCallbackIds) {
+            if (trackedByRegistration) {
+                return;
+            }
             if (deferredProxies == null) {
                 deferredProxies = new ArrayList<>(2);
             }
@@ -929,36 +962,57 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
 
         private void armDeferredCleanables(final AtomicBoolean sessionClosed, final CallbackSender callbackSender) {
-            if (deferredProxies == null || deferredProxies.isEmpty()) {
-                return;
+            final List<DeferredProxyRegistration> toArm;
+            synchronized (this) {
+                if (deferredProxies == null || deferredProxies.isEmpty()) {
+                    return;
+                }
+                toArm = List.copyOf(deferredProxies);
+                deferredProxies.clear();
             }
-            for (DeferredProxyRegistration registration : deferredProxies) {
+            for (DeferredProxyRegistration registration : toArm) {
                 final AtomicBoolean active = new AtomicBoolean(true);
                 CALLBACK_PROXY_CLEANER.register(
                         registration.proxy(),
                         new CallbackProxyCleanerAction(
                                 active, sessionClosed, callbackSender, registration.callbackIds()));
             }
-            deferredProxies.clear();
         }
 
         private void markTrackedByRegistration() {
-            trackedByRegistration = true;
-            if (deferredProxies != null) {
-                deferredProxies.clear();
+            final List<ArmedCleanable> toDisarm;
+            synchronized (this) {
+                trackedByRegistration = true;
+                if (deferredProxies != null) {
+                    deferredProxies.clear();
+                }
+                if (pendingCleanables != null && !pendingCleanables.isEmpty()) {
+                    toDisarm = List.copyOf(pendingCleanables);
+                    pendingCleanables.clear();
+                } else {
+                    toDisarm = List.of();
+                }
             }
-            disarmPendingCleanables();
+            for (ArmedCleanable cleanable : toDisarm) {
+                cleanable.disarm();
+            }
         }
 
         private void disarmPendingCleanables() {
-            if (deferredProxies != null) {
-                deferredProxies.clear();
-            }
-            if (pendingCleanables != null) {
-                for (ArmedCleanable cleanable : pendingCleanables) {
-                    cleanable.disarm();
+            final List<ArmedCleanable> toDisarm;
+            synchronized (this) {
+                if (deferredProxies != null) {
+                    deferredProxies.clear();
                 }
-                pendingCleanables.clear();
+                if (pendingCleanables != null && !pendingCleanables.isEmpty()) {
+                    toDisarm = List.copyOf(pendingCleanables);
+                    pendingCleanables.clear();
+                } else {
+                    toDisarm = List.of();
+                }
+            }
+            for (ArmedCleanable cleanable : toDisarm) {
+                cleanable.disarm();
             }
         }
     }
@@ -1020,7 +1074,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             this.args = args;
         }
 
-        private List<Integer> resolve() {
+        private synchronized List<Integer> resolve() {
             if (resolved == null) {
                 resolved = extractWireCallbackIds(args);
             }
@@ -1166,34 +1220,31 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                         enforceEventBusSubscribeType(args[0]);
                     }
                     if ("publishCustom".equals(member) && args.length == 2) {
-                        return withCapabilityScope(callScope, () -> {
-                            final String eventId = fromWire(args[0], String.class);
-                            final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
-                            bus.publishCustom(eventId, payload);
-                            return new InvokeResponse(null, List.of());
-                        });
+                        invokePublishCustomEvent(bus, callScope, args);
+                        return new InvokeResponse(null, List.of());
                     }
                 }
+                final CallExecutionContext executionContext = new CallExecutionContext(callScope, callbackContext);
                 final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
                 if (scopedTurn != null) {
                     final Object raw = scopedTurn.executeOnOwnerThread(
-                            () -> withCapabilityScope(
-                                    callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this)),
+                            () -> withExecutionContext(
+                                    executionContext, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this)),
                             callbackTimeout);
                     untrackIfExplicitClose(receiver, member);
-                    return withCapabilityScope(callScope, () -> finalizeInvokeResponse(raw, callbackContext));
+                    return withExecutionContext(executionContext, () -> finalizeInvokeResponse(raw, callbackContext));
                 }
                 if (dispatcher.forbidsUiThread(methodId)) {
                     rejectIfUiThreadActiveForOffEdtMethod(member);
-                    return withCapabilityScope(callScope, () -> {
+                    return withExecutionContext(executionContext, () -> {
                         final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, this);
                         untrackIfExplicitClose(receiver, member);
                         return finalizeInvokeResponse(raw, callbackContext);
                     });
                 }
                 if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
-                    final Callable<Object> call = () -> withCapabilityScope(
-                            callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this));
+                    final Callable<Object> call = () -> withExecutionContext(
+                            executionContext, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this));
                     final Object raw;
                     if (activeEdtCallbacks.get() > 0) {
                         if (!dispatcher.isReadOnly(methodId)) {
@@ -1212,9 +1263,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
                     // sessions do not accumulate references to closed handles.
                     untrackIfExplicitClose(receiver, member);
-                    return withCapabilityScope(callScope, () -> finalizeInvokeResponse(raw, callbackContext));
+                    return withExecutionContext(executionContext, () -> finalizeInvokeResponse(raw, callbackContext));
                 }
-                return withCapabilityScope(callScope, () -> {
+                return withExecutionContext(executionContext, () -> {
                     final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, this);
                     // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
                     // sessions do not accumulate references to closed handles.
@@ -1234,11 +1285,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     }
 
+    private void invokePublishCustomEvent(
+            final EventBus effectiveBus, final HandleCapabilityScope callScope, final Object[] args) throws Exception {
+        withCapabilityScope(callScope, () -> {
+            final String eventId = fromWire(args[0], String.class);
+            final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
+            effectiveBus.publishCustom(eventId, payload);
+            return null;
+        });
+    }
+
     private InvokeResponse finalizeInvokeResponse(final Object raw, final CallCallbackContext callbackContext)
             throws Exception {
         final Object wireValue = toWire(raw);
         final List<Integer> releasedCallbacks;
-        if (callbackContext != null && callbackContext.callScopedOneShot && !callbackContext.trackedByRegistration) {
+        if (callbackContext != null
+                && callbackContext.callScopedOneShot
+                && !callbackContext.isTrackedByRegistration()) {
             if (!(raw instanceof CompletionStage<?>)) {
                 callbackContext.disarmPendingCleanables();
                 releasedCallbacks = callbackContext.resolveCallbackIds();
@@ -1650,13 +1713,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (receiver instanceof EventBus bus && "publishCustom".equals(memberName) && args.length == 2) {
             final HandleCapabilityScope callScope =
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
-            final EventBus effectiveBus = effectiveEventBus(bus);
-            return withCapabilityScope(callScope, () -> {
-                final String eventId = fromWire(args[0], String.class);
-                final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
-                effectiveBus.publishCustom(eventId, payload);
-                return new InvokeResponse(null, List.of());
-            });
+            invokePublishCustomEvent(effectiveEventBus(bus), callScope, args);
+            return new InvokeResponse(null, List.of());
         }
         if (receiver instanceof EventBus bus
                 && "subscribeCustom".equals(memberName)
@@ -1781,21 +1839,155 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @throws Exception if validation, permission enforcement, availability, or execution fails
      */
     public Object handleTransactionBatch(final String label, final List<?> operations) throws Exception {
+        return handleTransactionBatchWithMetadata(label, operations).wireValue();
+    }
+
+    /**
+     * Executes a deferred-commit transaction batch atomically in a single bounded UI-thread turn
+     * and returns both the serialized wire {@link AuthoringTransactionResult} and any call-scoped
+     * callback IDs eligible for inline release on the {@code RES} frame.
+     *
+     * @param label non-blank Undo history transaction label
+     * @param operations recorded operation frames ({@code kind = "id" | "ov"})
+     * @return wire return value and inline callback release metadata
+     * @throws Exception if validation, permission enforcement, availability, or execution fails
+     */
+    public InvokeResponse handleTransactionBatchWithMetadata(final String label, final List<?> operations)
+            throws Exception {
         Objects.requireNonNull(label, "label");
         Objects.requireNonNull(operations, "operations");
-        if (operations.size() > MAX_TRANSACTION_BATCH_OPS) {
-            throw new IllegalArgumentException(
-                    "Transaction batch exceeds " + MAX_TRANSACTION_BATCH_OPS + " operations");
+        final RecordedBatchExecution batch = new RecordedBatchExecution(operations.size());
+        try {
+            if (operations.size() > MAX_TRANSACTION_BATCH_OPS) {
+                throw new IllegalArgumentException(
+                        "Transaction batch exceeds " + MAX_TRANSACTION_BATCH_OPS + " operations");
+            }
+            requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            rejectIfEdtCallbackActive("authoringTransaction");
+            return (InvokeResponse) runOnUiThread(null, () -> {
+                final AuthoringTransactionService txService = resolveAuthoringTransactionService();
+                final AuthoringTransactionResult<List<Object>> txResult = txService.execute(
+                        AuthoringTransactionOptions.of(label), () -> executeRecordedBatch(operations, batch));
+                return finalizeTransactionBatchResult(txResult, batch, operations);
+            });
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            cleanupFailedTransactionBatch(batch, operations);
+            throw failure;
         }
-        requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-        rejectIfEdtCallbackActive("authoringTransaction");
-        return runOnUiThread(null, () -> {
-            final AuthoringTransactionService txService = resolveAuthoringTransactionService();
-            final AuthoringTransactionResult<List<Object>> txResult =
-                    txService.execute(AuthoringTransactionOptions.of(label), () -> executeRecordedBatch(operations));
-            return toWire(txResult);
-        });
     }
+
+    private InvokeResponse finalizeTransactionBatchResult(
+            final AuthoringTransactionResult<List<Object>> txResult,
+            final RecordedBatchExecution batch,
+            final List<?> operations)
+            throws Exception {
+        final boolean successful = txResult.outcome() == AuthoringTransactionOutcome.COMMITTED
+                || txResult.outcome() == AuthoringTransactionOutcome.NO_CHANGE;
+        if (!successful || txResult.value().isEmpty()) {
+            cleanupFailedTransactionBatch(batch, operations);
+            return new InvokeResponse(toWire(txResult), List.of());
+        }
+        final List<Object> rawValues = txResult.value().get();
+        final LinkedHashSet<Integer> releasedCallbacks = new LinkedHashSet<>();
+        final BatchResultList batchResultList =
+                new BatchResultList(rawValues, batch.resultScopes, batch.resultCallbackContexts, releasedCallbacks);
+        final AuthoringTransactionResult<Object> contextualResult = new AuthoringTransactionResult<>(
+                txResult.outcome(), Optional.of(batchResultList), txResult.receipt(), txResult.diagnosticId());
+        final Object encodedRecord = dispatcher.tryEncodeRecord(contextualResult, this);
+        if (encodedRecord != null) {
+            return new InvokeResponse(encodedRecord, List.copyOf(releasedCallbacks));
+        }
+        encodeBatchResultList(batchResultList);
+        return new InvokeResponse(toWire(txResult), List.copyOf(releasedCallbacks));
+    }
+
+    private List<Object> encodeBatchResultList(final BatchResultList batchResultList) throws Exception {
+        final List<Object> rawValues = batchResultList.results();
+        final List<Object> out = new ArrayList<>(rawValues.size());
+        for (int i = 0; i < rawValues.size(); i++) {
+            final Object item = rawValues.get(i);
+            final HandleCapabilityScope itemScope = i < batchResultList.scopes().size()
+                    ? batchResultList.scopes().get(i)
+                    : null;
+            final CallCallbackContext itemCallbackContext =
+                    i < batchResultList.callbackContexts().size()
+                            ? batchResultList.callbackContexts().get(i)
+                            : null;
+            final InvokeResponse itemResponse = withExecutionContext(
+                    new CallExecutionContext(itemScope, itemCallbackContext),
+                    () -> finalizeInvokeResponse(item, itemCallbackContext));
+            out.add(itemResponse.wireValue());
+            batchResultList.releasedCallbackIds().addAll(itemResponse.releasedCallbackIds());
+        }
+        return out;
+    }
+
+    private void cleanupFailedTransactionBatch(final RecordedBatchExecution batch, final List<?> operations) {
+        if (!batch.cleanedUp.compareAndSet(false, true)) {
+            return;
+        }
+        for (CallCallbackContext context : batch.allCallbackContexts) {
+            context.disarmPendingCleanables();
+        }
+        cleanupBatchIntermediateHandles(batch.results);
+        notifyReleaseCallbacks(extractBatchCallbackIds(operations));
+    }
+
+    private void cleanupBatchIntermediateHandles(final List<Object> results) {
+        for (int i = results.size() - 1; i >= 0; i--) {
+            cleanupBatchIntermediateValue(results.get(i));
+        }
+    }
+
+    private void cleanupBatchIntermediateValue(final Object value) {
+        if (value == null) {
+            return;
+        }
+        if (value instanceof Optional<?> opt) {
+            opt.ifPresent(this::cleanupBatchIntermediateValue);
+            return;
+        }
+        if (isSessionOwnedCloseable(value)) {
+            final AutoCloseable closeable = (AutoCloseable) value;
+            trackedRegistrations.untrackEntry(closeable);
+            closeTrackedHandleDeterministically(closeable);
+        }
+    }
+
+    private static List<Integer> extractBatchCallbackIds(final List<?> operations) {
+        if (operations == null || operations.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<Integer> found = null;
+        for (Object rawOp : operations) {
+            if (rawOp instanceof Map<?, ?> op) {
+                found = collectWireCallbackIds(op.get("a"), found);
+            }
+        }
+        return found == null ? List.of() : List.copyOf(found);
+    }
+
+    private static final class RecordedBatchExecution {
+        private final List<Object> results;
+        private final List<HandleCapabilityScope> resultScopes;
+        private final List<CallCallbackContext> resultCallbackContexts;
+        private final List<CallCallbackContext> allCallbackContexts;
+        private final AtomicBoolean cleanedUp = new AtomicBoolean(false);
+
+        private RecordedBatchExecution(final int capacity) {
+            this.results = new ArrayList<>(capacity);
+            this.resultScopes = new ArrayList<>(capacity);
+            this.resultCallbackContexts = new ArrayList<>(capacity);
+            this.allCallbackContexts = new ArrayList<>(capacity);
+        }
+    }
+
+    private record BatchResultList(
+            List<Object> results,
+            List<HandleCapabilityScope> scopes,
+            List<CallCallbackContext> callbackContexts,
+            LinkedHashSet<Integer> releasedCallbackIds) {}
 
     private AuthoringTransactionService resolveAuthoringTransactionService() {
         AuthoringTransactionService txService = effectiveContext
@@ -1816,9 +2008,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return txService;
     }
 
-    private List<Object> executeRecordedBatch(final List<?> operations) throws Exception {
-        final List<Object> results = new ArrayList<>(operations.size());
-        final List<HandleCapabilityScope> resultScopes = new ArrayList<>(operations.size());
+    private List<Object> executeRecordedBatch(final List<?> operations, final RecordedBatchExecution batch)
+            throws Exception {
         for (Object rawOp : operations) {
             if (!(rawOp instanceof Map<?, ?> op)) {
                 throw new IllegalArgumentException("Malformed transaction batch operation");
@@ -1826,32 +2017,61 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final String kind = String.valueOf(op.get("kind"));
             final Object rawHandle = op.get("h");
             final ObjectHandleRegistry.ResolvedHandle resolvedReceiver =
-                    resolveBatchReceiverWithScope(rawHandle, results, resultScopes);
+                    resolveBatchReceiverWithScope(rawHandle, batch);
             final Object receiver = resolvedReceiver.target();
             final HandleCapabilityScope receiverScope = resolvedReceiver.capabilityScope();
             final List<?> args = op.get("a") instanceof List<?> l ? l : List.of();
-            final Object[] arr = resolveBatchArgs(args, results, resultScopes);
+            final Object[] arr = resolveBatchArgs(args, batch);
             if ("id".equals(kind)) {
                 final int rawMethodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
                 final int methodId = translateMethodId(rawMethodId);
+                final String ownerBinaryName = dispatcher.ownerBinaryName(methodId);
                 final String member = dispatcher.memberName(methodId);
+                final LazyCallbackIds opCallbackIds = arr.length == 0 ? null : new LazyCallbackIds(arr);
+                final boolean opOneShot =
+                        opCallbackIds != null && isCallScopedSynchronousMethod(ownerBinaryName, receiver, member);
+                final CallCallbackContext opCallbackContext =
+                        opCallbackIds == null ? null : new CallCallbackContext(opCallbackIds, opOneShot);
+                if (opCallbackContext != null) {
+                    batch.allCallbackContexts.add(opCallbackContext);
+                }
                 final HandleCapabilityScope callScope = receiver == null
-                        ? checkStaticCallPermissions(
-                                dispatcher.ownerBinaryName(methodId), member, arr, dispatcher.isStaticCall(methodId))
+                        ? checkStaticCallPermissions(ownerBinaryName, member, arr, dispatcher.isStaticCall(methodId))
                         : checkReceiverPermissions(
                                 receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
                 enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
-                if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
-                    enforceEventBusSubscribeType(arr[0]);
+                if (effectiveReceiver instanceof EventBus bus) {
+                    if ("subscribe".equals(member) && arr.length >= 2) {
+                        enforceEventBusSubscribeType(arr[0]);
+                    }
+                    if ("publishCustom".equals(member) && arr.length == 2) {
+                        invokePublishCustomEvent(bus, callScope, arr);
+                        batch.results.add(null);
+                        batch.resultScopes.add(callScope);
+                        batch.resultCallbackContexts.add(opCallbackContext);
+                        continue;
+                    }
                 }
-                results.add(withCapabilityScope(
-                        callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, arr, this)));
+                final CallExecutionContext opExecutionContext = new CallExecutionContext(callScope, opCallbackContext);
+                batch.results.add(withExecutionContext(
+                        opExecutionContext, () -> dispatcher.invoke(methodId, effectiveReceiver, arr, this)));
                 untrackIfExplicitClose(receiver, member);
-                resultScopes.add(callScope);
+                batch.resultScopes.add(callScope);
+                batch.resultCallbackContexts.add(opCallbackContext);
             } else if ("ov".equals(kind)) {
                 final String owner = String.valueOf(op.get("o"));
                 final String member = String.valueOf(op.get("n"));
+                final LazyCallbackIds opCallbackIds = arr.length == 0 ? null : new LazyCallbackIds(arr);
+                if (receiver instanceof EventBus bus && "publishCustom".equals(member) && arr.length == 2) {
+                    final HandleCapabilityScope callScope =
+                            checkReceiverPermissions(receiver, receiverScope, member, arr.length, false);
+                    invokePublishCustomEvent(effectiveEventBus(bus), callScope, arr);
+                    batch.results.add(null);
+                    batch.resultScopes.add(callScope);
+                    batch.resultCallbackContexts.add(null);
+                    continue;
+                }
                 final int methodId = resolveTargetMethodId(owner, member, receiver, arr);
                 final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
                 final HandleCapabilityScope callScope = receiver == null
@@ -1863,45 +2083,57 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     if (CLOSE_MEMBER_NAME.equals(member)
                             && arr.length == 0
                             && receiver instanceof AutoCloseable closeable) {
-                        results.add(withCapabilityScope(callScope, () -> {
+                        batch.results.add(withCapabilityScope(callScope, () -> {
                             closeable.close();
                             return null;
                         }));
                         untrackAndReleaseCallbacks(closeable);
-                        resultScopes.add(callScope);
+                        batch.resultScopes.add(callScope);
+                        batch.resultCallbackContexts.add(null);
                         continue;
                     }
                     if (UNREGISTER_MEMBER_NAME.equals(member)
                             && arr.length == 0
                             && receiver instanceof FileChooserHistoryService.Registration registration) {
-                        results.add(withCapabilityScope(callScope, () -> {
+                        batch.results.add(withCapabilityScope(callScope, () -> {
                             registration.unregister();
                             return null;
                         }));
                         untrackAndReleaseCallbacks(registration);
-                        resultScopes.add(callScope);
+                        batch.resultScopes.add(callScope);
+                        batch.resultCallbackContexts.add(null);
                         continue;
                     }
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
+                }
+                final String resolvedOwner = dispatcher.ownerBinaryName(methodId);
+                final String effectiveOwner = resolvedOwner != null && !resolvedOwner.isEmpty() ? resolvedOwner : owner;
+                final boolean opOneShot =
+                        opCallbackIds != null && isCallScopedSynchronousMethod(effectiveOwner, receiver, member);
+                final CallCallbackContext opCallbackContext =
+                        opCallbackIds == null ? null : new CallCallbackContext(opCallbackIds, opOneShot);
+                if (opCallbackContext != null) {
+                    batch.allCallbackContexts.add(opCallbackContext);
                 }
                 final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
                 if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
                     enforceEventBusSubscribeType(arr[0]);
                 }
-                results.add(withCapabilityScope(
-                        callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, arr, this)));
+                final CallExecutionContext opExecutionContext = new CallExecutionContext(callScope, opCallbackContext);
+                batch.results.add(withExecutionContext(
+                        opExecutionContext, () -> dispatcher.invoke(methodId, effectiveReceiver, arr, this)));
                 untrackIfExplicitClose(receiver, member);
-                resultScopes.add(callScope);
+                batch.resultScopes.add(callScope);
+                batch.resultCallbackContexts.add(opCallbackContext);
             } else {
                 throw new IllegalArgumentException("Unknown transaction batch kind: " + kind);
             }
         }
-        return results;
+        return batch.results;
     }
 
     private ObjectHandleRegistry.ResolvedHandle resolveBatchReceiverWithScope(
-            final Object rawHandle, final List<Object> results, final List<HandleCapabilityScope> resultScopes)
-            throws Exception {
+            final Object rawHandle, final RecordedBatchExecution batch) throws Exception {
         if (rawHandle == null) {
             return NULL_RECEIVER;
         }
@@ -1911,65 +2143,65 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (rawHandle instanceof Map<?, ?> m) {
             if (m.get("$tx_ref") instanceof Number refNum) {
                 final int refIdx = refNum.intValue();
-                if (refIdx < 0 || refIdx >= results.size()) {
+                if (refIdx < 0 || refIdx >= batch.results.size()) {
                     throw new IllegalArgumentException(
-                            "Invalid $tx_ref index " + refIdx + " (completed ops: " + results.size() + ")");
+                            "Invalid $tx_ref index " + refIdx + " (completed ops: " + batch.results.size() + ")");
                 }
-                Object resolved = results.get(refIdx);
+                Object resolved = batch.results.get(refIdx);
                 if (resolved instanceof Optional<?> opt) {
                     resolved = opt.orElse(null);
                 }
-                final HandleCapabilityScope scope = refIdx < resultScopes.size() ? resultScopes.get(refIdx) : null;
+                final HandleCapabilityScope scope =
+                        refIdx < batch.resultScopes.size() ? batch.resultScopes.get(refIdx) : null;
                 return new ObjectHandleRegistry.ResolvedHandle(resolved, scope);
             }
             if (m.get("$h") instanceof Number hid) {
                 return handles.resolveWithScope(ownerId, hid.longValue());
             }
             if (m.get("$r") instanceof String || m.get("$e") instanceof String) {
-                final Object resolvedWire = resolveBatchValue(m, results, resultScopes);
+                final Object resolvedWire = resolveBatchValue(m, batch);
                 return new ObjectHandleRegistry.ResolvedHandle(decodeDynamicWire(resolvedWire), null);
             }
         }
         throw new IllegalArgumentException("Malformed transaction batch receiver handle: " + rawHandle);
     }
 
-    private Object[] resolveBatchArgs(
-            final List<?> args, final List<Object> results, final List<HandleCapabilityScope> resultScopes)
-            throws Exception {
+    private Object[] resolveBatchArgs(final List<?> args, final RecordedBatchExecution batch) throws Exception {
         if (args.isEmpty()) {
             return EMPTY_ARGS;
         }
         final Object[] resolved = new Object[args.size()];
         for (int i = 0; i < args.size(); i++) {
-            resolved[i] = resolveBatchValue(args.get(i), results, resultScopes);
+            resolved[i] = resolveBatchValue(args.get(i), batch);
         }
         return resolved;
     }
 
-    private Object resolveBatchValue(
-            final Object value, final List<Object> results, final List<HandleCapabilityScope> resultScopes)
-            throws Exception {
+    private Object resolveBatchValue(final Object value, final RecordedBatchExecution batch) throws Exception {
         if (value instanceof Map<?, ?> m) {
             if (m.get("$tx_ref") instanceof Number refNum) {
                 final int refIdx = refNum.intValue();
-                if (refIdx < 0 || refIdx >= results.size()) {
+                if (refIdx < 0 || refIdx >= batch.results.size()) {
                     throw new IllegalArgumentException(
-                            "Invalid $tx_ref index " + refIdx + " (completed ops: " + results.size() + ")");
+                            "Invalid $tx_ref index " + refIdx + " (completed ops: " + batch.results.size() + ")");
                 }
-                return withCapabilityScope(resultScopes.get(refIdx), () -> toWire(results.get(refIdx)));
+                final HandleCapabilityScope scope =
+                        refIdx < batch.resultScopes.size() ? batch.resultScopes.get(refIdx) : null;
+                final CallCallbackContext cbContext =
+                        refIdx < batch.resultCallbackContexts.size() ? batch.resultCallbackContexts.get(refIdx) : null;
+                return withExecutionContext(
+                        new CallExecutionContext(scope, cbContext), () -> toWire(batch.results.get(refIdx)));
             }
             final Map<Object, Object> out = new LinkedHashMap<>(m.size() * 2);
             for (Map.Entry<?, ?> entry : m.entrySet()) {
-                out.put(
-                        resolveBatchValue(entry.getKey(), results, resultScopes),
-                        resolveBatchValue(entry.getValue(), results, resultScopes));
+                out.put(resolveBatchValue(entry.getKey(), batch), resolveBatchValue(entry.getValue(), batch));
             }
             return out;
         }
         if (value instanceof List<?> list) {
             final List<Object> out = new ArrayList<>(list.size());
             for (Object item : list) {
-                out.add(resolveBatchValue(item, results, resultScopes));
+                out.add(resolveBatchValue(item, batch));
             }
             return out;
         }
@@ -3115,6 +3347,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
             return out;
         }
+        if (javaValue instanceof BatchResultList batchResultList) {
+            return encodeBatchResultList(batchResultList);
+        }
         if (javaValue instanceof PluginCustomEvent customEvent) {
             return encodeCustomEvent(customEvent);
         }
@@ -3979,8 +4214,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private void runInlineRpcWithCleanThreadState(final Runnable rpcTask) {
         final Boolean previousUiTurn = activeUiTurn.get();
         final HandleCapabilityScope previousScope = activeCapabilityScope.get();
+        final CallCallbackContext previousCallbackContext = activeCallCallbackContext.get();
         activeUiTurn.remove();
         activeCapabilityScope.remove();
+        activeCallCallbackContext.remove();
         try {
             rpcTask.run();
         } finally {
@@ -3993,6 +4230,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 activeCapabilityScope.set(previousScope);
             } else {
                 activeCapabilityScope.remove();
+            }
+            if (previousCallbackContext != null) {
+                activeCallCallbackContext.set(previousCallbackContext);
+            } else {
+                activeCallCallbackContext.remove();
             }
         }
     }
