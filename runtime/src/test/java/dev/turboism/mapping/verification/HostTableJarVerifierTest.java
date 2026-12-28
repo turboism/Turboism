@@ -2498,6 +2498,173 @@ final class HostTableJarVerifierTest {
         assertEquals(List.of("5.3.05"), missingDescEntries.get(0).missingVersions());
     }
 
+    @Test
+    void verifySidecarBindingRejectsRawObfuscatedOwnerAndBaseAndRequiresCatalogContract() throws Exception {
+        final Path catalog = writeFile("sidecar-gate-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "util.f.g": { "default": "com/live2d/util/f/g" },
+                    "util.uncontracted": { "default": "com/live2d/util/h" }
+                  }
+                }
+                """);
+        final Path table = writeFile("sidecar-gate-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/ui/CanonicalPanel"],
+                  "values": {
+                    "default": {
+                      "canonicalMethod": "render",
+                      "catalogMethod": "a",
+                      "rawObfMember": "a",
+                      "rawObfDescriptor": "Lcom/live2d/util/f/g;",
+                      "rawObfSuffix": "$a",
+                      "uncontractedCatalogMember": "b"
+                    }
+                  }
+                }
+                """);
+        final Path rejectedSidecar = writeFile("sidecar-gate-rejected.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "util.f.g": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a", "descriptor": "()V" }
+                      ]
+                    }
+                  },
+                  "tables": {
+                    "sidecar-gate-table.json": {
+                      "canonicalMethod": {
+                        "owner": "com/live2d/cubism/ui/CanonicalPanel",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "catalogMethod": {
+                        "owner": "@util.f.g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfMember": {
+                        "owner": "com/live2d/util/f/g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfDescriptor": {
+                        "kind": "descriptor_fragment",
+                        "owner": "com/live2d/util/f/g",
+                        "memberKind": "field"
+                      },
+                      "rawObfSuffix": {
+                        "kind": "class_suffix",
+                        "base": "com/live2d/util/f/g"
+                      },
+                      "uncontractedCatalogMember": {
+                        "owner": "@util.uncontracted",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+        final Map<String, byte[]> bytecode = Map.of(
+                "com/live2d/cubism/ui/CanonicalPanel",
+                generateClassBytes("com/live2d/cubism/ui/CanonicalPanel", Map.of(), Map.of("render", "()V")),
+                "com/live2d/util/f/g",
+                generateClassBytes("com/live2d/util/f/g", Map.of("self", "Lcom/live2d/util/f/g;"), Map.of("a", "()V")),
+                "com/live2d/util/f/g$a",
+                generateClassBytes("com/live2d/util/f/g$a", Map.of(), Map.of()),
+                "com/live2d/util/h",
+                generateClassBytes("com/live2d/util/h", Map.of(), Map.of("b", "()V")));
+        final var inventories =
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClassesAndBytecode(bytecode.keySet(), bytecode));
+
+        final var failed =
+                HostTableJarVerifier.verifyInventories(inventories, catalog, null, List.of(table), rejectedSidecar);
+        assertFalse(failed.isSuccess(), "Expected raw obfuscated sidecar owners/bases to be rejected");
+        final String summary = failed.formatFailureSummary();
+        assertTrue(
+                summary.contains("values.rawObfMember")
+                        && summary.contains("raw obfuscated sidecar owner must reference a @catalog symbol"),
+                summary);
+        assertTrue(summary.contains("values.rawObfDescriptor"), summary);
+        assertTrue(
+                summary.contains("values.rawObfSuffix")
+                        && summary.contains("raw obfuscated sidecar base must reference a @catalog symbol"),
+                summary);
+        assertTrue(
+                summary.contains("values.uncontractedCatalogMember")
+                        && summary.contains("missing ClassIdentityContract for catalog symbol '@util.uncontracted'"),
+                summary);
+        assertFalse(summary.contains("values.canonicalMethod"), summary);
+        assertFalse(summary.contains("values.catalogMethod"), summary);
+
+        // Now verify that converting all entries to @symbolId with strong contracts passes cleanly.
+        final Path validSidecar = writeFile("sidecar-gate-valid.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "util.f.g": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a", "descriptor": "()V" }
+                      ]
+                    },
+                    "util.uncontracted": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "b", "descriptor": "()V" }
+                      ]
+                    }
+                  },
+                  "tables": {
+                    "sidecar-gate-table.json": {
+                      "canonicalMethod": {
+                        "owner": "com/live2d/cubism/ui/CanonicalPanel",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "catalogMethod": {
+                        "owner": "@util.f.g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfMember": {
+                        "owner": "@util.f.g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfDescriptor": {
+                        "kind": "descriptor_fragment",
+                        "owner": "@util.f.g",
+                        "memberKind": "field"
+                      },
+                      "rawObfSuffix": {
+                        "kind": "class_suffix",
+                        "base": "@util.f.g"
+                      },
+                      "uncontractedCatalogMember": {
+                        "owner": "@util.uncontracted",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+        final var passed =
+                HostTableJarVerifier.verifyInventories(inventories, catalog, null, List.of(table), validSidecar);
+        assertTrue(passed.isSuccess(), passed.formatFailureSummary());
+    }
+
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {
         final Path jarPath = tempDir.resolve(fileName);
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {

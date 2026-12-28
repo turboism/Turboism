@@ -560,6 +560,89 @@ final class HostTableSidecarBindingsOfflineTest {
         assertTrue(summary.contains("call site accesses field"), summary);
     }
 
+    @Test
+    void offlineGateRejectsRawObfuscatedSidecarOwnerAndBase(@TempDir final Path tempDir) throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "util.f.g": { "default": "com/live2d/util/f/g" }
+                  }
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/ui/SamplePanel"],
+                  "values": {
+                    "default": {
+                      "canonicalMethod": "refresh",
+                      "catalogMethod": "a",
+                      "rawObfMethod": "a",
+                      "rawObfSuffix": "$b"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "util.f.g": {
+                      "expectedSuperName": "java/lang/Object",
+                      "requiredMembers": [
+                        { "memberKind": "method", "name": "a", "descriptor": "()V" }
+                      ]
+                    }
+                  },
+                  "tables": {
+                    "sample.json": {
+                      "canonicalMethod": {
+                        "owner": "com/live2d/cubism/ui/SamplePanel",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "catalogMethod": {
+                        "owner": "@util.f.g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfMethod": {
+                        "owner": "com/live2d/util/f/g",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "rawObfSuffix": {
+                        "kind": "class_suffix",
+                        "base": "com/live2d/util/f/g"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected raw obfuscated sidecar owner/base to be rejected offline");
+        final String summary = result.formatFailureSummary();
+        assertTrue(
+                summary.contains("values.rawObfMethod")
+                        && summary.contains("raw obfuscated sidecar owner must reference a @catalog symbol"),
+                summary);
+        assertTrue(
+                summary.contains("values.rawObfSuffix")
+                        && summary.contains("raw obfuscated sidecar base must reference a @catalog symbol"),
+                summary);
+        assertFalse(summary.contains("values.canonicalMethod"), summary);
+        assertFalse(summary.contains("values.catalogMethod"), summary);
+    }
+
     private static List<String> readReviewedVersions(final Path reviewedReleasesPath) throws Exception {
         final JsonNode root = MAPPER.readTree(reviewedReleasesPath.toFile());
         final JsonNode releases = root.path("releases");

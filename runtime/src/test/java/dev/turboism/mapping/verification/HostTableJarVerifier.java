@@ -1726,6 +1726,7 @@ final class HostTableJarVerifier {
                     symbolsNode,
                     hostSymbolsTable,
                     sidecarTablesNode,
+                    sidecarCatalogNode,
                     versionSet,
                     missingByKey,
                     missingDescriptorMembers);
@@ -1738,6 +1739,7 @@ final class HostTableJarVerifier {
                     symbolsNode,
                     hostSymbolsTable,
                     sidecarTablesNode,
+                    sidecarCatalogNode,
                     versionSet,
                     missingByKey,
                     missingDescriptorMembers);
@@ -1765,9 +1767,11 @@ final class HostTableJarVerifier {
             final JsonNode catalogSymbols,
             final JsonNode hostSymbolsTable,
             final JsonNode sidecarTablesNode,
+            final JsonNode sidecarCatalogNode,
             final Set<String> availableVersions,
             final Map<MissingKey, List<String>> missingByKey,
-            final Set<String> missingDescriptorMembers) {
+            final Set<String> missingDescriptorMembers)
+            throws IOException {
         final String tableName = tablePath.getFileName().toString();
         final List<String> supportedVersions = resolveSupportedVersions(table, availableVersions);
         final JsonNode sidecarTableNode =
@@ -1836,6 +1840,7 @@ final class HostTableJarVerifier {
                         resolvedHostSymbols,
                         catalogSymbols,
                         sidecarTableNode,
+                        sidecarCatalogNode,
                         missingByKey,
                         missingDescriptorMembers,
                         version);
@@ -1851,9 +1856,11 @@ final class HostTableJarVerifier {
             final Map<String, String> resolvedHostSymbols,
             final JsonNode catalogSymbols,
             final JsonNode sidecarTableNode,
+            final JsonNode sidecarCatalogNode,
             final Map<MissingKey, List<String>> missingByKey,
             final Set<String> missingDescriptorMembers,
-            final String version) {
+            final String version)
+            throws IOException {
         if (value.indexOf('#') >= 0 && value.split("#", -1).length == 3) {
             return;
         }
@@ -1884,6 +1891,7 @@ final class HostTableJarVerifier {
                     resolvedValues,
                     resolvedHostSymbols,
                     catalogSymbols,
+                    sidecarCatalogNode,
                     missingByKey,
                     missingDescriptorMembers,
                     version);
@@ -1908,9 +1916,11 @@ final class HostTableJarVerifier {
             final Map<String, String> resolvedValues,
             final Map<String, String> resolvedHostSymbols,
             final JsonNode catalogSymbols,
+            final JsonNode sidecarCatalogNode,
             final Map<MissingKey, List<String>> missingByKey,
             final Set<String> missingDescriptorMembers,
-            final String version) {
+            final String version)
+            throws IOException {
         final ResolvedSidecarBinding binding = resolveSidecarBinding(sidecarSpec, version);
         if (binding.skipped()) {
             return;
@@ -1972,6 +1982,18 @@ final class HostTableJarVerifier {
                         version);
                 return;
             }
+            if (!validateSidecarOwnerReference(
+                    tableName,
+                    key,
+                    "base",
+                    binding.base(),
+                    resolvedBase,
+                    sidecarCatalogNode,
+                    null,
+                    missingByKey,
+                    version)) {
+                return;
+            }
             final String composed = composeClassSuffixTarget(resolvedBase, value);
             if (composed == null) {
                 recordMissing(
@@ -2011,6 +2033,10 @@ final class HostTableJarVerifier {
                             version);
                     return;
                 }
+                if (!validateSidecarOwnerReference(
+                        tableName, key, "owner", rawOwner, owner, sidecarCatalogNode, null, missingByKey, version)) {
+                    return;
+                }
             }
             return;
         }
@@ -2039,6 +2065,10 @@ final class HostTableJarVerifier {
                         "values." + key,
                         "<unresolved sidecar owner '" + rawOwner + "'>",
                         version);
+                return;
+            }
+            if (!validateSidecarOwnerReference(
+                    tableName, key, "owner", rawOwner, owner, sidecarCatalogNode, null, missingByKey, version)) {
                 return;
             }
         }
@@ -2187,6 +2217,7 @@ final class HostTableJarVerifier {
                         catalogSymbols,
                         sidecarTablesNode != null,
                         sidecarTableNode,
+                        sidecarCatalogNode,
                         inventory,
                         missingByKey,
                         missingDescriptorMembers,
@@ -2205,6 +2236,7 @@ final class HostTableJarVerifier {
             final JsonNode catalogSymbols,
             final boolean enforceSidecarBindings,
             final JsonNode sidecarTableNode,
+            final JsonNode sidecarCatalogNode,
             final JarInventory inventory,
             final Map<MissingKey, List<String>> missingByKey,
             final Set<String> missingDescriptorMembers,
@@ -2308,6 +2340,7 @@ final class HostTableJarVerifier {
                     resolvedValues,
                     resolvedHostSymbols,
                     catalogSymbols,
+                    sidecarCatalogNode,
                     inventory,
                     missingByKey,
                     missingDescriptorMembers,
@@ -2334,6 +2367,7 @@ final class HostTableJarVerifier {
             final Map<String, String> resolvedValues,
             final Map<String, String> resolvedHostSymbols,
             final JsonNode catalogSymbols,
+            final JsonNode sidecarCatalogNode,
             final JarInventory inventory,
             final Map<MissingKey, List<String>> missingByKey,
             final Set<String> missingDescriptorMembers,
@@ -2405,6 +2439,18 @@ final class HostTableJarVerifier {
                         version);
                 return;
             }
+            if (!validateSidecarOwnerReference(
+                    tableName,
+                    key,
+                    "base",
+                    binding.base(),
+                    resolvedBase,
+                    sidecarCatalogNode,
+                    inventory,
+                    missingByKey,
+                    version)) {
+                return;
+            }
             final String composed = composeClassSuffixTarget(resolvedBase, value);
             if (composed == null) {
                 recordMissing(
@@ -2455,6 +2501,18 @@ final class HostTableJarVerifier {
                             "values." + key,
                             "<unresolved sidecar owner '" + rawOwner + "'>",
                             version);
+                    continue;
+                }
+                if (!validateSidecarOwnerReference(
+                        tableName,
+                        key,
+                        "owner",
+                        rawOwner,
+                        owner,
+                        sidecarCatalogNode,
+                        inventory,
+                        missingByKey,
+                        version)) {
                     continue;
                 }
                 if (!inventory.classes().contains(owner)) {
@@ -2537,6 +2595,10 @@ final class HostTableJarVerifier {
                         "values." + key,
                         "<unresolved sidecar owner '" + rawOwner + "'>",
                         version);
+                continue;
+            }
+            if (!validateSidecarOwnerReference(
+                    tableName, key, "owner", rawOwner, owner, sidecarCatalogNode, inventory, missingByKey, version)) {
                 continue;
             }
             if (!inventory.classes().contains(owner)) {
@@ -3609,6 +3671,79 @@ final class HostTableJarVerifier {
             return spec == null ? null : resolveCatalogSymbol(spec, version);
         }
         return normalizeClassReference(rawOwner);
+    }
+
+    private static boolean validateSidecarOwnerReference(
+            final String tableName,
+            final String key,
+            final String role,
+            final String rawRef,
+            final String resolvedInternalName,
+            final JsonNode sidecarCatalogNode,
+            final JarInventory inventory,
+            final Map<MissingKey, List<String>> missingByKey,
+            final String version)
+            throws IOException {
+        if (rawRef.startsWith(VALUE_REF_PREFIX) || rawRef.startsWith(HOST_SYMBOL_REF_PREFIX)) {
+            return true;
+        }
+        if (rawRef.startsWith("@")) {
+            if (sidecarCatalogNode != null && sidecarCatalogNode.isObject()) {
+                final String symbolId = rawRef.substring(1);
+                final JsonNode catalogContractSpec = sidecarCatalogNode.get(symbolId);
+                final ClassIdentityContract contract = catalogContractSpec != null && !catalogContractSpec.isNull()
+                        ? resolveClassIdentityContract(catalogContractSpec, version)
+                        : null;
+                if (contract == null) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            resolvedInternalName
+                                    + "<semantic_contract: missing ClassIdentityContract for catalog symbol '"
+                                    + rawRef
+                                    + "'>",
+                            version);
+                    return false;
+                }
+                if (!isStrongClassIdentityContract(contract)) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            resolvedInternalName
+                                    + "<semantic_contract: weak ClassIdentityContract for catalog symbol '"
+                                    + rawRef
+                                    + "'>",
+                            version);
+                    return false;
+                }
+                if (inventory != null && inventory.classes().contains(resolvedInternalName)) {
+                    verifyClassIdentityContract(
+                            tableName,
+                            "values." + key,
+                            resolvedInternalName,
+                            contract,
+                            inventory,
+                            missingByKey,
+                            version);
+                }
+            }
+            return true;
+        }
+        if (HostTableValidator.isObfuscatedClassName(resolvedInternalName)) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    resolvedInternalName
+                            + "<semantic_contract: raw obfuscated sidecar "
+                            + role
+                            + " must reference a @catalog symbol in host-class-catalog.json, @value:, or @hostSymbol:>",
+                    version);
+            return false;
+        }
+        return true;
     }
 
     private static String resolveSidecarDescriptor(
