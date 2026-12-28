@@ -29,6 +29,11 @@ public final class AdaptiveInteriorSampler {
      * @param field feature field driving the local placement radius; density {@code d} maps to
      *     radius {@code rMax - (rMax - rMin) * d}
      * @param budget hard cap on returned points; the caller reserves boundary points first
+     * @param mask the mask
+     * @param regions the regions
+     * @param settings the settings
+     * @param options the options
+     * @return the sample
      */
     public static List<Point2> sample(
             final DomainMask mask,

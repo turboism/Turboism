@@ -218,7 +218,11 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
                 MethodType.methodType(void.class, Object.class, int.class, int.class, int.class, int.class));
     }
 
-    /** Sets the startup-configured default when the diagnostic property is absent. */
+    /**
+     * Sets the startup-configured default when the diagnostic property is absent.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
         refreshEnabled();
@@ -241,7 +245,11 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         return current;
     }
 
-    /** True unless the diagnostic property explicitly disables scissor clears. */
+    /**
+     * True unless the diagnostic property explicitly disables scissor clears.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         return computeEnabled();
     }
@@ -294,7 +302,11 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         }
     }
 
-    /** Reads the installed bridge's counters without holding a host object. */
+    /**
+     * Reads the installed bridge's counters without holding a host object.
+     *
+     * @return the installed snapshot
+     */
     public static Map<String, Long> installedSnapshot() {
         final Object slot = HostSlotRegistry.get(STATS_PROPERTY);
         if (!(slot instanceof Supplier<?> supplier)) return Map.of();
@@ -314,7 +326,11 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         }
     }
 
-    /** Work and bandwidth counters; no per-frame timing is inferred from them. */
+    /**
+     * Work and bandwidth counters; no per-frame timing is inferred from them.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> map = new LinkedHashMap<>();
         final long baseline = baselinePixels.sum();

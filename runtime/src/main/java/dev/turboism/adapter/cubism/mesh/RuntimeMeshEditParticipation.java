@@ -22,14 +22,23 @@ public final class RuntimeMeshEditParticipation {
     private static final long CALLBACK_BUDGET_NANOS = 10_000_000L;
     private final List<MeshEditParticipant> participants = new CopyOnWriteArrayList<>();
 
-    /** Registers one participant; closing the returned handle removes it again. */
+    /**
+     * Registers one participant; closing the returned handle removes it again.
+     *
+     * @param participant the participant
+     * @return the participate
+     */
     public Registration participate(final MeshEditParticipant participant) {
         Objects.requireNonNull(participant, "participant");
         participants.add(participant);
         return () -> participants.remove(participant);
     }
 
-    /** Returns whether at least one participant is registered for the current session. */
+    /**
+     * Returns whether at least one participant is registered for the current session.
+     *
+     * @return {@code true} if has participants
+     */
     public boolean hasParticipants() {
         return !participants.isEmpty();
     }
@@ -37,6 +46,9 @@ public final class RuntimeMeshEditParticipation {
     /**
      * Collects every participant's contribution. Failures are isolated: one participant throwing
      * costs only its own contribution, never the host edit or the other participants.
+     *
+     * @param deletion the deletion
+     * @return the collect
      */
     public MeshEditContribution collect(final MeshDeletion deletion) {
         if (participants.isEmpty()) return MeshEditContribution.none();

@@ -35,6 +35,14 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         });
     }
 
+    /**
+     * Model.
+     *
+     * @param model the model
+     * @param source the source
+     * @param identity the identity
+     * @return the art path refs
+     */
     public List<ArtPathRef> artPathRefs(final String identity, final Object source, final Object model) {
         final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
         if (scope != null && scope.artPathRefs != null) {
@@ -56,6 +64,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return projected;
     }
 
+    /**
+     * Current art mesh.
+     *
+     * @param identity the identity
+     * @param expected the expected
+     * @param modelSource the model source
+     * @param model the model
+     * @return the current art mesh
+     */
     public ObjectRef currentArtMesh(
             final String identity, final Object modelSource, final Object model, final ObjectRef expected) {
         // Liveness needs the complete source/instance bijection, but not the IDs of
@@ -72,6 +89,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return expected;
     }
 
+    /**
+     * Current deformer.
+     *
+     * @param identity the identity
+     * @param model the model
+     * @param expected the expected
+     * @param modelSource the model source
+     * @return the current deformer
+     */
     public DeformerRef currentDeformer(
             final String identity, final Object modelSource, final Object model, final DeformerRef expected) {
         // As above, validate every binding and kind while resolving only the requested
@@ -86,6 +112,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return expected;
     }
 
+    /**
+     * Replay deformer source.
+     *
+     * @param expected the expected
+     * @param model the model
+     * @param modelSource the model source
+     * @param identity the identity
+     * @return the replay deformer source
+     */
     public Object replayDeformerSource(
             final String identity, final Object modelSource, final Object model, final DeformerRef expected) {
         // Native Undo/Redo may rebuild evaluated instances before listeners run.
@@ -95,6 +130,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return source;
     }
 
+    /**
+     * Current glue.
+     *
+     * @param model the model
+     * @param modelSource the model source
+     * @param identity the identity
+     * @param expected the expected
+     * @return the current glue
+     */
     public GlueRef currentGlue(
             final String identity, final Object modelSource, final Object model, final GlueRef expected) {
         // Glue has no instance layer, so validate every source type (including duplicate
@@ -107,6 +151,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return expected;
     }
 
+    /**
+     * Current art path.
+     *
+     * @param model the model
+     * @param expected the expected
+     * @param modelSource the model source
+     * @param identity the identity
+     * @return the current art path
+     */
     public ArtPathRef currentArtPath(
             final String identity, final Object modelSource, final Object model, final ArtPathRef expected) {
         final ArtPathSnapshot snapshot = artPathSnapshot(identity, modelSource, model);
@@ -251,6 +304,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return snapshot;
     }
 
+    /**
+     * Art path index.
+     *
+     * @param identity the identity
+     * @param artPathSource the art path source
+     * @param modelSource the model source
+     * @param model the model
+     * @return the art path index
+     */
     public int artPathIndex(
             final String identity, final Object modelSource, final Object model, final Object artPathSource) {
         final Integer index = artPathSnapshot(identity, modelSource, model).index(artPathSource);
@@ -260,6 +322,13 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         throw unavailable("Editor ArtPath is outside the active model.");
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @param model the model
+     * @return the art path form
+     */
     public Object artPathForm(final Object model, final Object artPathSource) {
         final Object idObject = handles().parameterControllableSourceId().invoke(artPathSource);
         final Object instance = handles().modelGetObject().invoke(model, idObject);
@@ -279,6 +348,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return form;
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @return the art path brush guid
+     */
     public Optional<String> artPathBrushGuid(final Object artPathSource) {
         final Object guid = handles().artPathSourceBrushGuid().invoke(artPathSource);
         if (guid == null) return Optional.empty();
@@ -287,6 +362,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return Optional.of(value);
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @return the art path curve type
+     */
     public Optional<String> artPathCurveType(final Object artPathSource) {
         final Object algorithm = handles().artPathSourceLineAlgorithm().invoke(artPathSource);
         if (algorithm == null) return Optional.empty();
@@ -294,6 +375,13 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return name == null || name.isBlank() ? Optional.empty() : Optional.of(name);
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @param model the model
+     * @return the art path control point count
+     */
     public int artPathControlPointCount(final Object model, final Object artPathSource) {
         final Object form = artPathForm(model, artPathSource);
         final List<?> points = list(handles().artPathFormPositions().invoke(form), "Editor ArtPath control points");
@@ -305,6 +393,7 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return points.size();
     }
 
+    /** Require art path authoring authorized. */
     public void requireArtPathAuthoringAuthorized() {
         requireArtPathReadAuthorized();
         if (!resolver.authorizesFeature(
@@ -315,6 +404,13 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         }
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @param model the model
+     * @return the art path control points
+     */
     public List<ArtPathPoint> artPathControlPoints(final Object model, final Object artPathSource) {
         requireArtPathAuthoringAuthorized();
         final Object form = artPathForm(model, artPathSource);
@@ -347,6 +443,7 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return List.copyOf(result);
     }
 
+    /** Require art path brush catalog authorized. */
     public void requireArtPathBrushCatalogAuthorized() {
         if (!EditorReviewedGeneration.admits(resolver)
                 || !resolver.authorizesFeature(
@@ -358,6 +455,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         }
     }
 
+    /**
+     * Model source.
+     *
+     * @param modelSource the model source
+     * @return the art path brushes
+     */
     public List<ArtPathBrushPreset> artPathBrushes(final Object modelSource) {
         requireArtPathBrushCatalogAuthorized();
         final Object setting = handles().modelSourceArtPathBrushesSetting().invoke(modelSource);
@@ -383,6 +486,13 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return List.copyOf(result);
     }
 
+    /**
+     * Details authorized.
+     *
+     * @param brush the brush
+     * @param detailsAuthorized the details authorized
+     * @return the read art path brush preset
+     */
     public ArtPathBrushPreset readArtPathBrushPreset(final Object brush, final boolean detailsAuthorized) {
         if (!handles().artPathBrushClass().isInstance(brush)) {
             throw unavailable("Editor ArtPath brush entry type is invalid.");
@@ -485,6 +595,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return Optional.empty();
     }
 
+    /**
+     * Brush.
+     *
+     * @param brush the brush
+     * @return the read brush sprite data
+     */
     public Optional<ArtPathBrushPreset.SpriteData> readBrushSpriteData(final Object brush) {
         final Object spriteData = handles().artPathBrushSpriteData().invoke(brush);
         if (spriteData == null) {
@@ -527,6 +643,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
                 new ArtPathBrushPreset.SpriteData(density, atlasSizeInfo, atlasUvInfo, useTextureMagnification));
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @return the art path blend mode
+     */
     public dev.turboism.sdk.cubism.model.BlendMode artPathBlendMode(final Object artPathSource) {
         final Object composition = handles().artPathSourceColorComposition().invoke(artPathSource);
         if (!(composition instanceof Enum<?> mode)) {
@@ -540,26 +662,59 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         };
     }
 
+    /**
+     * Art path source.
+     *
+     * @param model the model
+     * @param artPathSource the art path source
+     * @return the art path multiply color
+     */
     public Color artPathMultiplyColor(final Object model, final Object artPathSource) {
         final Object form = artPathForm(model, artPathSource);
         return readColor(handles().drawableFormMultiplyColor().invoke(form));
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @param model the model
+     * @return the art path screen color
+     */
     public Color artPathScreenColor(final Object model, final Object artPathSource) {
         final Object form = artPathForm(model, artPathSource);
         return readColor(handles().drawableFormScreenColor().invoke(form));
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @return the art path user data
+     */
     public String artPathUserData(final Object artPathSource) {
         final Object value = handles().artPathSourceUserData().invoke(artPathSource);
         return value instanceof String text ? text : "";
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @param model the model
+     * @return the art path closed
+     */
     public boolean artPathClosed(final Object model, final Object artPathSource) {
         requireArtPathAuthoringAuthorized();
         return Boolean.TRUE.equals(handles().artPathSourceClosed().invoke(artPathSource));
     }
 
+    /**
+     * Reads the curve subdivision count ({@code divNum}) of the given ArtPath source.
+     *
+     * @param artPathSource the host ArtPath source
+     * @return the curve subdivision count
+     */
     public int artPathDivNum(final Object artPathSource) {
         requireArtPathAuthoringAuthorized();
         final Object raw = handles().artPathSourceDivNum().invoke(artPathSource);
@@ -569,6 +724,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return number.intValue();
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @return the art path line alignment
+     */
     public Optional<ArtPathLineAlignment> artPathLineAlignment(final Object artPathSource) {
         requireArtPathAuthoringAuthorized();
         final Object raw = handles().artPathSourceLineAlignment().invoke(artPathSource);
@@ -586,6 +747,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         }
     }
 
+    /**
+     * Alignment.
+     *
+     * @param alignment the alignment
+     * @return the resolved native line alignment
+     */
     public Object resolveNativeLineAlignment(final ArtPathLineAlignment alignment) {
         Objects.requireNonNull(alignment, "alignment");
         try {
@@ -595,6 +762,7 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         }
     }
 
+    /** Require art path default brush read authorized. */
     public void requireArtPathDefaultBrushReadAuthorized() {
         if (!EditorReviewedGeneration.admits(resolver)
                 || !resolver.authorizesFeature(
@@ -606,6 +774,11 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         }
     }
 
+    /**
+     * Resolve default brush setting native.
+     *
+     * @return the resolved default brush setting native
+     */
     public Object resolveDefaultBrushSettingNative() {
         final Object holder = handles().artPathDefaultBrushHolderInstance().readStatic();
         if (holder == null || !handles().artPathDefaultBrushHolderClass().isInstance(holder)) {
@@ -618,6 +791,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return setting;
     }
 
+    /**
+     * Setting.
+     *
+     * @param setting the setting
+     * @return the read default brush setting native
+     */
     public ArtPathDefaultBrushSetting readDefaultBrushSettingNative(final Object setting) {
         final float width =
                 number(handles().artPathDefaultBrushSettingWidth().invoke(setting), "ArtPathDefaultBrushSetting.width");
@@ -645,11 +824,17 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return new ArtPathDefaultBrushSetting(width, opacity, color, brushGuid);
     }
 
+    /**
+     * Art path default brush setting.
+     *
+     * @return the art path default brush setting
+     */
     public ArtPathDefaultBrushSetting artPathDefaultBrushSetting() {
         requireArtPathDefaultBrushReadAuthorized();
         return readDefaultBrushSettingNative(resolveDefaultBrushSettingNative());
     }
 
+    /** Require art path line info pick authorized. */
     public void requireArtPathLineInfoPickAuthorized() {
         if (!EditorReviewedGeneration.admits(resolver)
                 || !resolver.authorizesFeature(
@@ -661,6 +846,18 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         }
     }
 
+    /**
+     * Pick art path line info.
+     *
+     * @param modelSource the model source
+     * @param param the param
+     * @param artMeshId the art mesh id
+     * @param identity the identity
+     * @param startPoint the start point
+     * @param endPoint the end point
+     * @param model the model
+     * @return the pick art path line info
+     */
     public ArtPathLineInfoPickResult pickArtPathLineInfo(
             final String identity,
             final Object modelSource,
@@ -739,16 +936,38 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return new ArtPathLineInfoPickResult(lineWidth, lineCenter);
     }
 
+    /**
+     * Art path clipping mask ids.
+     *
+     * @param modelSource the model source
+     * @param identity the identity
+     * @param artPathSource the art path source
+     * @param model the model
+     * @return the art path clipping mask ids
+     */
     public List<ArtMeshId> artPathClippingMaskIds(
             final String identity, final Object modelSource, final Object model, final Object artPathSource) {
         return maskIds(identity, modelSource, model, artPathSource);
     }
 
+    /**
+     * Art path source.
+     *
+     * @param artPathSource the art path source
+     * @return the art path invert clipping mask
+     */
     public boolean artPathInvertClippingMask(final Object artPathSource) {
         return sourceFlag(
                 "cubism.editor-model.art-mesh-source.inverted-mask", artPathSource, "ArtPath inverted-mask state");
     }
 
+    /**
+     * Point.
+     *
+     * @param point the point
+     * @param drawableGuid the drawable guid
+     * @return the built native art path point
+     */
     public Object buildNativeArtPathPoint(final Object drawableGuid, final ArtPathPoint point) {
         final Object nativePoint = handles().construct("cubism.editor-model.art-path-point.create", drawableGuid);
         final Object curvePos = handles().artPathPointCurvePosition().invoke(nativePoint);
@@ -769,6 +988,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return nativePoint;
     }
 
+    /**
+     * Curve type.
+     *
+     * @param curveType the curve type
+     * @return the resolved native line algorithm
+     */
     public Object resolveNativeLineAlgorithm(final String curveType) {
         final String requested = curveType == null ? "" : curveType.trim();
         if (requested.isEmpty()) {
@@ -794,11 +1019,24 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         throw unavailable("Editor Deformer type is unsupported by this verified projection.");
     }
 
+    /**
+     * Object source.
+     *
+     * @param objectSource the object source
+     * @return the parent part id
+     */
     public Optional<PartId> parentPartId(final Object objectSource) {
         final Object parent = parentPartSource(objectSource);
         return parent == null ? Optional.empty() : Optional.of(partId(parent));
     }
 
+    /**
+     * Object source.
+     *
+     * @param objectSource the object source
+     * @param modelSource the model source
+     * @return the parent part index
+     */
     public int parentPartIndex(final Object modelSource, final Object objectSource) {
         final Object parent = parentPartSource(objectSource);
         if (parent == null) return -1;
@@ -821,6 +1059,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return parent;
     }
 
+    /**
+     * Parent deformer id.
+     *
+     * @param identity the identity
+     * @param modelSource the model source
+     * @param model the model
+     * @param objectSource the object source
+     * @return the parent deformer id
+     */
     public Optional<DeformerId> parentDeformerId(
             final String identity, final Object modelSource, final Object model, final Object objectSource) {
         final Object target = targetDeformerSource(objectSource);
@@ -829,6 +1076,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
                 new DeformerId(deformerRef(identity, modelSource, model, target).id()));
     }
 
+    /**
+     * Host color.
+     *
+     * @param hostColor the host color
+     * @return the read color
+     */
     public abstract Color readColor(Object hostColor);
 
     @Override
@@ -838,8 +1091,14 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
     @Override
     public abstract void requireCurrent(final String identity, final Object model);
 
+    /**
+     * Source batch active.
+     *
+     * @return the source batch active
+     */
     public abstract boolean sourceBatchActive();
 
+    /** Require art path read authorized. */
     public abstract void requireArtPathReadAuthorized();
 
     @Override

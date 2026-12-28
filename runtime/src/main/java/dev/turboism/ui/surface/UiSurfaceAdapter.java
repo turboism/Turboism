@@ -18,7 +18,11 @@ import java.util.Optional;
 /** Adapter seam for command-style host UI operations. */
 public interface UiSurfaceAdapter {
 
-    /** Returns an adapter without a live host; every call returns {@code ADAPTER_UNAVAILABLE}. */
+    /**
+     * Returns an adapter without a live host; every call returns {@code ADAPTER_UNAVAILABLE}.
+     *
+     * @return the safe mode
+     */
     static UiSurfaceAdapter safeMode() {
         return new UiSurfaceAdapter() {
             @Override
@@ -99,6 +103,8 @@ public interface UiSurfaceAdapter {
 
     /**
      * Lists all native and custom palette tabs currently docked in the workspace.
+     *
+     * @return the list palette tabs
      */
     default AdapterResult<List<PaletteTabInfo>> listPaletteTabs() {
         return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable("ui.palette-flyout.list"));
@@ -106,6 +112,10 @@ public interface UiSurfaceAdapter {
 
     /**
      * Borrows a live workspace palette tab into the shared vertical-toolbar flyout.
+     *
+     * @param pluginId the plugin id
+     * @param request the request
+     * @return the open palette flyout
      */
     default AdapterResult<Registration> openPaletteFlyout(final String pluginId, final PaletteFlyoutRequest request) {
         Objects.requireNonNull(pluginId, "pluginId");
@@ -137,7 +147,9 @@ public interface UiSurfaceAdapter {
 
     /** The host capabilities this adapter can be gated by. */
     enum Capability {
+        /** Dialog contribute. */
         DIALOG_CONTRIBUTE("ui.dialog.contribute"),
+        /** File chooser request. */
         FILE_CHOOSER_REQUEST("ui.file-chooser.request");
 
         private final String id;

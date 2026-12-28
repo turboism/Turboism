@@ -191,22 +191,38 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         }
     }
 
-    /** Returns the latest fail-closed rejection reason, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection reason, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of rewritten classes. */
+    /**
+     * Returns the number of rewritten classes.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns the total number of rewritten sites across target methods. */
+    /**
+     * Returns the total number of rewritten sites across target methods.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }
 
-    /** Returns the expected rewrite site count for this artifact target. */
+    /**
+     * Returns the expected rewrite site count for this artifact target.
+     *
+     * @return the expected sites
+     */
     public int expectedSites() {
         return target.expectedSites();
     }

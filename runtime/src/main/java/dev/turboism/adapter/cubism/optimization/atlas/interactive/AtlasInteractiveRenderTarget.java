@@ -12,6 +12,10 @@ import java.util.Set;
 /**
  * Defines reviewed host classes, fields, and method descriptors for interactive Texture Atlas
  * Editor canvas, drag, and viewport optimizations across reviewed Cubism builds.
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param generation the generation
  */
 public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String version, Generation generation) {
 
@@ -191,6 +195,26 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
      *
      * <p>The {@code atlas-interactive-render} target-class table owns every obfuscated owner,
      * member, descriptor, and flag, so a newly reviewed generation changes data only.</p>
+     *
+     * @param canvasOwner the canvas owner
+     * @param unitPanelOwner the unit panel owner
+     * @param cameraOwner the camera owner
+     * @param scrollDragOwner the scroll drag owner
+     * @param inspectorSyncMethod the inspector sync method
+     * @param inspectorTableSyncMethod the inspector table sync method
+     * @param inspectorIconTimerMethod the inspector icon timer method
+     * @param wheelZoomMethod the wheel zoom method
+     * @param wheelZoomDescriptor the wheel zoom descriptor
+     * @param cameraCanvasField the camera canvas field
+     * @param cameraScrollField the camera scroll field
+     * @param robotMoveMethod the robot move method
+     * @param robotMoveDescriptor the robot move descriptor
+     * @param hiDpiRobotHelper whether hi dpi robot helper is enabled
+     * @param staticOverlayColors whether static overlay colors is enabled
+     * @param editLayerShapeRebuildMethod the edit layer shape rebuild method
+     * @param editLayerShapeRebuildDescriptor the edit layer shape rebuild descriptor
+     * @param editLayerShapeSetterMethod the edit layer shape setter method
+     * @param editLayerShapeSetterDescriptor the edit layer shape setter descriptor
      */
     public record Generation(
             String canvasOwner,
@@ -213,6 +237,29 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
             String editLayerShapeSetterMethod,
             String editLayerShapeSetterDescriptor) {
 
+        /**
+         * Creates a new {@code Generation} instance.
+         *
+         * @param canvasOwner the canvas owner
+         * @param unitPanelOwner the unit panel owner
+         * @param cameraOwner the camera owner
+         * @param scrollDragOwner the scroll drag owner
+         * @param inspectorSyncMethod the inspector sync method
+         * @param inspectorTableSyncMethod the inspector table sync method
+         * @param inspectorIconTimerMethod the inspector icon timer method
+         * @param wheelZoomMethod the wheel zoom method
+         * @param wheelZoomDescriptor the wheel zoom descriptor
+         * @param cameraCanvasField the camera canvas field
+         * @param cameraScrollField the camera scroll field
+         * @param robotMoveMethod the robot move method
+         * @param robotMoveDescriptor the robot move descriptor
+         * @param hiDpiRobotHelper whether hi dpi robot helper is enabled
+         * @param staticOverlayColors whether static overlay colors is enabled
+         * @param editLayerShapeRebuildMethod the edit layer shape rebuild method
+         * @param editLayerShapeRebuildDescriptor the edit layer shape rebuild descriptor
+         * @param editLayerShapeSetterMethod the edit layer shape setter method
+         * @param editLayerShapeSetterDescriptor the edit layer shape setter descriptor
+         */
         public Generation {
             Objects.requireNonNull(canvasOwner, "canvasOwner");
             Objects.requireNonNull(unitPanelOwner, "unitPanelOwner");
@@ -264,8 +311,21 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
         }
     }
 
-    /** Dependency method checked before instrumenting host classes. */
+    /**
+     * Dependency method checked before instrumenting host classes.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record MethodDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code MethodDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public MethodDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
@@ -273,8 +333,21 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
         }
     }
 
-    /** Dependency field checked before instrumenting host classes. */
+    /**
+     * Dependency field checked before instrumenting host classes.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record FieldDep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code FieldDep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public FieldDep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
@@ -282,6 +355,13 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
         }
     }
 
+    /**
+     * Creates a new {@code AtlasInteractiveRenderTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     * @param generation the generation
+     */
     public AtlasInteractiveRenderTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");

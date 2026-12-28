@@ -53,6 +53,8 @@ public final class WebDavSettingsBinding {
     /**
      * Reads the bound configuration; fails closed (returns {@code null}, target
      * disabled) on any read/parse/validation error. Never logs the password.
+     *
+     * @return the read
      */
     public CompletionStage<WebDavConfig> read() {
         final PluginConfigRegistry activeRegistry = registry;

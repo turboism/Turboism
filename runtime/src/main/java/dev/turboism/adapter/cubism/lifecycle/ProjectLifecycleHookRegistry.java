@@ -21,6 +21,7 @@ import java.util.Objects;
 /** Discovers project-file and editor lifecycle overrides from plugin entrypoints. */
 public final class ProjectLifecycleHookRegistry {
 
+    /** Observe permission. */
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;
 
     /** Declaring classes whose project-file callback counts as the inherited no-op. */
@@ -46,18 +47,32 @@ public final class ProjectLifecycleHookRegistry {
     private final EditorLifecycleCoordinator editor;
     private final java.util.Map<PluginEventOwnerKey, List<Registration>> eventAdapters = new java.util.HashMap<>();
 
+    /**
+     * Creates a new {@code ProjectLifecycleHookRegistry} instance.
+     *
+     * @param projectFiles the project files
+     * @param editor the editor
+     */
     public ProjectLifecycleHookRegistry(
             final ProjectFileLifecycleCoordinator projectFiles, final EditorLifecycleCoordinator editor) {
         this.projectFiles = Objects.requireNonNull(projectFiles, "projectFiles");
         this.editor = Objects.requireNonNull(editor, "editor");
     }
 
-    /** Returns the coordinator for project-file lifecycle callbacks. */
+    /**
+     * Returns the coordinator for project-file lifecycle callbacks.
+     *
+     * @return the project files
+     */
     public ProjectFileLifecycleCoordinator projectFiles() {
         return projectFiles;
     }
 
-    /** Returns the coordinator for Editor lifecycle callbacks. */
+    /**
+     * Returns the coordinator for Editor lifecycle callbacks.
+     *
+     * @return the editor
+     */
     public EditorLifecycleCoordinator editor() {
         return editor;
     }
@@ -140,7 +155,16 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
-    /** Registers file-hook overrides as exact-generation broker adapters in Preview. */
+    /**
+     * Registers file-hook overrides as exact-generation broker adapters in Preview.
+     *
+     * @param descriptor the descriptor
+     * @param entrypoints the entrypoints
+     * @param logger the logger
+     * @param scope the scope
+     * @param broker the broker
+     * @param owner the owner
+     */
     @SuppressWarnings("deprecation") // Adapts legacy project/editor *Hooks overrides onto RuntimeEventBroker
     public void register(
             final PluginDescriptor descriptor,
@@ -532,7 +556,11 @@ public final class ProjectLifecycleHookRegistry {
         }
     }
 
-    /** Removes project lifecycle event adapters owned by the plugin generation. */
+    /**
+     * Removes project lifecycle event adapters owned by the plugin generation.
+     *
+     * @param owner the owner
+     */
     public void unregister(final PluginEventOwnerKey owner) {
         synchronized (lifecycleLock) {
             final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");

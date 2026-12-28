@@ -94,19 +94,31 @@ public final class ReinitPairElisionTransformer implements ClassFileTransformer 
         this.localBase = plan.localBase();
     }
 
-    /** Reviewed CModel target classes, keyed by Cubism Editor version. */
+    /**
+     * Reviewed CModel target classes, keyed by Cubism Editor version.
+     *
+     * @return the target classes
+     */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;
     }
 
     private static final Map<String, List<String>> REVIEWED_CLASSES = TargetClassTable.load("reinit-pair-elision");
 
-    /** Most recent rejection, or null when none has occurred. */
+    /**
+     * Most recent rejection, or null when none has occurred.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Successful class transform count. */
+    /**
+     * Successful class transform count.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

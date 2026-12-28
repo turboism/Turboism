@@ -216,7 +216,12 @@ public final class PluginCatalogVerifier {
         this(loadBundledTrustedKeys(), true);
     }
 
-    /** Creates a verifier with an explicit trusted-key allowlist and production-key requirement flag. */
+    /**
+     * Creates a verifier with an explicit trusted-key allowlist and production-key requirement flag.
+     *
+     * @param trustedKeys the trusted keys
+     * @param requireProduction whether require production is enabled
+     */
     public PluginCatalogVerifier(final Map<String, TrustedKey> trustedKeys, final boolean requireProduction) {
         Objects.requireNonNull(trustedKeys, "trustedKeys");
         if (trustedKeys.isEmpty() || trustedKeys.size() > MAX_TRUSTED_KEYS) {
@@ -226,7 +231,11 @@ public final class PluginCatalogVerifier {
         this.requireProduction = requireProduction;
     }
 
-    /** Loads and validates the bundled trusted-keys JSON resource. */
+    /**
+     * Loads and validates the bundled trusted-keys JSON resource.
+     *
+     * @return the load bundled trusted keys
+     */
     public static Map<String, TrustedKey> loadBundledTrustedKeys() {
         try (InputStream stream = PluginCatalogVerifier.class.getResourceAsStream(TRUSTED_KEYS_RESOURCE)) {
             if (stream == null) {
@@ -239,7 +248,12 @@ public final class PluginCatalogVerifier {
         }
     }
 
-    /** Parses and validates a trusted-keys allowlist JSON document. */
+    /**
+     * Parses and validates a trusted-keys allowlist JSON document.
+     *
+     * @param bytes the bytes
+     * @return the parse trusted keys
+     */
     public static Map<String, TrustedKey> parseTrustedKeys(final byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
         if (bytes.length == 0 || bytes.length > MAX_TRUSTED_KEYS_BYTES) {
@@ -288,7 +302,12 @@ public final class PluginCatalogVerifier {
         return Map.copyOf(keys);
     }
 
-    /** Parses an X.509 SPKI Ed25519 public key from PEM text. */
+    /**
+     * Parses an X.509 SPKI Ed25519 public key from PEM text.
+     *
+     * @param pem the pem
+     * @return the parse ed25519 public key from pem
+     */
     public static PublicKey parseEd25519PublicKeyFromPem(final String pem) {
         Objects.requireNonNull(pem, "pem");
         final String stripped = pem.replace("-----BEGIN PUBLIC KEY-----", "")
@@ -306,7 +325,11 @@ public final class PluginCatalogVerifier {
         }
     }
 
-    /** Returns the immutable trusted-key allowlist configured on this verifier. */
+    /**
+     * Returns the immutable trusted-key allowlist configured on this verifier.
+     *
+     * @return the trusted keys
+     */
     public Map<String, TrustedKey> trustedKeys() {
         return trustedKeys;
     }
@@ -1082,6 +1105,14 @@ public final class PluginCatalogVerifier {
      * @param publicKey parsed JDK {@link PublicKey}
      */
     public record TrustedKey(String keyId, String pem, String purpose, PublicKey publicKey) {
+        /**
+         * Creates a new {@code TrustedKey} instance.
+         *
+         * @param keyId the key id
+         * @param pem the pem
+         * @param purpose the purpose
+         * @param publicKey the public key
+         */
         public TrustedKey {
             keyId = Objects.requireNonNull(keyId, "keyId");
             pem = Objects.requireNonNull(pem, "pem");
@@ -1092,21 +1123,37 @@ public final class PluginCatalogVerifier {
 
     /** Failure raised when catalog signature, hash, schema, or replay verification rejects input. */
     public static final class PluginCatalogVerificationException extends IllegalArgumentException {
+        /** Code. */
         private final String code;
 
-        /** Creates a verification failure with a stable diagnostic code and detail message. */
+        /**
+         * Creates a verification failure with a stable diagnostic code and detail message.
+         *
+         * @param code the code
+         * @param message the message
+         */
         public PluginCatalogVerificationException(final String code, final String message) {
             super(message);
             this.code = Objects.requireNonNull(code, "code");
         }
 
-        /** Creates a verification failure with a stable diagnostic code, detail message, and cause. */
+        /**
+         * Creates a verification failure with a stable diagnostic code, detail message, and cause.
+         *
+         * @param code the code
+         * @param message the message
+         * @param cause the cause
+         */
         public PluginCatalogVerificationException(final String code, final String message, final Throwable cause) {
             super(message, cause);
             this.code = Objects.requireNonNull(code, "code");
         }
 
-        /** Returns the stable machine-readable rejection code. */
+        /**
+         * Returns the stable machine-readable rejection code.
+         *
+         * @return the code
+         */
         public String code() {
             return code;
         }

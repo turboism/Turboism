@@ -35,6 +35,13 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
     private final KeyedUiContributionStore<PaletteFilterContribution> contributionStore;
     private final LocalizationBinding localizationBinding = new LocalizationBinding();
 
+    /**
+     * Creates a new {@code RuntimePaletteFilterRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     */
     public RuntimePaletteFilterRegistry(
             final PermissionChecker permissionChecker, final RuntimeScheduler scheduler, final String pluginId) {
         this(
@@ -45,6 +52,14 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
                 new EditorUiContributionAuthority(new RuntimeEditorUiHostLifecycle()));
     }
 
+    /**
+     * Creates a new {@code RuntimePaletteFilterRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     * @param visibilitySink the visibility sink
+     */
     public RuntimePaletteFilterRegistry(
             final PermissionChecker permissionChecker,
             final RuntimeScheduler scheduler,
@@ -58,6 +73,15 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
                 new EditorUiContributionAuthority(new RuntimeEditorUiHostLifecycle()));
     }
 
+    /**
+     * Creates a new {@code RuntimePaletteFilterRegistry} instance.
+     *
+     * @param permissionChecker the permission checker
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     * @param visibilitySink the visibility sink
+     * @param contributionAuthority the contribution authority
+     */
     public RuntimePaletteFilterRegistry(
             final PermissionChecker permissionChecker,
             final RuntimeScheduler scheduler,
@@ -92,7 +116,11 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
         contributionStore.bindContributionAuthority(authority);
     }
 
-    /** Binds the session-level palette filter host that owns real host attachment. */
+    /**
+     * Binds the session-level palette filter host that owns real host attachment.
+     *
+     * @param sink the sink
+     */
     public synchronized void bindVisibilitySink(final PaletteFilterVisibilitySink sink) {
         Objects.requireNonNull(sink, "sink");
         if (visibilitySink.isPresent()) {
@@ -101,7 +129,11 @@ public final class RuntimePaletteFilterRegistry implements PaletteFilterRegistry
         visibilitySink = Optional.of(sink);
     }
 
-    /** Binds the localization context owned by this registry's contributing plugin. */
+    /**
+     * Binds the localization context owned by this registry's contributing plugin.
+     *
+     * @param pluginLocalization the plugin localization
+     */
     public synchronized void bindLocalization(final PluginLocalization pluginLocalization) {
         localizationBinding.bind(pluginLocalization);
     }

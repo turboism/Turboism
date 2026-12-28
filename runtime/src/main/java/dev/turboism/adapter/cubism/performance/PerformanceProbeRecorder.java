@@ -188,6 +188,8 @@ public final class PerformanceProbeRecorder {
      * RENDER_SCENE entry regardless of {@link #startCapture() capture state},
      * so FPS can be derived as calls per wall-clock window while the probe is
      * installed but not capturing. Never reset by the capture lifecycle.
+     *
+     * @return the render scene calls
      */
     public long renderSceneCalls() {
         return renderSceneCalls.sum();
@@ -406,7 +408,14 @@ public final class PerformanceProbeRecorder {
      * @param latency    fixed-bucket estimates over completed sampled calls, including failures
      */
     public record MetricSnapshot(long calls, long sampled, long totalNanos, long maxNanos, LatencySnapshot latency) {
-        /** Creates a legacy counter-only reading with no histogram observations. */
+        /**
+         * Creates a legacy counter-only reading with no histogram observations.
+         *
+         * @param calls the calls
+         * @param sampled the sampled
+         * @param totalNanos the total nanos
+         * @param maxNanos the max nanos
+         */
         public MetricSnapshot(final long calls, final long sampled, final long totalNanos, final long maxNanos) {
             this(calls, sampled, totalNanos, maxNanos, new LatencySnapshot(0, 0, 0, 0));
         }

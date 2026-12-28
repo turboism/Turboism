@@ -18,6 +18,10 @@ import java.util.Set;
  * <p>Covers {@code CWarpDeformerForm.reinit} array reuse, zero-allocation {@code CWarpDeformer},
  * {@code CSimpleGrid}, and {@code CGridTransform} inverse transforms, Bezier grid evaluation,
  * {@code WarpDeformer_Draw} overlay caching, and deform-brush primitive float loops.</p>
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param targetClasses the target classes
  */
 public record WarpDeformEditTarget(HostArtifactDigest digest, String version, List<String> targetClasses) {
 
@@ -166,46 +170,76 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     /** Internal name prefix of context action classes. */
     public static final String ACTION_PACKAGE_PREFIX = "com/live2d/cubism/view/context/action/";
 
+    /** Reinit method. */
     public static final String REINIT_METHOD = "reinit";
+    /** Reinit descriptor. */
     public static final String REINIT_DESCRIPTOR = OptimizationCommonHostNames.REINIT_DESCRIPTOR;
+    /** Form is inside method. */
     public static final String FORM_IS_INSIDE_METHOD = "isInside";
+    /** Form is inside descriptor. */
     public static final String FORM_IS_INSIDE_DESCRIPTOR = "(Lcom/live2d/graphics3d/type/GVector2;Z)Z";
 
+    /** Transform canvas to local method. */
     public static final String TRANSFORM_CANVAS_TO_LOCAL_METHOD = "transformCanvasToLocal";
+    /** Transform canvas to local descriptor. */
     public static final String TRANSFORM_CANVAS_TO_LOCAL_DESCRIPTOR = "([F[FIII)V";
 
+    /** Get01 ex quad method. */
     public static final String GET01_EX_QUAD_METHOD = "get01_ex_quad";
+    /** Get01 ex quad descriptor. */
     public static final String GET01_EX_QUAD_DESCRIPTOR = "(FFLcom/live2d/graphics3d/type/GVector2;[F)[F";
 
+    /** Inverse transform 3 3 quad method. */
     public static final String INVERSE_TRANSFORM_3_3_QUAD_METHOD = "inverseTransform_3_3_Quad";
+    /** Inverse transform 3 3 quad descriptor. */
     public static final String INVERSE_TRANSFORM_3_3_QUAD_DESCRIPTOR =
             "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;";
+    /** Grid transform is inside method. */
     public static final String GRID_TRANSFORM_IS_INSIDE_METHOD = "isInside";
+    /** Grid transform is inside descriptor. */
     public static final String GRID_TRANSFORM_IS_INSIDE_DESCRIPTOR = "(Lcom/live2d/graphics3d/type/GVector2;Z)Z";
 
+    /** Create points on bezier method. */
     public static final String CREATE_POINTS_ON_BEZIER_METHOD = "createPointsOnBezier";
+    /** Create points on bezier descriptor. */
     public static final String CREATE_POINTS_ON_BEZIER_DESCRIPTOR = "(II)[F";
 
+    /** Draw corner triangle method. */
     public static final String DRAW_CORNER_TRIANGLE_METHOD = "drawCornerTriangle";
+    /** Draw corner triangle descriptor. */
     public static final String DRAW_CORNER_TRIANGLE_DESCRIPTOR = "([FIIFFLcom/live2d/type/CColor;)V";
+    /** Draw major lines method. */
     public static final String DRAW_MAJOR_LINES_METHOD = "drawMajorLines";
+    /** Draw major lines descriptor. */
     public static final String DRAW_MAJOR_LINES_DESCRIPTOR = "([FIILcom/live2d/type/CColor;Z)V";
+    /** Draw detail lines method. */
     public static final String DRAW_DETAIL_LINES_METHOD = "drawDetailLines";
+    /** Draw detail lines descriptor. */
     public static final String DRAW_DETAIL_LINES_DESCRIPTOR = "([FIILcom/live2d/type/CColor;Z)V";
+    /** Draw selected point method. */
     public static final String DRAW_SELECTED_POINT_METHOD = "drawSelectedPoint";
+    /** Draw selected point descriptor. */
     public static final String DRAW_SELECTED_POINT_DESCRIPTOR = "(Z)V";
+    /** Draw soft selection method. */
     public static final String DRAW_SOFT_SELECTION_METHOD = "drawSoftSelection";
+    /** Draw soft selection descriptor prefix. */
     public static final String DRAW_SOFT_SELECTION_DESCRIPTOR_PREFIX =
             "([FIILcom/live2d/cubism/view/context/actionManager/";
 
+    /** Action deform list to floats method. */
     public static final String ACTION_DEFORM_LIST_TO_FLOATS_METHOD =
             OptimizationDeformHostNames.ACTION_DEFORM_LIST_TO_FLOATS_METHOD;
+    /** Action deform list to floats descriptor. */
     public static final String ACTION_DEFORM_LIST_TO_FLOATS_DESCRIPTOR = "(Ljava/util/List;)[F";
+    /** Action legacy transform floats method. */
     public static final String ACTION_LEGACY_TRANSFORM_FLOATS_METHOD =
             OptimizationDeformHostNames.ACTION_LEGACY_TRANSFORM_FLOATS_METHOD;
+    /** Action legacy transform floats descriptor. */
     public static final String ACTION_LEGACY_TRANSFORM_FLOATS_DESCRIPTOR =
             OptimizationDeformHostNames.ACTION_LEGACY_TRANSFORM_FLOATS_DESCRIPTOR;
+    /** Action offset floats method. */
     public static final String ACTION_OFFSET_FLOATS_METHOD = OptimizationDeformHostNames.ACTION_OFFSET_FLOATS_METHOD;
+    /** Action offset floats descriptor. */
     public static final String ACTION_OFFSET_FLOATS_DESCRIPTOR = "(Lcom/live2d/graphics3d/type/GVector2;)[F";
 
     /** Method name of {@code CWarpDeformerSource.reinitInstance}. */
@@ -962,18 +996,33 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
         }
     }
 
+    /**
+     * Creates a new {@code WarpDeformEditTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     * @param targetClasses the target classes
+     */
     public WarpDeformEditTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
         targetClasses = List.copyOf(Objects.requireNonNull(targetClasses, "targetClasses"));
     }
 
-    /** Returns the reviewed {@code updater} internal class name for this artifact version. */
+    /**
+     * Returns the reviewed {@code updater} internal class name for this artifact version.
+     *
+     * @return the updater owner
+     */
     public String updaterOwner() {
         return modelUpdateRow().updater();
     }
 
-    /** Returns the reviewed {@code updateCore} JVM descriptor on {@code updater} (disjoint from {@code ModelUpdateSkip}). */
+    /**
+     * Returns the reviewed {@code updateCore} JVM descriptor on {@code updater} (disjoint from {@code ModelUpdateSkip}).
+     *
+     * @return the core update descriptor
+     */
     public String coreUpdateDescriptor() {
         final ModelUpdateTargetTable.Row row = modelUpdateRow();
         return "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;L"
@@ -983,7 +1032,11 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
                 + ";)V";
     }
 
-    /** Returns the reviewed {@code updateArtMeshAppearance} JVM descriptor on {@code updater}. */
+    /**
+     * Returns the reviewed {@code updateArtMeshAppearance} JVM descriptor on {@code updater}.
+     *
+     * @return the art mesh appearance descriptor
+     */
     public String artMeshAppearanceDescriptor() {
         final ModelUpdateTargetTable.Row row = modelUpdateRow();
         return "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Lcom/live2d/cubism/doc/model/CModel;L"
@@ -991,12 +1044,20 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
                 + ";Lcom/live2d/cubism/doc/modeling/CModelingDocument;)V";
     }
 
-    /** Returns the reviewed overlay loop owner internal name for this artifact version. */
+    /**
+     * Returns the reviewed overlay loop owner internal name for this artifact version.
+     *
+     * @return the overlay owner
+     */
     public String overlayOwner() {
         return hostValue(version, OVERLAY_OWNER_VALUE);
     }
 
-    /** Returns the reviewed overlay loop method descriptor for this artifact version. */
+    /**
+     * Returns the reviewed overlay loop method descriptor for this artifact version.
+     *
+     * @return the overlay method descriptor
+     */
     public String overlayMethodDescriptor() {
         return hostValue(version, OVERLAY_METHOD_DESCRIPTOR_VALUE);
     }

@@ -15,6 +15,12 @@ import java.util.Optional;
 
 /** Read-only inspector snapshot projection and validation helpers for {@link EditorObjectInspectorAccess}. */
 abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHostSupport {
+    /**
+     * Ref.
+     *
+     * @param ref the ref
+     * @return the glue name
+     */
     public String glueName(final GlueRef ref) {
         final Object value = rawGlueName(ref.source());
         if (value == null) return ref.id();
@@ -35,6 +41,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         handles().invoke("cubism.editor-model.glue-source.set-id", source, hostId);
     }
 
+    /**
+     * Set art path locked.
+     *
+     * @param identity the identity
+     * @param ref the ref
+     * @param locked the locked
+     * @param modelSource the model source
+     * @param model the model
+     */
     public void setArtPathLocked(
             final String identity,
             final Object modelSource,
@@ -70,6 +85,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                         == locked);
     }
 
+    /**
+     * Set art path opacity.
+     *
+     * @param modelSource the model source
+     * @param model the model
+     * @param identity the identity
+     * @param opacity the opacity
+     * @param ref the ref
+     */
     public void setArtPathOpacity(
             final String identity,
             final Object modelSource,
@@ -107,6 +131,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                         == 0);
     }
 
+    /**
+     * Set art path draw order.
+     *
+     * @param drawOrder the draw order
+     * @param identity the identity
+     * @param ref the ref
+     * @param modelSource the model source
+     * @param model the model
+     */
     public void setArtPathDrawOrder(
             final String identity,
             final Object modelSource,
@@ -142,6 +175,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                         == drawOrder);
     }
 
+    /**
+     * Set art path control points.
+     *
+     * @param identity the identity
+     * @param ref the ref
+     * @param controlPoints the control points
+     * @param modelSource the model source
+     * @param model the model
+     */
     public void setArtPathControlPoints(
             final String identity,
             final Object modelSource,
@@ -181,6 +223,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                         && readBack.size() == requested.size());
     }
 
+    /**
+     * Set art path brush guid.
+     *
+     * @param brushGuid the brush guid
+     * @param ref the ref
+     * @param modelSource the model source
+     * @param model the model
+     * @param identity the identity
+     */
     public void setArtPathBrushGuid(
             final String identity,
             final Object modelSource,
@@ -212,6 +263,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> normalized.equals(core.artPathBrushGuid(value.source())));
     }
 
+    /**
+     * Set art path curve type.
+     *
+     * @param identity the identity
+     * @param ref the ref
+     * @param modelSource the model source
+     * @param model the model
+     * @param curveType the curve type
+     */
     public void setArtPathCurveType(
             final String identity,
             final Object modelSource,
@@ -240,6 +300,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> Optional.ofNullable(resolvedName).equals(core.artPathCurveType(value.source())));
     }
 
+    /**
+     * Set art path closed.
+     *
+     * @param identity the identity
+     * @param ref the ref
+     * @param modelSource the model source
+     * @param model the model
+     * @param closed the closed
+     */
     public void setArtPathClosed(
             final String identity,
             final Object modelSource,
@@ -269,6 +338,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> core.artPathClosed(model, value.source()) == closed);
     }
 
+    /**
+     * Set art path line alignment.
+     *
+     * @param modelSource the model source
+     * @param model the model
+     * @param identity the identity
+     * @param alignment the alignment
+     * @param ref the ref
+     */
     public void setArtPathLineAlignment(
             final String identity,
             final Object modelSource,
@@ -300,6 +378,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> Optional.of(target).equals(core.artPathLineAlignment(value.source())));
     }
 
+    /**
+     * Sets the ArtPath curve subdivision count ({@code divNum}).
+     *
+     * @param identity the model identity
+     * @param modelSource the host model source
+     * @param model the host model instance
+     * @param ref the ArtPath reference
+     * @param divNum the subdivision count in {@code [1, 200]}
+     */
     public void setArtPathDivNum(
             final String identity,
             final Object modelSource,
@@ -328,6 +415,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> core.artPathDivNum(value.source()) == divNum);
     }
 
+    /**
+     * Set art path clipping mask ids.
+     *
+     * @param ref the ref
+     * @param modelSource the model source
+     * @param model the model
+     * @param maskIds the mask ids
+     * @param identity the identity
+     */
     public void setArtPathClippingMaskIds(
             final String identity,
             final Object modelSource,
@@ -373,6 +469,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> requested.equals(core.artPathClippingMaskIds(identity, modelSource, model, value.source())));
     }
 
+    /**
+     * Set art path invert clipping mask.
+     *
+     * @param identity the identity
+     * @param ref the ref
+     * @param modelSource the model source
+     * @param model the model
+     * @param inverted the inverted
+     */
     public void setArtPathInvertClippingMask(
             final String identity,
             final Object modelSource,
@@ -402,6 +507,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> core.artPathInvertClippingMask(value.source()) == inverted);
     }
 
+    /**
+     * Set art path color composition.
+     *
+     * @param modelSource the model source
+     * @param model the model
+     * @param composition the composition
+     * @param identity the identity
+     * @param ref the ref
+     */
     public void setArtPathColorComposition(
             final String identity,
             final Object modelSource,
@@ -434,6 +548,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                         == hostValue);
     }
 
+    /**
+     * Set art path multiply color.
+     *
+     * @param modelSource the model source
+     * @param model the model
+     * @param color the color
+     * @param identity the identity
+     * @param ref the ref
+     */
     public void setArtPathMultiplyColor(
             final String identity,
             final Object modelSource,
@@ -443,6 +566,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         setArtPathFormColor(identity, modelSource, model, ref, color, true);
     }
 
+    /**
+     * Set art path screen color.
+     *
+     * @param ref the ref
+     * @param modelSource the model source
+     * @param model the model
+     * @param color the color
+     * @param identity the identity
+     */
     public void setArtPathScreenColor(
             final String identity,
             final Object modelSource,
@@ -497,6 +629,15 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                 () -> core.readColor(handles().invoke(getterAlias, form)).equals(color));
     }
 
+    /**
+     * Set art path user data.
+     *
+     * @param ref the ref
+     * @param userData the user data
+     * @param modelSource the model source
+     * @param model the model
+     * @param identity the identity
+     */
     public void setArtPathUserData(
             final String identity,
             final Object modelSource,

@@ -7,7 +7,15 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Runtime-only resolved file command; paths never cross the SDK boundary. */
+/**
+ * Runtime-only resolved file command; paths never cross the SDK boundary.
+ *
+ * @param command the command
+ * @param file the file
+ * @param overwritePolicy the overwrite policy
+ * @param bundleScoped whether bundle scoped is enabled
+ * @param options the options
+ */
 public record ResolvedEditorFileCommand(
         EditorFileCommand command,
         Path file,

@@ -5,7 +5,18 @@ import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.ui.contribution.EditorUiContribution;
 import java.util.Objects;
 
-/** Normalized provider view over compatible and preferred main-toolbar contributions. */
+/**
+ * Normalized provider view over compatible and preferred main-toolbar contributions.
+ *
+ * @param pluginId the plugin id
+ * @param contributionId the contribution id
+ * @param actionId the action id
+ * @param label the label
+ * @param tooltip the tooltip
+ * @param icons the icons
+ * @param placement the placement
+ * @param order the order
+ */
 public record MainToolbarContributionDescriptor(
         String pluginId,
         String contributionId,
@@ -15,6 +26,18 @@ public record MainToolbarContributionDescriptor(
         MainToolbarRegistry.IconVariants icons,
         MainToolbarRegistry.Placement placement,
         int order) {
+    /**
+     * Creates a new {@code MainToolbarContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param actionId the action id
+     * @param label the label
+     * @param tooltip the tooltip
+     * @param icons the icons
+     * @param placement the placement
+     * @param order the order
+     */
     public MainToolbarContributionDescriptor {
         pluginId = Requirements.text(pluginId, "pluginId");
         contributionId = Requirements.text(contributionId, "contributionId");

@@ -25,6 +25,15 @@ public final class EditBridgeEnvironment {
     private final Supplier<Optional<DocumentId>> activeDocument;
     private final EditApprovalGate approvalGate;
 
+    /**
+     * Creates a new {@code EditBridgeEnvironment} instance.
+     *
+     * @param inspector the inspector
+     * @param editSessions the edit sessions
+     * @param pluginContext the plugin context
+     * @param activeDocument the active document
+     * @param approvalGate the approval gate
+     */
     public EditBridgeEnvironment(
             final EditConnectionInspector inspector,
             final EditSessionService editSessions,
@@ -69,6 +78,8 @@ public final class EditBridgeEnvironment {
      * <p>Used when the verified dispatch bindings are absent — the bridge still intercepts and
      * answers recognized editing requests with official-shaped errors instead of falling
      * through to a host path that cannot serve them.</p>
+     *
+     * @param pluginContext the plugin context
      */
     public static EditBridgeEnvironment unavailable(final PluginContext pluginContext) {
         return new EditBridgeEnvironment(
@@ -95,6 +106,12 @@ public final class EditBridgeEnvironment {
      * <p>Assembles the verified-selector connection inspector, the supplied engine and
      * document surfaces, and the Swing approval dialog. This is the composition the host
      * bootstrap wires once the resolver and plugin services exist.</p>
+     *
+     * @param resolver the resolver
+     * @param editSessions the edit sessions
+     * @param pluginContext the plugin context
+     * @param activeDocument the active document
+     * @param mainWindow the main window
      */
     public static EditBridgeEnvironment production(
             final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,
@@ -113,6 +130,12 @@ public final class EditBridgeEnvironment {
      * is admitted and installed (051 approval source — the connection-time prompt degrades
      * to nothing because the checkbox IS the grant), {@link SwingEditApprovalGate} on the
      * 050 fallback path.</p>
+     *
+     * @param resolver the resolver
+     * @param editSessions the edit sessions
+     * @param pluginContext the plugin context
+     * @param activeDocument the active document
+     * @param approvalGate the approval gate
      */
     public static EditBridgeEnvironment production(
             final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,
@@ -134,6 +157,11 @@ public final class EditBridgeEnvironment {
      * <p>The engine only requires a non-null context (admission is binding-scoped, not
      * context-scoped), so the bridge runs under its unwired identity until the plugin runtime
      * hands it a real one.</p>
+     *
+     * @param resolver the resolver
+     * @param editSessions the edit sessions
+     * @param activeDocument the active document
+     * @param mainWindow the main window
      */
     public static EditBridgeEnvironment production(
             final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,
@@ -149,6 +177,11 @@ public final class EditBridgeEnvironment {
      *
      * <p>The 051 wiring path: the bootstrap passes {@link EditToggleApprovalGate} when the
      * native edit checkbox is admitted, otherwise the Swing prompt.</p>
+     *
+     * @param resolver the resolver
+     * @param editSessions the edit sessions
+     * @param activeDocument the active document
+     * @param approvalGate the approval gate
      */
     public static EditBridgeEnvironment production(
             final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,

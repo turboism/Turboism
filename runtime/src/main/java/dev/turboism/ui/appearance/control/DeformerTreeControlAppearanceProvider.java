@@ -7,6 +7,11 @@ import java.util.Objects;
 public final class DeformerTreeControlAppearanceProvider implements AutoCloseable {
     private final NativeRendererAppearanceSupport support;
 
+    /**
+     * Creates a new {@code DeformerTreeControlAppearanceProvider} instance.
+     *
+     * @param coordinator the coordinator
+     */
     public DeformerTreeControlAppearanceProvider(final PaletteAppearanceCoordinator coordinator) {
         this.support =
                 new NativeRendererAppearanceSupport(coordinator, PaletteAppearanceCoordinator.Palette.DEFORMER_PART);

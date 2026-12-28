@@ -86,6 +86,9 @@ public interface CorePublicApiProvider {
      * Returns the borrowed model's MOC format version (one of the Core
      * {@code Live2DCubismCore.MocVersion} constants), when the exact profile
      * authorizes the MOC metadata selectors.
+     *
+     * @param model the model
+     * @return the moc version of model
      */
     default CoreProviderResult<Integer> mocVersionOfModel(final Object model) {
         return unavailableMocOperation();
@@ -96,6 +99,9 @@ public interface CorePublicApiProvider {
      *
      * <p>Fail-closed: requires the additive owned-Moc selector evidence for the exact
      * artifact profile; otherwise returns {@code ADAPTER_UNAVAILABLE}.</p>
+     *
+     * @param bytes the bytes
+     * @return the instantiate moc
      */
     default CoreProviderResult<Object> instantiateMoc(final byte[] bytes) {
         return unavailableOwnedMocOperation();
@@ -103,32 +109,60 @@ public interface CorePublicApiProvider {
 
     /**
      * Instantiates one Core {@code CubismModel} from an owned MOC instance.
+     *
+     * @param moc the moc
+     * @return the instantiate owned model
      */
     default CoreProviderResult<Object> instantiateOwnedModel(final Object moc) {
         return unavailableOwnedMocOperation();
     }
 
-    /** Returns the native handle of an owned MOC instance. */
+    /**
+     * Returns the native handle of an owned MOC instance.
+     *
+     * @param moc the moc
+     * @return the moc native handle
+     */
     default CoreProviderResult<Long> mocNativeHandle(final Object moc) {
         return unavailableOwnedMocOperation();
     }
 
-    /** Returns the native handle of an owned model instance. */
+    /**
+     * Returns the native handle of an owned model instance.
+     *
+     * @param model the model
+     * @return the model native handle
+     */
     default CoreProviderResult<Long> modelNativeHandle(final Object model) {
         return unavailableOwnedMocOperation();
     }
 
-    /** Runs the Core evaluation step on an owned model instance. */
+    /**
+     * Runs the Core evaluation step on an owned model instance.
+     *
+     * @param model the model
+     * @return the update owned model
+     */
     default CoreProviderResult<Boolean> updateOwnedModel(final Object model) {
         return unavailableOwnedMocOperation();
     }
 
-    /** Closes an owned MOC instance (Core close semantics). */
+    /**
+     * Closes an owned MOC instance (Core close semantics).
+     *
+     * @param moc the moc
+     * @return the close owned moc
+     */
     default CoreProviderResult<Boolean> closeOwnedMoc(final Object moc) {
         return unavailableOwnedMocOperation();
     }
 
-    /** Closes an owned model instance (Core close semantics). */
+    /**
+     * Closes an owned model instance (Core close semantics).
+     *
+     * @param model the model
+     * @return the close owned model
+     */
     default CoreProviderResult<Boolean> closeOwnedModel(final Object model) {
         return unavailableOwnedMocOperation();
     }

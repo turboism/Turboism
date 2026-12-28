@@ -23,15 +23,30 @@ import java.util.List;
  */
 public final class TextureEdges {
 
-    /** One traced feature line; {@code closed} chains are loops (first == last implicit). */
+    /**
+     * One traced feature line; {@code closed} chains are loops (first == last implicit).
+     *
+     * @param points the points
+     * @param closed whether closed is enabled
+     */
     public record EdgeChain(List<Point2> points, boolean closed) {}
 
-    /** Chains plus the pre-thinning feature-cell mask for interior-fill exclusion zones. */
+    /**
+     * Chains plus the pre-thinning feature-cell mask for interior-fill exclusion zones.
+     *
+     * @param chains the chains
+     * @param featureCells the feature cells
+     */
     public record Extraction(List<EdgeChain> chains, boolean[] featureCells) {}
 
     private TextureEdges() {}
 
-    /** Whether the mask carries texture channels; geometry masks yield no edges. */
+    /**
+     * Whether the mask carries texture channels; geometry masks yield no edges.
+     *
+     * @param mask the mask
+     * @return {@code true} if supported succeeds
+     */
     public static boolean supported(final DomainMask mask) {
         return mask.hasTextureChannels();
     }
@@ -39,6 +54,10 @@ public final class TextureEdges {
     /**
      * Full extraction: traced feature chains plus the pre-thinning feature-cell mask so the
      * planner can exclude a margin around every edge from interior fill.
+     *
+     * @param mask the mask
+     * @param s the s value
+     * @return the extract with mask
      */
     public static Extraction extractWithMask(final DomainMask mask, final PlacementSettings s) {
         final int w = mask.width();
@@ -93,7 +112,13 @@ public final class TextureEdges {
         return new Extraction(chains, feature);
     }
 
-    /** Convenience: chains only. */
+    /**
+     * Convenience: chains only.
+     *
+     * @param mask the mask
+     * @param s the s value
+     * @return the extract
+     */
     public static List<EdgeChain> extract(final DomainMask mask, final PlacementSettings s) {
         return extractWithMask(mask, s).chains();
     }
@@ -541,6 +566,11 @@ public final class TextureEdges {
      *
      * <p>Shared by domain callers that carry pixel-space polylines, because float coordinates
      * stay far below every placement tolerance in use.</p>
+     *
+     * @param pts the pts
+     * @param tol the tol
+     * @param closed whether closed is enabled
+     * @return the douglas peucker
      */
     public static List<Point2> douglasPeucker(final List<Point2> pts, final double tol, final boolean closed) {
         if (pts.size() <= 2) {

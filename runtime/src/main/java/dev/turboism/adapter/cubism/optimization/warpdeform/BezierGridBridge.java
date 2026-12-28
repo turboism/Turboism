@@ -98,12 +98,20 @@ public final class BezierGridBridge implements AutoCloseable {
     private final LongAdder extBicubicEvalCalls = new LongAdder();
     private final LongAdder failures = new LongAdder();
 
-    /** Updates the default enable state used when explicit system properties are unset. */
+    /**
+     * Updates the default enable state used when explicit system properties are unset.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         PREFERENCE.setConfiguredDefault(enabled);
     }
 
-    /** Returns whether Bezier and grid acceleration is enabled by explicit property or configured default. */
+    /**
+     * Returns whether Bezier and grid acceleration is enabled by explicit property or configured default.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         return PREFERENCE.isEnabled();
     }
@@ -257,7 +265,11 @@ public final class BezierGridBridge implements AutoCloseable {
         lifecycle.close(this::clearCaches);
     }
 
-    /** Returns immutable telemetry counters for Bezier and grid fast paths. */
+    /**
+     * Returns immutable telemetry counters for Bezier and grid fast paths.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> counters = new LinkedHashMap<>();
         counters.put(STAT_ACTIVE, isOperational() ? 1L : 0L);

@@ -33,12 +33,28 @@ public final class NativeCharacterAuthoring {
     /** Binds a newly created mesh to its source primitive material. */
     @FunctionalInterface
     public interface MeshMaterialBinder {
-        /** Registers or reuses the source primitive image for this mesh. */
+        /**
+         * Registers or reuses the source primitive image for this mesh.
+         *
+         * @param meshId the mesh id
+         * @param sourceMeshIndex the source mesh index
+         */
         void bind(ArtMeshId meshId, int sourceMeshIndex);
     }
 
-    /** Pixel dimensions of the baked source image used for UV reconstruction. */
+    /**
+     * Pixel dimensions of the baked source image used for UV reconstruction.
+     *
+     * @param width the width
+     * @param height the height
+     */
     public record ImageDimensions(int width, int height) {
+        /**
+         * Creates a new {@code ImageDimensions} instance.
+         *
+         * @param width the width
+         * @param height the height
+         */
         public ImageDimensions {
             if (width <= 0 || height <= 0) {
                 throw new IllegalArgumentException("Image dimensions must be positive: " + width + "x" + height);
@@ -49,11 +65,25 @@ public final class NativeCharacterAuthoring {
     /** Supplies source image dimensions for each scene primitive. */
     @FunctionalInterface
     public interface ImageDimensionProvider {
-        /** Returns the baked image dimensions for a source primitive. */
+        /**
+         * Returns the baked image dimensions for a source primitive.
+         *
+         * @param sourceMeshIndex the source mesh index
+         * @return the dimensions
+         */
         ImageDimensions dimensions(int sourceMeshIndex);
     }
 
-    /** Stable identities of the native hierarchy and its source primitive mapping. */
+    /**
+     * Stable identities of the native hierarchy and its source primitive mapping.
+     *
+     * @param rootPartId the root part id
+     * @param rollDeformerId the roll deformer id
+     * @param meshIds the mesh ids
+     * @param meshToSourceIndex the mesh to source index
+     * @param maxNeutralConversionErrorPixels the max neutral conversion error pixels
+     * @param meshes the meshes
+     */
     public record Created(
             PartId rootPartId,
             DeformerId rollDeformerId,
@@ -61,7 +91,14 @@ public final class NativeCharacterAuthoring {
             Map<ArtMeshId, Integer> meshToSourceIndex,
             OptionalDouble maxNeutralConversionErrorPixels,
             List<Drawable> meshes) {
-        /** Compatibility result for callers without a native-parent coordinate measurement. */
+        /**
+         * Compatibility result for callers without a native-parent coordinate measurement.
+         *
+         * @param rootPartId the root part id
+         * @param rollDeformerId the roll deformer id
+         * @param meshIds the mesh ids
+         * @param meshToSourceIndex the mesh to source index
+         */
         public Created(
                 PartId rootPartId,
                 DeformerId rollDeformerId,
@@ -70,6 +107,16 @@ public final class NativeCharacterAuthoring {
             this(rootPartId, rollDeformerId, meshIds, meshToSourceIndex, OptionalDouble.empty(), List.of());
         }
 
+        /**
+         * Creates a new {@code Created} instance.
+         *
+         * @param rootPartId the root part id
+         * @param rollDeformerId the roll deformer id
+         * @param meshIds the mesh ids
+         * @param meshToSourceIndex the mesh to source index
+         * @param maxNeutralConversionErrorPixels the max neutral conversion error pixels
+         * @param meshes the meshes
+         */
         public Created {
             meshIds = List.copyOf(meshIds);
             meshToSourceIndex = Map.copyOf(meshToSourceIndex);
@@ -81,6 +128,9 @@ public final class NativeCharacterAuthoring {
          *
          * <p>Resolving the ID again would rescan every ArtMesh in the model. Callers that received
          * handles from {@link #assemble} must use this accessor instead of {@code drawables().find}.</p>
+         *
+         * @param index the index
+         * @return the mesh
          */
         public Drawable mesh(final int index) {
             if (meshes.size() != meshIds.size()) {
@@ -100,12 +150,27 @@ public final class NativeCharacterAuthoring {
         }
     }
 
-    /** Assembles using a 1024 pixel source image; the caller owns the transaction. */
+    /**
+     * Assembles using a 1024 pixel source image; the caller owns the transaction.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @return the assemble
+     */
     public static Created assemble(CubismModel model, NativeCharacterPlan.Plan plan, MeshMaterialBinder binder) {
         return assemble(model, plan, binder, idx -> new ImageDimensions(1024, 1024));
     }
 
-    /** Assembles native geometry and materials; the caller owns the transaction. */
+    /**
+     * Assembles native geometry and materials; the caller owns the transaction.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @return the assemble
+     */
     public static Created assemble(
             CubismModel model,
             NativeCharacterPlan.Plan plan,
@@ -119,7 +184,16 @@ public final class NativeCharacterAuthoring {
                 idx -> ModelObjectNames.defaultDeformerGroup(plan.request(), idx));
     }
 
-    /** Shares one opacity parent across all partitions in each source appearance group. */
+    /**
+     * Shares one opacity parent across all partitions in each source appearance group.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @param appearanceGroups the appearance groups
+     * @return the assemble
+     */
     public static Created assemble(
             CubismModel model,
             NativeCharacterPlan.Plan plan,
@@ -129,7 +203,17 @@ public final class NativeCharacterAuthoring {
         return assemble(model, plan, binder, imageDimensions, appearanceGroups, idx -> "");
     }
 
-    /** Groups native ArtMeshes below anatomical Warp parents and outfit opacity Warp parents. */
+    /**
+     * Groups native ArtMeshes below anatomical Warp parents and outfit opacity Warp parents.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @param appearanceGroups the appearance groups
+     * @param bodyParts the body parts
+     * @return the assemble
+     */
     public static Created assemble(
             CubismModel model,
             NativeCharacterPlan.Plan plan,

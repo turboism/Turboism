@@ -97,17 +97,30 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
         }
     }
 
-    /** Returns {@code 1} when {@code owner} has been transformed, or {@code 0} otherwise. */
+    /**
+     * Returns {@code 1} when {@code owner} has been transformed, or {@code 0} otherwise.
+     *
+     * @param owner the owner
+     * @return the matches for
+     */
     public int matchesFor(final String owner) {
         return transformedOwners.contains(owner) ? 1 : 0;
     }
 
-    /** Returns the total number of woven sites recorded so far. */
+    /**
+     * Returns the total number of woven sites recorded so far.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites.get();
     }
 
-    /** Returns the first recorded failure message, or {@code null} when clean. */
+    /**
+     * Returns the first recorded failure message, or {@code null} when clean.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }

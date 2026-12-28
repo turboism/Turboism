@@ -5,6 +5,8 @@ package dev.turboism.plugin.uitheme.domain;
  * {@link ThemeBase}, so a light-based theme may still ask for dark icons.
  */
 public enum ThemeIcons {
+    /** Light. */
     LIGHT,
+    /** Dark. */
     DARK
 }

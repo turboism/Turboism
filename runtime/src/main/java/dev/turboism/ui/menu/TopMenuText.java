@@ -36,7 +36,12 @@ public final class TopMenuText {
         return bundle.containsKey(PLUGINS_GROUP_KEY) ? bundle.getString(PLUGINS_GROUP_KEY) : PLUGINS_GROUP_FALLBACK;
     }
 
-    /** Supplies the heading for the plugin column in the canvas menu. */
+    /**
+     * Supplies the heading for the plugin column in the canvas menu.
+     *
+     * @param locale the locale
+     * @return the plugin options label
+     */
     public static String pluginOptionsLabel(final Locale locale) {
         return ResourceBundle.getBundle(BUNDLE, locale == null ? Locale.ENGLISH : locale)
                 .getString(PLUGIN_OPTIONS_KEY);

@@ -102,7 +102,13 @@ public final class NativeObjectContextMenuBridge {
         }
     }
 
-    /** Combines exact native selection locals without exposing host collection types. */
+    /**
+     * Combines exact native selection locals without exposing host collection types.
+     *
+     * @param first the first
+     * @param second the second
+     * @return the merge sources
+     */
     public static Object mergeSources(final Object first, final Object second) {
         final java.util.ArrayList<Object> merged = new java.util.ArrayList<>();
         addSources(merged, first);

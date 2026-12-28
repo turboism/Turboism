@@ -36,8 +36,11 @@ public final class FrameworkDeltaPlanner {
      * installed path, and {@code DOWNLOAD} fetches the entry from the authenticated source.
      */
     public enum Action {
+        /** Reuse. */
         REUSE,
+        /** Copy local. */
         COPY_LOCAL,
+        /** Download. */
         DOWNLOAD
     }
 
@@ -49,10 +52,23 @@ public final class FrameworkDeltaPlanner {
      * @param sourceRelativePath authenticated local source path when {@code action} is {@link Action#COPY_LOCAL}
      */
     public record Decision(UpdateManifestEntry entry, Action action, Optional<String> sourceRelativePath) {
+        /**
+         * Creates a new {@code Decision} instance.
+         *
+         * @param entry the entry
+         * @param action the action
+         */
         public Decision(final UpdateManifestEntry entry, final Action action) {
             this(entry, action, Optional.empty());
         }
 
+        /**
+         * Creates a new {@code Decision} instance.
+         *
+         * @param entry the entry
+         * @param action the action
+         * @param sourceRelativePath the source relative path
+         */
         public Decision {
             Objects.requireNonNull(entry, "entry");
             Objects.requireNonNull(action, "action");
@@ -74,6 +90,12 @@ public final class FrameworkDeltaPlanner {
      * @param bytesToDownload sum of entry sizes that still have to be downloaded
      */
     public record Plan(List<Decision> decisions, long bytesToDownload) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param decisions the decisions
+         * @param bytesToDownload the bytes to download
+         */
         public Plan {
             decisions = List.copyOf(decisions);
         }
@@ -81,6 +103,9 @@ public final class FrameworkDeltaPlanner {
 
     /**
      * Compares only authenticated manifest entries; never scans or modifies user files.
+     * @param installationRoot the installation root
+     * @param trustedManifest the trusted manifest
+     * @return the plan
      * @throws IOException on unsafe paths, missing ownership evidence, conflicts or read errors
      * @throws InterruptedException on cancellation, preserving the interrupt flag
      */

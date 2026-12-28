@@ -13,7 +13,9 @@ import java.util.Optional;
  */
 public interface RenderStatusAdapter {
 
+    /** Capability id. */
     String CAPABILITY_ID = "cubism.render.status.read";
+    /** Adapter slice id. */
     String ADAPTER_SLICE_ID = "adapter.render-status.readonly";
 
     /**

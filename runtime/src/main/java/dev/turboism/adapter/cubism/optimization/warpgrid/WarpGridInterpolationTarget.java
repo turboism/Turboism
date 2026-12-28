@@ -15,6 +15,9 @@ import java.util.Set;
  * <p>{@code com.live2d.cubism.doc.model.deformer.warp.o.a} transforms deformer points across a
  * 2D control grid. Isolating cold out-of-bounds extrapolation from the in-bounds loop reduces
  * register pressure and hoists cell-stride invariants while keeping IEEE-754 bit parity.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record WarpGridInterpolationTarget(HostArtifactDigest digest, String version) {
 
@@ -114,12 +117,23 @@ public record WarpGridInterpolationTarget(HostArtifactDigest digest, String vers
     public static final Set<String> SUPPORTED_VERSIONS =
             TargetClassTable.supportedVersions("optimization-deform-host-names");
 
+    /**
+     * Creates a new {@code WarpGridInterpolationTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public WarpGridInterpolationTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** Resolves a reviewed target from an admitted host artifact digest. */
+    /**
+     * Resolves a reviewed target from an admitted host artifact digest.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<WarpGridInterpolationTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -147,7 +161,11 @@ public record WarpGridInterpolationTarget(HostArtifactDigest digest, String vers
         return ReviewedHostArtifacts.allReviewed(WarpGridInterpolationTarget::of);
     }
 
-    /** Returns host caller and model dependencies verified before arming the weave. */
+    /**
+     * Returns host caller and model dependencies verified before arming the weave.
+     *
+     * @return the dependencies
+     */
     public List<Dep> dependencies() {
         return List.of(
                 new Dep(WARP_DEFORMER_OWNER, GET_CALCULATED_FORM_METHOD, GET_CALCULATED_FORM_DESCRIPTOR),
@@ -158,8 +176,21 @@ public record WarpGridInterpolationTarget(HostArtifactDigest digest, String vers
                 new Dep(WARP_SOURCE_OWNER, IS_QUAD_TRANSFORM_METHOD, IS_QUAD_TRANSFORM_DESCRIPTOR));
     }
 
-    /** Identifies one reviewed host dependency verified prior to retransformation. */
+    /**
+     * Identifies one reviewed host dependency verified prior to retransformation.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record Dep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code Dep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public Dep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

@@ -24,6 +24,11 @@ import java.util.Optional;
  * Both method bodies are shape-verified against the artifact's reference
  * bytes (plus the exact reviewed output of the upstream uniform-location
  * lifecycle transform when that hook is installed); any drift fails closed.
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param errorOwner the error owner
+ * @param frameOwner the frame owner
  */
 public record DeferredGlErrorCheckTarget(
         HostArtifactDigest digest, String version, String errorOwner, String frameOwner) {
@@ -49,6 +54,14 @@ public record DeferredGlErrorCheckTarget(
     /** {@code render3d(graphics3d/a) void}. */
     public static final String FRAME_DESCRIPTOR = OptimizationRenderHostNames.FRAME_DESCRIPTOR;
 
+    /**
+     * Creates a new {@code DeferredGlErrorCheckTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     * @param errorOwner the error owner
+     * @param frameOwner the frame owner
+     */
     public DeferredGlErrorCheckTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
@@ -66,6 +79,9 @@ public record DeferredGlErrorCheckTarget(
      * {@code ReviewedMethodShape} gates still verify both bodies — plus the
      * probe-derived composed shape when the upstream transform is installed —
      * against the artifact's own reference bytes before any rewrite.
+     *
+     * @param digest the digest
+     * @return the resulting optional
      */
     public static Optional<DeferredGlErrorCheckTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");

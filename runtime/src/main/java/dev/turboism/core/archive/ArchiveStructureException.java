@@ -7,9 +7,18 @@ package dev.turboism.core.archive;
  * package translate it into their own error surface without altering either.
  */
 public final class ArchiveStructureException extends Exception {
+    /** Code. */
     private final String code;
+    /** Problem path. */
     private final String problemPath;
 
+    /**
+     * Creates a new {@code ArchiveStructureException} instance.
+     *
+     * @param code the code
+     * @param message the message
+     * @param problemPath the problem path
+     */
     public ArchiveStructureException(final String code, final String message, final String problemPath) {
         super(message);
         this.code = code;

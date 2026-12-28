@@ -65,27 +65,53 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     private static final String MODE_TABLE_USER = "tuser";
     private static final String STATUS_NOTIFY_ID = "clipmask-viewer.copied";
 
+    /** Localization. */
     private final PluginLocalization localization;
+    /** Context. */
     private final PluginContext context;
+    /** Logger. */
     private final PluginLogger logger;
+    /** Refresh action. */
     private final Runnable refreshAction;
+    /** On closed. */
     private final Runnable onClosed;
+    /** State. */
     private final ClipMaskViewerState state = new ClipMaskViewerState();
+    /** Released. */
     private boolean released;
 
+    /** Count label. */
     private final JLabel countLabel;
+    /** Order conflict label. */
     private final JLabel orderConflictLabel;
+    /** Loading label. */
     private final JLabel loadingLabel;
+    /** Graph panel. */
     private final GraphPanel graphPanel;
+    /** Mask model. */
     private final ClipMaskTableModels.MaskPrimaryTableModel maskModel;
+    /** User model. */
     private final ClipMaskTableModels.UserPrimaryTableModel userModel;
+    /** Mask table. */
     private final JTable maskTable;
+    /** User table. */
     private final JTable userTable;
+    /** Cards. */
     private final CardLayout cards;
+    /** Center. */
     private final JPanel center;
 
+    /** Status registrations. */
     private final List<Registration> statusRegistrations = new ArrayList<>();
 
+    /**
+     * Creates a new {@code ClipMaskViewerWindow} instance.
+     *
+     * @param localization the localization
+     * @param context the context
+     * @param refreshAction the refresh action
+     * @param onClosed the on closed
+     */
     public ClipMaskViewerWindow(
             final PluginLocalization localization,
             final PluginContext context,

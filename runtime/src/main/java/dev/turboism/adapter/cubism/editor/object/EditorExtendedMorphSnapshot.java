@@ -12,6 +12,13 @@ import java.util.Set;
  * Snapshot of an Editor object's BlendShape extended interpolation settings and generated cache
  * fingerprint, used to verify pre-mutation stability, settings preservation, and Undo rollback
  * across ArtMesh and Deformer morph writes.
+ *
+ * @param present whether present is enabled
+ * @param enabled whether enabled is enabled
+ * @param containsIllegal whether contains illegal is enabled
+ * @param settings the settings
+ * @param cacheFormCount the cache form count
+ * @param cacheFingerprint the cache fingerprint
  */
 public record EditorExtendedMorphSnapshot(
         boolean present,

@@ -140,6 +140,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
      *
      * @param sizeOwner the generation's payload-size helper, taken from the resolved target so the
      *     bridge never guesses a class name
+     * @param loader the loader
      * @throws ReflectiveOperationException when any reviewed member is absent
      */
     public SkippedFrameUploadElisionBridge(final ClassLoader loader, final String sizeOwner)
@@ -151,6 +152,8 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
      * @param production true for the production opt-in: content compare, armed
      *                   at install, snapshot budget applied
      * @param sizeOwner the generation's payload-size helper, taken from the resolved target
+     * @param loader the loader
+     * @throws java.lang.ReflectiveOperationException if an error occurs
      */
     public SkippedFrameUploadElisionBridge(final ClassLoader loader, final boolean production, final String sizeOwner)
             throws ReflectiveOperationException {
@@ -182,7 +185,11 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         armed = production;
     }
 
-    /** Production preference; only an explicit opt-in enables reuse. */
+    /**
+     * Production preference; only an explicit opt-in enables reuse.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         return Boolean.parseBoolean(System.getProperty(ENABLE_PROPERTY, "false"));
     }
@@ -290,7 +297,12 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         GlFrameLifecycleHooks.invalidateUploads();
     }
 
-    /** Called only for real host error results, including the real deferred frame-end query. */
+    /**
+     * Called only for real host error results, including the real deferred frame-end query.
+     *
+     * @param gl the gl
+     * @param error the error
+     */
     public static void observeError(Object gl, int error) {
         GlFrameLifecycleHooks.observeUploadError(gl, error);
     }
@@ -656,7 +668,11 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         }
     }
 
-    /** Work counts only; no interaction benefit is inferred from them. */
+    /**
+     * Work counts only; no interaction benefit is inferred from them.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         synchronized (trackerLock) {
             return tracker.snapshot(armed);

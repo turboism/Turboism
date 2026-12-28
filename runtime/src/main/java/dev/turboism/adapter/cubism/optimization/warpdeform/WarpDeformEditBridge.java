@@ -58,7 +58,11 @@ public final class WarpDeformEditBridge implements AutoCloseable {
     private final Map<String, Object> publishedSlots;
     private Properties installedProperties;
 
-    /** Sets the default enable state across all three concern bridges when explicit properties are unset. */
+    /**
+     * Sets the default enable state across all three concern bridges when explicit properties are unset.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         EditSubtreeBridge.setConfiguredDefault(enabled);
         EditOverlayBridge.setConfiguredDefault(enabled);
@@ -66,7 +70,11 @@ public final class WarpDeformEditBridge implements AutoCloseable {
         PREFERENCE.setConfiguredDefault(enabled);
     }
 
-    /** Returns whether this optimization is enabled by explicit property or configured default. */
+    /**
+     * Returns whether this optimization is enabled by explicit property or configured default.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         return PREFERENCE.isEnabled();
     }
@@ -259,7 +267,11 @@ public final class WarpDeformEditBridge implements AutoCloseable {
         closeChildren();
     }
 
-    /** Returns immutable telemetry counters aggregated across all three concern bridges. */
+    /**
+     * Returns immutable telemetry counters aggregated across all three concern bridges.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> counters = new LinkedHashMap<>();
         counters.put(STAT_ACTIVE, isOperational() ? 1L : 0L);

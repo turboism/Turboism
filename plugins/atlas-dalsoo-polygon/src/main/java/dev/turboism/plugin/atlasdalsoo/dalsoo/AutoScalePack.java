@@ -19,7 +19,21 @@ import java.util.function.IntConsumer;
  */
 public final class AutoScalePack {
 
-    /** Outline preparation for one item: raw and margin-buffered rings at scale 1. */
+    /**
+     * Outline preparation for one item: raw and margin-buffered rings at scale 1.
+     *
+     * @param id the id
+     * @param textureId the texture id
+     * @param inpts the inpts
+     * @param outHalf the out half
+     * @param fixPosition whether fix position is enabled
+     * @param fixRotate whether fix rotate is enabled
+     * @param fixScale whether fix scale is enabled
+     * @param issuedCosSin the issued cos sin
+     * @param issuedPosition the issued position
+     * @param issuedPlaced whether issued placed is enabled
+     * @param issuedScale the issued scale
+     */
     public record Prepared(
             int id,
             String textureId,
@@ -41,6 +55,16 @@ public final class AutoScalePack {
     private final Double segmentMaxLength;
     private final int candidateVertexLimit;
 
+    /**
+     * Creates a new {@code AutoScalePack} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param rotationMode the rotation mode
+     * @param abey whether abey is enabled
+     * @param hSkew the h skew
+     * @param segmentMaxLength the segment max length
+     */
     public AutoScalePack(
             final double pageWidth,
             final double pageHeight,
@@ -51,7 +75,17 @@ public final class AutoScalePack {
         this(pageWidth, pageHeight, rotationMode, abey, hSkew, segmentMaxLength, 0);
     }
 
-    /** Limits candidate anchors per ring; zero retains exhaustive search. Collision rings stay intact. */
+    /**
+     * Limits candidate anchors per ring; zero retains exhaustive search. Collision rings stay intact.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param rotationMode the rotation mode
+     * @param abey whether abey is enabled
+     * @param hSkew the h skew
+     * @param segmentMaxLength the segment max length
+     * @param candidateVertexLimit the candidate vertex limit
+     */
     public AutoScalePack(
             final double pageWidth,
             final double pageHeight,
@@ -74,8 +108,11 @@ public final class AutoScalePack {
 
     /** Result of one auto-scale run: the reached scale, the pack result, and the attempt count. */
     public static final class Outcome {
+        /** Scale. */
         public final double scale;
+        /** Result. */
         public final PolygonPack.Result result;
+        /** Attempts. */
         public final int attempts;
 
         Outcome(final double scale, final PolygonPack.Result result, final int attempts) {
@@ -85,7 +122,15 @@ public final class AutoScalePack {
         }
     }
 
-    /** Packs at an exact uniform scale; free items get it, fixed-scale items keep theirs. */
+    /**
+     * Packs at an exact uniform scale; free items get it, fixed-scale items keep theirs.
+     *
+     * @param items the items
+     * @param scale the scale
+     * @param cancelled the cancelled
+     * @param progress the progress
+     * @return the fixed scale pack
+     */
     public PolygonPack.Result fixedScalePack(
             final List<Prepared> items,
             final double scale,
@@ -105,6 +150,13 @@ public final class AutoScalePack {
      * {@code complete()}. The first complete attempt wins (largest scale, since
      * the ladder descends); otherwise the result with fewest unplaced items is
      * returned, ties preferring the larger scale.</p>
+     *
+     * @param items the items
+     * @param tolerance the tolerance
+     * @param maxTry the max try
+     * @param cancelled the cancelled
+     * @param progress the progress
+     * @return the auto scale pack
      */
     public Outcome autoScalePack(
             final List<Prepared> items,

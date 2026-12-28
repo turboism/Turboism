@@ -7,7 +7,10 @@ package dev.turboism.plugin.uitheme.domain;
  * appearance instead of forcing one.
  */
 public enum ThemeBase {
+    /** Light. */
     LIGHT,
+    /** Dark. */
     DARK,
+    /** Any. */
     ANY
 }

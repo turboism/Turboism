@@ -59,26 +59,47 @@ public final class CubismAutoMeshUiProfile {
     /** Table value naming the Kotlin synthetic-constructor marker the host constructors declare. */
     private static final String DEFAULT_MARKER_TYPE_ID = "defaultConstructorMarkerType";
 
+    /** Label type. */
     public static final String LABEL_TYPE = "com.live2d.ui.control.CLabel";
+    /** Combo type. */
     public static final String COMBO_TYPE = "com.live2d.ui.control.CComboBox";
+    /** Button type. */
     public static final String BUTTON_TYPE = "com.live2d.ui.control.CButton";
+    /** Row type. */
     public static final String ROW_TYPE = "com.live2d.ui.container.CHBox";
+    /** Spacer type. */
     public static final String SPACER_TYPE = "com.live2d.ui.container.CSpacer";
+    /** Container type. */
     public static final String CONTAINER_TYPE = "com.live2d.ui.container.CContainer";
+    /** Widget type. */
     public static final String WIDGET_TYPE = "com.live2d.ui.CWidget";
+    /** Vbox type. */
     public static final String VBOX_TYPE = "com.live2d.ui.container.CVBox";
+    /** Titled border type. */
     public static final String TITLED_BORDER_TYPE = "com.live2d.ui.border.CTitledBorder";
+    /** Border type. */
     public static final String BORDER_TYPE = "com.live2d.ui.border.CBorder";
+    /** Dlg button type. */
     public static final String DLG_BUTTON_TYPE = "com.live2d.ui.control.CDlgButton";
+    /** Button menu type. */
     public static final String BUTTON_MENU_TYPE = "com.live2d.ui.menu.CButtonMenu";
+    /** Menu item type. */
     public static final String MENU_ITEM_TYPE = "com.live2d.ui.menu.CMenuItem";
+    /** Popup menu type. */
     public static final String POPUP_MENU_TYPE = ReviewedResourceTable.baselineValue(TABLE, POPUP_MENU_TYPE_ID);
+    /** Slidable int type. */
     public static final String SLIDABLE_INT_TYPE = "com.live2d.ui.control.CSlidableInt";
+    /** Slidable float type. */
     public static final String SLIDABLE_FLOAT_TYPE = "com.live2d.ui.control.CSlidableFloat";
+    /** Check box type. */
     public static final String CHECK_BOX_TYPE = "com.live2d.ui.control.CCheckBox";
+    /** Text field type. */
     public static final String TEXT_FIELD_TYPE = "com.live2d.ui.control.CTextField";
+    /** Insets type. */
     public static final String INSETS_TYPE = "com.live2d.type.CInsets";
+    /** Grow type. */
     public static final String GROW_TYPE = ReviewedResourceTable.baselineValue(TABLE, GROW_TYPE_ID);
+    /** Alignment type. */
     public static final String ALIGNMENT_TYPE = ReviewedResourceTable.baselineValue(TABLE, ALIGNMENT_TYPE_ID);
 
     /**
@@ -91,9 +112,11 @@ public final class CubismAutoMeshUiProfile {
     public static final String MODELING_PANEL_TYPE =
             "com.live2d.cubism.doc.model.extension.meshGenerator.ui.AutoMeshGenerate_DialogType$AutoGenerateMeshPanel";
 
+    /** Modeling popup type. */
     public static final String MODELING_POPUP_TYPE =
             "com.live2d.cubism.doc.model.extension.meshGenerator.ui.AutoMeshGenerate_PopupType$AutoGenerateMeshDialog";
 
+    /** Mesh editor popup type. */
     public static final String MESH_EDITOR_POPUP_TYPE =
             "com.live2d.cubism.doc.model.extension.meshGenerator.ui.AutoMeshGenerate_PopupType_InMeshEditor$AutoGenerateMeshDialog";
 

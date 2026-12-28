@@ -7,6 +7,11 @@ import java.util.Objects;
 public final class DeformerControlRowAppearanceProvider implements AutoCloseable {
     private final NativeRendererAppearanceSupport support;
 
+    /**
+     * Creates a new {@code DeformerControlRowAppearanceProvider} instance.
+     *
+     * @param coordinator the coordinator
+     */
     public DeformerControlRowAppearanceProvider(final PaletteAppearanceCoordinator coordinator) {
         this.support = new NativeRendererAppearanceSupport(coordinator, PaletteAppearanceCoordinator.Palette.DEFORMER);
     }

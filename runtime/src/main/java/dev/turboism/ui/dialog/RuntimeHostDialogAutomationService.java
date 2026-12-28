@@ -43,6 +43,7 @@ import javax.swing.JOptionPane;
  */
 public final class RuntimeHostDialogAutomationService implements HostDialogAutomationService {
 
+    /** Ui dialog automate. */
     public static final String UI_DIALOG_AUTOMATE = PermissionIds.TURBOISM_UI_DIALOG_AUTOMATE;
 
     private static final long AWT_DIALOG_EVENT_MASK = AWTEvent.WINDOW_EVENT_MASK | AWTEvent.COMPONENT_EVENT_MASK;
@@ -89,6 +90,11 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
 
     private final PermissionChecker permissionChecker;
 
+    /**
+     * Creates a new {@code RuntimeHostDialogAutomationService} instance.
+     *
+     * @param permissionChecker the permission checker
+     */
     public RuntimeHostDialogAutomationService(final PermissionChecker permissionChecker) {
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
     }

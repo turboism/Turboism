@@ -47,17 +47,29 @@ public final class EditProtocolBridge {
 
     /** What the bridge concluded for the most recent message; diagnostics only. */
     public enum Outcome {
+        /** None. */
         NONE,
+        /** Passthrough disabled. */
         PASSTHROUGH_DISABLED,
+        /** Passthrough unparseable. */
         PASSTHROUGH_UNPARSEABLE,
+        /** Passthrough not object. */
         PASSTHROUGH_NOT_OBJECT,
+        /** Passthrough no method. */
         PASSTHROUGH_NO_METHOD,
+        /** Passthrough unknown method. */
         PASSTHROUGH_UNKNOWN_METHOD,
+        /** Intercepted unregistered. */
         INTERCEPTED_UNREGISTERED,
+        /** Intercepted unsupported version. */
         INTERCEPTED_UNSUPPORTED_VERSION,
+        /** Intercepted invalid type. */
         INTERCEPTED_INVALID_TYPE,
+        /** Intercepted responded. */
         INTERCEPTED_RESPONDED,
+        /** Intercepted error. */
         INTERCEPTED_ERROR,
+        /** Intercepted send failed. */
         INTERCEPTED_SEND_FAILED
     }
 
@@ -80,10 +92,21 @@ public final class EditProtocolBridge {
         this(EditSocketWriter.reflective());
     }
 
+    /**
+     * Creates a new {@code EditProtocolBridge} instance.
+     *
+     * @param writer the writer
+     */
     public EditProtocolBridge(final EditSocketWriter writer) {
         this(writer, EditBridgeEnvironment.unavailable());
     }
 
+    /**
+     * Creates a new {@code EditProtocolBridge} instance.
+     *
+     * @param writer the writer
+     * @param environment the environment
+     */
     public EditProtocolBridge(final EditSocketWriter writer, final EditBridgeEnvironment environment) {
         this.writer = Objects.requireNonNull(writer, "writer");
         this.router = new EditApiRouter(Objects.requireNonNull(environment, "environment"), writer);

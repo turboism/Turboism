@@ -150,8 +150,19 @@ public final class ChartDataRegistry {
         return Optional.ofNullable(DATA.get(chartId));
     }
 
-    /** One series of rolling values in display units. */
+    /**
+     * One series of rolling values in display units.
+     *
+     * @param name the name
+     * @param values the values
+     */
     public record ChartSeriesData(String name, List<Double> values) {
+        /**
+         * Creates a new {@code ChartSeriesData} instance.
+         *
+         * @param name the name
+         * @param values the values
+         */
         public ChartSeriesData {
             Objects.requireNonNull(name, "name");
             if (name.isBlank()) {
@@ -161,8 +172,17 @@ public final class ChartDataRegistry {
         }
     }
 
-    /** Immutable snapshot of all series published for one chart id. */
+    /**
+     * Immutable snapshot of all series published for one chart id.
+     *
+     * @param series the series
+     */
     public record ChartData(List<ChartSeriesData> series) {
+        /**
+         * Creates a new {@code ChartData} instance.
+         *
+         * @param series the series
+         */
         public ChartData {
             series = List.copyOf(Objects.requireNonNull(series, "series"));
         }

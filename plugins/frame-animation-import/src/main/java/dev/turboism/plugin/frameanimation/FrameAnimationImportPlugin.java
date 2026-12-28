@@ -31,8 +31,11 @@ import java.util.function.Consumer;
  */
 public final class FrameAnimationImportPlugin implements CubismPlugin {
 
+    /** Action id. */
     public static final String ACTION_ID = "frameAnimation.import.open";
+    /** Context menu part id. */
     public static final String CONTEXT_MENU_PART_ID = "frameAnimation.import.part";
+
     private static final String MENU_ROOT = "Turboism";
     private static final int MENU_ORDER = 150;
 
@@ -44,6 +47,7 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
     private FramePreferences preferences;
     private volatile boolean enabled;
 
+    /** Creates a new {@code FrameAnimationImportPlugin} instance. */
     public FrameAnimationImportPlugin() {}
 
     FrameAnimationImportPlugin(final FrameAnimationImportService service) {

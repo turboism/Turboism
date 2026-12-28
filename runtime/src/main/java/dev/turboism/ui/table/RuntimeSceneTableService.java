@@ -16,11 +16,20 @@ public final class RuntimeSceneTableService implements SceneTableService {
     private volatile RuntimeEventBroker eventBroker;
     private volatile TableSnapshot latestSnapshot;
 
+    /**
+     * Creates a new {@code RuntimeSceneTableService} instance.
+     *
+     * @param host the host
+     */
     public RuntimeSceneTableService(final Host host) {
         this.host = Objects.requireNonNull(host, "host");
     }
 
-    /** Attaches the session event broker used to publish scene-table observations. */
+    /**
+     * Attaches the session event broker used to publish scene-table observations.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
@@ -35,7 +44,11 @@ public final class RuntimeSceneTableService implements SceneTableService {
         }
     }
 
-    /** Returns the latest detached scene-table snapshot, when one has been observed. */
+    /**
+     * Returns the latest detached scene-table snapshot, when one has been observed.
+     *
+     * @return the latest snapshot
+     */
     public java.util.Optional<TableSnapshot> latestSnapshot() {
         return java.util.Optional.ofNullable(latestSnapshot);
     }
@@ -72,13 +85,21 @@ public final class RuntimeSceneTableService implements SceneTableService {
         return host.available();
     }
 
-    /** Publishes a detached header-click observation without invoking plugin code on Swing EDT. */
+    /**
+     * Publishes a detached header-click observation without invoking plugin code on Swing EDT.
+     *
+     * @param columnId the column id
+     */
     public void publishHeaderClick(final String columnId) {
         publish(new SceneTableHeaderClickEvent(
                 new HeaderClick(SCENE_TABLE_ID, Requirements.text(columnId, "columnId"))));
     }
 
-    /** Records and asynchronously publishes the latest detached Scene-table state. */
+    /**
+     * Records and asynchronously publishes the latest detached Scene-table state.
+     *
+     * @param snapshot the snapshot
+     */
     public void publishSnapshot(final TableSnapshot snapshot) {
         final TableSnapshot event = Objects.requireNonNull(snapshot, "snapshot");
         requireSceneTable(event.tableId());
@@ -86,7 +107,11 @@ public final class RuntimeSceneTableService implements SceneTableService {
         publishRetained(new SceneTableSnapshotEvent(event));
     }
 
-    /** Publishes a detached native reorder observation without retaining it for replay. */
+    /**
+     * Publishes a detached native reorder observation without retaining it for replay.
+     *
+     * @param event the event
+     */
     public void publishItemOrderChanged(final ItemOrderChanged event) {
         final ItemOrderChanged published = Objects.requireNonNull(event, "event");
         requireSceneTable(published.tableId());

@@ -18,18 +18,44 @@ import java.util.*;
 public final class NativeCharacterPlan {
     private NativeCharacterPlan() {}
 
+    /** Keys. */
     public static final List<Float> KEYS = List.of(-180f, -90f, 0f, 90f, 180f);
+    /** Max total keyform slots. */
     public static final long MAX_TOTAL_KEYFORM_SLOTS = 6_000_000L;
+    /** Max cache slots. */
     public static final long MAX_CACHE_SLOTS = 64_000_000L;
+    /** Max mesh cache slots. */
     public static final long MAX_MESH_CACHE_SLOTS = 32_000_000L;
+    /** Max mesh batch slots. */
     public static final long MAX_MESH_BATCH_SLOTS = 2_000_000L;
+    /** Target max triangles per partition. */
     public static final int TARGET_MAX_TRIANGLES_PER_PARTITION = 1200;
+    /** Default framing radius pixels. */
     public static final double DEFAULT_FRAMING_RADIUS_PIXELS = 400.0;
 
+    /** Default interpolation. */
     public static final ParameterInterpolation DEFAULT_INTERPOLATION =
             new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 3, 1f);
 
-    /** One source-preserving spatial partition with explicit source visibility. */
+    /**
+     * One source-preserving spatial partition with explicit source visibility.
+     *
+     * @param partitionIndex the partition index
+     * @param sourceMeshIndex the source mesh index
+     * @param materialIndex the material index
+     * @param doubleSided whether double sided is enabled
+     * @param visible whether visible is enabled
+     * @param name the name
+     * @param positions the positions
+     * @param uvs the uvs
+     * @param indices the indices
+     * @param sourceSlotMapping the source slot mapping
+     * @param center the center
+     * @param normal the normal
+     * @param radius the radius
+     * @param triangleCount the triangle count
+     * @param sourceTriangles the source triangles
+     */
     public record Partition(
             int partitionIndex,
             int sourceMeshIndex,
@@ -46,6 +72,24 @@ public final class NativeCharacterPlan {
             double radius,
             int triangleCount,
             List<Integer> sourceTriangles) {
+        /**
+         * Creates a new {@code Partition} instance.
+         *
+         * @param partitionIndex the partition index
+         * @param sourceMeshIndex the source mesh index
+         * @param materialIndex the material index
+         * @param doubleSided whether double sided is enabled
+         * @param visible whether visible is enabled
+         * @param name the name
+         * @param positions the positions
+         * @param uvs the uvs
+         * @param indices the indices
+         * @param sourceSlotMapping the source slot mapping
+         * @param center the center
+         * @param normal the normal
+         * @param radius the radius
+         * @param triangleCount the triangle count
+         */
         public Partition(
                 int partitionIndex,
                 int sourceMeshIndex,
@@ -79,6 +123,25 @@ public final class NativeCharacterPlan {
                     List.of());
         }
 
+        /**
+         * Creates a new {@code Partition} instance.
+         *
+         * @param partitionIndex the partition index
+         * @param sourceMeshIndex the source mesh index
+         * @param materialIndex the material index
+         * @param doubleSided whether double sided is enabled
+         * @param visible whether visible is enabled
+         * @param name the name
+         * @param positions the positions
+         * @param uvs the uvs
+         * @param indices the indices
+         * @param sourceSlotMapping the source slot mapping
+         * @param center the center
+         * @param normal the normal
+         * @param radius the radius
+         * @param triangleCount the triangle count
+         * @param sourceTriangles the source triangles
+         */
         public Partition {
             sourceTriangles = sourceTriangles.stream().sorted().toList();
             positions = List.copyOf(positions);
@@ -88,11 +151,34 @@ public final class NativeCharacterPlan {
         }
     }
 
-    /** Axis interpolation densities, cache grid size and theoretical chord error bound. */
+    /**
+     * Axis interpolation densities, cache grid size and theoretical chord error bound.
+     *
+     * @param yaw the yaw
+     * @param pitch the pitch
+     * @param grid the grid
+     * @param errorBoundPixels the error bound pixels
+     */
     public record Sampling(
             ParameterInterpolation yaw, ParameterInterpolation pitch, long grid, double errorBoundPixels) {}
 
-    /** Bounded native authoring plan; painter ordering remains an approximation. */
+    /**
+     * Bounded native authoring plan; painter ordering remains an approximation.
+     *
+     * @param request the request
+     * @param camera the camera
+     * @param keys the keys
+     * @param partitions the partitions
+     * @param orders the orders
+     * @param sampling the sampling
+     * @param visibilityLimit the visibility limit
+     * @param totalSourceSlots the total source slots
+     * @param totalPartitionSlots the total partition slots
+     * @param totalTriangles the total triangles
+     * @param totalKeyformSlots the total keyform slots
+     * @param totalCacheSlots the total cache slots
+     * @param maxInterpolationErrorPixels the max interpolation error pixels
+     */
     public record Plan(
             SurfaceImport.Request request,
             SurfaceProjection.Camera camera,
@@ -107,6 +193,23 @@ public final class NativeCharacterPlan {
             long totalKeyformSlots,
             long totalCacheSlots,
             double maxInterpolationErrorPixels) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param request the request
+         * @param camera the camera
+         * @param keys the keys
+         * @param partitions the partitions
+         * @param orders the orders
+         * @param sampling the sampling
+         * @param visibilityLimit the visibility limit
+         * @param totalSourceSlots the total source slots
+         * @param totalPartitionSlots the total partition slots
+         * @param totalTriangles the total triangles
+         * @param totalKeyformSlots the total keyform slots
+         * @param totalCacheSlots the total cache slots
+         * @param maxInterpolationErrorPixels the max interpolation error pixels
+         */
         public Plan {
             keys = List.copyOf(keys);
             partitions = List.copyOf(partitions);
@@ -119,6 +222,10 @@ public final class NativeCharacterPlan {
      * Computes the theoretical chord error for 90-degree keyframe intervals.
      * With {@code inserts} intermediate points, the sub-interval is 90 / (inserts + 1) degrees,
      * and the sagitta half-angle is 45 / (inserts + 1) degrees.
+     *
+     * @param radius the radius
+     * @param inserts the inserts
+     * @return the chord error
      */
     public static double chordError(double radius, int inserts) {
         if (radius <= 0 || inserts < 0) return 0.0;
@@ -129,6 +236,12 @@ public final class NativeCharacterPlan {
      * Fits an orthographic camera to the Scene's visible world bounds.
      * Bounding box center and radius are computed exclusively from visible meshes (mesh.visible() == true)
      * so that invisible helpers/colliders outside the character boundary do not distort framing.
+     *
+     * @param scene the scene
+     * @param centerX the center x
+     * @param centerY the center y
+     * @param framingRadiusPixels the framing radius pixels
+     * @return the fit camera
      */
     public static SurfaceProjection.Camera fitCamera(
             ViewerScene scene, double centerX, double centerY, double framingRadiusPixels) {
@@ -197,6 +310,10 @@ public final class NativeCharacterPlan {
     /**
      * Determines optimal ellipse interpolation density under a maximum error bound.
      * Throws if the requested maximumError cannot be satisfied under the maximum allowed inserts.
+     *
+     * @param radius the radius
+     * @param maximumError the maximum error
+     * @return the sampling
      */
     public static Sampling sampling(double radius, double maximumError) {
         if (!Double.isFinite(radius) || radius < 0 || !Double.isFinite(maximumError) || maximumError < 0.01) {
@@ -230,6 +347,10 @@ public final class NativeCharacterPlan {
 
     /**
      * Compiles a complete bounded geometry plan from the decoded scene.
+     *
+     * @param scene the scene
+     * @param request the request
+     * @return the prepare
      */
     public static Plan prepare(ViewerScene scene, SurfaceImport.Request request) {
         return prepare(scene, request, java.util.Map.of());

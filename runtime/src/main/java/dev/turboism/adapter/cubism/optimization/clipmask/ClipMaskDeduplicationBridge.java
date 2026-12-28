@@ -66,7 +66,9 @@ import java.util.function.Supplier;
  */
 public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
+    /** Enable property. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.clipMaskDeduplication";
+    /** Validation property. */
     public static final String VALIDATION_PROPERTY = "turboism.validation.clipMaskDeduplication";
 
     /** Slot for the {@code BiPredicate<Object, Object>} mask-pass entry consult. */
@@ -209,6 +211,13 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         }
     }
 
+    /**
+     * Creates a new {@code ClipMaskDeduplicationBridge} instance.
+     *
+     * @param loader the loader
+     * @param cubismVersion the cubism version
+     * @throws java.lang.ReflectiveOperationException if an error occurs
+     */
     public ClipMaskDeduplicationBridge(final ClassLoader loader, final String cubismVersion)
             throws ReflectiveOperationException {
         this.loader = Objects.requireNonNull(loader, "loader");

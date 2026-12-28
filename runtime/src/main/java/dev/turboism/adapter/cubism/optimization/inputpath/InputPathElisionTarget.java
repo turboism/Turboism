@@ -29,6 +29,9 @@ import java.util.Optional;
  * every reviewed 5.0.00–5.3.04 artifact (javap comparison), so every admitted
  * digest admits the experiment; the per-artifact {@code ReviewedMethodShape}
  * gate still pins the exact body before any rewrite.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record InputPathElisionTarget(HostArtifactDigest digest, String version) {
 
@@ -53,12 +56,23 @@ public record InputPathElisionTarget(HostArtifactDigest digest, String version) 
     /** {@code getJCursor() Ljava/awt/Cursor;}. */
     public static final String CURSOR_ACCESSOR_DESCRIPTOR = "()Ljava/awt/Cursor;";
 
+    /**
+     * Creates a new {@code InputPathElisionTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public InputPathElisionTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** The reviewed target for a host artifact digest, or empty when unsupported. */
+    /**
+     * The reviewed target for a host artifact digest, or empty when unsupported.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<InputPathElisionTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)

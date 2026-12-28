@@ -42,7 +42,13 @@ public final class RuntimeUpdateNotesService implements UpdateNotesService {
     private final BundledReleaseNotes notesLoader;
     private final Consumer<String> diagnostic;
 
-    /** Creates the update-notes service for {@code home} using the current packaged build identity. */
+    /**
+     * Creates the update-notes service for {@code home} using the current packaged build identity.
+     *
+     * @param home the home
+     * @param guide the guide
+     * @param diagnostic the diagnostic
+     */
     public RuntimeUpdateNotesService(final Path home, final GuidePreferences guide, final Consumer<String> diagnostic) {
         this(home, guide, FrameworkBuildInfo::current, new BundledReleaseNotes(), diagnostic);
     }

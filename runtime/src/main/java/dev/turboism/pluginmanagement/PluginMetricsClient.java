@@ -30,8 +30,11 @@ import java.util.regex.Pattern;
  */
 public final class PluginMetricsClient {
 
+    /** Metrics uri. */
     public static final URI METRICS_URI = URI.create(TurboismEndpoints.PLUGIN_METRICS_URL);
+    /** Download uri. */
     public static final URI DOWNLOAD_URI = URI.create(TurboismEndpoints.PLUGIN_METRICS_DOWNLOAD_URL);
+    /** Like uri. */
     public static final URI LIKE_URI = URI.create(TurboismEndpoints.PLUGIN_METRICS_LIKE_URL);
 
     static final String CLIENT_ID_HEADER = "X-Turboism-Client-Id";
@@ -51,22 +54,47 @@ public final class PluginMetricsClient {
     private static final long MILLION_THRESHOLD = 1_000_000L;
     private static final ObjectMapper JSON = RuntimeJson.strict();
 
-    /** Aggregate download and like counts for one plugin. */
+    /**
+     * Aggregate download and like counts for one plugin.
+     *
+     * @param downloads the downloads
+     * @param likes the likes
+     */
     public record MetricCounts(long downloads, long likes) {
+        /** Zero. */
         public static final MetricCounts ZERO = new MetricCounts(0L, 0L);
     }
 
-    /** Full metrics snapshot together with plugin IDs liked by the active desktop client. */
+    /**
+     * Full metrics snapshot together with plugin IDs liked by the active desktop client.
+     *
+     * @param metrics the metrics
+     * @param likedIds the liked ids
+     */
     public record MetricsSnapshot(Map<String, MetricCounts> metrics, Set<String> likedIds) {
+        /** Empty. */
         public static final MetricsSnapshot EMPTY = new MetricsSnapshot(Map.of(), Set.of());
 
+        /**
+         * Creates a new {@code MetricsSnapshot} instance.
+         *
+         * @param metrics the metrics
+         * @param likedIds the liked ids
+         */
         public MetricsSnapshot {
             metrics = Map.copyOf(Objects.requireNonNull(metrics, "metrics"));
             likedIds = Set.copyOf(Objects.requireNonNull(likedIds, "likedIds"));
         }
     }
 
-    /** Result returned after toggling a plugin like for the current desktop client. */
+    /**
+     * Result returned after toggling a plugin like for the current desktop client.
+     *
+     * @param pluginId the plugin id
+     * @param liked whether liked is enabled
+     * @param downloads the downloads
+     * @param likes the likes
+     */
     public record LikeToggleResult(String pluginId, boolean liked, long downloads, long likes) {}
 
     /** Pluggable HTTP connection factory used by unit tests. */
@@ -100,7 +128,14 @@ public final class PluginMetricsClient {
         this(METRICS_URI, DOWNLOAD_URI, LIKE_URI, DEFAULT_CONNECTION_FACTORY);
     }
 
-    /** Creates a metrics client with custom endpoints and connection factory for testing. */
+    /**
+     * Creates a metrics client with custom endpoints and connection factory for testing.
+     *
+     * @param metricsUri the metrics uri
+     * @param downloadUri the download uri
+     * @param likeUri the like uri
+     * @param connectionFactory the connection factory
+     */
     public PluginMetricsClient(
             final URI metricsUri, final URI downloadUri, final URI likeUri, final ConnectionFactory connectionFactory) {
         this.metricsUri = Objects.requireNonNull(metricsUri, "metricsUri");
@@ -109,7 +144,12 @@ public final class PluginMetricsClient {
         this.connectionFactory = Objects.requireNonNull(connectionFactory, "connectionFactory");
     }
 
-    /** Formats a non-negative metric counter concisely (for example 42, 1.2k, 3.4M). */
+    /**
+     * Formats a non-negative metric counter concisely (for example 42, 1.2k, 3.4M).
+     *
+     * @param value the value
+     * @return the format compact count
+     */
     public static String formatCompactCount(final long value) {
         final long safe = Math.max(0L, value);
         if (safe >= MILLION_THRESHOLD) {
@@ -126,7 +166,12 @@ public final class PluginMetricsClient {
         return (formatted.endsWith(".0") ? formatted.substring(0, formatted.length() - 2) : formatted) + suffix;
     }
 
-    /** Loads or creates a persistent anonymous installation identifier under {@code home}. */
+    /**
+     * Loads or creates a persistent anonymous installation identifier under {@code home}.
+     *
+     * @param home the home
+     * @return the load or create client id
+     */
     public static String loadOrCreateClientId(final Path home) {
         final String generated = CLIENT_ID_PREFIX + UUID.randomUUID();
         if (home == null) {
@@ -149,7 +194,13 @@ public final class PluginMetricsClient {
         }
     }
 
-    /** Fetches current plugin download and like counts plus caller-liked plugin IDs. */
+    /**
+     * Fetches current plugin download and like counts plus caller-liked plugin IDs.
+     *
+     * @param clientId the client id
+     * @return the fetch metrics
+     * @throws IOException if an error occurs
+     */
     public MetricsSnapshot fetchMetrics(final String clientId) throws IOException {
         final HttpURLConnection conn = openConnection(metricsUri, "GET", clientId);
         try {
@@ -187,7 +238,13 @@ public final class PluginMetricsClient {
         }
     }
 
-    /** Records a desktop client plugin install/download event, ignoring transient network errors. */
+    /**
+     * Records a desktop client plugin install/download event, ignoring transient network errors.
+     *
+     * @param pluginId the plugin id
+     * @return the record download
+     * @throws IOException if an error occurs
+     */
     public MetricCounts recordDownload(final String pluginId) throws IOException {
         Objects.requireNonNull(pluginId, "pluginId");
         final ObjectNode payload = JSON.createObjectNode();
@@ -209,7 +266,14 @@ public final class PluginMetricsClient {
         }
     }
 
-    /** Toggles like status for {@code pluginId} using the persistent desktop client ID. */
+    /**
+     * Toggles like status for {@code pluginId} using the persistent desktop client ID.
+     *
+     * @param pluginId the plugin id
+     * @param clientId the client id
+     * @return the toggle like
+     * @throws IOException if an error occurs
+     */
     public LikeToggleResult toggleLike(final String pluginId, final String clientId) throws IOException {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(clientId, "clientId");

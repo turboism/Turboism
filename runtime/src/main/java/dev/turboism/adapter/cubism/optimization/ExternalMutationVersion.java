@@ -79,7 +79,11 @@ public final class ExternalMutationVersion {
         }
     }
 
-    /** Returns the current external mutation version, or {@code 0L} when no counter is published. */
+    /**
+     * Returns the current external mutation version, or {@code 0L} when no counter is published.
+     *
+     * @return the read
+     */
     public static long read() {
         final AtomicLong cached = cachedSystemCounter;
         if (cached != null) {

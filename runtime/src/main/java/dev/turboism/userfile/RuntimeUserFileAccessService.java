@@ -78,6 +78,15 @@ public final class RuntimeUserFileAccessService
     private final Set<PendingRequest> pendingRequests = new HashSet<>();
     private boolean active = true;
 
+    /**
+     * Creates a new {@code RuntimeUserFileAccessService} instance.
+     *
+     * @param pluginId the plugin id
+     * @param permissions the permissions
+     * @param source the source
+     * @param tasks the tasks
+     * @param scope the scope
+     */
     public RuntimeUserFileAccessService(
             final String pluginId,
             final Set<String> permissions,
@@ -87,6 +96,16 @@ public final class RuntimeUserFileAccessService
         this(pluginId, permissions, source, tasks, scope, new CleanupEvidenceCollector(), RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimeUserFileAccessService} instance.
+     *
+     * @param pluginId the plugin id
+     * @param permissions the permissions
+     * @param source the source
+     * @param tasks the tasks
+     * @param scope the scope
+     * @param cleanupEvidence the cleanup evidence
+     */
     public RuntimeUserFileAccessService(
             final String pluginId,
             final Set<String> permissions,
@@ -97,6 +116,17 @@ public final class RuntimeUserFileAccessService
         this(pluginId, permissions, source, tasks, scope, cleanupEvidence, RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimeUserFileAccessService} instance.
+     *
+     * @param pluginId the plugin id
+     * @param permissions the permissions
+     * @param source the source
+     * @param tasks the tasks
+     * @param scope the scope
+     * @param cleanupEvidence the cleanup evidence
+     * @param failureSink the failure sink
+     */
     public RuntimeUserFileAccessService(
             final String pluginId,
             final Set<String> permissions,

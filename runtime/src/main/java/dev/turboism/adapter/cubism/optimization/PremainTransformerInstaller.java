@@ -26,9 +26,13 @@ public final class PremainTransformerInstaller {
 
     /** Lifecycle outcome shared by premain-only transformer installations. */
     public enum LifecycleStatus {
+        /** Installed. */
         INSTALLED,
+        /** Target already loaded. */
         TARGET_ALREADY_LOADED,
+        /** Install failed. */
         INSTALL_FAILED,
+        /** Closed. */
         CLOSED
     }
 
@@ -120,12 +124,20 @@ public final class PremainTransformerInstaller {
             this.current = new AtomicReference<>(initial);
         }
 
-        /** Returns the current lifecycle status. */
+        /**
+         * Returns the current lifecycle status.
+         *
+         * @return the status
+         */
         public LifecycleStatus status() {
             return current.get();
         }
 
-        /** Returns the installed transformer, or {@code null} when installation was declined. */
+        /**
+         * Returns the installed transformer, or {@code null} when installation was declined.
+         *
+         * @return the transformer
+         */
         public T transformer() {
             return transformer;
         }

@@ -55,10 +55,21 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     private final HostConnectionBinding binding;
     private final dev.turboism.sdk.cubism.history.CubismHistory history;
 
+    /**
+     * Creates a new {@code HostSession} instance.
+     *
+     * @param source the source
+     */
     public HostSession(final HostInstanceSource source) {
         this(source, dev.turboism.i18n.CubismHostLocale::resolve);
     }
 
+    /**
+     * Creates a new {@code HostSession} instance.
+     *
+     * @param source the source
+     * @param effectiveLocale the effective locale
+     */
     public HostSession(final HostInstanceSource source, final java.util.Locale effectiveLocale) {
         this(source, fixedLocale(effectiveLocale));
     }
@@ -66,6 +77,10 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     /**
      * Fixed-locale production session with a persistent store for the runtime-owned
      * texture-atlas automatic-layout selection; a null persistence keeps selection in memory.
+     *
+     * @param source the source
+     * @param effectiveLocale the effective locale
+     * @param textureAtlasSelectionPersistence the texture atlas selection persistence
      */
     public HostSession(
             final HostInstanceSource source,
@@ -79,6 +94,9 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      * Production composition: receives the runtime's shared effective-locale source so
      * host-attached UI text resolves the locale that is effective at render time — the
      * host-verified re-resolution supersedes the provisional startup value in place.
+     *
+     * @param source the source
+     * @param effectiveLocale the effective locale
      */
     public HostSession(
             final HostInstanceSource source, final java.util.function.Supplier<java.util.Locale> effectiveLocale) {
@@ -88,6 +106,10 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     /**
      * Production session with a persistent store for the runtime-owned texture-atlas
      * automatic-layout selection; a null persistence keeps selection in memory.
+     *
+     * @param source the source
+     * @param effectiveLocale the effective locale
+     * @param textureAtlasSelectionPersistence the texture atlas selection persistence
      */
     public HostSession(
             final HostInstanceSource source,
@@ -183,6 +205,8 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     /**
      * Refreshes the session from a bootstrap-owned thread. External source, connector, adapter,
      * registration, and connection callbacks always run outside the session lifecycle monitor.
+     *
+     * @return the refresh
      */
     public State refresh() {
         if (!beginTransition(false)) {
@@ -565,7 +589,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         }
     }
 
-    /** Returns a non-closeable trusted composition view while lifecycle ownership stays elsewhere. */
+    /**
+     * Returns a non-closeable trusted composition view while lifecycle ownership stays elsewhere.
+     *
+     * @return the adapter access
+     */
     public RuntimeHostAdapterAccess adapterAccess() {
         return new SessionRuntimeHostAdapterAccess(
                 coordinators.dynamic().view(),

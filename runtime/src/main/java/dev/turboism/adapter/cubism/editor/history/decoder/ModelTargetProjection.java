@@ -45,7 +45,13 @@ public final class ModelTargetProjection {
 
     private ModelTargetProjection() {}
 
-    /** Resolves an exact model or animation source instance into a typed history target. */
+    /**
+     * Resolves an exact model or animation source instance into a typed history target.
+     *
+     * @param resolver the resolver
+     * @param source the source
+     * @return the resolve
+     */
     public static Optional<HistoryTarget> resolve(final VerifiedMemberResolver resolver, final Object source) {
         if (source == null) {
             return Optional.empty();

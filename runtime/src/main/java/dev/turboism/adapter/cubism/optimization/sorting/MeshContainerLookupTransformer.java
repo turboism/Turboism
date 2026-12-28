@@ -74,12 +74,20 @@ public final class MeshContainerLookupTransformer implements ClassFileTransforme
         }
     }
 
-    /** Most recent rejection, or null when none has occurred. */
+    /**
+     * Most recent rejection, or null when none has occurred.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Rewritten classes observed so far. */
+    /**
+     * Rewritten classes observed so far.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }

@@ -26,6 +26,15 @@ public record ThemePackageData(
         Map<String, String> generatorMetadata,
         String readme,
         String license) {
+    /**
+     * Creates a new {@code ThemePackageData} instance.
+     *
+     * @param metadata the metadata
+     * @param colors the colors
+     * @param generatorMetadata the generator metadata
+     * @param readme the readme
+     * @param license the license
+     */
     public ThemePackageData {
         metadata = Objects.requireNonNull(metadata, "metadata");
         colors = immutableMap(colors);

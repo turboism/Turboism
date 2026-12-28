@@ -6,8 +6,19 @@ import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.host.EditorUiFamily;
 import java.util.Objects;
 
-/** Runtime-owned descriptor carrying the contribution owner into host adaptation. */
+/**
+ * Runtime-owned descriptor carrying the contribution owner into host adaptation.
+ *
+ * @param pluginId the plugin id
+ * @param button the button
+ */
 public record BoundingBoxOverlayButtonDescriptor(String pluginId, BoundingBoxOverlayButton button) {
+    /**
+     * Creates a new {@code BoundingBoxOverlayButtonDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param button the button
+     */
     public BoundingBoxOverlayButtonDescriptor {
         pluginId = Requirements.text(pluginId, "pluginId");
         button = Objects.requireNonNull(button, "button");

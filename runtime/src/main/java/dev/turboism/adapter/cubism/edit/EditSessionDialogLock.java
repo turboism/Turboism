@@ -45,6 +45,12 @@ public final class EditSessionDialogLock implements EditSessionUiLock {
     private StatusDialog status;
     private TimerHandle pulseDeadline;
 
+    /**
+     * Creates a new {@code EditSessionDialogLock} instance.
+     *
+     * @param primitives the primitives
+     * @param context the context
+     */
     public EditSessionDialogLock(final EditSessionDialogPrimitives primitives, final EditSessionUiLockContext context) {
         this.primitives = Objects.requireNonNull(primitives, "primitives");
         this.context = Objects.requireNonNull(context, "context");

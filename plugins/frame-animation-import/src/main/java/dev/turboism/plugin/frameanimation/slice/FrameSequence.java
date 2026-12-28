@@ -24,7 +24,15 @@ public final class FrameSequence {
 
     private FrameSequence() {}
 
-    /** Preserves canvas dimensions when the texture budget requires a smaller image. */
+    /**
+     * Preserves canvas dimensions when the texture budget requires a smaller image.
+     *
+     * @param files the files
+     * @param cancelled the cancelled
+     * @param progress the progress
+     * @return the prepare
+     * @throws java.io.IOException if an error occurs
+     */
     public static List<PreparedFrame> prepare(List<File> files, BooleanSupplier cancelled, IntConsumer progress)
             throws IOException {
         if (files.isEmpty()) return List.of();

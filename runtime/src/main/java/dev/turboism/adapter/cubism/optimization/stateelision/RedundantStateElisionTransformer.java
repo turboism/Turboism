@@ -109,32 +109,56 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
         }
     }
 
-    /** Registers a fail-closed action before installing this transformer. */
+    /**
+     * Registers a fail-closed action before installing this transformer.
+     *
+     * @param action the action
+     */
     public void onRejection(final Runnable action) {
         onRejection = Objects.requireNonNull(action, "action");
     }
 
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns successful class rewrites, not method counts. */
+    /**
+     * Returns successful class rewrites, not method counts.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns whether this transformer rewrote the class at least once. */
+    /**
+     * Returns whether this transformer rewrote the class at least once.
+     *
+     * @return {@code true} if rewrote succeeds
+     */
     public boolean rewrote() {
         return rewrote;
     }
 
-    /** Returns the invalidator site-id → method-name map discovered during the last transform. */
+    /**
+     * Returns the invalidator site-id → method-name map discovered during the last transform.
+     *
+     * @return the invalidator names
+     */
     public Map<Integer, String> invalidatorNames() {
         return invalidatorNames;
     }
 
-    /** Returns the number of methods instrumented by the last transform. */
+    /**
+     * Returns the number of methods instrumented by the last transform.
+     *
+     * @return the sites
+     */
     public int sites() {
         return lastSites;
     }

@@ -68,6 +68,7 @@ public final class CanvasCompositeElisionBridge implements AutoCloseable {
     /**
      * Resolves the marker class on the host loader.
      *
+     * @param loader the loader
      * @throws ReflectiveOperationException when the reviewed class is absent
      */
     public CanvasCompositeElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
@@ -82,6 +83,8 @@ public final class CanvasCompositeElisionBridge implements AutoCloseable {
     /**
      * Occupies the slots; production installs arm the consult immediately while
      * validation installs stay disarmed until the workload's leg gate flips.
+     *
+     * @param production whether production is enabled
      */
     public synchronized void install(final boolean production) {
         if (active.get()) throw new IllegalStateException("canvas composite elision already installed");
@@ -225,7 +228,11 @@ public final class CanvasCompositeElisionBridge implements AutoCloseable {
             }
     }
 
-    /** Work counts only; no interaction benefit is inferred from them. */
+    /**
+     * Work counts only; no interaction benefit is inferred from them.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         final Map<String, Long> result = new java.util.LinkedHashMap<>();
         result.put("calls", paintCalls + fillCalls);

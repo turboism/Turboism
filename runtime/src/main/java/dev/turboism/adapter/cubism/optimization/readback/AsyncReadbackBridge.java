@@ -133,7 +133,11 @@ public final class AsyncReadbackBridge {
 
     private AsyncReadbackBridge() {}
 
-    /** An active pipeline can need a second paint to present the latest parameter value. */
+    /**
+     * An active pipeline can need a second paint to present the latest parameter value.
+     *
+     * @return {@code true} if is active
+     */
     public static boolean isActive() {
         return active.get();
     }
@@ -170,6 +174,15 @@ public final class AsyncReadbackBridge {
      * <p>Called from rewritten JOGL bytecode with the operands already on the stack. The receiver
      * is typed {@link Object} so this module needs no JOGL dependency; a {@code GL} is assignable
      * to it, so the call site verifies.</p>
+     *
+     * @param gl the gl
+     * @param x the x-coordinate
+     * @param y the y-coordinate
+     * @param width the width
+     * @param height the height
+     * @param format the format
+     * @param type the type
+     * @param destination the destination
      */
     public static void read(
             final Object gl,
@@ -630,7 +643,11 @@ public final class AsyncReadbackBridge {
         dragBypassed.reset();
     }
 
-    /** Work counters for diagnostics; no host object is retained. */
+    /**
+     * Work counters for diagnostics; no host object is retained.
+     *
+     * @return the snapshot
+     */
     public static Map<String, Long> snapshot() {
         final Map<String, Long> values = new LinkedHashMap<>();
         values.put("active", active.get() ? 1L : 0L);

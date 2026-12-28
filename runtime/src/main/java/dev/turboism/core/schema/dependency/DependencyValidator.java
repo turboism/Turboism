@@ -15,6 +15,7 @@ public final class DependencyValidator extends AbstractJsonValidator {
 
     private static final Set<String> ALLOWED_FIELDS = Set.of("id", "version", "type", "ordering", "reason");
 
+    /** Creates a new {@code DependencyValidator} instance. */
     public DependencyValidator() {
         super("turboism.dependency", "DEPENDENCY", 1, ALLOWED_FIELDS);
     }

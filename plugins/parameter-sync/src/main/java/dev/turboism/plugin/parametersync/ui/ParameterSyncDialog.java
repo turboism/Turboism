@@ -44,21 +44,42 @@ import javax.swing.table.AbstractTableModel;
  */
 public class ParameterSyncDialog extends JDialog {
 
+    /** Model. */
     private final CubismModel model;
+    /** Rule set. */
     private final SyncRuleSet ruleSet;
+    /** On save rules. */
     private final RuleSaveCallback onSaveRules;
+    /** I18n. */
     private final PluginLocalization i18n;
 
+    /** Global enabled check. */
     private final JCheckBox globalEnabledCheck;
+    /** Count label. */
     private final JLabel countLabel;
+    /** Search field. */
     private final JTextField searchField;
 
+    /** All rows. */
     private final List<ParamRow> allRows = new ArrayList<>();
+    /** Filtered rows. */
     private final List<ParamRow> filteredRows = new ArrayList<>();
+    /** Table model. */
     private final ParamTableModel tableModel;
+    /** Table. */
     private final JTable table;
+    /** Parameter value subscription. */
     private volatile Registration parameterValueSubscription;
 
+    /**
+     * Creates a new {@code ParameterSyncDialog} instance.
+     *
+     * @param model the model
+     * @param focusedParamId the focused param id
+     * @param ruleSet the rule set
+     * @param onSaveRules the on save rules
+     * @param i18n the i18n
+     */
     public ParameterSyncDialog(
             final CubismModel model,
             final String focusedParamId,
@@ -303,17 +324,29 @@ public class ParameterSyncDialog extends JDialog {
         }
     }
 
-    /** Returns the parameter selection table. */
+    /**
+     * Returns the parameter selection table.
+     *
+     * @return the table
+     */
     public JTable table() {
         return table;
     }
 
-    /** Returns the model-wide synchronization checkbox. */
+    /**
+     * Returns the model-wide synchronization checkbox.
+     *
+     * @return the global enabled check
+     */
     public JCheckBox globalEnabledCheck() {
         return globalEnabledCheck;
     }
 
-    /** Returns the selected parameter count label. */
+    /**
+     * Returns the selected parameter count label.
+     *
+     * @return the count label
+     */
     public JLabel countLabel() {
         return countLabel;
     }

@@ -8,14 +8,22 @@ package dev.turboism.mapping.verification;
  * and an unparsable class file.
  */
 public enum StaticVerificationStatus {
+    /** Verified static. */
     VERIFIED_STATIC,
+    /** Artifact mismatch. */
     ARTIFACT_MISMATCH,
+    /** Class missing. */
     CLASS_MISSING,
+    /** Member missing. */
     MEMBER_MISSING,
+    /** Descriptor mismatch. */
     DESCRIPTOR_MISMATCH,
+    /** Access mismatch. */
     ACCESS_MISMATCH,
     /** The declared superclass or interface does not match the selector. */
     SUPERTYPE_MISMATCH,
+    /** Duplicate alias. */
     DUPLICATE_ALIAS,
+    /** Invalid class file. */
     INVALID_CLASS_FILE
 }

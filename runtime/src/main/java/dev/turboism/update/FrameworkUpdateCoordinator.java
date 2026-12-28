@@ -45,15 +45,31 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
      * Cubism launch. {@code CANCELLED} and {@code FAILED} are terminal for the attempt.</p>
      */
     public enum State {
+        /** Idle. */
         IDLE,
+        /** Downloading. */
         DOWNLOADING,
+        /** Staged. */
         STAGED,
+        /** Apply pending. */
         APPLY_PENDING,
+        /** Cancelled. */
         CANCELLED,
+        /** Failed. */
         FAILED
     }
 
-    /** Immutable view for UI code. */
+    /**
+     * Immutable view for UI code.
+     *
+     * @param state the state
+     * @param version the version
+     * @param bytesDownloaded the bytes downloaded
+     * @param bytesToDownload the bytes to download
+     * @param bytesVerified the bytes verified
+     * @param bytesTotal the bytes total
+     * @param message the message
+     */
     public record Status(
             State state,
             String version,
@@ -62,6 +78,17 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
             long bytesVerified,
             long bytesTotal,
             Optional<String> message) {
+        /**
+         * Creates a new {@code Status} instance.
+         *
+         * @param state the state
+         * @param version the version
+         * @param bytesDownloaded the bytes downloaded
+         * @param bytesToDownload the bytes to download
+         * @param bytesVerified the bytes verified
+         * @param bytesTotal the bytes total
+         * @param message the message
+         */
         public Status {
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(version, "version");
@@ -442,7 +469,11 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
         }
     }
 
-    /** Back to IDLE after a terminal state, so a later check can start fresh. Never valid while applying. */
+    /**
+     * Back to IDLE after a terminal state, so a later check can start fresh. Never valid while applying.
+     *
+     * @return the reset
+     */
     public Status reset() {
         final Status next;
         final RuntimeEventBroker broker;

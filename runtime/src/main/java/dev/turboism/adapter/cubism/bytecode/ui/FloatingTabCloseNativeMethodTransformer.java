@@ -36,6 +36,16 @@ public final class FloatingTabCloseNativeMethodTransformer implements ClassFileT
     private final String paletteFieldDescriptor;
     private final ClassLoader expectedClassLoader;
 
+    /**
+     * Creates a new {@code FloatingTabCloseNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param paletteFieldName the palette field name
+     * @param paletteFieldDescriptor the palette field descriptor
+     * @param expectedClassLoader the expected class loader
+     */
     public FloatingTabCloseNativeMethodTransformer(
             final String ownerInternalName,
             final String methodName,

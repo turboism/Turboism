@@ -12,7 +12,26 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Exact selector tuple recovered from the reviewed legacy 5.2/5.3 path. */
+/**
+ * Exact selector tuple recovered from the reviewed legacy 5.2/5.3 path.
+ *
+ * @param meshEditorOwner the mesh editor owner
+ * @param mirrorPointMethod the mirror point method
+ * @param mirrorAxisPointMethod the mirror axis point method
+ * @param mirrorPointDescriptor the mirror point descriptor
+ * @param mirrorHitMethod the mirror hit method
+ * @param mirrorHitDescriptor the mirror hit descriptor
+ * @param mirrorWidgetOwner the mirror widget owner
+ * @param mirrorWidgetMethod the mirror widget method
+ * @param mirrorWidgetDescriptor the mirror widget descriptor
+ * @param mirrorAxisDrawOwner the mirror axis draw owner
+ * @param mirrorAxisDrawMethod the mirror axis draw method
+ * @param mirrorAxisDrawDescriptor the mirror axis draw descriptor
+ * @param legacyAxisDraw the legacy axis draw
+ * @param toolEligibility the tool eligibility
+ * @param selectedPointMove the selected point move
+ * @param linkedDeletion the linked deletion
+ */
 public record MeshMirrorHostProfile(
         String meshEditorOwner,
         String mirrorPointMethod,
@@ -42,10 +61,21 @@ public record MeshMirrorHostProfile(
     static final String INPUT_METHOD = "onInputEvent";
     static final String INPUT_DESCRIPTOR = hostSymbol("inputDescriptor");
 
-    /** Exact 5.2.x selector for the native mirror/subtool eligibility predicate. */
+    /**
+     * Exact 5.2.x selector for the native mirror/subtool eligibility predicate.
+     *
+     * @param method the method
+     * @param descriptor the descriptor
+     */
     public record ToolEligibility(String method, String descriptor) {}
 
-    /** Exact 5.2.x selected-point movement loop that 5.3.x extends with counterparts. */
+    /**
+     * Exact 5.2.x selected-point movement loop that 5.3.x extends with counterparts.
+     *
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     */
     public record SelectedPointMove(String owner, String method, String descriptor) {}
 
     /**
@@ -53,6 +83,14 @@ public record MeshMirrorHostProfile(
      * mirror-axis draw inside the guide-rendering pass {@code C()} instead of a
      * dedicated {@code a(F,Z,F,CColor)V} method, so the transformer intercepts
      * the {@code callOrdinal}-th matching draw-line call inside that pass.
+     *
+     * @param enclosingOwner the enclosing owner
+     * @param enclosingMethod the enclosing method
+     * @param enclosingDescriptor the enclosing descriptor
+     * @param callOwner the call owner
+     * @param callMethod the call method
+     * @param callDescriptor the call descriptor
+     * @param callOrdinal the call ordinal
      */
     public record LegacyAxisDraw(
             String enclosingOwner,
@@ -70,6 +108,31 @@ public record MeshMirrorHostProfile(
      * <p>Each action names the enclosing method to transform plus the inner call to
      * intercept inside it. Interception is used rather than a fixed offset so the
      * injected step lands exactly where the host is about to delete.
+     *
+     * @param pointActionOwner the point action owner
+     * @param pointActionMethod the point action method
+     * @param pointActionDescriptor the point action descriptor
+     * @param pointDeleteOwner the point delete owner
+     * @param pointDeleteMethod the point delete method
+     * @param pointDeleteDescriptor the point delete descriptor
+     * @param edgeActionOwner the edge action owner
+     * @param edgeActionMethod the edge action method
+     * @param edgeActionDescriptor the edge action descriptor
+     * @param edgeUndoOwner the edge undo owner
+     * @param edgeUndoMethod the edge undo method
+     * @param edgeUndoDescriptor the edge undo descriptor
+     * @param edgeRemoveOwner the edge remove owner
+     * @param edgeRemoveMethod the edge remove method
+     * @param edgeRemoveDescriptor the edge remove descriptor
+     * @param eraserActionOwner the eraser action owner
+     * @param eraserActionMethod the eraser action method
+     * @param eraserActionDescriptor the eraser action descriptor
+     * @param eraserRemoveOwner the eraser remove owner
+     * @param eraserRemoveMethod the eraser remove method
+     * @param eraserRemoveDescriptor the eraser remove descriptor
+     * @param eraserPointRemoveOwner the eraser point remove owner
+     * @param eraserPointRemoveMethod the eraser point remove method
+     * @param eraserPointRemoveDescriptor the eraser point remove descriptor
      */
     public record LinkedDeletion(
             String pointActionOwner,
@@ -97,7 +160,22 @@ public record MeshMirrorHostProfile(
             String eraserPointRemoveMethod,
             String eraserPointRemoveDescriptor) {}
 
-    /** Keeps the twelve-argument shape used by hosts that need no linked-deletion backport. */
+    /**
+     * Keeps the twelve-argument shape used by hosts that need no linked-deletion backport.
+     *
+     * @param meshEditorOwner the mesh editor owner
+     * @param mirrorPointMethod the mirror point method
+     * @param mirrorAxisPointMethod the mirror axis point method
+     * @param mirrorPointDescriptor the mirror point descriptor
+     * @param mirrorHitMethod the mirror hit method
+     * @param mirrorHitDescriptor the mirror hit descriptor
+     * @param mirrorWidgetOwner the mirror widget owner
+     * @param mirrorWidgetMethod the mirror widget method
+     * @param mirrorWidgetDescriptor the mirror widget descriptor
+     * @param mirrorAxisDrawOwner the mirror axis draw owner
+     * @param mirrorAxisDrawMethod the mirror axis draw method
+     * @param mirrorAxisDrawDescriptor the mirror axis draw descriptor
+     */
     public MeshMirrorHostProfile(
             final String meshEditorOwner,
             final String mirrorPointMethod,
@@ -146,7 +224,12 @@ public record MeshMirrorHostProfile(
     /** Table flag id reporting whether the generation needs the linked-deletion backport. */
     private static final String LINKED_DELETION_BACKPORT_FLAG = "linkedDeletion";
 
-    /** Returns the exact reviewed selector profile for the artifact, if it is supported. */
+    /**
+     * Returns the exact reviewed selector profile for the artifact, if it is supported.
+     *
+     * @param artifact the artifact
+     * @return the for artifact
+     */
     public static Optional<MeshMirrorHostProfile> forArtifact(final HostArtifactDigest artifact) {
         return ReviewedHostArtifacts.cubismVersionOf(artifact).flatMap(MeshMirrorHostProfile::forReviewedVersion);
     }
@@ -156,6 +239,9 @@ public record MeshMirrorHostProfile(
      * independently of the whole-artifact digest. Callers must still verify the
      * pinned class digests in {@link #targetClasses()} against the actual
      * artifact — the version alone is never proof.
+     *
+     * @param version the version
+     * @return the for reviewed version
      */
     public static Optional<MeshMirrorHostProfile> forReviewedVersion(final String version) {
         Objects.requireNonNull(version, "version");
@@ -169,19 +255,30 @@ public record MeshMirrorHostProfile(
      * Target classes this hook transforms or calls into, keyed by internal name,
      * for every reviewed generation. The 5.2.x generations additionally name the
      * linked-deletion action and edit-mode classes their backport weaves.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;
     }
 
-    /** Returns required host method signatures for structural admission of a reviewed version. */
+    /**
+     * Returns required host method signatures for structural admission of a reviewed version.
+     *
+     * @param version the version
+     * @return the required methods for version
+     */
     public static List<ReviewedHostContract.MethodSignatureSpec> requiredMethodsForVersion(final String version) {
         return forReviewedVersion(version)
                 .map(MeshMirrorHostProfile::requiredMethods)
                 .orElse(List.of());
     }
 
-    /** Returns required host method signatures that distinguish this profile across generations. */
+    /**
+     * Returns required host method signatures that distinguish this profile across generations.
+     *
+     * @return the required methods
+     */
     public List<ReviewedHostContract.MethodSignatureSpec> requiredMethods() {
         final List<ReviewedHostContract.MethodSignatureSpec> methods = new ArrayList<>();
         methods.add(new ReviewedHostContract.MethodSignatureSpec(

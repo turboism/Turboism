@@ -32,6 +32,21 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Cla
     private final int injectionPoint;
     private final int[] sourceLocals;
 
+    /**
+     * Creates a new {@code ObjectContextMenuAppendNativeMethodTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param appendOwnerInternalName the append owner internal name
+     * @param appendMethodName the append method name
+     * @param appendDescriptor the append descriptor
+     * @param location the location
+     * @param expectedAppendPoints the expected append points
+     * @param injectionPoint the injection point
+     * @param sourceLocals the source locals
+     */
     public ObjectContextMenuAppendNativeMethodTransformer(
             final String ownerInternalName,
             final String methodName,

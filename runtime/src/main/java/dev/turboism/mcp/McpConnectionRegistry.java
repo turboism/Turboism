@@ -64,6 +64,10 @@ public final class McpConnectionRegistry implements AutoCloseable {
      * Replaces the owner's prior publication and returns a generation-bound revocation handle.
      * A second publisher is rejected so a consumer can never be silently redirected to another
      * plugin's endpoint.
+     *
+     * @param ownerPluginId the owner plugin id
+     * @param connection the connection
+     * @return the publish
      */
     public Registration publish(final String ownerPluginId, final McpHttpConnection connection) {
         final long publicationGeneration;
@@ -109,6 +113,9 @@ public final class McpConnectionRegistry implements AutoCloseable {
      * subsequent publish and revoke in publication order through the attached
      * {@link RuntimeEventBroker}. Callbacks always run outside the registry monitor so reentrant
      * reads such as {@link #current()} never deadlock.
+     *
+     * @param listener the listener
+     * @return the subscribe
      */
     public Registration subscribe(final Consumer<Optional<McpHttpConnection>> listener) {
         final Consumer<Optional<McpHttpConnection>> target = Objects.requireNonNull(listener, "listener");

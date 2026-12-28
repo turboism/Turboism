@@ -25,6 +25,9 @@ import java.util.Optional;
  *   covered by an opaque {@code GLJPanel} subtree, in which case the fill is
  *   provably invisible overdraw;</li>
  * </ul>
+ *
+ * @param version the version
+ * @param digest the digest
  */
 public record CanvasCompositeElisionTarget(String version, HostArtifactDigest digest) {
 
@@ -58,7 +61,12 @@ public record CanvasCompositeElisionTarget(String version, HostArtifactDigest di
     /** Host widget subtree marker the bridge searches for. */
     public static final String GL_PANEL_OWNER = "com/jogamp/opengl/awt/GLJPanel";
 
-    /** Returns the reviewed target for a host artifact digest, or empty. */
+    /**
+     * Returns the reviewed target for a host artifact digest, or empty.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<CanvasCompositeElisionTarget> of(final HostArtifactDigest digest) {
         if (digest == null) {
             return Optional.empty();

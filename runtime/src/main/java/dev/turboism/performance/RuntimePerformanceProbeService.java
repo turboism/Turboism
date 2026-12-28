@@ -50,19 +50,32 @@ import java.util.function.Consumer;
  */
 public final class RuntimePerformanceProbeService implements PerformanceProbeService, AutoCloseable {
 
+    /** Chart cpu. */
     public static final String CHART_CPU = "cpu";
+    /** Chart fps. */
     public static final String CHART_FPS = "fps";
+    /** Chart heap. */
     public static final String CHART_HEAP = "heap";
+    /** Chart nonheap. */
     public static final String CHART_NONHEAP = "nonheap";
+    /** Chart memory. */
     public static final String CHART_MEMORY = "memory";
+    /** Chart frames. */
     public static final String CHART_FRAMES = "frames";
+    /** Chart gc. */
     public static final String CHART_GC = "gc";
 
+    /** Series cpu. */
     public static final String SERIES_CPU = "CPU %";
+    /** Series fps. */
     public static final String SERIES_FPS = "FPS";
+    /** Series heap. */
     public static final String SERIES_HEAP = "JVM Heap";
+    /** Series nonheap. */
     public static final String SERIES_NONHEAP = "JVM Non-Heap";
+    /** Series frames. */
     public static final String SERIES_FRAMES = "Rendered Frames";
+    /** Series gc pause. */
     public static final String SERIES_GC_PAUSE = "GC Pause";
 
     /** Rolling window capacity; the displayed window is the last maxPoints (>= 120 at 1s). */
@@ -106,6 +119,13 @@ public final class RuntimePerformanceProbeService implements PerformanceProbeSer
     private long lastCpuTimeNanos = -1L;
     private long lastCpuSampleNanos = -1L;
 
+    /**
+     * Creates a new {@code RuntimePerformanceProbeService} instance.
+     *
+     * @param pluginId the plugin id
+     * @param permissionChecker the permission checker
+     * @param clock the clock
+     */
     public RuntimePerformanceProbeService(
             final String pluginId, final PermissionChecker permissionChecker, final Clock clock) {
         this(pluginId, permissionChecker, clock, ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class));

@@ -25,13 +25,24 @@ public final class RecoveryBackups {
     /** Predicate deciding whether the existing bytes on disk are already readable by this build. */
     @FunctionalInterface
     public interface ByteValidator {
-        /** Returns {@code true} if {@code bytes} represent a valid readable document. */
+        /**
+         * Returns {@code true} if {@code bytes} represent a valid readable document.
+         *
+         * @param bytes the bytes
+         * @return {@code true} if is readable
+         * @throws java.lang.Exception if an error occurs
+         */
         boolean isReadable(byte[] bytes) throws Exception;
     }
 
     private RecoveryBackups() {}
 
-    /** Returns the bounded recovery sibling path ({@code <filename>.corrupt.bak}) for {@code path}. */
+    /**
+     * Returns the bounded recovery sibling path ({@code <filename>.corrupt.bak}) for {@code path}.
+     *
+     * @param path the path
+     * @return the sibling of
+     */
     public static Path siblingOf(final Path path) {
         Objects.requireNonNull(path, "path");
         final Path fileName = path.getFileName();
@@ -46,6 +57,10 @@ public final class RecoveryBackups {
      * sibling, best effort.
      *
      * @return {@code true} if a recovery image was written, {@code false} otherwise
+     * @param confinementRoot the confinement root
+     * @param source the source
+     * @param maxBytes the max bytes
+     * @param options the options
      */
     public static boolean preserveUnreadable(
             final Path confinementRoot, final Path source, final long maxBytes, final WriteOptions options) {
@@ -58,6 +73,11 @@ public final class RecoveryBackups {
      * best effort.
      *
      * @return {@code true} if a recovery image was written, {@code false} otherwise
+     * @param confinementRoot the confinement root
+     * @param source the source
+     * @param maxBytes the max bytes
+     * @param options the options
+     * @param validator the validator
      */
     public static boolean preserveIfUnreadable(
             final Path confinementRoot,
@@ -74,6 +94,12 @@ public final class RecoveryBackups {
      * invoking {@code onFailure} if reading or writing fails, best effort.
      *
      * @return {@code true} if a recovery image was written, {@code false} otherwise
+     * @param confinementRoot the confinement root
+     * @param source the source
+     * @param maxBytes the max bytes
+     * @param options the options
+     * @param validator the validator
+     * @param onFailure the on failure
      */
     public static boolean preserveIfUnreadable(
             final Path confinementRoot,

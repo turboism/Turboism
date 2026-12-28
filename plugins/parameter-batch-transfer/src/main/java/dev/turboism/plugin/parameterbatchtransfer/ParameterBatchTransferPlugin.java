@@ -45,11 +45,16 @@ import javax.swing.SwingUtilities;
  */
 public final class ParameterBatchTransferPlugin implements CubismPlugin {
 
+    /** Action id. */
     public static final String ACTION_ID = "parameter.batchTransfer.open";
+    /** Context menu deformer id. */
     public static final String CONTEXT_MENU_DEFORMER_ID = "parameter.batchTransfer.deformer";
+    /** Context menu part id. */
     public static final String CONTEXT_MENU_PART_ID = "parameter.batchTransfer.part";
 
+    /** Context menu workspace id. */
     public static final String CONTEXT_MENU_WORKSPACE_ID = "parameter.batchTransfer.workspace";
+
     private static final String TRANSACTION_LABEL = "Batch Transfer Parameters";
     private static final int PROGRESS_OWNER_THRESHOLD = 16;
     private static final String KEY_DIALOG_TITLE = "dialog.title";
@@ -72,6 +77,7 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
     private UiScheduler uiScheduler;
     private volatile boolean enabled;
 
+    /** Creates a new {@code ParameterBatchTransferPlugin} instance. */
     public ParameterBatchTransferPlugin() {
         // service is created in init() once the plugin logger is available
     }

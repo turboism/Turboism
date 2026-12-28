@@ -35,6 +35,7 @@ package dev.turboism.plugin.turbomesh.domain.model;
  * @param edgeDpToleranceUv Douglas–Peucker tolerance for traced chains, in UV units
  * @param edgeStitchCells maximum gap, in mask cells, bridged when stitching two dead-end
  *     chain tips that continue each other's direction; 0 disables stitching
+ * @param bleedMarginPx the bleed margin px
  */
 public record PlacementSettings(
         double maxBoundarySpacingUv,
@@ -71,7 +72,28 @@ public record PlacementSettings(
     /** Default gap radius (mask cells) for end-to-end stitching of fragmented chains. */
     public static final int DEFAULT_EDGE_STITCH_CELLS = 6;
 
-    /** Legacy 18-argument constructor preserving default bleed margin. */
+    /**
+     * Legacy 18-argument constructor preserving default bleed margin.
+     *
+     * @param maxBoundarySpacingUv the max boundary spacing uv
+     * @param interiorSpacingUv the interior spacing uv
+     * @param minSpacingUv the min spacing uv
+     * @param interiorMarginUv the interior margin uv
+     * @param sagittaUv the sagitta uv
+     * @param collinearTurnRadians the collinear turn radians
+     * @param tipTurnRadians the tip turn radians
+     * @param splitAspect the split aspect
+     * @param minRegionCells the min region cells
+     * @param maxDepth the max depth
+     * @param rasterMaxDim the raster max dim
+     * @param maxPoints the max points
+     * @param seed the seed
+     * @param edgeMinContrast the edge min contrast
+     * @param edgeColorDistance the edge color distance
+     * @param edgeMinLengthUv the edge min length uv
+     * @param edgeDpToleranceUv the edge dp tolerance uv
+     * @param edgeStitchCells the edge stitch cells
+     */
     public PlacementSettings(
             final double maxBoundarySpacingUv,
             final double interiorSpacingUv,
@@ -113,6 +135,29 @@ public record PlacementSettings(
                 DEFAULT_BLEED_MARGIN_PX);
     }
 
+    /**
+     * Creates a new {@code PlacementSettings} instance.
+     *
+     * @param maxBoundarySpacingUv the max boundary spacing uv
+     * @param interiorSpacingUv the interior spacing uv
+     * @param minSpacingUv the min spacing uv
+     * @param interiorMarginUv the interior margin uv
+     * @param sagittaUv the sagitta uv
+     * @param collinearTurnRadians the collinear turn radians
+     * @param tipTurnRadians the tip turn radians
+     * @param splitAspect the split aspect
+     * @param minRegionCells the min region cells
+     * @param maxDepth the max depth
+     * @param rasterMaxDim the raster max dim
+     * @param maxPoints the max points
+     * @param seed the seed
+     * @param edgeMinContrast the edge min contrast
+     * @param edgeColorDistance the edge color distance
+     * @param edgeMinLengthUv the edge min length uv
+     * @param edgeDpToleranceUv the edge dp tolerance uv
+     * @param edgeStitchCells the edge stitch cells
+     * @param bleedMarginPx the bleed margin px
+     */
     public PlacementSettings {
         if (!(maxBoundarySpacingUv > 0.0) || !(interiorSpacingUv > 0.0)) {
             throw new IllegalArgumentException("spacing settings must be positive");
@@ -144,7 +189,11 @@ public record PlacementSettings(
         }
     }
 
-    /** Sensible defaults for a sparse, curvature-driven re-placement. */
+    /**
+     * Sensible defaults for a sparse, curvature-driven re-placement.
+     *
+     * @return the defaults
+     */
     public static PlacementSettings defaults() {
         return new PlacementSettings(
                 0.12,
@@ -208,7 +257,17 @@ public record PlacementSettings(
                 maxBoundarySpacingUv, interiorSpacingUv, minSpacingUv, sagittaUv, maxPoints, bleedMarginPx);
     }
 
-    /** Copies settings with density, contour fit, vertex cap, and bleed margin replaced. */
+    /**
+     * Copies settings with density, contour fit, vertex cap, and bleed margin replaced.
+     *
+     * @param maxBoundarySpacingUv the max boundary spacing uv
+     * @param interiorSpacingUv the interior spacing uv
+     * @param minSpacingUv the min spacing uv
+     * @param sagittaUv the sagitta uv
+     * @param maxPoints the max points
+     * @param bleedMarginPx the bleed margin px
+     * @return the updated instance with native params
+     */
     public PlacementSettings withNativeParams(
             final double maxBoundarySpacingUv,
             final double interiorSpacingUv,
@@ -246,7 +305,11 @@ public record PlacementSettings(
         return PropertyOverrides.doubleProperty(name, fallback, min, max);
     }
 
-    /** System-property overrides kept for bring-up; the settings dialog lands separately. */
+    /**
+     * System-property overrides kept for bring-up; the settings dialog lands separately.
+     *
+     * @return the from system properties
+     */
     public static PlacementSettings fromSystemProperties() {
         final PlacementSettings base = defaults();
         return new PlacementSettings(

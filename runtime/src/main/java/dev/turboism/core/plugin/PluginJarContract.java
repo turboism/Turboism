@@ -227,7 +227,9 @@ public final class PluginJarContract {
      * stable violation {@link #code()} and the attributed {@link #path()}.
      */
     public static final class PluginJarContractException extends Exception {
+        /** Code. */
         private final String code;
+        /** Path. */
         private final String path;
 
         private PluginJarContractException(final String code, final String message, final String path) {

@@ -16,7 +16,9 @@ import org.objectweb.asm.*;
 public final class MeshInterpolationTransformer implements TargetedClassFileTransformer {
 
     static final String CONTRACT_ID = "mesh-interpolation";
+    /** Owner. */
     public static final String OWNER = NativeMeshInterpolationBridge.EXTENSION.replace('.', '/');
+
     private static final java.util.Map<String, java.util.List<String>> REVIEWED_CLASSES =
             dev.turboism.adapter.cubism.optimization.TargetClassTable.load("mesh-interpolation");
 
@@ -31,14 +33,32 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
     private final boolean optimizeInterpolation;
     private final Set<String> targetInternalNames;
 
+    /**
+     * Creates a new {@code MeshInterpolationTransformer} instance.
+     *
+     * @param diagnostic the diagnostic
+     */
     public MeshInterpolationTransformer(Consumer<String> diagnostic) {
         this(diagnostic, false);
     }
 
+    /**
+     * Creates a new {@code MeshInterpolationTransformer} instance.
+     *
+     * @param diagnostic the diagnostic
+     * @param projectSerializedCache whether project serialized cache is enabled
+     */
     public MeshInterpolationTransformer(Consumer<String> diagnostic, boolean projectSerializedCache) {
         this(diagnostic, projectSerializedCache, true);
     }
 
+    /**
+     * Creates a new {@code MeshInterpolationTransformer} instance.
+     *
+     * @param diagnostic the diagnostic
+     * @param projectSerializedCache whether project serialized cache is enabled
+     * @param optimizeInterpolation whether optimize interpolation is enabled
+     */
     public MeshInterpolationTransformer(
             Consumer<String> diagnostic, boolean projectSerializedCache, boolean optimizeInterpolation) {
         this.diagnostic = java.util.Objects.requireNonNull(diagnostic);
@@ -117,7 +137,12 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
         }
     }
 
-    /** Returns the reviewed method shape produced when {@link #patch} transforms {@code reference}. */
+    /**
+     * Returns the reviewed method shape produced when {@link #patch} transforms {@code reference}.
+     *
+     * @param reference the reference
+     * @return the composed shape
+     */
     public static java.util.List<String> composedShape(byte[] reference) {
         return dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.resolveExpected(
                 CONTRACT_ID,

@@ -21,12 +21,20 @@ public final class FloatArrayParseBridge implements AutoCloseable {
 
     private static volatile boolean configuredDefault;
 
-    /** Sets the startup-configured default when the diagnostic system property is absent. */
+    /**
+     * Sets the startup-configured default when the diagnostic system property is absent.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
     }
 
-    /** True when enabled by diagnostic property or global startup configuration. */
+    /**
+     * True when enabled by diagnostic property or global startup configuration.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         final String value = System.getProperty(ENABLE_PROPERTY);
         return value == null ? configuredDefault : Boolean.parseBoolean(value);
@@ -39,7 +47,11 @@ public final class FloatArrayParseBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
     private Properties installedProperties;
 
-    /** Installs one callback/statistics pair; lifetime is owned by the bootstrap installer. */
+    /**
+     * Installs one callback/statistics pair; lifetime is owned by the bootstrap installer.
+     *
+     * @return the install
+     */
     public synchronized Registration install() {
         if (active.get()) throw new IllegalStateException("float array bridge already installed");
         Properties properties = HostSlotRegistry.backingProperties();
@@ -79,7 +91,11 @@ public final class FloatArrayParseBridge implements AutoCloseable {
         return null;
     }
 
-    /** Reports actual token hits/parses, not inferred CPU time or allocation savings. */
+    /**
+     * Reports actual token hits/parses, not inferred CPU time or allocation savings.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         Map<String, Long> result = new HashMap<>(cache.snapshot());
         result.put("active", active.get() ? 1L : 0L);

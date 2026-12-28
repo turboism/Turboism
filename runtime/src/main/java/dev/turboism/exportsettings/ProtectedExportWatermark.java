@@ -89,7 +89,17 @@ public final class ProtectedExportWatermark {
 
     private ProtectedExportWatermark() {}
 
-    /** Extraction outcome from one watermark channel (geometric or texture). */
+    /**
+     * Extraction outcome from one watermark channel (geometric or texture).
+     *
+     * @param detected whether detected is enabled
+     * @param flags the flags
+     * @param tagHex the tag hex
+     * @param coveredBits the covered bits
+     * @param totalVotes the total votes
+     * @param confidence the confidence
+     * @param failureReason the failure reason
+     */
     public record ExtractionResult(
             boolean detected,
             int flags,
@@ -99,7 +109,14 @@ public final class ProtectedExportWatermark {
             double confidence,
             String failureReason) {
 
-        /** Returns true when this extraction matches the expected {@code payload}, {@code secret}, and {@code flags}. */
+        /**
+         * Returns true when this extraction matches the expected {@code payload}, {@code secret}, and {@code flags}.
+         *
+         * @param payload the payload
+         * @param secret the secret
+         * @param expectedFlags the expected flags
+         * @return {@code true} if matches
+         */
         public boolean matches(final String payload, final String secret, final int expectedFlags) {
             if (!detected || flags != expectedFlags) {
                 return false;
@@ -108,13 +125,31 @@ public final class ProtectedExportWatermark {
         }
     }
 
-    /** Summary of one embedding pass over a `.moc3` binary. */
+    /**
+     * Summary of one embedding pass over a `.moc3` binary.
+     *
+     * @param eligibleCoords the eligible coords
+     * @param modifiedCoords the modified coords
+     * @param coveredBits the covered bits
+     */
     public record GeometricEmbedStats(int eligibleCoords, int modifiedCoords, int coveredBits) {}
 
-    /** Summary of one embedding pass over a `.png` texture. */
+    /**
+     * Summary of one embedding pass over a `.png` texture.
+     *
+     * @param eligiblePixels the eligible pixels
+     * @param modifiedPixels the modified pixels
+     * @param coveredBits the covered bits
+     */
     public record TextureEmbedStats(int eligiblePixels, int modifiedPixels, int coveredBits) {}
 
-    /** Computes the canonical 48-bit (12-hex-char) watermark tag from payload and optional secret. */
+    /**
+     * Computes the canonical 48-bit (12-hex-char) watermark tag from payload and optional secret.
+     *
+     * @param payload the payload
+     * @param secret the secret
+     * @return the compute tag hex
+     */
     public static String computeTagHex(final String payload, final String secret) {
         final String cleanPayload = payload == null ? "" : payload.strip();
         final String cleanSecret = secret == null ? "" : secret.strip();
@@ -123,7 +158,14 @@ public final class ProtectedExportWatermark {
         return HexFormat.of().formatHex(digest, 0, TAG_BYTES);
     }
 
-    /** Builds the 12-byte (96-bit) authenticated watermark frame. */
+    /**
+     * Builds the 12-byte (96-bit) authenticated watermark frame.
+     *
+     * @param payload the payload
+     * @param secret the secret
+     * @param flags the flags
+     * @return the built frame
+     */
     public static byte[] buildFrame(final String payload, final String secret, final int flags) {
         final byte[] frame = new byte[FRAME_BYTES];
         frame[0] = (byte) MAGIC_HI;
@@ -233,7 +275,12 @@ public final class ProtectedExportWatermark {
         return new GeometricEmbedStats(eligible, modified, countTrue(covered));
     }
 
-    /** Blindly extracts and authenticates the geometric watermark from raw {@code .moc3} bytes. */
+    /**
+     * Blindly extracts and authenticates the geometric watermark from raw {@code .moc3} bytes.
+     *
+     * @param mocBytes the moc bytes
+     * @return the extract from moc3
+     */
     public static ExtractionResult extractFromMoc3(final byte[] mocBytes) {
         if (!Moc3Binary.hasMoc3Magic(mocBytes)) {
             return notDetected("not-moc3");
@@ -367,7 +414,14 @@ public final class ProtectedExportWatermark {
         return new TextureEmbedStats(eligible, modified, countTrue(covered));
     }
 
-    /** Embeds the 96-bit authenticated frame into opaque pixels of {@code pngPath} via tiled Blue-LSB parity. */
+    /**
+     * Embeds the 96-bit authenticated frame into opaque pixels of {@code pngPath} via tiled Blue-LSB parity.
+     *
+     * @param pngPath the png path
+     * @param frame the frame
+     * @return the embed in png
+     * @throws java.io.IOException if an error occurs
+     */
     public static TextureEmbedStats embedInPng(final Path pngPath, final byte[] frame) throws IOException {
         Objects.requireNonNull(pngPath, "pngPath");
         requireFrame(frame);
@@ -385,7 +439,13 @@ public final class ProtectedExportWatermark {
         return stats;
     }
 
-    /** Blindly extracts and authenticates the tiled Blue-LSB texture watermark from {@code pngPath}. */
+    /**
+     * Blindly extracts and authenticates the tiled Blue-LSB texture watermark from {@code pngPath}.
+     *
+     * @param pngPath the png path
+     * @return the extract from png
+     * @throws java.io.IOException if an error occurs
+     */
     public static ExtractionResult extractFromPng(final Path pngPath) throws IOException {
         Objects.requireNonNull(pngPath, "pngPath");
         if (!Files.isRegularFile(pngPath)) {

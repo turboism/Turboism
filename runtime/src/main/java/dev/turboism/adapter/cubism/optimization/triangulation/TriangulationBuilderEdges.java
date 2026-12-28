@@ -15,7 +15,11 @@ public final class TriangulationBuilderEdges {
 
     private TriangulationBuilderEdges() {}
 
-    /** Create local bookkeeping, or null when ordinary allocation fails. */
+    /**
+     * Create local bookkeeping, or null when ordinary allocation fails.
+     *
+     * @return the create
+     */
     public static TriangulationBuilderEdges create() {
         try {
             return new TriangulationBuilderEdges();
@@ -29,6 +33,11 @@ public final class TriangulationBuilderEdges {
      * Record an endpoint pair before its native append: 1 means already seen,
      * 0 means first occurrence, and -1 requires the original membership call.
      * The caller must preserve native append ordering and hold a definition lease.
+     *
+     * @param state the state
+     * @param a the a value
+     * @param b the b value
+     * @return the seen
      */
     public static int seen(final TriangulationBuilderEdges state, final int a, final int b) {
         if (state == null || state.table == null) return -1;

@@ -167,17 +167,29 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                 AtlasInteractiveRenderTarget.VOID_METHOD_DESCRIPTOR);
     }
 
-    /** Returns the latest fail-closed rejection reason, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection reason, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of rewritten host classes. */
+    /**
+     * Returns the number of rewritten host classes.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns the total number of instrumented bytecode sites across all rewritten classes. */
+    /**
+     * Returns the total number of instrumented bytecode sites across all rewritten classes.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }

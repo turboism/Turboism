@@ -73,6 +73,14 @@ public final class DependencyResolver {
             List<String> disabledIds,
             Map<String, String> disabledReasons,
             List<String> cycles) {
+        /**
+         * Creates a new {@code ResolutionResult} instance.
+         *
+         * @param loadOrder the load order
+         * @param disabledIds the disabled ids
+         * @param disabledReasons the disabled reasons
+         * @param cycles the cycles
+         */
         public ResolutionResult {
             loadOrder = List.copyOf(loadOrder);
             disabledIds = List.copyOf(disabledIds);

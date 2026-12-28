@@ -36,6 +36,16 @@ public final class RuntimePluginStorage implements PluginStorage, AutoCloseable 
     private final StorageIoExecutor io;
     private final RuntimeFailureSink failureSink;
 
+    /**
+     * Creates a new {@code RuntimePluginStorage} instance.
+     *
+     * @param pluginId the plugin id
+     * @param roots the roots
+     * @param permissions the permissions
+     * @param taskScheduler the task scheduler
+     * @param disposableScope the disposable scope
+     * @throws IOException if an error occurs
+     */
     public RuntimePluginStorage(
             final String pluginId,
             final Map<StorageRoot, Path> roots,
@@ -53,6 +63,17 @@ public final class RuntimePluginStorage implements PluginStorage, AutoCloseable 
                 RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimePluginStorage} instance.
+     *
+     * @param pluginId the plugin id
+     * @param roots the roots
+     * @param permissions the permissions
+     * @param taskScheduler the task scheduler
+     * @param disposableScope the disposable scope
+     * @param cleanupEvidence the cleanup evidence
+     * @throws IOException if an error occurs
+     */
     public RuntimePluginStorage(
             final String pluginId,
             final Map<StorageRoot, Path> roots,
@@ -64,6 +85,18 @@ public final class RuntimePluginStorage implements PluginStorage, AutoCloseable 
         this(pluginId, roots, permissions, taskScheduler, disposableScope, cleanupEvidence, RuntimeFailureSink.noop());
     }
 
+    /**
+     * Creates a new {@code RuntimePluginStorage} instance.
+     *
+     * @param pluginId the plugin id
+     * @param roots the roots
+     * @param permissions the permissions
+     * @param taskScheduler the task scheduler
+     * @param disposableScope the disposable scope
+     * @param cleanupEvidence the cleanup evidence
+     * @param failureSink the failure sink
+     * @throws IOException if an error occurs
+     */
     public RuntimePluginStorage(
             final String pluginId,
             final Map<StorageRoot, Path> roots,

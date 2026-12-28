@@ -42,6 +42,21 @@ public record SliceContract(
         boolean compatible,
         Set<String> capabilities,
         java.util.Map<String, String> droppedCapabilities) {
+    /**
+     * Creates a new {@code SliceContract} instance.
+     *
+     * @param sliceId the slice id
+     * @param sourceVersion the source version
+     * @param recordFileName the record file name
+     * @param verificationId the verification id
+     * @param adapterSliceId the adapter slice id
+     * @param declaredVersion the declared version
+     * @param declaredBuild the declared build
+     * @param probedArtifact the probed artifact
+     * @param compatible whether compatible is enabled
+     * @param capabilities the capabilities
+     * @param droppedCapabilities the dropped capabilities
+     */
     public SliceContract {
         sliceId = Requirements.text(sliceId, "sliceId");
         sourceVersion = Requirements.text(sourceVersion, "sourceVersion");

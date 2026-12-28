@@ -36,6 +36,8 @@ public interface ArchivePathPolicy {
      * nonzero byte count), a normalized relative path, and no conflicting
      * explicit type. An empty directory is structure, not a data channel. The
      * default keeps the historical strict rule.
+     *
+     * @return {@code true} if permits default directory metadata succeeds
      */
     default boolean permitsDefaultDirectoryMetadata() {
         return false;
@@ -49,6 +51,8 @@ public interface ArchivePathPolicy {
      * raw-size gate there. This selects only the prologue-length verdict:
      * truncated reads inside a structurally plausible image always report
      * {@code ARCHIVE_TRUNCATED} either way.
+     *
+     * @return the short archive code
      */
     default String shortArchiveCode() {
         return "ARCHIVE_TRUNCATED";

@@ -8,7 +8,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** Runtime/provider boundary state; no raw host object crosses it. */
+/**
+ * Runtime/provider boundary state; no raw host object crosses it.
+ *
+ * @param documentId the document id
+ * @param modelId the model id
+ * @param atlasId the atlas id
+ * @param revision the revision
+ * @param constraints the constraints
+ * @param items the items
+ * @param currentPlan the current plan
+ */
 public record TextureAtlasAuthoringState(
         String documentId,
         String modelId,
@@ -17,6 +27,17 @@ public record TextureAtlasAuthoringState(
         TextureAtlasLayoutConstraints constraints,
         List<TextureAtlasLayoutItem> items,
         TextureAtlasLayoutPlan currentPlan) {
+    /**
+     * Creates a new {@code TextureAtlasAuthoringState} instance.
+     *
+     * @param documentId the document id
+     * @param modelId the model id
+     * @param atlasId the atlas id
+     * @param revision the revision
+     * @param constraints the constraints
+     * @param items the items
+     * @param currentPlan the current plan
+     */
     public TextureAtlasAuthoringState {
         documentId = requireText(documentId, "documentId");
         modelId = requireText(modelId, "modelId");

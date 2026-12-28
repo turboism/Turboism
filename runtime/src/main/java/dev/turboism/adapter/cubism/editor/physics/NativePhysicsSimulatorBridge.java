@@ -132,7 +132,11 @@ public final class NativePhysicsSimulatorBridge {
 
     private NativePhysicsSimulatorBridge() {}
 
-    /** Connects the verified host class loader so native physics classes can be resolved. */
+    /**
+     * Connects the verified host class loader so native physics classes can be resolved.
+     *
+     * @param loader the loader
+     */
     public static void connect(final ClassLoader loader) {
         connect(loader, null);
     }
@@ -162,7 +166,11 @@ public final class NativePhysicsSimulatorBridge {
         return cubismVersion;
     }
 
-    /** Connects the verified authoring transaction runtime for document-mutating simulator writes. */
+    /**
+     * Connects the verified authoring transaction runtime for document-mutating simulator writes.
+     *
+     * @param runtime the runtime
+     */
     public static void connectAuthoringRuntime(final PhysicsAuthoringRuntime runtime) {
         authoringRuntime = runtime;
     }
@@ -227,74 +235,133 @@ public final class NativePhysicsSimulatorBridge {
         return runtime;
     }
 
-    /** Reports whether a host class loader is connected; every operation fails closed without one. */
+    /**
+     * Reports whether a host class loader is connected; every operation fails closed without one.
+     *
+     * @return {@code true} if is connected
+     */
     public static boolean isConnected() {
         return hostLoader.get() != null;
     }
 
-    /** Registers a constructed Physics Simulator preview panel for live window discovery. */
+    /**
+     * Registers a constructed Physics Simulator preview panel for live window discovery.
+     *
+     * @param previewPanel the preview panel
+     */
     public static void registerPreviewPanel(final Object previewPanel) {
         NativePhysicsWindowController.registerPreviewPanel(previewPanel);
     }
 
-    /** Lists Cubism's built-in and user-defined physics presets. */
+    /**
+     * Lists Cubism's built-in and user-defined physics presets.
+     *
+     * @return the list presets
+     */
     public static PhysicsSimulatorService.PresetCatalog listPresets() {
         requireHost();
         return NativePhysicsPresetStore.listPresets();
     }
 
-    /** Creates one user-defined physics preset and persists the merged store. */
+    /**
+     * Creates one user-defined physics preset and persists the merged store.
+     *
+     * @param request the request
+     * @return the created preset
+     */
     public static PhysicsSimulatorService.PresetEntry createPreset(
             final PhysicsSimulatorService.CreatePresetRequest request) {
         requireHost();
         return NativePhysicsPresetStore.createPreset(request);
     }
 
-    /** Overwrites one user-defined physics preset and persists the merged store. */
+    /**
+     * Overwrites one user-defined physics preset and persists the merged store.
+     *
+     * @param request the request
+     * @return the update preset
+     */
     public static PhysicsSimulatorService.PresetEntry updatePreset(
             final PhysicsSimulatorService.CreatePresetRequest request) {
         requireHost();
         return NativePhysicsPresetStore.updatePreset(request);
     }
 
-    /** Renames one user-defined physics preset and persists the merged store. */
+    /**
+     * Renames one user-defined physics preset and persists the merged store.
+     *
+     * @param kind the kind
+     * @param currentName the current name
+     * @param newName the new name
+     * @return the rename preset
+     */
     public static PhysicsSimulatorService.PresetEntry renamePreset(
             final PhysicsSimulatorService.PresetKind kind, final String currentName, final String newName) {
         requireHost();
         return NativePhysicsPresetStore.renamePreset(kind, currentName, newName);
     }
 
-    /** Deletes one user-defined physics preset and persists the merged store. */
+    /**
+     * Deletes one user-defined physics preset and persists the merged store.
+     *
+     * @param kind the kind
+     * @param name the name
+     * @return {@code true} if delete preset succeeds
+     */
     public static boolean deletePreset(final PhysicsSimulatorService.PresetKind kind, final String name) {
         requireHost();
         return NativePhysicsPresetStore.deletePreset(kind, name);
     }
 
-    /** Imports a Cubism preset XML payload into the merged store. */
+    /**
+     * Imports a Cubism preset XML payload into the merged store.
+     *
+     * @param xmlBytes the xml bytes
+     * @return the import presets xml
+     */
     public static PhysicsSimulatorService.PresetCatalog importPresetsXml(final byte[] xmlBytes) {
         requireHost();
         return NativePhysicsPresetStore.importPresetsXml(xmlBytes);
     }
 
-    /** Exports the merged preset store as a Cubism preset XML payload. */
+    /**
+     * Exports the merged preset store as a Cubism preset XML payload.
+     *
+     * @return the export presets xml
+     */
     public static byte[] exportPresetsXml() {
         requireHost();
         return NativePhysicsPresetStore.exportPresetsXml();
     }
 
-    /** Resets one preset category back to Cubism factory defaults. */
+    /**
+     * Resets one preset category back to Cubism factory defaults.
+     *
+     * @param kind the kind
+     * @return the reset presets
+     */
     public static PhysicsSimulatorService.PresetCatalog resetPresets(final PhysicsSimulatorService.PresetKind kind) {
         requireHost();
         return NativePhysicsPresetStore.resetPresets(kind);
     }
 
-    /** Applies input and/or pendulum presets to a physics group of the active model. */
+    /**
+     * Applies input and/or pendulum presets to a physics group of the active model.
+     *
+     * @param request the request
+     * @return the apply preset
+     */
     public static PhysicsSettings applyPreset(final PhysicsSimulatorService.ApplyPresetRequest request) {
         requireHost();
         return NativePhysicsPresetStore.applyPreset(request);
     }
 
-    /** Sweeps deterministic input excitations across physics groups and reports output peaks. */
+    /**
+     * Sweeps deterministic input excitations across physics groups and reports output peaks.
+     *
+     * @param request the request
+     * @return the simulate
+     */
     public static PhysicsSimulatorService.SimulationResult simulate(
             final PhysicsSimulatorService.SimulationRequest request) {
         requireHost();
@@ -313,44 +380,76 @@ public final class NativePhysicsSimulatorBridge {
         return NativePhysicsSimulationEngine.simulateTransient(request);
     }
 
-    /** Boosts, reduces, fits, or resets physics output scale factors. */
+    /**
+     * Boosts, reduces, fits, or resets physics output scale factors.
+     *
+     * @param request the request
+     * @return the adjust output scale
+     */
     public static PhysicsSimulatorService.OutputAdjustmentResult adjustOutputScale(
             final PhysicsSimulatorService.OutputAdjustmentRequest request) {
         requireHost();
         return NativePhysicsSimulationEngine.adjustOutputScale(request);
     }
 
-    /** Replaces the active model physics settings from a {@code .physics3.json} payload. */
+    /**
+     * Replaces the active model physics settings from a {@code .physics3.json} payload.
+     *
+     * @param jsonBytes the json bytes
+     * @return the import physics json
+     */
     public static PhysicsSimulatorService.PhysicsJsonImportResult importPhysicsJson(final byte[] jsonBytes) {
         requireHost();
         return NativePhysicsSimulationEngine.importPhysicsJson(jsonBytes);
     }
 
-    /** Exports the active model physics settings as {@code .physics3.json} text. */
+    /**
+     * Exports the active model physics settings as {@code .physics3.json} text.
+     *
+     * @param includeFps whether include fps
+     * @return the export physics json
+     */
     public static PhysicsSimulatorService.PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
         requireHost();
         return NativePhysicsSimulationEngine.exportPhysicsJson(includeFps);
     }
 
-    /** Resets the active model physics calculation FPS to Cubism's default value. */
+    /**
+     * Resets the active model physics calculation FPS to Cubism's default value.
+     *
+     * @return the reset calculation fps
+     */
     public static int resetCalculationFps() {
         requireHost();
         return NativePhysicsSimulationEngine.resetCalculationFps();
     }
 
-    /** Removes physics bindings that reference parameters missing from the active model. */
+    /**
+     * Removes physics bindings that reference parameters missing from the active model.
+     *
+     * @return the clean invalid parameters
+     */
     public static int cleanInvalidParameters() {
         requireHost();
         return NativePhysicsSimulationEngine.cleanInvalidParameters();
     }
 
-    /** Reads cursor-tracking parameter bindings of the active model. */
+    /**
+     * Reads cursor-tracking parameter bindings of the active model.
+     *
+     * @return the cursor tracking settings
+     */
     public static List<PhysicsSimulatorService.CursorTrackingBinding> cursorTrackingSettings() {
         requireHost();
         return NativePhysicsWindowController.cursorTrackingSettings();
     }
 
-    /** Replaces cursor-tracking parameter bindings of the active model. */
+    /**
+     * Replaces cursor-tracking parameter bindings of the active model.
+     *
+     * @param bindings the bindings
+     * @return the replace cursor tracking settings
+     */
     public static List<PhysicsSimulatorService.CursorTrackingBinding> replaceCursorTrackingSettings(
             final List<PhysicsSimulatorService.CursorTrackingBinding> bindings) {
         requireHost();
@@ -363,38 +462,64 @@ public final class NativePhysicsSimulatorBridge {
         NativePhysicsWindowController.resetParametersToDefault();
     }
 
-    /** Reads the state of the live Physics Simulator window. */
+    /**
+     * Reads the state of the live Physics Simulator window.
+     *
+     * @return the window state
+     */
     public static PhysicsSimulatorService.SimulatorWindowState windowState() {
         requireHost();
         return NativePhysicsWindowController.windowState();
     }
 
-    /** Opens Cubism's Physics Simulator window without blocking the caller. */
+    /**
+     * Opens Cubism's Physics Simulator window without blocking the caller.
+     *
+     * @return the open window
+     */
     public static PhysicsSimulatorService.SimulatorWindowState openWindow() {
         requireHost();
         return NativePhysicsWindowController.openWindow();
     }
 
-    /** Closes Cubism's Physics Simulator window when it is open. */
+    /**
+     * Closes Cubism's Physics Simulator window when it is open.
+     *
+     * @return {@code true} if close window succeeds
+     */
     public static boolean closeWindow() {
         requireHost();
         return NativePhysicsWindowController.closeWindow();
     }
 
-    /** Applies menu, preview, and playback controls to the live Physics Simulator window. */
+    /**
+     * Applies menu, preview, and playback controls to the live Physics Simulator window.
+     *
+     * @param request the request
+     * @return the configure window
+     */
     public static PhysicsSimulatorService.SimulatorWindowState configureWindow(
             final PhysicsSimulatorService.WindowControlRequest request) {
         requireHost();
         return NativePhysicsWindowController.configureWindow(request);
     }
 
-    /** Reads playlists and scene groups of the linked animation document. */
+    /**
+     * Reads playlists and scene groups of the linked animation document.
+     *
+     * @return the playlists
+     */
     public static PhysicsSimulatorService.PlaylistCatalog playlists() {
         requireHost();
         return NativeSceneBlendingBridge.playlists();
     }
 
-    /** Mutates playlists or scene groups of the linked animation document. */
+    /**
+     * Mutates playlists or scene groups of the linked animation document.
+     *
+     * @param request the request
+     * @return the manage playlists
+     */
     public static PhysicsSimulatorService.PlaylistCatalog managePlaylists(
             final PhysicsSimulatorService.PlaylistMutationRequest request) {
         requireHost();

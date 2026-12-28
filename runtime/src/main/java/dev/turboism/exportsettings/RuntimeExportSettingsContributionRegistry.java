@@ -52,11 +52,23 @@ public final class RuntimeExportSettingsContributionRegistry
     private boolean closeDrainTimedOut;
     private boolean closeDrainInterrupted;
 
+    /**
+     * Creates a new {@code RuntimeExportSettingsContributionRegistry} instance.
+     *
+     * @param pluginId the plugin id
+     * @param generation the generation
+     */
     public RuntimeExportSettingsContributionRegistry(final String pluginId, final long generation) {
         this(pluginId, generation, DEFAULT_CLOSE_POLICY);
     }
 
-    /** Creates a contribution registry with an explicit callback drain bound. */
+    /**
+     * Creates a contribution registry with an explicit callback drain bound.
+     *
+     * @param pluginId the plugin id
+     * @param generation the generation
+     * @param closePolicy the close policy
+     */
     public RuntimeExportSettingsContributionRegistry(
             final String pluginId, final long generation, final QuiescencePolicy closePolicy) {
         this.closePolicy = Objects.requireNonNull(closePolicy, "closePolicy");
@@ -221,6 +233,12 @@ public final class RuntimeExportSettingsContributionRegistry
      * Runtime-only lifecycle evidence for integration and shutdown diagnostics. The reentrant and
      * drain-failure flags are sticky so a direct callback close is never reported as a quiet
      * successful teardown.
+     *
+     * @param closed whether closed is enabled
+     * @param activeCallbacks the active callbacks
+     * @param closeReturnedReentrantly whether close returned reentrantly is enabled
+     * @param closeDrainTimedOut whether close drain timed out is enabled
+     * @param closeDrainInterrupted whether close drain interrupted is enabled
      */
     public record LifecycleSnapshot(
             boolean closed,
@@ -229,7 +247,11 @@ public final class RuntimeExportSettingsContributionRegistry
             boolean closeDrainTimedOut,
             boolean closeDrainInterrupted) {}
 
-    /** Returns a synchronized snapshot without exposing plugin callback state or host objects. */
+    /**
+     * Returns a synchronized snapshot without exposing plugin callback state or host objects.
+     *
+     * @return the lifecycle snapshot
+     */
     public LifecycleSnapshot lifecycleSnapshot() {
         synchronized (lifecycleLock) {
             return new LifecycleSnapshot(
@@ -241,6 +263,8 @@ public final class RuntimeExportSettingsContributionRegistry
      * Scope closeable for the preview composition. It is registered after every other plugin
      * closeable, so a callback that re-enters unload fails scope disposal before the shutdown
      * stages are allowed to release the plugin classloader.
+     *
+     * @return the scope close guard
      */
     public AutoCloseable scopeCloseGuard() {
         return () -> {

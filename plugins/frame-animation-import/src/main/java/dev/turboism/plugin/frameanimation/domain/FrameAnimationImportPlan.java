@@ -5,6 +5,17 @@ import java.util.Objects;
 
 /**
  * Validated execution plan for importing a sequence of animation frames into a Cubism model.
+ *
+ * @param partName the part name
+ * @param frames the frames
+ * @param parameterConfig the parameter config
+ * @param displayStrategy the display strategy
+ * @param bindingMode the binding mode
+ * @param anchor the anchor
+ * @param centerX the center x
+ * @param centerY the center y
+ * @param drawOrder the draw order
+ * @param flipVertical whether flip vertical is enabled
  */
 public record FrameAnimationImportPlan(
         String partName,
@@ -18,6 +29,19 @@ public record FrameAnimationImportPlan(
         int drawOrder,
         boolean flipVertical) {
 
+    /**
+     * Creates a new {@code FrameAnimationImportPlan} instance.
+     *
+     * @param partName the part name
+     * @param frames the frames
+     * @param parameterConfig the parameter config
+     * @param displayStrategy the display strategy
+     * @param bindingMode the binding mode
+     * @param anchor the anchor
+     * @param centerX the center x
+     * @param centerY the center y
+     * @param drawOrder the draw order
+     */
     public FrameAnimationImportPlan(
             final String partName,
             final List<? extends FrameSource> frames,
@@ -41,6 +65,20 @@ public record FrameAnimationImportPlan(
                 false);
     }
 
+    /**
+     * Creates a new {@code FrameAnimationImportPlan} instance.
+     *
+     * @param partName the part name
+     * @param frames the frames
+     * @param parameterConfig the parameter config
+     * @param displayStrategy the display strategy
+     * @param bindingMode the binding mode
+     * @param anchor the anchor
+     * @param centerX the center x
+     * @param centerY the center y
+     * @param drawOrder the draw order
+     * @param flipVertical whether flip vertical is enabled
+     */
     public FrameAnimationImportPlan {
         partName = Objects.requireNonNull(partName, "partName").strip();
         if (partName.isEmpty()) {

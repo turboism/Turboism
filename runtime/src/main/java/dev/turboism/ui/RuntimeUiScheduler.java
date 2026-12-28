@@ -49,6 +49,12 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
     private final Set<RuntimeTimerHandle> pendingDelayed = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
 
+    /**
+     * Creates a new {@code RuntimeUiScheduler} instance.
+     *
+     * @param scheduler the scheduler
+     * @param pluginId the plugin id
+     */
     public RuntimeUiScheduler(RuntimeScheduler scheduler, String pluginId) {
         this(scheduler, pluginId, SLOW_AWAIT_WARN_MILLIS);
     }

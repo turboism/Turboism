@@ -30,6 +30,8 @@ public interface EmbeddedPanelHostOperations {
      * Binds the verified host generation these operations belong to; later generations must
      * re-bind before queued work runs. The default ignores the generation for hosts that do
      * not track it.
+     *
+     * @param generation the generation
      */
     default void bindHostGeneration(final long generation) {}
 
@@ -59,6 +61,8 @@ public interface EmbeddedPanelHostOperations {
          * Replaces the panel content in place, keeping the installed palette
          * (and any floating window) alive. No-op on hosts without in-place
          * content updates; the provider then rebuilds the panel instead.
+         *
+         * @param descriptor the descriptor
          */
         default void updateContent(final EmbeddedPanelContributionDescriptor descriptor) {}
     }

@@ -14,17 +14,28 @@ import java.util.Objects;
  */
 public interface AutoBackupAdapter {
 
-    /** Reads the current host settings snapshot (enabled / interval / maxMB / backupDir). */
+    /**
+     * Reads the current host settings snapshot (enabled / interval / maxMB / backupDir).
+     *
+     * @return the settings
+     */
     Snapshot settings();
 
     /**
      * Applies the target settings through the manager setters and reads the
      * result back. Throws on any mutation or readback failure; the caller is
      * responsible for rollback using the observed original snapshot.
+     *
+     * @param target the target
+     * @return the apply settings
      */
     Snapshot applySettings(Snapshot target);
 
-    /** Per-document backup snapshot for every file content of the current pack. */
+    /**
+     * Per-document backup snapshot for every file content of the current pack.
+     *
+     * @return the documents
+     */
     List<Document> documents();
 
     /** Idempotent pack attach followed by the host's updateAutoBackup trigger. */
@@ -44,6 +55,11 @@ public interface AutoBackupAdapter {
      * produced artifact, or {@code null} when no pack file content matches the
      * given saved file (the caller fails closed); a missing source or failed
      * copy throws.
+     *
+     * @param matchFile the match file
+     * @param documentUids the document uids
+     * @param timestampMillis the timestamp millis
+     * @return the save document for
      */
     File saveDocumentFor(File matchFile, List<String> documentUids, long timestampMillis);
 
@@ -76,9 +92,24 @@ public interface AutoBackupAdapter {
         return new VerifiedDispatchAutoBackupAdapter(host);
     }
 
-    /** Immutable host settings snapshot; {@code backupDir} may be null (fail closed). */
+    /**
+     * Immutable host settings snapshot; {@code backupDir} may be null (fail closed).
+     *
+     * @param enabled whether enabled is enabled
+     * @param intervalMinutes the interval minutes
+     * @param maxMB the max mb
+     * @param backupDir the backup dir
+     */
     record Snapshot(boolean enabled, int intervalMinutes, int maxMB, File backupDir) {
 
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param enabled whether enabled is enabled
+         * @param intervalMinutes the interval minutes
+         * @param maxMB the max mb
+         * @param backupDir the backup dir
+         */
         public Snapshot {
             if (intervalMinutes < 0) {
                 throw new IllegalArgumentException("intervalMinutes must not be negative");
@@ -89,7 +120,15 @@ public interface AutoBackupAdapter {
         }
     }
 
-    /** Immutable per-document host snapshot; {@code file} may be null (fail closed). */
+    /**
+     * Immutable per-document host snapshot; {@code file} may be null (fail closed).
+     *
+     * @param name the name
+     * @param file the file
+     * @param lastAutoBackupTimeMillis the last auto backup time millis
+     * @param lastSavedTimeMillis the last saved time millis
+     * @param modifiedAfterSaving whether modified after saving is enabled
+     */
     record Document(
             String name,
             File file,
@@ -97,6 +136,15 @@ public interface AutoBackupAdapter {
             long lastSavedTimeMillis,
             boolean modifiedAfterSaving) {
 
+        /**
+         * Creates a new {@code Document} instance.
+         *
+         * @param name the name
+         * @param file the file
+         * @param lastAutoBackupTimeMillis the last auto backup time millis
+         * @param lastSavedTimeMillis the last saved time millis
+         * @param modifiedAfterSaving whether modified after saving is enabled
+         */
         public Document {
             if (name == null || name.isBlank()) {
                 throw new IllegalArgumentException("document name must not be blank");

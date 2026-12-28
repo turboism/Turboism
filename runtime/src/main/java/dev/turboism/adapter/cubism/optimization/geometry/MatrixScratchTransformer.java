@@ -109,11 +109,19 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
             throw new IllegalArgumentException(REJECT_PRODUCT_MESSAGE);
         localBase = inspection[0];
     }
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
-    /** Returns the successful class transform count. */
+    /**
+     * Returns the successful class transform count.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
@@ -341,6 +349,8 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
      * keyed by internal name, per reviewed generation. A repackaged or
      * differently-declared artifact binds this hook only when one distinct
      * contract's class list matches every entry; identical contracts merge.
+     *
+     * @return the target classes
      */
     public static Map<String, List<String>> targetClasses() {
         return REVIEWED_CLASSES;

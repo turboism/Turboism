@@ -17,56 +17,107 @@ import java.util.function.Consumer;
 public final class PerformanceSettingsConfig {
     /** Existing global paths are retained so old launchers and configuration files remain compatible. */
     public enum Field {
+        /** Model update skip. */
         MODEL_UPDATE_SKIP("modelUpdateSkip", true),
+        /** Incremental update. */
         INCREMENTAL_UPDATE("incrementalUpdate", true),
+        /** Incremental update affecters. */
         INCREMENTAL_UPDATE_AFFECTERS("incrementalUpdateAffecters", true),
+        /** Uniform location cache. */
         UNIFORM_LOCATION_CACHE("uniformLocationCache", true),
+        /** Upload elision. */
         UPLOAD_ELISION("uploadElision", true),
+        /** Mesh setup elision. */
         MESH_SETUP_ELISION("meshSetupElision", true),
+        /** Input path elision. */
         INPUT_PATH_ELISION("inputPathElision", true),
+        /** Mesa gl thread. */
         MESA_GL_THREAD("mesaGlThread", true),
+        /** Async readback. */
         ASYNC_READBACK("asyncReadback", true),
+        /** Mesh interpolation. */
         MESH_INTERPOLATION("meshInterpolation", true),
+        /** Shader uniform. */
         SHADER_UNIFORM("shaderUniform", true),
+        /** Matrix scratch. */
         MATRIX_SCRATCH("matrixScratch", true),
+        /** Image archive reuse. */
         IMAGE_ARCHIVE_REUSE("imageArchiveReuse", true),
+        /** Float array parse cache. */
         FLOAT_ARRAY_PARSE_CACHE("floatArrayParseCache", true),
+        /** Texture upload preparation. */
         TEXTURE_UPLOAD_PREPARATION("textureUploadPreparation", true),
+        /** Warp position projection. */
         WARP_POSITION_PROJECTION("warpPositionProjection", true),
+        /** Reinit pair elision. */
         REINIT_PAIR_ELISION("reinitPairElision", true),
+        /** Clip mask deduplication. */
         CLIP_MASK_DEDUPLICATION("clipMaskDeduplication", true),
+        /** Clip mask scissor clear. */
         CLIP_MASK_SCISSOR_CLEAR("clipMaskScissorClear", true),
+        /** Extended interpolation incremental setup. */
         EXTENDED_INTERPOLATION_INCREMENTAL_SETUP("extendedInterpolationIncrementalSetup", true),
+        /** Model instance coalesce. */
         MODEL_INSTANCE_COALESCE("modelInstanceCoalesce", true),
+        /** Inspector property bypass. */
         INSPECTOR_PROPERTY_BYPASS("inspectorPropertyBypass", true),
+        /** Extended interpolation sibling elision. */
         EXTENDED_INTERPOLATION_SIBLING_ELISION("extendedInterpolationSiblingElision", true),
+        /** Warp grid interpolation. */
         WARP_GRID_INTERPOLATION("warpGridInterpolation", true),
+        /** Warp normal point elision. */
         WARP_NORMAL_POINT_ELISION("warpNormalPointElision", true),
+        /** Camera matrix cache. */
         CAMERA_MATRIX_CACHE("cameraMatrixCache", true),
+        /** Render pass traversal. */
         RENDER_PASS_TRAVERSAL("renderPassTraversal", true),
+        /** Mesh hit test. */
         MESH_HIT_TEST("meshHitTest", true),
+        /** Scene handler cache. */
         SCENE_HANDLER_CACHE("sceneHandlerCache", true),
+        /** Cursor validation elision. */
         CURSOR_VALIDATION_ELISION("cursorValidationElision", true),
+        /** Parameter row repaint. */
         PARAMETER_ROW_REPAINT("parameterRowRepaint", true),
+        /** Clip mask picker. */
         CLIP_MASK_PICKER("clipMaskPicker", false),
+        /** Animation baking. */
         ANIMATION_BAKING("animationBaking", false),
+        /** Warp deform edit acceleration. */
         WARP_DEFORM_EDIT_ACCELERATION("warpDeformEditAcceleration", true),
+        /** Mesh triangulation hash. */
         MESH_TRIANGULATION_HASH("meshTriangulationHashFix", false),
+        /** Triangulation edge index. */
         TRIANGULATION_EDGE_INDEX("meshTriangulationEdgeIndex", false),
+        /** Atlas tile bbox. */
         ATLAS_TILE_BBOX("atlasTileBbox", false),
+        /** Atlas cache reuse. */
         ATLAS_CACHE_REUSE("atlasCacheReuse", false),
+        /** Atlas loading. */
         ATLAS_LOADING("atlasLoading", false),
+        /** Atlas interactive render. */
         ATLAS_INTERACTIVE_RENDER("atlasInteractiveRender", false),
+        /** Triangulation spatial index. */
         TRIANGULATION_SPATIAL_INDEX("triangulationSpatialIndex", false),
+        /** Mesh edit acceleration. */
         MESH_EDIT_ACCELERATION("meshEditAcceleration", false),
+        /** Model open acceleration. */
         MODEL_OPEN_ACCELERATION("modelOpenAcceleration", false),
+        /** Runtime export acceleration. */
         RUNTIME_EXPORT_ACCELERATION("runtimeExportAcceleration", false),
+        /** Memory leak mitigation. */
         MEMORY_LEAK_MITIGATION("memoryLeakMitigation", false),
+        /** Psd pass through blend. */
         PSD_PASS_THROUGH_BLEND("psdPassThroughBlend", false),
+        /** Cubism jvm. */
         CUBISM_JVM("cubismJvm", true, "bundled"),
+        /** Graal vm path. */
         GRAAL_VM_PATH("graalVmPath", true, ""),
+        /** Reduce auto backup. */
         REDUCE_AUTO_BACKUP("reduceAutoBackup", false, "false"),
+        /** Gc. */
         GC("gc", true, "g1"),
+        /** Memory profile. */
         MEMORY_PROFILE("memoryProfile", true, "system");
 
         private final String key;
@@ -83,33 +134,59 @@ public final class PerformanceSettingsConfig {
             this.defaultValue = defaultValue;
         }
 
-        /** Existing JSON field name. */
+        /**
+         * Existing JSON field name.
+         *
+         * @return the key
+         */
         public String key() {
             return key;
         }
-        /** Whether this field is nested in launcher. */
+        /**
+         * Whether this field is nested in launcher.
+         *
+         * @return {@code true} if launcher succeeds
+         */
         public boolean launcher() {
             return launcher;
         }
-        /** Whether this is one of the native optimization switches. */
+        /**
+         * Whether this is one of the native optimization switches.
+         *
+         * @return {@code true} if native optimization succeeds
+         */
         public boolean nativeOptimization() {
             return switch (this) {
                 case CUBISM_JVM, GRAAL_VM_PATH, REDUCE_AUTO_BACKUP, GC, MEMORY_PROFILE -> false;
                 default -> true;
             };
         }
-        /** Whether this field stores a boolean. */
+        /**
+         * Whether this field stores a boolean.
+         *
+         * @return {@code true} if boolean value succeeds
+         */
         public boolean booleanValue() {
             return nativeOptimization() || this == REDUCE_AUTO_BACKUP;
         }
-        /** Platform default used only when the user has not made an explicit choice. */
+        /**
+         * Platform default used only when the user has not made an explicit choice.
+         *
+         * @param proton whether proton is enabled
+         * @return the default value
+         */
         public String defaultValue(boolean proton) {
             if (nativeOptimization()) {
                 return Boolean.toString(OptimizationCatalog.isDefaultEnabled(OptimizationCatalog.requireByKey(key)));
             }
             return defaultValue;
         }
-        /** Looks up a supported performance field. */
+        /**
+         * Looks up a supported performance field.
+         *
+         * @param key the key
+         * @return the for key
+         */
         public static Field forKey(String key) {
             for (Field field : values()) if (field.key.equals(key)) return field;
             throw new IllegalArgumentException("Unknown performance setting: " + key);
@@ -138,7 +215,12 @@ public final class PerformanceSettingsConfig {
      */
     public static final String SOURCE_INVALID_CONFIG = "invalid-config";
 
-    /** Startup request and its source, separate from the subsequently edited saved value. */
+    /**
+     * Startup request and its source, separate from the subsequently edited saved value.
+     *
+     * @param value the value
+     * @param source the source
+     */
     public record Value(String value, String source) {}
 
     private final Map<Field, Value> values;
@@ -147,7 +229,13 @@ public final class PerformanceSettingsConfig {
         this.values = Map.copyOf(values);
     }
 
-    /** Reads all fields once without creating a missing global file. Invalid files disable native optimizations. */
+    /**
+     * Reads all fields once without creating a missing global file. Invalid files disable native optimizations.
+     *
+     * @param home the home
+     * @param diagnostic the diagnostic
+     * @return the load
+     */
     public static PerformanceSettingsConfig load(Path home, Consumer<String> diagnostic) {
         JsonNode root = JsonNodeFactory.instance.objectNode();
         boolean valid = true;
@@ -192,7 +280,14 @@ public final class PerformanceSettingsConfig {
         return new PerformanceSettingsConfig(values);
     }
 
-    /** Reads an editable preference using the same field defaults as startup, without diagnostic overrides. */
+    /**
+     * Reads an editable preference using the same field defaults as startup, without diagnostic overrides.
+     *
+     * @param root the root
+     * @param field the field
+     * @param proton whether proton is enabled
+     * @return the saved
+     */
     public static String saved(JsonNode root, Field field, boolean proton) {
         JsonNode node = (field.launcher ? root.path(LAUNCHER_FIELD) : root).get(field.key);
         if (field.nativeOptimization()
@@ -375,7 +470,13 @@ public final class PerformanceSettingsConfig {
         }
     }
 
-    /** Explicitly persists a selection through the validated atomic global repository. */
+    /**
+     * Explicitly persists a selection through the validated atomic global repository.
+     *
+     * @param repository the repository
+     * @param field the field
+     * @param value the value
+     */
     public static void save(RuntimeConfigRepository repository, Field field, String value) {
         repository.update(root -> {
             migrateLegacyDefaults(root);
@@ -399,7 +500,12 @@ public final class PerformanceSettingsConfig {
         });
     }
 
-    /** Immutable startup choice for a field. */
+    /**
+     * Immutable startup choice for a field.
+     *
+     * @param field the field
+     * @return the value
+     */
     public Value value(Field field) {
         return values.get(field);
     }

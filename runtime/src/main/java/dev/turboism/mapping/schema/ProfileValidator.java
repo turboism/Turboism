@@ -30,6 +30,7 @@ public final class ProfileValidator extends AbstractJsonValidator {
 
     private static final Set<String> ALLOWED_STATUS = Set.of("DRAFT", "VERIFIED", "DEGRADED", "BROKEN", "RETIRED");
 
+    /** Creates a new {@code ProfileValidator} instance. */
     public ProfileValidator() {
         super("turboism.profile", "PROFILE", 1, ALLOWED_FIELDS);
     }

@@ -17,6 +17,10 @@ public interface BoundingBoxOverlayButtonHostOperations {
     /**
      * Retains the current native registration and swaps the contribution snapshot so that
      * unchanged button identities survive contribution changes.
+     *
+     * @param descriptors the descriptors
+     * @param existing the existing
+     * @return the reconcile
      */
     default Registration reconcile(
             final List<BoundingBoxOverlayButtonDescriptor> descriptors, final Registration existing) {

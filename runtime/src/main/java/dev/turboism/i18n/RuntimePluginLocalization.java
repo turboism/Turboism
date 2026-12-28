@@ -96,7 +96,16 @@ public final class RuntimePluginLocalization implements PluginLocalization {
                 diagnostics);
     }
 
-    /** Builds a plugin catalog from the locale resolved once during runtime startup. */
+    /**
+     * Builds a plugin catalog from the locale resolved once during runtime startup.
+     *
+     * @param pluginId the plugin id
+     * @param pluginClassLoader the plugin class loader
+     * @param i18n the i18n
+     * @param effectiveLocale the effective locale
+     * @param diagnostics the diagnostics
+     * @return the created resolved
+     */
     public static RuntimePluginLocalization createResolved(
             final String pluginId,
             final ClassLoader pluginClassLoader,
@@ -370,6 +379,22 @@ public final class RuntimePluginLocalization implements PluginLocalization {
             long missingWarningsSuppressed,
             long malformedWarningsEmitted,
             long malformedWarningsSuppressed) {
+        /**
+         * Creates a new {@code ReportSnapshot} instance.
+         *
+         * @param pluginId the plugin id
+         * @param localeSource the locale source
+         * @param requestedLocale the requested locale
+         * @param normalizedLocale the normalized locale
+         * @param fallbackChain the fallback chain
+         * @param catalogs the catalogs
+         * @param missingKeys the missing keys
+         * @param malformedPatterns the malformed patterns
+         * @param missingWarningsEmitted the missing warnings emitted
+         * @param missingWarningsSuppressed the missing warnings suppressed
+         * @param malformedWarningsEmitted the malformed warnings emitted
+         * @param malformedWarningsSuppressed the malformed warnings suppressed
+         */
         public ReportSnapshot {
             fallbackChain = List.copyOf(fallbackChain);
             catalogs = List.copyOf(catalogs);

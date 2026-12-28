@@ -278,7 +278,11 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     private static volatile boolean resolvedEnabled = computeEnabled();
     private static volatile boolean resolvedShadow = computeShadow();
 
-    /** Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset and refreshes cached flags. */
+    /**
+     * Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset and refreshes cached flags.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
         refreshEnabled();
@@ -297,7 +301,11 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         return enabled;
     }
 
-    /** Returns the opt-in preference; absent or malformed overrides do not enable reuse. */
+    /**
+     * Returns the opt-in preference; absent or malformed overrides do not enable reuse.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         return computeEnabled();
     }
@@ -321,7 +329,11 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         }
     }
 
-    /** Opens a program-mutation scope; zero means caching is not installed. */
+    /**
+     * Opens a program-mutation scope; zero means caching is not installed.
+     *
+     * @return the begin mutation
+     */
     public long beginMutation() {
         synchronized (lifecycleLock) {
             if (!installed || frameState.isClosed() || retired) return 0L;
@@ -343,7 +355,11 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         }
     }
 
-    /** Completes a matching native mutation on its owner thread. */
+    /**
+     * Completes a matching native mutation on its owner thread.
+     *
+     * @param scope the scope
+     */
     public void endMutation(long scope) {
         synchronized (lifecycleLock) {
             if (scope == 0L || frameState.isClosed()) return;
@@ -378,7 +394,12 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         }
     }
 
-    /** Opens an explicitly scoped render invocation; zero means no nested ownership. */
+    /**
+     * Opens an explicitly scoped render invocation; zero means no nested ownership.
+     *
+     * @param frame the frame
+     * @return the begin
+     */
     public long begin(Object frame) {
         if (!installed || frameState.isClosed() || retired) {
             return 0L;
@@ -460,7 +481,11 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         }
     }
 
-    /** Releases only the matching render token and its retained host references. */
+    /**
+     * Releases only the matching render token and its retained host references.
+     *
+     * @param scope the scope
+     */
     public void end(long scope) {
         final Thread current = Thread.currentThread();
         if (!frameState.isOwnedScope(current, scope)) return;
@@ -541,7 +566,14 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         return context;
     }
 
-    /** Returns a confirmed location or {@link Integer#MIN_VALUE} to retain the native query. */
+    /**
+     * Returns a confirmed location or {@link Integer#MIN_VALUE} to retain the native query.
+     *
+     * @param gl the gl
+     * @param program the program
+     * @param name the name
+     * @return the lookup
+     */
     public int lookup(Object gl, int program, String name) {
         queries.incrementAndGet();
         if (frameState.isActiveOwner(Thread.currentThread())) {
@@ -567,7 +599,14 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         }
     }
 
-    /** Records an original native result without assuming that normal return proves GL success. */
+    /**
+     * Records an original native result without assuming that normal return proves GL success.
+     *
+     * @param gl the gl
+     * @param program the program
+     * @param name the name
+     * @param result the result
+     */
     public void record(Object gl, int program, String name, int result) {
         nativeResults.incrementAndGet();
         try {
@@ -590,7 +629,12 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         }
     }
 
-    /** Observes an existing error result from the current frame's exact GL context. */
+    /**
+     * Observes an existing error result from the current frame's exact GL context.
+     *
+     * @param gl the gl
+     * @param error the error
+     */
     public void error(Object gl, int error) {
         if (error != 0) {
             frameState.invalidateActiveFrame();
@@ -627,7 +671,12 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         }
     }
 
-    /** A removed validation query supplies no evidence of GPU success. */
+    /**
+     * A removed validation query supplies no evidence of GPU success.
+     *
+     * @param gl the gl
+     * @param error the error
+     */
     public void syntheticError(Object gl, int error) {
         GlFrameLifecycleHooks.invalidateUploads();
         if (error != 0) error(gl, error);
@@ -650,6 +699,11 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * inline exactly once and its own exception propagates unchanged. The
      * emitted catch still re-runs the inline query if this callback itself
      * fails, because an observer failure must not reach the host.</p>
+     *
+     * @param gl the gl
+     * @param context the context
+     * @param throwing whether throwing is enabled
+     * @return the defer query
      */
     public int deferQuery(Object gl, String context, boolean throwing) {
         if (!installed || retired || deferredAccessors == null) {
@@ -668,6 +722,8 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * throwable armed by the frame-end deferred check is consumed once by the
      * owning thread; a frame that aborted before its consult leaves nothing
      * behind because {@link #begin} clears the calling thread's armed state.
+     *
+     * @return the consume report
      */
     public Object consumeReport() {
         return frameState.consumeReport();
@@ -712,7 +768,11 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         failures.incrementAndGet();
     }
 
-    /** Returns scalar diagnostics only, never live host objects. */
+    /**
+     * Returns scalar diagnostics only, never live host objects.
+     *
+     * @return the statistics
+     */
     public Map<String, Long> statistics() {
         Map<String, Long> result = new LinkedHashMap<>();
         result.put("active", installed && !frameState.isClosed() && !retired ? 1L : 0L);

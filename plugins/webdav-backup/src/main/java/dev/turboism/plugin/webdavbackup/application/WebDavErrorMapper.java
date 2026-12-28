@@ -32,6 +32,10 @@ public final class WebDavErrorMapper {
     /**
      * Maps any connection or upload failure to a plain-language localized
      * message with actionable recovery steps.
+     *
+     * @param localization the localization
+     * @param failure the failure
+     * @return the user message representation
      */
     public static String toUserMessage(final PluginLocalization localization, final Throwable failure) {
         Objects.requireNonNull(localization, "localization");
