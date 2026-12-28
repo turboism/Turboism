@@ -544,6 +544,8 @@ final class HookInstallPipeline {
                             weave.prepareReadOnly();
                         }
                     } catch (Throwable failure) {
+                        // @containment-exempt: records first fatal failure for caller-thread propagation before
+                        // rethrowing via FatalErrors.rethrowIfFatal
                         if (FatalErrors.isFatal(failure)) {
                             fatalFailure.compareAndSet(null, failure);
                             FatalErrors.rethrowIfFatal(failure);
