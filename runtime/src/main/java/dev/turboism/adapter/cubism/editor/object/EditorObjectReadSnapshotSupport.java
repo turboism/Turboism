@@ -22,17 +22,7 @@ import java.util.Optional;
 /** Snapshot scope, binding cache, and collection enumeration helpers for {@link EditorObjectReadCore}. */
 abstract class EditorObjectReadSnapshotSupport {
 
-    static final String UV_SOURCE = "cubism.editor-model.art-mesh-source.uvs";
-
     static final String UV_LABEL = "Editor ArtMesh UVs";
-
-    static final String ALIAS_RED = "cubism.editor-model.float-color.red";
-
-    static final String ALIAS_GREEN = "cubism.editor-model.float-color.green";
-
-    static final String ALIAS_BLUE = "cubism.editor-model.float-color.blue";
-
-    static final String ALIAS_ALPHA = "cubism.editor-model.float-color.alpha";
 
     static final String RED = "red";
 
@@ -44,31 +34,13 @@ abstract class EditorObjectReadSnapshotSupport {
 
     static final String DIAGNOSTIC_COMPONENT = "EditorTexturePixels";
 
-    static final String ART_MESH_TEXTURE_INPUT_EXTENSION_ALIAS =
-            "cubism.editor-model.art-mesh-source.texture-input-extension";
-
-    static final String CURRENT_TEXTURE_INPUT_ALIAS =
-            "cubism.editor-model.texture-input-extension.current-texture-input-data";
-
-    static final String TEXTURE_INPUT_CACHED_IMAGE_ALIAS = "cubism.editor-model.texture-input.cached-image";
-
     static final String CACHED_IMAGE_PARAM_COMPANION_ALIAS = "cubism.editor-model.cached-image-param.companion";
 
     static final String CACHED_IMAGE_PARAM_DEFAULT_ALIAS = "cubism.editor-model.cached-image-param.default";
 
-    static final String CACHED_IMAGE_SIZE_ALIAS = "cubism.editor-model.cached-image.size";
-
     static final String CACHED_IMAGE_RESOURCE_ALIAS = "cubism.editor-model.cached-image.resource";
 
-    static final String CACHED_IMAGE_RAW_TO_CACHED_ALIAS = "cubism.editor-model.cached-image.raw01-to-cached01";
-
-    static final String C_SIZE_WIDTH_ALIAS = "cubism.editor-model.csize.width";
-
-    static final String C_SIZE_HEIGHT_ALIAS = "cubism.editor-model.csize.height";
-
     static final String IMAGE_RESOURCE_IMAGE_ALIAS = "cubism.editor-model.image-resource.image";
-
-    static final String C_AFFINE_MATRIX_ALIAS = "cubism.editor-model.caffine.matrix";
 
     static final String WRITABLE_IMAGE_WIDTH_ALIAS = "cubism.editor-model.writable-image.width";
 

@@ -5,36 +5,45 @@ import dev.turboism.sdk.cubism.model.Drawable;
 import java.awt.image.BufferedImage;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.*;
+import javax.swing.event.ChangeListener;
 
 /** Shares small icons between visible rows without retaining atlas pixels or obsolete scroll requests. */
 final class PsdThumbnails implements AutoCloseable {
-    private static final int MAX_ICONS = 256, MAX_PENDING = 64, SCROLL_DELAY_MS = 75;
-    private static final int REPAINT_INTERVAL_MS = 33;
+    private static final int MAX_ICONS = 256, MAX_PENDING = 64;
     private static final String WORKER = "PSD relationship thumbnails";
     private final Map<ArtMeshId, Drawable> meshes = new HashMap<>();
     private final LinkedHashMap<ArtMeshId, Optional<Icon>> cache = new LinkedHashMap<>(MAX_ICONS, 0.75f, true);
     private final LinkedHashMap<ArtMeshId, Request> pending = new LinkedHashMap<>();
+    private final AtomicBoolean repaintPending = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
         var thread = new Thread(task, WORKER);
         thread.setDaemon(true);
         return thread;
     });
-    private final javax.swing.Timer delay = new javax.swing.Timer(SCROLL_DELAY_MS, event -> next());
-    private final javax.swing.Timer refresh = new javax.swing.Timer(REPAINT_INTERVAL_MS, event -> repaintVisibleRows());
+    private final ChangeListener viewportListener = event -> dispatchNext();
     private JViewport viewport;
+    private JComponent repaintTarget;
     private ArtMeshId loading;
-    private boolean closed;
+    private volatile boolean closed;
 
     PsdThumbnails(List<Drawable> drawables) {
         for (var mesh : drawables) meshes.put(mesh.id(), mesh);
-        delay.setRepeats(false);
-        refresh.setRepeats(false);
+    }
+
+    void attach(JViewport viewport) {
+        if (closed || viewport == null || this.viewport == viewport) return;
+        detachViewport();
+        this.viewport = viewport;
+        this.viewport.addChangeListener(viewportListener);
     }
 
     private record Request(JList<?> list, int index) {
         boolean visible() {
-            return list.isShowing() && list.getVisibleRect().intersects(list.getCellBounds(index, index));
+            if (!list.isShowing()) return false;
+            var bounds = list.getCellBounds(index, index);
+            return bounds != null && list.getVisibleRect().intersects(bounds);
         }
     }
 
@@ -49,40 +58,52 @@ final class PsdThumbnails implements AutoCloseable {
             pending.put(id, request);
             if (pending.size() > MAX_PENDING)
                 pending.remove(pending.keySet().iterator().next());
-            if (loading == null && !delay.isRunning()) delay.start();
+            dispatchNext();
         }
         return null;
     }
 
-    private void next() {
+    private void dispatchNext() {
         if (closed || loading != null) return;
         while (!pending.isEmpty()) {
             var id = pending.keySet().iterator().next();
             var request = pending.remove(id);
             if (!request.visible()) continue;
-            loading = id;
             var mesh = meshes.get(id);
-            worker.execute(() -> {
-                var icon = load(mesh);
-                SwingUtilities.invokeLater(() -> {
-                    if (closed) return;
-                    loading = null;
-                    cache.put(id, icon);
-                    if (cache.size() > MAX_ICONS)
-                        cache.remove(cache.keySet().iterator().next());
-                    if (icon.isPresent() && !refresh.isRunning()) {
-                        viewport = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, request.list());
-                        refresh.start();
-                    }
-                    next();
-                });
-            });
+            if (mesh == null) continue;
+            loading = id;
+            try {
+                CompletableFuture.supplyAsync(() -> load(mesh), worker)
+                        .whenComplete((icon, failure) -> SwingUtilities.invokeLater(() -> {
+                            if (closed) return;
+                            loading = null;
+                            var resolved = failure == null && icon != null ? icon : Optional.<Icon>empty();
+                            cache.put(id, resolved);
+                            if (cache.size() > MAX_ICONS)
+                                cache.remove(cache.keySet().iterator().next());
+                            if (resolved.isPresent()) requestRepaint(request.list());
+                            dispatchNext();
+                        }));
+            } catch (RejectedExecutionException rejected) {
+                loading = null;
+            }
             return;
         }
     }
 
-    private void repaintVisibleRows() {
-        if (!closed && viewport != null) viewport.repaint();
+    private void requestRepaint(JList<?> list) {
+        if (viewport != null) {
+            repaintTarget = viewport;
+        } else {
+            var ancestor = (JViewport) SwingUtilities.getAncestorOfClass(JViewport.class, list);
+            repaintTarget = ancestor != null ? ancestor : list;
+        }
+        if (repaintPending.compareAndSet(false, true)) {
+            SwingUtilities.invokeLater(() -> {
+                repaintPending.set(false);
+                if (!closed && repaintTarget != null) repaintTarget.repaint();
+            });
+        }
     }
 
     private static Optional<Icon> load(Drawable mesh) {
@@ -97,11 +118,18 @@ final class PsdThumbnails implements AutoCloseable {
         }
     }
 
+    private void detachViewport() {
+        if (viewport != null) {
+            viewport.removeChangeListener(viewportListener);
+            viewport = null;
+        }
+    }
+
     @Override
     public void close() {
         closed = true;
-        delay.stop();
-        refresh.stop();
+        detachViewport();
+        repaintTarget = null;
         worker.shutdownNow();
         cache.clear();
         pending.clear();

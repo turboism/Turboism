@@ -3,16 +3,15 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.fullDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.partialDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
-import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
@@ -139,7 +138,8 @@ final class SwingMorphEditorUndoDecoder {
                             Optional.of(String.valueOf(index.orElseThrow())),
                             OBJECT_CONTEXT))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.morph-editor.texture-partial"));
+        return Optional.of(
+                partialDetail(label, target, "morphEditorState", "history.swing.morph-editor.texture-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeTextureCreate(
@@ -165,7 +165,8 @@ final class SwingMorphEditorUndoDecoder {
                             Optional.of(String.valueOf(index.orElseThrow())),
                             OBJECT_CONTEXT))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.morph-editor.create-partial"));
+        return Optional.of(
+                partialDetail(label, target, "morphEditorState", "history.swing.morph-editor.create-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeTextureReorder(
@@ -188,7 +189,8 @@ final class SwingMorphEditorUndoDecoder {
                             String.valueOf(before.orElseThrow()),
                             String.valueOf(after.orElseThrow())))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.morph-editor.reorder-partial"));
+        return Optional.of(
+                partialDetail(label, target, "morphEditorState", "history.swing.morph-editor.reorder-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeRelocator(
@@ -214,7 +216,8 @@ final class SwingMorphEditorUndoDecoder {
                             Optional.of(String.valueOf(index.orElseThrow())),
                             OBJECT_CONTEXT))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.morph-editor.relocator-partial"));
+        return Optional.of(
+                partialDetail(label, target, "morphEditorState", "history.swing.morph-editor.relocator-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeTabSwitch(
@@ -235,36 +238,6 @@ final class SwingMorphEditorUndoDecoder {
                             String.valueOf(before.orElseThrow()),
                             String.valueOf(after.orElseThrow())))));
         }
-        return Optional.of(partialDetail(label, target, "history.swing.morph-editor.tab-partial"));
-    }
-
-    private static HistoryEntryDetail fullDetail(
-            final String label, final HistoryTarget target, final List<HistoryChange> changes) {
-        return new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.FULL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                changes,
-                Optional.empty(),
-                Optional.empty());
-    }
-
-    private static HistoryEntryDetail partialDetail(
-            final String label, final HistoryTarget target, final String degradationCode) {
-        return new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("morphEditorState"),
-                        Optional.empty(),
-                        Optional.empty(),
-                        OBJECT_CONTEXT)),
-                Optional.empty(),
-                Optional.of(degradationCode));
+        return Optional.of(partialDetail(label, target, "morphEditorState", "history.swing.morph-editor.tab-partial"));
     }
 }

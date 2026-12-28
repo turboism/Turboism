@@ -31,11 +31,6 @@
       "max_matches": 2,
       "rationale": "Single-shot 3s copy-feedback reset timer (copyFeedbackTimer with setRepeats(false)) in McpConnectionWindow.showCopyFeedback."
     },
-    "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/PsdThumbnails.java": {
-      "category": "ui-debounce",
-      "max_matches": 4,
-      "rationale": "Scroll debounce and thumbnail repaint coalescing in PSD clip-mask import plugin."
-    },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
       "category": "plugin-legacy",
       "max_matches": 2,
@@ -107,9 +102,9 @@
       "rationale": "Deadline-bounded wait in close() for active export-settings contribution callbacks to drain."
     },
     "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java": {
-      "category": "host-boundary",
+      "category": "timeout-boundary",
       "max_matches": 1,
-      "rationale": "Bounded retry/backoff while waiting for managed Graal runtime process startup."
+      "rationale": "Whole-download deadline daemon thread (turboism-graal-runtime-download-deadline) in ManagedGraalRuntimeService.download calling Thread.sleep(downloadTimeout.toMillis()) once to enforce the download timeout."
     },
     "runtime/src/main/java/dev/turboism/hostread/SharedAsyncHostReadLane.java": {
       "category": "runtime-infrastructure",

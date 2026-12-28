@@ -28,8 +28,6 @@ public final class McpCapabilitiesDomain {
 
     private static final String CODE_UNKNOWN_TOOL = "UNKNOWN_TOOL";
 
-    private static final String CODE_INVALID_ARGUMENTS = "INVALID_ARGUMENTS";
-
     private static final String CODE_TOOL_NOT_REGISTERED = "TOOL_NOT_REGISTERED";
 
     /** Accepted {@code turboism.capabilities.read} arguments. */
