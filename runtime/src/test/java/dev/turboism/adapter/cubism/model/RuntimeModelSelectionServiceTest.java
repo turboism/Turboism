@@ -40,11 +40,11 @@ class RuntimeModelSelectionServiceTest {
                 () -> true);
 
         assertEquals(
-                ModelSelectionResult.Status.DENIED,
+                ModelSelectionResult.SelectionStatus.DENIED,
                 service.selectObject(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "Warp1"), true)
                         .status());
         assertEquals(
-                ModelSelectionResult.Status.DENIED,
+                ModelSelectionResult.SelectionStatus.DENIED,
                 service.selectParameter(new ParameterId("ParamAngleX")).status());
 
         // ArtMesh requires mesh.read in addition to model.read + model.write
@@ -57,13 +57,13 @@ class RuntimeModelSelectionServiceTest {
                 noMeshRead,
                 () -> true);
         assertEquals(
-                ModelSelectionResult.Status.DENIED,
+                ModelSelectionResult.SelectionStatus.DENIED,
                 noMeshService
                         .selectObject(new ModelObjectReference(ModelObjectKind.ART_MESH, "Mesh1"), false)
                         .status());
         // Non-ArtMesh passes permission checks and reaches UNAVAILABLE from fail-closed writeAccess
         assertEquals(
-                ModelSelectionResult.Status.UNAVAILABLE,
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 noMeshService
                         .selectObject(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "Warp1"), false)
                         .status());
@@ -90,7 +90,7 @@ class RuntimeModelSelectionServiceTest {
 
         final ModelSelectionResult result = service.selectParameter(new ParameterId("ParamAngleX"));
 
-        assertEquals(ModelSelectionResult.Status.DEGRADED_PALETTE_SHOWN, result.status());
+        assertEquals(ModelSelectionResult.SelectionStatus.DEGRADED_PALETTE_SHOWN, result.status());
         assertTrue(result.isSuccess());
         assertEquals(List.of(EditorCommand.SHOW_PARAMETER_PALETTE), commands.executed);
     }
@@ -108,11 +108,11 @@ class RuntimeModelSelectionServiceTest {
 
         assertFalse(service.isAvailable());
         assertEquals(
-                ModelSelectionResult.Status.UNAVAILABLE,
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 service.selectObject(new ModelObjectReference(ModelObjectKind.PART, "Part1"), true)
                         .status());
         assertEquals(
-                ModelSelectionResult.Status.UNAVAILABLE,
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 service.selectParameter(new ParameterId("ParamAngleX")).status());
         assertTrue(commands.executed.isEmpty());
     }
@@ -141,7 +141,7 @@ class RuntimeModelSelectionServiceTest {
                 () -> true);
 
         final ModelSelectionResult result = service.selectParameter(new ParameterId("ParamAngleX"));
-        assertEquals(ModelSelectionResult.Status.UNAVAILABLE, result.status());
+        assertEquals(ModelSelectionResult.SelectionStatus.UNAVAILABLE, result.status());
         assertEquals(0, selectionRefreshes.get());
     }
 

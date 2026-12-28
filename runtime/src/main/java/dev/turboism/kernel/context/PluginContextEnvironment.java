@@ -7,6 +7,8 @@ import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.hostread.AsyncHostReadService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.mcp.McpConnectionService;
+import dev.turboism.sdk.runtime.PluginCatalogService;
+import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.script.ScriptService;
 import dev.turboism.sdk.storage.PluginStorage;
@@ -33,6 +35,8 @@ public final class PluginContextEnvironment {
     private final ExportSettingsContributionService exportSettings;
     private final ScriptService scriptService;
     private final McpConnectionService mcpConnectionService;
+    private final PluginCatalogService pluginCatalogService;
+    private final PluginDevReloadService pluginDevReloadService;
     private final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry;
     private final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
     private final java.util.function.BooleanSupplier generationAdmission;
@@ -52,6 +56,8 @@ public final class PluginContextEnvironment {
             final ExportSettingsContributionService exportSettings,
             final ScriptService scriptService,
             final McpConnectionService mcpConnectionService,
+            final PluginCatalogService pluginCatalogService,
+            final PluginDevReloadService pluginDevReloadService,
             final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry,
             final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine,
             final java.util.function.BooleanSupplier generationAdmission,
@@ -69,6 +75,8 @@ public final class PluginContextEnvironment {
         this.exportSettings = exportSettings;
         this.scriptService = scriptService;
         this.mcpConnectionService = mcpConnectionService;
+        this.pluginCatalogService = pluginCatalogService;
+        this.pluginDevReloadService = pluginDevReloadService;
         this.recentPreviewCacheRegistry = recentPreviewCacheRegistry;
         this.screenshotCaptureEngine = screenshotCaptureEngine;
         this.generationAdmission = Objects.requireNonNull(generationAdmission, "generationAdmission");
@@ -222,6 +230,24 @@ public final class PluginContextEnvironment {
     }
 
     /**
+     * Returns the plugin catalog service, or {@code null} if omitted.
+     *
+     * @return plugin catalog service or {@code null}
+     */
+    public PluginCatalogService pluginCatalogService() {
+        return pluginCatalogService;
+    }
+
+    /**
+     * Returns the plugin dev reload service, or {@code null} if omitted.
+     *
+     * @return plugin dev reload service or {@code null}
+     */
+    public PluginDevReloadService pluginDevReloadService() {
+        return pluginDevReloadService;
+    }
+
+    /**
      * Returns the runtime-owned preview cache broker, or {@code null} if omitted.
      *
      * @return preview cache broker or {@code null}
@@ -281,6 +307,8 @@ public final class PluginContextEnvironment {
         private ExportSettingsContributionService exportSettings;
         private ScriptService scriptService;
         private McpConnectionService mcpConnectionService;
+        private PluginCatalogService pluginCatalogService;
+        private PluginDevReloadService pluginDevReloadService;
         private dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry =
                 new dev.turboism.recentpreview.RecentPreviewCacheRegistry();
         private dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
@@ -419,6 +447,28 @@ public final class PluginContextEnvironment {
         }
 
         /**
+         * Sets the plugin catalog service.
+         *
+         * @param pluginCatalogService plugin catalog service
+         * @return this builder
+         */
+        public Builder pluginCatalogService(final PluginCatalogService pluginCatalogService) {
+            this.pluginCatalogService = pluginCatalogService;
+            return this;
+        }
+
+        /**
+         * Sets the plugin dev reload service.
+         *
+         * @param pluginDevReloadService plugin dev reload service
+         * @return this builder
+         */
+        public Builder pluginDevReloadService(final PluginDevReloadService pluginDevReloadService) {
+            this.pluginDevReloadService = pluginDevReloadService;
+            return this;
+        }
+
+        /**
          * Sets the runtime-owned preview cache broker.
          *
          * @param registry the runtime-owned preview cache broker shared by every plugin scope
@@ -488,6 +538,8 @@ public final class PluginContextEnvironment {
                     exportSettings,
                     scriptService,
                     mcpConnectionService,
+                    pluginCatalogService,
+                    pluginDevReloadService,
                     recentPreviewCacheRegistry,
                     screenshotCaptureEngine,
                     generationAdmission,

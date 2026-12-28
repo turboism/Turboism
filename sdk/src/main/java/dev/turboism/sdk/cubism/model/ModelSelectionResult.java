@@ -11,7 +11,7 @@ import java.util.Objects;
  * @param detail optional human-readable diagnostic detail, never {@code null}
  */
 @CubismEditor
-public record ModelSelectionResult(Status status, String detail) {
+public record ModelSelectionResult(SelectionStatus status, String detail) {
 
     /**
      * Creates a new {@code ModelSelectionResult}.
@@ -27,76 +27,77 @@ public record ModelSelectionResult(Status status, String detail) {
     /**
      * Reports whether the selection request succeeded or degraded to showing the target palette.
      *
-     * @return {@code true} for {@link Status#SELECTED}, {@link Status#SELECTED_AND_FOCUSED}, or
-     *         {@link Status#DEGRADED_PALETTE_SHOWN}
+     * @return {@code true} for {@link SelectionStatus#SELECTED},
+     *         {@link SelectionStatus#SELECTED_AND_FOCUSED}, or
+     *         {@link SelectionStatus#DEGRADED_PALETTE_SHOWN}
      */
     public boolean isSuccess() {
-        return status == Status.SELECTED
-                || status == Status.SELECTED_AND_FOCUSED
-                || status == Status.DEGRADED_PALETTE_SHOWN;
+        return status == SelectionStatus.SELECTED
+                || status == SelectionStatus.SELECTED_AND_FOCUSED
+                || status == SelectionStatus.DEGRADED_PALETTE_SHOWN;
     }
 
     /**
-     * Returns a {@link Status#SELECTED} result.
+     * Returns a {@link SelectionStatus#SELECTED} result.
      *
      * @return the result
      */
     public static ModelSelectionResult selected() {
-        return new ModelSelectionResult(Status.SELECTED, "");
+        return new ModelSelectionResult(SelectionStatus.SELECTED, "");
     }
 
     /**
-     * Returns a {@link Status#SELECTED_AND_FOCUSED} result.
+     * Returns a {@link SelectionStatus#SELECTED_AND_FOCUSED} result.
      *
      * @return the result
      */
     public static ModelSelectionResult selectedAndFocused() {
-        return new ModelSelectionResult(Status.SELECTED_AND_FOCUSED, "");
+        return new ModelSelectionResult(SelectionStatus.SELECTED_AND_FOCUSED, "");
     }
 
     /**
-     * Returns a {@link Status#DEGRADED_PALETTE_SHOWN} result.
+     * Returns a {@link SelectionStatus#DEGRADED_PALETTE_SHOWN} result.
      *
      * @param detail diagnostic detail explaining the fallback
      * @return the result
      */
     public static ModelSelectionResult degradedPaletteShown(final String detail) {
-        return new ModelSelectionResult(Status.DEGRADED_PALETTE_SHOWN, detail);
+        return new ModelSelectionResult(SelectionStatus.DEGRADED_PALETTE_SHOWN, detail);
     }
 
     /**
-     * Returns a {@link Status#NOT_FOUND} result.
+     * Returns a {@link SelectionStatus#NOT_FOUND} result.
      *
      * @param detail diagnostic detail naming the missing target
      * @return the result
      */
     public static ModelSelectionResult notFound(final String detail) {
-        return new ModelSelectionResult(Status.NOT_FOUND, detail);
+        return new ModelSelectionResult(SelectionStatus.NOT_FOUND, detail);
     }
 
     /**
-     * Returns a {@link Status#UNAVAILABLE} result.
+     * Returns a {@link SelectionStatus#UNAVAILABLE} result.
      *
      * @param detail diagnostic detail explaining why the operation is unavailable
      * @return the result
      */
     public static ModelSelectionResult unavailable(final String detail) {
-        return new ModelSelectionResult(Status.UNAVAILABLE, detail);
+        return new ModelSelectionResult(SelectionStatus.UNAVAILABLE, detail);
     }
 
     /**
-     * Returns a {@link Status#DENIED} result.
+     * Returns a {@link SelectionStatus#DENIED} result.
      *
      * @param detail diagnostic detail naming the missing permission or policy denial
      * @return the result
      */
     public static ModelSelectionResult denied(final String detail) {
-        return new ModelSelectionResult(Status.DENIED, detail);
+        return new ModelSelectionResult(SelectionStatus.DENIED, detail);
     }
 
     /** Outcome status for {@link ModelSelectionResult}. */
     @CubismEditor
-    public enum Status {
+    public enum SelectionStatus {
         /** The target object or parameter was selected. */
         SELECTED,
         /** The target object was selected and the viewport focused on it. */

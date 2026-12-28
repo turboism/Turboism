@@ -107,7 +107,9 @@ class CorePluginContextAvailableServicesTest {
                 PluginService.PARTS_TREE_CUSTOM_OBJECTS,
                 PluginService.OBJECT_MIRROR_RELATIONS,
                 PluginService.HOST_TABLE_SURFACES,
-                PluginService.HOST_PANEL_SURFACES);
+                PluginService.HOST_PANEL_SURFACES,
+                PluginService.PLUGIN_CATALOG,
+                PluginService.PLUGIN_DEV_RELOAD);
         final Set<PluginService> expectedPresent = Set.of(
                 PluginService.SELECTION_QUERY,
                 PluginService.MODEL_HIERARCHY_QUERY,

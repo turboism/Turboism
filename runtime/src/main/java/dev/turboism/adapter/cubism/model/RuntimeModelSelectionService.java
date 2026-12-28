@@ -105,7 +105,7 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
             refreshSelectionObservation();
             return selected;
         }
-        if (selected.status() == ModelSelectionResult.Status.UNAVAILABLE && editorCommands.isAvailable()) {
+        if (selected.status() == ModelSelectionResult.SelectionStatus.UNAVAILABLE && editorCommands.isAvailable()) {
             try {
                 final EditorCommandResult paletteResult = editorCommands.execute(EditorCommand.SHOW_PARAMETER_PALETTE);
                 if (paletteResult != null && paletteResult.executed()) {

@@ -35,7 +35,7 @@ public interface ModelSelectionService {
      *
      * <p>When direct parameter-row selection is unsupported on the active host but the Parameter
      * Palette command is available, implementations degrade to showing the Parameter Palette and
-     * return {@link ModelSelectionResult.Status#DEGRADED_PALETTE_SHOWN}.
+     * return {@link ModelSelectionResult.SelectionStatus#DEGRADED_PALETTE_SHOWN}.
      *
      * @param parameterId the parameter identifier to select, never {@code null}
      * @return the selection outcome, never {@code null}
@@ -54,7 +54,7 @@ public interface ModelSelectionService {
 
     /**
      * Returns the fail-closed service whose calls all return
-     * {@link ModelSelectionResult.Status#UNAVAILABLE}.
+     * {@link ModelSelectionResult.SelectionStatus#UNAVAILABLE}.
      *
      * @return the unavailable sentinel
      */

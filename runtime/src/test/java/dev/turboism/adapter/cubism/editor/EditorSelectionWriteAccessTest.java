@@ -48,7 +48,7 @@ class EditorSelectionWriteAccessTest {
             final Id expectedGuid = (Id) entry[1];
 
             final ModelSelectionResult result = access.selectObject(ref);
-            assertEquals(ModelSelectionResult.Status.SELECTED, result.status());
+            assertEquals(ModelSelectionResult.SelectionStatus.SELECTED, result.status());
             assertTrue(Host.updateManager.lastRanOnEdt);
             assertSame(fixture.document, Host.updateManager.lastDocument);
             assertEquals(List.of(expectedGuid), Host.updateManager.lastSelection);
@@ -64,12 +64,12 @@ class EditorSelectionWriteAccessTest {
         final EditorSelectionWriteAccess access = new EditorSelectionWriteAccess(resolver(true, true));
 
         assertEquals(
-                ModelSelectionResult.Status.NOT_FOUND,
+                ModelSelectionResult.SelectionStatus.NOT_FOUND,
                 access.selectObject(new ModelObjectReference(ModelObjectKind.ART_MESH, "Missing"))
                         .status());
         // MeshA exists as ART_MESH, not WARP_DEFORMER
         assertEquals(
-                ModelSelectionResult.Status.NOT_FOUND,
+                ModelSelectionResult.SelectionStatus.NOT_FOUND,
                 access.selectObject(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "MeshA"))
                         .status());
         assertEquals(0, Host.updateManager.setSelectionCalls);
@@ -83,24 +83,24 @@ class EditorSelectionWriteAccessTest {
 
         assertFalse(unauthorized.isAvailable());
         assertEquals(
-                ModelSelectionResult.Status.UNAVAILABLE,
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 unauthorized
                         .selectObject(new ModelObjectReference(ModelObjectKind.ART_MESH, "MeshA"))
                         .status());
         assertEquals(
-                ModelSelectionResult.Status.UNAVAILABLE,
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 unauthorized.selectParameter(new ParameterId("ParamAngleX")).status());
         assertEquals(0, Host.updateManager.setSelectionCalls);
 
         Host.document = null;
         final EditorSelectionWriteAccess authorized = new EditorSelectionWriteAccess(resolver(true, true));
         assertEquals(
-                ModelSelectionResult.Status.UNAVAILABLE,
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 authorized
                         .selectObject(new ModelObjectReference(ModelObjectKind.ART_MESH, "MeshA"))
                         .status());
         assertEquals(
-                ModelSelectionResult.Status.UNAVAILABLE,
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 authorized.selectParameter(new ParameterId("ParamAngleX")).status());
     }
 
@@ -113,7 +113,7 @@ class EditorSelectionWriteAccessTest {
 
         final ModelSelectionResult result = access.selectParameter(new ParameterId("ParamAngleX"));
 
-        assertEquals(ModelSelectionResult.Status.SELECTED, result.status());
+        assertEquals(ModelSelectionResult.SelectionStatus.SELECTED, result.status());
         assertEquals(1, Host.mainFrame.palette.view.operation.clearSelectionCalls);
         assertSame(fixture.paramRow, Host.mainFrame.palette.view.operation.lastSelectedRow);
         assertTrue(Host.mainFrame.palette.view.operation.lastRanOnEdt);
@@ -128,10 +128,10 @@ class EditorSelectionWriteAccessTest {
         final EditorSelectionWriteAccess access = new EditorSelectionWriteAccess(resolver(true, true));
 
         assertEquals(
-                ModelSelectionResult.Status.NOT_FOUND,
+                ModelSelectionResult.SelectionStatus.NOT_FOUND,
                 access.selectParameter(new ParameterId("ParamMissing")).status());
         assertEquals(
-                ModelSelectionResult.Status.UNAVAILABLE,
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 access.selectParameter(new ParameterId("ParamAngleX")).status());
         assertEquals(0, Host.mainFrame.palette.view.operation.clearSelectionCalls);
     }
