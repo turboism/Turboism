@@ -5,10 +5,11 @@ import argparse
 import json
 import os
 from pathlib import Path
-from turboism_release.build_identity import identity, allocate, decode_file
+
+from turboism_release.build_identity import allocate, decode_file, identity
+from turboism_release.channels import require_version
 from turboism_release.promotion import GitHub
 from turboism_release.versions import framework_version
-from turboism_release.channels import require_version
 
 
 def main():

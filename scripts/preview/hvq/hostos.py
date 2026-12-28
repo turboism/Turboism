@@ -63,7 +63,7 @@ class HostOs:
         return int(getuid()) if getuid is not None else 0
 
     @classmethod
-    def home_directory(cls) -> "os.PathLike[str] | None":
+    def home_directory(cls) -> os.PathLike[str] | None:
         """Account home from the POSIX account database, or ``None`` when it is unavailable."""
         if _pwd is None:
             return None

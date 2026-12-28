@@ -199,7 +199,7 @@ def attach(r):
         for ref_id, (d, value) in bank.items():
             if d == domain and value == hist:
                 return {"historyRef": ref_id, "historyDomain": domain}
-        ref_id = "h%d" % len(bank)
+        ref_id = f"h{len(bank)}"
         bank[ref_id] = (domain, copy.deepcopy(hist))
         return {"historyRef": ref_id, "historyDomain": domain}
 
@@ -225,7 +225,7 @@ def attach(r):
         # New branch keeps the applied prefix, appends one entry, and cuts the redo tail.
         live["seq"] += 1
         live["entries"] = live["entries"][: live["position"]] + [label]
-        live["entryIds"] = live["entryIds"][: live["position"]] + ["n4b-entry-%d" % live["seq"]]
+        live["entryIds"] = live["entryIds"][: live["position"]] + [f"n4b-entry-{live['seq']}"]
         live["position"] += 1
         live["rev"] += 1
         return snap_h()
@@ -277,7 +277,7 @@ def attach(r):
     initial = snap_h()
     e["initialHistory"] = ref("FACADE", initial)
     for i in range(6):
-        commit("n4b fixture setup %d" % i)
+        commit(f"n4b fixture setup {i}")
     fixture_hist = snap_h()
     e["fixtureHistory"] = ref("FACADE", fixture_hist)
     c_before = snap_h()
@@ -455,7 +455,7 @@ def attach(r):
     )
     for order_first in (False, True):
         for same in (False, True):
-            name = "pair-%s-%s" % (str(order_first).lower(), str(same).lower())
+            name = f"pair-{str(order_first).lower()}-{str(same).lower()}"
             controls[name] = dict(
                 before=state(half_written, controls_hist),
                 after=state(half_written, controls_hist),
@@ -648,7 +648,7 @@ def canonical_bank(section):
                 entry = old[node["historyRef"]]
                 sig = json.dumps(entry, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
                 if sig not in by_value:
-                    ref_id = "rb%d" % len(bank)
+                    ref_id = f"rb{len(bank)}"
                     by_value[sig] = ref_id
                     bank[ref_id] = copy.deepcopy(entry)
                 return dict(historyRef=by_value[sig], historyDomain=node["historyDomain"])
@@ -670,7 +670,7 @@ def change_history(section, path, mutate):
         node = node[key]
     value = copy.deepcopy(section["historyBank"][node["historyRef"]])
     mutate(value["history"])
-    ref_id = "mut%d" % len(section["historyBank"])
+    ref_id = f"mut{len(section['historyBank'])}"
     section["historyBank"][ref_id] = value
     node["historyRef"] = ref_id
     canonical_bank(section)
@@ -1249,7 +1249,7 @@ class MorphOrderProtocolTest(unittest.TestCase):
                 "bank_oversized",
                 lambda e: e["historyBank"].update(
                     {
-                        "x%d" % i: {
+                        f"x{i}": {
                             "historyDomain": "FACADE",
                             "history": dict(
                                 availability="AVAILABLE",
@@ -1258,8 +1258,8 @@ class MorphOrderProtocolTest(unittest.TestCase):
                                 generation=1,
                                 revision=1,
                                 position=0,
-                                entries=["e%d" % i],
-                                entryIds=["id%d" % i],
+                                entries=[f"e{i}"],
+                                entryIds=[f"id{i}"],
                             ),
                         }
                         for i in range(257)

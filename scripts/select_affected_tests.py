@@ -64,6 +64,7 @@ PYTHON_SDK_EXACT_PATHS = frozenset(
 )
 
 PYTHON_SDK_PREFIXES = (
+    "scripts/python_sdk_gen/",
     "scripts/python_sdk_template/",
     "scripts/sdk-api/",
     "sdk/",

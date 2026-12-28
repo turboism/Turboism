@@ -2,10 +2,10 @@
 """Offline separation of interactive sessions from validation, including safe coordinator interruption."""
 
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/preview/run-cubism-host-validation.sh"
@@ -178,7 +178,7 @@ class ExitWitnessBatGeneration(unittest.TestCase):
         local_tmp = self.root / "tmp"
         local_tmp.mkdir(exist_ok=True)
         env = dict(os.environ, EVIDENCE_DIR=str(evidence), TMP_OUT=str(local_tmp))
-        assignments_literal = " ".join("'%s'" % a.replace("'", "'\\''") for a in assignments)
+        assignments_literal = " ".join("'{}'".format(a.replace("'", "'\\''")) for a in assignments)
         script = (
             "set -u\n" + self.z_path + "\n" + "fail() { printf '%s\\n' \"$*\" >&2; exit 9; }\n"
             "require_safe_text() { :; }\n"

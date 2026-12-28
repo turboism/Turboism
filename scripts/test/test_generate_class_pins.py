@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from turboism_dev import class_pins
 
-
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/generate_class_pins.py"
 SPEC = importlib.util.spec_from_file_location("generate_class_pins", SCRIPT)

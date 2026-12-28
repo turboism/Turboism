@@ -14,7 +14,6 @@ import hashlib
 import json
 import multiprocessing
 import os
-from pathlib import Path  # noqa: F401  # Retained for test fixture appends and callers
 import select
 import shutil
 import signal
@@ -25,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path  # noqa: F401  # Retained for test fixture appends and callers
 
 # Platform primitives keep one import path, so this module loads on every supported host.
 from hvq.hostos import HostOs
@@ -34,6 +34,8 @@ fcntl = HostOs.fcntl
 pwd = HostOs.pwd
 
 from hvq import (
+    _READ_LOCK_MESSAGES,
+    _READ_LOCK_RESULT_CODES,
     ACTIVE,
     ADMINISTRATIVE,
     ADMINISTRATIVE_STATE,
@@ -41,31 +43,29 @@ from hvq import (
     CLAIM_SCAN_LIMIT,
     COMPOSITE_FLAGS,
     EXTERNAL_PSD_RSS_HOOK,
-    FileLock,
     GLOBAL_RESOURCES,
     INPUT_FLAGS,
     KNOWN_RESOURCES,
     LINUX_ENV_NAME,
     LINUX_ENV_VALUE,
     MAX_SLOTS,
-    NoHostSideEffects,
-    PreparedStore,
     QUEUE_PROTOCOL,
-    QueueBusy,
-    QueueError,
     READ_ONLY_CONNECT_TIMEOUT_SECONDS,
     REVIEWED_PRE_LAUNCH_HOOKS,
     RUNNING,
-    RunnerBackend,
     SCHEMA,
-    Store,
     TERMINAL,
     VALUE_FLAGS,
-    Worker,
     X11_SOCKET_DIR,
     XVFB_DISPLAYS,
-    _READ_LOCK_MESSAGES,
-    _READ_LOCK_RESULT_CODES,
+    FileLock,
+    NoHostSideEffects,
+    PreparedStore,
+    QueueBusy,
+    QueueError,
+    RunnerBackend,
+    Store,
+    Worker,
     account_root,
     atomic_json,
     canonical_json,
@@ -79,7 +79,6 @@ from hvq import (
     external_sessions,
     file_digest,
     identity_alive,
-    shell,
     interrupt_signals,
     is_retryable_read_error,
     mcp_client_dependency,
@@ -93,6 +92,7 @@ from hvq import (
     retry_transient_lock,
     runtime_digest,
     scope_identity,
+    shell,
     snapshot_module,
     spawn_xvfb,
     storage_lock,

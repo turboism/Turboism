@@ -14,14 +14,13 @@ downsampled from the same 8x working raster, and the corner badge keeps its prop
 Run from any directory; only this plugin's PNG resources are overwritten.
 """
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts/artwork"))
 from plugin_icon_badge import with_plugin_badge
-
 
 SIZE = 32
 SCALE = 8
