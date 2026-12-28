@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -68,6 +69,18 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
     private static final String OBSERVE_CALLBACK_OWNER = "java/util/function/BiConsumer";
     private static final String OBSERVE_CALLBACK_METHOD = "accept";
     private static final String OBSERVE_CALLBACK_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
+
+    private static final String PALETTE_HOST_TABLE = "palette-host";
+    private static final String NATIVE_UNDO_MANAGER_OWNER =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "nativeUndoManagerOwner");
+    private static final String NATIVE_UNDO_ENABLED_FIELD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "nativeUndoEnabledField");
+    private static final String NATIVE_UNDO_ENABLED_FIELD_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "nativeUndoEnabledFieldDescriptor");
+    private static final String NATIVE_UNDO_CURRENT_POS_FIELD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "nativeUndoCurrentPosField");
+    private static final String NATIVE_UNDO_CURRENT_POS_FIELD_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "nativeUndoCurrentPosFieldDescriptor");
 
     static {
         verifyCallbackMetadata(CALLBACK_TYPE_METADATA, CALLBACK_OWNER);
@@ -424,9 +437,17 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
                 emitEntryVeto();
             }
             if (target.returnMode() == ReturnMode.VOID_POSITION_CHANGED) {
+                if (!NATIVE_UNDO_MANAGER_OWNER.equals(ownerInternalName)
+                        || !NATIVE_UNDO_CURRENT_POS_FIELD.equals(currentPosField.fieldName())
+                        || !NATIVE_UNDO_CURRENT_POS_FIELD_DESCRIPTOR.equals(currentPosField.descriptor())) {
+                    throw new IllegalStateException("Unsupported currentPos field selector for " + ownerInternalName);
+                }
                 visitVarInsn(Opcodes.ALOAD, 0);
                 visitFieldInsn(
-                        Opcodes.GETFIELD, ownerInternalName, currentPosField.fieldName(), currentPosField.descriptor());
+                        Opcodes.GETFIELD,
+                        NATIVE_UNDO_MANAGER_OWNER,
+                        NATIVE_UNDO_CURRENT_POS_FIELD,
+                        NATIVE_UNDO_CURRENT_POS_FIELD_DESCRIPTOR);
                 visitVarInsn(Opcodes.ISTORE, scratchLocal);
             }
         }
@@ -499,9 +520,17 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
             visitInsn(Opcodes.DUP);
             visitJumpInsn(Opcodes.IFEQ, done);
             if (enabledField != null) {
+                if (!NATIVE_UNDO_MANAGER_OWNER.equals(ownerInternalName)
+                        || !NATIVE_UNDO_ENABLED_FIELD.equals(enabledField.fieldName())
+                        || !NATIVE_UNDO_ENABLED_FIELD_DESCRIPTOR.equals(enabledField.descriptor())) {
+                    throw new IllegalStateException("Unsupported enabled field selector for " + ownerInternalName);
+                }
                 visitVarInsn(Opcodes.ALOAD, 0);
                 visitFieldInsn(
-                        Opcodes.GETFIELD, ownerInternalName, enabledField.fieldName(), enabledField.descriptor());
+                        Opcodes.GETFIELD,
+                        NATIVE_UNDO_MANAGER_OWNER,
+                        NATIVE_UNDO_ENABLED_FIELD,
+                        NATIVE_UNDO_ENABLED_FIELD_DESCRIPTOR);
                 visitJumpInsn(Opcodes.IFEQ, done);
             }
             final Label fallback = new Label();
@@ -559,10 +588,18 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
         }
 
         private void emitPositionChangedReturnHook() {
+            if (!NATIVE_UNDO_MANAGER_OWNER.equals(ownerInternalName)
+                    || !NATIVE_UNDO_CURRENT_POS_FIELD.equals(currentPosField.fieldName())
+                    || !NATIVE_UNDO_CURRENT_POS_FIELD_DESCRIPTOR.equals(currentPosField.descriptor())) {
+                throw new IllegalStateException("Unsupported currentPos field selector for " + ownerInternalName);
+            }
             final Label done = new Label();
             visitVarInsn(Opcodes.ALOAD, 0);
             visitFieldInsn(
-                    Opcodes.GETFIELD, ownerInternalName, currentPosField.fieldName(), currentPosField.descriptor());
+                    Opcodes.GETFIELD,
+                    NATIVE_UNDO_MANAGER_OWNER,
+                    NATIVE_UNDO_CURRENT_POS_FIELD,
+                    NATIVE_UNDO_CURRENT_POS_FIELD_DESCRIPTOR);
             visitVarInsn(Opcodes.ILOAD, scratchLocal);
             visitJumpInsn(Opcodes.IF_ICMPEQ, done);
             emitVoidReturnHook();

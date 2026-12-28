@@ -91,7 +91,7 @@ final class NativeUndoManagerTransformerTest {
 
     @Test
     void transformerHooksAllSevenMethodsAndIsolatesCallbackFailures() throws Exception {
-        final String ownerInternal = "dev/turboism/test/SyntheticCUndoManager";
+        final String ownerInternal = "com/live2d/undo/CUndoManager";
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
         final Class<?> undoableClass =
                 loader.define(AC_UNDOABLE_INTERNAL.replace('/', '.'), generateEmptyClass(AC_UNDOABLE_INTERNAL));
@@ -198,7 +198,7 @@ final class NativeUndoManagerTransformerTest {
 
     @Test
     void returnPointObservationSuppressesNoOpAndExceptionalPathsAndPreservesGroupUndoReturnValue() throws Exception {
-        final String ownerInternal = "dev/turboism/test/SyntheticReturnGateUndoManager";
+        final String ownerInternal = "com/live2d/undo/CUndoManager";
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
         final Class<?> undoableClass =
                 loader.define(AC_UNDOABLE_INTERNAL.replace('/', '.'), generateEmptyClass(AC_UNDOABLE_INTERNAL));
@@ -291,7 +291,7 @@ final class NativeUndoManagerTransformerTest {
 
     @Test
     void vetoDecisionShortCircuitsEveryEntryBeforeTheHostBodyRuns() throws Exception {
-        final String ownerInternal = "dev/turboism/test/SyntheticVetoProbeUndoManager";
+        final String ownerInternal = "com/live2d/undo/CUndoManager";
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
         final Class<?> undoableClass =
                 loader.define(AC_UNDOABLE_INTERNAL.replace('/', '.'), generateEmptyClass(AC_UNDOABLE_INTERNAL));

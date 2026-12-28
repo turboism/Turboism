@@ -14506,6 +14506,22 @@
       "primaryUndoRecordingFieldDescriptor": {
         "kind": "non_host_descriptor"
       },
+      "nativeUndoEnabledField": {
+        "owner": "@value:nativeUndoManagerOwner",
+        "memberKind": "field",
+        "descriptor": "@value:nativeUndoEnabledFieldDescriptor"
+      },
+      "nativeUndoEnabledFieldDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "nativeUndoCurrentPosField": {
+        "owner": "@value:nativeUndoManagerOwner",
+        "memberKind": "field",
+        "descriptor": "@value:nativeUndoCurrentPosFieldDescriptor"
+      },
+      "nativeUndoCurrentPosFieldDescriptor": {
+        "kind": "non_host_descriptor"
+      },
       "slidableListenerFieldName": {
         "owner": "@ui.control.a.a.mouseMotionListener",
         "memberKind": "field",
