@@ -170,6 +170,8 @@ final class EditorTextureRegistrationBindingAccess {
     private static final String REGISTER_PLUGIN_ID = "runtime.editor-model";
 
     private final VerifiedMemberResolver resolver;
+    private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier;
@@ -180,7 +182,7 @@ final class EditorTextureRegistrationBindingAccess {
             final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier) {
-        this(resolver, modelGuard, authoringCoordinator, bindingSupplier, EditorImageLayers::bind);
+        this(resolver, modelGuard, authoringCoordinator, bindingSupplier, EditorImageLayers::bind, null);
     }
 
     EditorTextureRegistrationBindingAccess(
@@ -189,7 +191,19 @@ final class EditorTextureRegistrationBindingAccess {
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
             final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder) {
+        this(resolver, modelGuard, authoringCoordinator, bindingSupplier, imageLayersBinder, null);
+    }
+
+    EditorTextureRegistrationBindingAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
+            final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
         this.bindingSupplier = bindingSupplier;
@@ -352,7 +366,7 @@ final class EditorTextureRegistrationBindingAccess {
             final Object modelImage = findUniqueModelImage(source, image);
             final List<Object> oldInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
             final Object targetInput = resolveOrCreateModelImageInput(extension, oldInputs, modelImage, image);
-            final Object targetState = resolver.readStaticField(TEXTURE_STATE_MODEL_IMAGE);
+            final Object targetState = callSites.readStaticField(TEXTURE_STATE_MODEL_IMAGE);
             return executeRebind(
                     active,
                     binding,
@@ -399,7 +413,7 @@ final class EditorTextureRegistrationBindingAccess {
             final Object targetAtlas = findUniqueTextureAtlas(source, atlas);
             final List<Object> oldInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
             final Object targetInput = resolveOrCreateAtlasInput(extension, oldInputs, targetAtlas, atlas);
-            final Object targetState = resolver.readStaticField(TEXTURE_STATE_TEXTURE_ATLAS);
+            final Object targetState = callSites.readStaticField(TEXTURE_STATE_TEXTURE_ATLAS);
             return executeRebind(
                     active,
                     binding,
@@ -431,25 +445,25 @@ final class EditorTextureRegistrationBindingAccess {
         modelGuard.requireCurrent(identity, model);
         resolveBoundDocument(source, model);
         final Object meshSource = resolveArtMeshSource(source, target);
-        final Object extension = resolver.invoke(MESH_TEXTURE_INPUT, meshSource);
+        final Object extension = callSites.invoke(MESH_TEXTURE_INPUT, meshSource);
         if (extension == null) {
             return Optional.empty();
         }
-        final Object current = resolver.invoke(EXTENSION_CURRENT_INPUT, extension);
+        final Object current = callSites.invoke(EXTENSION_CURRENT_INPUT, extension);
         if (current == null) {
             return Optional.empty();
         }
         final long generation = generationOf(identity);
         final ModelId modelId = new ModelId(modelIdOf(identity));
-        if (resolver.isInstance(INPUT_CLASS, current)) {
-            final Object modelImage = resolver.invoke(INPUT_MODEL_IMAGE, current);
+        if (callSites.isInstance(INPUT_CLASS, current)) {
+            final Object modelImage = callSites.invoke(INPUT_MODEL_IMAGE, current);
             if (modelImage == null) {
                 throw new IllegalStateException("Cubism model-image texture input resolves to no model image.");
             }
-            if (!resolver.isInstance("cubism.editor-model.model-image.class", modelImage)) {
+            if (!callSites.isInstance("cubism.editor-model.model-image.class", modelImage)) {
                 throw new IllegalStateException("Cubism model-image texture input carries an invalid model image.");
             }
-            final String imageGuid = guidValue(resolver.invoke(MODEL_IMAGE_GUID, modelImage), "model image");
+            final String imageGuid = guidValue(callSites.invoke(MODEL_IMAGE_GUID, modelImage), "model image");
             requireUniqueModelImageMembership(source, imageGuid, modelImage);
             return Optional.of(new ArtMeshTextureInput(
                     target,
@@ -459,8 +473,8 @@ final class EditorTextureRegistrationBindingAccess {
                     Optional.of(new ModelImageId(imageGuid)),
                     Optional.empty()));
         }
-        if (resolver.isInstance(ATLAS_REGION_INPUT_CLASS, current)) {
-            final String atlasGuid = guidValue(resolver.invoke(ATLAS_REGION_GUID, current), "texture atlas region");
+        if (callSites.isInstance(ATLAS_REGION_INPUT_CLASS, current)) {
+            final String atlasGuid = guidValue(callSites.invoke(ATLAS_REGION_GUID, current), "texture atlas region");
             requireUniqueAtlasMembership(source, atlasGuid);
             return Optional.of(new ArtMeshTextureInput(
                     target,
@@ -483,19 +497,19 @@ final class EditorTextureRegistrationBindingAccess {
      */
     Map<String, Integer> decodeOracleSnapshot() {
         return Map.of(
-                "loadedCount", (Integer) resolver.readStaticField(IMAGE_LOADED_COUNT),
-                "loadedBytes", (Integer) resolver.readStaticField(IMAGE_LOADED_BYTES),
-                "byteDataBytes", (Integer) resolver.readStaticField(IMAGE_BYTE_DATA_BYTES));
+                "loadedCount", (Integer) callSites.readStaticField(IMAGE_LOADED_COUNT),
+                "loadedBytes", (Integer) callSites.readStaticField(IMAGE_LOADED_BYTES),
+                "byteDataBytes", (Integer) callSites.readStaticField(IMAGE_BYTE_DATA_BYTES));
     }
 
     private Object resolveBoundDocument(final Object source, final Object model) {
-        final Object app = resolver.invokeStatic(APP_INSTANCE);
-        final Object document = app == null ? null : resolver.invoke(CURRENT_DOCUMENT, app);
-        if (!resolver.isInstance(MODELING_DOCUMENT_CLASS, document)) {
+        final Object app = callSites.invokeStatic(APP_INSTANCE);
+        final Object document = app == null ? null : callSites.invoke(CURRENT_DOCUMENT, app);
+        if (!callSites.isInstance(MODELING_DOCUMENT_CLASS, document)) {
             throw new IllegalStateException("The active Cubism document is not a modeling document.");
         }
-        final Object activeSource = resolver.invoke(DOCUMENT_MODEL_SOURCE, document);
-        final Object activeModel = activeSource == null ? null : resolver.invoke(MODEL_SOURCE_INSTANCE, activeSource);
+        final Object activeSource = callSites.invoke(DOCUMENT_MODEL_SOURCE, document);
+        final Object activeModel = activeSource == null ? null : callSites.invoke(MODEL_SOURCE_INSTANCE, activeSource);
         if (activeSource != source || activeModel != model) {
             throw new IllegalStateException("Cubism model reference is stale for the active Editor model generation.");
         }
@@ -535,11 +549,11 @@ final class EditorTextureRegistrationBindingAccess {
     private Object resolveArtMeshSource(final Object source, final ArtMeshId target) {
         Object match = null;
         for (final Object meshSource : list(ALL_ART_MESHES, source, "art mesh")) {
-            if (!resolver.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
+            if (!callSites.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
                 throw new IllegalStateException("Editor art mesh collection contains an invalid value.");
             }
-            final Object id = resolver.invoke(SOURCE_ID, meshSource);
-            final Object text = resolver.invoke(ID_VALUE, id);
+            final Object id = callSites.invoke(SOURCE_ID, meshSource);
+            final Object text = callSites.invoke(ID_VALUE, id);
             if (target.value().equals(text)) {
                 if (match != null) {
                     throw new IllegalStateException(
@@ -555,18 +569,18 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private Object requireBindableTarget(final Object meshSource) {
-        if (Boolean.TRUE.equals(resolver.invoke(LOCKED_IN_HIERARCHY, meshSource))) {
+        if (Boolean.TRUE.equals(callSites.invoke(LOCKED_IN_HIERARCHY, meshSource))) {
             throw new IllegalStateException("Cubism art mesh is locked in its hierarchy.");
         }
-        final Object parents = resolver.invoke(ALL_PARENT_DEFORMERS, meshSource);
+        final Object parents = callSites.invoke(ALL_PARENT_DEFORMERS, meshSource);
         if (parents instanceof Iterable<?> deformers && deformers.iterator().hasNext()) {
             throw new IllegalStateException("Cubism art mesh sits under a deformer.");
         }
-        final Object extensions = resolver.invoke(EXTENSIONS, meshSource);
+        final Object extensions = callSites.invoke(EXTENSIONS, meshSource);
         if (!(extensions instanceof List<?> extensionList)) {
             throw new IllegalStateException("Editor extension collection is unavailable.");
         }
-        final Object textureInput = resolver.invoke(MESH_TEXTURE_INPUT, meshSource);
+        final Object textureInput = callSites.invoke(MESH_TEXTURE_INPUT, meshSource);
         boolean seenEditable = false;
         boolean seenTexture = false;
         for (final Object extension : extensionList) {
@@ -574,10 +588,10 @@ final class EditorTextureRegistrationBindingAccess {
                 seenTexture = true;
             } else if (!seenEditable
                     && extension != null
-                    && resolver.isInstance("cubism.editor-model.editable-mesh-extension.class", extension)
-                    && resolver.invoke("cubism.editor-model.editable-mesh-extension.owner", extension) == meshSource
+                    && callSites.isInstance("cubism.editor-model.editable-mesh-extension.class", extension)
+                    && callSites.invoke("cubism.editor-model.editable-mesh-extension.owner", extension) == meshSource
                     && Boolean.FALSE.equals(
-                            resolver.invoke("cubism.editor-model.editable-mesh-extension.locked", extension))) {
+                            callSites.invoke("cubism.editor-model.editable-mesh-extension.locked", extension))) {
                 seenEditable = true;
             } else {
                 throw new IllegalStateException("Cubism art mesh carries a foreign or locked extension.");
@@ -590,7 +604,7 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private void admit(final Object edit, final Object undoable) {
-        final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+        final Object accepted = callSites.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
         if (!(accepted instanceof Boolean admitted) || !admitted) {
             throw new IllegalStateException("Cubism rejected the model image Undo entry.");
         }
@@ -609,20 +623,20 @@ final class EditorTextureRegistrationBindingAccess {
                 "Turboism: Register Model Image",
                 (edit, transactionLabel) -> {
                     if (members.ownsGroup) {
-                        undoables[0] = resolver.construct(UNDO_RAW_CREATE, source, members.wrapper, -1, true);
+                        undoables[0] = callSites.construct(UNDO_RAW_CREATE, source, members.wrapper, -1, true);
                         admit(edit, undoables[0]);
-                        undoables[1] = resolver.construct(UNDO_GROUP_CREATE, source, members.group, -1, true);
+                        undoables[1] = callSites.construct(UNDO_GROUP_CREATE, source, members.group, -1, true);
                         admit(edit, undoables[1]);
                     }
-                    undoables[2] = resolver.construct(UNDO_IMAGE_CREATE, members.group, members.modelImage, -1, true);
+                    undoables[2] = callSites.construct(UNDO_IMAGE_CREATE, members.group, members.modelImage, -1, true);
                     admit(edit, undoables[2]);
                 },
                 () -> {
                     if (members.ownsGroup) {
-                        resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[0]);
-                        resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[1]);
+                        callSites.invoke(ATLAS_UNDO_FORCE_REDO, undoables[0]);
+                        callSites.invoke(ATLAS_UNDO_FORCE_REDO, undoables[1]);
                     }
-                    resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[2]);
+                    callSites.invoke(ATLAS_UNDO_FORCE_REDO, undoables[2]);
                 },
                 () -> members.registered(textureManager),
                 () -> members.unregister(textureManager, undoables),
@@ -642,47 +656,47 @@ final class EditorTextureRegistrationBindingAccess {
             final Object modelImage,
             final BindingMembers members) {
         final Object[] undoables = new Object[3];
-        final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
+        final Object uuUndo = callSites.readStaticField(UU_UNDO_INSTANCE);
         return new EditorUndoContribution(
                 operationId,
                 binding.modelIdentity() + ":art-mesh:" + members.meshId,
                 "Turboism: Bind Model Image",
                 (edit, transactionLabel) -> {
-                    undoables[0] = resolver.construct(UNDO_EXTENSION_CREATE, meshSource, members.extension, -1, true);
+                    undoables[0] = callSites.construct(UNDO_EXTENSION_CREATE, meshSource, members.extension, -1, true);
                     admit(edit, undoables[0]);
-                    undoables[1] = resolver.invoke(
+                    undoables[1] = callSites.invoke(
                             UU_UNDO_CREATE,
                             uuUndo,
                             transactionLabel,
                             Boolean.FALSE,
                             resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                resolver.invoke(MESH_SET_TEXTURE, meshSource, members.newTexture());
+                                callSites.invoke(MESH_SET_TEXTURE, meshSource, members.newTexture());
                                 return null;
                             }),
                             resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                resolver.invoke(MESH_SET_TEXTURE, meshSource, members.oldTexture);
+                                callSites.invoke(MESH_SET_TEXTURE, meshSource, members.oldTexture);
                                 return null;
                             }),
                             null);
                     admit(edit, undoables[1]);
-                    undoables[2] = resolver.invoke(
+                    undoables[2] = callSites.invoke(
                             UU_UNDO_CREATE,
                             uuUndo,
                             transactionLabel,
                             Boolean.FALSE,
                             resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                resolver.invoke(MESH_SET_TEXTURE_STATE, meshSource, members.modelImageState);
+                                callSites.invoke(MESH_SET_TEXTURE_STATE, meshSource, members.modelImageState);
                                 return null;
                             }),
                             resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                resolver.invoke(MESH_SET_TEXTURE_STATE, meshSource, members.oldState);
+                                callSites.invoke(MESH_SET_TEXTURE_STATE, meshSource, members.oldState);
                                 return null;
                             }),
                             null);
                     admit(edit, undoables[2]);
                 },
                 () -> {
-                    resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[0]);
+                    callSites.invoke(ATLAS_UNDO_FORCE_REDO, undoables[0]);
                     members.publish(meshSource);
                 },
                 () -> members.bound(meshSource),
@@ -775,12 +789,12 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private Object decodeResource(final AuthorizedImageContent image) {
-        final Object colorType = resolver.readStaticField(IMAGE_COLOR_TYPE);
-        final Object resource = resolver.construct(IMAGE_RESOURCE_CREATE, image.copyBytes(), colorType, Boolean.TRUE);
+        final Object colorType = callSites.readStaticField(IMAGE_COLOR_TYPE);
+        final Object resource = callSites.construct(IMAGE_RESOURCE_CREATE, image.copyBytes(), colorType, Boolean.TRUE);
         final var prepared = predecode == null ? null : predecode.take(image);
         final Object decoded = prepared == null
-                ? resolver.invoke(IMAGE_RESOURCE_IMAGE, resource)
-                : prepared.during(() -> resolver.invoke(IMAGE_RESOURCE_IMAGE, resource));
+                ? callSites.invoke(IMAGE_RESOURCE_IMAGE, resource)
+                : prepared.during(() -> callSites.invoke(IMAGE_RESOURCE_IMAGE, resource));
         if (decoded == null) {
             throw new IllegalStateException("Cubism image decode produced no image.");
         }
@@ -805,19 +819,19 @@ final class EditorTextureRegistrationBindingAccess {
                 : null;
         final var first = batch == null ? null : batch.first;
         final String folder = batch == null ? name : batch.groupName;
-        final Object page = resolver.construct(LAYERED_IMAGE_CREATE, resource, null, folder, name);
+        final Object page = callSites.construct(LAYERED_IMAGE_CREATE, resource, null, folder, name);
         if (first != null) batch.layers.append(resolver, first.layered, page);
         final Object layered = first == null ? page : first.layered;
-        final Object layeredGuid = first == null ? resolver.invoke(LAYERED_IMAGE_GUID, layered) : first.layeredGuid;
+        final Object layeredGuid = first == null ? callSites.invoke(LAYERED_IMAGE_GUID, layered) : first.layeredGuid;
         final Object wrapper =
-                first == null ? resolver.construct(WRAPPER_CREATE, layered, -1L, -1L, Boolean.FALSE) : first.wrapper;
-        final Object group = first == null ? resolver.construct(GROUP_CREATE, folder) : first.group;
-        if (first == null) resolver.invoke(GROUP_LINK, group, layeredGuid);
-        final Object modelImageGuid = resolver.construct(MODEL_IMAGE_GUID_CREATE);
-        final Object modelImage = resolver.construct(MODEL_IMAGE_CREATE, source, name, modelImageGuid);
+                first == null ? callSites.construct(WRAPPER_CREATE, layered, -1L, -1L, Boolean.FALSE) : first.wrapper;
+        final Object group = first == null ? callSites.construct(GROUP_CREATE, folder) : first.group;
+        if (first == null) callSites.invoke(GROUP_LINK, group, layeredGuid);
+        final Object modelImageGuid = callSites.construct(MODEL_IMAGE_GUID_CREATE);
+        final Object modelImage = callSites.construct(MODEL_IMAGE_CREATE, source, name, modelImageGuid);
         wireModelImageFilters(modelImage, resource);
         claimCurrentImage(modelImage, layeredGuid);
-        final Object linked = resolver.invoke(MODEL_IMAGE_LINKED_GUIDS, modelImage);
+        final Object linked = callSites.invoke(MODEL_IMAGE_LINKED_GUIDS, modelImage);
         if (!(linked instanceof List<?>)) {
             throw new IllegalStateException("Editor linked-raw-image collection is unavailable.");
         }
@@ -841,49 +855,49 @@ final class EditorTextureRegistrationBindingAccess {
     private static final String GROUP_CREATE = "cubism.editor-model.model-image-group.create";
 
     private void wireModelImageFilters(final Object modelImage, final Object resource) {
-        final Object companion = resolver.readStaticField(ENV_COMPANION);
-        final Object imageOutput = resolver.invoke(ENV_OUTPUT_IMAGE, companion);
-        final Object transformOutput = resolver.invoke(ENV_OUTPUT_TRANSFORM, companion);
-        final Object filter = resolver.invoke(MODEL_IMAGE_FILTER, modelImage);
+        final Object companion = callSites.readStaticField(ENV_COMPANION);
+        final Object imageOutput = callSites.invoke(ENV_OUTPUT_IMAGE, companion);
+        final Object transformOutput = callSites.invoke(ENV_OUTPUT_TRANSFORM, companion);
+        final Object filter = callSites.invoke(MODEL_IMAGE_FILTER, modelImage);
         final Object imageValue =
-                resolver.construct(FILTER_VALUE_CREATE, "Image", resolver.invoke(FILTER_VALUE_ID, imageOutput), null);
+                callSites.construct(FILTER_VALUE_CREATE, "Image", callSites.invoke(FILTER_VALUE_ID, imageOutput), null);
         final Object imageInstance =
-                resolver.invoke(FILTER_SET_ADD, filter, resolver.construct(EMPTY_FILTER_CREATE, imageValue), null);
-        resolver.invoke(
+                callSites.invoke(FILTER_SET_ADD, filter, callSites.construct(EMPTY_FILTER_CREATE, imageValue), null);
+        callSites.invoke(
                 FILTER_INSTANCE_SET_INPUT,
                 imageInstance,
                 imageValue,
-                resolver.construct(CONST_CONNECTOR_CREATE, resource));
-        resolver.invoke(FILTER_SET_CONNECT_OUTPUT, filter, imageInstance, imageValue, imageOutput);
-        final Object transformValue = resolver.construct(
-                FILTER_VALUE_CREATE, "Transform", resolver.invoke(FILTER_VALUE_ID, transformOutput), null);
-        final Object transformInstance =
-                resolver.invoke(FILTER_SET_ADD, filter, resolver.construct(EMPTY_FILTER_CREATE, transformValue), null);
-        resolver.invoke(
+                callSites.construct(CONST_CONNECTOR_CREATE, resource));
+        callSites.invoke(FILTER_SET_CONNECT_OUTPUT, filter, imageInstance, imageValue, imageOutput);
+        final Object transformValue = callSites.construct(
+                FILTER_VALUE_CREATE, "Transform", callSites.invoke(FILTER_VALUE_ID, transformOutput), null);
+        final Object transformInstance = callSites.invoke(
+                FILTER_SET_ADD, filter, callSites.construct(EMPTY_FILTER_CREATE, transformValue), null);
+        callSites.invoke(
                 FILTER_INSTANCE_SET_INPUT,
                 transformInstance,
                 transformValue,
-                resolver.construct(CONST_CONNECTOR_CREATE, resolver.construct(CAFFINE_CREATE)));
-        resolver.invoke(FILTER_SET_CONNECT_OUTPUT, filter, transformInstance, transformValue, transformOutput);
-        resolver.invoke(FILTER_SET_VERIFY, filter, Boolean.TRUE, resolver.construct(VERIFY_COLLECTOR_CREATE));
+                callSites.construct(CONST_CONNECTOR_CREATE, callSites.construct(CAFFINE_CREATE)));
+        callSites.invoke(FILTER_SET_CONNECT_OUTPUT, filter, transformInstance, transformValue, transformOutput);
+        callSites.invoke(FILTER_SET_VERIFY, filter, Boolean.TRUE, callSites.construct(VERIFY_COLLECTOR_CREATE));
     }
 
     private void claimCurrentImage(final Object modelImage, final Object layeredGuid) {
-        final Object env = resolver.invoke(MODEL_IMAGE_FILTER_ENV, modelImage);
-        resolver.invoke(ENV_SET_CURRENT_IMAGE_GUID, env, layeredGuid);
-        if (!Boolean.TRUE.equals(resolver.invoke(ENV_HAS_CURRENT_IMAGE_GUID, env))
+        final Object env = callSites.invoke(MODEL_IMAGE_FILTER_ENV, modelImage);
+        callSites.invoke(ENV_SET_CURRENT_IMAGE_GUID, env, layeredGuid);
+        if (!Boolean.TRUE.equals(callSites.invoke(ENV_HAS_CURRENT_IMAGE_GUID, env))
                 || !guidValue(layeredGuid, "raw image")
-                        .equals(guidValue(resolver.invoke(ENV_CURRENT_IMAGE_GUID, env), "raw image"))) {
+                        .equals(guidValue(callSites.invoke(ENV_CURRENT_IMAGE_GUID, env), "raw image"))) {
             throw new IllegalStateException("Cubism model image did not retain its source image identity.");
         }
     }
 
     private Object findModelImage(final Object source, final ModelImageId id) {
         for (final Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
-            if (!resolver.isInstance("cubism.editor-model.model-image.class", image)) {
+            if (!callSites.isInstance("cubism.editor-model.model-image.class", image)) {
                 throw new IllegalStateException("Editor model image collection contains an invalid value.");
             }
-            final Object guid = resolver.invoke(MODEL_IMAGE_GUID, image);
+            final Object guid = callSites.invoke(MODEL_IMAGE_GUID, image);
             if (guidValue(guid, "model image").equals(id.value())) {
                 return image;
             }
@@ -892,7 +906,7 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private String linkedRawImageId(final Object modelImage) {
-        final Object linked = resolver.invoke(MODEL_IMAGE_LINKED_GUIDS, modelImage);
+        final Object linked = callSites.invoke(MODEL_IMAGE_LINKED_GUIDS, modelImage);
         if (!(linked instanceof List<?> guids) || guids.isEmpty()) {
             throw new IllegalStateException("Cubism model image is not linked to a raw image.");
         }
@@ -904,10 +918,10 @@ final class EditorTextureRegistrationBindingAccess {
         Object unique = null;
         int matches = 0;
         for (final Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
-            if (!resolver.isInstance("cubism.editor-model.model-image.class", image)) {
+            if (!callSites.isInstance("cubism.editor-model.model-image.class", image)) {
                 throw new IllegalStateException("Editor model image collection contains an invalid value.");
             }
-            if (guidValue(resolver.invoke(MODEL_IMAGE_GUID, image), "model image")
+            if (guidValue(callSites.invoke(MODEL_IMAGE_GUID, image), "model image")
                     .equals(imageGuid)) {
                 unique = image;
                 matches++;
@@ -922,10 +936,10 @@ final class EditorTextureRegistrationBindingAccess {
     private void requireUniqueAtlasMembership(final Object source, final String atlasGuid) {
         int matches = 0;
         for (final Object atlas : list(TEXTURE_ATLASES, textureManager(source), "texture atlas")) {
-            if (!resolver.isInstance("cubism.editor-model.texture-atlas.class", atlas)) {
+            if (!callSites.isInstance("cubism.editor-model.texture-atlas.class", atlas)) {
                 throw new IllegalStateException("Editor texture atlas collection contains an invalid value.");
             }
-            final Object guid = resolver.invoke("cubism.editor-model.texture-atlas.guid", atlas);
+            final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas);
             if (guidValue(guid, "texture atlas").equals(atlasGuid)) {
                 matches++;
             }
@@ -937,26 +951,26 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private Object boundModelImage(final Object extension) {
-        final Object current = resolver.invoke(EXTENSION_CURRENT_INPUT, extension);
-        if (current == null || !resolver.isInstance(INPUT_CLASS, current)) {
+        final Object current = callSites.invoke(EXTENSION_CURRENT_INPUT, extension);
+        if (current == null || !callSites.isInstance(INPUT_CLASS, current)) {
             return null;
         }
-        return resolver.invoke(INPUT_MODEL_IMAGE, current);
+        return callSites.invoke(INPUT_MODEL_IMAGE, current);
     }
 
     private BindingMembers buildBinding(final Object meshSource, final Object modelImage, final ArtMeshId target) {
-        final Object extension = resolver.construct(EXTENSION_CREATE, meshSource);
-        final Object input = resolver.construct(INPUT_CREATE, extension, modelImage);
-        resolver.invoke(EXTENSION_ADD_INPUT, extension, input);
-        resolver.invoke(EXTENSION_SET_CURRENT, extension, input);
+        final Object extension = callSites.construct(EXTENSION_CREATE, meshSource);
+        final Object input = callSites.construct(INPUT_CREATE, extension, modelImage);
+        callSites.invoke(EXTENSION_ADD_INPUT, extension, input);
+        callSites.invoke(EXTENSION_SET_CURRENT, extension, input);
         return new BindingMembers(
                 target.value(),
                 extension,
                 input,
                 modelImage,
-                resolver.invoke(MESH_TEXTURE, meshSource),
-                resolver.invoke(MESH_TEXTURE_STATE, meshSource),
-                resolver.readStaticField(TEXTURE_STATE_MODEL_IMAGE));
+                callSites.invoke(MESH_TEXTURE, meshSource),
+                callSites.invoke(MESH_TEXTURE_STATE, meshSource),
+                callSites.readStaticField(TEXTURE_STATE_MODEL_IMAGE));
     }
 
     private <T> T participateOrExecute(
@@ -994,14 +1008,14 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private Object requireRebindableExtension(final Object meshSource) {
-        if (Boolean.TRUE.equals(resolver.invoke(LOCKED_IN_HIERARCHY, meshSource))) {
+        if (Boolean.TRUE.equals(callSites.invoke(LOCKED_IN_HIERARCHY, meshSource))) {
             throw new IllegalStateException("Cubism art mesh is locked in its hierarchy.");
         }
-        final Object extension = resolver.invoke(MESH_TEXTURE_INPUT, meshSource);
+        final Object extension = callSites.invoke(MESH_TEXTURE_INPUT, meshSource);
         if (extension == null) {
             throw new IllegalStateException("Cubism art mesh does not carry a texture-input extension.");
         }
-        if (!resolver.isInstance(EXTENSION_CLASS, extension)) {
+        if (!callSites.isInstance(EXTENSION_CLASS, extension)) {
             throw new IllegalStateException("Cubism art mesh carries an invalid texture-input extension.");
         }
         return extension;
@@ -1011,10 +1025,10 @@ final class EditorTextureRegistrationBindingAccess {
         Object match = null;
         int matches = 0;
         for (final Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
-            if (!resolver.isInstance("cubism.editor-model.model-image.class", image)) {
+            if (!callSites.isInstance("cubism.editor-model.model-image.class", image)) {
                 throw new IllegalStateException("Editor model image collection contains an invalid value.");
             }
-            if (guidValue(resolver.invoke(MODEL_IMAGE_GUID, image), "model image")
+            if (guidValue(callSites.invoke(MODEL_IMAGE_GUID, image), "model image")
                     .equals(id.value())) {
                 match = image;
                 matches++;
@@ -1033,10 +1047,10 @@ final class EditorTextureRegistrationBindingAccess {
         Object match = null;
         int matches = 0;
         for (final Object atlas : list(TEXTURE_ATLASES, textureManager(source), "texture atlas")) {
-            if (!resolver.isInstance(TEXTURE_ATLAS_CLASS, atlas)) {
+            if (!callSites.isInstance(TEXTURE_ATLAS_CLASS, atlas)) {
                 throw new IllegalStateException("Editor texture atlas collection contains an invalid value.");
             }
-            if (guidValue(resolver.invoke(TEXTURE_ATLAS_GUID, atlas), "texture atlas")
+            if (guidValue(callSites.invoke(TEXTURE_ATLAS_GUID, atlas), "texture atlas")
                     .equals(id.value())) {
                 match = atlas;
                 matches++;
@@ -1056,7 +1070,7 @@ final class EditorTextureRegistrationBindingAccess {
             final List<Object> existingInputs,
             final Object modelImage,
             final ModelImageId imageId) {
-        final Object primary = resolver.invoke(EXTENSION_MODEL_IMAGE_INPUT, extension);
+        final Object primary = callSites.invoke(EXTENSION_MODEL_IMAGE_INPUT, extension);
         if (matchesModelImageInput(primary, modelImage, imageId)) {
             return primary;
         }
@@ -1065,19 +1079,19 @@ final class EditorTextureRegistrationBindingAccess {
                 return candidate;
             }
         }
-        return resolver.construct(INPUT_CREATE, extension, modelImage);
+        return callSites.construct(INPUT_CREATE, extension, modelImage);
     }
 
     private boolean matchesModelImageInput(
             final Object candidate, final Object modelImage, final ModelImageId imageId) {
-        if (candidate == null || !resolver.isInstance(INPUT_CLASS, candidate)) {
+        if (candidate == null || !callSites.isInstance(INPUT_CLASS, candidate)) {
             return false;
         }
-        final Object resolved = resolver.invoke(INPUT_MODEL_IMAGE, candidate);
+        final Object resolved = callSites.invoke(INPUT_MODEL_IMAGE, candidate);
         if (resolved == modelImage) {
             return true;
         }
-        final Object guid = resolver.invoke(INPUT_MODEL_IMAGE_GUID, candidate);
+        final Object guid = callSites.invoke(INPUT_MODEL_IMAGE_GUID, candidate);
         return guid != null && imageId.value().equals(guidValue(guid, "model image texture input"));
     }
 
@@ -1086,7 +1100,7 @@ final class EditorTextureRegistrationBindingAccess {
             final List<Object> existingInputs,
             final Object targetAtlas,
             final TextureAtlasId atlasId) {
-        final Object primary = resolver.invoke(EXTENSION_TEXTURE_ATLAS_INPUT, extension);
+        final Object primary = callSites.invoke(EXTENSION_TEXTURE_ATLAS_INPUT, extension);
         if (matchesAtlasInput(primary, atlasId)) {
             return primary;
         }
@@ -1095,14 +1109,14 @@ final class EditorTextureRegistrationBindingAccess {
                 return candidate;
             }
         }
-        return resolver.construct(ATLAS_REGION_CREATE, extension, targetAtlas);
+        return callSites.construct(ATLAS_REGION_CREATE, extension, targetAtlas);
     }
 
     private boolean matchesAtlasInput(final Object candidate, final TextureAtlasId atlasId) {
-        if (candidate == null || !resolver.isInstance(ATLAS_REGION_INPUT_CLASS, candidate)) {
+        if (candidate == null || !callSites.isInstance(ATLAS_REGION_INPUT_CLASS, candidate)) {
             return false;
         }
-        final Object guid = resolver.invoke(ATLAS_REGION_GUID, candidate);
+        final Object guid = callSites.invoke(ATLAS_REGION_GUID, candidate);
         return guid != null && atlasId.value().equals(guidValue(guid, "texture atlas region"));
     }
 
@@ -1129,9 +1143,9 @@ final class EditorTextureRegistrationBindingAccess {
                 oldInputs,
                 targetInput,
                 inputsToRemove,
-                resolver.invoke(EXTENSION_CURRENT_INPUT, extension),
-                resolver.invoke(MESH_TEXTURE, meshSource),
-                resolver.invoke(MESH_TEXTURE_STATE, meshSource),
+                callSites.invoke(EXTENSION_CURRENT_INPUT, extension),
+                callSites.invoke(MESH_TEXTURE, meshSource),
+                callSites.invoke(MESH_TEXTURE_STATE, meshSource),
                 targetState,
                 copyUvs(meshSource),
                 syncSourceUvs,
@@ -1155,13 +1169,13 @@ final class EditorTextureRegistrationBindingAccess {
             final Object meshSource,
             final String label,
             final RebindMembers members) {
-        final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
+        final Object uuUndo = callSites.readStaticField(UU_UNDO_INSTANCE);
         return new EditorUndoContribution(
                 operationId,
                 binding.modelIdentity() + ":art-mesh:" + members.meshId,
                 label,
                 (edit, transactionLabel) -> {
-                    final Object undoable = resolver.invoke(
+                    final Object undoable = callSites.invoke(
                             UU_UNDO_CREATE,
                             uuUndo,
                             transactionLabel,
@@ -1192,14 +1206,15 @@ final class EditorTextureRegistrationBindingAccess {
             final Object source, final ArtMeshId target, final Object extension) {
         final Set<ModelImageId> modelImageIds = new HashSet<>();
         for (final Object image : list(ALL_MODEL_IMAGES, textureManager(source), "model image")) {
-            if (resolver.isInstance("cubism.editor-model.model-image.class", image)) {
-                modelImageIds.add(new ModelImageId(guidValue(resolver.invoke(MODEL_IMAGE_GUID, image), "model image")));
+            if (callSites.isInstance("cubism.editor-model.model-image.class", image)) {
+                modelImageIds.add(
+                        new ModelImageId(guidValue(callSites.invoke(MODEL_IMAGE_GUID, image), "model image")));
             }
         }
         final Set<String> atlasIds = new HashSet<>();
         for (final Object atlas : list(TEXTURE_ATLASES, textureManager(source), "texture atlas")) {
-            if (resolver.isInstance(TEXTURE_ATLAS_CLASS, atlas)) {
-                atlasIds.add(guidValue(resolver.invoke(TEXTURE_ATLAS_GUID, atlas), "texture atlas"));
+            if (callSites.isInstance(TEXTURE_ATLAS_CLASS, atlas)) {
+                atlasIds.add(guidValue(callSites.invoke(TEXTURE_ATLAS_GUID, atlas), "texture atlas"));
             }
         }
         final List<?> inputs = list(EXTENSION_INPUTS, extension, "texture input");
@@ -1210,7 +1225,7 @@ final class EditorTextureRegistrationBindingAccess {
             indices.put(input, index);
             bindings.add(projectTextureInputBinding(input, modelImageIds, atlasIds));
         }
-        final Object current = resolver.invoke(EXTENSION_CURRENT_INPUT, extension);
+        final Object current = callSites.invoke(EXTENSION_CURRENT_INPUT, extension);
         final OptionalInt currentIndex;
         if (current == null) {
             currentIndex = OptionalInt.empty();
@@ -1226,8 +1241,8 @@ final class EditorTextureRegistrationBindingAccess {
 
     private TextureInputBinding projectTextureInputBinding(
             final Object input, final Set<ModelImageId> modelImages, final Set<String> atlasIds) {
-        if (input != null && resolver.isInstance(INPUT_CLASS, input)) {
-            final Object guid = resolver.invoke(INPUT_MODEL_IMAGE_GUID, input);
+        if (input != null && callSites.isInstance(INPUT_CLASS, input)) {
+            final Object guid = callSites.invoke(INPUT_MODEL_IMAGE_GUID, input);
             if (guid == null) {
                 return TextureInputBinding.modelImage(null, TextureInputBinding.ResolutionState.UNAVAILABLE);
             }
@@ -1238,8 +1253,8 @@ final class EditorTextureRegistrationBindingAccess {
                             ? TextureInputBinding.ResolutionState.RESOLVED
                             : TextureInputBinding.ResolutionState.UNAVAILABLE);
         }
-        if (input != null && resolver.isInstance(ATLAS_REGION_INPUT_CLASS, input)) {
-            final Object guid = resolver.invoke(ATLAS_REGION_GUID, input);
+        if (input != null && callSites.isInstance(ATLAS_REGION_INPUT_CLASS, input)) {
+            final Object guid = callSites.invoke(ATLAS_REGION_GUID, input);
             if (guid == null) {
                 return TextureInputBinding.atlas(null, TextureInputBinding.ResolutionState.UNAVAILABLE);
             }
@@ -1254,7 +1269,7 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private float[] copyUvs(final Object meshSource) {
-        final Object raw = resolver.invoke(MESH_UVS, meshSource);
+        final Object raw = callSites.invoke(MESH_UVS, meshSource);
         if (raw == null) {
             return null;
         }
@@ -1265,13 +1280,13 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private Object cachedImageTexture(final Object textureInput) {
-        final Object param = resolver.invoke(CACHED_PARAM_DEFAULT, resolver.readStaticField(CACHED_PARAM_COMPANION));
-        final Object cached = resolver.invoke(TEXTURE_INPUT_CACHED_IMAGE, textureInput, param);
-        return Objects.requireNonNull(resolver.invoke(CACHED_IMAGE_TEXTURE, cached), "rebound texture");
+        final Object param = callSites.invoke(CACHED_PARAM_DEFAULT, callSites.readStaticField(CACHED_PARAM_COMPANION));
+        final Object cached = callSites.invoke(TEXTURE_INPUT_CACHED_IMAGE, textureInput, param);
+        return Objects.requireNonNull(callSites.invoke(CACHED_IMAGE_TEXTURE, cached), "rebound texture");
     }
 
     private Object textureManager(final Object source) {
-        final Object manager = resolver.invoke(TEXTURE_MANAGER, source);
+        final Object manager = callSites.invoke(TEXTURE_MANAGER, source);
         if (manager == null) {
             throw new IllegalStateException("Editor texture manager is unavailable.");
         }
@@ -1279,7 +1294,7 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private List<?> list(final String alias, final Object target, final String label) {
-        final Object raw = resolver.invoke(alias, target);
+        final Object raw = callSites.invoke(alias, target);
         if (!(raw instanceof List<?> values)) {
             throw new IllegalStateException("Editor " + label + " collection is unavailable.");
         }
@@ -1287,7 +1302,7 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private String guidValue(final Object guid, final String label) {
-        final Object raw = resolver.invoke(GUID_VALUE, guid);
+        final Object raw = callSites.invoke(GUID_VALUE, guid);
         if (!(raw instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor " + label + " GUID is invalid.");
         }
@@ -1295,7 +1310,7 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private int dimension(final Object image, final String alias, final String label) {
-        final Object raw = resolver.invoke(alias, image);
+        final Object raw = callSites.invoke(alias, image);
         if (!(raw instanceof Integer value) || value < 0) {
             throw new IllegalStateException("Editor " + label + " dimension is invalid.");
         }
@@ -1336,19 +1351,19 @@ final class EditorTextureRegistrationBindingAccess {
                     && list(MODEL_IMAGE_GROUPS, textureManager, "model image group")
                             .contains(group)
                     && list(GROUP_IMAGES, group, "model image").contains(modelImage)
-                    && resolver.invoke(MODEL_IMAGE_FILTER_ENV, modelImage) != null;
+                    && callSites.invoke(MODEL_IMAGE_FILTER_ENV, modelImage) != null;
         }
 
         private void unregister(final Object textureManager, final Object[] undoables) {
             if (list(GROUP_IMAGES, group, "model image").contains(modelImage)) {
-                resolver.invoke(UNDO_EXECUTE_UNDO, undoables[2]);
+                callSites.invoke(UNDO_EXECUTE_UNDO, undoables[2]);
             }
             if (!ownsGroup) return;
             if (list(MODEL_IMAGE_GROUPS, textureManager, "model image group").contains(group)) {
-                resolver.invoke(UNDO_EXECUTE_UNDO, undoables[1]);
+                callSites.invoke(UNDO_EXECUTE_UNDO, undoables[1]);
             }
             if (list(RAW_IMAGES, textureManager, "raw image").contains(wrapper)) {
-                resolver.invoke(UNDO_EXECUTE_UNDO, undoables[0]);
+                callSites.invoke(UNDO_EXECUTE_UNDO, undoables[0]);
             }
         }
 
@@ -1423,45 +1438,45 @@ final class EditorTextureRegistrationBindingAccess {
 
         private void publish(final Object meshSource) {
             final Object param =
-                    resolver.invoke(CACHED_PARAM_DEFAULT, resolver.readStaticField(CACHED_PARAM_COMPANION));
-            final Object cached = resolver.invoke(INPUT_CACHED_IMAGE, input, param);
-            texture[0] = Objects.requireNonNull(resolver.invoke(CACHED_IMAGE_TEXTURE, cached), "bound texture");
-            resolver.invoke(MESH_SET_TEXTURE, meshSource, texture[0]);
-            resolver.invoke(MESH_SET_TEXTURE_STATE, meshSource, modelImageState);
+                    callSites.invoke(CACHED_PARAM_DEFAULT, callSites.readStaticField(CACHED_PARAM_COMPANION));
+            final Object cached = callSites.invoke(INPUT_CACHED_IMAGE, input, param);
+            texture[0] = Objects.requireNonNull(callSites.invoke(CACHED_IMAGE_TEXTURE, cached), "bound texture");
+            callSites.invoke(MESH_SET_TEXTURE, meshSource, texture[0]);
+            callSites.invoke(MESH_SET_TEXTURE_STATE, meshSource, modelImageState);
         }
 
         private boolean bound(final Object meshSource) {
-            final Object inputs = resolver.invoke(EXTENSION_INPUTS, extension);
+            final Object inputs = callSites.invoke(EXTENSION_INPUTS, extension);
             if (!(inputs instanceof List<?> inputList)
                     || !inputList.contains(input)
-                    || resolver.invoke(MESH_TEXTURE_INPUT, meshSource) != extension
-                    || resolver.invoke(EXTENSION_CURRENT_INPUT, extension) != input
-                    || resolver.invoke(INPUT_MODEL_IMAGE, input) != modelImage) {
+                    || callSites.invoke(MESH_TEXTURE_INPUT, meshSource) != extension
+                    || callSites.invoke(EXTENSION_CURRENT_INPUT, extension) != input
+                    || callSites.invoke(INPUT_MODEL_IMAGE, input) != modelImage) {
                 return false;
             }
-            return resolver.invoke(MESH_TEXTURE, meshSource) == texture[0]
-                    && resolver.invoke(MESH_TEXTURE_STATE, meshSource) == modelImageState;
+            return callSites.invoke(MESH_TEXTURE, meshSource) == texture[0]
+                    && callSites.invoke(MESH_TEXTURE_STATE, meshSource) == modelImageState;
         }
 
         private void unbind(final Object meshSource, final Object extensionUndoable) {
-            if (resolver.invoke(MESH_TEXTURE, meshSource) != oldTexture) {
-                resolver.invoke(MESH_SET_TEXTURE, meshSource, oldTexture);
+            if (callSites.invoke(MESH_TEXTURE, meshSource) != oldTexture) {
+                callSites.invoke(MESH_SET_TEXTURE, meshSource, oldTexture);
             }
-            if (resolver.invoke(MESH_TEXTURE_STATE, meshSource) != oldState) {
-                resolver.invoke(MESH_SET_TEXTURE_STATE, meshSource, oldState);
+            if (callSites.invoke(MESH_TEXTURE_STATE, meshSource) != oldState) {
+                callSites.invoke(MESH_SET_TEXTURE_STATE, meshSource, oldState);
             }
-            final Object extensions = resolver.invoke(EXTENSIONS, meshSource);
+            final Object extensions = callSites.invoke(EXTENSIONS, meshSource);
             if (extensions instanceof List<?> list && list.contains(extension)) {
-                resolver.invoke(UNDO_EXECUTE_UNDO, extensionUndoable);
+                callSites.invoke(UNDO_EXECUTE_UNDO, extensionUndoable);
             }
         }
 
         private boolean unbound(final Object meshSource) {
-            final Object extensions = resolver.invoke(EXTENSIONS, meshSource);
+            final Object extensions = callSites.invoke(EXTENSIONS, meshSource);
             return extensions instanceof List<?> list
                     && !list.contains(extension)
-                    && resolver.invoke(MESH_TEXTURE, meshSource) == oldTexture
-                    && resolver.invoke(MESH_TEXTURE_STATE, meshSource) == oldState;
+                    && callSites.invoke(MESH_TEXTURE, meshSource) == oldTexture
+                    && callSites.invoke(MESH_TEXTURE_STATE, meshSource) == oldState;
         }
 
         private HistoryEntryDetail bindingDetail(final String pluginId, final String operationId) {
@@ -1527,43 +1542,43 @@ final class EditorTextureRegistrationBindingAccess {
 
         private void applyForward(final Object meshSource) {
             if (!containsByIdentity(list(EXTENSION_INPUTS, extension, "texture input"), targetInput)) {
-                resolver.invoke(EXTENSION_ADD_INPUT, extension, targetInput);
+                callSites.invoke(EXTENSION_ADD_INPUT, extension, targetInput);
             }
             for (final Object obsolete : inputsToRemove) {
                 if (containsByIdentity(list(EXTENSION_INPUTS, extension, "texture input"), obsolete)) {
-                    resolver.invoke(EXTENSION_REMOVE_INPUT, extension, obsolete);
+                    callSites.invoke(EXTENSION_REMOVE_INPUT, extension, obsolete);
                 }
             }
-            resolver.invoke(EXTENSION_SET_CURRENT, extension, targetInput);
+            callSites.invoke(EXTENSION_SET_CURRENT, extension, targetInput);
             if (syncSourceUvs) {
-                resolver.invoke(EXTENSION_UPDATE_UVS, extension);
-                Object updatedTexture = resolver.invoke(MESH_TEXTURE, meshSource);
+                callSites.invoke(EXTENSION_UPDATE_UVS, extension);
+                Object updatedTexture = callSites.invoke(MESH_TEXTURE, meshSource);
                 if (updatedTexture == null) {
                     updatedTexture = cachedImageTexture(targetInput);
-                    resolver.invoke(MESH_SET_TEXTURE, meshSource, updatedTexture);
+                    callSites.invoke(MESH_SET_TEXTURE, meshSource, updatedTexture);
                 }
                 newTexture[0] = updatedTexture;
                 newUvs[0] = copyUvs(meshSource);
             } else {
                 newTexture[0] = cachedImageTexture(targetInput);
-                resolver.invoke(MESH_SET_TEXTURE, meshSource, newTexture[0]);
+                callSites.invoke(MESH_SET_TEXTURE, meshSource, newTexture[0]);
             }
-            resolver.invoke(MESH_SET_TEXTURE_STATE, meshSource, targetState);
+            callSites.invoke(MESH_SET_TEXTURE_STATE, meshSource, targetState);
         }
 
         private void applyBackward(final Object meshSource) {
             final List<Object> currentInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
             for (final Object item : currentInputs) {
-                resolver.invoke(EXTENSION_REMOVE_INPUT, extension, item);
+                callSites.invoke(EXTENSION_REMOVE_INPUT, extension, item);
             }
             for (final Object original : oldInputs) {
-                resolver.invoke(EXTENSION_ADD_INPUT, extension, original);
+                callSites.invoke(EXTENSION_ADD_INPUT, extension, original);
             }
-            resolver.invoke(EXTENSION_SET_CURRENT, extension, oldCurrent);
-            resolver.invoke(MESH_SET_TEXTURE, meshSource, oldTexture);
-            resolver.invoke(MESH_SET_TEXTURE_STATE, meshSource, oldState);
+            callSites.invoke(EXTENSION_SET_CURRENT, extension, oldCurrent);
+            callSites.invoke(MESH_SET_TEXTURE, meshSource, oldTexture);
+            callSites.invoke(MESH_SET_TEXTURE_STATE, meshSource, oldState);
             if (oldUvs != null) {
-                resolver.invoke(MESH_SET_UVS, meshSource, oldUvs.clone());
+                callSites.invoke(MESH_SET_UVS, meshSource, oldUvs.clone());
             }
         }
 
@@ -1577,9 +1592,9 @@ final class EditorTextureRegistrationBindingAccess {
                     return false;
                 }
             }
-            if (resolver.invoke(EXTENSION_CURRENT_INPUT, extension) != targetInput
-                    || resolver.invoke(MESH_TEXTURE, meshSource) != newTexture[0]
-                    || resolver.invoke(MESH_TEXTURE_STATE, meshSource) != targetState) {
+            if (callSites.invoke(EXTENSION_CURRENT_INPUT, extension) != targetInput
+                    || callSites.invoke(MESH_TEXTURE, meshSource) != newTexture[0]
+                    || callSites.invoke(MESH_TEXTURE_STATE, meshSource) != targetState) {
                 return false;
             }
             if (syncSourceUvs && newUvs[0] != null) {
@@ -1598,9 +1613,9 @@ final class EditorTextureRegistrationBindingAccess {
                     return false;
                 }
             }
-            if (resolver.invoke(EXTENSION_CURRENT_INPUT, extension) != oldCurrent
-                    || resolver.invoke(MESH_TEXTURE, meshSource) != oldTexture
-                    || resolver.invoke(MESH_TEXTURE_STATE, meshSource) != oldState) {
+            if (callSites.invoke(EXTENSION_CURRENT_INPUT, extension) != oldCurrent
+                    || callSites.invoke(MESH_TEXTURE, meshSource) != oldTexture
+                    || callSites.invoke(MESH_TEXTURE_STATE, meshSource) != oldState) {
                 return false;
             }
             if (oldUvs != null) {
@@ -1640,15 +1655,21 @@ final class EditorTextureRegistrationBindingAccess {
             if (input == null) {
                 return "none";
             }
-            if (resolver.isInstance(INPUT_CLASS, input)) {
-                final Object guid = resolver.invoke(INPUT_MODEL_IMAGE_GUID, input);
+            if (callSites.isInstance(INPUT_CLASS, input)) {
+                final Object guid = callSites.invoke(INPUT_MODEL_IMAGE_GUID, input);
                 return guid == null ? "model-image:unknown" : "model-image:" + guidValue(guid, "model image");
             }
-            if (resolver.isInstance(ATLAS_REGION_INPUT_CLASS, input)) {
-                final Object guid = resolver.invoke(ATLAS_REGION_GUID, input);
+            if (callSites.isInstance(ATLAS_REGION_INPUT_CLASS, input)) {
+                final Object guid = callSites.invoke(ATLAS_REGION_GUID, input);
                 return guid == null ? "texture-atlas:unknown" : "texture-atlas:" + guidValue(guid, "texture atlas");
             }
             return "unknown";
+        }
+    }
+
+    void closeCallSites() {
+        if (ownsCallSites) {
+            callSites.close();
         }
     }
 }

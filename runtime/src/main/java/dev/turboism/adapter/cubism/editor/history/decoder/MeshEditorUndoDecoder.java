@@ -71,12 +71,13 @@ final class MeshEditorUndoDecoder {
                 resolver, EditorHistorySemanticSelectorContract.MESH_EDITOR_DOMAIN_REQUIRED_ALIASES)) {
             return Optional.empty();
         }
-        final MeshPayloadKind kind = classify(resolver, target);
+        final HistoryDecoderCallSites handles = context.handles();
+        final MeshPayloadKind kind = classify(handles, target);
         if (kind == null) {
             return Optional.empty();
         }
         final String boundedLabel = context.boundedLabel(label);
-        final HistoryTarget projectedTarget = projectTarget(resolver, target, kind);
+        final HistoryTarget projectedTarget = projectTarget(handles, target, kind);
         final Object afterSnapshot;
         if (redo != null) {
             afterSnapshot = redo;
@@ -92,8 +93,8 @@ final class MeshEditorUndoDecoder {
                     Optional.empty(),
                     Optional.of(POST_STATE_UNAVAILABLE))));
         }
-        final Optional<String> beforeSummary = summarize(resolver, undo, kind);
-        final Optional<String> afterSummary = summarize(resolver, afterSnapshot, kind);
+        final Optional<String> beforeSummary = summarize(handles, undo, kind);
+        final Optional<String> afterSummary = summarize(handles, afterSnapshot, kind);
         final HistoryEditContext editContext =
                 new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
         return Optional.of(NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
@@ -106,28 +107,28 @@ final class MeshEditorUndoDecoder {
                 editContext)));
     }
 
-    private static MeshPayloadKind classify(final VerifiedMemberResolver resolver, final Object value) {
-        if (resolver.isExactInstance(EDITABLE_MESH_CLASS, value)) {
+    private static MeshPayloadKind classify(final HistoryDecoderCallSites handles, final Object value) {
+        if (handles.isExactInstance(EDITABLE_MESH_CLASS, value)) {
             return MeshPayloadKind.EDITABLE_MESH;
         }
-        if (resolver.isExactInstance(STROKE_MESH_MEMORY_CLASS, value)) {
+        if (handles.isExactInstance(STROKE_MESH_MEMORY_CLASS, value)) {
             return MeshPayloadKind.STROKE_MESH_MEMORY;
         }
-        if (resolver.isExactInstance(STROKE_DATA_CLASS, value)) {
+        if (handles.isExactInstance(STROKE_DATA_CLASS, value)) {
             return MeshPayloadKind.STROKE_DATA;
         }
         return null;
     }
 
     private static HistoryTarget projectTarget(
-            final VerifiedMemberResolver resolver, final Object target, final MeshPayloadKind kind) {
+            final HistoryDecoderCallSites handles, final Object target, final MeshPayloadKind kind) {
         return switch (kind) {
             case EDITABLE_MESH -> {
                 String id = "";
                 try {
-                    final Object rawGuid = resolver.invoke(EDITABLE_MESH_GUID, target);
+                    final Object rawGuid = handles.invoke(EDITABLE_MESH_GUID, target);
                     if (rawGuid != null) {
-                        id = ModelTargetProjection.semanticString(resolver.invoke(GUID_VALUE, rawGuid));
+                        id = ModelTargetProjection.semanticString(handles.invoke(GUID_VALUE, rawGuid));
                     }
                 } catch (RuntimeException unavailable) {
                     id = "";
@@ -142,36 +143,36 @@ final class MeshEditorUndoDecoder {
     }
 
     private static Optional<String> summarize(
-            final VerifiedMemberResolver resolver, final Object snapshot, final MeshPayloadKind kind) {
-        if (snapshot == null || classify(resolver, snapshot) != kind) {
+            final HistoryDecoderCallSites handles, final Object snapshot, final MeshPayloadKind kind) {
+        if (snapshot == null || classify(handles, snapshot) != kind) {
             return Optional.empty();
         }
         final List<String> parts = new ArrayList<>();
         switch (kind) {
             case EDITABLE_MESH -> {
-                appendSafe(parts, "MESH_POINT_COUNT", invokeQuiet(resolver, EDITABLE_MESH_POINT_COUNT, snapshot));
-                appendSafe(parts, "DOMAIN_POINTS", invokeQuiet(resolver, EDITABLE_MESH_POINTS, snapshot));
-                appendSafe(parts, "MESH_EDGES", invokeQuiet(resolver, EDITABLE_MESH_EDGES, snapshot));
-                appendSafe(parts, "MESH_DELAUNAY", invokeQuiet(resolver, EDITABLE_MESH_USE_DELAUNAY, snapshot));
+                appendSafe(parts, "MESH_POINT_COUNT", invokeQuiet(handles, EDITABLE_MESH_POINT_COUNT, snapshot));
+                appendSafe(parts, "DOMAIN_POINTS", invokeQuiet(handles, EDITABLE_MESH_POINTS, snapshot));
+                appendSafe(parts, "MESH_EDGES", invokeQuiet(handles, EDITABLE_MESH_EDGES, snapshot));
+                appendSafe(parts, "MESH_DELAUNAY", invokeQuiet(handles, EDITABLE_MESH_USE_DELAUNAY, snapshot));
             }
             case STROKE_MESH_MEMORY ->
                 appendSafe(
-                        parts, "MESH_TARGET_MESHES", invokeQuiet(resolver, STROKE_MESH_MEMORY_TARGET_MESHES, snapshot));
+                        parts, "MESH_TARGET_MESHES", invokeQuiet(handles, STROKE_MESH_MEMORY_TARGET_MESHES, snapshot));
             case STROKE_DATA -> {
-                appendSafe(parts, "MESH_STROKED_PATHS", invokeQuiet(resolver, STROKE_DATA_STROKED_PATHS, snapshot));
-                appendPresence(parts, "MESH_MERGED_PATH", invokeQuiet(resolver, STROKE_DATA_MERGED_PATH, snapshot));
-                appendPresence(parts, "MESH_WEIGHT_INFO", invokeQuiet(resolver, STROKE_DATA_WEIGHT_INFO, snapshot));
+                appendSafe(parts, "MESH_STROKED_PATHS", invokeQuiet(handles, STROKE_DATA_STROKED_PATHS, snapshot));
+                appendPresence(parts, "MESH_MERGED_PATH", invokeQuiet(handles, STROKE_DATA_MERGED_PATH, snapshot));
+                appendPresence(parts, "MESH_WEIGHT_INFO", invokeQuiet(handles, STROKE_DATA_WEIGHT_INFO, snapshot));
             }
         }
         return parts.isEmpty() ? Optional.empty() : Optional.of(encodeSummaryParts(parts));
     }
 
-    private static Object invokeQuiet(final VerifiedMemberResolver resolver, final String alias, final Object target) {
-        if (!resolver.hasAlias(alias)) {
+    private static Object invokeQuiet(final HistoryDecoderCallSites handles, final String alias, final Object target) {
+        if (!handles.hasMethod(alias)) {
             return null;
         }
         try {
-            return resolver.invoke(alias, target);
+            return handles.invoke(alias, target);
         } catch (RuntimeException unavailable) {
             return null;
         }

@@ -311,6 +311,127 @@ class SubscribeEventProcessorTest {
         assertTrue(result.succeeded());
     }
 
+    @Test
+    void rejectsBarePluginCustomEventAtCompileTime() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.event.PluginCustomEvent;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            public final class Subscriber {
+                @SubscribeEvent
+                public void onCustom(PluginCustomEvent event) { }
+            }
+            """);
+
+        assertFalse(result.succeeded());
+        assertTrue(result.diagnostics().getDiagnostics().stream()
+                .anyMatch(diagnostic ->
+                        diagnostic.getMessage(java.util.Locale.ROOT).contains("PluginCustomEvent")));
+    }
+
+    @Test
+    void rejectsIncompleteOrBlankCustomEventTopicAttributesAtCompileTime() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.event.PluginCustomEvent;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            public final class Subscriber {
+                @SubscribeEvent(providerId = "dev.example.provider")
+                public void missingEventId(PluginCustomEvent event) { }
+
+                @SubscribeEvent(eventId = "sync.completed")
+                public void missingProviderId(PluginCustomEvent event) { }
+
+                @SubscribeEvent(providerId = "   ", eventId = "sync.completed")
+                public void blankProviderId(PluginCustomEvent event) { }
+
+                @SubscribeEvent(providerId = "dev.example.provider", eventId = " \\t ")
+                public void blankEventId(PluginCustomEvent event) { }
+            }
+            """);
+
+        assertFalse(result.succeeded());
+        final long topicErrors = result.diagnostics().getDiagnostics().stream()
+                .filter(diagnostic ->
+                        diagnostic.getMessage(java.util.Locale.ROOT).contains("non-blank providerId and eventId"))
+                .count();
+        assertEquals(4, topicErrors);
+    }
+
+    @Test
+    void rejectsCustomTopicAttributesOnNonPluginCustomEventAtCompileTime() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            import dev.turboism.sdk.event.TurboismEvent;
+            public final class Subscriber {
+                @SubscribeEvent(providerId = "dev.example.provider", eventId = "sync.completed")
+                public void onTyped(TestEvent event) { }
+
+                @SubscribeEvent(providerId = "dev.example.provider", eventId = "sync.completed")
+                public void onRoot(TurboismEvent event) { }
+
+                public record TestEvent(String value) implements TurboismEvent { }
+            }
+            """);
+
+        assertFalse(result.succeeded());
+        final long typeErrors = result.diagnostics().getDiagnostics().stream()
+                .filter(diagnostic -> diagnostic
+                        .getMessage(java.util.Locale.ROOT)
+                        .contains("only permitted for dev.turboism.sdk.event.PluginCustomEvent"))
+                .count();
+        assertEquals(2, typeErrors);
+    }
+
+    @Test
+    void generatesRegisterCustomWithPriorityAffinityOrdinalAndEscaping() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.event.EventPriority;
+            import dev.turboism.sdk.event.EventThreadAffinity;
+            import dev.turboism.sdk.event.PluginCustomEvent;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            import dev.turboism.sdk.event.TurboismEvent;
+            public final class Subscriber {
+                @SubscribeEvent(
+                        providerId = "com.example.provider",
+                        eventId = "sync.completed",
+                        priority = EventPriority.HIGH,
+                        thread = EventThreadAffinity.UI)
+                public void betaCustom(PluginCustomEvent event) { }
+
+                @SubscribeEvent(priority = EventPriority.LOW)
+                public void alphaTyped(TestEvent event) { }
+
+                @SubscribeEvent(
+                        providerId = "com.example.\\"quoted\\"",
+                        eventId = "line\\nbreak")
+                public void gammaEscaped(PluginCustomEvent event) { }
+
+                public record TestEvent(String value) implements TurboismEvent { }
+            }
+            """);
+
+        assertTrue(result.succeeded());
+        final String generated =
+                Files.readString(result.generated().resolve("fixture/Subscriber__TurboismSubscriberCatalog.java"));
+        assertTrue(
+                generated.contains(
+                        "registrar.register(fixture.Subscriber.TestEvent.class, dev.turboism.sdk.event.EventPriority.LOW, 0,"
+                                + " \"fixture.Subscriber#alphaTyped(fixture.Subscriber.TestEvent):void\", target::alphaTyped);"));
+        assertTrue(generated.contains("registrar.registerCustom(\"com.example.provider\", \"sync.completed\","
+                + " dev.turboism.sdk.event.EventPriority.HIGH,"
+                + " dev.turboism.sdk.event.EventThreadAffinity.UI, 1,"
+                + " \"fixture.Subscriber#betaCustom(dev.turboism.sdk.event.PluginCustomEvent):void\","
+                + " target::betaCustom);"));
+        assertTrue(generated.contains("registrar.registerCustom(\"com.example.\\\"quoted\\\"\", \"line\\nbreak\","
+                + " dev.turboism.sdk.event.EventPriority.NORMAL,"
+                + " dev.turboism.sdk.event.EventThreadAffinity.ASYNC, 2,"
+                + " \"fixture.Subscriber#gammaEscaped(dev.turboism.sdk.event.PluginCustomEvent):void\","
+                + " target::gammaEscaped);"));
+    }
+
     private static Compilation compile(final String source) throws Exception {
         return compile(Map.of("fixture/Subscriber.java", source));
     }

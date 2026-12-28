@@ -486,7 +486,13 @@ public final class ProtectedExportVerificationManifest {
             "cubism.protected-export.warp-deformer.class",
             "cubism.protected-export.model-handler.class",
             "cubism.protected-export.model-source.handler",
-            "cubism.protected-export.model-handler.bake-deformer");
+            "cubism.protected-export.model-handler.bake-deformer",
+            "cubism.protected-export.exporter.owner",
+            "cubism.protected-export.exporter.entry",
+            "cubism.protected-export.exporter.moc3-chooser",
+            "cubism.protected-export.exporter.moc3-continuation",
+            "cubism.protected-export.exporter.gated-chooser",
+            "cubism.protected-export.exporter.gated-continuation");
 
     /**
      * MotionSync correction selectors gated to Cubism 5.1.00+ (absent on 5.0.00

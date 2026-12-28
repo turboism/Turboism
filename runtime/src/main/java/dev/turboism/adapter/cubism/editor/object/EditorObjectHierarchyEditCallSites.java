@@ -11,6 +11,7 @@ import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
 
     private final VerifiedCallSiteBundle bundle;
+    private final EditorObjectCallSites constructors;
     final VerifiedMethodCallSite modelSourceRootPart;
     final VerifiedClassCheck partSourceClass;
     final VerifiedMethodCallSite parameterControllableSourceSetLocalName;
@@ -155,7 +156,9 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     final VerifiedMethodCallSite deformerSourceSetId;
     final VerifiedMethodCallSite glueSourceSetId;
 
-    private EditorObjectHierarchyEditCallSites(final VerifiedCallSiteBundle bundle) {
+    private EditorObjectHierarchyEditCallSites(
+            final VerifiedCallSiteBundle bundle, final EditorObjectCallSites constructors) {
+        this.constructors = constructors;
         this.bundle = bundle;
         this.modelSourceRootPart = bundle.bindOptional("cubism.editor-model.model-source.root-part");
         this.partSourceClass = bundle.bindClassOptional("cubism.editor-model.part-source.class");
@@ -333,7 +336,10 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     static EditorObjectHierarchyEditCallSites bind(final VerifiedMemberResolver resolver) {
-        return VerifiedCallSiteBundle.build(resolver, EditorObjectHierarchyEditCallSites::new);
+        return VerifiedCallSiteBundle.build(
+                resolver,
+                bundle -> new EditorObjectHierarchyEditCallSites(
+                        bundle, bundle.register(EditorObjectCallSites.open(resolver))));
     }
 
     VerifiedMethodCallSite modelSourceRootPart() {
@@ -1006,5 +1012,29 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
                     null);
         }
         return handle;
+    }
+
+    Object construct(final String alias) {
+        return constructors.construct(alias);
+    }
+
+    Object construct(final String alias, final Object arg0) {
+        return constructors.construct(alias, arg0);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1) {
+        return constructors.construct(alias, arg0, arg1);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
+        return constructors.construct(alias, arg0, arg1, arg2);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
+        return constructors.construct(alias, arg0, arg1, arg2, arg3);
+    }
+
+    Object construct(final String alias, final Object... arguments) {
+        return constructors.construct(alias, arguments);
     }
 }

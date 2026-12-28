@@ -23594,6 +23594,15 @@
             "SdkEnum"
           ],
           "fields": {
+            "ACTIVATE_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 152,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "ACTIVATE_MIRROR_RELATION"
+              ]
+            },
             "APPLY_TEMPLATE_TRANSFORM": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -23871,6 +23880,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "DETACH_HIERARCHY_PARENT"
+              ]
+            },
+            "DUPLICATE_MIRRORED_OBJECT": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 150,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "DUPLICATE_MIRRORED_OBJECT"
               ]
             },
             "EXECUTE_EDITOR_COMMAND": {
@@ -24674,6 +24692,15 @@
                 "SWITCH_DOCUMENT"
               ]
             },
+            "SYNC_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 151,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "SYNC_MIRROR_RELATION"
+              ]
+            },
             "TRANSFER_PARAMETER_BINDINGS": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -24852,6 +24879,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "UPDATE_GLUE_PROPERTIES"
+              ]
+            },
+            "UPDATE_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 153,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_MIRROR_RELATION"
               ]
             },
             "UPDATE_MODEL": {
@@ -28875,6 +28911,397 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
                 "RESIZE_WITH_SCALE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "model_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.Operation"
+              }
+            ],
+            "relation_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "MirrorRelationLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MirrorRelationLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "relation_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "MirrorRelationLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "relation_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "MirrorRelationLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.Operation"
+              }
+            ],
+            "relation_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ACTIVATE_RELATION": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "ACTIVATE_RELATION"
+              ]
+            },
+            "DUPLICATE_MIRRORED": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "DUPLICATE_MIRRORED"
+              ]
+            },
+            "SELECT_TARGETS": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "SELECT_TARGETS"
+              ]
+            },
+            "SYNC_NOW": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "SYNC_NOW"
+              ]
+            },
+            "UPDATE_RELATION": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "UPDATE_RELATION"
               ]
             }
           },
@@ -34249,6 +34676,7 @@
         "HistoryLifecycleEvent",
         "Kind",
         "MeshEditLifecycleEvent",
+        "MirrorRelationLifecycleEvent",
         "Mode",
         "ModelObjectLifecycleEvent",
         "ModelTemplateLifecycleEvent",
@@ -99310,6 +99738,57 @@
                 ],
                 "return_annotation": "None"
               }
+            ],
+            "register_custom": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "method_ordinal"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "canonical_signature"
+                  },
+                  {
+                    "annotation": "EventSubscriberHandler[PluginCustomEvent]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handler"
+                  }
+                ],
+                "return_annotation": "None"
+              }
             ]
           }
         },
@@ -103014,7 +103493,7 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 74
+              "order": 75
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
@@ -103153,6 +103632,12 @@
               "has_default": false,
               "order": 29,
               "value": "turboism.cubism.mesh.read"
+            },
+            "TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 71,
+              "value": "turboism.cubism.mirror-relation.intercept"
             },
             "TURBOISM_CUBISM_MODEL_INTERCEPT": {
               "annotation": "Final[str]",
@@ -103295,13 +103780,13 @@
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 73,
+              "order": 74,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 72,
+              "order": 73,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
@@ -103331,7 +103816,7 @@
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 71,
+              "order": 72,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {

@@ -38,6 +38,8 @@ final class EditorTexturePsdCoordinator {
             new LinkedHashMap<>(MAX_EXPORT_DIAGNOSTIC_SESSIONS, 0.75f, true);
 
     private final VerifiedMemberResolver resolver;
+    private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
     private final EditorTextureRelationsAccess relationAccess;
@@ -51,7 +53,7 @@ final class EditorTexturePsdCoordinator {
             final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier,
             final EditorTextureRelationsAccess relationAccess) {
-        this(resolver, modelGuard, generationSupplier, relationAccess, new PsdTextureReplaceLifecycleEvents());
+        this(resolver, modelGuard, generationSupplier, relationAccess, new PsdTextureReplaceLifecycleEvents(), null);
     }
 
     EditorTexturePsdCoordinator(
@@ -60,14 +62,42 @@ final class EditorTexturePsdCoordinator {
             final LongSupplier generationSupplier,
             final EditorTextureRelationsAccess relationAccess,
             final PsdTextureReplaceLifecycleEvents lifecycleEvents) {
+        this(resolver, modelGuard, generationSupplier, relationAccess, lifecycleEvents, null);
+    }
+
+    EditorTexturePsdCoordinator(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorTextureRelationsAccess relationAccess,
+            final EditorTextureCallSites sharedCallSites) {
+        this(
+                resolver,
+                modelGuard,
+                generationSupplier,
+                relationAccess,
+                new PsdTextureReplaceLifecycleEvents(),
+                sharedCallSites);
+    }
+
+    EditorTexturePsdCoordinator(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorTextureRelationsAccess relationAccess,
+            final PsdTextureReplaceLifecycleEvents lifecycleEvents,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
         this.relationAccess = Objects.requireNonNull(relationAccess, "relationAccess");
-        this.psdAccess = new EditorRawImagePsdAccess(resolver, modelGuard::requireCurrent);
-        this.psdSourceBinding =
-                new EditorRawImagePsdSourceBinding(resolver, new EditorRawImagePsdIntegrityAccess(resolver));
-        this.psdReplaceAccess = new EditorRawImagePsdReplaceAccess(resolver, modelGuard::requireCurrent);
+        this.psdAccess = new EditorRawImagePsdAccess(resolver, modelGuard::requireCurrent, this.callSites);
+        this.psdSourceBinding = new EditorRawImagePsdSourceBinding(
+                resolver, new EditorRawImagePsdIntegrityAccess(resolver, this.callSites), this.callSites);
+        this.psdReplaceAccess =
+                new EditorRawImagePsdReplaceAccess(resolver, modelGuard::requireCurrent, this.callSites);
         this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
     }
 
@@ -248,9 +278,9 @@ final class EditorTexturePsdCoordinator {
         }
 
         try {
-            final Object appController = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+            final Object appController = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
             if (appController != null) {
-                resolver.invoke("cubism.editor-model.app-controller.current-document", appController);
+                callSites.invoke("cubism.editor-model.app-controller.current-document", appController);
             }
         } catch (RuntimeException resolutionFailure) {
             return new PsdReplaceHost.Replacement(
@@ -295,10 +325,10 @@ final class EditorTexturePsdCoordinator {
         final Object appController;
         final Object document;
         try {
-            appController = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+            appController = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
             document = appController == null
                     ? null
-                    : resolver.invoke("cubism.editor-model.app-controller.current-document", appController);
+                    : callSites.invoke("cubism.editor-model.app-controller.current-document", appController);
         } catch (RuntimeException resolutionFailure) {
             return new PsdReplaceHost.Replacement(
                     "DOCUMENT_UNAVAILABLE",
@@ -316,7 +346,7 @@ final class EditorTexturePsdCoordinator {
             // This is production application evidence, not opt-in diagnostic capture. Keep
             // the exact parsed identity fixed across the one native call and fresh reread.
             incomingRaw =
-                    new RawImageId(guidValue(resolver.invoke(LAYERED_IMAGE_GUID, incoming), "incoming raw image"));
+                    new RawImageId(guidValue(callSites.invoke(LAYERED_IMAGE_GUID, incoming), "incoming raw image"));
         } catch (RuntimeException | LinkageError identityFailure) {
             return new PsdReplaceHost.Replacement(
                     "UNAVAILABLE",
@@ -452,8 +482,8 @@ final class EditorTexturePsdCoordinator {
 
     private Object diagnosticDocument() {
         try {
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
-            return app == null ? null : resolver.invoke(CURRENT_DOCUMENT, app);
+            final Object app = callSites.invokeStatic(APP_INSTANCE);
+            return app == null ? null : callSites.invoke(CURRENT_DOCUMENT, app);
         } catch (RuntimeException | LinkageError ignored) {
             return null;
         }
@@ -627,7 +657,7 @@ final class EditorTexturePsdCoordinator {
     }
 
     private String guidValue(final Object guid, final String label) {
-        final Object raw = resolver.invoke(GUID_VALUE, guid);
+        final Object raw = callSites.invoke(GUID_VALUE, guid);
         if (!(raw instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor " + label + " GUID is invalid.");
         }
@@ -682,6 +712,12 @@ final class EditorTexturePsdCoordinator {
             result = 31 * result + System.identityHashCode(source);
             result = 31 * result + System.identityHashCode(model);
             return result;
+        }
+    }
+
+    void closeCallSites() {
+        if (ownsCallSites) {
+            callSites.close();
         }
     }
 }

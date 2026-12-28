@@ -11,6 +11,7 @@ import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 final class EditorObjectWriteCallSites implements AutoCloseable {
 
     private final VerifiedCallSiteBundle bundle;
+    private final EditorObjectCallSites constructors;
     final VerifiedMethodCallSite artMeshSourcePositions;
     final VerifiedMethodCallSite artMeshFormPositions;
     final VerifiedMethodCallSite artMeshSourceUvs;
@@ -102,7 +103,8 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
     final VerifiedMethodCallSite colorCompositionValues;
     final VerifiedMethodCallSite alphaCompositionValues;
 
-    private EditorObjectWriteCallSites(final VerifiedCallSiteBundle bundle) {
+    private EditorObjectWriteCallSites(final VerifiedCallSiteBundle bundle, final EditorObjectCallSites constructors) {
+        this.constructors = constructors;
         this.bundle = bundle;
         this.artMeshSourcePositions = bundle.bindOptional("cubism.editor-model.art-mesh-source.positions");
         this.artMeshFormPositions = bundle.bindOptional("cubism.editor-model.art-mesh-form.positions");
@@ -215,7 +217,10 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
     }
 
     static EditorObjectWriteCallSites bind(final VerifiedMemberResolver resolver) {
-        return VerifiedCallSiteBundle.build(resolver, EditorObjectWriteCallSites::new);
+        return VerifiedCallSiteBundle.build(
+                resolver,
+                bundle ->
+                        new EditorObjectWriteCallSites(bundle, bundle.register(EditorObjectCallSites.open(resolver))));
     }
 
     VerifiedMethodCallSite artMeshSourcePositions() {
@@ -658,5 +663,29 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
                     null);
         }
         return handle;
+    }
+
+    Object construct(final String alias) {
+        return constructors.construct(alias);
+    }
+
+    Object construct(final String alias, final Object arg0) {
+        return constructors.construct(alias, arg0);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1) {
+        return constructors.construct(alias, arg0, arg1);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
+        return constructors.construct(alias, arg0, arg1, arg2);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
+        return constructors.construct(alias, arg0, arg1, arg2, arg3);
+    }
+
+    Object construct(final String alias, final Object... arguments) {
+        return constructors.construct(alias, arguments);
     }
 }
