@@ -28,9 +28,7 @@ _SNAKE_CASE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 PYTHON_BRIDGE_CONTRACT_REL = "sdk/api-contracts/python-bridge-wire-contract.json"
 PYTHON_RUNTIME_REL = "scripts/python_sdk_template/_runtime.py"
 PYTHON_HOST_MANAGER_REL = "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java"
-PYTHON_MSGPACK_CODEC_REL = (
-    "runtime/src/main/java/dev/turboism/script/msgpack/MessagePackCodec.java"
-)
+PYTHON_MSGPACK_CODEC_REL = "runtime/src/main/java/dev/turboism/script/msgpack/MessagePackCodec.java"
 PYTHON_GATEWAY_SESSION_REL = (
     "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java"
 )
