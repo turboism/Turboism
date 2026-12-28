@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.Parameters;
@@ -10,6 +11,7 @@ import java.util.Optional;
 
 /** Permission-checked {@link CubismModel} view for one facade scope. */
 final class PermissionCheckedModel implements CubismModel {
+    private static final String EXPORT_MOC_OPERATION = "model.exportMoc";
 
     private final PermissionCheckedFacadeSupport facade;
     private final Object wrapperOwner = new Object();
@@ -84,8 +86,15 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public dev.turboism.sdk.cubism.model.CubismMocExport exportMoc(
             final dev.turboism.sdk.cubism.model.CubismMocExportSettings settings) {
-        facade.requireModelRead("model.exportMoc");
-        return delegate.exportMoc(settings);
+        facade.requireModelRead(EXPORT_MOC_OPERATION);
+        final dev.turboism.sdk.cubism.id.ModelId id = delegate.id();
+        return facade.runProgrammaticExport(
+                ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                id == null ? null : id.value(),
+                Optional.empty(),
+                EXPORT_MOC_OPERATION,
+                () -> delegate.exportMoc(settings),
+                Objects::nonNull);
     }
 
     @Override

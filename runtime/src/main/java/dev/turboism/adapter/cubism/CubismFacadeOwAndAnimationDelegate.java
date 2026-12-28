@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 
@@ -16,6 +18,7 @@ final class CubismFacadeOwAndAnimationDelegate {
     private static final String OW_PREVIEW_WRITE = "owPreview.write";
     private static final String OW_PROJECT_READ = "owProject.read";
     private static final String OW_PROJECT_WRITE = "owProject.write";
+    private static final String OW_PROJECT_SAVE_AS = "owProject.saveProjectAs";
     private static final String OW_DIAGNOSTICS_READ = "owDiagnostics.read";
     private static final String ANIMATION_BOOKMARKS_READ = "animation.bookmarks.read";
     private static final String ANIMATION_BOOKMARKS_WRITE = "animation.bookmarks.write";
@@ -548,7 +551,13 @@ final class CubismFacadeOwAndAnimationDelegate {
             public ProjectStateSnapshot saveProjectAs(final java.nio.file.Path targetFile) {
                 facade.requireOwWrite(OW_PROJECT_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return live.saveProjectAs(targetFile);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        OW_PROJECT_SAVE_AS,
+                        () -> live.saveProjectAs(targetFile),
+                        result -> result != null && result.projectLoaded());
             }
 
             @Override
@@ -558,7 +567,13 @@ final class CubismFacadeOwAndAnimationDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = facade.resolveOwWriteTarget(targetFile);
-                return live.saveProjectAs(resolvedTarget);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        OW_PROJECT_SAVE_AS,
+                        () -> live.saveProjectAs(resolvedTarget),
+                        result -> result != null && result.projectLoaded());
             }
 
             @Override

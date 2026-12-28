@@ -167,16 +167,26 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 ? new CubismOperationEvent(
                         sequence.incrementAndGet(), semantic, eventOrigin, eventSubject, Optional.empty())
                 : null;
+        boolean settled = false;
         try {
             if (event != null) {
                 publishBeforeSafely(event);
             }
-            final T result = action.get();
-            if (event != null) {
-                final boolean confirmed = isConfirmed.test(result);
-                publishAfterSafely(event, confirmed);
+            try {
+                final T result = action.get();
+                if (event != null) {
+                    final boolean confirmed = isConfirmed.test(result);
+                    settled = true;
+                    publishAfterSafely(event, confirmed);
+                }
+                return result;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                if (event != null && !settled) {
+                    publishAfterSafely(event, false);
+                }
+                throw failure;
             }
-            return result;
         } finally {
             leaveThreadOperation(semantic);
             if (addedToInstance) {
@@ -254,8 +264,13 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         return wrapped;
     }
 
-    /** Returns whether the given semantic operation is currently active on the calling thread. */
-    static boolean isActiveOnCurrentThread(final CubismOperation operation) {
+    /**
+     * Returns whether the given semantic operation is currently active on the calling thread.
+     *
+     * @param operation the semantic operation to check
+     * @return {@code true} if the operation is active on the current thread
+     */
+    public static boolean isActiveOnCurrentThread(final CubismOperation operation) {
         Objects.requireNonNull(operation, "operation");
         final Map<CubismOperation, Integer> counts = ACTIVE_ON_THREAD.get();
         final boolean present = counts.getOrDefault(operation, 0) > 0;

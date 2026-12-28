@@ -81,6 +81,11 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         return expressionAndMotionDelegate.motionSync();
     }
 
+    dev.turboism.sdk.cubism.motionsync.MotionSyncService motionSync(
+            final dev.turboism.sdk.cubism.motionsync.MotionSyncService live) {
+        return expressionAndMotionDelegate.motionSync(live);
+    }
+
     @Override
     public dev.turboism.sdk.cubism.owhitarea.OwHitAreaService owHitAreas() {
         return expressionAndMotionDelegate.owHitAreas();
@@ -124,6 +129,11 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     @Override
     public dev.turboism.sdk.cubism.owproject.OwProjectService owProject() {
         return owAndAnimationDelegate.owProject();
+    }
+
+    dev.turboism.sdk.cubism.owproject.OwProjectService owProject(
+            final dev.turboism.sdk.cubism.owproject.OwProjectService live) {
+        return owAndAnimationDelegate.owProject(live);
     }
 
     @Override
@@ -762,7 +772,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     @Override
     public dev.turboism.sdk.cubism.model.PartPackageService partPackages() {
         requireActiveScope();
-        return partPackageService;
+        return CubismFacadeAdapters.partPackages(this, partPackageService);
     }
 
     @Override
@@ -915,6 +925,17 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
 
     String pluginId() {
         return permissionGate.pluginId();
+    }
+
+    <T> T runProgrammaticExport(
+            final dev.turboism.sdk.cubism.export.ExportLifecycleEvent.Kind kind,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId,
+            final java.util.function.Supplier<T> action,
+            final java.util.function.Predicate<T> successPredicate) {
+        return CubismFacadeAdapters.runProgrammaticExport(
+                this, kind, explicitModelId, targetName, commandId, action, successPredicate);
     }
 
     void requireActiveScope() {

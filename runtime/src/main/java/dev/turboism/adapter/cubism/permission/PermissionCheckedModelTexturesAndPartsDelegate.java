@@ -5,13 +5,16 @@ import dev.turboism.psd.PsdReplaceHost;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Package-private delegate for permission-checked texture, PSD, part, and alias views. */
 final class PermissionCheckedModelTexturesAndPartsDelegate {
     private static final String GROUP_IMAGES = "model.textures.withImageGroup";
+    private static final String EXPORT_RAW_IMAGE_PSD_OPERATION = "model.textures.exportRawImagePsd";
 
     private final PermissionCheckedFacadeSupport facade;
     private final PermissionCheckedModel ownerModel;
@@ -74,15 +77,23 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             @Override
             public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.psd.PsdExportResult> exportRawImagePsd(
                     final dev.turboism.sdk.cubism.id.RawImageId source) {
-                facade.requireModelRead("model.textures.exportRawImagePsd");
-                facade.requireFileWrite("model.textures.exportRawImagePsd");
+                facade.requireModelRead(EXPORT_RAW_IMAGE_PSD_OPERATION);
+                facade.requireFileWrite(EXPORT_RAW_IMAGE_PSD_OPERATION);
                 final dev.turboism.sdk.cubism.id.RawImageId rawImage =
                         java.util.Objects.requireNonNull(source, "source");
                 final RuntimePsdExportService exportService = facade.psdExportService();
                 if (exportService != null && textures instanceof PsdExportHost exportHost) {
                     return exportService.exportRawImagePsd(exportHost, rawImage);
                 }
-                return textures.exportRawImagePsd(rawImage);
+                return facade.runProgrammaticExportAsync(
+                        ExportLifecycleEvent.Kind.TEXTURE_PSD,
+                        ExportLifecycleEvent.Origin.SDK_PSD_EXPORT,
+                        delegate.id().value(),
+                        Optional.empty(),
+                        EXPORT_RAW_IMAGE_PSD_OPERATION,
+                        () -> textures.exportRawImagePsd(rawImage),
+                        result -> result != null
+                                && result.status() == dev.turboism.sdk.cubism.psd.PsdExportResult.Status.EXPORTED);
             }
 
             @Override

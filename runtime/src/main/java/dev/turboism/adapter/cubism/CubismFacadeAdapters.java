@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleManaged;
 import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
@@ -9,9 +12,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Facade-level adapter factories: permission-checked views and unavailable fallbacks. */
 final class CubismFacadeAdapters {
+
+    private static final String PART_PACKAGES_EXPORT_PARTS = "partPackages.exportParts";
+    private static final String EXPORT_UNAVAILABLE_FAILURE = "UNAVAILABLE";
+    private static final String EXPORT_CANCELLED_FALLBACK = "cancelled";
 
     private CubismFacadeAdapters() {}
 
@@ -529,6 +538,81 @@ final class CubismFacadeAdapters {
                     final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
                 return CubismFacadeAdapters.runSemanticAsyncWithOutcome(facade, operation, subjectId, invocation);
             }
+
+            @Override
+            public <T> T runProgrammaticExport(
+                    final ExportLifecycleEvent.Kind kind,
+                    final String explicitModelId,
+                    final Optional<String> targetName,
+                    final String commandId,
+                    final Supplier<T> action,
+                    final Predicate<T> successPredicate) {
+                return CubismFacadeAdapters.runProgrammaticExport(
+                        facade, kind, explicitModelId, targetName, commandId, action, successPredicate);
+            }
+
+            @Override
+            public <T> java.util.concurrent.CompletionStage<T> runProgrammaticExportAsync(
+                    final ExportLifecycleEvent.Kind kind,
+                    final ExportLifecycleEvent.Origin origin,
+                    final String explicitModelId,
+                    final Optional<String> targetName,
+                    final String commandId,
+                    final Supplier<? extends java.util.concurrent.CompletionStage<T>> action,
+                    final Predicate<T> successPredicate) {
+                return CubismFacadeAdapters.runProgrammaticExportAsync(
+                        facade, kind, origin, explicitModelId, targetName, commandId, action, successPredicate);
+            }
+        };
+    }
+
+    static dev.turboism.sdk.cubism.model.PartPackageService partPackages(
+            final CubismFacadeImpl facade, final dev.turboism.sdk.cubism.model.PartPackageService delegate) {
+        if (delegate instanceof ExportLifecycleManaged) {
+            return delegate;
+        }
+        return new dev.turboism.sdk.cubism.model.PartPackageService() {
+            @Override
+            public boolean isAvailable() {
+                facade.requireActiveScope();
+                return delegate.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.PartPackageSummary inspect(
+                    final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                facade.requireActiveScope();
+                return delegate.inspect(sourceFile);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorCommandResult exportParts(
+                    final dev.turboism.sdk.ui.UserFileHandle destination,
+                    final dev.turboism.sdk.cubism.command.EditorOverwritePolicy overwritePolicy,
+                    final dev.turboism.sdk.cubism.command.EditorModelPartPackageExportOptions options) {
+                facade.requireActiveScope();
+                facade.requireModelRead(PART_PACKAGES_EXPORT_PARTS);
+                facade.requireFileWrite(PART_PACKAGES_EXPORT_PARTS);
+                Objects.requireNonNull(destination, "destination");
+                Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+                Objects.requireNonNull(options, "options");
+                return runProgrammaticExport(
+                        facade,
+                        ExportLifecycleEvent.Kind.MODEL_PART_PACKAGE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(destination.displayName()),
+                        PART_PACKAGES_EXPORT_PARTS,
+                        () -> delegate.exportParts(destination, overwritePolicy, options),
+                        result -> result != null && result.executed());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorCommandResult importParts(
+                    final dev.turboism.sdk.ui.UserFileHandle sourceFile,
+                    final dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions options) {
+                facade.requireActiveScope();
+                return delegate.importParts(sourceFile, options);
+            }
         };
     }
 
@@ -566,7 +650,7 @@ final class CubismFacadeAdapters {
                         invocation);
     }
 
-    private static void runSemanticConfirmed(
+    static void runSemanticConfirmed(
             final CubismFacadeImpl facade,
             final dev.turboism.sdk.cubism.event.CubismOperation operation,
             final String subjectId,
@@ -590,7 +674,7 @@ final class CubismFacadeAdapters {
         return runSemanticWithOutcome(facade, operation, subjectId, invocation, result -> true);
     }
 
-    private static <T> T runSemanticWithOutcome(
+    static <T> T runSemanticWithOutcome(
             final CubismFacadeImpl facade,
             final dev.turboism.sdk.cubism.event.CubismOperation operation,
             final String subjectId,
@@ -604,6 +688,146 @@ final class CubismFacadeAdapters {
                         optionalSubjectId(subjectId),
                         invocation,
                         confirmedPredicate);
+    }
+
+    static <T> T runProgrammaticExport(
+            final CubismFacadeImpl facade,
+            final ExportLifecycleEvent.Kind kind,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId,
+            final Supplier<T> action,
+            final Predicate<T> successPredicate) {
+        final ExportLifecycleCoordinator exportLifecycle =
+                facade.editorObjectLifecycle == null ? null : facade.editorObjectLifecycle.exportLifecycle();
+        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final ExportLifecycleEvent.Descriptor descriptor = buildProgrammaticExportDescriptor(
+                facade,
+                kind,
+                ExportLifecycleEvent.Origin.SDK_PROGRAMMATIC_EXPORT,
+                explicitModelId,
+                targetName,
+                commandId);
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
+        if (invocation.isCancelled()) {
+            final String reason = invocation.cancellationReason().orElse(EXPORT_CANCELLED_FALLBACK);
+            throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
+        }
+        final T result;
+        try {
+            result = exportLifecycle.runWithinActiveScope(action);
+        } catch (RuntimeException | Error failure) {
+            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
+            throw failure;
+        }
+        final boolean succeeded;
+        try {
+            succeeded = successPredicate.test(result);
+        } catch (RuntimeException | Error failure) {
+            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
+            throw failure;
+        }
+        exportLifecycle.complete(
+                invocation, succeeded, succeeded ? Optional.empty() : Optional.of(EXPORT_UNAVAILABLE_FAILURE));
+        return result;
+    }
+
+    static <T> java.util.concurrent.CompletionStage<T> runProgrammaticExportAsync(
+            final CubismFacadeImpl facade,
+            final ExportLifecycleEvent.Kind kind,
+            final ExportLifecycleEvent.Origin origin,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId,
+            final Supplier<? extends java.util.concurrent.CompletionStage<T>> action,
+            final Predicate<T> successPredicate) {
+        final ExportLifecycleCoordinator exportLifecycle =
+                facade.editorObjectLifecycle == null ? null : facade.editorObjectLifecycle.exportLifecycle();
+        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final ExportLifecycleEvent.Descriptor descriptor =
+                buildProgrammaticExportDescriptor(facade, kind, origin, explicitModelId, targetName, commandId);
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
+        if (invocation.isCancelled()) {
+            final String reason = invocation.cancellationReason().orElse(EXPORT_CANCELLED_FALLBACK);
+            throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
+        }
+        final java.util.concurrent.CompletionStage<T> stage;
+        try {
+            stage = exportLifecycle.runWithinActiveScope(action);
+        } catch (RuntimeException | Error failure) {
+            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
+            throw failure;
+        }
+        if (stage == null) {
+            exportLifecycle.complete(invocation, false, Optional.of(EXPORT_UNAVAILABLE_FAILURE));
+            return null;
+        }
+        stage.whenComplete((result, failure) -> {
+            if (failure != null) {
+                final Throwable cause =
+                        failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null
+                                ? failure.getCause()
+                                : failure;
+                exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(cause)));
+                return;
+            }
+            final boolean succeeded;
+            try {
+                succeeded = successPredicate.test(result);
+            } catch (RuntimeException | Error predicateFailure) {
+                exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(predicateFailure)));
+                throw predicateFailure;
+            }
+            exportLifecycle.complete(
+                    invocation, succeeded, succeeded ? Optional.empty() : Optional.of(EXPORT_UNAVAILABLE_FAILURE));
+        });
+        return stage;
+    }
+
+    private static ExportLifecycleEvent.Descriptor buildProgrammaticExportDescriptor(
+            final CubismFacadeImpl facade,
+            final ExportLifecycleEvent.Kind kind,
+            final ExportLifecycleEvent.Origin origin,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId) {
+        Optional<String> documentId = Optional.empty();
+        Optional<String> modelId = ExportLifecycleCoordinator.optionalText(explicitModelId);
+        if (facade.source != null && facade.source.isHostPresent()) {
+            try {
+                final Optional<HostSnapshotSource.HostDocument> activeDoc = facade.source.activeDocument();
+                if (activeDoc.isPresent()) {
+                    documentId = ExportLifecycleCoordinator.optionalText(
+                            activeDoc.get().documentId());
+                    if (modelId.isEmpty() && activeDoc.get().model().isPresent()) {
+                        modelId = ExportLifecycleCoordinator.optionalText(
+                                activeDoc.get().model().get().modelId());
+                    }
+                }
+                if (modelId.isEmpty()) {
+                    modelId = facade.source
+                            .activeModel()
+                            .map(HostSnapshotSource.HostModel::modelId)
+                            .flatMap(ExportLifecycleCoordinator::optionalText);
+                }
+            } catch (RuntimeException ignored) {
+                // Best-effort identity enrichment; never abort export when snapshot read fails.
+            }
+        }
+        final Optional<String> sanitizedTarget = targetName == null
+                ? Optional.empty()
+                : targetName.flatMap(ExportLifecycleCoordinator::sanitizeTargetName);
+        return new ExportLifecycleEvent.Descriptor(
+                kind, origin, documentId, modelId, sanitizedTarget, ExportLifecycleCoordinator.optionalText(commandId));
+    }
+
+    private static String exportFailureSummary(final Throwable failure) {
+        final String simpleName = failure == null ? "" : failure.getClass().getSimpleName();
+        return simpleName.isBlank() ? "FAILED" : simpleName;
     }
 
     private static <T> java.util.concurrent.CompletionStage<T> runSemanticAsyncWithOutcome(

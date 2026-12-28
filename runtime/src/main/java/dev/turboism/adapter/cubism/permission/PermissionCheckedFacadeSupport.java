@@ -6,7 +6,9 @@ import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.PartPackageService;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -177,4 +179,46 @@ public interface PermissionCheckedFacadeSupport {
      */
     <T> CompletionStage<T> runSemanticAsyncWithOutcome(
             CubismOperation operation, String subjectId, Supplier<? extends CompletionStage<T>> invocation);
+
+    /**
+     * Runs a synchronous programmatic export wrapped in export lifecycle notifications and veto checks.
+     *
+     * @param kind export kind
+     * @param explicitModelId explicit model identifier if known, or {@code null}
+     * @param targetName optional sanitized target name
+     * @param commandId diagnostic command identifier
+     * @param action export action
+     * @param successPredicate predicate determining whether the export succeeded
+     * @param <T> export result type
+     * @return export result
+     */
+    <T> T runProgrammaticExport(
+            ExportLifecycleEvent.Kind kind,
+            String explicitModelId,
+            Optional<String> targetName,
+            String commandId,
+            Supplier<T> action,
+            Predicate<T> successPredicate);
+
+    /**
+     * Runs an asynchronous programmatic export wrapped in export lifecycle notifications and veto checks.
+     *
+     * @param kind export kind
+     * @param origin export origin
+     * @param explicitModelId explicit model identifier if known, or {@code null}
+     * @param targetName optional sanitized target name
+     * @param commandId diagnostic command identifier
+     * @param action async export action
+     * @param successPredicate predicate determining whether the export succeeded
+     * @param <T> export completion result type
+     * @return completion stage for the export result
+     */
+    <T> CompletionStage<T> runProgrammaticExportAsync(
+            ExportLifecycleEvent.Kind kind,
+            ExportLifecycleEvent.Origin origin,
+            String explicitModelId,
+            Optional<String> targetName,
+            String commandId,
+            Supplier<? extends CompletionStage<T>> action,
+            Predicate<T> successPredicate);
 }

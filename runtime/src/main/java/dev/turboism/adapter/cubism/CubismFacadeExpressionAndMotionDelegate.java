@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -28,6 +30,8 @@ final class CubismFacadeExpressionAndMotionDelegate {
     private static final String EXPRESSION_POSE_PREVIEW = "expressionPose.preview";
     private static final String MOTION_SYNC_PRESETS_READ = "motionSync.presets.read";
     private static final String MOTION_SYNC_PRESETS_WRITE = "motionSync.presets.write";
+    private static final String MOTION_SYNC_PRESETS_EXPORT_XML = "motionSync.presets.exportXml";
+    private static final String MOTION_SYNC_PRESETS_EXPORT_JSON = "motionSync.presets.exportJson";
     private static final String MOTION_SYNC_IO_EXPORT = "motionSync.io.export";
     private static final String MOTION_SYNC_IO_IMPORT = "motionSync.io.import";
     private static final String MOTION_SYNC_OW_READ = "motionSync.ow.read";
@@ -103,7 +107,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
             public ViewerWindowState saveProjectAs(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_SAVE);
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return live.saveProjectAs(targetFile);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_PROJECT_SAVE,
+                        () -> live.saveProjectAs(targetFile),
+                        Objects::nonNull);
             }
 
             @Override
@@ -113,7 +123,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.saveProjectAs(resolvedTarget);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_PROJECT_SAVE,
+                        () -> live.saveProjectAs(resolvedTarget),
+                        Objects::nonNull);
             }
 
             @Override
@@ -217,7 +233,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
                     final String expressionName, final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
                 if (!facade.source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
-                return live.saveExpressionTo(expressionName, targetFile);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_SAVE,
+                        () -> live.saveExpressionTo(expressionName, targetFile),
+                        Objects::nonNull);
             }
 
             @Override
@@ -232,7 +254,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.saveExpressionTo(expressionName, resolvedTarget);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_SAVE,
+                        () -> live.saveExpressionTo(expressionName, resolvedTarget),
+                        Objects::nonNull);
             }
 
             @Override
@@ -260,7 +288,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
             public PoseSnapshot savePoseTo(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
                 if (!facade.source.isHostPresent()) return unavailable.savePoseTo(targetFile);
-                return live.savePoseTo(targetFile);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.POSE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_POSE_SAVE,
+                        () -> live.savePoseTo(targetFile),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -270,7 +304,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.savePoseTo(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.savePoseTo(resolvedTarget);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.POSE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_POSE_SAVE,
+                        () -> live.savePoseTo(resolvedTarget),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -367,7 +407,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
             public byte[] exportPresetsXml() {
                 facade.requireModelRead(MOTION_SYNC_PRESETS_READ);
                 if (!facade.source.isHostPresent()) return unavailable.exportPresetsXml();
-                return live.exportPresetsXml();
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        MOTION_SYNC_PRESETS_EXPORT_XML,
+                        live::exportPresetsXml,
+                        result -> result != null && result.length > 0);
             }
 
             @Override
@@ -375,7 +421,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
                     final List<dev.turboism.sdk.cubism.model.MotionSyncSettings.Setting> settings) {
                 facade.requireModelRead(MOTION_SYNC_PRESETS_READ);
                 if (!facade.source.isHostPresent()) return unavailable.exportPresetsJson(settings);
-                return live.exportPresetsJson(settings);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        MOTION_SYNC_PRESETS_EXPORT_JSON,
+                        () -> live.exportPresetsJson(settings),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -399,14 +451,26 @@ final class CubismFacadeExpressionAndMotionDelegate {
             public MotionSyncJsonExportResult exportMotionSyncJson() {
                 facade.requireModelRead(MOTION_SYNC_IO_EXPORT);
                 if (!facade.source.isHostPresent()) return unavailable.exportMotionSyncJson();
-                return live.exportMotionSyncJson();
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        MOTION_SYNC_IO_EXPORT,
+                        live::exportMotionSyncJson,
+                        result -> result != null && result.available());
             }
 
             @Override
             public MotionSyncJsonExportResult exportMotionSyncJson(final java.nio.file.Path outputPath) {
                 facade.requireModelRead(MOTION_SYNC_IO_EXPORT);
                 if (!facade.source.isHostPresent()) return unavailable.exportMotionSyncJson(outputPath);
-                return live.exportMotionSyncJson(outputPath);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(outputPath),
+                        MOTION_SYNC_IO_EXPORT,
+                        () -> live.exportMotionSyncJson(outputPath),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -417,7 +481,13 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 Objects.requireNonNull(outputFile, "outputFile");
                 if (!facade.source.isHostPresent()) return unavailable.exportMotionSyncJson(outputFile);
                 final java.nio.file.Path resolvedTarget = resolveMotionSyncWriteTarget(outputFile);
-                return live.exportMotionSyncJson(resolvedTarget);
+                return facade.runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        MOTION_SYNC_IO_EXPORT,
+                        () -> live.exportMotionSyncJson(resolvedTarget),
+                        result -> result != null && result.available());
             }
 
             @Override
