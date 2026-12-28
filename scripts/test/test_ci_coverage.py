@@ -1371,6 +1371,9 @@ def check_gates(
     assert "checkPythonLint" in dev_check, (
         "Python lint and formatting must run in devCheck on every pull request"
     )
+    assert "checkPythonTypecheck" in dev_check, (
+        "Python static typecheck must run in devCheck on every pull request"
+    )
     assert "checkFormattingCoverage" in dev_check, (
         "formatting coverage guard must run in devCheck on every pull request"
     )
@@ -2261,11 +2264,16 @@ def self_test_affected_selector() -> None:
     # Python SDK generator, runtime template, API tooling, and Python SDK unit tests
     # trigger the targeted Python SDK PR gates without pulling in unrelated module tests
     # (deduplicating checkPythonSdkSelfTest whenever checkHostToolingSelfTest is already selected).
-    assert select(["scripts/generate_python_sdk.py"]) == [
-        ":runtime:pythonRuntimeTests",
-        "checkPythonSdkApiCurrent",
-        "checkPythonSdkSelfTest",
-    ]
+    for gen_path in (
+        "scripts/generate_python_sdk.py",
+        "scripts/python_sdk_gen/java_render.py",
+        "scripts/python_sdk_gen/python_render.py",
+    ):
+        assert select([gen_path]) == [
+            ":runtime:pythonRuntimeTests",
+            "checkPythonSdkApiCurrent",
+            "checkPythonSdkSelfTest",
+        ]
     for host_tooling_python_sdk_path in (
         "scripts/python_sdk_template/_runtime.py",
         "scripts/test/test_generate_python_sdk.py",

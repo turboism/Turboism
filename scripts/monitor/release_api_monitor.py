@@ -7,16 +7,16 @@ Only the trusted main-branch Actions workflow may enable notification writes.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 ORIGIN = "https://api.turboism.dev"
 REPOSITORY = "turboism/Turboism"
@@ -42,7 +42,7 @@ OPENER = urllib.request.build_opener(NoRedirect())
 
 
 def utcnow():
-    return dt.datetime.now(dt.timezone.utc)
+    return dt.datetime.now(dt.UTC)
 
 
 def request_json(url, *, method="GET", headers=None, data=None):

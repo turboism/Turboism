@@ -243,6 +243,7 @@ class SdkObject:
         )
         self._tx_ref: int | None = None
         self._tx_owner: DeferredAuthoringTransaction | None = None
+        self._released: bool = False
 
     @classmethod
     def _create_pending(cls, tx_ref: int, tx_owner: DeferredAuthoringTransaction) -> SdkObject:
@@ -252,6 +253,7 @@ class SdkObject:
         obj._finalizer = None
         obj._tx_ref = tx_ref
         obj._tx_owner = tx_owner
+        obj._released = False
         return obj
 
     def _bind_committed_handle(self, handle_id: int, connection: BridgeConnection) -> None:
@@ -286,6 +288,7 @@ class SdkObject:
                     "Cannot invoke uncommitted transaction handle outside its authoring_transaction block.",
                     code="UNCOMMITTED_TX_HANDLE",
                 )
+            assert recorder is not None
             return recorder.record_call(
                 method_id=method_id,
                 handle_id={"$tx_ref": self._tx_ref},
@@ -323,6 +326,7 @@ class SdkObject:
                     "Cannot invoke uncommitted transaction handle outside its authoring_transaction block.",
                     code="UNCOMMITTED_TX_HANDLE",
                 )
+            assert recorder is not None
             return recorder.record_overload(
                 owner=owner,
                 member=member,
@@ -357,6 +361,7 @@ class ClosableSdkObject(SdkObject):
         if self._is_uncommitted_tx_handle():
             recorder = getattr(_THREAD_STATE, "tx_recorder", None)
             if recorder is not None and recorder is self._tx_owner:
+                assert recorder is not None
                 recorder.record_overload(
                     owner=self.__turboism_type__,
                     member="close",
@@ -698,7 +703,9 @@ def _arg_matches_overload_type(arg: Any, spec: str | None) -> bool:
 def _args_match_overload_spec(args: tuple[Any, ...], specs: tuple[str | None, ...]) -> bool:
     if len(args) != len(specs):
         return False
-    return all(_arg_matches_overload_type(arg, spec) for arg, spec in zip(args, specs))
+    return all(
+        _arg_matches_overload_type(arg, spec) for arg, spec in zip(args, specs, strict=False)
+    )
 
 
 def _warn_deprecated_overload(

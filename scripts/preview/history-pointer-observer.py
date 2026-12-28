@@ -4,10 +4,10 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import time
+from pathlib import Path
 
 PHASE = "parts-tree-drag"
 MAX_FILE_BYTES = 16 * 1024 * 1024

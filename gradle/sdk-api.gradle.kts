@@ -160,6 +160,7 @@ val checkSdkApiCompatibility by
             pythonBridgeWireContract,
             fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
             "scripts/python_sdk_template/plugin_cli.py",
+            fileTree("scripts/python_sdk_template") { include("_plugin_cli_*.py") },
             "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java",
             "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java",
         )
@@ -220,6 +221,7 @@ val checkPythonSdkApiCurrent by
             pythonSdkApiCurrent,
             fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
             "scripts/python_sdk_template/plugin_cli.py",
+            fileTree("scripts/python_sdk_template") { include("_plugin_cli_*.py") },
         )
         inputs.dir(generatedPythonSdkDir)
         val compatToolPath = sdkApiCompatTool.asFile.absolutePath

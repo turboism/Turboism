@@ -4,9 +4,9 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import zipfile
+from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
 

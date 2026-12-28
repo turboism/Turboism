@@ -5,22 +5,22 @@ shared PSLG -> boundary/interior sampling -> project's Java CDT -> inspectable e
 """
 
 import argparse
-from collections import defaultdict
 import hashlib
 import heapq
 import json
-from pathlib import Path
 import subprocess
+from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
+from shapely.geometry import LineString, Point
+from shapely.ops import polygonize, unary_union
 from skimage.color import rgb2lab
 from skimage.measure import approximate_polygon
 from skimage.segmentation import felzenszwalb
-from shapely.geometry import LineString, Point
-from shapely.ops import polygonize, unary_union
 
 
 def merge_regions(labels, lab, threshold, min_area=0):
@@ -170,7 +170,7 @@ def shared_paths(labels, tolerance, spacing):
                 else:
                     simple = approximate_polygon(arr, tolerance)
                 sampled = [simple[0]]
-                for a, b in zip(simple[:-1], simple[1:]):
+                for a, b in zip(simple[:-1], simple[1:], strict=False):
                     count = max(1, int(np.ceil(np.linalg.norm(a - b) / spacing)))
                     sampled.extend(a + (b - a) * j / count for j in range(1, count + 1))
                 paths.append((pair, np.array(sampled)))
@@ -282,7 +282,7 @@ def mesh_pslg(labels, mask, paths, interior_spacing):
 
     for pair, path in paths:
         ids = [site(p) for p in path]
-        for a, b in zip(ids[:-1], ids[1:]):
+        for a, b in zip(ids[:-1], ids[1:], strict=False):
             if a != b:
                 edges.append((a, b))
                 edge_pairs.append(pair)
@@ -590,7 +590,11 @@ def main():
     from shapely.geometry import Polygon
 
     domain = Polygon(points[rings[0]], [points[r] for r in rings[1:]])
-    actual = {tuple(sorted((int(a), int(b)))) for t in tris for a, b in zip(t, np.roll(t, -1))}
+    actual = {
+        tuple(sorted((int(a), int(b))))
+        for t in tris
+        for a, b in zip(t, np.roll(t, -1), strict=False)
+    }
     missing = []
     subdivided = 0
     # Existing vertices can split a constraint into a collinear chain. Check coverage,

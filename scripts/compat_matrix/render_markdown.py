@@ -83,7 +83,7 @@ def _gap_suffix(
     official_link = _format_official_link(official_src, locale)
 
     if not boundary_only:
-        for kind, key, listed in (
+        for _kind, key, listed in (
             ("pending", "gap_pending", pending),
             ("boundary", "gap_boundary", interior_boundary),
             ("unknown", "gap_unknown", unknown),
