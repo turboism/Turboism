@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.AWTEvent;
@@ -21,15 +23,15 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.WrongMethodTypeException;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -37,6 +39,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -46,7 +49,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 /**
@@ -55,8 +57,8 @@ import javax.swing.SwingUtilities;
  *
  * <p>{@code CModelImage.getFilteredImage()} still runs sequentially on EDT; only thread-safe
  * {@code CImageResource.getImage()} decoding and BICUBIC scaling run in background workers.
- * Each completed preview is applied on EDT via {@link EventQueue#invokeLater} guarded by a
- * session generation token and window-close cancellation.</p>
+ * Each completed preview is applied on EDT via {@link EventQueue#invokeLater} guarded by
+ * per-model/window session cancellation.</p>
  */
 public final class TextureAtlasPreviewImages implements AutoCloseable {
 
@@ -67,12 +69,14 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private static final String WORKER_NAME = "turboism-texture-atlas-preview";
     private static final String LOG_COMPONENT = "texture-atlas-preview";
     private static final String SCALE_FAILED = "Parallel preview scaling failed, rebuilding on EDT";
+    private static final String HOST_BINDING_TABLE = "atlas-preview-images";
     private static final String GRAPHICS_PACKAGE = "com.live2d.graphics.";
     private static final String IMAGE_RESOURCE_CLASS = GRAPHICS_PACKAGE + "CImageResource";
     private static final String WRITABLE_IMAGE_CLASS = GRAPHICS_PACKAGE + "CWritableImage";
     private static final String COLOR_TYPE_CLASS = GRAPHICS_PACKAGE + OptimizationAtlasHostNames.COLOR_TYPE_CLASS;
-    private static final String MODEL_IMAGE_LIST_CLASS =
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList";
+    private static final String DATA_MODEL_CLASS = "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel";
+    private static final String EDIT_LAYER_CLASS =
+            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage";
     private static final String GET_IMAGE_METHOD = "getImage";
     private static final String CREATE_SCALED_METHOD = "createScaled";
     private static final String GET_BUFFERED_IMAGE_METHOD = "getJBufferedImage";
@@ -80,21 +84,23 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
 
     private static final AtomicLong NEXT_GENERATION = new AtomicLong();
-    private static final AtomicLong ACTIVE_GENERATION = new AtomicLong();
-    private static final AtomicReference<TextureAtlasPreviewImages> ACTIVE_ASYNC_SESSION = new AtomicReference<>();
-
-    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
+    private static final Object ACTIVE_SESSIONS_LOCK = new Object();
+    private static final Set<TextureAtlasPreviewImages> ACTIVE_SESSIONS =
+            Collections.newSetFromMap(new IdentityHashMap<>());
 
     private static final ReflectCaches.PerClassCache<Optional<Host>> HOST = ReflectCaches.perClass(Host::bind);
 
     private static final ReflectCaches.PerClassCache<Optional<UiAccessor>> UI_ACCESSOR =
             ReflectCaches.perClass(UiAccessor::bind);
 
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> LAYER_SET_DIRTY =
+            ReflectCaches.perClass(TextureAtlasPreviewImages::bindLayerSetDirty);
+
     private final long generation;
     private final WeakReference<Object> modelRef;
     private final IdentityHashMap<Object, List<DedupeEntry>> deduplicated = new IdentityHashMap<>();
-    private final ConcurrentLinkedQueue<CompletableFuture<BufferedImage>> submittedFutures =
-            new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<Future<?>> submittedFutures = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<CompletableFuture<BufferedImage>> resultFutures = new ConcurrentLinkedQueue<>();
     private final AtomicInteger remainingCallbacks = new AtomicInteger();
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final AtomicBoolean listenerRegistered = new AtomicBoolean();
@@ -102,37 +108,109 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private final AtomicReference<WeakReference<Window>> boundWindowRef = new AtomicReference<>();
     private final AWTEventListener windowCloseListener = this::onAwtWindowEvent;
     private ExecutorService executor;
+    private boolean assignedAnyPreview;
+
+    /** Test-friendly UI host hook avoiding heuristic reflection for synthetic fixtures. */
+    interface UiHost {
+        Component atlasPanel();
+
+        default Component modelImageList() {
+            return null;
+        }
+
+        default void refreshModelImageList() {}
+    }
 
     TextureAtlasPreviewImages(final Object model) {
         this.generation = NEXT_GENERATION.incrementAndGet();
-        ACTIVE_GENERATION.set(this.generation);
         this.modelRef = model == null ? null : new WeakReference<>(model);
     }
 
-    /** Cancels any active asynchronous preview session from a previous atlas open or model switch. */
+    /** Cancels any active asynchronous preview session belonging to the same model or atlas window. */
+    static void cancelActiveAsyncSessionFor(final Object model) {
+        final Window targetWindow = resolveWindow(model);
+        final List<TextureAtlasPreviewImages> toCancel = new ArrayList<>();
+        synchronized (ACTIVE_SESSIONS_LOCK) {
+            final var it = ACTIVE_SESSIONS.iterator();
+            while (it.hasNext()) {
+                final TextureAtlasPreviewImages session = it.next();
+                final Object existingModel = session.currentModel();
+                final Window existingWindow = session.currentBoundWindow();
+                final boolean sameModel = model != null && existingModel == model;
+                final boolean sameWindow = targetWindow != null && existingWindow == targetWindow;
+                final boolean collectedModel = session.modelRef != null && existingModel == null;
+                if (sameModel || sameWindow || collectedModel) {
+                    it.remove();
+                    toCancel.add(session);
+                }
+            }
+        }
+        for (final TextureAtlasPreviewImages session : toCancel) {
+            session.close();
+        }
+    }
+
+    /** Cancels all active asynchronous preview sessions (used by tests for teardown). */
     static void cancelActiveAsyncSession() {
-        final TextureAtlasPreviewImages previous = ACTIVE_ASYNC_SESSION.getAndSet(null);
-        if (previous != null) {
-            previous.close();
+        final List<TextureAtlasPreviewImages> toCancel;
+        synchronized (ACTIVE_SESSIONS_LOCK) {
+            toCancel = new ArrayList<>(ACTIVE_SESSIONS);
+            ACTIVE_SESSIONS.clear();
+        }
+        for (final TextureAtlasPreviewImages session : toCancel) {
+            session.close();
         }
     }
 
     static TextureAtlasPreviewImages activeAsyncSessionForTest() {
-        return ACTIVE_ASYNC_SESSION.get();
+        synchronized (ACTIVE_SESSIONS_LOCK) {
+            return ACTIVE_SESSIONS.isEmpty() ? null : ACTIVE_SESSIONS.iterator().next();
+        }
+    }
+
+    static TextureAtlasPreviewImages activeAsyncSessionForTest(final Object model) {
+        synchronized (ACTIVE_SESSIONS_LOCK) {
+            for (final TextureAtlasPreviewImages session : ACTIVE_SESSIONS) {
+                if (session.currentModel() == model) {
+                    return session;
+                }
+            }
+            return null;
+        }
+    }
+
+    static int activeAsyncSessionCountForTest() {
+        synchronized (ACTIVE_SESSIONS_LOCK) {
+            return ACTIVE_SESSIONS.size();
+        }
+    }
+
+    static boolean canBindUiAccessorForTest(final Class<?> modelClass) {
+        return modelClass != null && UI_ACCESSOR.get(modelClass).isPresent();
     }
 
     static boolean awaitActiveAsyncSessionForTest(final long timeout, final TimeUnit unit)
             throws InterruptedException, ExecutionException {
-        final TextureAtlasPreviewImages active = ACTIVE_ASYNC_SESSION.get();
-        if (active == null) {
+        final List<TextureAtlasPreviewImages> snapshot;
+        synchronized (ACTIVE_SESSIONS_LOCK) {
+            snapshot = new ArrayList<>(ACTIVE_SESSIONS);
+        }
+        if (snapshot.isEmpty()) {
             return true;
         }
-        try {
-            active.completionFuture.get(timeout, unit);
-            return true;
-        } catch (TimeoutException timedOut) {
-            return false;
+        final long deadlineNanos = System.nanoTime() + unit.toNanos(timeout);
+        for (final TextureAtlasPreviewImages active : snapshot) {
+            final long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0L) {
+                return false;
+            }
+            try {
+                active.completionFuture.get(remainingNanos, TimeUnit.NANOSECONDS);
+            } catch (TimeoutException timedOut) {
+                return false;
+            }
         }
+        return true;
     }
 
     /** Schedules preview generation within an active open session, or builds synchronously outside it. */
@@ -191,7 +269,7 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     }
 
     private boolean isSessionActive() {
-        return !cancelled.get() && ACTIVE_GENERATION.get() == generation;
+        return !cancelled.get();
     }
 
     /** Hands off in-flight preview tasks to complete asynchronously after {@code TAE_DataModel} returns. */
@@ -202,13 +280,16 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
             close();
             return;
         }
-        final TextureAtlasPreviewImages previous = ACTIVE_ASYNC_SESSION.getAndSet(this);
-        if (previous != null && previous != this) {
-            previous.close();
-        }
-        final Window window = resolveWindow(currentModel());
+        final Object model = currentModel();
+        final Window window = resolveWindow(model);
         if (window != null) {
             boundWindowRef.set(new WeakReference<>(window));
+        }
+        cancelActiveAsyncSessionFor(model);
+        synchronized (ACTIVE_SESSIONS_LOCK) {
+            if (!cancelled.get()) {
+                ACTIVE_SESSIONS.add(this);
+            }
         }
         registerWindowListener();
     }
@@ -246,21 +327,28 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
             }
         }
         final ExecutorService pool = ensureExecutor(bound);
-        final CompletableFuture<BufferedImage> future = CompletableFuture.supplyAsync(
-                () -> {
-                    if (!isSessionActive()) {
-                        throw new CancellationException("Preview session cancelled");
-                    }
-                    try {
-                        return bound.buildScaledBuffer(srcImage, width, height, colorType);
-                    } catch (Exception failure) {
-                        throw new CompletionException(failure);
-                    }
-                },
-                pool);
-        submittedFutures.add(future);
-        entries.add(new DedupeEntry(width, height, colorType, future));
-        return future;
+        final CompletableFuture<BufferedImage> resultFuture = new CompletableFuture<>();
+        final Future<?> workerFuture = pool.submit(() -> {
+            if (!isSessionActive() || Thread.currentThread().isInterrupted()) {
+                resultFuture.cancel(false);
+                return;
+            }
+            try {
+                final BufferedImage scaled = bound.buildScaledBuffer(srcImage, width, height, colorType);
+                if (!isSessionActive() || Thread.currentThread().isInterrupted()) {
+                    resultFuture.cancel(false);
+                    return;
+                }
+                resultFuture.complete(scaled);
+            } catch (Throwable failure) {
+                resultFuture.completeExceptionally(failure);
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        });
+        submittedFutures.add(workerFuture);
+        resultFutures.add(resultFuture);
+        entries.add(new DedupeEntry(width, height, colorType, resultFuture));
+        return resultFuture;
     }
 
     private void onWorkerComplete(
@@ -307,7 +395,7 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
             Object writable = null;
             if (failure != null) {
                 final Throwable cause = unwrapCause(failure);
-                if (cause instanceof CancellationException) {
+                if (cause instanceof CancellationException || cause instanceof InterruptedException) {
                     return;
                 }
                 FatalErrors.rethrowIfFatal(cause);
@@ -331,6 +419,8 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
             if (writable != null && isSessionActive()) {
                 try {
                     TextureAtlasLoading.assignLayerPreview(layer, writable);
+                    assignedAnyPreview = true;
+                    markLayerDirty(layer);
                     requestIncrementalRepaint();
                 } catch (Throwable assignFailure) {
                     FatalErrors.rethrowIfFatal(assignFailure);
@@ -357,9 +447,13 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         return modelRef == null ? null : modelRef.get();
     }
 
-    private Window ensureBoundWindow() {
+    private Window currentBoundWindow() {
         final WeakReference<Window> existingRef = boundWindowRef.get();
-        final Window existing = existingRef == null ? null : existingRef.get();
+        return existingRef == null ? null : existingRef.get();
+    }
+
+    private Window ensureBoundWindow() {
+        final Window existing = currentBoundWindow();
         if (existing != null) {
             return existing;
         }
@@ -375,12 +469,70 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         if (model == null) return;
         final Component panel = resolvePanel(model);
         if (panel == null || !panel.isDisplayable()) return;
-        final Component list = resolveList(model);
-        if (list != null && list.isShowing()) {
-            list.repaint();
+        final Object list = resolveList(model);
+        if (list instanceof Component listComp && listComp.isShowing()) {
+            listComp.repaint();
         }
         if (panel.isShowing()) {
             panel.repaint();
+        }
+    }
+
+    private void refreshModelImageListOnEdt() {
+        final Object model = currentModel();
+        if (model == null) return;
+        if (model instanceof UiHost host) {
+            host.refreshModelImageList();
+            requestIncrementalRepaint();
+            return;
+        }
+        final Object list = resolveList(model);
+        if (list != null) {
+            try {
+                if (!TextureAtlasUiListDelegate.tryUpdateList(list)) {
+                    final Optional<UiAccessor> accessor = UI_ACCESSOR.get(model.getClass());
+                    if (accessor.isPresent()) {
+                        accessor.get().updateList(list);
+                    }
+                }
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+            if (list instanceof Component listComp && listComp.isDisplayable()) {
+                listComp.repaint();
+            }
+        }
+        final Component panel = resolvePanel(model);
+        if (panel != null && panel.isDisplayable()) {
+            panel.repaint();
+        }
+    }
+
+    private static void markLayerDirty(final Object layer) {
+        if (layer == null || !EDIT_LAYER_CLASS.equals(layer.getClass().getName())) {
+            return;
+        }
+        final Optional<MethodHandle> setDirty = LAYER_SET_DIRTY.get(layer.getClass());
+        if (setDirty.isEmpty()) {
+            return;
+        }
+        try {
+            setDirty.get().invokeExact(layer);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static Optional<MethodHandle> bindLayerSetDirty(final Class<?> layerClass) {
+        if (!EDIT_LAYER_CLASS.equals(layerClass.getName())) {
+            return Optional.empty();
+        }
+        try {
+            final HostHandleBinder binder = HostHandleBinder.forLoader(HOST_BINDING_TABLE, layerClass.getClassLoader());
+            return Optional.of(
+                    binder.virtual(layerClass, "editLayerSetDirty", MethodType.methodType(void.class, Object.class)));
+        } catch (HostHandles.HostMemberRefused | LinkageError | RuntimeException failure) {
+            return Optional.empty();
         }
     }
 
@@ -419,8 +571,7 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         }
         final Window target = windowEvent.getWindow();
         if (target == null) return;
-        final WeakReference<Window> existingRef = boundWindowRef.get();
-        Window known = existingRef == null ? null : existingRef.get();
+        Window known = currentBoundWindow();
         if (known == null) {
             known = resolveWindow(model);
             if (known != null) {
@@ -450,34 +601,59 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         }
     }
 
+    private static void unregisterSession(final TextureAtlasPreviewImages session) {
+        synchronized (ACTIVE_SESSIONS_LOCK) {
+            ACTIVE_SESSIONS.remove(session);
+        }
+    }
+
     private void completeAndCleanup() {
-        ACTIVE_ASYNC_SESSION.compareAndSet(this, null);
-        unregisterWindowListener();
+        if (!EventQueue.isDispatchThread()) {
+            EventQueue.invokeLater(this::completeAndCleanup);
+            return;
+        }
+        if (!cancelled.get() && assignedAnyPreview) {
+            refreshModelImageListOnEdt();
+        }
+        unregisterSession(this);
+        cleanupEdtState();
         submittedFutures.clear();
-        deduplicated.clear();
+        resultFutures.clear();
         boundWindowRef.set(null);
-        executor = null;
         completionFuture.complete(null);
+    }
+
+    private void cleanupEdtState() {
+        unregisterWindowListener();
+        deduplicated.clear();
+        executor = null;
     }
 
     @Override
     public void close() {
         cancelled.set(true);
-        ACTIVE_ASYNC_SESSION.compareAndSet(this, null);
-        unregisterWindowListener();
-        CompletableFuture<BufferedImage> future;
-        while ((future = submittedFutures.poll()) != null) {
-            future.cancel(true);
+        unregisterSession(this);
+        Future<?> workerFuture;
+        while ((workerFuture = submittedFutures.poll()) != null) {
+            workerFuture.cancel(true);
         }
-        deduplicated.clear();
+        CompletableFuture<BufferedImage> resultFuture;
+        while ((resultFuture = resultFutures.poll()) != null) {
+            resultFuture.cancel(false);
+        }
         boundWindowRef.set(null);
-        executor = null;
+        if (EventQueue.isDispatchThread()) {
+            cleanupEdtState();
+        } else {
+            EventQueue.invokeLater(this::cleanupEdtState);
+        }
         completionFuture.complete(null);
     }
 
     private static Component resolvePanel(final Object model) {
         if (model == null) return null;
         if (model instanceof Component comp) return comp;
+        if (model instanceof UiHost host) return host.atlasPanel();
         final Optional<UiAccessor> accessor = UI_ACCESSOR.get(model.getClass());
         if (accessor.isEmpty()) return null;
         try {
@@ -488,8 +664,9 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         }
     }
 
-    private static Component resolveList(final Object model) {
+    private static Object resolveList(final Object model) {
         if (model == null || model instanceof Component) return null;
+        if (model instanceof UiHost host) return host.modelImageList();
         final Optional<UiAccessor> accessor = UI_ACCESSOR.get(model.getClass());
         if (accessor.isEmpty()) return null;
         try {
@@ -513,39 +690,23 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         }
     }
 
-    private record UiAccessor(MethodHandle panelGetter, MethodHandle listGetter) {
+    private record UiAccessor(MethodHandle panelGetter, MethodHandle listGetter, MethodHandle updateListHandle) {
         private static final MethodType COMPONENT_GETTER = MethodType.methodType(Component.class, Object.class);
+        private static final MethodType OBJECT_GETTER = MethodType.methodType(Object.class, Object.class);
+        private static final MethodType VOID_UNARY = MethodType.methodType(void.class, Object.class);
 
         static Optional<UiAccessor> bind(final Class<?> modelClass) {
+            if (!DATA_MODEL_CLASS.equals(modelClass.getName())) {
+                return Optional.empty();
+            }
             try {
-                Method panelMethod = null;
-                Method listMethod = null;
-                for (final Method method : modelClass.getMethods()) {
-                    if (Modifier.isStatic(method.getModifiers()) || method.getParameterCount() != 0) {
-                        continue;
-                    }
-                    final Class<?> ret = method.getReturnType();
-                    if (MODEL_IMAGE_LIST_CLASS.equals(ret.getName())) {
-                        listMethod = method;
-                    } else if (JPanel.class.isAssignableFrom(ret)) {
-                        if (panelMethod != null) {
-                            panelMethod = null;
-                            break;
-                        }
-                        panelMethod = method;
-                    }
-                }
-                if (panelMethod == null) {
-                    return Optional.empty();
-                }
-                final MethodHandle panelHandle = LOOKUP.unreflect(panelMethod).asType(COMPONENT_GETTER);
-                final MethodHandle listHandle =
-                        listMethod == null ? null : LOOKUP.unreflect(listMethod).asType(COMPONENT_GETTER);
-                return Optional.of(new UiAccessor(panelHandle, listHandle));
-            } catch (ReflectiveOperationException
-                    | LinkageError
-                    | SecurityException
-                    | WrongMethodTypeException failure) {
+                final HostHandleBinder binder =
+                        HostHandleBinder.forLoader(HOST_BINDING_TABLE, modelClass.getClassLoader());
+                final MethodHandle panelHandle = binder.virtual(modelClass, "dataModelPanel", COMPONENT_GETTER);
+                final MethodHandle listHandle = binder.virtual(modelClass, "dataModelImageList", OBJECT_GETTER);
+                final MethodHandle updateHandle = binder.virtual("modelImageListUpdateList", VOID_UNARY);
+                return Optional.of(new UiAccessor(panelHandle, listHandle, updateHandle));
+            } catch (HostHandles.HostMemberRefused | LinkageError | RuntimeException failure) {
                 return Optional.empty();
             }
         }
@@ -554,8 +715,15 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
             return (Component) panelGetter.invokeExact(model);
         }
 
-        Component list(final Object model) throws Throwable {
-            return listGetter == null ? null : (Component) listGetter.invokeExact(model);
+        Object list(final Object model) throws Throwable {
+            if (panel(model) == null) {
+                return null;
+            }
+            return listGetter.invokeExact(model);
+        }
+
+        void updateList(final Object list) throws Throwable {
+            updateListHandle.invokeExact(list);
         }
     }
 
@@ -577,18 +745,19 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 if (loader == null || !IMAGE_RESOURCE_CLASS.equals(srcImageClass.getName())) {
                     return Optional.empty();
                 }
+                final MethodHandles.Lookup lookup = MethodHandles.lookup();
                 final Class<?> writableClass = loader.loadClass(WRITABLE_IMAGE_CLASS);
                 final Class<?> colorTypeClass = loader.loadClass(COLOR_TYPE_CLASS);
                 return Optional.of(new Host(
                         srcImageClass,
-                        LOOKUP.unreflect(ReflectAccess.publicMethod(srcImageClass, GET_IMAGE_METHOD))
+                        lookup.unreflect(ReflectAccess.publicMethod(srcImageClass, GET_IMAGE_METHOD))
                                 .asType(OBJ_TO_OBJ),
-                        LOOKUP.unreflect(ReflectAccess.publicMethod(
+                        lookup.unreflect(ReflectAccess.publicMethod(
                                         writableClass, CREATE_SCALED_METHOD, int.class, int.class, colorTypeClass))
                                 .asType(CREATE_SCALED_TYPE),
-                        LOOKUP.unreflect(ReflectAccess.publicMethod(writableClass, GET_BUFFERED_IMAGE_METHOD))
+                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, GET_BUFFERED_IMAGE_METHOD))
                                 .asType(OBJ_TO_BUFFERED),
-                        LOOKUP.unreflectConstructor(ReflectAccess.publicConstructor(writableClass, BufferedImage.class))
+                        lookup.unreflectConstructor(ReflectAccess.publicConstructor(writableClass, BufferedImage.class))
                                 .asType(BUFFERED_TO_OBJ)));
             } catch (ReflectiveOperationException
                     | LinkageError

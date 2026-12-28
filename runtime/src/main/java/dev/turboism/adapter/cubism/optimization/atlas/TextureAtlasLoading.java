@@ -7,6 +7,7 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.Dialog;
 import java.awt.EventQueue;
 import java.awt.Frame;
+import java.awt.Graphics;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.lang.invoke.MethodHandle;
@@ -24,6 +25,7 @@ import java.util.ResourceBundle;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import javax.swing.BorderFactory;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -89,7 +91,7 @@ public final class TextureAtlasLoading {
             initialize.invoke(model);
             return;
         }
-        TextureAtlasPreviewImages.cancelActiveAsyncSession();
+        TextureAtlasPreviewImages.cancelActiveAsyncSessionFor(model);
         final Session session = new Session(model, nowNanos());
         ACTIVE.set(session);
         boolean initialized = false;
@@ -160,6 +162,11 @@ public final class TextureAtlasLoading {
         if (setter.isPresent()) {
             setter.get().invokeExact(layer, preview);
         }
+    }
+
+    static int activeProgressPaintCountForTest() {
+        final Session session = ACTIVE.get();
+        return session == null || session.progress == null ? 0 : session.progress.paintCount;
     }
 
     /** Reports completed edit layers to the loading window, lazily showing it past the delay threshold. */
@@ -253,6 +260,7 @@ public final class TextureAtlasLoading {
         private final MessageFormat countFormat;
         private int lastUpdatedCount;
         private long lastUpdateNanos;
+        private int paintCount;
 
         Progress(final Window owner, final MessageTemplates templates, final int initialCompleted) {
             countFormat = new MessageFormat(templates.countPattern(), templates.bundleLocale());
@@ -261,7 +269,13 @@ public final class TextureAtlasLoading {
             dialog.setAutoRequestFocus(false);
             dialog.setFocusableWindowState(false);
             dialog.setResizable(false);
-            label = new JLabel(countFormat.format(new Object[] {COUNT_WIDTH_SAMPLE}));
+            label = new JLabel(countFormat.format(new Object[] {COUNT_WIDTH_SAMPLE})) {
+                @Override
+                protected void paintComponent(final Graphics g) {
+                    super.paintComponent(g);
+                    paintCount++;
+                }
+            };
             label.setPreferredSize(label.getPreferredSize());
             final JPanel content = new JPanel();
             content.setBorder(BorderFactory.createEmptyBorder(
@@ -277,6 +291,7 @@ public final class TextureAtlasLoading {
         void show() {
             dialog.setVisible(true);
             label.repaint();
+            flushProgressPaint();
             lastUpdateNanos = nowNanos();
         }
 
@@ -285,8 +300,26 @@ public final class TextureAtlasLoading {
             if (completed - lastUpdatedCount >= PROGRESS_UPDATE_STEP || now - lastUpdateNanos >= REPAINT_INTERVAL) {
                 updateText(completed);
                 label.repaint();
+                flushProgressPaint();
                 lastUpdatedCount = completed;
                 lastUpdateNanos = now;
+            }
+        }
+
+        private void flushProgressPaint() {
+            if (!dialog.isShowing()) {
+                return;
+            }
+            if (dialog.getContentPane() instanceof JComponent content) {
+                content.validate();
+                final Graphics graphics = content.getGraphics();
+                if (graphics != null) {
+                    try {
+                        content.paint(graphics);
+                    } finally {
+                        graphics.dispose();
+                    }
+                }
             }
         }
 

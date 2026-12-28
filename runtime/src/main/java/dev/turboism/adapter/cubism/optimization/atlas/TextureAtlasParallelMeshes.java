@@ -308,8 +308,8 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                     final PreparedResult result = solveMesh(admitted, candidate.mesh(), candidate.revision());
                     future.complete(result);
                 } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
                     future.completeExceptionally(failure);
+                    FatalErrors.rethrowIfFatal(failure);
                 }
             }
         } catch (InterruptedException interrupted) {
