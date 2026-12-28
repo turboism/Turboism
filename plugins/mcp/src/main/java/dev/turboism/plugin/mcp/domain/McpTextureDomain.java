@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
+import dev.turboism.plugin.mcp.geometry.McpTexelDensityProjection;
 import dev.turboism.plugin.mcp.geometry.McpTextureProjection;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
@@ -151,12 +152,22 @@ public final class McpTextureDomain {
     // ---- read ---------------------------------------------------------------
 
     private Map<String, Object> readOperation(final Map<String, Object> arguments) {
-        only(arguments, "operation", "includeModelImages", "modelImageOffset", "modelImageLimit");
+        only(
+                arguments,
+                "operation",
+                "includeModelImages",
+                "modelImageOffset",
+                "modelImageLimit",
+                "includeTexelDensity",
+                "texelDensityReference");
         final String operation = McpToolArgParsers.requiredNonBlankString(arguments, "operation");
         if (!"list".equals(operation)) {
             return failure("INVALID_ARGUMENT", "operation must be list");
         }
         final boolean includeModelImages = McpToolArgParsers.optionalBoolean(arguments, "includeModelImages", true);
+        final boolean includeTexelDensity = McpToolArgParsers.optionalBoolean(arguments, "includeTexelDensity", false);
+        final McpTexelDensityProjection.ReferenceOption densityRef =
+                McpTexelDensityProjection.parseReference(arguments.get("texelDensityReference"));
         final boolean paginated = arguments.containsKey("modelImageOffset") || arguments.containsKey("modelImageLimit");
         final int modelImageOffset =
                 McpToolArgParsers.optionalInt(arguments, "modelImageOffset", 0, 0, Integer.MAX_VALUE);
@@ -212,8 +223,25 @@ public final class McpTextureDomain {
                                 + "; pass includeModelImages=false or modelImageOffset/modelImageLimit");
             }
         }
+        final dev.turboism.sdk.cubism.textureatlas.TexelDensitySummary densitySummary;
+        if (includeTexelDensity) {
+            List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage> editorPages = List.of();
+            try {
+                final var editor = cubism.textureAtlasEditorSession();
+                if (editor.isAvailable() && editor.isWindowOpen()) {
+                    editorPages = editor.pages();
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to unscaled native density when editor session is unavailable.
+            }
+            densitySummary = McpTexelDensityProjection.analyzeModelSafe(cubismModel, editorPages, densityRef);
+        } else {
+            densitySummary = null;
+        }
+        final Map<String, McpTexelDensityProjection.ModelImageDensity> densityByImage =
+                McpTexelDensityProjection.byModelImage(densitySummary);
         final List<Map<String, Object>> projectedGroups =
-                projectModelImageGroups(groups, includeModelImages, modelImageOffset, modelImageLimit);
+                projectModelImageGroups(groups, includeModelImages, modelImageOffset, modelImageLimit, densityByImage);
         final ModelTextures.TextureInputMode textureInputMode = textures.textureInputMode();
         Integer previewReductionRatio = null;
         try {
@@ -251,11 +279,18 @@ public final class McpTextureDomain {
                         entry(
                                 "generateRawImagesFromTextureAtlas",
                                 textures.supportsGenerateRawImagesFromTextureAtlas())));
+        if (includeTexelDensity) {
+            output.put("texelDensitySummary", McpTexelDensityProjection.summaryToMap(densitySummary));
+        }
         return output;
     }
 
     private static List<Map<String, Object>> projectModelImageGroups(
-            final List<ModelImageGroup> groups, final boolean includeModelImages, final int offset, final int limit) {
+            final List<ModelImageGroup> groups,
+            final boolean includeModelImages,
+            final int offset,
+            final int limit,
+            final Map<String, McpTexelDensityProjection.ModelImageDensity> densityByImage) {
         final List<Map<String, Object>> projected = new java.util.ArrayList<>(groups.size());
         int cursor = 0;
         int emitted = 0;
@@ -273,7 +308,8 @@ public final class McpTextureDomain {
                     final int localStart = Math.max(0, offset - groupStart);
                     final int localEnd = Math.min(source.size(), localStart + (limit - emitted));
                     entries = source.subList(localStart, localEnd).stream()
-                            .map(McpTextureProjection::modelImage)
+                            .map(img -> projectModelImage(
+                                    img, densityByImage.get(img.id().value())))
                             .toList();
                     emitted += entries.size();
                 }
@@ -286,6 +322,18 @@ public final class McpTextureDomain {
                     entry("modelImageCount", source.size())));
         }
         return List.copyOf(projected);
+    }
+
+    private static Map<String, Object> projectModelImage(
+            final ModelImageEntry image, final McpTexelDensityProjection.ModelImageDensity density) {
+        if (density == null) {
+            return McpTextureProjection.modelImage(image);
+        }
+        final Map<String, Object> row = new LinkedHashMap<>(McpTextureProjection.modelImage(image));
+        row.put("texelsPerCanvasUnit", density.texelsPerCanvasUnit());
+        row.put("heat", density.heat());
+        row.put("densityStatus", density.densityStatus().name());
+        return java.util.Collections.unmodifiableMap(row);
     }
 
     // ---- write --------------------------------------------------------------
@@ -1150,7 +1198,11 @@ public final class McpTextureDomain {
                                                         linked(
                                                                 entry("type", "integer"),
                                                                 entry("minimum", 1),
-                                                                entry("maximum", MAX_ITEMS))))),
+                                                                entry("maximum", MAX_ITEMS))),
+                                                entry("includeTexelDensity", linked(entry("type", "boolean"))),
+                                                entry(
+                                                        "texelDensityReference",
+                                                        McpTexelDensityProjection.referenceInputSchema()))),
                                 entry("required", List.of("operation")),
                                 entry("additionalProperties", false))),
                 entry("outputSchema", readOutputSchema()),
@@ -1457,7 +1509,8 @@ public final class McpTextureDomain {
                                                         "appendTextureAtlasPages",
                                                         "textureInputModeControl",
                                                         "previewReductionRatioControl",
-                                                        "generateRawImagesFromTextureAtlas"))))),
+                                                        "generateRawImagesFromTextureAtlas"))),
+                                entry("texelDensitySummary", nullable(McpTexelDensityProjection.summarySchema())))),
                 entry(
                         "required",
                         List.of(
@@ -1678,7 +1731,10 @@ public final class McpTextureDomain {
                                         entry("maxLength", MAX_ID_LENGTH))),
                         entry("name", linked(entry("type", "string"), entry("maxLength", MAX_NAME_LENGTH))),
                         entry("width", linked(entry("type", "integer"), entry("minimum", 0))),
-                        entry("height", linked(entry("type", "integer"), entry("minimum", 0)))),
+                        entry("height", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("texelsPerCanvasUnit", linked(entry("type", "number"))),
+                        entry("heat", linked(entry("type", "number"))),
+                        entry("densityStatus", McpTexelDensityProjection.statusSchema())),
                 List.of("id", "name", "width", "height"));
     }
 

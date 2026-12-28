@@ -59,6 +59,7 @@ public final class PluginMarketService implements AutoCloseable {
     private static final int METRICS_QUEUE_CAPACITY = 16;
     private static final String METRICS_THREAD_PREFIX = "Turboism-PluginMetrics";
     private static final int REMOTE_README_CACHE_CAPACITY = 128;
+    private static final int REMOTE_CHANGELOG_CACHE_CAPACITY = 128;
 
     private static final String JAR_SUFFIX = ".jar";
 
@@ -289,6 +290,13 @@ public final class PluginMarketService implements AutoCloseable {
                 @Override
                 protected boolean removeEldestEntry(final Map.Entry<String, Optional<String>> eldest) {
                     return size() > REMOTE_README_CACHE_CAPACITY;
+                }
+            });
+    private final Map<String, Optional<String>> remoteChangelogCache =
+            java.util.Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<String, Optional<String>> eldest) {
+                    return size() > REMOTE_CHANGELOG_CACHE_CAPACITY;
                 }
             });
 
@@ -607,12 +615,7 @@ public final class PluginMarketService implements AutoCloseable {
                 effectiveCatalogVersion = catalog.catalogVersion();
             }
             if (resolvedVersion == null || resolvedVersion.isBlank()) {
-                resolvedVersion = catalog.findPlugin(pluginId)
-                        .flatMap(p -> p.releases().stream()
-                                .filter(CatalogRelease::isActive)
-                                .max(Comparator.comparing(r -> PluginVersion.parse(r.version())))
-                                .map(CatalogRelease::version))
-                        .orElse(null);
+                resolvedVersion = resolveLatestActiveVersion(catalog, pluginId);
             }
         }
         if (effectiveCatalogVersion >= 1L && resolvedVersion != null && !resolvedVersion.isBlank()) {
@@ -635,6 +638,104 @@ public final class PluginMarketService implements AutoCloseable {
             }
         }
         return localDetails.flatMap(PluginDetails::readme);
+    }
+
+    /**
+     * Returns the generation version of the most recently loaded verified catalog, or {@code 0} if none is loaded.
+     *
+     * @return verified catalog generation version or {@code 0}
+     */
+    public long currentCatalogVersion() {
+        final PluginCatalog catalog = currentCatalog;
+        return catalog != null ? catalog.catalogVersion() : 0L;
+    }
+
+    /**
+     * Reads a versioned remote CHANGELOG off the UI thread using the currently loaded catalog generation.
+     *
+     * @param pluginId dotted plugin identifier
+     * @param version optional target catalog release version
+     * @param locale preferred display locale
+     * @return completion stage yielding Markdown text when available
+     */
+    public CompletionStage<Optional<String>> loadChangelog(
+            final String pluginId, final String version, final Locale locale) {
+        return loadChangelog(currentCatalogVersion(), pluginId, version, locale);
+    }
+
+    /**
+     * Reads a versioned remote CHANGELOG off the UI thread for a specific catalog plugin release and generation.
+     *
+     * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)
+     * @param plugin catalog plugin entry
+     * @param release target catalog release
+     * @param locale preferred display locale
+     * @return completion stage yielding Markdown text when available
+     */
+    public CompletionStage<Optional<String>> loadChangelog(
+            final long catalogVersion, final CatalogPlugin plugin, final CatalogRelease release, final Locale locale) {
+        Objects.requireNonNull(plugin, "plugin");
+        Objects.requireNonNull(release, "release");
+        return loadChangelog(catalogVersion, plugin.id(), release.version(), locale);
+    }
+
+    /**
+     * Reads a versioned remote CHANGELOG off the UI thread using an explicit catalog generation version.
+     *
+     * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)
+     * @param pluginId dotted plugin identifier
+     * @param version optional target catalog release version
+     * @param locale preferred display locale
+     * @return completion stage yielding Markdown text when available
+     */
+    public CompletionStage<Optional<String>> loadChangelog(
+            final long catalogVersion, final String pluginId, final String version, final Locale locale) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        final Locale effectiveLocale = locale != null ? locale : Locale.ENGLISH;
+        return submitReadTask(() -> executeLoadChangelog(catalogVersion, pluginId, version, effectiveLocale));
+    }
+
+    private Optional<String> executeLoadChangelog(
+            final long catalogVersion, final String pluginId, final String version, final Locale locale) {
+        String resolvedVersion = version;
+        long effectiveCatalogVersion = catalogVersion;
+        final PluginCatalog catalog = currentCatalog;
+        if ((resolvedVersion == null || resolvedVersion.isBlank() || effectiveCatalogVersion < 1L) && catalog != null) {
+            if (effectiveCatalogVersion < 1L) {
+                effectiveCatalogVersion = catalog.catalogVersion();
+            }
+            if (resolvedVersion == null || resolvedVersion.isBlank()) {
+                resolvedVersion = resolveLatestActiveVersion(catalog, pluginId);
+            }
+        }
+        if (effectiveCatalogVersion < 1L || resolvedVersion == null || resolvedVersion.isBlank()) {
+            return Optional.empty();
+        }
+        final String lang = locale.getLanguage();
+        final String cacheKey = effectiveCatalogVersion + "::" + pluginId + "::" + resolvedVersion + "::" + lang;
+        final Optional<String> cached = remoteChangelogCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            final Optional<String> fetched =
+                    client.fetchCatalogChangelog(effectiveCatalogVersion, pluginId, resolvedVersion, locale);
+            remoteChangelogCache.put(cacheKey, fetched);
+            return fetched;
+        } catch (IOException failure) {
+            logSink.accept("Remote CHANGELOG fetch failed for " + pluginId + "@" + resolvedVersion + ": "
+                    + failure.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static String resolveLatestActiveVersion(final PluginCatalog catalog, final String pluginId) {
+        return catalog.findPlugin(pluginId)
+                .flatMap(p -> p.releases().stream()
+                        .filter(CatalogRelease::isActive)
+                        .max(Comparator.comparing(r -> PluginVersion.parse(r.version())))
+                        .map(CatalogRelease::version))
+                .orElse(null);
     }
 
     /**

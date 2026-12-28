@@ -91,7 +91,8 @@ final class McpPluginSettingsTest {
         assertEquals(McpHttpServer.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES, settings.sessionIdleTimeoutMinutes());
         assertEquals(McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ, settings.requireAuthForRead());
         assertEquals(McpHttpServer.DEFAULT_PORT, settings.port());
-        assertEquals(5, contributed.size());
+        assertEquals(McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK, settings.autoPortFallback());
+        assertEquals(6, contributed.size());
 
         final SettingsControl.Text rateControl =
                 (SettingsControl.Text) contributed.get(1).control();
@@ -122,6 +123,13 @@ final class McpPluginSettingsTest {
         assertTrue(portControl.validator().validate("43123", "43124").accepted());
         portControl.binding().write("43124");
         assertEquals(43124, settings.port());
+        assertEquals(3, liveUpdates.get());
+
+        final SettingsControl.Toggle fallbackControl =
+                (SettingsControl.Toggle) contributed.get(5).control();
+        assertTrue(fallbackControl.binding().read());
+        fallbackControl.binding().write(false);
+        assertFalse(settings.autoPortFallback());
         assertEquals(3, liveUpdates.get());
 
         settings.disable();

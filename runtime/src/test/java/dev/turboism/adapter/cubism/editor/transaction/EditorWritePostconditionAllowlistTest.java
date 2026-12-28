@@ -114,8 +114,8 @@ class EditorWritePostconditionAllowlistTest {
             "NativeSkinningBridge#cubism.skinning.apply",
             "NativeSkinningBridge#cubism.skinning.apply-from-deform-path",
             "NativeSkinningBridge#cubism.skinning.apply-multi",
-            "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids",
-            "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids-parameter",
+            "VerifiedSnapshotCommandExecutor#cubism.file.csv-import-model-ids",
+            "VerifiedSnapshotCommandExecutor#cubism.file.csv-import-model-ids-parameter",
             "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
 
     /**

@@ -18,9 +18,10 @@ import java.util.function.Supplier;
  * Shared install/restore/teardown lifecycle for selector- and profile-driven hook installers whose
  * targets load lazily and need no {@link WeaveSpec} digest attestation.
  */
-final class HookInstallSession implements AutoCloseable {
+public final class HookInstallSession implements AutoCloseable {
 
-    enum RestorePolicy {
+    /** Bootstrap contract type {@code RestorePolicy}. */
+    public enum RestorePolicy {
         /** Removes transformers and uninstalls bridges without retransforming owners. */
         NONE,
         /**
@@ -34,9 +35,19 @@ final class HookInstallSession implements AutoCloseable {
         BEST_EFFORT_AFTER_BRIDGE_UNINSTALL
     }
 
+    /** Bootstrap contract type {@code LoadedRetransform}. */
     @FunctionalInterface
-    interface LoadedRetransform {
-        void retransform(
+    public interface LoadedRetransform {
+        /**
+         * Executes {@code retransform}.
+         *
+         * @param instrumentation the instrumentation
+         * @param loadedClasses the loadedClasses
+         * @param targetClassNames the targetClassNames
+         * @param hostClassLoader the hostClassLoader
+         * @throws Exception if the operation fails
+         */
+        public void retransform(
                 Instrumentation instrumentation,
                 LoadedClassIndex loadedClasses,
                 Collection<String> targetClassNames,
@@ -44,7 +55,8 @@ final class HookInstallSession implements AutoCloseable {
                 throws Exception;
     }
 
-    static final LoadedRetransform DEFAULT_RETRANSFORM = (instrumentation, loaded, targets, loader) ->
+    /** Constant {@code DEFAULT_RETRANSFORM}. */
+    public static final LoadedRetransform DEFAULT_RETRANSFORM = (instrumentation, loaded, targets, loader) ->
             VerifiedHookInstallerSupport.retransformIfLoaded(instrumentation, loaded, targets, loader);
 
     private final Instrumentation instrumentation;
@@ -86,7 +98,15 @@ final class HookInstallSession implements AutoCloseable {
         this.restoreFailureMessage = builder.restoreFailureMessage;
     }
 
-    static Builder builder(
+    /**
+     * Executes {@code builder}.
+     *
+     * @param instrumentation the instrumentation
+     * @param hostClassLoader the hostClassLoader
+     * @param targetClassNames the targetClassNames
+     * @return the result
+     */
+    public static Builder builder(
             final Instrumentation instrumentation,
             final ClassLoader hostClassLoader,
             final Collection<String> targetClassNames) {
@@ -97,7 +117,7 @@ final class HookInstallSession implements AutoCloseable {
      * Installs bridges, registers transformers, and retransforms already-loaded owners, wrapping any
      * non-fatal failure in {@link IllegalStateException} when configured.
      */
-    void installWrapped() {
+    public void installWrapped() {
         try {
             install();
         } catch (Exception failure) {
@@ -114,8 +134,9 @@ final class HookInstallSession implements AutoCloseable {
     /**
      * Installs bridges, registers transformers, and retransforms already-loaded owners, returning
      * {@code false} when retransformation is unavailable or installation fails.
+     * @return the result
      */
-    boolean installQuietly() {
+    public boolean installQuietly() {
         if (!installed.compareAndSet(false, true)) {
             return true;
         }
@@ -139,7 +160,7 @@ final class HookInstallSession implements AutoCloseable {
      *
      * @throws Exception when retransformation is unavailable or installation fails
      */
-    void install() throws Exception {
+    public void install() throws Exception {
         if (!installed.compareAndSet(false, true)) {
             return;
         }
@@ -370,7 +391,8 @@ final class HookInstallSession implements AutoCloseable {
         return loadedClasses != null ? loadedClasses : LoadedClassIndex.snapshot(instrumentation);
     }
 
-    static final class Builder {
+    /** Bootstrap contract type {@code Builder}. */
+    public static final class Builder {
         private final Instrumentation instrumentation;
         private final ClassLoader hostClassLoader;
         private final Collection<String> targetClassNames;
@@ -395,70 +417,147 @@ final class HookInstallSession implements AutoCloseable {
             this.targetClassNames = targetClassNames;
         }
 
-        Builder loadedClasses(final LoadedClassIndex loadedClasses) {
+        /**
+         * Executes {@code loadedClasses}.
+         *
+         * @param loadedClasses the loadedClasses
+         * @return the result
+         */
+        public Builder loadedClasses(final LoadedClassIndex loadedClasses) {
             this.loadedClasses = loadedClasses;
             return this;
         }
 
-        Builder transformer(final ClassFileTransformer transformer) {
+        /**
+         * Executes {@code transformer}.
+         *
+         * @param transformer the transformer
+         * @return the result
+         */
+        public Builder transformer(final ClassFileTransformer transformer) {
             final List<ClassFileTransformer> fixed = List.of(Objects.requireNonNull(transformer, "transformer"));
             this.transformerFactory = () -> fixed;
             return this;
         }
 
-        Builder transformers(final List<ClassFileTransformer> transformers) {
+        /**
+         * Executes {@code transformers}.
+         *
+         * @param transformers the transformers
+         * @return the result
+         */
+        public Builder transformers(final List<ClassFileTransformer> transformers) {
             final List<ClassFileTransformer> fixed = List.copyOf(Objects.requireNonNull(transformers, "transformers"));
             this.transformerFactory = () -> fixed;
             return this;
         }
 
-        Builder transformerFactory(final Supplier<List<ClassFileTransformer>> transformerFactory) {
+        /**
+         * Executes {@code transformerFactory}.
+         *
+         * @param transformerFactory the transformerFactory
+         * @return the result
+         */
+        public Builder transformerFactory(final Supplier<List<ClassFileTransformer>> transformerFactory) {
             this.transformerFactory = transformerFactory;
             return this;
         }
 
-        Builder bridge(final Runnable installBridge, final Runnable uninstallBridge) {
+        /**
+         * Executes {@code bridge}.
+         *
+         * @param installBridge the installBridge
+         * @param uninstallBridge the uninstallBridge
+         * @return the result
+         */
+        public Builder bridge(final Runnable installBridge, final Runnable uninstallBridge) {
             this.installBridge = installBridge;
             this.uninstallBridge = uninstallBridge;
             return this;
         }
 
-        Builder retransformOnInstall(final LoadedRetransform retransformOnInstall) {
+        /**
+         * Executes {@code retransformOnInstall}.
+         *
+         * @param retransformOnInstall the retransformOnInstall
+         * @return the result
+         */
+        public Builder retransformOnInstall(final LoadedRetransform retransformOnInstall) {
             this.retransformOnInstall = retransformOnInstall;
             return this;
         }
 
-        Builder afterRetransform(final Consumer<List<Class<?>>> afterRetransform) {
+        /**
+         * Executes {@code afterRetransform}.
+         *
+         * @param afterRetransform the afterRetransform
+         * @return the result
+         */
+        public Builder afterRetransform(final Consumer<List<Class<?>>> afterRetransform) {
             this.afterRetransform = afterRetransform;
             return this;
         }
 
-        Builder restorePolicy(final RestorePolicy restorePolicy) {
+        /**
+         * Executes {@code restorePolicy}.
+         *
+         * @param restorePolicy the restorePolicy
+         * @return the result
+         */
+        public Builder restorePolicy(final RestorePolicy restorePolicy) {
             this.restorePolicy = restorePolicy;
             return this;
         }
 
-        Builder useSnapshotOnRestore() {
+        /**
+         * Executes {@code useSnapshotOnRestore}.
+         *
+         * @return the result
+         */
+        public Builder useSnapshotOnRestore() {
             this.useSnapshotOnRestore = true;
             return this;
         }
 
-        Builder retransformUnavailableMessage(final String retransformUnavailableMessage) {
+        /**
+         * Executes {@code retransformUnavailableMessage}.
+         *
+         * @param retransformUnavailableMessage the retransformUnavailableMessage
+         * @return the result
+         */
+        public Builder retransformUnavailableMessage(final String retransformUnavailableMessage) {
             this.retransformUnavailableMessage = retransformUnavailableMessage;
             return this;
         }
 
-        Builder installFailureMessage(final String installFailureMessage) {
+        /**
+         * Executes {@code installFailureMessage}.
+         *
+         * @param installFailureMessage the installFailureMessage
+         * @return the result
+         */
+        public Builder installFailureMessage(final String installFailureMessage) {
             this.installFailureMessage = installFailureMessage;
             return this;
         }
 
-        Builder restoreFailureMessage(final String restoreFailureMessage) {
+        /**
+         * Executes {@code restoreFailureMessage}.
+         *
+         * @param restoreFailureMessage the restoreFailureMessage
+         * @return the result
+         */
+        public Builder restoreFailureMessage(final String restoreFailureMessage) {
             this.restoreFailureMessage = restoreFailureMessage;
             return this;
         }
 
-        HookInstallSession build() {
+        /**
+         * Executes {@code build}.
+         *
+         * @return the result
+         */
+        public HookInstallSession build() {
             return new HookInstallSession(this);
         }
     }

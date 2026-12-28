@@ -1,16 +1,16 @@
 package dev.turboism.adapter;
 
-import static dev.turboism.adapter.cubism.RecentPreviewHostFixture.panelChain;
-import static dev.turboism.adapter.cubism.RecentPreviewHostFixture.panelResolver;
-import static dev.turboism.adapter.cubism.RecentPreviewHostFixture.projectChain;
-import static dev.turboism.adapter.cubism.RecentPreviewHostFixture.projectResolver;
-import static dev.turboism.adapter.cubism.RecentPreviewHostFixture.recentMenu;
+import static dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture.panelChain;
+import static dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture.panelResolver;
+import static dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture.projectChain;
+import static dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture.projectResolver;
+import static dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture.recentMenu;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.RecentPreviewHostFixture;
+import dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
 import java.nio.file.Files;

@@ -1279,6 +1279,16 @@ final class McpVisualInspectDomainTest {
         }
     }
 
+    @Test
+    void inspectRejectsRemovedTexelDensityOverlay() {
+        final Fixture fixture = new Fixture();
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> fixture.tools.call(
+                        McpVisualInspectDomain.INSPECT,
+                        Map.of("width", 64, "height", 64, "overlays", Map.of("texelDensity", true))));
+    }
+
     private static final class Fixture {
         final TexturePixels atlasRaster;
         final Map<String, Drawable> drawables = new LinkedHashMap<>();

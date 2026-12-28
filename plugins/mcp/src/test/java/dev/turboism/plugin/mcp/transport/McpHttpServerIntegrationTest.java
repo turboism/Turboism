@@ -277,10 +277,12 @@ public final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(219, toolDefinitions.size());
+            assertEquals(221, toolDefinitions.size());
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
+            assertTrue(owToolNames.contains(McpMeshEditDomain.TOPOLOGY_EDIT));
+            assertTrue(owToolNames.contains("turboism.validation.interval_scan"));
             assertTrue(owToolNames.contains(McpCaptureCompareDomain.COMPARE));
             assertTrue(owToolNames.contains(McpCaptureCompareDomain.RELEASE_CAPTURE));
             assertTrue(owToolNames.contains("turboism.animation.keyframe.batch_write"));
@@ -321,7 +323,7 @@ public final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(219, toolDefinitions.size());
+            assertEquals(221, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -343,7 +345,8 @@ public final class McpHttpServerIntegrationTest {
                     McpAutoMeshAlgorithmDomain.ALGORITHMS_INSPECT,
                     McpAutoMeshAlgorithmDomain.ALGORITHMS_CONFIGURE,
                     McpMeshEditDomain.EDIT_SNAPSHOT,
-                    McpMeshEditDomain.EDIT_POINTS_EDGES)));
+                    McpMeshEditDomain.EDIT_POINTS_EDGES,
+                    McpMeshEditDomain.TOPOLOGY_EDIT)));
             assertTrue(toolNames.containsAll(Set.of(
                     McpArtPathDomain.ART_PATHS_READ,
                     McpArtPathDomain.ART_PATHS_WRITE,
@@ -2241,14 +2244,16 @@ public final class McpHttpServerIntegrationTest {
             final dev.turboism.sdk.mcp.McpStdioLaunch launch =
                     server.stdioLaunch().orElseThrow();
             if ("standard".equals(stateDirType)) {
-                assertLaunchDescriptor(launch, temporaryDirectory);
+                assertLaunchDescriptor(launch, temporaryDirectory, server.instanceId());
                 final String token = bearer();
                 assertFalse(launch.command().contains(token));
                 launch.args().forEach(arg -> assertFalse(arg.contains(token)));
             } else {
                 assertEquals(
                         stateDir.toAbsolutePath().normalize().toString(),
-                        launch.args().get(launch.args().size() - 1));
+                        launch.args().get(3));
+                assertEquals("--instance", launch.args().get(4));
+                assertEquals(server.instanceId(), launch.args().get(5));
             }
 
             try (BridgeProcess bridge = spawnBridge(launch)) {
@@ -2360,16 +2365,19 @@ public final class McpHttpServerIntegrationTest {
         }
     }
 
-    private void assertLaunchDescriptor(final dev.turboism.sdk.mcp.McpStdioLaunch launch, final Path stateDir) {
+    private void assertLaunchDescriptor(
+            final dev.turboism.sdk.mcp.McpStdioLaunch launch, final Path stateDir, final String instanceId) {
         final Path expectedLauncher = Path.of(System.getProperty("java.home"), "bin", javaExecutable());
         assertEquals(expectedLauncher.toAbsolutePath().normalize().toString(), launch.command());
         assertTrue(Files.isRegularFile(Path.of(launch.command())));
-        assertEquals(4, launch.args().size());
+        assertEquals(6, launch.args().size());
         assertEquals("-cp", launch.args().get(0));
         assertTrue(Files.exists(Path.of(launch.args().get(1))));
         assertEquals(McpStdioBridge.MAIN_CLASS, launch.args().get(2));
         assertEquals(
                 stateDir.toAbsolutePath().normalize().toString(), launch.args().get(3));
+        assertEquals("--instance", launch.args().get(4));
+        assertEquals(instanceId, launch.args().get(5));
     }
 
     private static String javaExecutable() {

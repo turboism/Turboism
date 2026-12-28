@@ -13,7 +13,7 @@ package dev.turboism.bootstrap;
  * @param effects install/close side effects, or {@link WeaveEffects#none()}
  * @param <T> the target/profile type the hook installs with
  */
-record WeaveSpec<T>(
+public record WeaveSpec<T>(
         Admission admission,
         String feature,
         TargetResolver<T> resolver,

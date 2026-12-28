@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
-import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
+import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
 import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;

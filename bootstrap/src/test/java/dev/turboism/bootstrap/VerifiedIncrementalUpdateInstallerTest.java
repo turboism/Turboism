@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateBridge;
+import dev.turboism.bootstrap.installer.VerifiedIncrementalUpdateInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.nio.file.Files;
 import java.nio.file.Path;

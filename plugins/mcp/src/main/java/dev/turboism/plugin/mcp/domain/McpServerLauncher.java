@@ -6,11 +6,13 @@ import dev.turboism.plugin.mcp.transport.McpConnectionHistory;
 import dev.turboism.plugin.mcp.transport.McpEventBroker;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpHttpServer;
+import dev.turboism.plugin.mcp.transport.McpInstanceRegistry;
 import dev.turboism.plugin.mcp.transport.McpProtocol;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.plugin.mcp.transport.McpSessionRegistry;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -54,6 +56,8 @@ public final class McpServerLauncher {
     static final String REQUESTS_PER_MINUTE_PROPERTY = "turboism.mcp.requestsPerMinute";
     static final String REQUIRE_AUTH_FOR_READ_PROPERTY = "turboism.mcp.requireAuthForRead";
     static final String SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY = "turboism.mcp.sessionIdleTimeoutMinutes";
+    static final String AUTO_PORT_FALLBACK_PROPERTY = "turboism.mcp.autoPortFallback";
+    static final String MAX_PORT_PROBE_COUNT_PROPERTY = "turboism.mcp.maxPortProbeCount";
 
     private McpServerLauncher() {}
 
@@ -157,6 +161,16 @@ public final class McpServerLauncher {
                     defaultIdleMinutes,
                     McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
                     McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES);
+            stage.enter("auto-port-fallback property");
+            final boolean defaultAutoPortFallback =
+                    settings != null ? settings.autoPortFallback() : McpHttpServer.DEFAULT_AUTO_PORT_FALLBACK;
+            final boolean autoPortFallback = booleanProperty(AUTO_PORT_FALLBACK_PROPERTY, defaultAutoPortFallback);
+            stage.enter("max-port-probe-count property");
+            final int maxPortProbeCount = integerProperty(
+                    MAX_PORT_PROBE_COUNT_PROPERTY,
+                    McpHttpServer.DEFAULT_MAX_PORT_PROBE_COUNT,
+                    McpHttpServer.MIN_MAX_PORT_PROBE_COUNT,
+                    McpHttpServer.MAX_MAX_PORT_PROBE_COUNT);
             stage.enter("context dependency extraction");
             return start(
                     new Dependencies(
@@ -183,7 +197,9 @@ public final class McpServerLauncher {
                             artMeshMirror,
                             autoMeshAlgorithms,
                             meshEdit,
-                            eventBus),
+                            eventBus,
+                            autoPortFallback,
+                            maxPortProbeCount),
                     stage);
         } catch (McpHttpServer.McpStartupFailure failure) {
             throw failure;
@@ -214,8 +230,37 @@ public final class McpServerLauncher {
                 checked.port(),
                 checked.requestsPerMinute(),
                 checked.requireAuthForRead(),
-                checked.sessionIdleTimeoutMinutes());
-        return McpHttpServer.start(config, () -> buildSurface(checked), stage);
+                checked.sessionIdleTimeoutMinutes(),
+                checked.autoPortFallback(),
+                checked.maxPortProbeCount());
+        final McpHttpServer server = McpHttpServer.start(config, () -> buildSurface(checked), stage);
+        final McpInstanceRegistry.ActiveDocument initialDocument = readActiveDocument(checked.cubism());
+        if (initialDocument != null) {
+            server.updateActiveDocument(initialDocument);
+        }
+        final Registration documentSubscription = checked.eventBus()
+                .subscribe(ProjectDocumentLifecycleEvent.After.class, event -> {
+                    if (event != null && event.succeeded()) {
+                        server.updateActiveDocument(readActiveDocument(checked.cubism()));
+                    }
+                });
+        if (documentSubscription != null) {
+            server.registerLifecycleCloseable(documentSubscription);
+        }
+        return server;
+    }
+
+    private static McpInstanceRegistry.ActiveDocument readActiveDocument(final CubismFacade cubism) {
+        try {
+            final DocumentSnapshot snapshot = cubism.activeDocument().orElse(null);
+            if (snapshot == null) {
+                return null;
+            }
+            return new McpInstanceRegistry.ActiveDocument(
+                    snapshot.documentId(), snapshot.name(), snapshot.relativePath());
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
     }
 
     /**
@@ -292,6 +337,8 @@ public final class McpServerLauncher {
         final McpMotionSyncDomain motionSync = new McpMotionSyncDomain(
                 checked.userFiles(), fileGrants, execution, storedAuthoring::context, checked.cubism()::motionSync);
         final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
+        final McpGeometryValidationDomain geometryValidation = new McpGeometryValidationDomain(
+                authoringSnapshots, execution, storedAuthoring::context, checked.cubism(), render);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
                 checked.editorCommands(),
@@ -336,8 +383,9 @@ public final class McpServerLauncher {
                 storedAuthoring::context);
         final McpAutoMeshAlgorithmDomain autoMeshAlgorithms =
                 new McpAutoMeshAlgorithmDomain(checked.autoMeshAlgorithms(), execution);
+        final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpMeshEditDomain meshEdit =
-                new McpMeshEditDomain(checked.meshEdit(), execution, storedAuthoring::context);
+                new McpMeshEditDomain(checked.meshEdit(), authoringTransactions, execution, storedAuthoring::context);
         final McpBlendShapeDomain blendShapes =
                 new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpParameterInterpolationDomain parameterInterpolation =
@@ -377,7 +425,6 @@ public final class McpServerLauncher {
                 checked.eventBus()
                         .subscribe(
                                 ProjectDocumentLifecycleEvent.After.class, spatialSummary::onProjectDocumentLifecycle));
-        final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpToolCatalog tools = McpTransactionDomain.attach(
                 McpToolCatalog.combine(
                         production.tools(),
@@ -415,6 +462,7 @@ public final class McpServerLauncher {
                         effectParameterGroups.tools(),
                         motionSync.tools(),
                         validation.tools(),
+                        McpToolCatalog.of(List.of(geometryValidation.intervalScanTool())),
                         meshGeometry.tools(),
                         autoMeshAlgorithms.tools(),
                         meshEdit.tools(),
@@ -584,7 +632,91 @@ public final class McpServerLauncher {
             ArtMeshMirrorService artMeshMirror,
             AutoMeshAlgorithmRegistry autoMeshAlgorithms,
             MeshEditService meshEdit,
-            EventBus eventBus) {
+            EventBus eventBus,
+            boolean autoPortFallback,
+            int maxPortProbeCount) {
+
+        /**
+         * Creates a {@code Dependencies} instance with default port fallback settings.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         * @param userFiles user file access service
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         * @param objectMirror object mirror relation service
+         * @param artMeshMirror ArtMesh mirror service
+         * @param autoMeshAlgorithms auto-mesh algorithm registry
+         * @param meshEdit mesh edit service
+         * @param eventBus host event bus
+         */
+        public Dependencies(
+                final PluginLogger logger,
+                final ModelObjectService modelObjects,
+                final ModelHierarchyQueryService hierarchyQuery,
+                final SelectionQueryService selectionQuery,
+                final CubismReadCapabilityService read,
+                final CubismClipMaskService clipMasks,
+                final CubismFacade cubism,
+                final CubismHistory history,
+                final WorkspaceService workspace,
+                final WorkspaceLayoutService workspaceLayout,
+                final DiagnosticReport diagnostics,
+                final EditorCommandService editorCommands,
+                final UiScheduler uiScheduler,
+                final Path stateDir,
+                final int port,
+                final int requestsPerMinute,
+                final boolean requireAuthForRead,
+                final UserFileAccessService userFiles,
+                final int sessionIdleTimeoutMinutes,
+                final ObjectMirrorRelationService objectMirror,
+                final ArtMeshMirrorService artMeshMirror,
+                final AutoMeshAlgorithmRegistry autoMeshAlgorithms,
+                final MeshEditService meshEdit,
+                final EventBus eventBus) {
+            this(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    autoMeshAlgorithms,
+                    meshEdit,
+                    eventBus,
+                    McpHttpServer.DEFAULT_AUTO_PORT_FALLBACK,
+                    McpHttpServer.DEFAULT_MAX_PORT_PROBE_COUNT);
+        }
 
         /**
          * Creates a {@code Dependencies} instance with a no-op event bus.
@@ -695,7 +827,46 @@ public final class McpServerLauncher {
                     artMeshMirror,
                     autoMeshAlgorithms,
                     meshEdit,
-                    bus);
+                    bus,
+                    autoPortFallback,
+                    maxPortProbeCount);
+        }
+
+        /**
+         * Returns a copy of these dependencies with the given port fallback configuration.
+         *
+         * @param fallback whether consecutive fallback ports are probed on bind conflicts
+         * @param probeCount maximum number of consecutive fallback ports to probe
+         * @return updated dependencies
+         */
+        public Dependencies withPortFallback(final boolean fallback, final int probeCount) {
+            return new Dependencies(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    autoMeshAlgorithms,
+                    meshEdit,
+                    eventBus,
+                    fallback,
+                    probeCount);
         }
 
         /**
@@ -1106,6 +1277,8 @@ public final class McpServerLauncher {
          * @param autoMeshAlgorithms auto-mesh algorithm registry
          * @param meshEdit mesh edit service
          * @param eventBus host event bus
+         * @param autoPortFallback whether consecutive fallback ports are probed on bind conflicts
+         * @param maxPortProbeCount maximum number of consecutive fallback ports to probe
          */
         public Dependencies {
             logger = Objects.requireNonNull(logger, "logger");
@@ -1144,6 +1317,13 @@ public final class McpServerLauncher {
                         + McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES
                         + " and "
                         + McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES);
+            }
+            if (maxPortProbeCount < McpHttpServer.MIN_MAX_PORT_PROBE_COUNT
+                    || maxPortProbeCount > McpHttpServer.MAX_MAX_PORT_PROBE_COUNT) {
+                throw new IllegalArgumentException("maxPortProbeCount must be between "
+                        + McpHttpServer.MIN_MAX_PORT_PROBE_COUNT
+                        + " and "
+                        + McpHttpServer.MAX_MAX_PORT_PROBE_COUNT);
             }
         }
     }

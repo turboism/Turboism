@@ -2231,21 +2231,21 @@ class EditorDocumentReadAccessTest {
                     () -> scene.addTrack(AnimationTrackKind.SOUND, "Voice", fileBinding));
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+                    () -> dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.withCallerPlugin(
                             "other.plugin", () -> scene.addTrack(AnimationTrackKind.SOUND, "Voice", fileBinding)));
-            final var soundTrack = dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+            final var soundTrack = dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.withCallerPlugin(
                     "test.plugin", () -> scene.addTrack(AnimationTrackKind.SOUND, "Voice", fileBinding));
             assertEquals(AnimationTrackKind.SOUND, soundTrack.kind());
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+                    () -> dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.runWithCallerPlugin(
                             "test.plugin",
                             () -> soundTrack.bindAsset(
                                     dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofText("bad"))));
             readHandle.revoke();
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+                    () -> dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.runWithCallerPlugin(
                             "test.plugin", () -> soundTrack.bindAsset(fileBinding)));
         } finally {
             scope.close();
@@ -2318,7 +2318,7 @@ class EditorDocumentReadAccessTest {
             final var wav1Handle = requestReadGrant(scope, scheduler, wav1, "wav");
             final var wav2Handle = requestReadGrant(scope, scheduler, wav2, "wav");
 
-            final var boundImage = dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+            final var boundImage = dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.withCallerPlugin(
                     "test.plugin",
                     () -> scene.addTrack(
                             AnimationTrackKind.IMAGE,
@@ -2330,7 +2330,7 @@ class EditorDocumentReadAccessTest {
             final VisualDefaultEffect initialImageEffect = hostBoundImage.visualEffect();
             assertNotNull(initialImageEffect);
 
-            dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+            dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.runWithCallerPlugin(
                     "test.plugin",
                     () -> boundImage.bindAsset(
                             dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(img2Handle)));
@@ -2338,7 +2338,7 @@ class EditorDocumentReadAccessTest {
             assertEquals(initialImageEffect, hostBoundImage.visualEffect());
             assertEquals(img2.toFile(), hostBoundImage.resource.file);
 
-            final var boundSound = dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+            final var boundSound = dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.withCallerPlugin(
                     "test.plugin",
                     () -> scene.addTrack(
                             AnimationTrackKind.SOUND,
@@ -2352,7 +2352,7 @@ class EditorDocumentReadAccessTest {
             assertEquals(75, hostBoundSound.duration());
 
             hostBoundSound.resourceDurationFrames = 140;
-            dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+            dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.runWithCallerPlugin(
                     "test.plugin",
                     () -> boundSound.bindAsset(
                             dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(wav2Handle)));
@@ -2360,7 +2360,7 @@ class EditorDocumentReadAccessTest {
             assertEquals(initialSoundEffect, hostBoundSound.soundEffect());
             assertEquals(140, hostBoundSound.duration());
 
-            final var boundGuide = dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+            final var boundGuide = dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.withCallerPlugin(
                     "test.plugin",
                     () -> scene.addTrack(
                             AnimationTrackKind.GUIDE_IMAGE,
@@ -2373,7 +2373,7 @@ class EditorDocumentReadAccessTest {
             hostBoundGuide.simulateReinit();
             final VisualDefaultEffect initialGuideVisual = hostBoundGuide.visualEffect();
 
-            dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+            dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge.runWithCallerPlugin(
                     "test.plugin",
                     () -> boundGuide.bindAsset(
                             dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(img2Handle)));
