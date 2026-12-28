@@ -180,9 +180,6 @@ public enum PluginService {
     /** {@link dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry} */
     PARTS_TREE_CUSTOM_OBJECTS(dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry.class),
 
-    /** {@link dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry} */
-    DEFORMER_TREE_CUSTOM_OBJECTS(dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry.class),
-
     /** {@link dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService} */
     OBJECT_MIRROR_RELATIONS(dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService.class),
 
@@ -190,7 +187,10 @@ public enum PluginService {
     HOST_TABLE_SURFACES(dev.turboism.sdk.ui.table.HostTableSurfaceService.class),
 
     /** {@link dev.turboism.sdk.ui.surface.HostPanelSurfaceService} */
-    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class);
+    HOST_PANEL_SURFACES(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class),
+
+    /** {@link dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry} */
+    DEFORMER_TREE_CUSTOM_OBJECTS(dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry.class);
 
     private final Class<?> type;
 
