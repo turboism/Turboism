@@ -7,7 +7,6 @@ import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.Objects;
 import java.util.WeakHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Owns long-lived parameter-row bindings and transient native palette entries. */
 public final class ParameterControlAppearanceProvider implements AutoCloseable {
@@ -25,7 +24,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
     private final ParameterEditingTracker editing = new ParameterEditingTracker();
     private final Map<Component, Binding> bindings = new WeakHashMap<>();
     private final Registration changeSubscription;
-    private final AtomicBoolean reapplyPending = new AtomicBoolean();
+    private final CoalescedEdtAction reapplyAction = new CoalescedEdtAction(this::runReapply);
     private volatile long hostGeneration;
 
     public ParameterControlAppearanceProvider(
@@ -78,17 +77,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
      * than run inline, so it may not have taken effect when this returns.
      */
     public void reapply() {
-        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
-            reapplyPending.set(false);
-            runReapply();
-            return;
-        }
-        if (!reapplyPending.compareAndSet(false, true)) return;
-        javax.swing.SwingUtilities.invokeLater(() -> {
-            if (reapplyPending.compareAndSet(true, false)) {
-                runReapply();
-            }
-        });
+        reapplyAction.trigger();
     }
 
     private void runReapply() {
@@ -132,7 +121,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
         hostGeneration = 0;
         changeSubscription.close();
         final Runnable action = () -> {
-            reapplyPending.set(false);
+            reapplyAction.clearPending();
             styles.restoreAll();
             rowActions.restoreAll();
             editing.restoreAll();

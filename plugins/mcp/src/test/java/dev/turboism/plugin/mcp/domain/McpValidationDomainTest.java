@@ -3,8 +3,12 @@ package dev.turboism.plugin.mcp.domain;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
@@ -12,21 +16,41 @@ import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
+import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.RotationDeformer;
+import dev.turboism.sdk.cubism.model.RotationDeformers;
 import dev.turboism.sdk.cubism.model.TexturePixels;
+import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.cubism.model.WarpDeformers;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 final class McpValidationDomainTest {
@@ -181,6 +205,281 @@ final class McpValidationDomainTest {
         assertTrue(findings.stream().allMatch(item -> "texture_coverage".equals(((Map<?, ?>) item).get("category"))));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void invalidArgumentsFailBeforeUiDispatch() {
+        try (InstrumentingUiScheduler ui = new InstrumentingUiScheduler()) {
+            final ThreadedFixture f = new ThreadedFixture(ui);
+            final McpRegisteredTool tool = f.tools.registration(McpValidationDomain.CHECK);
+            final List<Map<String, Object>> invalidCases = List.of(
+                    Map.of(),
+                    Map.of("kind", "unknown_kind", "all", true),
+                    Map.of("kind", "art_mesh", "objectIds", List.of()),
+                    Map.of(
+                            "kind",
+                            "art_mesh",
+                            "objectIds",
+                            IntStream.range(0, 65).mapToObj(i -> "mesh-" + i).toList()),
+                    Map.of("kind", "art_mesh", "all", true, "checks", List.of()),
+                    Map.of("kind", "art_mesh", "all", true, "checks", List.of("not_a_check")));
+
+            for (Map<String, Object> args : invalidCases) {
+                ui.resetMetrics();
+                final Map<String, Object> result =
+                        (Map<String, Object>) tool.invokePublic(args).get("structuredContent");
+                assertEquals(false, result.get("ok"), "expected failure for " + args + ": " + result);
+                assertEquals("INVALID_ARGUMENT", result.get("error"), "expected INVALID_ARGUMENT for " + args);
+                assertEquals(0, ui.dispatchCount(), "invalid args must not dispatch to UI thread: " + args);
+                assertEquals(0, f.offEdtHostCalls.get());
+            }
+
+            // Also verify through McpToolCatalog.call for schema-valid arguments missing objectIds/all
+            ui.resetMetrics();
+            final Map<String, Object> missingTarget = f.callPublic(Map.of("kind", "art_mesh"));
+            assertEquals(false, missingTarget.get("ok"));
+            assertEquals("INVALID_ARGUMENT", missingTarget.get("error"));
+            assertEquals(0, ui.dispatchCount());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void hostSnapshotReadsRunOnUiThreadWhileAnalysisRunsOffUiThreadAcrossAllKinds() {
+        final int[] solid = new int[32 * 32];
+        Arrays.fill(solid, 0xFFCC8844);
+        final TexturePixels pixels = new TexturePixels(32, 32, solid);
+
+        try (InstrumentingUiScheduler ui = new InstrumentingUiScheduler()) {
+            final ThreadedFixture f = new ThreadedFixture(ui);
+            final AtomicInteger pixelReads = new AtomicInteger();
+            final AtomicInteger containmentReads = new AtomicInteger();
+            f.addMesh(
+                    "mesh-1",
+                    quad(0f, 0f, 1f, 1f),
+                    modelImage("mesh-1", "img-shared"),
+                    Optional.of(pixels),
+                    pixelReads);
+            f.addMesh(
+                    "mesh-2",
+                    quad(0f, 0f, 1f, 1f),
+                    modelImage("mesh-2", "img-shared"),
+                    Optional.of(pixels),
+                    pixelReads);
+            f.addWarp("warp-1", containmentReads);
+            f.addRotation("rot-1");
+
+            final McpRegisteredTool tool = f.tools.registration(McpValidationDomain.CHECK);
+            assertEquals(McpExecutionAffinity.UI_THREAD, tool.affinity());
+            final Map<String, Object> outputSchema =
+                    (Map<String, Object>) tool.publicDefinition().get("outputSchema");
+
+            // 1. ArtMesh with geometry + continuity + texture_coverage (deduplicated texture read)
+            ui.resetMetrics();
+            f.offEdtHostCalls.set(0);
+            final Map<String, Object> meshArgs = Map.of(
+                    "kind",
+                    "art_mesh",
+                    "objectIds",
+                    List.of("mesh-1", "mesh-2", "mesh-missing"),
+                    "checks",
+                    List.of("geometry", "continuity", "texture_coverage"));
+            final Map<String, Object> meshPublic = f.callPublic(meshArgs);
+            assertEquals(true, meshPublic.get("ok"), meshPublic.toString());
+            assertEquals("PASS", meshPublic.get("verdict"));
+            assertEquals(1, ui.dispatchCount(), "exactly one UI snapshot dispatch");
+            assertEquals(0, f.offEdtHostCalls.get(), "no host reads off UI thread");
+            assertEquals(1, pixelReads.get(), "shared texture must be read once on UI thread");
+            assertTrue(McpJsonSchema.validates(meshPublic, outputSchema));
+            final List<Map<String, Object>> meshRows = (List<Map<String, Object>>) meshPublic.get("results");
+            assertEquals(3, meshRows.size());
+            assertEquals("PASS", meshRows.get(0).get("verdict"));
+            assertEquals("PASS", meshRows.get(1).get("verdict"));
+            assertEquals("SKIPPED", meshRows.get(2).get("verdict"));
+            assertNotNull(meshRows.get(2).get("error"));
+
+            // Parity with in-process raw invocation on UI thread
+            final Map<String, Object> meshRaw = f.callRawOnUi(meshArgs);
+            assertEquals(meshRaw, meshPublic);
+
+            // 2. WarpDeformer with warp + continuity + containment + type mismatch skipped row
+            ui.resetMetrics();
+            f.offEdtHostCalls.set(0);
+            final Map<String, Object> warpArgs = Map.of(
+                    "kind",
+                    "warp_deformer",
+                    "objectIds",
+                    List.of("warp-1", "rot-1"),
+                    "checks",
+                    List.of("warp", "continuity", "containment"));
+            final Map<String, Object> warpPublic = f.callPublic(warpArgs);
+            assertEquals(true, warpPublic.get("ok"), warpPublic.toString());
+            assertEquals(1, ui.dispatchCount());
+            assertEquals(0, f.offEdtHostCalls.get());
+            assertEquals(1, containmentReads.get(), "validateContainment must run on UI thread");
+            assertTrue(McpJsonSchema.validates(warpPublic, outputSchema));
+            final List<Map<String, Object>> warpRows = (List<Map<String, Object>>) warpPublic.get("results");
+            assertEquals("PASS", warpRows.get(0).get("verdict"));
+            assertEquals("SKIPPED", warpRows.get(1).get("verdict"));
+            assertEquals(f.callRawOnUi(warpArgs), warpPublic);
+
+            // 3. RotationDeformer with all=true
+            ui.resetMetrics();
+            f.offEdtHostCalls.set(0);
+            final Map<String, Object> rotArgs = Map.of("kind", "rotation_deformer", "all", true);
+            final Map<String, Object> rotPublic = f.callPublic(rotArgs);
+            assertEquals(true, rotPublic.get("ok"), rotPublic.toString());
+            assertEquals("PASS", rotPublic.get("verdict"));
+            assertEquals(1, rotPublic.get("checkedCount"));
+            assertEquals(1, ui.dispatchCount());
+            assertEquals(0, f.offEdtHostCalls.get());
+            assertTrue(McpJsonSchema.validates(rotPublic, outputSchema));
+            assertEquals(f.callRawOnUi(rotArgs), rotPublic);
+
+            // 4. Top-level NoModel maps to NO_ACTIVE_MODEL
+            ui.resetMetrics();
+            f.noModel = true;
+            final Map<String, Object> noModelResult = f.callPublic(Map.of("kind", "art_mesh", "all", true));
+            assertEquals(false, noModelResult.get("ok"));
+            assertEquals("NO_ACTIVE_MODEL", noModelResult.get("error"));
+            assertEquals(1, ui.dispatchCount());
+        }
+    }
+
+    @Test
+    void cancellationDuringComputeAbortsValidationPromptly() {
+        try (InstrumentingUiScheduler ui = new InstrumentingUiScheduler()) {
+            final McpRequestRegistry registry = new McpRequestRegistry();
+            final ThreadedFixture f = new ThreadedFixture(ui);
+            final AtomicInteger snapshotCount = new AtomicInteger();
+            f.onSnapshot = () -> {
+                if (snapshotCount.incrementAndGet() == 2) {
+                    registry.cancel("sess-1", "req-cancel");
+                }
+            };
+            f.addMesh("mesh-1", quad(0f, 0f, 1f, 1f), modelImage("mesh-1", "img-1"), Optional.empty());
+            f.addMesh("mesh-2", quad(0f, 0f, 1f, 1f), modelImage("mesh-2", "img-1"), Optional.empty());
+
+            final Map<String, Object> args =
+                    Map.of("kind", "art_mesh", "objectIds", List.of("mesh-1", "mesh-2"), "checks", List.of("geometry"));
+            final McpRegisteredTool tool = f.tools.registration(McpValidationDomain.CHECK);
+
+            // 1. Standalone invokePublic throws CancellationException after snapshot before compute
+            try (McpRequestRegistry.Scope ignored = registry.enter("sess-1", "req-cancel")) {
+                assertThrows(CancellationException.class, () -> tool.invokePublic(args));
+            }
+            assertEquals(1, ui.dispatchCount());
+
+            // 2. invokeRaw bypasses McpRegisteredTool's post-snapshot guard, proving computeCheck's own loop checks
+            //    McpRequestRegistry.throwIfCancelled()
+            snapshotCount.set(0);
+            try (McpRequestRegistry.Scope ignored = registry.enter("sess-1", "req-cancel")) {
+                assertThrows(CancellationException.class, () -> tool.invokeRaw(args));
+            }
+        }
+    }
+
+    @Test
+    void benchmark64FoldedArtMeshesOffloadsAnalysisAndSerializationFromEdt() {
+        final int meshCount = 64;
+        final int grid = 24;
+        final ArtMeshGeometry foldedMesh = foldedGridMesh(grid);
+        final int[] texArgb = new int[256 * 256];
+        Arrays.fill(texArgb, 0xFFDD7733);
+        final TexturePixels texture = new TexturePixels(256, 256, texArgb);
+
+        try (InstrumentingUiScheduler ui = new InstrumentingUiScheduler()) {
+            final ThreadedFixture f = new ThreadedFixture(ui);
+            final List<String> ids = new ArrayList<>(meshCount);
+            for (int i = 0; i < meshCount; i++) {
+                final String id = "folded-" + i;
+                ids.add(id);
+                f.addMesh(id, foldedMesh, modelImage(id, "shared-atlas"), Optional.of(texture));
+            }
+            final Map<String, Object> args = Map.of(
+                    "kind",
+                    "art_mesh",
+                    "objectIds",
+                    ids,
+                    "checks",
+                    List.of("geometry", "continuity", "texture_coverage"));
+            final McpRegisteredTool tool = f.tools.registration(McpValidationDomain.CHECK);
+
+            // Warmup both paths
+            tool.invokePublic(args);
+            f.execution.ui(() -> tool.invokeRaw(args));
+            ui.awaitIdle();
+
+            final int iterations = 3;
+            long beforeEdtNanos = 0L;
+            long afterEdtNanos = 0L;
+            Map<String, Object> lastBefore = null;
+            Map<String, Object> lastAfter = null;
+
+            for (int i = 0; i < iterations; i++) {
+                ui.resetMetrics();
+                lastBefore = f.execution.ui(() -> tool.invokeRaw(args));
+                ui.awaitIdle();
+                beforeEdtNanos += ui.uiHoldNanos();
+
+                ui.resetMetrics();
+                f.offEdtHostCalls.set(0);
+                lastAfter = tool.invokePublic(args);
+                ui.awaitIdle();
+                afterEdtNanos += ui.uiHoldNanos();
+                assertEquals(0, f.offEdtHostCalls.get());
+                assertEquals(1, ui.dispatchCount());
+            }
+
+            assertEquals(lastBefore, lastAfter, "split typedUiSnapshot output must match synchronous output");
+
+            final double beforeEdtMs = (beforeEdtNanos / (double) iterations) / 1_000_000.0;
+            final double afterEdtMs = (afterEdtNanos / (double) iterations) / 1_000_000.0;
+            final double dropPct =
+                    beforeEdtNanos > 0L ? (1.0 - ((double) afterEdtNanos / beforeEdtNanos)) * 100.0 : 0.0;
+
+            System.out.printf(
+                    "McpValidationDomain 64x(24x24 folded ArtMesh) EDT hold: before=%.2f ms, after=%.2f ms, drop=%.1f%%%n",
+                    beforeEdtMs, afterEdtMs, dropPct);
+            assertTrue(
+                    dropPct >= 80.0,
+                    String.format(
+                            "expected >=80%% EDT hold-time reduction, got %.1f%% (before=%.2f ms, after=%.2f ms)",
+                            dropPct, beforeEdtMs, afterEdtMs));
+        }
+    }
+
+    private static ArtMeshGeometry foldedGridMesh(final int grid) {
+        final int stride = grid + 1;
+        final List<Point2> positions = new ArrayList<>(stride * stride);
+        final List<Point2> uvs = new ArrayList<>(stride * stride);
+        for (int y = 0; y <= grid; y++) {
+            for (int x = 0; x <= grid; x++) {
+                final float u = (float) x / grid;
+                final float v = (float) y / grid;
+                // Fold middle band back over itself to exercise triangle overlap & quality analysis
+                final float px = (x >= grid / 3 && x <= (2 * grid) / 3) ? 1.0f - u : u;
+                positions.add(new Point2(px, v));
+                uvs.add(new Point2(u, v));
+            }
+        }
+        final List<Integer> indices = new ArrayList<>(grid * grid * 6);
+        for (int y = 0; y < grid; y++) {
+            for (int x = 0; x < grid; x++) {
+                final int a = y * stride + x;
+                final int b = a + 1;
+                final int c = a + stride;
+                final int d = c + 1;
+                indices.add(a);
+                indices.add(b);
+                indices.add(d);
+                indices.add(a);
+                indices.add(d);
+                indices.add(c);
+            }
+        }
+        return new ArtMeshGeometry(positions, uvs, indices);
+    }
+
     private static ArtMeshGeometry quad(final float u0, final float v0, final float u1, final float v1) {
         final List<Point2> pts =
                 List.of(new Point2(u0, v0), new Point2(u1, v0), new Point2(u1, v1), new Point2(u0, v1));
@@ -301,6 +600,265 @@ final class McpValidationDomainTest {
         Map<String, Object> call(final Map<String, Object> args) {
             return (Map<String, Object>)
                     tools.call(McpValidationDomain.CHECK, args).get("structuredContent");
+        }
+    }
+
+    private static final class InstrumentingUiScheduler implements UiScheduler, AutoCloseable {
+        private final AtomicReference<Thread> uiThread = new AtomicReference<>();
+        private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
+            final Thread thread = new Thread(runnable, "mcp-validation-test-ui-edt");
+            thread.setDaemon(true);
+            uiThread.set(thread);
+            return thread;
+        });
+        private final AtomicInteger dispatches = new AtomicInteger();
+        private final AtomicLong holdNanos = new AtomicLong();
+
+        boolean isOnUiThread() {
+            return Thread.currentThread() == uiThread.get();
+        }
+
+        void resetMetrics() {
+            awaitIdle();
+            dispatches.set(0);
+            holdNanos.set(0);
+        }
+
+        void awaitIdle() {
+            try {
+                executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            } catch (Exception failure) {
+                throw new AssertionError("UI scheduler did not drain", failure);
+            }
+        }
+
+        int dispatchCount() {
+            return dispatches.get();
+        }
+
+        long uiHoldNanos() {
+            return holdNanos.get();
+        }
+
+        @Override
+        public Registration runOnUiThread(final Runnable action) {
+            dispatches.incrementAndGet();
+            executor.execute(() -> {
+                final long start = System.nanoTime();
+                try {
+                    action.run();
+                } finally {
+                    holdNanos.addAndGet(System.nanoTime() - start);
+                }
+            });
+            return () -> {};
+        }
+
+        @Override
+        public Registration runOnUiThreadLater(final Runnable action, final Duration delay) {
+            return runOnUiThread(action);
+        }
+
+        @Override
+        public void close() {
+            executor.shutdownNow();
+            try {
+                executor.awaitTermination(2, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private static final class ThreadedFixture {
+        final InstrumentingUiScheduler ui;
+        final McpExecutionBridge execution;
+        final AtomicInteger offEdtHostCalls = new AtomicInteger();
+        final Map<String, Drawable> drawablesById = new LinkedHashMap<>();
+        final Map<String, Deformer> deformersById = new LinkedHashMap<>();
+        final Map<String, WarpDeformer> warpsById = new LinkedHashMap<>();
+        final Map<String, RotationDeformer> rotationsById = new LinkedHashMap<>();
+        final Map<String, Optional<ArtMeshTextureInput>> textureInputsById = new LinkedHashMap<>();
+        final Map<String, Object> binding = Map.of(
+                "documentId",
+                "doc",
+                "modelId",
+                "model-1",
+                "historyDocumentBinding",
+                "hd",
+                "historyManagerBinding",
+                "hm",
+                "historyGeneration",
+                1L,
+                "historyRevision",
+                1L);
+        volatile boolean noModel;
+        volatile Runnable onSnapshot;
+
+        final ModelTextures textures;
+        final Drawables drawables;
+        final Deformers deformers;
+        final WarpDeformers warpDeformers;
+        final RotationDeformers rotationDeformers;
+        final CubismModel model;
+        final McpToolCatalog tools;
+
+        ThreadedFixture(final InstrumentingUiScheduler ui) {
+            this.ui = ui;
+            this.execution = new McpExecutionBridge(ui);
+            this.textures = proxy(ModelTextures.class, (name, args) -> {
+                checkUiThread();
+                return switch (name) {
+                    case "textureInput" ->
+                        textureInputsById.getOrDefault(((ArtMeshId) args[0]).value(), Optional.empty());
+                    default -> throw new AssertionError("Unexpected ModelTextures method: " + name);
+                };
+            });
+            this.drawables = proxy(Drawables.class, (name, args) -> {
+                checkUiThread();
+                return switch (name) {
+                    case "find" -> {
+                        final String id = ((ArtMeshId) args[0]).value();
+                        final Drawable found = drawablesById.get(id);
+                        if (found == null) throw new NoSuchElementException("Unknown drawable: " + id);
+                        yield found;
+                    }
+                    case "all" -> List.copyOf(drawablesById.values());
+                    default -> throw new AssertionError("Unexpected Drawables method: " + name);
+                };
+            });
+            this.deformers = proxy(Deformers.class, (name, args) -> {
+                checkUiThread();
+                return switch (name) {
+                    case "find" -> {
+                        final String id = ((DeformerId) args[0]).value();
+                        final Deformer found = deformersById.get(id);
+                        if (found == null) throw new NoSuchElementException("Unknown deformer: " + id);
+                        yield found;
+                    }
+                    case "all" -> List.copyOf(deformersById.values());
+                    default -> throw new AssertionError("Unexpected Deformers method: " + name);
+                };
+            });
+            this.warpDeformers = proxy(WarpDeformers.class, (name, args) -> {
+                checkUiThread();
+                if ("all".equals(name)) return List.copyOf(warpsById.values());
+                throw new AssertionError("Unexpected WarpDeformers method: " + name);
+            });
+            this.rotationDeformers = proxy(RotationDeformers.class, (name, args) -> {
+                checkUiThread();
+                if ("all".equals(name)) return List.copyOf(rotationsById.values());
+                throw new AssertionError("Unexpected RotationDeformers method: " + name);
+            });
+            this.model = proxy(CubismModel.class, (name, args) -> {
+                checkUiThread();
+                return switch (name) {
+                    case "drawables" -> drawables;
+                    case "deformers" -> deformers;
+                    case "warpDeformers" -> warpDeformers;
+                    case "rotationDeformers" -> rotationDeformers;
+                    case "textures" -> textures;
+                    default -> throw new AssertionError("Unexpected CubismModel method: " + name);
+                };
+            });
+            this.tools = new McpValidationDomain(execution, () -> {
+                        checkUiThread();
+                        if (noModel) throw new McpStoredAuthoringDomain.NoModel();
+                        return new McpStoredAuthoringDomain.Context(model, binding);
+                    })
+                    .tools();
+        }
+
+        private void checkUiThread() {
+            if (!ui.isOnUiThread()) {
+                offEdtHostCalls.incrementAndGet();
+            }
+        }
+
+        void addMesh(
+                final String id,
+                final ArtMeshGeometry geometry,
+                final Optional<ArtMeshTextureInput> textureInput,
+                final Optional<TexturePixels> pixels) {
+            addMesh(id, geometry, textureInput, pixels, new AtomicInteger());
+        }
+
+        void addMesh(
+                final String id,
+                final ArtMeshGeometry geometry,
+                final Optional<ArtMeshTextureInput> textureInput,
+                final Optional<TexturePixels> pixels,
+                final AtomicInteger pixelReads) {
+            final ArtMeshAuthoringSnapshot snap = new ArtMeshAuthoringSnapshot(
+                    new ArtMeshId(id), "src-" + id, geometry, List.of(), List.of(), List.of(), List.of());
+            final Drawable drawable = proxy(Drawable.class, (name, args) -> {
+                checkUiThread();
+                return switch (name) {
+                    case "id" -> new ArtMeshId(id);
+                    case "authoringSnapshot" -> {
+                        final Runnable hook = onSnapshot;
+                        if (hook != null) hook.run();
+                        yield snap;
+                    }
+                    case "texturePixels" -> {
+                        pixelReads.incrementAndGet();
+                        yield pixels;
+                    }
+                    default -> throw new AssertionError("Unexpected Drawable method: " + name);
+                };
+            });
+            drawablesById.put(id, drawable);
+            textureInputsById.put(id, textureInput);
+        }
+
+        void addWarp(final String id, final AtomicInteger containmentReads) {
+            final DeformerId deformerId = new DeformerId(id);
+            final WarpAuthoringSnapshot snap =
+                    new WarpAuthoringSnapshot(deformerId, "src-" + id, 1, 1, false, List.of(), List.of(), List.of());
+            final DeformerContainmentReport report = new DeformerContainmentReport(deformerId, 1, 4, 0, List.of());
+            final WarpDeformer warp = proxy(WarpDeformer.class, (name, args) -> {
+                checkUiThread();
+                return switch (name) {
+                    case "id" -> deformerId;
+                    case "authoringSnapshot" -> snap;
+                    case "validateContainment" -> {
+                        containmentReads.incrementAndGet();
+                        yield report;
+                    }
+                    default -> throw new AssertionError("Unexpected WarpDeformer method: " + name);
+                };
+            });
+            deformersById.put(id, warp);
+            warpsById.put(id, warp);
+        }
+
+        void addRotation(final String id) {
+            final DeformerId deformerId = new DeformerId(id);
+            final RotationAuthoringSnapshot snap =
+                    new RotationAuthoringSnapshot(deformerId, "src-" + id, 0f, List.of(), List.of(), List.of());
+            final RotationDeformer rotation = proxy(RotationDeformer.class, (name, args) -> {
+                checkUiThread();
+                return switch (name) {
+                    case "id" -> deformerId;
+                    case "authoringSnapshot" -> snap;
+                    default -> throw new AssertionError("Unexpected RotationDeformer method: " + name);
+                };
+            });
+            deformersById.put(id, rotation);
+            rotationsById.put(id, rotation);
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> callPublic(final Map<String, Object> args) {
+            return (Map<String, Object>)
+                    tools.call(McpValidationDomain.CHECK, args).get("structuredContent");
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> callRawOnUi(final Map<String, Object> args) {
+            final McpRegisteredTool tool = tools.registration(McpValidationDomain.CHECK);
+            return (Map<String, Object>)
+                    execution.ui(() -> tool.invokeRaw(args)).get("structuredContent");
         }
     }
 
