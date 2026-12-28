@@ -613,7 +613,12 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES,
             EditorTextureSelectorContract.TEXTURE_INPUT_MODE_REQUIRED_ALIASES,
             EditorTextureSelectorContract.PREVIEW_REDUCTION_RATIO_REQUIRED_ALIASES,
-            EditorTextureSelectorContract.GENERATE_RAW_IMAGES_FROM_ATLAS_REQUIRED_ALIASES);
+            EditorTextureSelectorContract.GENERATE_RAW_IMAGES_FROM_ATLAS_REQUIRED_ALIASES,
+            Set.of(
+                    "cubism.editor-model.layer-input-data.create",
+                    "cubism.editor-model.model-image.memo",
+                    "cubism.editor-model.model-image.reset",
+                    "cubism.editor-model.model-image.set-memo"));
 
     public static final Set<String> REQUIRED_ALIASES = union(
             union(SIMPLE_UNDO_50_ALIASES, EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES),

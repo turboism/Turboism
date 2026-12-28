@@ -5,6 +5,7 @@ import dev.turboism.psd.PsdReplaceHost;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
@@ -26,6 +27,8 @@ final class PermissionCheckedModel implements CubismModel {
     private static final String BLEND_MOVE_KEY_OPERATION = "model.blendShapes.moveKey";
     private static final String BLEND_WRITE_OPERATION = "model.blendShapes.write";
     private static final String BLEND_LIMIT_OPERATION = "model.blendShapes.setWeightLimits";
+    private static final String EXPORT_MOC_OPERATION = "model.exportMoc";
+    private static final String EXPORT_RAW_IMAGE_PSD_OPERATION = "model.textures.exportRawImagePsd";
 
     private final CubismFacadeImpl facade;
     private final Object wrapperOwner = new Object();
@@ -90,8 +93,15 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public dev.turboism.sdk.cubism.model.CubismMocExport exportMoc(
             final dev.turboism.sdk.cubism.model.CubismMocExportSettings settings) {
-        facade.requireModelRead("model.exportMoc");
-        return delegate.exportMoc(settings);
+        facade.requireModelRead(EXPORT_MOC_OPERATION);
+        final dev.turboism.sdk.cubism.id.ModelId id = delegate.id();
+        return facade.runProgrammaticExport(
+                ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                id == null ? null : id.value(),
+                Optional.empty(),
+                EXPORT_MOC_OPERATION,
+                () -> delegate.exportMoc(settings),
+                Objects::nonNull);
     }
 
     @Override
@@ -450,17 +460,24 @@ final class PermissionCheckedModel implements CubismModel {
             @Override
             public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.psd.PsdExportResult> exportRawImagePsd(
                     final dev.turboism.sdk.cubism.id.RawImageId source) {
-                facade.requireModelRead("model.textures.exportRawImagePsd");
+                facade.requireModelRead(EXPORT_RAW_IMAGE_PSD_OPERATION);
                 facade.permissionGate.require(
-                        dev.turboism.sdk.permission.PermissionIds.TURBOISM_FILE_WRITE,
-                        "model.textures.exportRawImagePsd");
+                        dev.turboism.sdk.permission.PermissionIds.TURBOISM_FILE_WRITE, EXPORT_RAW_IMAGE_PSD_OPERATION);
                 final dev.turboism.sdk.cubism.id.RawImageId rawImage =
                         java.util.Objects.requireNonNull(source, "source");
                 final RuntimePsdExportService exportService = facade.psdExportService();
                 if (exportService != null && textures instanceof PsdExportHost exportHost) {
                     return exportService.exportRawImagePsd(exportHost, rawImage);
                 }
-                return textures.exportRawImagePsd(rawImage);
+                return facade.runProgrammaticExportAsync(
+                        ExportLifecycleEvent.Kind.TEXTURE_PSD,
+                        ExportLifecycleEvent.Origin.SDK_PSD_EXPORT,
+                        delegate.id().value(),
+                        Optional.empty(),
+                        EXPORT_RAW_IMAGE_PSD_OPERATION,
+                        () -> textures.exportRawImagePsd(rawImage),
+                        result -> result != null
+                                && result.status() == dev.turboism.sdk.cubism.psd.PsdExportResult.Status.EXPORTED);
             }
 
             @Override
@@ -706,6 +723,58 @@ final class PermissionCheckedModel implements CubismModel {
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.generateRawImagesFromTextureAtlas(checked));
+            }
+
+            @Override
+            public boolean supportsModelImageInputAuthoring() {
+                facade.requireModelRead("model.textures.supportsModelImageInputAuthoring");
+                return textures.supportsModelImageInputAuthoring();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ModelImageRelation switchModelImageRawSource(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId,
+                    final dev.turboism.sdk.cubism.id.RawImageId rawImageId) {
+                facade.requireModelWrite("model.textures.switchModelImageRawSource");
+                final dev.turboism.sdk.cubism.id.ModelImageId checkedModelImage =
+                        java.util.Objects.requireNonNull(modelImageId, "modelImageId");
+                final dev.turboism.sdk.cubism.id.RawImageId checkedRawImage =
+                        java.util.Objects.requireNonNull(rawImageId, "rawImageId");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.switchModelImageRawSource(checkedModelImage, checkedRawImage));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ModelImageRelation updateModelImageLayerInputs(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId,
+                    final dev.turboism.sdk.cubism.id.RawImageId rawImageId,
+                    final List<dev.turboism.sdk.cubism.id.RawLayerId> layerIds) {
+                facade.requireModelWrite("model.textures.updateModelImageLayerInputs");
+                final dev.turboism.sdk.cubism.id.ModelImageId checkedModelImage =
+                        java.util.Objects.requireNonNull(modelImageId, "modelImageId");
+                final dev.turboism.sdk.cubism.id.RawImageId checkedRawImage =
+                        java.util.Objects.requireNonNull(rawImageId, "rawImageId");
+                final List<dev.turboism.sdk.cubism.id.RawLayerId> checkedLayers =
+                        java.util.Objects.requireNonNull(layerIds, "layerIds");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.updateModelImageLayerInputs(checkedModelImage, checkedRawImage, checkedLayers));
+            }
+
+            @Override
+            public void setModelImageMemo(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId, final String memo) {
+                facade.requireModelWrite("model.textures.setModelImageMemo");
+                final dev.turboism.sdk.cubism.id.ModelImageId checkedModelImage =
+                        java.util.Objects.requireNonNull(modelImageId, "modelImageId");
+                final String checkedMemo = java.util.Objects.requireNonNull(memo, "memo");
+                facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.setModelImageMemo(checkedModelImage, checkedMemo));
             }
         };
     }

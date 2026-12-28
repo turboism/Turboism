@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleManaged;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession;
@@ -23,6 +25,7 @@ import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
@@ -105,6 +108,8 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     private static final String EXPRESSION_POSE_PREVIEW = "expressionPose.preview";
     private static final String MOTION_SYNC_PRESETS_READ = "motionSync.presets.read";
     private static final String MOTION_SYNC_PRESETS_WRITE = "motionSync.presets.write";
+    private static final String MOTION_SYNC_PRESETS_EXPORT_XML = "motionSync.presets.exportXml";
+    private static final String MOTION_SYNC_PRESETS_EXPORT_JSON = "motionSync.presets.exportJson";
     private static final String MOTION_SYNC_IO_EXPORT = "motionSync.io.export";
     private static final String MOTION_SYNC_IO_IMPORT = "motionSync.io.import";
     private static final String MOTION_SYNC_OW_READ = "motionSync.ow.read";
@@ -123,6 +128,10 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     private static final String OW_PREVIEW_WRITE = "owPreview.write";
     private static final String OW_PROJECT_READ = "owProject.read";
     private static final String OW_PROJECT_WRITE = "owProject.write";
+    private static final String OW_PROJECT_SAVE_AS = "owProject.saveProjectAs";
+    private static final String PART_PACKAGES_EXPORT_PARTS = "partPackages.exportParts";
+    private static final String EXPORT_UNAVAILABLE_FAILURE = "UNAVAILABLE";
+    private static final String EXPORT_CANCELLED_FALLBACK = "cancelled";
     private static final String OW_DIAGNOSTICS_READ = "owDiagnostics.read";
     private static final String ANIMATION_BOOKMARKS_READ = "animation.bookmarks.read";
     private static final String ANIMATION_BOOKMARKS_WRITE = "animation.bookmarks.write";
@@ -147,7 +156,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(SKINNING_APPLY);
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return skinningService.apply(artMeshId, chain);
+                return runVetoGuardedSemantic(
+                        skinningService,
+                        CubismOperation.CREATE_SKINNING,
+                        artMeshId,
+                        () -> skinningService.apply(artMeshId, chain),
+                        result -> result != null && !result.isEmpty());
             }
 
             @Override
@@ -156,7 +170,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(SKINNING_APPLY);
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return skinningService.apply(request);
+                return runVetoGuardedSemantic(
+                        skinningService,
+                        CubismOperation.CREATE_SKINNING,
+                        request == null ? null : request.artMeshId(),
+                        () -> skinningService.apply(request),
+                        result -> result != null && !result.isEmpty());
             }
 
             @Override
@@ -165,7 +184,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(SKINNING_APPLY);
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return skinningService.applyFromDeformPath(request);
+                return runVetoGuardedSemantic(
+                        skinningService,
+                        CubismOperation.CREATE_SKINNING,
+                        request == null ? null : request.artMeshId(),
+                        () -> skinningService.applyFromDeformPath(request),
+                        result -> result != null);
             }
 
             @Override
@@ -174,7 +198,15 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(SKINNING_APPLY);
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return skinningService.applyMulti(request);
+                final String subject = request != null && !request.artMeshIds().isEmpty()
+                        ? request.artMeshIds().get(0)
+                        : null;
+                return runVetoGuardedSemantic(
+                        skinningService,
+                        CubismOperation.CREATE_SKINNING,
+                        subject,
+                        () -> skinningService.applyMulti(request),
+                        result -> result != null);
             }
         };
     }
@@ -214,7 +246,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(CREATE_OP);
                 permissionGate.require(EDIT_PERMISSION, CREATE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
-                return deformPathService.create(request);
+                return runVetoGuardedSemantic(
+                        deformPathService,
+                        CubismOperation.CREATE_DEFORM_PATH,
+                        request == null ? null : request.artMeshId(),
+                        () -> deformPathService.create(request),
+                        result -> result != null);
             }
 
             @Override
@@ -223,7 +260,15 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(CREATE_OP);
                 permissionGate.require(EDIT_PERMISSION, CREATE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
-                return deformPathService.createTarget(request);
+                final String subject = request == null || request.target() == null
+                        ? null
+                        : request.target().id();
+                return runVetoGuardedSemantic(
+                        deformPathService,
+                        CubismOperation.CREATE_DEFORM_PATH,
+                        subject,
+                        () -> deformPathService.createTarget(request),
+                        result -> result != null);
             }
 
             @Override
@@ -232,7 +277,11 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(UPDATE_OP);
                 permissionGate.require(EDIT_PERMISSION, UPDATE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(UPDATE_OP);
-                return deformPathService.updatePoints(request);
+                return runSemanticWithOutcome(
+                        CubismOperation.UPDATE_DEFORM_PATH,
+                        request == null ? null : request.artMeshId(),
+                        () -> deformPathService.updatePoints(request),
+                        result -> result != null);
             }
 
             @Override
@@ -241,7 +290,14 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(UPDATE_OP);
                 permissionGate.require(EDIT_PERMISSION, UPDATE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(UPDATE_OP);
-                return deformPathService.updateTargetPoints(request);
+                final String subject = request == null || request.target() == null
+                        ? null
+                        : request.target().id();
+                return runSemanticWithOutcome(
+                        CubismOperation.UPDATE_DEFORM_PATH,
+                        subject,
+                        () -> deformPathService.updateTargetPoints(request),
+                        result -> result != null);
             }
 
             @Override
@@ -250,7 +306,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(REMOVE_OP);
                 permissionGate.require(EDIT_PERMISSION, REMOVE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
-                return deformPathService.remove(artMeshId, curveId);
+                return runVetoGuardedSemantic(
+                        deformPathService,
+                        CubismOperation.DELETE_DEFORM_PATH,
+                        artMeshId,
+                        () -> deformPathService.remove(artMeshId, curveId),
+                        result -> result != null && (result.removedCurves() > 0 || result.extensionRemoved()));
             }
 
             @Override
@@ -259,7 +320,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(REMOVE_OP);
                 permissionGate.require(EDIT_PERMISSION, REMOVE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
-                return deformPathService.removeTarget(target, curveId);
+                return runVetoGuardedSemantic(
+                        deformPathService,
+                        CubismOperation.DELETE_DEFORM_PATH,
+                        target == null ? null : target.id(),
+                        () -> deformPathService.removeTarget(target, curveId),
+                        result -> result != null && (result.removedCurves() > 0 || result.extensionRemoved()));
             }
         };
     }
@@ -399,7 +465,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public byte[] exportPresetsXml() {
                 requireModelRead(PHYSICS_PRESET_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportPresetsXml();
-                return live.exportPresetsXml();
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.PHYSICS_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        PHYSICS_PRESET_EXPORT,
+                        live::exportPresetsXml,
+                        result -> result != null && result.length > 0);
             }
 
             @Override
@@ -468,7 +540,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
                 requireModelRead(PHYSICS_JSON_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportPhysicsJson(includeFps);
-                return live.exportPhysicsJson(includeFps);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.PHYSICS_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        PHYSICS_JSON_EXPORT,
+                        () -> live.exportPhysicsJson(includeFps),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -708,7 +786,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public ViewerWindowState saveProjectAs(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_SAVE);
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return live.saveProjectAs(targetFile);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_PROJECT_SAVE,
+                        () -> live.saveProjectAs(targetFile),
+                        Objects::nonNull);
             }
 
             @Override
@@ -718,7 +802,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.saveProjectAs(resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_PROJECT_SAVE,
+                        () -> live.saveProjectAs(resolvedTarget),
+                        Objects::nonNull);
             }
 
             @Override
@@ -822,7 +912,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String expressionName, final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
                 if (!source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
-                return live.saveExpressionTo(expressionName, targetFile);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_SAVE,
+                        () -> live.saveExpressionTo(expressionName, targetFile),
+                        Objects::nonNull);
             }
 
             @Override
@@ -837,7 +933,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.saveExpressionTo(expressionName, resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_SAVE,
+                        () -> live.saveExpressionTo(expressionName, resolvedTarget),
+                        Objects::nonNull);
             }
 
             @Override
@@ -865,7 +967,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public PoseSnapshot savePoseTo(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
                 if (!source.isHostPresent()) return unavailable.savePoseTo(targetFile);
-                return live.savePoseTo(targetFile);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.POSE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_POSE_SAVE,
+                        () -> live.savePoseTo(targetFile),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -875,7 +983,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.savePoseTo(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.savePoseTo(resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.POSE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_POSE_SAVE,
+                        () -> live.savePoseTo(resolvedTarget),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -972,7 +1086,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public byte[] exportPresetsXml() {
                 requireModelRead(MOTION_SYNC_PRESETS_READ);
                 if (!source.isHostPresent()) return unavailable.exportPresetsXml();
-                return live.exportPresetsXml();
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        MOTION_SYNC_PRESETS_EXPORT_XML,
+                        live::exportPresetsXml,
+                        result -> result != null && result.length > 0);
             }
 
             @Override
@@ -980,7 +1100,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final List<dev.turboism.sdk.cubism.model.MotionSyncSettings.Setting> settings) {
                 requireModelRead(MOTION_SYNC_PRESETS_READ);
                 if (!source.isHostPresent()) return unavailable.exportPresetsJson(settings);
-                return live.exportPresetsJson(settings);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        MOTION_SYNC_PRESETS_EXPORT_JSON,
+                        () -> live.exportPresetsJson(settings),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -1004,14 +1130,26 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public MotionSyncJsonExportResult exportMotionSyncJson() {
                 requireModelRead(MOTION_SYNC_IO_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportMotionSyncJson();
-                return live.exportMotionSyncJson();
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        MOTION_SYNC_IO_EXPORT,
+                        live::exportMotionSyncJson,
+                        result -> result != null && result.available());
             }
 
             @Override
             public MotionSyncJsonExportResult exportMotionSyncJson(final java.nio.file.Path outputPath) {
                 requireModelRead(MOTION_SYNC_IO_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportMotionSyncJson(outputPath);
-                return live.exportMotionSyncJson(outputPath);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(outputPath),
+                        MOTION_SYNC_IO_EXPORT,
+                        () -> live.exportMotionSyncJson(outputPath),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -1022,7 +1160,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(outputFile, "outputFile");
                 if (!source.isHostPresent()) return unavailable.exportMotionSyncJson(outputFile);
                 final java.nio.file.Path resolvedTarget = resolveMotionSyncWriteTarget(outputFile);
-                return live.exportMotionSyncJson(resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        MOTION_SYNC_IO_EXPORT,
+                        () -> live.exportMotionSyncJson(resolvedTarget),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -1202,21 +1346,44 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public ShapeCopyPasteResult blendPaste(final ShapeBlendPasteRequest request) {
                 requireModelWrite(SHAPE_COPY_PASTE_WRITE);
                 if (!source.isHostPresent()) return unavailable.blendPaste(request);
-                return live.blendPaste(request);
+                final String subject =
+                        request != null && !request.targetObjectIds().isEmpty()
+                                ? request.targetObjectIds().get(0)
+                                : null;
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.BLEND_PASTE_SHAPE,
+                        subject,
+                        () -> live.blendPaste(request),
+                        result -> result != null && result.status() == Status.EXECUTED);
             }
 
             @Override
             public ShapeCopyPasteResult mappedPaste(final ShapeMappedPasteRequest request) {
                 requireModelWrite(SHAPE_COPY_PASTE_WRITE);
                 if (!source.isHostPresent()) return unavailable.mappedPaste(request);
-                return live.mappedPaste(request);
+                final String subject = request != null && !request.mappings().isEmpty()
+                        ? request.mappings().get(0).targetObjectId()
+                        : null;
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.MAPPED_PASTE_SHAPE,
+                        subject,
+                        () -> live.mappedPaste(request),
+                        result -> result != null && result.status() == Status.EXECUTED);
             }
 
             @Override
             public ShapeCopyPasteResult constraintPaste(final ShapeConstraintPasteRequest request) {
                 requireModelWrite(SHAPE_COPY_PASTE_WRITE);
                 if (!source.isHostPresent()) return unavailable.constraintPaste(request);
-                return live.constraintPaste(request);
+                final String subject = request == null ? null : request.sourceObjectId();
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.CONSTRAINT_PASTE_SHAPE,
+                        subject,
+                        () -> live.constraintPaste(request),
+                        result -> result != null && result.status() == Status.EXECUTED);
             }
 
             @Override
@@ -1233,7 +1400,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 if (!source.isHostPresent()) {
                     return unavailable.updatePasteBlendSettings(overwriteKeyform, blendWeight);
                 }
-                return live.updatePasteBlendSettings(overwriteKeyform, blendWeight);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.UPDATE_SHAPE_PASTE_BLEND_SETTINGS,
+                        null,
+                        () -> live.updatePasteBlendSettings(overwriteKeyform, blendWeight),
+                        result -> result != null);
             }
 
             @Override
@@ -1466,7 +1638,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 Objects.requireNonNull(request, "request");
                 if (!source.isHostPresent()) return unavailable.createLabel(request);
-                return live.createLabel(request);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
+                        request.trackGuid(),
+                        () -> live.createLabel(request),
+                        result -> result != null);
             }
 
             @Override
@@ -1474,7 +1651,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String sceneName, final String trackGuid, final int labelIndex, final String title) {
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent()) return unavailable.renameLabel(sceneName, trackGuid, labelIndex, title);
-                return live.renameLabel(sceneName, trackGuid, labelIndex, title);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.RENAME_ANIMATION_PARAMETER_BOOKMARK,
+                        trackGuid,
+                        () -> live.renameLabel(sceneName, trackGuid, labelIndex, title),
+                        result -> result != null);
             }
 
             @Override
@@ -1486,7 +1668,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent())
                     return unavailable.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds);
-                return live.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_PARAMETERS,
+                        trackGuid,
+                        () -> live.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds),
+                        result -> result != null);
             }
 
             @Override
@@ -1498,7 +1685,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent())
                     return unavailable.updateLabelPosition(sceneName, trackGuid, labelIndex, position);
-                return live.updateLabelPosition(sceneName, trackGuid, labelIndex, position);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.UPDATE_ANIMATION_PARAMETER_BOOKMARK_POSITION,
+                        trackGuid,
+                        () -> live.updateLabelPosition(sceneName, trackGuid, labelIndex, position),
+                        result -> result != null);
             }
 
             @Override
@@ -1506,7 +1698,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String sceneName, final String trackGuid, final int labelIndex) {
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent()) return unavailable.deleteLabel(sceneName, trackGuid, labelIndex);
-                return live.deleteLabel(sceneName, trackGuid, labelIndex);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.DELETE_ANIMATION_PARAMETER_BOOKMARK,
+                        trackGuid,
+                        () -> live.deleteLabel(sceneName, trackGuid, labelIndex),
+                        result -> result != null);
             }
 
             @Override
@@ -1514,7 +1711,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String sceneName, final String trackGuid, final int fromIndex, final int toIndex) {
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent()) return unavailable.moveLabel(sceneName, trackGuid, fromIndex, toIndex);
-                return live.moveLabel(sceneName, trackGuid, fromIndex, toIndex);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK,
+                        trackGuid,
+                        () -> live.moveLabel(sceneName, trackGuid, fromIndex, toIndex),
+                        result -> result != null);
             }
 
             @Override
@@ -1522,7 +1724,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String sceneName, final String trackGuid, final int toIndex) {
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 if (!source.isHostPresent()) return unavailable.moveCarrierTrack(sceneName, trackGuid, toIndex);
-                return live.moveCarrierTrack(sceneName, trackGuid, toIndex);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.MOVE_ANIMATION_PARAMETER_BOOKMARK_TRACK,
+                        trackGuid,
+                        () -> live.moveCarrierTrack(sceneName, trackGuid, toIndex),
+                        result -> result != null);
             }
 
             @Override
@@ -1530,7 +1737,12 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
                 Objects.requireNonNull(request, "request");
                 if (!source.isHostPresent()) return unavailable.copyLabels(request);
-                return live.copyLabels(request);
+                return runVetoGuardedSemantic(
+                        live,
+                        CubismOperation.COPY_ANIMATION_PARAMETER_BOOKMARKS,
+                        request.sourceTrackGuid(),
+                        () -> live.copyLabels(request),
+                        result -> result != null && result.copiedCount() > 0);
             }
         };
     }
@@ -1771,7 +1983,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public ProjectStateSnapshot saveProjectAs(final java.nio.file.Path targetFile) {
                 requireOwWrite(OW_PROJECT_WRITE);
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return live.saveProjectAs(targetFile);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        OW_PROJECT_SAVE_AS,
+                        () -> live.saveProjectAs(targetFile),
+                        result -> result != null && result.projectLoaded());
             }
 
             @Override
@@ -1781,7 +1999,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveOwWriteTarget(targetFile);
-                return live.saveProjectAs(resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        OW_PROJECT_SAVE_AS,
+                        () -> live.saveProjectAs(resolvedTarget),
+                        result -> result != null && result.projectLoaded());
             }
 
             @Override
@@ -2669,7 +2893,52 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     @Override
     public dev.turboism.sdk.cubism.model.PartPackageService partPackages() {
         requireActiveScope();
-        return partPackageService;
+        if (partPackageService instanceof ExportLifecycleManaged) {
+            return partPackageService;
+        }
+        final dev.turboism.sdk.cubism.model.PartPackageService delegate = partPackageService;
+        return new dev.turboism.sdk.cubism.model.PartPackageService() {
+            @Override
+            public boolean isAvailable() {
+                requireActiveScope();
+                return delegate.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.PartPackageSummary inspect(
+                    final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                requireActiveScope();
+                return delegate.inspect(sourceFile);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorCommandResult exportParts(
+                    final dev.turboism.sdk.ui.UserFileHandle destination,
+                    final dev.turboism.sdk.cubism.command.EditorOverwritePolicy overwritePolicy,
+                    final dev.turboism.sdk.cubism.command.EditorModelPartPackageExportOptions options) {
+                requireActiveScope();
+                requireModelRead(PART_PACKAGES_EXPORT_PARTS);
+                requireFileWrite(PART_PACKAGES_EXPORT_PARTS);
+                Objects.requireNonNull(destination, "destination");
+                Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+                Objects.requireNonNull(options, "options");
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MODEL_PART_PACKAGE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(destination.displayName()),
+                        PART_PACKAGES_EXPORT_PARTS,
+                        () -> delegate.exportParts(destination, overwritePolicy, options),
+                        result -> result != null && result.executed());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorCommandResult importParts(
+                    final dev.turboism.sdk.ui.UserFileHandle sourceFile,
+                    final dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions options) {
+                requireActiveScope();
+                return delegate.importParts(sourceFile, options);
+            }
+        };
     }
 
     @Override
@@ -2702,7 +2971,16 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 requireActiveScope();
                 permissionGate.require(MODEL_READ_PERMISSION, "warpMirror.apply");
                 permissionGate.require(MODEL_WRITE_PERMISSION, "warpMirror.apply");
-                return delegate.apply(request);
+                final String subject = request == null || request.target() == null
+                        ? null
+                        : request.target().value();
+                return runVetoGuardedSemantic(
+                        delegate,
+                        CubismOperation.MIRROR_WARP_DEFORMER,
+                        subject,
+                        () -> delegate.apply(request),
+                        result -> result != null
+                                && result.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED);
             }
         };
     }
@@ -2936,6 +3214,27 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Boolean::booleanValue);
     }
 
+    <T> T runVetoGuardedSemantic(
+            final Object delegate,
+            final CubismOperation operation,
+            final String subjectId,
+            final Supplier<T> invocation,
+            final Predicate<T> confirmedPredicate) {
+        if (delegate instanceof dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded) {
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    action -> editorObjectLifecycle
+                            .semantic()
+                            .runWithOutcome(
+                                    operation,
+                                    CubismOperationOrigin.TURBOISM_API,
+                                    optionalSubjectId(subjectId),
+                                    action::getAsBoolean,
+                                    Boolean::booleanValue),
+                    invocation);
+        }
+        return runSemanticWithOutcome(operation, subjectId, invocation, confirmedPredicate);
+    }
+
     <T> T runSemanticWithOutcome(
             final CubismOperation operation, final String subjectId, final Supplier<T> invocation) {
         return runSemanticWithOutcome(operation, subjectId, invocation, result -> true);
@@ -2968,6 +3267,137 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         optionalSubjectId(subjectId),
                         invocation,
                         result -> true);
+    }
+
+    <T> T runProgrammaticExport(
+            final ExportLifecycleEvent.Kind kind,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId,
+            final Supplier<T> action,
+            final Predicate<T> successPredicate) {
+        final ExportLifecycleCoordinator exportLifecycle =
+                editorObjectLifecycle == null ? null : editorObjectLifecycle.exportLifecycle();
+        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final ExportLifecycleEvent.Descriptor descriptor = buildProgrammaticExportDescriptor(
+                kind, ExportLifecycleEvent.Origin.SDK_PROGRAMMATIC_EXPORT, explicitModelId, targetName, commandId);
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
+        if (invocation.isCancelled()) {
+            final String reason = invocation.cancellationReason().orElse(EXPORT_CANCELLED_FALLBACK);
+            throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
+        }
+        final T result;
+        try {
+            result = exportLifecycle.runWithinActiveScope(action);
+        } catch (RuntimeException | Error failure) {
+            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
+            throw failure;
+        }
+        final boolean succeeded;
+        try {
+            succeeded = successPredicate.test(result);
+        } catch (RuntimeException | Error failure) {
+            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
+            throw failure;
+        }
+        exportLifecycle.complete(
+                invocation, succeeded, succeeded ? Optional.empty() : Optional.of(EXPORT_UNAVAILABLE_FAILURE));
+        return result;
+    }
+
+    <T> java.util.concurrent.CompletionStage<T> runProgrammaticExportAsync(
+            final ExportLifecycleEvent.Kind kind,
+            final ExportLifecycleEvent.Origin origin,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId,
+            final Supplier<? extends java.util.concurrent.CompletionStage<T>> action,
+            final Predicate<T> successPredicate) {
+        final ExportLifecycleCoordinator exportLifecycle =
+                editorObjectLifecycle == null ? null : editorObjectLifecycle.exportLifecycle();
+        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final ExportLifecycleEvent.Descriptor descriptor =
+                buildProgrammaticExportDescriptor(kind, origin, explicitModelId, targetName, commandId);
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
+        if (invocation.isCancelled()) {
+            final String reason = invocation.cancellationReason().orElse(EXPORT_CANCELLED_FALLBACK);
+            throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
+        }
+        final java.util.concurrent.CompletionStage<T> stage;
+        try {
+            stage = exportLifecycle.runWithinActiveScope(action);
+        } catch (RuntimeException | Error failure) {
+            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
+            throw failure;
+        }
+        if (stage == null) {
+            exportLifecycle.complete(invocation, false, Optional.of(EXPORT_UNAVAILABLE_FAILURE));
+            return null;
+        }
+        stage.whenComplete((result, failure) -> {
+            if (failure != null) {
+                final Throwable cause =
+                        failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null
+                                ? failure.getCause()
+                                : failure;
+                exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(cause)));
+                return;
+            }
+            final boolean succeeded;
+            try {
+                succeeded = successPredicate.test(result);
+            } catch (RuntimeException | Error predicateFailure) {
+                exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(predicateFailure)));
+                throw predicateFailure;
+            }
+            exportLifecycle.complete(
+                    invocation, succeeded, succeeded ? Optional.empty() : Optional.of(EXPORT_UNAVAILABLE_FAILURE));
+        });
+        return stage;
+    }
+
+    private ExportLifecycleEvent.Descriptor buildProgrammaticExportDescriptor(
+            final ExportLifecycleEvent.Kind kind,
+            final ExportLifecycleEvent.Origin origin,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId) {
+        Optional<String> documentId = Optional.empty();
+        Optional<String> modelId = ExportLifecycleCoordinator.optionalText(explicitModelId);
+        if (source != null && source.isHostPresent()) {
+            try {
+                final Optional<HostSnapshotSource.HostDocument> activeDoc = source.activeDocument();
+                if (activeDoc.isPresent()) {
+                    documentId = ExportLifecycleCoordinator.optionalText(
+                            activeDoc.get().documentId());
+                    if (modelId.isEmpty() && activeDoc.get().model().isPresent()) {
+                        modelId = ExportLifecycleCoordinator.optionalText(
+                                activeDoc.get().model().get().modelId());
+                    }
+                }
+                if (modelId.isEmpty()) {
+                    modelId = source.activeModel()
+                            .map(HostSnapshotSource.HostModel::modelId)
+                            .flatMap(ExportLifecycleCoordinator::optionalText);
+                }
+            } catch (RuntimeException ignored) {
+                // Best-effort identity enrichment; never abort export when snapshot read fails.
+            }
+        }
+        final Optional<String> sanitizedTarget = targetName == null
+                ? Optional.empty()
+                : targetName.flatMap(ExportLifecycleCoordinator::sanitizeTargetName);
+        return new ExportLifecycleEvent.Descriptor(
+                kind, origin, documentId, modelId, sanitizedTarget, ExportLifecycleCoordinator.optionalText(commandId));
+    }
+
+    private static String exportFailureSummary(final Throwable failure) {
+        final String simpleName = failure == null ? "" : failure.getClass().getSimpleName();
+        return simpleName.isBlank() ? "FAILED" : simpleName;
     }
 
     private static Optional<String> optionalSubjectId(final String subjectId) {

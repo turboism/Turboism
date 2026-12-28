@@ -60,9 +60,6 @@ public final class McpMeshRasterizer {
     private static final int[] OVERLAY_PALETTE = {
         0xE53935, 0x1E88E5, 0x43A047, 0xFB8C00, 0x8E24AA, 0x00ACC1, 0xD81B60, 0xF4511E
     };
-    private static final double STRAIN_LOG_SCALE = Math.log(2.0);
-    private static final double HIGH_STRAIN_THRESHOLD = 0.5;
-    private static final double MIN_REST_EDGE_EPSILON = 1.0e-5;
     private static final float WIREFRAME_TARGET_STROKE = 1.15F;
     private static final float WIREFRAME_CONTEXT_STROKE = 0.75F;
     private static final float DEFORMER_GRID_STROKE = 1.25F;
@@ -2684,68 +2681,30 @@ public final class McpMeshRasterizer {
                 final float[] evalPos = pm.mesh().renderMesh().positions();
                 final float[] restPos = pm.mesh().restPositions();
                 final int[] indices = pm.mesh().renderMesh().indices();
-                if (restPos == null || restPos.length != evalPos.length || indices.length < 3) {
-                    continue;
+                final McpEvaluatedMeshQuality.MeshQualityReport report = McpEvaluatedMeshQuality.evaluateMesh(
+                        pm.mesh().renderMesh().id(),
+                        pm.mesh().renderMesh().name(),
+                        evalPos,
+                        restPos,
+                        indices,
+                        McpEvaluatedMeshQuality.Thresholds.defaults(),
+                        0,
+                        (triIndex, i0, i1, i2, inverted, degenerate, strain, stretch, minAngle, aspect) -> {
+                            final Path2D.Double tri = new Path2D.Double();
+                            tri.moveTo(pm.sx()[i0], pm.sy()[i0]);
+                            tri.lineTo(pm.sx()[i1], pm.sy()[i1]);
+                            tri.lineTo(pm.sx()[i2], pm.sy()[i2]);
+                            tri.closePath();
+                            g.setColor(strainHeatmapColor(strain, inverted));
+                            g.fill(tri);
+                        });
+                evaluatedCount += report.evaluatedTriangleCount();
+                strainSum += report.strainSum();
+                if (report.maxStrain() > maxStrain) {
+                    maxStrain = report.maxStrain();
                 }
-                for (int t = 0; t + 2 < indices.length; t += 3) {
-                    final int i0 = indices[t];
-                    final int i1 = indices[t + 1];
-                    final int i2 = indices[t + 2];
-                    if (i0 < 0
-                            || i1 < 0
-                            || i2 < 0
-                            || i0 >= pm.vertexCount()
-                            || i1 >= pm.vertexCount()
-                            || i2 >= pm.vertexCount()) {
-                        continue;
-                    }
-                    final double rx0 = restPos[i0 * 2];
-                    final double ry0 = restPos[i0 * 2 + 1];
-                    final double rx1 = restPos[i1 * 2];
-                    final double ry1 = restPos[i1 * 2 + 1];
-                    final double rx2 = restPos[i2 * 2];
-                    final double ry2 = restPos[i2 * 2 + 1];
-                    final double ex0 = evalPos[i0 * 2];
-                    final double ey0 = evalPos[i0 * 2 + 1];
-                    final double ex1 = evalPos[i1 * 2];
-                    final double ey1 = evalPos[i1 * 2 + 1];
-                    final double ex2 = evalPos[i2 * 2];
-                    final double ey2 = evalPos[i2 * 2 + 1];
-
-                    final double restArea = edgeFunction(rx0, ry0, rx1, ry1, rx2, ry2);
-                    final double evalArea = edgeFunction(ex0, ey0, ex1, ey1, ex2, ey2);
-                    if (!Double.isFinite(restArea) || !Double.isFinite(evalArea)) {
-                        continue;
-                    }
-                    final boolean inverted = Math.abs(restArea) > MIN_AREA_EPSILON
-                            && ((restArea > 0.0 && evalArea < -MIN_AREA_EPSILON)
-                                    || (restArea < 0.0 && evalArea > MIN_AREA_EPSILON));
-                    final double strain;
-                    if (inverted) {
-                        strain = 1.0;
-                        invertedCount++;
-                    } else {
-                        final double s01 = edgeLogStretch(rx0, ry0, rx1, ry1, ex0, ey0, ex1, ey1);
-                        final double s12 = edgeLogStretch(rx1, ry1, rx2, ry2, ex1, ey1, ex2, ey2);
-                        final double s20 = edgeLogStretch(rx2, ry2, rx0, ry0, ex2, ey2, ex0, ey0);
-                        strain = clamp01(Math.max(s01, Math.max(s12, s20)) / STRAIN_LOG_SCALE);
-                    }
-                    evaluatedCount++;
-                    strainSum += strain;
-                    if (strain > maxStrain) {
-                        maxStrain = strain;
-                    }
-                    if (strain >= HIGH_STRAIN_THRESHOLD) {
-                        highStrainCount++;
-                    }
-                    final Path2D.Double tri = new Path2D.Double();
-                    tri.moveTo(pm.sx()[i0], pm.sy()[i0]);
-                    tri.lineTo(pm.sx()[i1], pm.sy()[i1]);
-                    tri.lineTo(pm.sx()[i2], pm.sy()[i2]);
-                    tri.closePath();
-                    g.setColor(strainHeatmapColor(strain, inverted));
-                    g.fill(tri);
-                }
+                highStrainCount += report.highStrainTriangles();
+                invertedCount += report.flippedTriangles();
             }
         } finally {
             g.dispose();
@@ -2840,24 +2799,6 @@ public final class McpMeshRasterizer {
             g.dispose();
         }
         return summary;
-    }
-
-    private static double edgeLogStretch(
-            final double rx0,
-            final double ry0,
-            final double rx1,
-            final double ry1,
-            final double ex0,
-            final double ey0,
-            final double ex1,
-            final double ey1) {
-        final double restLen = Math.hypot(rx1 - rx0, ry1 - ry0);
-        if (restLen < MIN_REST_EDGE_EPSILON) {
-            return 0.0;
-        }
-        final double evalLen = Math.hypot(ex1 - ex0, ey1 - ey0);
-        final double ratio = Math.max(1.0e-4, evalLen / restLen);
-        return Math.abs(Math.log(ratio));
     }
 
     private static java.awt.Color strainHeatmapColor(final double strain, final boolean inverted) {

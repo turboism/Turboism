@@ -42,6 +42,14 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private static final String RUNNABLE_OWNER = "java/lang/Runnable";
     private static final String RUNNABLE_RUN_METHOD = "run";
     private static final String RUNNABLE_RUN_DESCRIPTOR = "()V";
+    private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
+    private static final String INVOKE_EXACT_METHOD = "invokeExact";
+    private static final String TRAVERSAL_LOOKUP_DESCRIPTOR = "(Ljava/lang/Object;ILjava/lang/Object;)J";
+    private static final String TRAVERSAL_STORE_DESCRIPTOR = "(Ljava/lang/Object;IJLjava/lang/Object;)J";
+    private static final String STACK_ACQUIRE_DESCRIPTOR = "()Ljava/util/ArrayList;";
+    private static final String STACK_RELEASE_DESCRIPTOR = "(Ljava/util/ArrayList;)V";
+    private static final String SORT_PREP_BEGIN_DESCRIPTOR = "(JLjava/lang/Object;Ljava/lang/Object;)Z";
+    private static final String SORT_PREP_FINISH_DESCRIPTOR = "()V";
 
     private static final String STRING_ARRAY_DESCRIPTOR = "[Ljava/lang/String;";
     private static final String ITERABLE_OWNER = "java/lang/Iterable";
@@ -1092,9 +1100,15 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         private final int rendererLocal;
         private final int childrenLocal;
         private final int childIdxLocal;
+        private final int snapshotVersionLocal;
+        private final int travFlagsLocal;
+        private final int travRootLocal;
         private final int sortScopeEndLocal;
         private final int sortScopeThrowableLocal;
 
+        private final Label stackTryStart = new Label();
+        private final Label stackTryEnd = new Label();
+        private final Label stackTryCatch = new Label();
         private final Label sortTryStart = new Label();
         private final Label sortTryEnd = new Label();
         private final Label sortTryCatch = new Label();
@@ -1132,6 +1146,9 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             rendererLocal = allocator.allocateRef();
             childrenLocal = allocator.allocateRef();
             childIdxLocal = allocator.allocateInt();
+            snapshotVersionLocal = allocator.allocateLong();
+            travFlagsLocal = allocator.allocateInt();
+            travRootLocal = allocator.allocateRef();
             // entityLocal and rendererLocal are only live during emitStackTraverse(), before emitSortPrepReplacement().
             sortScopeEndLocal = entityLocal;
             sortScopeThrowableLocal = rendererLocal;
@@ -1155,6 +1172,9 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         public void visitCode() {
             super.visitCode();
             emitLabelPrologue();
+            if (!target.hasRecursiveTraverseMethod()) {
+                super.visitTryCatchBlock(stackTryStart, stackTryEnd, stackTryCatch, null);
+            }
             super.visitTryCatchBlock(sortTryStart, sortTryEnd, sortTryCatch, null);
         }
 
@@ -1362,6 +1382,8 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             final Label afterPrologue = new Label();
 
             super.visitTryCatchBlock(tryStart, tryEnd, tryCatch, THROWABLE_OWNER);
+            super.visitInsn(Opcodes.LCONST_0);
+            super.visitVarInsn(Opcodes.LSTORE, snapshotVersionLocal);
             super.visitInsn(Opcodes.ACONST_NULL);
             super.visitVarInsn(Opcodes.ASTORE, preLabelsLocal);
             super.visitInsn(Opcodes.ACONST_NULL);
@@ -1400,6 +1422,13 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         }
 
         private void emitTraversalReplacement() {
+            final Label usePlanRoot = new Label();
+            final Label rootResolved = new Label();
+            final Label lookupFallback = new Label();
+            final Label afterLookup = new Label();
+            final Label storeFallback = new Label();
+            final Label doneTraversal = new Label();
+
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitFieldInsn(
                     Opcodes.GETFIELD, target.renderSystemOwner(), FIELD_RENDERERS_H, CARRAY_LIST_DESCRIPTOR);
@@ -1409,11 +1438,97 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                     CLEAR_METHOD,
                     VOID_DESCRIPTOR,
                     false);
+
+            // Compute travRoot and travFlags (bit 0 = singleEntity, bit 1 = export53).
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitFieldInsn(Opcodes.GETFIELD, target.renderSystemOwner(), FIELD_DEBUG_FLAG_D, BOOLEAN_DESCRIPTOR);
+            super.visitJumpInsn(Opcodes.IFEQ, usePlanRoot);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    target.renderSystemOwner(),
+                    ROOT_ENTITY_GETTER_METHOD,
+                    ROOT_ENTITY_GETTER_DESCRIPTOR,
+                    false);
+            super.visitVarInsn(Opcodes.ASTORE, travRootLocal);
+            super.visitInsn(Opcodes.ICONST_1);
+            super.visitJumpInsn(Opcodes.GOTO, rootResolved);
+
+            super.visitLabel(usePlanRoot);
+            super.visitVarInsn(Opcodes.ALOAD, plan.rootEntityLocal());
+            super.visitVarInsn(Opcodes.ASTORE, travRootLocal);
+            super.visitInsn(Opcodes.ICONST_0);
+
+            super.visitLabel(rootResolved);
+            if (target.hasRecursiveTraverseMethod()) {
+                final Label noExport = new Label();
+                super.visitVarInsn(Opcodes.ILOAD, paramExport53);
+                super.visitJumpInsn(Opcodes.IFEQ, noExport);
+                super.visitInsn(Opcodes.ICONST_2);
+                super.visitInsn(Opcodes.IOR);
+                super.visitLabel(noExport);
+            }
+            super.visitVarInsn(Opcodes.ISTORE, travFlagsLocal);
+
+            // Consult flat active renderer cache.
+            super.visitInsn(Opcodes.LCONST_0);
+            super.visitVarInsn(Opcodes.LSTORE, snapshotVersionLocal);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, RenderPassTraversalBridge.TRAVERSAL_LOOKUP_PROPERTY, lookupFallback);
+            super.visitVarInsn(Opcodes.ALOAD, travRootLocal);
+            super.visitVarInsn(Opcodes.ILOAD, travFlagsLocal);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitFieldInsn(
+                    Opcodes.GETFIELD, target.renderSystemOwner(), FIELD_RENDERERS_H, CARRAY_LIST_DESCRIPTOR);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    METHOD_HANDLE_OWNER,
+                    INVOKE_EXACT_METHOD,
+                    TRAVERSAL_LOOKUP_DESCRIPTOR,
+                    false);
+            super.visitVarInsn(Opcodes.LSTORE, snapshotVersionLocal);
+            super.visitJumpInsn(Opcodes.GOTO, afterLookup);
+
+            super.visitLabel(lookupFallback);
+            super.visitInsn(Opcodes.POP);
+
+            super.visitLabel(afterLookup);
+            super.visitVarInsn(Opcodes.LLOAD, snapshotVersionLocal);
+            super.visitInsn(Opcodes.LCONST_0);
+            super.visitInsn(Opcodes.LCMP);
+            super.visitJumpInsn(Opcodes.IFGT, doneTraversal);
+
             if (target.hasRecursiveTraverseMethod()) {
                 emitRecursiveTraverse();
             } else {
                 emitStackTraverse();
             }
+
+            // Store newly traversed flat snapshot when cache lookup captured -topologyEpoch.
+            super.visitVarInsn(Opcodes.LLOAD, snapshotVersionLocal);
+            super.visitInsn(Opcodes.LCONST_0);
+            super.visitInsn(Opcodes.LCMP);
+            super.visitJumpInsn(Opcodes.IFGE, doneTraversal);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, RenderPassTraversalBridge.TRAVERSAL_STORE_PROPERTY, storeFallback);
+            super.visitVarInsn(Opcodes.ALOAD, travRootLocal);
+            super.visitVarInsn(Opcodes.ILOAD, travFlagsLocal);
+            super.visitVarInsn(Opcodes.LLOAD, snapshotVersionLocal);
+            super.visitInsn(Opcodes.LNEG);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitFieldInsn(
+                    Opcodes.GETFIELD, target.renderSystemOwner(), FIELD_RENDERERS_H, CARRAY_LIST_DESCRIPTOR);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, TRAVERSAL_STORE_DESCRIPTOR, false);
+            super.visitVarInsn(Opcodes.LSTORE, snapshotVersionLocal);
+            super.visitJumpInsn(Opcodes.GOTO, doneTraversal);
+
+            super.visitLabel(storeFallback);
+            super.visitInsn(Opcodes.POP);
+            super.visitInsn(Opcodes.LCONST_0);
+            super.visitVarInsn(Opcodes.LSTORE, snapshotVersionLocal);
+
+            super.visitLabel(doneTraversal);
             appliedSites[0]++;
         }
 
@@ -1497,20 +1612,38 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         }
 
         private void emitStackTraverse() {
+            final Label allocFallback = new Label();
+            final Label afterAcquire = new Label();
             final Label pushChildrenRoots = new Label();
             final Label rootPushLoop = new Label();
             final Label dfsLoop = new Label();
             final Label checkGroupChildren = new Label();
             final Label pushSubChildren = new Label();
             final Label childPushLoop = new Label();
+            final Label normalRelease = new Label();
+            final Label normalReleaseFallback = new Label();
+            final Label catchReleaseFallback = new Label();
+            final Label rethrowStack = new Label();
             final Label done = new Label();
 
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, RenderPassTraversalBridge.STACK_ACQUIRE_PROPERTY, allocFallback);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, STACK_ACQUIRE_DESCRIPTOR, false);
+            super.visitVarInsn(Opcodes.ASTORE, stackLocal);
+            super.visitJumpInsn(Opcodes.GOTO, afterAcquire);
+
+            super.visitLabel(allocFallback);
+            super.visitInsn(Opcodes.POP);
             super.visitTypeInsn(Opcodes.NEW, ARRAY_LIST_OWNER);
             super.visitInsn(Opcodes.DUP);
             super.visitIntInsn(Opcodes.BIPUSH, INIT_STACK_CAPACITY);
             super.visitMethodInsn(
                     Opcodes.INVOKESPECIAL, ARRAY_LIST_OWNER, INIT_METHOD, ARRAY_LIST_INIT_CAPACITY_DESCRIPTOR, false);
             super.visitVarInsn(Opcodes.ASTORE, stackLocal);
+
+            super.visitLabel(afterAcquire);
+            super.visitLabel(stackTryStart);
 
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitFieldInsn(Opcodes.GETFIELD, target.renderSystemOwner(), FIELD_DEBUG_FLAG_D, BOOLEAN_DESCRIPTOR);
@@ -1567,7 +1700,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitVarInsn(Opcodes.ALOAD, stackLocal);
             super.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, ARRAY_LIST_OWNER, LIST_IS_EMPTY_METHOD, LIST_IS_EMPTY_DESCRIPTOR, false);
-            super.visitJumpInsn(Opcodes.IFNE, done);
+            super.visitJumpInsn(Opcodes.IFNE, normalRelease);
             super.visitVarInsn(Opcodes.ALOAD, stackLocal);
             super.visitVarInsn(Opcodes.ALOAD, stackLocal);
             super.visitMethodInsn(
@@ -1665,15 +1798,52 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitIincInsn(childIdxLocal, -1);
             super.visitJumpInsn(Opcodes.GOTO, childPushLoop);
 
+            super.visitLabel(normalRelease);
+            super.visitLabel(stackTryEnd);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, RenderPassTraversalBridge.STACK_RELEASE_PROPERTY, normalReleaseFallback);
+            super.visitVarInsn(Opcodes.ALOAD, stackLocal);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, STACK_RELEASE_DESCRIPTOR, false);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+
+            super.visitLabel(normalReleaseFallback);
+            super.visitInsn(Opcodes.POP);
+            super.visitVarInsn(Opcodes.ALOAD, stackLocal);
+            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, ARRAY_LIST_OWNER, CLEAR_METHOD, VOID_DESCRIPTOR, false);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+
+            super.visitLabel(stackTryCatch);
+            super.visitVarInsn(Opcodes.ASTORE, entityLocal);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, RenderPassTraversalBridge.STACK_RELEASE_PROPERTY, catchReleaseFallback);
+            super.visitVarInsn(Opcodes.ALOAD, stackLocal);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, STACK_RELEASE_DESCRIPTOR, false);
+            super.visitJumpInsn(Opcodes.GOTO, rethrowStack);
+
+            super.visitLabel(catchReleaseFallback);
+            super.visitInsn(Opcodes.POP);
+            super.visitVarInsn(Opcodes.ALOAD, stackLocal);
+            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, ARRAY_LIST_OWNER, CLEAR_METHOD, VOID_DESCRIPTOR, false);
+
+            super.visitLabel(rethrowStack);
+            super.visitVarInsn(Opcodes.ALOAD, entityLocal);
+            super.visitInsn(Opcodes.ATHROW);
+
             super.visitLabel(done);
         }
 
         private void emitSortPrepReplacement() {
+            final Label sortBeginFallback = new Label();
+            final Label runSortPrep = new Label();
             final Label skipBeginPop = new Label();
             final Label clearEndPop = new Label();
             final Label enterLoop = new Label();
             final Label loopCond = new Label();
             final Label loopNormalExit = new Label();
+            final Label finishSortPrepCheck = new Label();
+            final Label sortFinishFallback = new Label();
             final Label rethrow = new Label();
             final Label done = new Label();
 
@@ -1692,6 +1862,21 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitVarInsn(Opcodes.ILOAD, loopLimitLocal);
             super.visitJumpInsn(Opcodes.IFLE, done);
 
+            // Always consult sort-prep reuse guard so degraded/raced passes invalidate lastSortValid.
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, RenderPassTraversalBridge.SORT_PREP_BEGIN_PROPERTY, sortBeginFallback);
+            super.visitVarInsn(Opcodes.LLOAD, snapshotVersionLocal);
+            super.visitVarInsn(Opcodes.ALOAD, plan.cameraLocal());
+            super.visitVarInsn(Opcodes.ALOAD, childrenLocal);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, SORT_PREP_BEGIN_DESCRIPTOR, false);
+            super.visitJumpInsn(Opcodes.IFNE, done);
+            super.visitJumpInsn(Opcodes.GOTO, runSortPrep);
+
+            super.visitLabel(sortBeginFallback);
+            super.visitInsn(Opcodes.POP);
+
+            super.visitLabel(runSortPrep);
             super.visitInsn(Opcodes.ACONST_NULL);
             super.visitVarInsn(Opcodes.ASTORE, sortScopeEndLocal);
             SlotBridgeEmitter.emitTypedConsult(
@@ -1747,10 +1932,24 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
 
             super.visitLabel(loopNormalExit);
             super.visitVarInsn(Opcodes.ALOAD, sortScopeEndLocal);
-            super.visitJumpInsn(Opcodes.IFNULL, done);
+            super.visitJumpInsn(Opcodes.IFNULL, finishSortPrepCheck);
             super.visitVarInsn(Opcodes.ALOAD, sortScopeEndLocal);
             super.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, RUNNABLE_OWNER, RUNNABLE_RUN_METHOD, RUNNABLE_RUN_DESCRIPTOR, true);
+
+            super.visitLabel(finishSortPrepCheck);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, RenderPassTraversalBridge.SORT_PREP_FINISH_PROPERTY, sortFinishFallback);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    METHOD_HANDLE_OWNER,
+                    INVOKE_EXACT_METHOD,
+                    SORT_PREP_FINISH_DESCRIPTOR,
+                    false);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+
+            super.visitLabel(sortFinishFallback);
+            super.visitInsn(Opcodes.POP);
             super.visitJumpInsn(Opcodes.GOTO, done);
 
             super.visitLabel(sortTryCatch);
