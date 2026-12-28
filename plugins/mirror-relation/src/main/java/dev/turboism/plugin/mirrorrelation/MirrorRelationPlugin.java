@@ -154,7 +154,11 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         logger.info("MirrorRelationPlugin enabled");
     }
 
-    /** Restores or cleans up mirror relations in response to document open, create, switch, and close events. */
+    /**
+     * Restores or cleans up mirror relations in response to document open, create, switch, and close events.
+     *
+     * @param event project document lifecycle event
+     */
     @SubscribeEvent
     public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
         if (closed.get() || !(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) {

@@ -1,3 +1,5 @@
+import org.gradle.external.javadoc.StandardJavadocDocletOptions
+
 plugins {
     `kotlin-dsl`
     alias(libs.plugins.spotless)
@@ -34,6 +36,18 @@ tasks.test {
     useJUnitPlatform()
     testLogging {
         events("failed", "skipped")
+    }
+}
+
+tasks.named<Javadoc>("javadoc") {
+    // Scan only hand-authored buildSrc Java sources with strict doclint.
+    source = fileTree("src/main/java") { include("**/*.java") }
+    options.encoding = "UTF-8"
+    (options as StandardJavadocDocletOptions).apply {
+        charSet("UTF-8")
+        docEncoding("UTF-8")
+        addBooleanOption("Xdoclint:all", true)
+        addBooleanOption("Xwerror", true)
     }
 }
 

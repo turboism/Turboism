@@ -8,9 +8,13 @@ package dev.turboism.kernel.report;
  * failure rather than as an empty report.
  */
 public enum KernelReportType {
+    /** Overall preview runtime environment and host summary report. */
     PREVIEW_RUNTIME("preview-runtime-report.json"),
+    /** Plugin discovery and load outcome report. */
     PLUGIN_LOAD("plugin-load-report.json"),
+    /** Capability verification and admission report. */
     CAPABILITY("capability-report.json"),
+    /** Internationalization catalog and fallback diagnostic report. */
     I18N("i18n-report.json");
 
     private final String fileName;

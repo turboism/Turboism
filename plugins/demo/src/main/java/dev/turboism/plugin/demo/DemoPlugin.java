@@ -119,7 +119,11 @@ public class DemoPlugin implements TurboismPlugin {
         logger.info("DemoPlugin enabled: 6 registrations enrolled in disposable scope");
     }
 
-    /** Logs a public demo event delivered through the plugin event bus. */
+    /**
+     * Logs a public demo event delivered through the plugin event bus.
+     *
+     * @param event demo event payload to log
+     */
     @SubscribeEvent(thread = EventThreadAffinity.ASYNC)
     public void onDemoEvent(final DemoEvent event) {
         logger.info("DemoPlugin received event: " + event.message());

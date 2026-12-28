@@ -36,6 +36,20 @@ val checkTestExecutionGuard by
         commandLine("./gradlew", "-p", "buildSrc", "test", "--console=plain")
     }
 
+val checkBuildSrcJavadoc by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Enforces -Xdoclint:all -Xwerror on hand-authored buildSrc/src/main/java sources."
+        workingDir(rootDir)
+        inputs.files(
+            "buildSrc/build.gradle.kts",
+            fileTree("buildSrc/src/main/java") { include("**/*.java") },
+        )
+        VerificationStamps.apply(this)
+        commandLine("./gradlew", "-p", "buildSrc", "javadoc", "--console=plain")
+    }
+
 /*
  * The tracked plugin-sections.nsh is generated for the Windows installer and was
  * never compared with a regeneration. The gate rebuilds the sections from the
