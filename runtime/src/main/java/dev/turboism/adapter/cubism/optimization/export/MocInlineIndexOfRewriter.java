@@ -82,7 +82,7 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
     private int elemVar;
     private int targetVar;
     private int idxVar;
-    private String targetHolderOwner;
+    private TargetHolderKind targetHolderKind = TargetHolderKind.NONE;
     private Label loopLabel;
     private Label incLabel;
     private Label notFoundLabel;
@@ -289,8 +289,9 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
         if (state == STATE_AFTER_DEFORMER_HOLDER_LOAD
                 && opcode == INVOKEVIRTUAL
                 && METHOD_GET_TARGET_DEFORMER_GUID.equals(name)
-                && DESC_DEFORMER_GUID.equals(descriptor)) {
-            targetHolderOwner = owner;
+                && DESC_DEFORMER_GUID.equals(descriptor)
+                && (DEFORMER_INTERNAL.equals(owner) || ART_MESH_INTERNAL.equals(owner))) {
+            targetHolderKind = DEFORMER_INTERNAL.equals(owner) ? TargetHolderKind.DEFORMER : TargetHolderKind.ART_MESH;
             buffered.add(() -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
             state = STATE_AFTER_TARGET_READY;
             return;
@@ -467,8 +468,15 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
         super.visitVarInsn(ALOAD, listVar);
         super.visitVarInsn(ALOAD, targetVar);
         if (kind == LookupKind.DEFORMER_GUID) {
-            super.visitMethodInsn(
-                    INVOKEVIRTUAL, targetHolderOwner, METHOD_GET_TARGET_DEFORMER_GUID, DESC_DEFORMER_GUID, false);
+            if (targetHolderKind == TargetHolderKind.DEFORMER) {
+                super.visitMethodInsn(
+                        INVOKEVIRTUAL, DEFORMER_INTERNAL, METHOD_GET_TARGET_DEFORMER_GUID, DESC_DEFORMER_GUID, false);
+            } else if (targetHolderKind == TargetHolderKind.ART_MESH) {
+                super.visitMethodInsn(
+                        INVOKEVIRTUAL, ART_MESH_INTERNAL, METHOD_GET_TARGET_DEFORMER_GUID, DESC_DEFORMER_GUID, false);
+            } else {
+                throw new IllegalStateException("Unexpected NONE target holder kind");
+            }
         }
         final String helperMethod =
                 switch (kind) {
@@ -499,7 +507,7 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
         buffered.clear();
         state = STATE_IDLE;
         kind = LookupKind.NONE;
-        targetHolderOwner = null;
+        targetHolderKind = TargetHolderKind.NONE;
         loopLabel = null;
         incLabel = null;
         notFoundLabel = null;
@@ -511,5 +519,11 @@ final class MocInlineIndexOfRewriter extends MethodVisitor {
         ART_MESH_GUID,
         DEFORMER_GUID,
         ATLAS_GUID
+    }
+
+    private enum TargetHolderKind {
+        NONE,
+        DEFORMER,
+        ART_MESH
     }
 }

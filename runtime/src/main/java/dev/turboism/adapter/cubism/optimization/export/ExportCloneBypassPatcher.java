@@ -57,10 +57,14 @@ final class ExportCloneBypassPatcher {
     static final String WRITABLE_IMAGE_TARGET = "com/live2d/graphics/CWritableImage";
     static final String TEXTURE_ATLAS_TARGET = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
     static final String UU_SERIALIZE_TARGET = "com/live2d/serialize/UUSerialize";
-    static final String FLOAT_ARRAY_SERIALIZER_TARGET = owner(FLOAT_ARRAY_SERIALIZER_OWNER_ID);
-    static final String INT_ARRAY_SERIALIZER_TARGET = owner(INT_ARRAY_SERIALIZER_OWNER_ID);
-    static final String DOUBLE_ARRAY_SERIALIZER_TARGET = owner(DOUBLE_ARRAY_SERIALIZER_OWNER_ID);
-    static final String BOOLEAN_ARRAY_SERIALIZER_TARGET = owner(BOOLEAN_ARRAY_SERIALIZER_OWNER_ID);
+    static final String FLOAT_ARRAY_SERIALIZER_TARGET =
+            TargetClassTable.baselineValue(TABLE, FLOAT_ARRAY_SERIALIZER_OWNER_ID);
+    static final String INT_ARRAY_SERIALIZER_TARGET =
+            TargetClassTable.baselineValue(TABLE, INT_ARRAY_SERIALIZER_OWNER_ID);
+    static final String DOUBLE_ARRAY_SERIALIZER_TARGET =
+            TargetClassTable.baselineValue(TABLE, DOUBLE_ARRAY_SERIALIZER_OWNER_ID);
+    static final String BOOLEAN_ARRAY_SERIALIZER_TARGET =
+            TargetClassTable.baselineValue(TABLE, BOOLEAN_ARRAY_SERIALIZER_OWNER_ID);
     static final String DEFORMER_REPARENT_TARGET = owner(DEFORMER_REPARENT_OWNER_ID);
 
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
@@ -587,12 +591,36 @@ final class ExportCloneBypassPatcher {
                 super.visitVarInsn(ALOAD, 2);
                 super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, spec.storeMethodName, STORE_ARRAY_DESC, false);
                 super.visitVarInsn(ALOAD, 3);
-                super.visitMethodInsn(
-                        INVOKEVIRTUAL,
-                        spec.targetInternal,
-                        CREATE_ELEMENT_HELPER_NAME,
-                        CREATE_ELEMENT_HELPER_DESC,
-                        false);
+                switch (spec) {
+                    case FLOAT ->
+                        super.visitMethodInsn(
+                                INVOKEVIRTUAL,
+                                FLOAT_ARRAY_SERIALIZER_TARGET,
+                                CREATE_ELEMENT_HELPER_NAME,
+                                CREATE_ELEMENT_HELPER_DESC,
+                                false);
+                    case INT ->
+                        super.visitMethodInsn(
+                                INVOKEVIRTUAL,
+                                INT_ARRAY_SERIALIZER_TARGET,
+                                CREATE_ELEMENT_HELPER_NAME,
+                                CREATE_ELEMENT_HELPER_DESC,
+                                false);
+                    case DOUBLE ->
+                        super.visitMethodInsn(
+                                INVOKEVIRTUAL,
+                                DOUBLE_ARRAY_SERIALIZER_TARGET,
+                                CREATE_ELEMENT_HELPER_NAME,
+                                CREATE_ELEMENT_HELPER_DESC,
+                                false);
+                    case BOOLEAN ->
+                        super.visitMethodInsn(
+                                INVOKEVIRTUAL,
+                                BOOLEAN_ARRAY_SERIALIZER_TARGET,
+                                CREATE_ELEMENT_HELPER_NAME,
+                                CREATE_ELEMENT_HELPER_DESC,
+                                false);
+                }
                 super.visitInsn(ARETURN);
 
                 super.visitLabel(fallback);

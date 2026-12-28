@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.VerbatimInstructionReplay;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -268,29 +269,41 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
     /* ------------------------------------------------------------------ helpers */
 
     private record Pending(
-            int kind, int opcode, int operand, String owner, String name, String descriptor, boolean itf) {
+            int kind,
+            int opcode,
+            int operand,
+            String owner,
+            String name,
+            String descriptor,
+            boolean itf,
+            java.util.function.Consumer<MethodVisitor> methodReplay) {
         static Pending insn(final int opcode) {
-            return new Pending(0, opcode, 0, null, null, null, false);
+            return new Pending(0, opcode, 0, null, null, null, false, null);
         }
 
         static Pending var(final int opcode, final int slot) {
-            return new Pending(1, opcode, slot, null, null, null, false);
+            return new Pending(1, opcode, slot, null, null, null, false, null);
         }
 
         static Pending method(
-                final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
-            return new Pending(2, opcode, 0, owner, name, descriptor, itf);
+                final int opcode,
+                final String owner,
+                final String name,
+                final String descriptor,
+                final boolean itf,
+                final java.util.function.Consumer<MethodVisitor> methodReplay) {
+            return new Pending(2, opcode, 0, owner, name, descriptor, itf, methodReplay);
         }
 
         static Pending typeInsn(final int opcode, final String type) {
-            return new Pending(3, opcode, 0, type, null, null, false);
+            return new Pending(3, opcode, 0, type, null, null, false, null);
         }
 
         void replay(final MethodVisitor mv) {
             switch (kind) {
                 case 0 -> mv.visitInsn(opcode);
                 case 1 -> mv.visitVarInsn(opcode, operand);
-                case 2 -> mv.visitMethodInsn(opcode, owner, name, descriptor, itf);
+                case 2 -> methodReplay.accept(mv);
                 default -> mv.visitTypeInsn(opcode, owner);
             }
         }
@@ -522,7 +535,13 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
         @Override
         public void visitMethodInsn(
                 final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
-            offer(Pending.method(opcode, owner, name, descriptor, itf));
+            offer(Pending.method(
+                    opcode,
+                    owner,
+                    name,
+                    descriptor,
+                    itf,
+                    VerbatimInstructionReplay.methodInsn(opcode, owner, name, descriptor, itf)));
         }
 
         @Override
@@ -740,7 +759,13 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
         @Override
         public void visitMethodInsn(
                 final int opcode, final String owner, final String name, final String descriptor, final boolean itf) {
-            offer(Pending.method(opcode, owner, name, descriptor, itf));
+            offer(Pending.method(
+                    opcode,
+                    owner,
+                    name,
+                    descriptor,
+                    itf,
+                    VerbatimInstructionReplay.methodInsn(opcode, owner, name, descriptor, itf)));
         }
 
         @Override

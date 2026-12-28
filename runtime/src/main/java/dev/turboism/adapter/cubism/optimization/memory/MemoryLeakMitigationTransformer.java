@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.VerbatimInstructionReplay;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -411,7 +412,10 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                 || owner.equals(MemoryLeakMitigationTarget.GL_BUFFER_INT_OWNER)) {
             if (MemoryLeakMitigationTarget.GL_BUFFER_UPLOAD_METHOD.equals(name)
                     && MemoryLeakMitigationTarget.GL_BUFFER_UPLOAD_DESCRIPTOR.equals(descriptor)) {
-                return new VboPrepareMethodVisitor(delegate, classVersion, tracker, owner);
+                final String bufferOwner = owner.equals(MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER)
+                        ? MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER
+                        : MemoryLeakMitigationTarget.GL_BUFFER_INT_OWNER;
+                return new VboPrepareMethodVisitor(delegate, classVersion, tracker, bufferOwner);
             }
 
         } else if (owner.equals(MemoryLeakMitigationTarget.G_ENTITY_OWNER)) {
@@ -1927,7 +1931,8 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && LIST_IS_EMPTY_METHOD.equals(name)
                     && MemoryLeakMitigationTarget.BOOLEAN_GETTER_DESCRIPTOR.equals(descriptor)) {
                 entryStage = ENTRY_IS_EMPTY;
-                pendingBuffer.add(() -> mv.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
+                pendingBuffer.add(
+                        VerbatimInstructionReplay.methodInsn(mv, opcode, owner, name, descriptor, isInterface));
                 return;
             }
             if (entryStage == ENTRY_SECOND_ALOAD
@@ -1956,7 +1961,8 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
                     && KOTLIN_DROP_METHOD.equals(name)
                     && KOTLIN_DROP_DESCRIPTOR.equals(descriptor)) {
                 dropStage = DROP_CALL;
-                pendingBuffer.add(() -> mv.visitMethodInsn(opcode, owner, name, descriptor, isInterface));
+                pendingBuffer.add(
+                        VerbatimInstructionReplay.methodInsn(mv, opcode, owner, name, descriptor, isInterface));
                 return;
             }
             abortActiveBuffers();

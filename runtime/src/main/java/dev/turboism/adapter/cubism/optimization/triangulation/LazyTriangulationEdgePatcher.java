@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.VerbatimInstructionReplay;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -24,9 +25,10 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
             L = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_L,
             R = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_R;
     private static final String V = "com/live2d/graphics3d/type/GVector2";
+    private static final String V_DESC = "L" + V + ";";
     private static final String POINT = "L" + T + ";", CTOR = "(" + POINT + POINT + ")V";
     private static final String PAIR = "(L" + J + ";L" + J + ";)L" + V + ";";
-    private static final String ENDPOINT = "(" + ("L" + V + ";").repeat(4) + ")L" + V + ";";
+    private static final String ENDPOINT = "(" + V_DESC + V_DESC + V_DESC + V_DESC + ")" + V_DESC;
     private static final String BRIDGE =
             "dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgeBridge";
 
@@ -199,7 +201,13 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
 
         @Override
         public void visitFieldInsn(int opcode, String owner, String name, String descriptor) {
-            event(opcode, -1, owner, name, descriptor, v -> v.visitFieldInsn(opcode, owner, name, descriptor));
+            event(
+                    opcode,
+                    -1,
+                    owner,
+                    name,
+                    descriptor,
+                    VerbatimInstructionReplay.fieldInsn(opcode, owner, name, descriptor));
         }
 
         @Override
@@ -210,7 +218,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     itf ? null : owner,
                     name,
                     descriptor,
-                    v -> v.visitMethodInsn(opcode, owner, name, descriptor, itf));
+                    VerbatimInstructionReplay.methodInsn(opcode, owner, name, descriptor, itf));
         }
 
         @Override
@@ -410,17 +418,27 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     a(mv, 9);
                     mv.visitJumpInsn(IFNULL, eagerStart);
                     constant(mv, 1, lazy);
-                    for (int s = 0; s < 3; s++) {
-                        a(mv, 11);
-                        get(mv, L, getters[s][0], "()" + POINT);
-                        mv.visitVarInsn(ASTORE, points + 2 * s);
-                        a(mv, 11);
-                        get(mv, L, getters[s][1], "()" + POINT);
-                        mv.visitVarInsn(ASTORE, points + 2 * s + 1);
-                        preflight(mv, points + 2 * s, points + 2 * s + 1, 12 + s, constructors.get(s).line);
-                        mv.visitInsn(ACONST_NULL);
-                        mv.visitVarInsn(ASTORE, 12 + s);
-                    }
+                    emitLazyEdgeSite(
+                            mv,
+                            0,
+                            points,
+                            OptimizationMeshHostNames.GETTERS_MEMBER_A,
+                            OptimizationMeshHostNames.GETTERS_MEMBER_B,
+                            constructors.get(0).line);
+                    emitLazyEdgeSite(
+                            mv,
+                            1,
+                            points,
+                            OptimizationMeshHostNames.GETTERS_MEMBER_B2,
+                            OptimizationMeshHostNames.GETTERS_MEMBER_C,
+                            constructors.get(1).line);
+                    emitLazyEdgeSite(
+                            mv,
+                            2,
+                            points,
+                            OptimizationMeshHostNames.GETTERS_MEMBER_C2,
+                            OptimizationMeshHostNames.GETTERS_MEMBER_A2,
+                            constructors.get(2).line);
                     mv.visitJumpInsn(GOTO, endpointStart);
                     mv.visitLabel(eagerStart);
                     line(mv, eagerStart, starts[0].line);
@@ -458,6 +476,19 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
             mv.visitInsn(ATHROW);
             mv.visitMaxs(0, maxLocals + 10);
             mv.visitEnd();
+        }
+
+        private static void emitLazyEdgeSite(
+                MethodVisitor output, int site, int points, String firstGetter, String secondGetter, int sourceLine) {
+            a(output, 11);
+            get(output, L, firstGetter, "()" + POINT);
+            output.visitVarInsn(ASTORE, points + 2 * site);
+            a(output, 11);
+            get(output, L, secondGetter, "()" + POINT);
+            output.visitVarInsn(ASTORE, points + 2 * site + 1);
+            preflight(output, points + 2 * site, points + 2 * site + 1, 12 + site, sourceLine);
+            output.visitInsn(ACONST_NULL);
+            output.visitVarInsn(ASTORE, 12 + site);
         }
     }
 }

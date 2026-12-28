@@ -43,6 +43,10 @@ class AutoMeshPanelAttachReviewedArtifactsTest {
     private static final String ATTACH_KEY = "turboism.automesh.attach";
     private static final String PROPERTY_LOOKUP =
             "INVOKEVIRTUAL java/util/Properties.get(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String ATOMIC_REFERENCE_GET =
+            "INVOKEVIRTUAL java/util/concurrent/atomic/AtomicReference.get()Ljava/lang/Object;";
+    private static final String CONDY_BOOTSTRAP_TOKEN = "java/lang/invoke/ConstantBootstraps.invoke";
+    private static final String CONDY_ATOMIC_REFERENCE_DESC = "Ljava/util/concurrent/atomic/AtomicReference;";
 
     @Test
     void everyReviewedArtifactDecoratesAllThreeContainers() throws Exception {
@@ -119,12 +123,17 @@ class AutoMeshPanelAttachReviewedArtifactsTest {
                             .transform(null, loader, site.ownerInternalName(), null, null, original);
                     assertNotNull(transformed, version + ": " + site.container());
                     final List<String> instructions = AutoMeshFunnelTestSupport.instructions(transformed, CONSTRUCTOR);
+                    final boolean hasCondySlotLookup = instructions.stream()
+                                    .anyMatch(insn -> insn.startsWith("LDC ")
+                                            && insn.contains(CONDY_BOOTSTRAP_TOKEN)
+                                            && insn.contains(CONDY_ATOMIC_REFERENCE_DESC)
+                                            && insn.contains(ATTACH_KEY))
+                            && instructions.contains(ATOMIC_REFERENCE_GET);
+                    final boolean hasLegacyPropertyLookup =
+                            instructions.contains(PROPERTY_LOOKUP) && instructions.contains("LDC " + ATTACH_KEY);
                     assertTrue(
-                            instructions.contains(PROPERTY_LOOKUP),
-                            "the decorated constructor must read the bridge property: " + version);
-                    assertTrue(
-                            instructions.contains("LDC " + ATTACH_KEY),
-                            "the decorated constructor must name the attach key: " + version);
+                            hasCondySlotLookup || hasLegacyPropertyLookup,
+                            "the decorated constructor must read the bridge slot for " + ATTACH_KEY + ": " + version);
                     assertEquals(
                             1,
                             instructions.stream().filter("RETURN"::equals).count(),

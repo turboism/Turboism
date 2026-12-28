@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -141,10 +142,44 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 detectSubframeNegation(requireReference(AnimationAccelerationTarget.MOVIE_INFO_OWNER));
         utilsTimecodeShape =
                 detectUtilsTimecodeShape(requireReference(target.timelineUtilsOwner()), target.timelineUtilsOwner());
+        validateUtilsTimecodeShape(utilsTimecodeShape, target.version());
         utilsTimecodeShapeBytes = requireShape(
                 "timelineStatusTimecode", target.timelineUtilsOwner(), utilsTimecodeShape.methodName(), "()V");
         graphDrawCurveShape =
                 detectGraphDrawCurveShape(requireReference(AnimationAccelerationTarget.GRAPH_EDITOR_OWNER));
+        validateGraphDrawCurveShape(graphDrawCurveShape);
+    }
+
+    private static void validateUtilsTimecodeShape(
+            final AnimationMethodEmitters.UtilsTimecodeShape shape, final String version) {
+        final String expectedUtils = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "timelineUtilsOwner");
+        final String expectedSceneMethod =
+                TargetClassTable.baselineValue(AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "utilsSceneMethod");
+        final String expectedFrameMethod = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "timelineFrameMethod");
+        final String expectedLogOwner =
+                TargetClassTable.value(AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "utilsLogOwner");
+        final String expectedLambdaOwner = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "utilsLambdaOwner");
+        if (!expectedUtils.equals(shape.utilsOwner())
+                || !expectedSceneMethod.equals(shape.sceneMethod())
+                || !expectedFrameMethod.equals(shape.timelineFrameMethod())
+                || !expectedLogOwner.equals(shape.logOwner())
+                || !expectedLambdaOwner.equals(shape.lambdaOwner())) {
+            throw new IllegalArgumentException(FAILURE_SHAPE_MISMATCH + ": " + shape.utilsOwner() + " timecode shape");
+        }
+    }
+
+    private static void validateGraphDrawCurveShape(final AnimationMethodEmitters.GraphDrawCurveShape shape) {
+        final String expectedPointColor = TargetClassTable.baselineValue(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "drawCurveGetPointColorDesc");
+        final String expectedPointTextColor = TargetClassTable.baselineValue(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "drawCurveGetPointTextColorDesc");
+        if (!expectedPointColor.equals(shape.getPointColorDescriptor())
+                || !expectedPointTextColor.equals(shape.getPointTextColorDescriptor())) {
+            throw new IllegalArgumentException(FAILURE_SHAPE_MISMATCH + ": GraphEditor helper descriptors");
+        }
     }
 
     /** Returns the most recent refusal reason recorded during transformation, or {@code null}. */
@@ -432,6 +467,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
             return new UtilsTimecodeMethodVisitor(
                     delegate,
                     classVersion,
+                    target.version(),
                     utilsTimecodeShape,
                     scratchAllocator(ownerBytes, name, descriptor, "timelineStatusTimecode"),
                     applied);
@@ -863,6 +899,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
 
     private static final class UtilsTimecodeMethodVisitor extends MethodVisitor {
         private final int classVersion;
+        private final String version;
         private final AnimationMethodEmitters.UtilsTimecodeShape shape;
         private final DynamicLocalAllocator locals;
         private final int[] applied;
@@ -870,11 +907,13 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         UtilsTimecodeMethodVisitor(
                 final MethodVisitor delegate,
                 final int classVersion,
+                final String version,
                 final AnimationMethodEmitters.UtilsTimecodeShape shape,
                 final DynamicLocalAllocator locals,
                 final int[] applied) {
             super(Opcodes.ASM9, delegate);
             this.classVersion = classVersion;
+            this.version = version;
             this.shape = shape;
             this.locals = locals;
             this.applied = applied;
@@ -884,7 +923,8 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         public void visitCode() {
             super.visitCode();
             final Label fallback = new Label();
-            AnimationMethodEmitters.emitTimelineStatusTimecodeFastPath(mv, classVersion, shape, locals, fallback);
+            AnimationMethodEmitters.emitTimelineStatusTimecodeFastPath(
+                    mv, classVersion, version, shape, locals, fallback);
             mv.visitLabel(fallback);
             applied[0]++;
         }

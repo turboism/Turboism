@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -52,6 +53,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private final List<String> directShape;
     private final List<String> colorChooserShape;
     private final List<HintPass> hints;
+    private static final String TARGET_TABLE = "model-update-skip";
     private static final String CANVAS_HINTS = OptimizationModelHostNames.CANVAS_HINTS;
     private static final String CONFLICT_HINTS = OptimizationModelHostNames.CONFLICT_HINTS;
     private static final int RECEIVER_SLOT = 0;
@@ -147,6 +149,18 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         }
         if (passes.isEmpty() || !CANVAS_HINTS.equals(passes.get(0).name())) {
             throw new IllegalArgumentException(MISSING_HINT_PASS);
+        }
+        final String tableOwner = TargetClassTable.value(TARGET_TABLE, target.version(), "owner");
+        final String tableHintDesc = "(Lcom/live2d/cubism/doc/model/CModel;L"
+                + TargetClassTable.value(TARGET_TABLE, target.version(), "updateContext")
+                + ";Lcom/live2d/cubism/view/context/CEViewContext;)V";
+        final boolean expectConflictHints = TargetClassTable.flag(TARGET_TABLE, target.version(), "hasConflictHints");
+        final boolean foundConflictHints =
+                passes.size() == 2 && CONFLICT_HINTS.equals(passes.get(1).name());
+        if (!tableOwner.equals(target.owner())
+                || !tableHintDesc.equals(hintDescriptor)
+                || expectConflictHints != foundConflictHints) {
+            throw new IllegalArgumentException(HINT_SHAPE_MISMATCH);
         }
         hints = List.copyOf(passes);
     }
@@ -290,7 +304,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                                 return visitor;
                             }
                             if (target.methodDescriptor().equals(descriptor)) {
-                                return new EntryVisitor(visitor, classVersion, descriptor, target.owner(), hints);
+                                return new EntryVisitor(visitor, classVersion, descriptor, target.version());
                             }
                             if (target.directUpdateDescriptor().equals(descriptor)) {
                                 return new DirectUpdateResetVisitor(visitor, classVersion);
@@ -312,19 +326,13 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         private final int classVersion;
         private final List<Handler> handlers = new ArrayList<>();
         private final Type[] arguments;
-        private final String owner;
-        private final List<HintPass> hints;
+        private final String version;
 
         EntryVisitor(
-                final MethodVisitor visitor,
-                final int classVersion,
-                final String descriptor,
-                String owner,
-                List<HintPass> hints) {
+                final MethodVisitor visitor, final int classVersion, final String descriptor, final String version) {
             super(Opcodes.ASM9, visitor);
             this.classVersion = classVersion;
-            this.owner = owner;
-            this.hints = hints;
+            this.version = version;
             arguments = Type.getArgumentTypes(descriptor);
         }
 
@@ -383,12 +391,21 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
 
         /** Cubism owns each hint's condition, click handler, position and expiry. */
         private void emitHintRefresh() {
-            for (HintPass pass : hints) {
+            final String hintOwner = TargetClassTable.value(TARGET_TABLE, version, "owner");
+            final String hintDescriptor = "(Lcom/live2d/cubism/doc/model/CModel;L"
+                    + TargetClassTable.value(TARGET_TABLE, version, "updateContext")
+                    + ";Lcom/live2d/cubism/view/context/CEViewContext;)V";
+            super.visitVarInsn(Opcodes.ALOAD, RECEIVER_SLOT);
+            super.visitVarInsn(Opcodes.ALOAD, MODEL_SLOT);
+            super.visitVarInsn(Opcodes.ALOAD, UPDATE_SLOT);
+            super.visitVarInsn(Opcodes.ALOAD, VIEW_SLOT);
+            super.visitMethodInsn(Opcodes.INVOKESPECIAL, hintOwner, CANVAS_HINTS, hintDescriptor, false);
+            if (TargetClassTable.flag(TARGET_TABLE, version, "hasConflictHints")) {
                 super.visitVarInsn(Opcodes.ALOAD, RECEIVER_SLOT);
                 super.visitVarInsn(Opcodes.ALOAD, MODEL_SLOT);
                 super.visitVarInsn(Opcodes.ALOAD, UPDATE_SLOT);
                 super.visitVarInsn(Opcodes.ALOAD, VIEW_SLOT);
-                super.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, pass.name(), pass.descriptor(), false);
+                super.visitMethodInsn(Opcodes.INVOKESPECIAL, hintOwner, CONFLICT_HINTS, hintDescriptor, false);
             }
         }
 

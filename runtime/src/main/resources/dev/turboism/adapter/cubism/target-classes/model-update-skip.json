@@ -9,11 +9,42 @@
   },
   "values": {
     "default": {
-      "hasExternalApp": "true"
+      "hasExternalApp": "true",
+      "owner": "com/live2d/cubism/view/ao",
+      "updateContext": "com/live2d/cubism/doc/model/ay",
+      "hasConflictHints": "false"
     },
     "overrides": {
-      "5.0.00..5.0.06": {
-        "hasExternalApp": "false"
+      "5.0.00..5.0.02": {
+        "hasExternalApp": "false",
+        "owner": "com/live2d/cubism/view/aj",
+        "updateContext": "com/live2d/cubism/doc/model/au"
+      },
+      "5.0.03..5.0.05": {
+        "hasExternalApp": "false",
+        "owner": "com/live2d/cubism/view/ak",
+        "updateContext": "com/live2d/cubism/doc/model/au"
+      },
+      "5.0.06": {
+        "hasExternalApp": "false",
+        "owner": "com/live2d/cubism/view/al",
+        "updateContext": "com/live2d/cubism/doc/model/au"
+      },
+      "5.2.00..5.2.02": {
+        "owner": "com/live2d/cubism/view/at"
+      },
+      "5.2.03": {
+        "owner": "com/live2d/cubism/view/au"
+      },
+      "5.3.00..5.3.03": {
+        "owner": "com/live2d/cubism/view/ay",
+        "updateContext": "com/live2d/cubism/doc/model/ax",
+        "hasConflictHints": "true"
+      },
+      "5.3.04..5.3.05": {
+        "owner": "com/live2d/cubism/view/ay",
+        "updateContext": "com/live2d/cubism/doc/model/az",
+        "hasConflictHints": "true"
       }
     }
   }

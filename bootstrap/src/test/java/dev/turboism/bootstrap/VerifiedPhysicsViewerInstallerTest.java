@@ -71,21 +71,35 @@ class VerifiedPhysicsViewerInstallerTest {
     @Test
     void admitsAvailableReviewedCubismArtifacts() throws Exception {
         int admitted = 0;
+        int unsupported = 0;
         final RuntimeStartupConfig normal = new RuntimeStartupConfig(false, false, false, false);
         for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
             final Path jar = findLocalJar(version);
             if (jar == null) {
                 continue;
             }
-            assertTrue(
-                    VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, MINIMUM_JVM_FEATURE),
-                    "expected admission for Cubism " + version);
-            assertTrue(
-                    VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, SUPPORTED_JVM_FEATURE),
-                    "expected admission on JVM 21 for Cubism " + version);
-            admitted++;
+            final boolean expectedAdmitted =
+                    PhysicsViewerTarget.forReviewedVersion(version).isPresent();
+            if (expectedAdmitted) {
+                assertTrue(
+                        VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, MINIMUM_JVM_FEATURE),
+                        "expected admission for Cubism " + version);
+                assertTrue(
+                        VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, SUPPORTED_JVM_FEATURE),
+                        "expected admission on JVM 21 for Cubism " + version);
+                admitted++;
+            } else {
+                assertFalse(
+                        VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, MINIMUM_JVM_FEATURE),
+                        "expected fail-closed refusal when fpsApplyMethod is absent for Cubism " + version);
+                assertFalse(
+                        VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, SUPPORTED_JVM_FEATURE),
+                        "expected fail-closed refusal on JVM 21 when fpsApplyMethod is absent for Cubism " + version);
+                unsupported++;
+            }
         }
-        assumeTrue(admitted > 0, "no local reviewed Cubism JARs present");
+        assumeTrue(admitted + unsupported > 0, "no local reviewed Cubism JARs present");
+        assertTrue(admitted > 0, "expected at least one reviewed Cubism artifact with fpsApplyMethod to be admitted");
     }
 
     @Test

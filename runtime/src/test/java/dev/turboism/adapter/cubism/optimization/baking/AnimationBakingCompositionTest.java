@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
 import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
@@ -676,10 +677,10 @@ final class AnimationBakingCompositionTest {
             }
         }
         // Color helper references for detectGraphDrawCurveShape.
-        final String pointColorDesc = "(Ljava/lang/Object;Ljava/lang/Object;L" + GRAPH_OWNER
-                + ";Ljava/lang/Object;III)L" + AnimationAccelerationTarget.CCOLOR_OWNER + ";";
-        final String textColorDesc = "(Ljava/lang/Object;L" + GRAPH_OWNER + ";Ljava/lang/Object;IIIZ)L"
-                + AnimationAccelerationTarget.CCOLOR_OWNER + ";";
+        final String pointColorDesc = TargetClassTable.baselineValue(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "drawCurveGetPointColorDesc");
+        final String textColorDesc = TargetClassTable.baselineValue(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "drawCurveGetPointTextColorDesc");
         draw.visitInsn(Opcodes.ACONST_NULL);
         draw.visitInsn(Opcodes.ACONST_NULL);
         draw.visitVarInsn(Opcodes.ALOAD, 0);
@@ -877,9 +878,18 @@ final class AnimationBakingCompositionTest {
 
     private static byte[] buildTimelineUtils(final AnimationAccelerationTarget animTarget) {
         final String utilsOwner = animTarget.timelineUtilsOwner();
+        final String version = animTarget.version();
         final String timecodeMethod = BytecodeContractTable.load("animation-acceleration")
-                .method("timelineStatusTimecode", animTarget.version())
+                .method("timelineStatusTimecode", version)
                 .method();
+        final String lambdaOwner = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "utilsLambdaOwner");
+        final String logOwner =
+                TargetClassTable.value(AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "utilsLogOwner");
+        final String sceneMethod =
+                TargetClassTable.baselineValue(AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "utilsSceneMethod");
+        final String timelineFrameMethod = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "timelineFrameMethod");
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, utilsOwner, null, "java/lang/Object", null);
         emitDefaultCtor(cw);
@@ -888,15 +898,15 @@ final class AnimationBakingCompositionTest {
         mv.visitCode();
         mv.visitLdcInsn("%05d");
         mv.visitInsn(Opcodes.POP);
-        mv.visitTypeInsn(Opcodes.NEW, "com/live2d/cubism/view/palette/timeline/Utils/StubLambda");
+        mv.visitTypeInsn(Opcodes.NEW, lambdaOwner);
         mv.visitInsn(Opcodes.POP);
-        mv.visitFieldInsn(Opcodes.GETSTATIC, "com/live2d/util/LogStub", "LOG", "Ljava/lang/Object;");
+        mv.visitFieldInsn(Opcodes.GETSTATIC, logOwner, "a", "L" + logOwner + ";");
         mv.visitInsn(Opcodes.POP);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 utilsOwner,
-                "getScene",
+                sceneMethod,
                 "()Lcom/live2d/cubism/doc/animation/CSceneSource;",
                 false);
         mv.visitInsn(Opcodes.POP);
@@ -913,7 +923,7 @@ final class AnimationBakingCompositionTest {
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 OptimizationAnimationHostNames.CORE_TIMELINE_OWNER,
-                OptimizationAnimationHostNames.METHOD_TIMELINE_FRAME_B,
+                timelineFrameMethod,
                 "()I",
                 false);
         mv.visitInsn(Opcodes.POP);

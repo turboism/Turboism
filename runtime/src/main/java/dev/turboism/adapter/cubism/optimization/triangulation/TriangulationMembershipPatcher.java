@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.VerbatimInstructionReplay;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -104,7 +105,7 @@ final class TriangulationMembershipPatcher implements Opcodes {
 
         @Override
         public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
-            plain(opcode, v -> v.visitFieldInsn(opcode, owner, name, descriptor));
+            plain(opcode, VerbatimInstructionReplay.fieldInsn(opcode, owner, name, descriptor));
         }
 
         @Override
@@ -116,7 +117,7 @@ final class TriangulationMembershipPatcher implements Opcodes {
                     itf ? null : owner + "." + name + descriptor,
                     null,
                     null,
-                    v -> v.visitMethodInsn(opcode, owner, name, descriptor, itf));
+                    VerbatimInstructionReplay.methodInsn(opcode, owner, name, descriptor, itf));
         }
 
         @Override

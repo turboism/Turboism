@@ -3337,10 +3337,20 @@
         "memberKind": "field",
         "descriptor": "Z"
       },
+      "timelineFrameMethod": {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/b",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
       "trackContextEnabledMethod": {
         "owner": "@cubism.doc.animation.movie.track.context",
         "memberKind": "method",
         "descriptor": "()Z"
+      },
+      "utilsSceneMethod": {
+        "owner": "@value:timelineUtilsOwner",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;"
       }
     },
     "animation-baking.json": {
@@ -6906,6 +6916,9 @@
       }
     },
     "model-update-skip.json": {
+      "hasConflictHints": {
+        "kind": "literal"
+      },
       "hasExternalApp": {
         "kind": "literal"
       }
@@ -15381,6 +15394,45 @@
       }
     },
     "warp-deform-edit-acceleration.json": {
+      "actionLegacyHelperCall": {
+        "owner": "@value:actionLegacyHelperOwner",
+        "memberKind": "method",
+        "descriptor": "@value:actionLegacyHelperCallDesc"
+      },
+      "actionLegacyHelperField": {
+        "owner": "@value:actionLegacyHelperOwner",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/view/context/action/z$c;",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "descriptor": "Lcom/live2d/cubism/view/context/action/y$d;"
+          }
+        }
+      },
+      "actionLegacySampleMethod": {
+        "owner": "@value:actionLegacyOwner",
+        "memberKind": "method",
+        "descriptor": "@value:actionLegacySampleDesc"
+      },
+      "actionOffsetField": {
+        "owner": "@value:actionOffsetOwner",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/view/context/action/a$a;"
+      },
+      "actionOffsetGetterDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "actionOffsetGetterMethod": {
+        "owner": "@value:actionOffsetGetterOwner",
+        "memberKind": "method",
+        "descriptor": "@value:actionOffsetGetterDesc"
+      },
+      "hasActionLegacyTransform": {
+        "kind": "literal"
+      },
+      "hasActionOffsetFloats": {
+        "kind": "literal"
+      },
       "legacyOverlayModel": {
         "kind": "literal"
       },

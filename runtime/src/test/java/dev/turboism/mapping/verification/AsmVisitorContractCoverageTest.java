@@ -65,8 +65,10 @@ final class AsmVisitorContractCoverageTest {
             Set.of("resolveExpected", "readObserved", "matches", "methodShapeSpecs");
 
     /** Contract-infrastructure helpers that scan or weave bytecode on behalf of contract-bound callers. */
-    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS =
-            Set.of("optimization/BufferedRandomAccessPatchScaffold.java", "optimization/DynamicLocalAllocator.java");
+    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS = Set.of(
+            "optimization/BufferedRandomAccessPatchScaffold.java",
+            "optimization/DynamicLocalAllocator.java",
+            "optimization/VerbatimInstructionReplay.java");
 
     /**
      * Test-side contract bindings for companion {@code ClassWriter} bridges and static emitter
@@ -117,6 +119,12 @@ final class AsmVisitorContractCoverageTest {
                         + report.invalidContractReferences());
 
         final BaselineData baseline = readBaselineData(BASELINE_PATH);
+        assertTrue(
+                baseline.uncoveredAsmVisitors().isEmpty()
+                        && baseline.undeclaredEmittedCallees().isEmpty()
+                        && baseline.undeclaredEmittedFields().isEmpty()
+                        && baseline.unresolvableEmittedMembers().isEmpty(),
+                "Zero-exemption mode requires all coverage baseline exemption lists to remain empty: " + baseline);
         final RatchetResult visitorRatchet = evaluateRatchet(report.uncoveredUnits(), baseline.uncoveredAsmVisitors());
         final ScanResult compatScan = new ScanResult(
                 report.totalEmitterUnits(),
@@ -127,6 +135,10 @@ final class AsmVisitorContractCoverageTest {
 
         final EmissionRatchetResult emissionRatchet = evaluateEmissionRatchet(report, baseline);
         assertTrue(emissionRatchet.isSuccess(), emissionRatchet.formatFailureSummary(report));
+        assertTrue(
+                report.unresolvableEmittedMembers().isEmpty(),
+                "Zero-exemption mode requires zero unresolvable emitted members: "
+                        + report.unresolvableEmittedMembers());
     }
 
     @Test
@@ -458,6 +470,199 @@ final class AsmVisitorContractCoverageTest {
                 "Unexpected unresolvable: " + scan.unresolvableEmittedMembers());
         assertTrue(
                 scan.undeclaredEmittedCallees().isEmpty(), "Unexpected undeclared: " + scan.undeclaredEmittedCallees());
+    }
+
+    @Test
+    void verbatimInstructionReplayAcceptsExactForwardingAndRejectsTamperingOrMisplacedCalls() throws Exception {
+        final String replayOwner = "dev/turboism/adapter/cubism/optimization/VerbatimInstructionReplay";
+        final String methodReplayDesc =
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)" + "Ljava/util/function/Consumer;";
+        final String delegatedMethodReplayDesc =
+                "(Lorg/objectweb/asm/MethodVisitor;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V";
+        final String fieldReplayDesc =
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/function/Consumer;";
+
+        // 1. Valid verbatim forwarding inside visitMethodInsn & visitFieldInsn -> passes with 0 findings.
+        final Path validDir = Files.createDirectories(tempDir.resolve("verbatim-valid"));
+        final Path validPkg = Files.createDirectories(validDir.resolve("replay"));
+        final ClassWriter validCw = new ClassWriter(0);
+        validCw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_FINAL,
+                "dev/turboism/adapter/cubism/replay/ValidReplayVisitor",
+                null,
+                "org/objectweb/asm/MethodVisitor",
+                null);
+        validCw.visitSource("ValidReplayVisitor.java", null);
+        writeContractLoadClinit(validCw, "replay-contract");
+
+        final MethodVisitor validMethod = validCw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        validMethod.visitCode();
+        validMethod.visitVarInsn(Opcodes.ILOAD, 1);
+        validMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        validMethod.visitVarInsn(Opcodes.ALOAD, 3);
+        validMethod.visitVarInsn(Opcodes.ALOAD, 4);
+        validMethod.visitVarInsn(Opcodes.ILOAD, 5);
+        validMethod.visitMethodInsn(Opcodes.INVOKESTATIC, replayOwner, "methodInsn", methodReplayDesc, false);
+        validMethod.visitInsn(Opcodes.POP);
+        validMethod.visitVarInsn(Opcodes.ALOAD, 0);
+        validMethod.visitFieldInsn(
+                Opcodes.GETFIELD, "org/objectweb/asm/MethodVisitor", "mv", "Lorg/objectweb/asm/MethodVisitor;");
+        validMethod.visitVarInsn(Opcodes.ILOAD, 1);
+        validMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        validMethod.visitVarInsn(Opcodes.ALOAD, 3);
+        validMethod.visitVarInsn(Opcodes.ALOAD, 4);
+        validMethod.visitVarInsn(Opcodes.ILOAD, 5);
+        validMethod.visitMethodInsn(Opcodes.INVOKESTATIC, replayOwner, "methodInsn", delegatedMethodReplayDesc, false);
+        validMethod.visitInsn(Opcodes.RETURN);
+        validMethod.visitMaxs(7, 6);
+        validMethod.visitEnd();
+
+        final MethodVisitor validField = validCw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "visitFieldInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                null,
+                null);
+        validField.visitCode();
+        validField.visitVarInsn(Opcodes.ILOAD, 1);
+        validField.visitVarInsn(Opcodes.ALOAD, 2);
+        validField.visitVarInsn(Opcodes.ALOAD, 3);
+        validField.visitVarInsn(Opcodes.ALOAD, 4);
+        validField.visitMethodInsn(Opcodes.INVOKESTATIC, replayOwner, "fieldInsn", fieldReplayDesc, false);
+        validField.visitInsn(Opcodes.POP);
+        validField.visitInsn(Opcodes.RETURN);
+        validField.visitMaxs(5, 5);
+        validField.visitEnd();
+        validCw.visitEnd();
+        Files.write(validPkg.resolve("ValidReplayVisitor.class"), validCw.toByteArray());
+
+        final var emptyDecls = Map.of("replay-contract", AsmEmissionContractScanner.ContractMemberDeclarations.EMPTY);
+        final var validScan = AsmEmissionContractScanner.scan(
+                validDir,
+                Set.of(),
+                Map.of(),
+                Set.of("replay-contract"),
+                emptyDecls,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertTrue(
+                validScan.unresolvableEmittedMembers().isEmpty(),
+                "Expected valid verbatim replay to have 0 unresolvable members: "
+                        + validScan.unresolvableEmittedMembers());
+        assertTrue(validScan.undeclaredEmittedCallees().isEmpty());
+        assertTrue(validScan.undeclaredEmittedFields().isEmpty());
+
+        // 2. Tampering with owner, name, or desc OR calling outside matching override -> must fail!
+        final Path badDir = Files.createDirectories(tempDir.resolve("verbatim-invalid"));
+        final Path badPkg = Files.createDirectories(badDir.resolve("replay"));
+        final ClassWriter badCw = new ClassWriter(0);
+        badCw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_FINAL,
+                "dev/turboism/adapter/cubism/replay/TamperedReplayVisitor",
+                null,
+                "org/objectweb/asm/MethodVisitor",
+                null);
+        badCw.visitSource("TamperedReplayVisitor.java", null);
+        writeContractLoadClinit(badCw, "replay-contract");
+
+        // Tampered owner, tampered name, tampered desc, and cross-override fieldInsn inside visitMethodInsn.
+        final MethodVisitor badMethod = badCw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        badMethod.visitCode();
+        // (a) Tampered owner
+        badMethod.visitVarInsn(Opcodes.ILOAD, 1);
+        badMethod.visitLdcInsn("com/live2d/TamperedOwner");
+        badMethod.visitVarInsn(Opcodes.ALOAD, 3);
+        badMethod.visitVarInsn(Opcodes.ALOAD, 4);
+        badMethod.visitVarInsn(Opcodes.ILOAD, 5);
+        badMethod.visitMethodInsn(Opcodes.INVOKESTATIC, replayOwner, "methodInsn", methodReplayDesc, false);
+        badMethod.visitInsn(Opcodes.POP);
+        // (b) Tampered name
+        badMethod.visitVarInsn(Opcodes.ILOAD, 1);
+        badMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        badMethod.visitLdcInsn("tamperedName");
+        badMethod.visitVarInsn(Opcodes.ALOAD, 4);
+        badMethod.visitVarInsn(Opcodes.ILOAD, 5);
+        badMethod.visitMethodInsn(Opcodes.INVOKESTATIC, replayOwner, "methodInsn", methodReplayDesc, false);
+        badMethod.visitInsn(Opcodes.POP);
+        // (c) Tampered descriptor
+        badMethod.visitVarInsn(Opcodes.ILOAD, 1);
+        badMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        badMethod.visitVarInsn(Opcodes.ALOAD, 3);
+        badMethod.visitLdcInsn("()V");
+        badMethod.visitVarInsn(Opcodes.ILOAD, 5);
+        badMethod.visitMethodInsn(Opcodes.INVOKESTATIC, replayOwner, "methodInsn", methodReplayDesc, false);
+        badMethod.visitInsn(Opcodes.POP);
+        // (d) Wrong helper (fieldInsn called inside visitMethodInsn)
+        badMethod.visitVarInsn(Opcodes.ILOAD, 1);
+        badMethod.visitVarInsn(Opcodes.ALOAD, 2);
+        badMethod.visitVarInsn(Opcodes.ALOAD, 3);
+        badMethod.visitVarInsn(Opcodes.ALOAD, 4);
+        badMethod.visitMethodInsn(Opcodes.INVOKESTATIC, replayOwner, "fieldInsn", fieldReplayDesc, false);
+        badMethod.visitInsn(Opcodes.POP);
+        badMethod.visitInsn(Opcodes.RETURN);
+        badMethod.visitMaxs(6, 6);
+        badMethod.visitEnd();
+
+        // (e) Calling VerbatimInstructionReplay.methodInsn from a non-visitMethodInsn method (helper)
+        final MethodVisitor misplaced = badCw.visitMethod(
+                Opcodes.ACC_PRIVATE,
+                "replayLater",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        misplaced.visitCode();
+        misplaced.visitVarInsn(Opcodes.ILOAD, 1);
+        misplaced.visitVarInsn(Opcodes.ALOAD, 2);
+        misplaced.visitVarInsn(Opcodes.ALOAD, 3);
+        misplaced.visitVarInsn(Opcodes.ALOAD, 4);
+        misplaced.visitVarInsn(Opcodes.ILOAD, 5);
+        misplaced.visitMethodInsn(Opcodes.INVOKESTATIC, replayOwner, "methodInsn", methodReplayDesc, false);
+        misplaced.visitInsn(Opcodes.POP);
+        misplaced.visitInsn(Opcodes.RETURN);
+        misplaced.visitMaxs(6, 6);
+        misplaced.visitEnd();
+        badCw.visitEnd();
+        Files.write(badPkg.resolve("TamperedReplayVisitor.class"), badCw.toByteArray());
+
+        final var badScan = AsmEmissionContractScanner.scan(
+                badDir,
+                Set.of(),
+                Map.of(),
+                Set.of("replay-contract"),
+                emptyDecls,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertEquals(
+                Set.of(
+                        "replay/TamperedReplayVisitor.java#TamperedReplayVisitor.replayLater [METHOD owner=? name=? desc=?] x1",
+                        "replay/TamperedReplayVisitor.java#TamperedReplayVisitor.visitMethodInsn [FIELD owner=? name=? desc=?] x1",
+                        "replay/TamperedReplayVisitor.java#TamperedReplayVisitor.visitMethodInsn [METHOD owner=? name=? desc=()V] x1",
+                        "replay/TamperedReplayVisitor.java#TamperedReplayVisitor.visitMethodInsn [METHOD owner=? name=tamperedName desc=?] x1",
+                        "replay/TamperedReplayVisitor.java#TamperedReplayVisitor.visitMethodInsn [METHOD owner=com/live2d/TamperedOwner name=? desc=?] x1"),
+                badScan.unresolvableEmittedMembers(),
+                "Expected all 5 tampered or misplaced VerbatimInstructionReplay calls to be rejected");
+    }
+
+    private static void writeContractLoadClinit(final ClassWriter cw, final String contractId) {
+        final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+        clinit.visitCode();
+        clinit.visitLdcInsn(contractId);
+        clinit.visitMethodInsn(
+                Opcodes.INVOKESTATIC, CONTRACT_TABLE_OWNER, CONTRACT_LOAD_METHOD, CONTRACT_LOAD_DESC, false);
+        clinit.visitInsn(Opcodes.POP);
+        clinit.visitInsn(Opcodes.RETURN);
+        clinit.visitMaxs(1, 0);
+        clinit.visitEnd();
     }
 
     static Path resolveCompiledAdapterCubismRoot() throws URISyntaxException {

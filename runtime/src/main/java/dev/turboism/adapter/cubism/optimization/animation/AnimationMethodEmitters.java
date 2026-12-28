@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.animation;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -171,9 +172,20 @@ final class AnimationMethodEmitters {
     static void emitTimelineStatusTimecodeFastPath(
             final MethodVisitor mv,
             final int classVersion,
+            final String version,
             final UtilsTimecodeShape shape,
             final DynamicLocalAllocator locals,
             final Label fallback) {
+        final String utilsOwner = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "timelineUtilsOwner");
+        final String sceneMethod =
+                TargetClassTable.baselineValue(AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "utilsSceneMethod");
+        final String timelineFrameMethod = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "timelineFrameMethod");
+        final String logOwner =
+                TargetClassTable.value(AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "utilsLogOwner");
+        final String lambdaOwner = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, version, "utilsLambdaOwner");
         final Label popTc = new Label();
         final Label popPad = new Label();
         final Label nullScene = new Label();
@@ -197,12 +209,7 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ASTORE, locPadHandle);
 
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL,
-                shape.utilsOwner(),
-                shape.sceneMethod(),
-                "()L" + SCENE_SOURCE_OWNER + ";",
-                false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, utilsOwner, sceneMethod, "()L" + SCENE_SOURCE_OWNER + ";", false);
         mv.visitInsn(Opcodes.DUP);
         mv.visitJumpInsn(Opcodes.IFNULL, nullScene);
         mv.visitVarInsn(Opcodes.ASTORE, locScene);
@@ -223,7 +230,7 @@ final class AnimationMethodEmitters {
                 "getTimelineInfo",
                 "()L" + CORE_TIMELINE_INFO_OWNER + ";",
                 false);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CORE_TIMELINE_INFO_OWNER, shape.timelineFrameMethod(), "()I", false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CORE_TIMELINE_INFO_OWNER, timelineFrameMethod, "()I", false);
         mv.visitVarInsn(Opcodes.ISTORE, locFrame);
 
         mv.visitVarInsn(Opcodes.ALOAD, locMovie);
@@ -278,20 +285,17 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ASTORE, locFrameStr);
 
         mv.visitFieldInsn(
-                Opcodes.GETSTATIC,
-                shape.logOwner(),
-                OptimizationAnimationHostNames.LOG_FIELD_A,
-                "L" + shape.logOwner() + ";");
-        mv.visitTypeInsn(Opcodes.NEW, shape.lambdaOwner());
+                Opcodes.GETSTATIC, logOwner, OptimizationAnimationHostNames.LOG_FIELD_A, "L" + logOwner + ";");
+        mv.visitTypeInsn(Opcodes.NEW, lambdaOwner);
         mv.visitInsn(Opcodes.DUP);
         mv.visitVarInsn(Opcodes.ALOAD, locTimeStr);
         mv.visitVarInsn(Opcodes.ALOAD, locFrameStr);
         mv.visitMethodInsn(
-                Opcodes.INVOKESPECIAL, shape.lambdaOwner(), "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", false);
+                Opcodes.INVOKESPECIAL, lambdaOwner, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", false);
         mv.visitTypeInsn(Opcodes.CHECKCAST, "kotlin/jvm/functions/Function0");
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                shape.logOwner(),
+                logOwner,
                 OptimizationAnimationHostNames.LOG_METHOD_C,
                 "(Lkotlin/jvm/functions/Function0;)V",
                 false);
@@ -317,6 +321,17 @@ final class AnimationMethodEmitters {
             final boolean forFa,
             final DynamicLocalAllocator locals,
             final Label exitLabel) {
+        final String trackContextOwner = TargetClassTable.value(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, target.version(), "trackContextOwner");
+        final String setupTransformDesc = "(L" + AnimationAccelerationTarget.FRAME_TIME_OWNER + ";L"
+                + TRACK_INSTANCE_BASE_OWNER + ";L" + trackContextOwner + ";)V";
+        final String updateForFaDesc = "(Lcom/live2d/cubism/view/context/CEViewContext;L"
+                + AnimationAccelerationTarget.FRAME_TIME_OWNER
+                + ";L"
+                + trackContextOwner
+                + ";Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V";
+        final String updateTestImplDesc = "(Lcom/live2d/cubism/view/context/CEViewContext;L"
+                + AnimationAccelerationTarget.FRAME_TIME_OWNER + ";L" + trackContextOwner + ";)V";
         final int locList = locals.allocateRef();
         final int locIdx = locals.allocateInt();
         final int locSize = locals.allocateInt();
@@ -381,8 +396,7 @@ final class AnimationMethodEmitters {
                     Opcodes.INVOKESPECIAL,
                     AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                     "setupTransform__testImpl",
-                    "(L" + AnimationAccelerationTarget.FRAME_TIME_OWNER + ";L" + TRACK_INSTANCE_BASE_OWNER + ";L"
-                            + target.trackContextOwner() + ";)V",
+                    setupTransformDesc,
                     false);
 
             final Label notGroup = new Label();
@@ -400,7 +414,7 @@ final class AnimationMethodEmitters {
                     Opcodes.INVOKEVIRTUAL,
                     AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                     AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
-                    target.updateTrackInstanceForFaDescriptor(),
+                    updateForFaDesc,
                     false);
             mv.visitJumpInsn(Opcodes.GOTO, nextItem);
 
@@ -413,14 +427,14 @@ final class AnimationMethodEmitters {
                     Opcodes.INVOKEVIRTUAL,
                     TRACK_INSTANCE_BASE_OWNER,
                     AnimationAccelerationTarget.updateTrackInstanceTestImplMethod(),
-                    target.updateTrackInstanceTestImplDescriptor(),
+                    updateTestImplDesc,
                     false);
         } else {
             final Label doProcess = new Label();
             mv.visitVarInsn(Opcodes.ALOAD, 3);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
-                    target.trackContextOwner(),
+                    trackContextOwner,
                     AnimationAccelerationTarget.TRACK_CONTEXT_ENABLED_METHOD,
                     "()Z",
                     false);
@@ -441,8 +455,7 @@ final class AnimationMethodEmitters {
                     Opcodes.INVOKESPECIAL,
                     AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                     "setupTransform__testImpl",
-                    "(L" + AnimationAccelerationTarget.FRAME_TIME_OWNER + ";L" + TRACK_INSTANCE_BASE_OWNER + ";L"
-                            + target.trackContextOwner() + ";)V",
+                    setupTransformDesc,
                     false);
             mv.visitVarInsn(Opcodes.ALOAD, locChild);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
@@ -452,7 +465,7 @@ final class AnimationMethodEmitters {
                     Opcodes.INVOKEVIRTUAL,
                     TRACK_INSTANCE_BASE_OWNER,
                     AnimationAccelerationTarget.updateTrackInstanceTestImplMethod(),
-                    target.updateTrackInstanceTestImplDescriptor(),
+                    updateTestImplDesc,
                     false);
         }
 
@@ -1606,11 +1619,13 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ILOAD, locPy);
         mv.visitVarInsn(Opcodes.ALOAD, locPt);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.BEZIER_PT_OWNER, "getPos", "()I", false);
+        final String getPointColorDesc = TargetClassTable.baselineValue(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "drawCurveGetPointColorDesc");
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
                 "drawCurve$getPointColor",
-                shape.getPointColorDescriptor(),
+                getPointColorDesc,
                 false);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
@@ -1654,11 +1669,13 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ALOAD, locPt);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.BEZIER_PT_OWNER, "getPos", "()I", false);
         mv.visitVarInsn(Opcodes.ILOAD, locSel);
+        final String getPointTextColorDesc = TargetClassTable.baselineValue(
+                AnimationAccelerationTarget.TARGET_CLASSES_RESOURCE, "drawCurveGetPointTextColorDesc");
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
                 "drawCurve$getPointTextColor",
-                shape.getPointTextColorDescriptor(),
+                getPointTextColorDesc,
                 false);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,

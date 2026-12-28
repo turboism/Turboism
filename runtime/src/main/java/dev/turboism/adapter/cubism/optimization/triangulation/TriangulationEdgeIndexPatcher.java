@@ -601,15 +601,15 @@ public final class TriangulationEdgeIndexPatcher {
 
     /** Emits {@code aload_v; l.<getter>(); TriPoint.getIndex()} for the vertex getters a/b/c. */
     private static void emitVertexIndices(final MethodVisitor mv, final int variable) {
-        for (final String getter : new String[] {
-            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_A,
-            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_B,
-            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_C
-        }) {
-            mv.visitVarInsn(Opcodes.ALOAD, variable);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, TRIANGLE, getter, "()" + POINT_DESC, false);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
-        }
+        emitVertexIndex(mv, variable, OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_A);
+        emitVertexIndex(mv, variable, OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_B);
+        emitVertexIndex(mv, variable, OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_C);
+    }
+
+    private static void emitVertexIndex(final MethodVisitor mv, final int variable, final String getter) {
+        mv.visitVarInsn(Opcodes.ALOAD, variable);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, TRIANGLE, getter, "()" + POINT_DESC, false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
     }
 
     /**

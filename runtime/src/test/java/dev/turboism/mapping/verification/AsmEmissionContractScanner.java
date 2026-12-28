@@ -74,6 +74,15 @@ final class AsmEmissionContractScanner {
     private static final String MAKE_CONCAT_WITH_CONSTANTS = "makeConcatWithConstants";
     private static final String VISIT_METHOD_INSN_DESC = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V";
     private static final String VISIT_FIELD_INSN_DESC = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
+    private static final String VERBATIM_REPLAY_OWNER =
+            "dev/turboism/adapter/cubism/optimization/VerbatimInstructionReplay";
+    private static final String VERBATIM_METHOD_INSN_DESC =
+            "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/util/function/Consumer;";
+    private static final String VERBATIM_METHOD_INSN_DELEGATE_DESC =
+            "(Lorg/objectweb/asm/MethodVisitor;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)"
+                    + "Ljava/lang/Runnable;";
+    private static final String VERBATIM_FIELD_INSN_DESC =
+            "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/function/Consumer;";
     private static final String TURBOISM_SYNTHETIC_PREFIX = "turboism$";
     private static final int CONSTANT_FIXPOINT_PASSES = 8;
     private static final int MAX_DOMAIN_SIZE = 64;
@@ -86,6 +95,9 @@ final class AsmEmissionContractScanner {
     private static final Object UNKNOWN = new Object();
     private static final Object NULL_VALUE = new Object();
     private static final Object NON_HOST_GENERATED_OWNER = new Object();
+    private static final Object VERBATIM_OWNER_PARAM = new Object();
+    private static final Object VERBATIM_NAME_PARAM = new Object();
+    private static final Object VERBATIM_DESC_PARAM = new Object();
 
     private AsmEmissionContractScanner() {}
 
@@ -866,11 +878,26 @@ final class AsmEmissionContractScanner {
             }
             final MethodKey key = new MethodKey(internalName, mh.name(), mh.descriptor());
             final Set<String> initialActiveVersions = state.effectiveActiveVersions(key, mh.access());
+            final boolean isVisitMethodOverride = (mh.access() & Opcodes.ACC_STATIC) == 0
+                    && "visitMethodInsn".equals(mh.name())
+                    && VISIT_METHOD_INSN_DESC.equals(mh.descriptor());
+            final boolean isVisitFieldOverride = (mh.access() & Opcodes.ACC_STATIC) == 0
+                    && "visitFieldInsn".equals(mh.name())
+                    && VISIT_FIELD_INSN_DESC.equals(mh.descriptor());
             final List<Map<Integer, Object>> initialContexts = buildInitialLocalContexts(key, mh.access(), state);
             // Track unresolvable site keys per call-site index within this method so specializing
             // across N call contexts does not artificially multiply an unresolvable site count by N.
             final Map<String, Integer> maxUnresolvableInMethod = new TreeMap<>();
-            for (final Map<Integer, Object> initLocals : initialContexts) {
+            for (final Map<Integer, Object> baseInitLocals : initialContexts) {
+                final Map<Integer, Object> initLocals;
+                if (isVisitMethodOverride || isVisitFieldOverride) {
+                    initLocals = new HashMap<>(baseInitLocals);
+                    initLocals.put(2, VERBATIM_OWNER_PARAM);
+                    initLocals.put(3, VERBATIM_NAME_PARAM);
+                    initLocals.put(4, VERBATIM_DESC_PARAM);
+                } else {
+                    initLocals = baseInitLocals;
+                }
                 final Map<String, Integer> contextUnresolvable = new TreeMap<>();
                 runSingleMethodVisitor(
                         reader,
@@ -914,19 +941,54 @@ final class AsmEmissionContractScanner {
                                     return;
                                 }
 
-                                final boolean isEmitMethod = "visitMethodInsn".equals(name)
-                                        && VISIT_METHOD_INSN_DESC.equals(desc)
+                                final boolean isVerbatimMethod = opcode == Opcodes.INVOKESTATIC
+                                        && VERBATIM_REPLAY_OWNER.equals(owner)
+                                        && "methodInsn".equals(name)
+                                        && VERBATIM_METHOD_INSN_DESC.equals(desc)
                                         && callArgs.length == 5;
-                                final boolean isEmitField = "visitFieldInsn".equals(name)
-                                        && VISIT_FIELD_INSN_DESC.equals(desc)
+                                final boolean isVerbatimMethodDelegate = opcode == Opcodes.INVOKESTATIC
+                                        && VERBATIM_REPLAY_OWNER.equals(owner)
+                                        && "methodInsn".equals(name)
+                                        && VERBATIM_METHOD_INSN_DELEGATE_DESC.equals(desc)
+                                        && callArgs.length == 6;
+                                final boolean isVerbatimField = opcode == Opcodes.INVOKESTATIC
+                                        && VERBATIM_REPLAY_OWNER.equals(owner)
+                                        && "fieldInsn".equals(name)
+                                        && VERBATIM_FIELD_INSN_DESC.equals(desc)
                                         && callArgs.length == 4;
+
+                                final boolean isEmitMethod = ("visitMethodInsn".equals(name)
+                                                && VISIT_METHOD_INSN_DESC.equals(desc)
+                                                && callArgs.length == 5)
+                                        || isVerbatimMethod
+                                        || isVerbatimMethodDelegate;
+                                final boolean isEmitField = ("visitFieldInsn".equals(name)
+                                                && VISIT_FIELD_INSN_DESC.equals(desc)
+                                                && callArgs.length == 4)
+                                        || isVerbatimField;
                                 if (!isEmitMethod && !isEmitField) {
                                     return;
                                 }
 
-                                final Object ownerVal = callArgs[1];
-                                final Object nameVal = callArgs[2];
-                                final Object descVal = callArgs[3];
+                                final int argOffset = isVerbatimMethodDelegate ? 1 : 0;
+                                final Object ownerVal = callArgs[1 + argOffset];
+                                final Object nameVal = callArgs[2 + argOffset];
+                                final Object descVal = callArgs[3 + argOffset];
+
+                                if ((isVerbatimMethod || isVerbatimMethodDelegate)
+                                        && isVisitMethodOverride
+                                        && ownerVal == VERBATIM_OWNER_PARAM
+                                        && nameVal == VERBATIM_NAME_PARAM
+                                        && descVal == VERBATIM_DESC_PARAM) {
+                                    return;
+                                }
+                                if (isVerbatimField
+                                        && isVisitFieldOverride
+                                        && ownerVal == VERBATIM_OWNER_PARAM
+                                        && nameVal == VERBATIM_NAME_PARAM
+                                        && descVal == VERBATIM_DESC_PARAM) {
+                                    return;
+                                }
 
                                 if (ownerVal == NON_HOST_GENERATED_OWNER) {
                                     acc.hasEmittedMemberInsn = true;

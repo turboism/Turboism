@@ -1560,7 +1560,7 @@ class RenderPassTraversalArtifactTest {
                                             if (value instanceof ConstantDynamic condy) {
                                                 condyKeys.add(condy.getName());
                                                 assertEquals(
-                                                        "Ljava/lang/Object;",
+                                                        "Ljava/util/concurrent/atomic/AtomicReference;",
                                                         condy.getDescriptor(),
                                                         version + ":" + sig);
                                                 for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {

@@ -13,7 +13,54 @@
       "graphHandleAnchorXMethod": "b",
       "graphHandleAnchorYMethod": "c",
       "graphHandlePositionXMethod": "d",
-      "graphHandlePositionYMethod": "e"
+      "graphHandlePositionYMethod": "e",
+      "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/F",
+      "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/v",
+      "utilsSceneMethod": "f",
+      "timelineFrameMethod": "c",
+      "utilsLogOwner": "com/live2d/util/aD",
+      "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/z",
+      "drawCurveGetPointColorDesc": "(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/live2d/type/CColor;Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor;Ljava/util/List;III)Lcom/live2d/type/CColor;",
+      "drawCurveGetPointTextColorDesc": "(Lcom/live2d/type/CColor;Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor;Ljava/util/List;IIIZ)Lcom/live2d/type/CColor;"
+    },
+    "overrides": {
+      "5.0.00..5.0.02": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/as",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.0.03..5.1.00": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/ay",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.1.01": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/az",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.1.02..5.1.03": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+        "timelineUtilsOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/aA",
+        "utilsLambdaOwner": "com/live2d/cubism/view/palette/timeline/Utils/w"
+      },
+      "5.2.00..5.2.02": {
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/aB"
+      },
+      "5.2.03": {
+        "trackContextOwner": "com/live2d/cubism/doc/animation/movie/track/H",
+        "timelineFrameMethod": "b",
+        "utilsLogOwner": "com/live2d/util/aB"
+      }
     }
   }
 }

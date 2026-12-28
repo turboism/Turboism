@@ -697,14 +697,8 @@ val reviewedCubismArtifactTest by
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.scenehandler.InputAndRenderWeavesArtifactTest"
             )
-            // WarpGridInterpolationArtifactTest.everyConfiguredReviewedArtifactRewritesWarpGridInterpolation
-            // has a pre-existing Condy AtomicReference assertion mismatch on main (#1491); exclude
-            // that method while keeping the rest of the class.
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest"
-            )
-            excludeTestsMatching(
-                "dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest.everyConfiguredReviewedArtifactRewritesWarpGridInterpolation"
             )
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessArtifactTest"
@@ -725,19 +719,14 @@ val reviewedCubismArtifactTest by
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitArtifactTest"
             )
-            // ParameterRowRepaintArtifactTest has a pre-existing reference-method mismatch on main;
-            // tracked separately rather than relaxing assertions.
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest"
+            )
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestArtifactTest"
             )
-            // RenderPassTraversalArtifactTest.entityMaterialTransformerRewritesAllVersionsOptimizesClearValuesAndVerifiesStrict
-            // has a pre-existing Condy AtomicReference descriptor assertion mismatch on main
-            // (#1491).
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalArtifactTest"
-            )
-            excludeTestsMatching(
-                "dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalArtifactTest.entityMaterialTransformerRewritesAllVersionsOptimizesClearValuesAndVerifiesStrict"
             )
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.extendedinterpolation.ExtendedInterpolationSetupArtifactTest"
@@ -779,10 +768,8 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.mapping.verification.MediaExportBytecodeSemanticVerificationTest.allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics"
             )
             includeTestsMatching("dev.turboism.automesh.host.AutoMeshFunnelReviewedArtifactsTest")
-            // AutoMeshPanelAttachReviewedArtifactsTest.everyReviewedArtifactCarriesTheAttachLookupInTheConstructor
-            // has a pre-existing Condy Properties.get assertion mismatch on main (#1491).
             includeTestsMatching(
-                "dev.turboism.automesh.host.AutoMeshPanelAttachReviewedArtifactsTest.everyReviewedArtifactDecoratesAllThreeContainers"
+                "dev.turboism.automesh.host.AutoMeshPanelAttachReviewedArtifactsTest"
             )
             includeTestsMatching("dev.turboism.automesh.host.AutoMeshFunnelElementTypeTest")
             includeTestsMatching(

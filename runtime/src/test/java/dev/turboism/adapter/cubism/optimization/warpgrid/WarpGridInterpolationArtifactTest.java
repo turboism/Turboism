@@ -856,6 +856,9 @@ class WarpGridInterpolationArtifactTest {
                         && PROPERTIES_GET_METHOD.equals(handle.getName())) {
                     return true;
                 }
+                if (arg instanceof ConstantDynamic nested && isPropertiesLookupCondy(nested)) {
+                    return true;
+                }
             }
             return false;
         }
