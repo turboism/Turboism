@@ -85,8 +85,10 @@ final class PolylineNoder {
             }
         }
 
-        @SuppressWarnings("unchecked")
-        final List<double[]>[] splits = (List<double[]>[]) new List<?>[segmentCount];
+        final List<List<double[]>> splits = new ArrayList<>(segmentCount);
+        for (int i = 0; i < segmentCount; i++) {
+            splits.add(null);
+        }
 
         if (segmentCount > 1) {
             final double cellSize = computeCellSize(ax, ay, bx, by, segmentCount);
@@ -221,7 +223,7 @@ final class PolylineNoder {
                 if (chain.isEmpty()) {
                     chain.add(new double[] {line.x(i), line.y(i)});
                 }
-                final List<double[]> points = splits[seg];
+                final List<double[]> points = splits.get(seg);
                 if (points != null) {
                     if (points.size() > 1) {
                         final double sax = ax[seg];
@@ -277,7 +279,7 @@ final class PolylineNoder {
             final double[] ayArr,
             final double[] bxArr,
             final double[] byArr,
-            final List<double[]>[] splits) {
+            final List<List<double[]>> splits) {
         final double ax = axArr[firstIndex];
         final double ay = ayArr[firstIndex];
         final double bx = bxArr[firstIndex];
@@ -315,11 +317,11 @@ final class PolylineNoder {
         }
     }
 
-    private static void addSplit(final List<double[]>[] splits, final int index, final double[] point) {
-        List<double[]> list = splits[index];
+    private static void addSplit(final List<List<double[]>> splits, final int index, final double[] point) {
+        List<double[]> list = splits.get(index);
         if (list == null) {
             list = new ArrayList<>(2);
-            splits[index] = list;
+            splits.set(index, list);
         }
         list.add(point);
     }
