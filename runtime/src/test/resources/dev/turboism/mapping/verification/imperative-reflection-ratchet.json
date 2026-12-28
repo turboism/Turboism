@@ -94,6 +94,6 @@
       "dev/turboism/ui/panel/ViewportPanelInstaller": 2,
       "dev/turboism/ui/toolbar/VerifiedVerticalToolbarHostOperations": 2
     },
-    "bootstrap": {}
+    "bootstrap": { }
   }
 }
