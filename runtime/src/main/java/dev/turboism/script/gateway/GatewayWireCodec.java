@@ -704,7 +704,7 @@ final class GatewayWireCodec {
                 ? session.invocationPermissions().currentCapabilityScope()
                 : null;
         final AutoCloseable trackedCloseable =
-                PythonSdkGatewaySession.isSessionOwnedCloseable(javaValue) ? (AutoCloseable) javaValue : null;
+                GatewaySessionRegistrations.isSessionOwnedCloseable(javaValue) ? (AutoCloseable) javaValue : null;
         final GatewayCallbackLifecycle.CallCallbackContext activeContext = callbackLifecycle.currentContext();
         final List<Integer> associatedCallbacks =
                 trackedCloseable != null && activeContext != null && !activeContext.callScopedOneShot

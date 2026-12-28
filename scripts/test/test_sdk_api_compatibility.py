@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 import re
@@ -4633,6 +4634,55 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
                 ("PY_COMPAT_POLICY_INVALID", "turboism._runtime.SdkObject.close"),
             ],
         )
+
+    def test_python_runtime_submodule_loader_fails_closed_on_missing_or_unexpected_submodule(
+        self,
+    ) -> None:
+        from sdk_api_compat_bridge import (
+            PYTHON_RUNTIME_SUBMODULE_FILENAMES,
+            resolve_python_runtime_files,
+        )
+
+        # Ensure the shared manifest matches _runtime.py's _SUBMODULES tuple exactly.
+        runtime_path = ROOT / PYTHON_RUNTIME_REL
+        runtime_tree = ast.parse(runtime_path.read_text(encoding="utf-8"))
+        submodules_tuple: tuple[str, ...] | None = None
+        for node in runtime_tree.body:
+            if (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "_SUBMODULES"
+                and isinstance(node.value, ast.Tuple)
+            ):
+                submodules_tuple = tuple(
+                    f"{elt.value}.py"
+                    for elt in node.value.elts
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                )
+                break
+        self.assertEqual(submodules_tuple, PYTHON_RUNTIME_SUBMODULE_FILENAMES)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            (tmp_dir / "_runtime.py").write_text('"""Runtime facade."""\n', encoding="utf-8")
+            for name in PYTHON_RUNTIME_SUBMODULE_FILENAMES:
+                if name != "_runtime_sandbox.py":
+                    (tmp_dir / name).write_text('"""Submodule."""\n', encoding="utf-8")
+            with self.assertRaises(FileNotFoundError) as ctx:
+                load_python_runtime_sources(tmp_dir / "_runtime.py")
+            self.assertIn("_runtime_sandbox.py", str(ctx.exception))
+
+            (tmp_dir / "_runtime_sandbox.py").write_text('"""Sandbox."""\n', encoding="utf-8")
+            loaded = resolve_python_runtime_files(tmp_dir / "_runtime.py")
+            self.assertEqual(
+                [p.name for p in loaded],
+                ["_runtime.py", *PYTHON_RUNTIME_SUBMODULE_FILENAMES],
+            )
+
+            (tmp_dir / "_runtime_extra.py").write_text('"""Extra."""\n', encoding="utf-8")
+            with self.assertRaises(ValueError) as extra_ctx:
+                resolve_python_runtime_files(tmp_dir / "_runtime.py")
+            self.assertIn("_runtime_extra.py", str(extra_ctx.exception))
 
 
 if __name__ == "__main__":

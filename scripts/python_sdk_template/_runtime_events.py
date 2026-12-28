@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import inspect
 import re
-import sys
 import types
 from collections.abc import Callable
 from typing import Any
@@ -18,6 +17,7 @@ from ._runtime_handles import (
 )
 from ._runtime_state import (
     _THREAD_STATE,
+    _get_facade_globals,
     _warn_once_missing_capability,
 )
 from ._runtime_wire import (
@@ -166,9 +166,9 @@ _KNOWN_EVENT_TYPES_CACHE: frozenset[str] | None | bool = False
 def _load_known_event_types() -> frozenset[str] | None:
     """Loads the build-time generated set of admitted ``TurboismEvent`` binary type names if available."""
     global _KNOWN_EVENT_TYPES_CACHE  # noqa: PLW0603
-    rt_mod = sys.modules.get("turboism._runtime")
-    if rt_mod is not None and "_KNOWN_EVENT_TYPES_CACHE" in rt_mod.__dict__:
-        facade_cache = rt_mod.__dict__["_KNOWN_EVENT_TYPES_CACHE"]
+    facade_globals = _get_facade_globals()
+    if facade_globals is not None and "_KNOWN_EVENT_TYPES_CACHE" in facade_globals:
+        facade_cache = facade_globals["_KNOWN_EVENT_TYPES_CACHE"]
         if facade_cache is not _KNOWN_EVENT_TYPES_CACHE:
             _KNOWN_EVENT_TYPES_CACHE = facade_cache
     if _KNOWN_EVENT_TYPES_CACHE is not False:
@@ -179,14 +179,14 @@ def _load_known_event_types() -> frozenset[str] | None:
         raw_types = getattr(_dispatch_table, "EVENT_TYPES", None)
         if isinstance(raw_types, (frozenset, set, tuple, list)) and raw_types:
             _KNOWN_EVENT_TYPES_CACHE = frozenset(str(item) for item in raw_types)
-            if rt_mod is not None:
-                rt_mod.__dict__["_KNOWN_EVENT_TYPES_CACHE"] = _KNOWN_EVENT_TYPES_CACHE
+            if facade_globals is not None:
+                facade_globals["_KNOWN_EVENT_TYPES_CACHE"] = _KNOWN_EVENT_TYPES_CACHE
             return _KNOWN_EVENT_TYPES_CACHE
     except Exception:  # noqa: BLE001
         pass
     _KNOWN_EVENT_TYPES_CACHE = None
-    if rt_mod is not None:
-        rt_mod.__dict__["_KNOWN_EVENT_TYPES_CACHE"] = None
+    if facade_globals is not None:
+        facade_globals["_KNOWN_EVENT_TYPES_CACHE"] = None
     return None
 
 

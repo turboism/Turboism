@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 import threading
 import warnings
 from typing import TYPE_CHECKING, Any
@@ -31,6 +30,18 @@ MAX_STREAM_CHUNK_BYTES = 4 * 1024 * 1024
 
 _GENERATED_CLASSES: dict[str, type[Any]] = {}
 _THREAD_STATE = threading.local()
+_FACADE_GLOBALS: dict[str, Any] | None = None
+
+
+def _bind_facade_globals(facade_globals: dict[str, Any]) -> None:
+    """Bind the owning ``_runtime.py`` facade globals dict for monkeypatch compatibility."""
+    global _FACADE_GLOBALS  # noqa: PLW0603
+    _FACADE_GLOBALS = facade_globals
+
+
+def _get_facade_globals() -> dict[str, Any] | None:
+    """Return the bound ``_runtime.py`` facade globals dict, if any."""
+    return _FACADE_GLOBALS
 
 
 def register_generated_class(binary_name: str, cls: type[Any]) -> None:
@@ -69,9 +80,8 @@ def script_args() -> dict[str, str]:
 
 
 def _current_connection() -> BridgeConnection:
-    rt_mod = sys.modules.get("turboism._runtime")
-    if rt_mod is not None:
-        override = rt_mod.__dict__.get("_current_connection")
+    if _FACADE_GLOBALS is not None:
+        override = _FACADE_GLOBALS.get("_current_connection")
         if override is not None and override is not _current_connection:
             return override()
     conn = getattr(_THREAD_STATE, "connection", None)

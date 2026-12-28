@@ -138,6 +138,8 @@ for _sub_mod in _LOADED_SUBMODULES.values():
             continue
         _facade_globals[_attr_name] = _attr_val
 
+_LOADED_SUBMODULES["_runtime_state"]._bind_facade_globals(_facade_globals)
+
 __all__ = [
     "BridgeConnection",
     "ClosableSdkObject",

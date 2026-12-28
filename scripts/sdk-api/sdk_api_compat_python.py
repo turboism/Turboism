@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from sdk_api_compat_bridge import resolve_python_runtime_files
 from sdk_api_compat_java import (
     MIN_DEPRECATION_MINOR_WINDOW,
     CompatPolicy,
@@ -1056,11 +1057,32 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
     stub_divergences: list[dict[str, str]] = []
 
     for mod_name, py_file in _discover_public_python_modules(pkg_root):
-        py_data = _extract_module_ast(
-            ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-        )
+        py_tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        py_data = _extract_module_ast(py_tree)
         if py_file.name == "_runtime.py":
-            sibling_submodules = sorted(py_file.parent.glob("_runtime_*.py"))
+            is_split_facade = any(
+                isinstance(node, (ast.Assign, ast.AnnAssign))
+                and (
+                    (
+                        isinstance(node, ast.Assign)
+                        and any(
+                            isinstance(t, ast.Name) and t.id == "_SUBMODULES" for t in node.targets
+                        )
+                    )
+                    or (
+                        isinstance(node, ast.AnnAssign)
+                        and isinstance(node.target, ast.Name)
+                        and node.target.id == "_SUBMODULES"
+                    )
+                )
+                for node in py_tree.body
+            )
+            has_siblings = any(p.is_file() for p in py_file.parent.glob("_runtime_*.py"))
+            sibling_submodules = (
+                resolve_python_runtime_files(py_file, require_submodules=True)[1:]
+                if (is_split_facade or has_siblings)
+                else []
+            )
             if sibling_submodules:
                 exported_names = set(py_data["exports"])
                 for sub_file in sibling_submodules:

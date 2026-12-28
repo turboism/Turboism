@@ -751,6 +751,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     public InvokeResponse handleOverloadWithMetadata(
             final String ownerBinaryName, final String memberName, final Object wireReceiver, final List<?> wireArgs)
             throws Exception {
+        Objects.requireNonNull(ownerBinaryName, "ownerBinaryName");
+        Objects.requireNonNull(memberName, "memberName");
         final ObjectHandleRegistry.ResolvedHandle resolvedReceiver =
                 invocationDispatcher.resolveWireReceiverWithScope(wireReceiver);
         final Object[] args = toArgArray(wireArgs);
@@ -961,10 +963,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     static boolean isSessionOwnedCloseableType(final Class<?> type) {
         return GatewaySessionRegistrations.isSessionOwnedCloseableType(type);
-    }
-
-    static boolean isSessionOwnedCloseable(final Object value) {
-        return GatewaySessionRegistrations.isSessionOwnedCloseable(value);
     }
 
     static boolean isUnavailableSentinel(final Object service) {

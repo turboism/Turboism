@@ -48,6 +48,10 @@ from pathlib import Path
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+_SDK_API_DIR = str(Path(__file__).resolve().parents[1] / "sdk-api")
+if _SDK_API_DIR not in sys.path:
+    sys.path.insert(0, _SDK_API_DIR)
+from sdk_api_compat_bridge import resolve_python_runtime_files
 from turboism_dev.plugin_sources import iter_plugin_main_java_files
 
 
@@ -1932,7 +1936,30 @@ def check_python_runtime_docstrings(root: Path) -> list[str]:
     runtime_file = root / PYTHON_RUNTIME_PATH
     if not runtime_file.is_file():
         return []
-    runtime_files = [runtime_file, *sorted(runtime_file.parent.glob("_runtime_*.py"))]
+    try:
+        entry_source = runtime_file.read_text(encoding="utf-8")
+        entry_tree = ast.parse(entry_source, filename=str(runtime_file))
+    except (OSError, SyntaxError) as error:
+        raise QualityToolError(f"failed to parse {PYTHON_RUNTIME_PATH}: {error}") from error
+    is_split_facade = any(
+        (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "_SUBMODULES" for t in node.targets)
+        )
+        or (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "_SUBMODULES"
+        )
+        for node in entry_tree.body
+    )
+    has_siblings = any(p.is_file() for p in runtime_file.parent.glob("_runtime_*.py"))
+    try:
+        runtime_files = resolve_python_runtime_files(
+            runtime_file, require_submodules=(is_split_facade or has_siblings)
+        )
+    except (FileNotFoundError, ValueError) as error:
+        raise QualityToolError(str(error)) from error
     failures: list[str] = []
     for candidate in runtime_files:
         rel_path = candidate.relative_to(root).as_posix()

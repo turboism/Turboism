@@ -1065,13 +1065,53 @@ def _extract_python_envelope_fields(tree: ast.Module) -> dict[str, Any]:
     }
 
 
+PYTHON_RUNTIME_SUBMODULE_FILENAMES: tuple[str, ...] = (
+    "_runtime_wire.py",
+    "_runtime_sandbox.py",
+    "_runtime_state.py",
+    "_runtime_handles.py",
+    "_runtime_streams_tx.py",
+    "_runtime_events.py",
+    "_runtime_transport.py",
+    "_runtime_worker.py",
+)
+
+
+def resolve_python_runtime_files(
+    runtime_path: Path, *, require_submodules: bool = True
+) -> list[Path]:
+    """Return ``_runtime.py`` and all expected ``_runtime_*.py`` submodules, failing closed if any are missing."""
+    if not runtime_path.is_file():
+        raise FileNotFoundError(f"Missing required Python runtime entry file: {runtime_path}")
+    if not require_submodules:
+        return [runtime_path]
+    parent = runtime_path.parent
+    expected = [parent / name for name in PYTHON_RUNTIME_SUBMODULE_FILENAMES]
+    missing = [path.name for path in expected if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"Missing required Python runtime submodule(s) in {parent}: {', '.join(missing)}"
+        )
+    expected_set = set(PYTHON_RUNTIME_SUBMODULE_FILENAMES)
+    unexpected = sorted(
+        path.name
+        for path in parent.glob("_runtime_*.py")
+        if path.is_file() and path.name not in expected_set
+    )
+    if unexpected:
+        raise ValueError(
+            f"Unexpected Python runtime submodule(s) not listed in "
+            f"PYTHON_RUNTIME_SUBMODULE_FILENAMES in {parent}: {', '.join(unexpected)}"
+        )
+    return [runtime_path, *expected]
+
+
 def load_python_runtime_sources(runtime_path: Path) -> list[str]:
-    """Read ``_runtime.py`` and any sibling ``_runtime_*.py`` template submodules in deterministic order."""
-    sources = [runtime_path.read_text(encoding="utf-8")]
-    for sub_path in sorted(runtime_path.parent.glob("_runtime_*.py")):
-        if sub_path.is_file():
-            sources.append(sub_path.read_text(encoding="utf-8"))
-    return sources
+    """Read ``_runtime.py`` and all expected sibling ``_runtime_*.py`` submodules in deterministic order."""
+    return [
+        path.read_text(encoding="utf-8")
+        for path in resolve_python_runtime_files(runtime_path, require_submodules=True)
+    ]
 
 
 def load_java_package_sources(primary_path: Path) -> str:
