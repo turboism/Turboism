@@ -1,0 +1,800 @@
+package dev.turboism.plugin.mcp.transport;
+
+import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.CapturingLogger;
+import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.FakeReadServices;
+import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.MutableObjects;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.plugin.mcp.domain.McpPromptCatalog;
+import dev.turboism.plugin.mcp.domain.McpResourceCatalog;
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
+import dev.turboism.plugin.mcp.domain.McpToolCatalog;
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpProtocolConstants;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
+import dev.turboism.test.ui.FakeDirectUiScheduler;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Unit and HTTP integration tests for orthogonal session-level MCP tool shapes, capability scopes,
+ * strict scope enforcement, domain family tools, on-demand meta-discovery, and transport parity.
+ */
+final class McpToolShapeAndScopeTest {
+
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+
+    @TempDir
+    Path stateDir;
+
+    @Test
+    void registryIndexesDomainsAndCapabilityScopesOrthogonally() {
+        final McpExecutionBridge execution = new McpExecutionBridge(FakeDirectUiScheduler.direct());
+        final McpRegisteredTool modelRead =
+                tool("turboism.model_objects.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution);
+        final McpRegisteredTool modelWrite = tool(
+                "turboism.model_objects.write",
+                McpOperationEffect.UNDOABLE_WRITE,
+                McpExecutionAffinity.UI_THREAD,
+                execution);
+        final McpRegisteredTool animRead =
+                tool("turboism.animation.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution);
+        final McpRegisteredTool animWrite = tool(
+                "turboism.animation.keyframe.write",
+                McpOperationEffect.UNDOABLE_WRITE,
+                McpExecutionAffinity.UI_THREAD,
+                execution);
+
+        final McpToolRegistry registry = new McpToolRegistry(List.of(modelRead, modelWrite, animRead, animWrite));
+
+        assertEquals(Set.of("model_objects", "animation"), registry.domains());
+        assertEquals(2, registry.registrationsByDomain("model_objects").size());
+        assertEquals(2, registry.registrationsByDomain("animation").size());
+        assertTrue(registry.registrationsByDomain("unknown").isEmpty());
+
+        assertEquals("model_objects", modelRead.domain());
+        assertEquals("animation", animWrite.domain());
+        assertTrue(modelRead.matchesScope(McpCapabilityScope.READ_ONLY));
+        assertFalse(modelWrite.matchesScope(McpCapabilityScope.READ_ONLY));
+        assertTrue(modelWrite.matchesScope(McpCapabilityScope.MODELING));
+        assertFalse(modelWrite.matchesScope(McpCapabilityScope.ANIMATION));
+        assertTrue(animWrite.matchesScope(McpCapabilityScope.ANIMATION));
+        assertFalse(animWrite.matchesScope(McpCapabilityScope.MODELING));
+
+        assertEquals(
+                2, registry.registrationsForScope(McpCapabilityScope.READ_ONLY).size());
+        assertEquals(
+                2, registry.registrationsForScope(McpCapabilityScope.MODELING).size());
+        assertEquals(
+                2, registry.registrationsForScope(McpCapabilityScope.ANIMATION).size());
+        assertEquals(4, registry.registrationsForScope(McpCapabilityScope.ALL).size());
+    }
+
+    @Test
+    void protocolProjectsMinimalGroupedAndFlatShapesWithPortableNamesAndMetaDiscovery() {
+        final McpExecutionBridge execution = new McpExecutionBridge(FakeDirectUiScheduler.direct());
+        final AtomicInteger writeCalls = new AtomicInteger();
+        final McpToolCatalog catalog = McpToolCatalog.of(List.of(
+                tool("turboism.capabilities.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                tool("turboism.model_objects.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                countingWriteTool(
+                        "turboism.model_objects.write", McpExecutionAffinity.UI_THREAD, execution, writeCalls),
+                tool("turboism.animation.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                countingWriteTool(
+                        "turboism.animation.keyframe.write", McpExecutionAffinity.UI_THREAD, execution, writeCalls)));
+        final McpProtocol protocol =
+                McpProtocol.forCatalogs(catalog, McpResourceCatalog.empty(), McpPromptCatalog.defaults());
+
+        // Default (flat + all) exposes all 5 underlying tools
+        final List<Map<String, Object>> flatAll = listedTools(protocol.handle(listToolsRequest(1), "s1"));
+        assertEquals(5, flatAll.size());
+
+        // Minimal + all exposes core read tools (capabilities.read, model_objects.read) + 3 meta-tools = 5
+        final McpSessionToolPolicy minimalAll =
+                new McpSessionToolPolicy(McpToolShape.MINIMAL, McpCapabilityScope.ALL, false);
+        final List<Map<String, Object>> minimalTools =
+                listedTools(protocol.handle(listToolsRequest(2), "s2", false, minimalAll, false));
+        final List<String> minimalNames = toolNames(minimalTools);
+        assertEquals(
+                List.of(
+                        "turboism.capabilities.read",
+                        "turboism.model_objects.read",
+                        "turboism.catalog.list_operations",
+                        "turboism.catalog.get_operation",
+                        "turboism.catalog.call"),
+                minimalNames);
+
+        // Grouped + animation exposes animation-scoped core (capabilities.read), animation family, and 3 meta-tools
+        final McpSessionToolPolicy groupedAnim =
+                new McpSessionToolPolicy(McpToolShape.GROUPED, McpCapabilityScope.ANIMATION, false);
+        final List<Map<String, Object>> groupedAnimTools =
+                listedTools(protocol.handle(listToolsRequest(3), "s3", false, groupedAnim, false));
+        final List<String> groupedAnimNames = toolNames(groupedAnimTools);
+        assertTrue(groupedAnimNames.contains("turboism.capabilities.read"));
+        assertTrue(groupedAnimNames.contains("turboism.family.animation"));
+        assertFalse(groupedAnimNames.contains("turboism.family.model_objects"));
+        assertTrue(groupedAnimNames.contains("turboism.catalog.list_operations"));
+        assertTrue(groupedAnimNames.contains("turboism.catalog.get_operation"));
+        assertTrue(groupedAnimNames.contains("turboism.catalog.call"));
+
+        // Portable names convert core, family, and catalog meta-tools to underscore names and dispatch back
+        final List<Map<String, Object>> portableGrouped =
+                listedTools(protocol.handle(listToolsRequest(4), "s4", true, groupedAnim, false));
+        final List<String> portableNames = toolNames(portableGrouped);
+        assertTrue(portableNames.stream().noneMatch(name -> name.contains(".")));
+        assertTrue(portableNames.contains("turboism_family_animation"));
+        assertTrue(portableNames.contains("turboism_catalog_list_operations"));
+        assertTrue(portableNames.contains("turboism_catalog_get_operation"));
+        assertTrue(portableNames.contains("turboism_catalog_call"));
+
+        // Invoke family tool via portable name
+        final Map<String, Object> familyResp = result(protocol.handle(
+                toolCallRequest(
+                        5,
+                        "turboism_family_animation",
+                        Map.of("op", "keyframe.write", "request", Map.of("value", "a"))),
+                "s4",
+                true,
+                groupedAnim,
+                false));
+        assertFalse(Boolean.TRUE.equals(familyResp.get("isError")));
+        assertEquals(1, writeCalls.get());
+
+        // Non-strict scope permits on-demand cross-domain invocation via turboism_catalog_call
+        final Map<String, Object> crossDomainResp = result(protocol.handle(
+                toolCallRequest(
+                        6,
+                        "turboism_catalog_call",
+                        Map.of("operation", "turboism_model_objects_write", "arguments", Map.of("value", "b"))),
+                "s4",
+                true,
+                groupedAnim,
+                false));
+        assertFalse(Boolean.TRUE.equals(crossDomainResp.get("isError")));
+        assertEquals(2, writeCalls.get());
+
+        // Meta-discovery list_operations & get_operation work with portable names and readOnly filtering
+        final Map<String, Object> listedOps = structured(protocol.handle(
+                toolCallRequest(7, "turboism_catalog_list_operations", Map.of("query", "animation")),
+                "s4",
+                true,
+                groupedAnim,
+                true));
+        assertEquals(1, ((Number) listedOps.get("total")).intValue());
+        assertEquals(true, listedOps.get("readOnly"));
+
+        final Map<String, Object> opSchema = structured(protocol.handle(
+                toolCallRequest(8, "turboism_catalog_get_operation", Map.of("name", "turboism_animation_read")),
+                "s4",
+                true,
+                groupedAnim,
+                true));
+        assertEquals(true, opSchema.get("ok"));
+        assertEquals("turboism.animation.read", opSchema.get("name"));
+        assertNotNull(opSchema.get("inputSchema"));
+        assertNotNull(opSchema.get("outputSchema"));
+    }
+
+    @Test
+    void strictScopeRejectsOutOfScopeCallsAcrossDirectFamilyAndMetaDispatch() {
+        final McpExecutionBridge execution = new McpExecutionBridge(FakeDirectUiScheduler.direct());
+        final AtomicInteger writeCalls = new AtomicInteger();
+        final McpToolCatalog catalog = McpToolCatalog.of(List.of(
+                tool("turboism.model_objects.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                countingWriteTool(
+                        "turboism.model_objects.write", McpExecutionAffinity.UI_THREAD, execution, writeCalls),
+                tool("turboism.animation.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution)));
+        final McpProtocol protocol =
+                McpProtocol.forCatalogs(catalog, McpResourceCatalog.empty(), McpPromptCatalog.defaults());
+        final McpSessionToolPolicy strictAnim =
+                new McpSessionToolPolicy(McpToolShape.MINIMAL, McpCapabilityScope.ANIMATION, true);
+
+        // Direct call to out-of-scope tool rejected
+        final Map<String, Object> directErr = error(protocol.handle(
+                toolCallRequest(1, "turboism.model_objects.write", Map.of("value", "x")),
+                "s-strict",
+                false,
+                strictAnim,
+                false));
+        assertEquals(-32602, ((Number) directErr.get("code")).intValue());
+        assertEquals("SCOPE_DENIED", object(directErr.get("data")).get("code"));
+        assertTrue(String.valueOf(object(directErr.get("data")).get("recovery")).contains("X-Turboism-Tool-Scope"));
+
+        // Catalog call to out-of-scope tool rejected
+        final Map<String, Object> catalogErr = error(protocol.handle(
+                toolCallRequest(
+                        2,
+                        "turboism.catalog.call",
+                        Map.of("operation", "turboism.model_objects.write", "arguments", Map.of("value", "y"))),
+                "s-strict",
+                false,
+                strictAnim,
+                false));
+        assertEquals("SCOPE_DENIED", object(catalogErr.get("data")).get("code"));
+
+        // Family tool call to out-of-scope tool rejected
+        final Map<String, Object> familyErr = error(protocol.handle(
+                toolCallRequest(
+                        3, "turboism.family.model_objects", Map.of("op", "write", "request", Map.of("value", "z"))),
+                "s-strict",
+                false,
+                strictAnim,
+                false));
+        assertEquals("SCOPE_DENIED", object(familyErr.get("data")).get("code"));
+        assertEquals(0, writeCalls.get());
+
+        // In-scope tool succeeds
+        final Map<String, Object> allowed = result(protocol.handle(
+                toolCallRequest(4, "turboism.catalog.call", Map.of("operation", "turboism.animation.read")),
+                "s-strict",
+                false,
+                strictAnim,
+                false));
+        assertFalse(Boolean.TRUE.equals(allowed.get("isError")));
+    }
+
+    @Test
+    void productionHttpServerNegotiatesShapesScopesStrictScopeAndSecurityBoundaries() throws Exception {
+        final McpHttpServer server = McpServerLauncher.start(productionDependencies());
+        try {
+            final HttpClient client = HttpClient.newHttpClient();
+            final String token = bearer(server);
+
+            // 1. Invalid header values return HTTP 400 with JSON-RPC -32602
+            final HttpResponse<byte[]> badShape = post(
+                    client,
+                    server.endpoint(),
+                    Map.of(McpProtocolConstants.TOOL_SHAPE_HEADER, "invalid_shape"),
+                    initializeBody(1));
+            assertEquals(400, badShape.statusCode());
+            assertEquals(-32602, ((Number) errorBody(badShape).get("code")).intValue());
+
+            final HttpResponse<byte[]> badScope = post(
+                    client,
+                    server.endpoint(),
+                    Map.of(McpProtocolConstants.TOOL_SCOPE_HEADER, "unknown_scope"),
+                    initializeBody(2));
+            assertEquals(400, badScope.statusCode());
+
+            final HttpResponse<byte[]> badStrict = post(
+                    client,
+                    server.endpoint(),
+                    Map.of(McpProtocolConstants.STRICT_SCOPE_HEADER, "maybe"),
+                    initializeBody(3));
+            assertEquals(400, badStrict.statusCode());
+
+            // 2. Default (no new headers) -> flat full catalog (215 tools)
+            final String flatSession = initializeAndReady(client, server.endpoint(), Map.of());
+            final List<Map<String, Object>> flatTools = listedToolsBody(post(
+                    client, server.endpoint(), sessionHeaders(flatSession, token, Map.of()), listToolsRequest(10)));
+            final int fullCount = flatTools.size();
+            assertTrue(fullCount >= 200, "Default flat catalog should expose full tool set, got " + fullCount);
+
+            // 3. Minimal shape -> ~8-12 core + meta tools
+            final String minimalSession = initializeAndReady(
+                    client, server.endpoint(), Map.of(McpProtocolConstants.TOOL_SHAPE_HEADER, "minimal"));
+            final List<Map<String, Object>> minimalTools = listedToolsBody(post(
+                    client, server.endpoint(), sessionHeaders(minimalSession, token, Map.of()), listToolsRequest(11)));
+            assertTrue(
+                    minimalTools.size() >= 8 && minimalTools.size() <= 12,
+                    "Minimal shape should expose 8-12 tools, got " + minimalTools.size());
+
+            // 4. Grouped + animation + portable names
+            final String groupedAnimSession = initializeAndReady(
+                    client,
+                    server.endpoint(),
+                    Map.of(
+                            McpProtocolConstants.TOOL_SHAPE_HEADER, "grouped",
+                            McpProtocolConstants.TOOL_SCOPE_HEADER, "animation",
+                            McpProtocolConstants.STRICT_SCOPE_HEADER, "true"));
+            final List<Map<String, Object>> groupedPortableTools = listedToolsBody(post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(groupedAnimSession, token, Map.of(McpProtocolConstants.PORTABLE_HEADER, "true")),
+                    listToolsRequest(12)));
+            assertTrue(groupedPortableTools.size() < fullCount / 4);
+            assertTrue(toolNames(groupedPortableTools).stream().noneMatch(name -> name.contains(".")));
+            assertTrue(toolNames(groupedPortableTools).contains("turboism_family_animation"));
+            assertFalse(toolNames(groupedPortableTools).contains("turboism_family_authoring"));
+            assertTrue(toolNames(groupedPortableTools).contains("turboism_catalog_call"));
+
+            // 5. Strict scope rejects out-of-scope tool via turboism.catalog.call
+            final HttpResponse<byte[]> strictRejected = post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(groupedAnimSession, token, Map.of()),
+                    toolCallRequest(
+                            13,
+                            "turboism.catalog.call",
+                            Map.of("operation", "turboism.model_objects.read", "arguments", Map.of())));
+            assertEquals(200, strictRejected.statusCode());
+            assertEquals(
+                    "SCOPE_DENIED",
+                    object(errorBody(strictRejected).get("data")).get("code"));
+
+            // 6. Read-only interception (HTTP 403) & Bearer auth (HTTP 401) parity for family and catalog.call
+            final String groupedAllSession = initializeAndReady(
+                    client, server.endpoint(), Map.of(McpProtocolConstants.TOOL_SHAPE_HEADER, "grouped"));
+
+            // Read-only header blocks write via family tool with 403
+            final HttpResponse<byte[]> readOnlyFamily = post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(groupedAllSession, token, Map.of(McpProtocolConstants.READ_ONLY_HEADER, "true")),
+                    toolCallRequest(14, "turboism.family.model_objects", Map.of("op", "write", "request", Map.of())));
+            assertEquals(403, readOnlyFamily.statusCode());
+
+            // Read-only header blocks write via turboism.catalog.call with 403
+            final HttpResponse<byte[]> readOnlyCatalog = post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(groupedAllSession, token, Map.of(McpProtocolConstants.READ_ONLY_HEADER, "true")),
+                    toolCallRequest(
+                            15,
+                            "turboism.catalog.call",
+                            Map.of("operation", "turboism.model_objects.write", "arguments", Map.of())));
+            assertEquals(403, readOnlyCatalog.statusCode());
+
+            // Missing Bearer token blocks write via family tool with 401
+            final HttpResponse<byte[]> unauthFamily = post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(groupedAllSession, null, Map.of()),
+                    toolCallRequest(16, "turboism.family.model_objects", Map.of("op", "write", "request", Map.of())));
+            assertEquals(401, unauthFamily.statusCode());
+
+            // Missing Bearer token blocks write via turboism.catalog.call with 401
+            final HttpResponse<byte[]> unauthCatalog = post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(groupedAllSession, null, Map.of()),
+                    toolCallRequest(
+                            17,
+                            "turboism.catalog.call",
+                            Map.of("operation", "turboism.model_objects.write", "arguments", Map.of())));
+            assertEquals(401, unauthCatalog.statusCode());
+
+            // Read-only header excludes non-READ operations from tools/list and list_operations
+            final Map<String, Object> readOnlyListedOps = structuredBody(post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(groupedAllSession, token, Map.of(McpProtocolConstants.READ_ONLY_HEADER, "true")),
+                    toolCallRequest(18, "turboism.catalog.list_operations", Map.of("domain", "model_objects"))));
+            final List<?> ops = (List<?>) readOnlyListedOps.get("operations");
+            assertFalse(ops.isEmpty());
+            for (final Object rawOp : ops) {
+                assertEquals(true, object(rawOp).get("readOnly"));
+            }
+        } finally {
+            server.close();
+        }
+    }
+
+    @Test
+    void familyAndCatalogCallShareHostWorkLaneJobAwaitLaneAndWriteIdempotency() throws Exception {
+        final McpExecutionBridge execution = new McpExecutionBridge(FakeDirectUiScheduler.direct());
+        final CountDownLatch hostEntered = new CountDownLatch(1);
+        final CountDownLatch hostRelease = new CountDownLatch(1);
+        final CountDownLatch awaitEntered = new CountDownLatch(1);
+        final CountDownLatch awaitRelease = new CountDownLatch(1);
+        final AtomicInteger writeExecutions = new AtomicInteger();
+
+        final McpRegisteredTool hostTool = McpRegisteredTool.typed(
+                definition("turboism.model_objects.write", closedInputSchema("value")),
+                McpOperationEffect.UNDOABLE_WRITE,
+                McpExecutionAffinity.UI_THREAD,
+                true,
+                McpVersionSupport.unscoped(),
+                execution,
+                args -> {
+                    writeExecutions.incrementAndGet();
+                    hostEntered.countDown();
+                    try {
+                        hostRelease.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return envelope(Map.of("ok", true, "echo", args.get("value")));
+                });
+
+        final McpRegisteredTool awaitTool = McpRegisteredTool.typed(
+                definition(
+                        "turboism.atlas.result",
+                        Map.of(
+                                "type",
+                                "object",
+                                "properties",
+                                Map.of(McpJobAwait.PARAM, Map.of("type", "integer")),
+                                "additionalProperties",
+                                false)),
+                McpOperationEffect.READ,
+                McpExecutionAffinity.DIRECT,
+                false,
+                McpVersionSupport.unscoped(),
+                execution,
+                args -> {
+                    awaitEntered.countDown();
+                    try {
+                        awaitRelease.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return envelope(Map.of("ok", true));
+                });
+
+        final McpToolCatalog catalog = McpToolCatalog.of(List.of(hostTool, awaitTool));
+        final McpProtocol protocol =
+                McpProtocol.forCatalogs(catalog, McpResourceCatalog.empty(), McpPromptCatalog.defaults());
+        final McpHttpServer server = McpHttpServer.start(
+                new McpHttpServer.TransportConfig(new CapturingLogger(), stateDir, 0, 2400, false, 30),
+                () -> new McpHttpServer.Surface(
+                        protocol,
+                        catalog,
+                        new McpSessionRegistry(),
+                        new McpConnectionHistory(),
+                        new McpEventBroker(),
+                        List.of(),
+                        List.of()),
+                new McpHttpServer.StartupStage());
+
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            final HttpClient client = HttpClient.newHttpClient();
+            final String token = bearer(server);
+            final String session = initializeAndReady(
+                    client, server.endpoint(), Map.of(McpProtocolConstants.TOOL_SHAPE_HEADER, "grouped"));
+
+            // 1. waitsOnHost parity via turboism.family.model_objects
+            final Future<HttpResponse<byte[]>> hostCall = pool.submit(() -> post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(session, token, Map.of()),
+                    toolCallRequest(
+                            101,
+                            "turboism.family.model_objects",
+                            Map.of("op", "write", "request", Map.of("value", "first")))));
+            assertTrue(hostEntered.await(5, TimeUnit.SECONDS));
+            assertEquals(1, server.hostWorkInFlight(), "Family tool write must enter HOST_WORK_SLOTS");
+            hostRelease.countDown();
+            final HttpResponse<byte[]> firstResp = hostCall.get(5, TimeUnit.SECONDS);
+            assertEquals(200, firstResp.statusCode());
+            assertEquals(1, writeExecutions.get());
+
+            // 2. Write idempotency replay & conflict parity across family and turboism.catalog.call
+            final HttpResponse<byte[]> replayResp = post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(session, token, Map.of()),
+                    toolCallRequest(
+                            101,
+                            "turboism.catalog.call",
+                            Map.of(
+                                    "operation",
+                                    "turboism.model_objects.write",
+                                    "arguments",
+                                    Map.of("value", "first"))));
+            assertEquals(200, replayResp.statusCode());
+            assertEquals(1, writeExecutions.get(), "Same-id retry via catalog.call must replay without re-executing");
+
+            final HttpResponse<byte[]> conflictResp = post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(session, token, Map.of()),
+                    toolCallRequest(
+                            101,
+                            "turboism.catalog.call",
+                            Map.of(
+                                    "operation",
+                                    "turboism.model_objects.write",
+                                    "arguments",
+                                    Map.of("value", "different"))));
+            assertEquals(200, conflictResp.statusCode());
+            assertEquals(
+                    "IDEMPOTENCY_CONFLICT",
+                    object(errorBody(conflictResp).get("data")).get("code"));
+
+            // 3. awaitsJob parity via turboism.catalog.call
+            final Future<HttpResponse<byte[]>> awaitCall = pool.submit(() -> post(
+                    client,
+                    server.endpoint(),
+                    sessionHeaders(session, token, Map.of()),
+                    toolCallRequest(
+                            102,
+                            "turboism.catalog.call",
+                            Map.of(
+                                    "operation",
+                                    "turboism.atlas.result",
+                                    "arguments",
+                                    Map.of(McpJobAwait.PARAM, 2000)))));
+            assertTrue(awaitEntered.await(5, TimeUnit.SECONDS));
+            assertEquals(1, server.awaitRequestsInFlight(), "catalog.call to awaitable tool must enter awaitLane");
+            assertEquals(0, server.hostWorkInFlight());
+            awaitRelease.countDown();
+            assertEquals(200, awaitCall.get(5, TimeUnit.SECONDS).statusCode());
+        } finally {
+            pool.shutdownNow();
+            server.close();
+        }
+    }
+
+    @Test
+    void policyParsersValidateValuesAndDefaultSafely() {
+        assertEquals(McpToolShape.FLAT, McpToolShape.parse(null));
+        assertEquals(McpToolShape.FLAT, McpToolShape.parse("  "));
+        assertEquals(McpToolShape.MINIMAL, McpToolShape.parse("MINIMAL"));
+        assertEquals(McpToolShape.GROUPED, McpToolShape.parse("grouped"));
+        assertThrows(IllegalArgumentException.class, () -> McpToolShape.parse("compact"));
+
+        assertEquals(McpCapabilityScope.ALL, McpCapabilityScope.parse(null));
+        assertEquals(McpCapabilityScope.READ_ONLY, McpCapabilityScope.parse("read_only"));
+        assertEquals(McpCapabilityScope.MODELING, McpCapabilityScope.parse("MODELING"));
+        assertEquals(McpCapabilityScope.ANIMATION, McpCapabilityScope.parse("animation"));
+        assertEquals(McpCapabilityScope.AUTHORING, McpCapabilityScope.parse("authoring"));
+        assertThrows(IllegalArgumentException.class, () -> McpCapabilityScope.parse("invalid"));
+
+        assertFalse(McpSessionToolPolicy.parseStrictScope(null));
+        assertTrue(McpSessionToolPolicy.parseStrictScope("true"));
+        assertFalse(McpSessionToolPolicy.parseStrictScope("false"));
+        assertThrows(IllegalArgumentException.class, () -> McpSessionToolPolicy.parseStrictScope("yes"));
+    }
+
+    private McpServerLauncher.Dependencies productionDependencies() {
+        final FakeReadServices reads = new FakeReadServices();
+        return new McpServerLauncher.Dependencies(
+                new CapturingLogger(),
+                new MutableObjects(),
+                reads.hierarchy,
+                reads.selection,
+                reads.read,
+                reads.clipMasks,
+                reads.cubism,
+                reads.cubism.history(),
+                WorkspaceService.unavailable(),
+                WorkspaceLayoutService.unavailable(),
+                McpServerLauncher.Dependencies.emptyDiagnostics(),
+                EditorCommandService.unavailable(),
+                FakeDirectUiScheduler.direct(),
+                stateDir,
+                0,
+                2400,
+                false);
+    }
+
+    private static McpRegisteredTool tool(
+            final String name,
+            final McpOperationEffect effect,
+            final McpExecutionAffinity affinity,
+            final McpExecutionBridge execution) {
+        return McpRegisteredTool.typed(
+                definition(name, emptyInputSchema()),
+                effect,
+                affinity,
+                false,
+                McpVersionSupport.unscoped(),
+                execution,
+                args -> envelope(Map.of("ok", true)));
+    }
+
+    private static McpRegisteredTool countingWriteTool(
+            final String name,
+            final McpExecutionAffinity affinity,
+            final McpExecutionBridge execution,
+            final AtomicInteger counter) {
+        return McpRegisteredTool.typed(
+                definition(name, closedInputSchema("value")),
+                McpOperationEffect.UNDOABLE_WRITE,
+                affinity,
+                true,
+                McpVersionSupport.unscoped(),
+                execution,
+                args -> {
+                    counter.incrementAndGet();
+                    return envelope(Map.of("ok", true, "echo", args.get("value")));
+                });
+    }
+
+    private static Map<String, Object> definition(final String name, final Map<String, Object> inputSchema) {
+        return Map.of(
+                "name",
+                name,
+                "title",
+                name,
+                "description",
+                "Test tool " + name,
+                "inputSchema",
+                inputSchema,
+                "outputSchema",
+                Map.of(
+                        "type",
+                        "object",
+                        "properties",
+                        Map.of("ok", Map.of("type", "boolean"), "echo", Map.of("type", "string")),
+                        "required",
+                        List.of("ok"),
+                        "additionalProperties",
+                        false));
+    }
+
+    private static Map<String, Object> emptyInputSchema() {
+        return Map.of("type", "object", "properties", Map.of(), "additionalProperties", false);
+    }
+
+    private static Map<String, Object> closedInputSchema(final String field) {
+        return Map.of(
+                "type",
+                "object",
+                "properties",
+                Map.of(field, Map.of("type", "string")),
+                "required",
+                List.of(field),
+                "additionalProperties",
+                false);
+    }
+
+    private static Map<String, Object> envelope(final Map<String, Object> output) {
+        return Map.of(
+                "content",
+                List.of(Map.of("type", "text", "text", Json.stringify(output))),
+                "structuredContent",
+                output,
+                "isError",
+                false);
+    }
+
+    private static Map<String, Object> initializeBody(final int id) {
+        return Map.of(
+                "jsonrpc",
+                "2.0",
+                "id",
+                id,
+                "method",
+                "initialize",
+                "params",
+                Map.of(
+                        "protocolVersion",
+                        McpProtocol.VERSION,
+                        "capabilities",
+                        Map.of(),
+                        "clientInfo",
+                        Map.of("name", "shape-scope-test", "version", "1.0")));
+    }
+
+    private static Map<String, Object> listToolsRequest(final int id) {
+        return Map.of("jsonrpc", "2.0", "id", id, "method", "tools/list", "params", Map.of());
+    }
+
+    private static Map<String, Object> toolCallRequest(
+            final int id, final String name, final Map<String, Object> arguments) {
+        return Map.of(
+                "jsonrpc",
+                "2.0",
+                "id",
+                id,
+                "method",
+                "tools/call",
+                "params",
+                Map.of("name", name, "arguments", arguments));
+    }
+
+    private static String initializeAndReady(
+            final HttpClient client, final URI endpoint, final Map<String, String> extraHeaders) throws Exception {
+        final HttpResponse<byte[]> initResp = post(client, endpoint, extraHeaders, initializeBody(1));
+        assertEquals(200, initResp.statusCode());
+        final String sessionId = initResp.headers().firstValue("MCP-Session-Id").orElseThrow();
+        final HttpResponse<byte[]> readyResp = post(
+                client,
+                endpoint,
+                Map.of("MCP-Session-Id", sessionId, "MCP-Protocol-Version", McpProtocol.VERSION),
+                Map.of("jsonrpc", "2.0", "method", "notifications/initialized", "params", Map.of()));
+        assertEquals(202, readyResp.statusCode());
+        return sessionId;
+    }
+
+    private static Map<String, String> sessionHeaders(
+            final String sessionId, final String token, final Map<String, String> extra) {
+        final LinkedHashMap<String, String> headers = new LinkedHashMap<>();
+        headers.put("MCP-Session-Id", sessionId);
+        headers.put("MCP-Protocol-Version", McpProtocol.VERSION);
+        if (token != null) {
+            headers.put("Authorization", "Bearer " + token);
+        }
+        headers.putAll(extra);
+        return headers;
+    }
+
+    private static HttpResponse<byte[]> post(
+            final HttpClient client,
+            final URI endpoint,
+            final Map<String, String> headers,
+            final Map<String, Object> body)
+            throws IOException, InterruptedException {
+        final HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
+                .timeout(REQUEST_TIMEOUT)
+                .header("Accept", "application/json, text/event-stream")
+                .header("Content-Type", "application/json");
+        headers.forEach(builder::header);
+        return client.send(
+                builder.POST(HttpRequest.BodyPublishers.ofByteArray(Json.bytes(body)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private static String bearer(final McpHttpServer server) throws IOException {
+        return Files.readString(
+                        server.connectionFile().getParent().resolve(McpAccessToken.FILE_NAME), StandardCharsets.UTF_8)
+                .strip();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> listedTools(final McpProtocol.Outcome outcome) {
+        return (List<Map<String, Object>>) result(outcome).get("tools");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> listedToolsBody(final HttpResponse<byte[]> response) {
+        assertEquals(200, response.statusCode());
+        final Map<String, Object> parsed = object(Json.parseObject(response.body()));
+        return (List<Map<String, Object>>) object(parsed.get("result")).get("tools");
+    }
+
+    private static List<String> toolNames(final List<Map<String, Object>> tools) {
+        return tools.stream().map(t -> (String) t.get("name")).toList();
+    }
+
+    private static Map<String, Object> result(final McpProtocol.Outcome outcome) {
+        assertEquals(200, outcome.status());
+        return object(outcome.body().get("result"));
+    }
+
+    private static Map<String, Object> structured(final McpProtocol.Outcome outcome) {
+        return object(result(outcome).get("structuredContent"));
+    }
+
+    private static Map<String, Object> structuredBody(final HttpResponse<byte[]> response) {
+        assertEquals(200, response.statusCode());
+        final Map<String, Object> parsed = object(Json.parseObject(response.body()));
+        return object(object(parsed.get("result")).get("structuredContent"));
+    }
+
+    private static Map<String, Object> error(final McpProtocol.Outcome outcome) {
+        return object(outcome.body().get("error"));
+    }
+
+    private static Map<String, Object> errorBody(final HttpResponse<byte[]> response) {
+        final Map<String, Object> parsed = object(Json.parseObject(response.body()));
+        return object(parsed.get("error"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> object(final Object value) {
+        assertNotNull(value);
+        return (Map<String, Object>) value;
+    }
+}

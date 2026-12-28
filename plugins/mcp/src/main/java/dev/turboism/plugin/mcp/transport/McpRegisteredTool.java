@@ -51,10 +51,14 @@ public final class McpRegisteredTool {
     private static final String OUTPUT_SCHEMA = "outputSchema";
     private static final String SCHEMA_TYPE = "type";
     private static final String OBJECT_TYPE = "object";
+    private static final String NAMESPACE_PREFIX = "turboism.";
+    private static final String DEFAULT_DOMAIN = "general";
 
     private final Map<String, Object> publicDefinition;
     private final String name;
+    private final String domain;
     private final McpOperationEffect effect;
+    private final java.util.Set<McpCapabilityScope> capabilityScopes;
     private final McpExecutionAffinity affinity;
     private final boolean transactionEligible;
     private final McpVersionSupport versionSupport;
@@ -74,7 +78,9 @@ public final class McpRegisteredTool {
             final Handler publicHandler) {
         this.publicDefinition = immutableDefinition(publicDefinition);
         this.name = requiredText(this.publicDefinition, "name");
+        this.domain = domainOf(this.name);
         this.effect = Objects.requireNonNull(effect, "effect");
+        this.capabilityScopes = McpCapabilityScope.scopesFor(this.domain, this.effect);
         this.affinity = Objects.requireNonNull(affinity, "affinity");
         this.transactionEligible = transactionEligible;
         this.versionSupport = Objects.requireNonNull(versionSupport, "versionSupport");
@@ -300,6 +306,44 @@ public final class McpRegisteredTool {
      */
     public String name() {
         return name;
+    }
+
+    /**
+     * Returns the normalized domain namespace derived from the tool name (for example {@code authoring}
+     * for {@code turboism.authoring.meshes.read}).
+     *
+     * @return the normalized domain identifier
+     */
+    public String domain() {
+        return domain;
+    }
+
+    /**
+     * Returns the immutable set of capability scopes that include this tool.
+     *
+     * @return the matching capability scopes
+     */
+    public java.util.Set<McpCapabilityScope> capabilityScopes() {
+        return capabilityScopes;
+    }
+
+    /**
+     * Reports whether this tool belongs to the given capability scope.
+     *
+     * @param scope the capability scope
+     * @return {@code true} if this tool is included in {@code scope}
+     */
+    public boolean matchesScope(final McpCapabilityScope scope) {
+        return capabilityScopes.contains(Objects.requireNonNull(scope, "scope"));
+    }
+
+    static String domainOf(final String toolName) {
+        final String trimmed = Objects.requireNonNull(toolName, "toolName").strip();
+        final String remainder =
+                trimmed.startsWith(NAMESPACE_PREFIX) ? trimmed.substring(NAMESPACE_PREFIX.length()) : trimmed;
+        final int dot = remainder.indexOf('.');
+        final String candidate = dot > 0 ? remainder.substring(0, dot) : remainder;
+        return candidate.isBlank() ? DEFAULT_DOMAIN : candidate;
     }
 
     /**
