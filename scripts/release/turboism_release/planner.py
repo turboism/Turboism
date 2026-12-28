@@ -12,7 +12,6 @@ from typing import Any
 from .contracts import ReleaseError, plan_id, read_json, sha256_text, validate_document
 from .versions import compare_versions
 
-
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 

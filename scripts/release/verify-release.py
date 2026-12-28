@@ -20,7 +20,6 @@ if _SCRIPTS_DIR not in sys.path:
 
 from turboism_dev.hashing import sha256_file as sha256
 
-
 STRICT_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 FORBIDDEN_CUBISM_JAR_LIST = (
     Path(__file__).resolve().parents[2] / "packaging" / "forbidden-cubism-jars.txt"

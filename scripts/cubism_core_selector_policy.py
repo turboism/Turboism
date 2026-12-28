@@ -8,15 +8,15 @@ import copy
 import json
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
+from cubism_core_api import DuplicateKeyError, InventoryError, _pairs_without_duplicates
 from turboism_dev.hashing import sha256_text
 from turboism_dev.json_io import read_json as _read_json
 from turboism_dev.paths import repo_root
 from turboism_dev.versions import cubism_version_key
-
-from cubism_core_api import DuplicateKeyError, InventoryError, _pairs_without_duplicates
 
 ROOT = repo_root()
 

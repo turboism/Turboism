@@ -427,7 +427,7 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String PART_SOURCE_SET_OWNER = "com/live2d/cubism/doc/model/parts/CPartSourceSet";
 
     /** Host internal name for {@code CAliasSourceSet} (Cubism 5.3+). */
-    public static final String ALIAS_SOURCE_SET_OWNER = "com/live2d/cubism/doc/model/alias/CAliasSourceSet";
+    public static final String ALIAS_SOURCE_SET_OWNER = OptimizationDeformHostNames.aliasSourceSetOwnerDefault();
 
     /** Method name of {@code CModel.reinitModelInstance}. */
     public static final String REINIT_MODEL_INSTANCE_METHOD = "reinitModelInstance";
@@ -546,10 +546,11 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String PART_SET_REMOVE_DESCRIPTOR = "(L" + PART_SOURCE_OWNER + ";)V";
 
     /** JVM descriptor of {@code CAliasSourceSet.add(CAliasSource, int)}. */
-    public static final String ALIAS_SET_ADD_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/alias/CAliasSource;I)V";
+    public static final String ALIAS_SET_ADD_DESCRIPTOR = OptimizationDeformHostNames.aliasSetAddDescriptorDefault();
 
     /** JVM descriptor of {@code CAliasSourceSet.remove(CAliasSource)}. */
-    public static final String ALIAS_SET_REMOVE_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/alias/CAliasSource;)V";
+    public static final String ALIAS_SET_REMOVE_DESCRIPTOR =
+            OptimizationDeformHostNames.aliasSetRemoveDescriptorDefault();
 
     /** Set of host owners whose woven hooks maintain {@code topologyMutationEpoch}. */
     static final Set<String> TOPOLOGY_HOOK_OWNERS = Set.of(

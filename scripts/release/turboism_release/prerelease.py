@@ -1,13 +1,15 @@
 """Source-bound Beta/Nightly candidates and immutable prerelease publication."""
 
 from __future__ import annotations
+
 import json
 import re
 import subprocess
 from pathlib import Path
+
 from .build_identity import identity, verify_receipt
 from .candidate import _load_script
-from .channels import channel_for, resolve_version, NIGHTLY
+from .channels import NIGHTLY, channel_for, resolve_version
 from .contracts import sha256_text
 from .promotion import ensure_tag, find_release, release_by_id, tag_binding, upload_assets
 from .versions import framework_version
@@ -48,7 +50,7 @@ def receipt_from_body(body, expected_channel=None):
 
 def canonical_sets_for(version):
     require(channel_for(version) in ("beta", "nightly"), "Not a prerelease version")
-    from .artifact_layout import PRODUCT_PRIMARY, DEVELOPER_PRIMARY, format_artifact_name
+    from .artifact_layout import DEVELOPER_PRIMARY, PRODUCT_PRIMARY, format_artifact_name
 
     standard = [
         format_artifact_name(name, version) for name in (*PRODUCT_PRIMARY, *DEVELOPER_PRIMARY)

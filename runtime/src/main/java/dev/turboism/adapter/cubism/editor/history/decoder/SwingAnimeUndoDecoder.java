@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -93,6 +94,8 @@ final class SwingAnimeUndoDecoder {
         final HistoryTarget target = new HistoryTarget("ANIME_ATTR", id, name);
         final String property = readField(resolver, ATTR_PROPERTY, edit)
                 .flatMap(v -> optionalText(v, MAX_PROPERTY_LENGTH))
+                .filter(candidate ->
+                        HistoryVocabulary.standard().property(candidate).isPresent())
                 .orElse("attrValue");
         final Optional<String> before =
                 readField(resolver, ATTR_BEFORE, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
@@ -129,9 +132,7 @@ final class SwingAnimeUndoDecoder {
         if (!authorized(resolver, SCENE_ALIASES)) {
             return Optional.empty();
         }
-        final Optional<Object> scene = readField(resolver, SCENE_TARGET, edit);
-        final HistoryTarget target =
-                new HistoryTarget("ANIME_SCENE", scene.flatMap(s -> optionalText(s, MAX_ID_LENGTH)), Optional.empty());
+        final HistoryTarget target = new HistoryTarget("ANIME_SCENE", Optional.empty(), Optional.empty());
         final Optional<Object> bs = readField(resolver, SCENE_BEFORE_START, edit);
         final Optional<Object> be = readField(resolver, SCENE_BEFORE_END, edit);
         final Optional<Object> as = readField(resolver, SCENE_AFTER_START, edit);

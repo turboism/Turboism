@@ -13,15 +13,15 @@ import argparse
 import json
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
+from cubism_core_api import InventoryError, load_inventory
 from turboism_dev.hashing import sha256_text
 from turboism_dev.json_io import read_json
 from turboism_dev.paths import repo_root
 from turboism_dev.versions import cubism_version_key
-
-from cubism_core_api import InventoryError, load_inventory
 
 ROOT = repo_root()
 

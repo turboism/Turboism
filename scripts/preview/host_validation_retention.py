@@ -10,7 +10,6 @@ import contextlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import shutil
 import sqlite3
@@ -18,12 +17,14 @@ import stat
 import tarfile
 import tempfile
 import time
-from typing import Any, Iterator
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
 import host_validation_queue as queue
+from host_validation_evidence import checked_path, layout
 from hvq.common import read_json as _read_json
 from hvq.hostos import HostOs
-from host_validation_evidence import checked_path, layout
 
 DAY = 86400
 DEFAULT_POLICY = {
@@ -125,12 +126,12 @@ def copied_database(database: Path):
         raise queue.QueueError("queue rollback journal present; retry after writer finishes")
     with tempfile.TemporaryDirectory(prefix="turboism-retention-read-") as temporary:
         destination = Path(temporary) / database.name
-        for attempt in range(3):
+        for _attempt in range(3):
             before = [signature(path) for path in names]
             if before[0] is None:
                 raise queue.QueueError("queue database missing")
             try:
-                for path, identity in zip(names, before):
+                for path, identity in zip(names, before, strict=False):
                     target = Path(temporary) / path.name
                     if identity is None:
                         target.unlink(missing_ok=True)
@@ -422,7 +423,7 @@ def task_path_for_overlap(snapshot: Snapshot, root: Path, job: dict[str, Any]) -
         if str(failure) != f"prepared descriptor missing: {job['prepared_id']}":
             raise
         if job["state"] not in queue.TERMINAL:
-            raise queue.QueueError("missing prepared descriptor for non-terminal job")
+            raise queue.QueueError("missing prepared descriptor for non-terminal job") from None
         return durable_task_path(snapshot, job)
     return layout(descriptor, root / "prepared" / job["prepared_id"], job)["task"]
 

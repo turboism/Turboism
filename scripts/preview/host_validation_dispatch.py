@@ -17,10 +17,10 @@ import argparse
 import fnmatch
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 _VERSION_RE = re.compile(r"^5[0-3][0-9]{2}$")

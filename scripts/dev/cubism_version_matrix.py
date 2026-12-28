@@ -34,9 +34,9 @@ Usage:
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 _DEV_DIR = str(Path(__file__).resolve().parent)
 if _DEV_DIR not in sys.path:
@@ -53,7 +53,6 @@ from cubism_matrix import (
     EDITOR_MODEL_SLICE,
     FAMILY_JSON,
     GENERATE,
-    JarIndex,
     MAPPING_ID_VERSION,
     MEMBER_VARIANTS,
     MODEL_BINDING,
@@ -69,6 +68,7 @@ from cubism_matrix import (
     TYPE_TOKEN,
     VERIFICATION_DIR,
     VERIFIED_AT,
+    JarIndex,
     _editor_variants,
     artifact_facts,
     candidate_constant,
@@ -111,9 +111,9 @@ from cubism_matrix import (
     source_version_of,
     synthesize_entry,
     vcompact,
+    verified_aliases,
     verify_propagated,
     verify_selector,
-    verified_aliases,
     version_key,
     vtag,
     wire,

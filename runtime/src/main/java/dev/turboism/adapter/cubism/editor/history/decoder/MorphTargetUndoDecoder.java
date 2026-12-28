@@ -31,6 +31,9 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
     private static final String BASE_MAP_NEW = "cubism.editor-history.semantic.morph-target-base-param.new-entries";
 
     private static final String TYPE_MORPH_TARGET = "MORPH_TARGET";
+    private static final String TYPE_DRAWABLE_MORPH_TARGET = "DRAWABLE_MORPH_TARGET";
+    private static final String TYPE_WARP_MORPH_TARGET = "WARP_MORPH_TARGET";
+    private static final String TYPE_ROTATION_MORPH_TARGET = "ROTATION_MORPH_TARGET";
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
@@ -87,7 +90,8 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
         final Optional<String> targetId =
                 resolved.flatMap(HistoryTarget::id).or(() -> safeControllableId(resolver, handles, rawObj));
         final Optional<String> displayName = resolved.flatMap(HistoryTarget::displayName);
-        final HistoryTarget target = new HistoryTarget(TYPE_MORPH_TARGET, targetId, displayName);
+        final String targetType = resolveMorphTargetType(resolved);
+        final HistoryTarget target = new HistoryTarget(targetType, targetId, displayName);
         final boolean full = targetId.isPresent() || displayName.isPresent();
         final HistoryChange change = new HistoryChange(
                 isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE,
@@ -195,6 +199,18 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
+    }
+
+    private static String resolveMorphTargetType(final Optional<HistoryTarget> resolved) {
+        if (resolved.isEmpty()) {
+            return TYPE_MORPH_TARGET;
+        }
+        return switch (resolved.orElseThrow().type()) {
+            case ModelTargetProjection.TYPE_ART_MESH -> TYPE_DRAWABLE_MORPH_TARGET;
+            case ModelTargetProjection.TYPE_WARP_DEFORMER -> TYPE_WARP_MORPH_TARGET;
+            case ModelTargetProjection.TYPE_ROTATION_DEFORMER -> TYPE_ROTATION_MORPH_TARGET;
+            default -> TYPE_MORPH_TARGET;
+        };
     }
 
     private static Optional<HistoryTarget> safeResolveModelTarget(

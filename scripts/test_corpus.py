@@ -267,7 +267,7 @@ def fetch_dataset(
     extracted_marker = cache_dir / ".extracted_sha256"
     need_extract = force or not extracted_marker.exists()
     if not need_extract:
-        with open(extracted_marker, "r", encoding="utf-8") as f:
+        with open(extracted_marker, encoding="utf-8") as f:
             if f.read().strip() != expected_archive_sha256:
                 need_extract = True
 

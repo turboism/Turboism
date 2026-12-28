@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import argparse
 import ast
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])

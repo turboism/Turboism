@@ -16,11 +16,14 @@ if _SCRIPTS_DIR not in sys.path:
 
 from turboism_dev.hashing import (
     sha256_bytes as sha256_bytes,
+)
+from turboism_dev.hashing import (
     sha256_file as sha256_file,
+)
+from turboism_dev.hashing import (
     sha256_text as sha256_text,
 )
 from turboism_dev.json_io import read_json as read_json  # noqa: F401
-
 
 FORMATS = {
     "candidate": ("turboism.release-candidate", 1),

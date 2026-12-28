@@ -96,7 +96,7 @@ class TestTurboismDevHashing(unittest.TestCase):
         empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         self.assertEqual(empty, sha256_bytes(b""))
         self.assertEqual(empty, sha256_text(""))
-        self.assertEqual(sha256_bytes("中文".encode("utf-8")), sha256_text("中文"))
+        self.assertEqual(sha256_bytes("中文".encode()), sha256_text("中文"))
 
     def test_sha256_file_and_size_chunked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -327,7 +327,7 @@ class TestTurboismDevClassPins(unittest.TestCase):
         import generate_host_table_bindings as bindings
 
         paths = bindings.validate_all_tables(REPO_ROOT)
-        self.assertEqual(79, len(paths))
+        self.assertEqual(76, len(paths))
         rendered_by_path = bindings.render_optimization_host_name_bindings(REPO_ROOT)
         self.assertEqual(len(bindings.OPTIMIZATION_HOST_TABLE_BINDINGS), len(rendered_by_path))
         combined = "\n".join(rendered_by_path.values())

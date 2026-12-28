@@ -3,15 +3,15 @@
 
 import copy
 import hashlib
-import struct
-import zlib
 import json
 import os
-from pathlib import Path
 import runpy
+import struct
 import subprocess
 import tempfile
 import unittest
+import zlib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PROBE = ROOT / "validation/model-import-3d-host-probe"
@@ -75,7 +75,7 @@ def fixture(produced):
                 kind="MODEL_IMAGE", modelId="model", generation=1, meshId=i, imageId="image"
             ),
         )
-        for i, s in zip(ids, produced["written"])
+        for i, s in zip(ids, produced["written"], strict=False)
     ]
     after = dict(root, revision=2, position=2, entryIds=["existing", "import"])
     return dict(
@@ -194,7 +194,7 @@ class WholeImportTests(unittest.TestCase):
         capture = self.persistence_capture()
         sources, _ = GATE["CUBE"]["cube_source"](self.cube)
         for row, snapshot, vertices in zip(
-            capture["state"]["meshes"], capture["snapshots"], sources
+            capture["state"]["meshes"], capture["snapshots"], sources, strict=False
         ):
             snapshot["positions"] = GATE["CUBE"]["truth"](vertices, 0, 0)
             row["snapshotSha256"] = GATE["RENDER"]["fingerprint"](snapshot)
@@ -229,7 +229,7 @@ class WholeImportTests(unittest.TestCase):
         artifacts = {}
         for index, pose in enumerate(render["POSES"]):
             state = copy.deepcopy(capture["state"])
-            for parameter, value in zip(GATE["CUBE"]["PARAMETERS"], pose):
+            for parameter, value in zip(GATE["CUBE"]["PARAMETERS"], pose, strict=False):
                 next(p for p in state["parameters"] if p[0] == parameter)[3] = value
             consumption = []
             for i, snapshot in enumerate(capture["snapshots"]):
@@ -239,7 +239,9 @@ class WholeImportTests(unittest.TestCase):
                         dict(
                             guid=a["guid"],
                             id=a["id"],
-                            value=dict(zip(GATE["CUBE"]["PARAMETERS"], pose))[a["id"]],
+                            value=dict(zip(GATE["CUBE"]["PARAMETERS"], pose, strict=False))[
+                                a["id"]
+                            ],
                         )
                         for a in snapshot["axes"]
                     ],
@@ -351,7 +353,7 @@ class WholeImportTests(unittest.TestCase):
         repacked = copy.deepcopy(capture)
         for value, atlas, p in ((packed, "atlas-1", first), (repacked, "atlas-2", second)):
             x, y = p["placements"][0][2:4]
-            for m, snapshot in zip(value["state"]["meshes"], value["snapshots"]):
+            for m, snapshot in zip(value["state"]["meshes"], value["snapshots"], strict=False):
                 m["input"] = dict(
                     kind="TEXTURE_ATLAS_REGION", meshId=m["id"], imageId="", atlasId=atlas
                 )

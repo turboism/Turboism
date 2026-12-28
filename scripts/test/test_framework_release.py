@@ -162,7 +162,7 @@ class Workspace:
         gradlew.write_bytes(b"#!/usr/bin/env bash\nexit 0\n")
         gradlew.chmod(0o755)
         (root / "gradle/common-java.gradle.kts").write_text(
-            'rootProject.extra["turboismFrameworkVersion"] = "%s"\n' % self.version,
+            f'rootProject.extra["turboismFrameworkVersion"] = "{self.version}"\n',
             encoding="utf-8",
         )
         self.agent = agent
@@ -175,14 +175,14 @@ class Workspace:
         for name in POLICY.get("compatibilityRootFiles", []):
             payload[name] = (ROOT / "packaging/windows-installer/compatibility" / name).read_bytes()
         payload["turboism-agent.jar"] = self.agent
-        sdk_name = "sdk-%s.jar" % self.version
+        sdk_name = f"sdk-{self.version}.jar"
         payload["graal/lib/" + sdk_name] = b"lib:" + sdk_name.encode("ascii") + b"\n"
-        payload["graal/lib/graal-host-%s-turboism.jar" % self.version] = compatibility_shim_jar()
+        payload[f"graal/lib/graal-host-{self.version}-turboism.jar"] = compatibility_shim_jar()
         (self.root / "gradle/verification-metadata.xml").write_text(
             "<verification-metadata>\n  <components/>\n</verification-metadata>\n",
             encoding="utf-8",
         )
-        plugins = {"plugins/%s.jar" % module: plugin_jar(module) for module in ROSTER}
+        plugins = {f"plugins/{module}.jar": plugin_jar(module) for module in ROSTER}
         for name, data in {**payload, **plugins}.items():
             target = self.staging / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -521,12 +521,12 @@ class RepackagingShellTest(FrameworkReleaseFixture):
         # The release ZIP really carries the mutable state and plugin exclusions the producer refuses to own.
         self.assertIn("config.json", names)
         self.assertIn("installed-build.json", names)
-        self.assertTrue({"plugins/%s.jar" % module for module in ROSTER} <= names)
+        self.assertTrue({f"plugins/{module}.jar" for module in ROSTER} <= names)
         self.assertEqual(
             names
             - set(self.workspace.payload)
             - {"config.json", "installed-build.json"}
-            - {"plugins/%s.jar" % module for module in ROSTER},
+            - {f"plugins/{module}.jar" for module in ROSTER},
             set(framework_release.BOOTSTRAP_DOCUMENTS),
         )
 

@@ -2,6 +2,12 @@
   "format": "turboism.host-class-catalog/v1",
   "schemaVersion": 1,
   "symbols": {
+    "core.IBlendable": {
+      "default": "com/live2d/core/IBlendable"
+    },
+    "core.ICopyable": {
+      "default": "com/live2d/core/ICopyable"
+    },
     "core.ICopyable.b": {
       "default": "com/live2d/core/ICopyable$b"
     },
@@ -13,6 +19,15 @@
     },
     "core.id.Id": {
       "default": "com/live2d/core/id/Id"
+    },
+    "cubism.CEAppCtrl": {
+      "default": "com/live2d/cubism/CEAppCtrl"
+    },
+    "cubism.CECubismEditorApp": {
+      "default": "com/live2d/cubism/CECubismEditorApp"
+    },
+    "cubism.CEUpdateManager": {
+      "default": "com/live2d/cubism/CEUpdateManager"
     },
     "cubism.CEUpdateManager.b": {
       "default": "com/live2d/cubism/CEUpdateManager$b"
@@ -26,6 +41,15 @@
     "cubism.appCtrlImpl.al": {
       "default": "com/live2d/cubism/appCtrlImpl/al"
     },
+    "cubism.appCtrlImpl.ao": {
+      "default": "com/live2d/cubism/appCtrlImpl/ao"
+    },
+    "cubism.appCtrlImpl.aq": {
+      "default": "com/live2d/cubism/appCtrlImpl/aq"
+    },
+    "cubism.appCtrlImpl.ar": {
+      "default": "com/live2d/cubism/appCtrlImpl/ar"
+    },
     "cubism.appCtrlImpl.physicsPresetTarget": {
       "default": "com/live2d/cubism/appCtrlImpl/ar",
       "overrides": {
@@ -33,17 +57,47 @@
         "5.0.03..5.0.06": "com/live2d/cubism/appCtrlImpl/aq"
       }
     },
+    "cubism.appCtrlImpl.ui.a.a": {
+      "default": "com/live2d/cubism/appCtrlImpl/ui/a/a"
+    },
     "cubism.appCtrlImpl.ui.physicsPreset.b": {
       "default": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/b"
     },
     "cubism.appCtrlImpl.ui.physicsPreset.d": {
       "default": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/d"
     },
+    "cubism.doc.ACEditMode": {
+      "default": "com/live2d/cubism/doc/ACEditMode"
+    },
+    "cubism.doc.CEProject": {
+      "default": "com/live2d/cubism/doc/CEProject"
+    },
+    "cubism.doc.IDocument": {
+      "default": "com/live2d/cubism/doc/IDocument"
+    },
     "cubism.doc.a.b.b": {
       "default": "com/live2d/cubism/doc/a/b/b"
     },
+    "cubism.doc.animation.CAnimationFileContent": {
+      "default": "com/live2d/cubism/doc/animation/CAnimationFileContent"
+    },
+    "cubism.doc.animation.CSceneDocument": {
+      "default": "com/live2d/cubism/doc/animation/CSceneDocument"
+    },
+    "cubism.doc.animation.CSceneInstance": {
+      "default": "com/live2d/cubism/doc/animation/CSceneInstance"
+    },
+    "cubism.doc.animation.CSceneSource": {
+      "default": "com/live2d/cubism/doc/animation/CSceneSource"
+    },
+    "cubism.doc.animation.formAnimation.FormAnimationSet": {
+      "default": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationSet"
+    },
     "cubism.doc.animation.formAnimation.t": {
       "default": "com/live2d/cubism/doc/animation/formAnimation/t"
+    },
+    "cubism.doc.animation.io.IMotion3Exportable": {
+      "default": "com/live2d/cubism/doc/animation/io/IMotion3Exportable"
     },
     "cubism.doc.animation.io.motionExporter": {
       "default": "com/live2d/cubism/doc/animation/io/s",
@@ -57,11 +111,56 @@
         "5.0.00..5.2.03": "com/live2d/cubism/doc/animation/io/r$a"
       }
     },
+    "cubism.doc.animation.movie.core.CMvMovieInfo": {
+      "default": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo"
+    },
     "cubism.doc.animation.movie.core.a": {
       "default": "com/live2d/cubism/doc/animation/movie/core/a"
     },
     "cubism.doc.animation.movie.core.b": {
       "default": "com/live2d/cubism/doc/animation/movie/core/b"
+    },
+    "cubism.doc.animation.movie.effect.CMvEffect_Live2DParameter": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_Live2DParameter"
+    },
+    "cubism.doc.animation.movie.effect.CVisualHandler": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/CVisualHandler"
+    },
+    "cubism.doc.animation.movie.effect.ICMvEffect": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/ICMvEffect"
+    },
+    "cubism.doc.animation.movie.effect.attr.ICMvAttr": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr"
+    },
+    "cubism.doc.animation.movie.effect.attr.value.CBezierCtrlPt": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierCtrlPt"
+    },
+    "cubism.doc.animation.movie.effect.attr.value.CBezierPt": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt"
+    },
+    "cubism.doc.animation.movie.effect.attr.value.CCurveType": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CCurveType"
+    },
+    "cubism.doc.animation.movie.effect.attr.value.CMutableSequence": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence"
+    },
+    "cubism.doc.animation.movie.effect.attr.value.CSeqPt": {
+      "default": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CSeqPt"
+    },
+    "cubism.doc.animation.movie.track.CMvEffectManager": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/CMvEffectManager"
+    },
+    "cubism.doc.animation.movie.track.CMvTrack_Group_Instance": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance"
+    },
+    "cubism.doc.animation.movie.track.CMvTrack_Live2DModel_Instance": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance"
+    },
+    "cubism.doc.animation.movie.track.CMvTrack_Live2DModel_Source": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source"
+    },
+    "cubism.doc.animation.movie.track.CMvTrack_Moc3_Source": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Moc3_Source"
     },
     "cubism.doc.animation.movie.track.E": {
       "default": "com/live2d/cubism/doc/animation/movie/track/E"
@@ -79,6 +178,15 @@
         "5.3.00..5.3.05": null
       }
     },
+    "cubism.doc.animation.movie.track.ICMvTrack_Instance": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Instance"
+    },
+    "cubism.doc.animation.movie.track.ICMvTrack_Source": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source"
+    },
+    "cubism.doc.animation.movie.track.ICubismModelCarrierTrack": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/ICubismModelCarrierTrack"
+    },
     "cubism.doc.animation.movie.track.context": {
       "default": "com/live2d/cubism/doc/animation/movie/track/F",
       "overrides": {
@@ -86,11 +194,38 @@
         "5.2.03": "com/live2d/cubism/doc/animation/movie/track/H"
       }
     },
+    "cubism.doc.animation.ui.a": {
+      "default": "com/live2d/cubism/doc/animation/ui/a"
+    },
     "cubism.doc.gameData.a.a": {
       "default": "com/live2d/cubism/doc/gameData/a/a"
     },
+    "cubism.doc.gameData.motions.CGameMotionSet": {
+      "default": "com/live2d/cubism/doc/gameData/motions/CGameMotionSet"
+    },
+    "cubism.doc.gameData.physics.CPhysicsController": {
+      "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsController"
+    },
+    "cubism.doc.gameData.physics.CPhysicsController.CPhysicsSourceType": {
+      "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsController$CPhysicsSourceType"
+    },
     "cubism.doc.gameData.physics.CPhysicsController.a": {
       "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a"
+    },
+    "cubism.doc.gameData.physics.CPhysicsInput": {
+      "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsInput"
+    },
+    "cubism.doc.gameData.physics.CPhysicsOutput": {
+      "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsOutput"
+    },
+    "cubism.doc.gameData.physics.CPhysicsSettingsSource": {
+      "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource"
+    },
+    "cubism.doc.gameData.physics.CPhysicsSettingsSourceSet": {
+      "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet"
+    },
+    "cubism.doc.gameData.physics.CPhysicsVertex": {
+      "default": "com/live2d/cubism/doc/gameData/physics/CPhysicsVertex"
     },
     "cubism.doc.gameData.physics.angleInterpolation": {
       "default": "com/live2d/cubism/doc/gameData/physics/b",
@@ -104,8 +239,44 @@
     "cubism.doc.gameData.physics.d": {
       "default": "com/live2d/cubism/doc/gameData/physics/d"
     },
+    "cubism.doc.model.ACForm": {
+      "default": "com/live2d/cubism/doc/model/ACForm"
+    },
+    "cubism.doc.model.ACParameterControllable": {
+      "default": "com/live2d/cubism/doc/model/ACParameterControllable"
+    },
+    "cubism.doc.model.ACParameterControllableHandler": {
+      "default": "com/live2d/cubism/doc/model/ACParameterControllableHandler"
+    },
+    "cubism.doc.model.ACParameterControllableSource": {
+      "default": "com/live2d/cubism/doc/model/ACParameterControllableSource"
+    },
+    "cubism.doc.model.CModel": {
+      "default": "com/live2d/cubism/doc/model/CModel"
+    },
+    "cubism.doc.model.CModelSource": {
+      "default": "com/live2d/cubism/doc/model/CModelSource"
+    },
     "cubism.doc.model.CModelSource.a": {
       "default": "com/live2d/cubism/doc/model/CModelSource$a"
+    },
+    "cubism.doc.model.ModelHandler": {
+      "default": "com/live2d/cubism/doc/model/ModelHandler"
+    },
+    "cubism.doc.model.affecter.ACAffecter": {
+      "default": "com/live2d/cubism/doc/model/affecter/ACAffecter"
+    },
+    "cubism.doc.model.affecter.CAffecterSourceSet": {
+      "default": "com/live2d/cubism/doc/model/affecter/CAffecterSourceSet"
+    },
+    "cubism.doc.model.affecter.glue.CGlue": {
+      "default": "com/live2d/cubism/doc/model/affecter/glue/CGlue"
+    },
+    "cubism.doc.model.affecter.glue.CGlueForm": {
+      "default": "com/live2d/cubism/doc/model/affecter/glue/CGlueForm"
+    },
+    "cubism.doc.model.affecter.glue.CGlueSource": {
+      "default": "com/live2d/cubism/doc/model/affecter/glue/CGlueSource"
     },
     "cubism.doc.model.affecter.glue.a.a": {
       "default": "com/live2d/cubism/doc/model/affecter/glue/a/a"
@@ -116,26 +287,140 @@
     "cubism.doc.model.affecter.glue.a.b": {
       "default": "com/live2d/cubism/doc/model/affecter/glue/a/b"
     },
+    "cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension": {
+      "default": "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/CCurveForRotationDeformerExtension"
+    },
+    "cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension.CurveElement": {
+      "default": "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/CCurveForRotationDeformerExtension$CurveElement"
+    },
     "cubism.doc.model.affecter.glue.deformPathSkinning.b": {
       "default": "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/b"
     },
     "cubism.doc.model.affecter.glue.deformPathSkinning.c": {
       "default": "com/live2d/cubism/doc/model/affecter/glue/deformPathSkinning/c"
     },
+    "cubism.doc.model.alias.CAlias": {
+      "default": "com/live2d/cubism/doc/model/alias/CAlias",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.alias.CAliasRenderer": {
+      "default": "com/live2d/cubism/doc/model/alias/CAliasRenderer",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.alias.CAliasSource": {
+      "default": "com/live2d/cubism/doc/model/alias/CAliasSource",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.alias.CAliasSourceSet": {
+      "default": "com/live2d/cubism/doc/model/alias/CAliasSourceSet",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.au": {
+      "default": "com/live2d/cubism/doc/model/au"
+    },
+    "cubism.doc.model.ax": {
+      "default": "com/live2d/cubism/doc/model/ax"
+    },
+    "cubism.doc.model.ay": {
+      "default": "com/live2d/cubism/doc/model/ay",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.doc.model.az": {
+      "default": "com/live2d/cubism/doc/model/az",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.doc.model.deformer.ACDeformer": {
+      "default": "com/live2d/cubism/doc/model/deformer/ACDeformer"
+    },
+    "cubism.doc.model.deformer.ACDeformerForm": {
+      "default": "com/live2d/cubism/doc/model/deformer/ACDeformerForm"
+    },
+    "cubism.doc.model.deformer.ACDeformerSource": {
+      "default": "com/live2d/cubism/doc/model/deformer/ACDeformerSource"
+    },
+    "cubism.doc.model.deformer.CDeformerSourceSet": {
+      "default": "com/live2d/cubism/doc/model/deformer/CDeformerSourceSet"
+    },
     "cubism.doc.model.deformer.k": {
       "default": "com/live2d/cubism/doc/model/deformer/k"
+    },
+    "cubism.doc.model.deformer.rotation.CRotationDeformer": {
+      "default": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer"
     },
     "cubism.doc.model.deformer.rotation.CRotationDeformer.a": {
       "default": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer$a"
     },
+    "cubism.doc.model.deformer.rotation.CRotationDeformerForm": {
+      "default": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm"
+    },
+    "cubism.doc.model.deformer.rotation.CRotationDeformerSource": {
+      "default": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource"
+    },
+    "cubism.doc.model.deformer.rotation.RotationDeformerHandler": {
+      "default": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformerHandler"
+    },
+    "cubism.doc.model.deformer.rotation.RotationDeformer_DrawBone": {
+      "default": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone"
+    },
+    "cubism.doc.model.deformer.rotation.RotationDeformer_DrawNormal": {
+      "default": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawNormal"
+    },
+    "cubism.doc.model.deformer.warp.CWarpDeformer": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer"
+    },
+    "cubism.doc.model.deformer.warp.CWarpDeformerForm": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm"
+    },
+    "cubism.doc.model.deformer.warp.CWarpDeformerSource": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource"
+    },
+    "cubism.doc.model.deformer.warp.WarpDeformerSelection": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformerSelection"
+    },
+    "cubism.doc.model.deformer.warp.WarpDeformer_Draw": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw"
+    },
+    "cubism.doc.model.deformer.warp.WarpPointRef": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef"
+    },
     "cubism.doc.model.deformer.warp.a.b": {
       "default": "com/live2d/cubism/doc/model/deformer/warp/a$b"
+    },
+    "cubism.doc.model.deformer.warp.bezier.CBezierGrid": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid"
+    },
+    "cubism.doc.model.deformer.warp.bezier.CBezierPt": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt"
+    },
+    "cubism.doc.model.deformer.warp.bezier.CSimpleGrid": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid"
+    },
+    "cubism.doc.model.deformer.warp.grid.CGridTransform": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/grid/CGridTransform"
+    },
+    "cubism.doc.model.deformer.warp.grid.ICGrid": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/grid/ICGrid"
     },
     "cubism.doc.model.deformer.warp.grid.a": {
       "default": "com/live2d/cubism/doc/model/deformer/warp/grid/a"
     },
     "cubism.doc.model.deformer.warp.grid.a.b": {
       "default": "com/live2d/cubism/doc/model/deformer/warp/grid/a$b"
+    },
+    "cubism.doc.model.deformer.warp.grid.boxGrid.CRectangleGrid": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/grid/boxGrid/CRectangleGrid"
     },
     "cubism.doc.model.deformer.warp.k": {
       "default": "com/live2d/cubism/doc/model/deformer/warp/k"
@@ -145,6 +430,27 @@
     },
     "cubism.doc.model.deformer.warp.r": {
       "default": "com/live2d/cubism/doc/model/deformer/warp/r"
+    },
+    "cubism.doc.model.drawable.ACDrawable": {
+      "default": "com/live2d/cubism/doc/model/drawable/ACDrawable"
+    },
+    "cubism.doc.model.drawable.ACDrawableForm": {
+      "default": "com/live2d/cubism/doc/model/drawable/ACDrawableForm"
+    },
+    "cubism.doc.model.drawable.ACDrawableSource": {
+      "default": "com/live2d/cubism/doc/model/drawable/ACDrawableSource"
+    },
+    "cubism.doc.model.drawable.AlphaComposition": {
+      "default": "com/live2d/cubism/doc/model/drawable/AlphaComposition",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.drawable.CDrawableSourceSet": {
+      "default": "com/live2d/cubism/doc/model/drawable/CDrawableSourceSet"
+    },
+    "cubism.doc.model.drawable.ColorComposition": {
+      "default": "com/live2d/cubism/doc/model/drawable/ColorComposition"
     },
     "cubism.doc.model.drawable.ConflictPolygon.b": {
       "default": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b",
@@ -158,14 +464,44 @@
         "5.0.00..5.2.03": null
       }
     },
+    "cubism.doc.model.drawable.artMesh.ArtMeshSelection": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/ArtMeshSelection"
+    },
+    "cubism.doc.model.drawable.artMesh.CArtMesh": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh"
+    },
+    "cubism.doc.model.drawable.artMesh.CArtMeshForm": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm"
+    },
+    "cubism.doc.model.drawable.artMesh.CArtMeshSource": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource"
+    },
+    "cubism.doc.model.drawable.artMesh.DrawEntity_ArtMesh_Selection": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_ArtMesh_Selection"
+    },
+    "cubism.doc.model.drawable.artMesh.DrawEntity_EditableMesh": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh"
+    },
     "cubism.doc.model.drawable.artMesh.DrawEntity_EditableMesh.a": {
       "default": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$a"
     },
     "cubism.doc.model.drawable.artMesh.DrawEntity_EditableMesh.c": {
       "default": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$c"
     },
+    "cubism.doc.model.drawable.artMesh.MeshPointRef": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef"
+    },
+    "cubism.doc.model.drawable.artMesh.MeshPointRefEx": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx"
+    },
+    "cubism.doc.model.drawable.artMesh.PointInTriangle": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangle"
+    },
     "cubism.doc.model.drawable.artMesh.PointInTriangle.a": {
       "default": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangle$a"
+    },
+    "cubism.doc.model.drawable.artMesh.PointInTriangleD": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD"
     },
     "cubism.doc.model.drawable.artMesh.PointInTriangleD.a": {
       "default": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD$a"
@@ -173,8 +509,29 @@
     "cubism.doc.model.drawable.artMesh.e": {
       "default": "com/live2d/cubism/doc/model/drawable/artMesh/e"
     },
+    "cubism.doc.model.drawable.artMesh.subdivision.SubdivisionUtils": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils"
+    },
     "cubism.doc.model.drawable.artMesh.subdivision.a": {
       "default": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/a"
+    },
+    "cubism.doc.model.drawable.artPath.CArtPath": {
+      "default": "com/live2d/cubism/doc/model/drawable/artPath/CArtPath"
+    },
+    "cubism.doc.model.drawable.artPath.CArtPathForm": {
+      "default": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm"
+    },
+    "cubism.doc.model.drawable.artPath.CArtPathPoint": {
+      "default": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint"
+    },
+    "cubism.doc.model.exporter.CMocExportFormat": {
+      "default": "com/live2d/cubism/doc/model/exporter/CMocExportFormat"
+    },
+    "cubism.doc.model.exporter.CMocExportSetting": {
+      "default": "com/live2d/cubism/doc/model/exporter/CMocExportSetting"
+    },
+    "cubism.doc.model.exporter.CModelExportSettingDialogData": {
+      "default": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData"
     },
     "cubism.doc.model.exporter.CUserDataJsonParser.b": {
       "default": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser$b"
@@ -194,6 +551,18 @@
         "5.0.00..5.0.04": "com/live2d/cubism/doc/model/exporter/v$a",
         "5.0.05..5.3.04": "com/live2d/cubism/doc/model/exporter/w$a"
       }
+    },
+    "cubism.doc.model.exporter.dD": {
+      "default": "com/live2d/cubism/doc/model/exporter/dD"
+    },
+    "cubism.doc.model.exporter.dE": {
+      "default": "com/live2d/cubism/doc/model/exporter/dE"
+    },
+    "cubism.doc.model.exporter.di": {
+      "default": "com/live2d/cubism/doc/model/exporter/di"
+    },
+    "cubism.doc.model.exporter.dj": {
+      "default": "com/live2d/cubism/doc/model/exporter/dj"
     },
     "cubism.doc.model.exporter.e": {
       "default": "com/live2d/cubism/doc/model/exporter/e"
@@ -228,8 +597,14 @@
         "5.3.05": "com/live2d/cubism/doc/model/exporter/x"
       }
     },
+    "cubism.doc.model.exporter.v": {
+      "default": "com/live2d/cubism/doc/model/exporter/v"
+    },
     "cubism.doc.model.exporter.w": {
       "default": "com/live2d/cubism/doc/model/exporter/w"
+    },
+    "cubism.doc.model.exporter.x": {
+      "default": "com/live2d/cubism/doc/model/exporter/x"
     },
     "cubism.doc.model.extension.a.c": {
       "default": "com/live2d/cubism/doc/model/extension/a/c",
@@ -255,14 +630,41 @@
         "5.0.00..5.2.03": null
       }
     },
+    "cubism.doc.model.extension.controller.CEAct_Controller_ModifyTarget": {
+      "default": "com/live2d/cubism/doc/model/extension/controller/CEAct_Controller_ModifyTarget"
+    },
     "cubism.doc.model.extension.meshGenerator.a.a": {
       "default": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a"
+    },
+    "cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension"
+    },
+    "cubism.doc.model.extension.warpBezier.a": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/a"
+    },
+    "cubism.doc.model.extension.warpBezier.c": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/c"
     },
     "cubism.doc.model.extension.warpBezier.cacheKey": {
       "default": "com/live2d/cubism/doc/model/extension/warpBezier/d",
       "overrides": {
         "5.0.00..5.1.01": "com/live2d/cubism/doc/model/extension/warpBezier/a",
         "5.1.02..5.2.03": "com/live2d/cubism/doc/model/extension/warpBezier/c"
+      }
+    },
+    "cubism.doc.model.extension.warpBezier.d": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/d"
+    },
+    "cubism.doc.model.extension.warpBezier.f": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/f",
+      "overrides": {
+        "5.0.00..5.1.01": null
+      }
+    },
+    "cubism.doc.model.extension.warpBezier.g": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/g",
+      "overrides": {
+        "5.0.00..5.2.03": null
       }
     },
     "cubism.doc.model.extension.warpHelperD": {
@@ -277,8 +679,56 @@
         "5.0.00..5.2.03": null
       }
     },
+    "cubism.doc.model.id.CAttrId": {
+      "default": "com/live2d/cubism/doc/model/id/CAttrId"
+    },
+    "cubism.doc.model.id.CDeformerId": {
+      "default": "com/live2d/cubism/doc/model/id/CDeformerId"
+    },
+    "cubism.doc.model.id.CDrawableId": {
+      "default": "com/live2d/cubism/doc/model/id/CDrawableId"
+    },
+    "cubism.doc.model.id.CParameterControllableId": {
+      "default": "com/live2d/cubism/doc/model/id/CParameterControllableId"
+    },
+    "cubism.doc.model.id.CParameterGroupId": {
+      "default": "com/live2d/cubism/doc/model/id/CParameterGroupId"
+    },
+    "cubism.doc.model.id.CParameterId": {
+      "default": "com/live2d/cubism/doc/model/id/CParameterId"
+    },
+    "cubism.doc.model.id.CPartId": {
+      "default": "com/live2d/cubism/doc/model/id/CPartId"
+    },
+    "cubism.doc.model.id.MotionSyncPresetId": {
+      "default": "com/live2d/cubism/doc/model/id/MotionSyncPresetId"
+    },
+    "cubism.doc.model.interpolator.KeyOnParameter": {
+      "default": "com/live2d/cubism/doc/model/interpolator/KeyOnParameter"
+    },
+    "cubism.doc.model.interpolator.KeyformBindingSource": {
+      "default": "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource"
+    },
+    "cubism.doc.model.interpolator.KeyformGridAccessKey": {
+      "default": "com/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey"
+    },
+    "cubism.doc.model.interpolator.KeyformGridSource": {
+      "default": "com/live2d/cubism/doc/model/interpolator/KeyformGridSource"
+    },
+    "cubism.doc.model.interpolator.KeyformOnGrid": {
+      "default": "com/live2d/cubism/doc/model/interpolator/KeyformOnGrid"
+    },
+    "cubism.doc.model.interpolator.ParameterKeySearchType": {
+      "default": "com/live2d/cubism/doc/model/interpolator/ParameterKeySearchType"
+    },
+    "cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension": {
+      "default": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension"
+    },
     "cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension.b": {
       "default": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension$b"
+    },
+    "cubism.doc.model.interpolator.extendedInterpolation.ExtendedInterpolationType": {
+      "default": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType"
     },
     "cubism.doc.model.interpolator.extendedInterpolation.a": {
       "default": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/a"
@@ -295,8 +745,54 @@
     "cubism.doc.model.io.b.f": {
       "default": "com/live2d/cubism/doc/model/io/b/f"
     },
+    "cubism.doc.model.morphTarget.C": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/C"
+    },
+    "cubism.doc.model.morphTarget.C.c": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/C$c",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.morphTarget.IKeyFormMorphTarget": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTarget"
+    },
+    "cubism.doc.model.morphTarget.IKeyFormMorphTargetSet": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/IKeyFormMorphTargetSet"
+    },
+    "cubism.doc.model.morphTarget.KeyFormMorphTarget": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
+    },
     "cubism.doc.model.morphTarget.KeyFormMorphTarget.a": {
       "default": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget$a"
+    },
+    "cubism.doc.model.morphTarget.KeyFormMorphTargetSet": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet"
+    },
+    "cubism.doc.model.morphTarget.MorphTargetBlendWeightConstraintSet": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet"
+    },
+    "cubism.doc.model.morphTarget.MorphTargetUtils": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils"
+    },
+    "cubism.doc.model.morphTarget.Y.f": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+      "overrides": {
+        "5.3.00..5.3.05": null
+      }
+    },
+    "cubism.doc.model.morphTarget.ab.h": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/ab$h",
+      "overrides": {
+        "5.0.00..5.2.03": null,
+        "5.3.04..5.3.05": null
+      }
+    },
+    "cubism.doc.model.morphTarget.ag.h": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/ag$h",
+      "overrides": {
+        "5.0.00..5.3.03": null
+      }
     },
     "cubism.doc.model.morphTarget.apply": {
       "default": "com/live2d/cubism/doc/model/morphTarget/C",
@@ -304,6 +800,9 @@
         "5.0.00..5.2.03": "com/live2d/cubism/doc/model/morphTarget/x",
         "5.3.00..5.3.03": "com/live2d/cubism/doc/model/morphTarget/y"
       }
+    },
+    "cubism.doc.model.morphTarget.extendedInterpolation.ExtendedKeyFormMorphTargetSet": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
     },
     "cubism.doc.model.morphTarget.inner": {
       "default": "com/live2d/cubism/doc/model/morphTarget/C",
@@ -325,8 +824,81 @@
         "5.3.04..5.3.05": "com/live2d/cubism/doc/model/morphTarget/ag$h"
       }
     },
+    "cubism.doc.model.morphTarget.x": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/x"
+    },
+    "cubism.doc.model.morphTarget.x.c": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/x$c",
+      "overrides": {
+        "5.3.00..5.3.05": null
+      }
+    },
+    "cubism.doc.model.morphTarget.y": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/y"
+    },
+    "cubism.doc.model.morphTarget.y.c": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/y$c",
+      "overrides": {
+        "5.0.00..5.2.03": null,
+        "5.3.04..5.3.05": null
+      }
+    },
+    "cubism.doc.model.motionSync.MotionSyncPreset": {
+      "default": "com/live2d/cubism/doc/model/motionSync/MotionSyncPreset"
+    },
+    "cubism.doc.model.motionSync.MotionSyncPresetGroup": {
+      "default": "com/live2d/cubism/doc/model/motionSync/MotionSyncPresetGroup"
+    },
+    "cubism.doc.model.motionSync.MotionSyncPresetManager": {
+      "default": "com/live2d/cubism/doc/model/motionSync/MotionSyncPresetManager"
+    },
     "cubism.doc.model.motionSync.h": {
       "default": "com/live2d/cubism/doc/model/motionSync/h"
+    },
+    "cubism.doc.model.param.CParameter": {
+      "default": "com/live2d/cubism/doc/model/param/CParameter"
+    },
+    "cubism.doc.model.param.CParameterSet": {
+      "default": "com/live2d/cubism/doc/model/param/CParameterSet"
+    },
+    "cubism.doc.model.param.CParameterSource": {
+      "default": "com/live2d/cubism/doc/model/param/CParameterSource"
+    },
+    "cubism.doc.model.param.CParameterSource.Type": {
+      "default": "com/live2d/cubism/doc/model/param/CParameterSource$Type"
+    },
+    "cubism.doc.model.param.CParameterSourceSet": {
+      "default": "com/live2d/cubism/doc/model/param/CParameterSourceSet"
+    },
+    "cubism.doc.model.param.group.CParameterGroup": {
+      "default": "com/live2d/cubism/doc/model/param/group/CParameterGroup"
+    },
+    "cubism.doc.model.parts.CPart": {
+      "default": "com/live2d/cubism/doc/model/parts/CPart"
+    },
+    "cubism.doc.model.parts.CPartForm": {
+      "default": "com/live2d/cubism/doc/model/parts/CPartForm"
+    },
+    "cubism.doc.model.parts.CPartSource": {
+      "default": "com/live2d/cubism/doc/model/parts/CPartSource"
+    },
+    "cubism.doc.model.parts.CPartSourceSet": {
+      "default": "com/live2d/cubism/doc/model/parts/CPartSourceSet"
+    },
+    "cubism.doc.model.parts.PartHandler": {
+      "default": "com/live2d/cubism/doc/model/parts/PartHandler"
+    },
+    "cubism.doc.model.parts.h": {
+      "default": "com/live2d/cubism/doc/model/parts/h"
+    },
+    "cubism.doc.model.parts.i": {
+      "default": "com/live2d/cubism/doc/model/parts/i"
+    },
+    "cubism.doc.model.parts.j": {
+      "default": "com/live2d/cubism/doc/model/parts/j"
+    },
+    "cubism.doc.model.parts.k": {
+      "default": "com/live2d/cubism/doc/model/parts/k"
     },
     "cubism.doc.model.parts.partsTraversal": {
       "default": "com/live2d/cubism/doc/model/parts/r",
@@ -335,14 +907,47 @@
         "5.2.00..5.2.03": "com/live2d/cubism/doc/model/parts/i"
       }
     },
+    "cubism.doc.model.parts.q": {
+      "default": "com/live2d/cubism/doc/model/parts/q",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.parts.r": {
+      "default": "com/live2d/cubism/doc/model/parts/r",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.model.texture.CTextureImage": {
+      "default": "com/live2d/cubism/doc/model/texture/CTextureImage"
+    },
+    "cubism.doc.model.texture.CTextureManager": {
+      "default": "com/live2d/cubism/doc/model/texture/CTextureManager"
+    },
     "cubism.doc.model.texture.G": {
       "default": "com/live2d/cubism/doc/model/texture/G"
     },
     "cubism.doc.model.texture.H": {
       "default": "com/live2d/cubism/doc/model/texture/H"
     },
+    "cubism.doc.model.texture.LayeredImageWrapper": {
+      "default": "com/live2d/cubism/doc/model/texture/LayeredImageWrapper"
+    },
+    "cubism.doc.model.texture.TextureImageGroup": {
+      "default": "com/live2d/cubism/doc/model/texture/TextureImageGroup"
+    },
+    "cubism.doc.model.texture.modelImage.CModelImage": {
+      "default": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage"
+    },
     "cubism.doc.model.texture.r": {
       "default": "com/live2d/cubism/doc/model/texture/r"
+    },
+    "cubism.doc.model.texture.textureAtlas.CTextureAtlas": {
+      "default": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas"
+    },
+    "cubism.doc.model.texture.textureAtlas.CTextureAtlas.ModelImageEntry": {
+      "default": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry"
     },
     "cubism.doc.model.updateContext": {
       "default": "com/live2d/cubism/doc/model/ay",
@@ -352,14 +957,62 @@
         "5.3.04..5.3.05": "com/live2d/cubism/doc/model/az"
       }
     },
+    "cubism.doc.modeling.CModelingDocument": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+    },
+    "cubism.doc.modeling.CModelingEditMode_Base": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingEditMode_Base"
+    },
+    "cubism.doc.modeling.CModelingEditMode_Main": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main"
+    },
+    "cubism.doc.modeling.CModelingEditMode_MeshEditor": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor"
+    },
     "cubism.doc.modeling.CModelingEditMode_MeshEditor.b": {
       "default": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor$b"
+    },
+    "cubism.doc.modeling.CModelingSelector_Main": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingSelector_Main"
     },
     "cubism.doc.modeling.ui.atlasEditor.f.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/f$c"
     },
+    "cubism.doc.modeling.ui.atlasEditor.impl.D": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.F": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.H": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.J": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.P": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.R": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.T": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel"
+    },
     "cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$a"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_DrawData": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_DrawData"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage"
+    },
+    "cubism.doc.modeling.ui.atlasEditor.impl.V": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V"
     },
     "cubism.doc.modeling.ui.atlasEditor.impl.b.a.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a"
@@ -411,11 +1064,23 @@
     "cubism.doc.modeling.ui.atlasEditor.impl.v": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v"
     },
+    "cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList"
+    },
     "cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList.d": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList$d"
     },
     "cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList.e": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList$e"
+    },
+    "cubism.doc.modeling.ui.guide.CGuide_Modeling": {
+      "default": "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling"
+    },
+    "cubism.doc.modeling.ui.guide.CGuide_Modeling.GuideType": {
+      "default": "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling$GuideType"
+    },
+    "cubism.doc.modeling.ui.guide.CGuidesSetting": {
+      "default": "com/live2d/cubism/doc/modeling/ui/guide/CGuidesSetting"
     },
     "cubism.doc.modeling.ui.guide.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/guide/a"
@@ -431,6 +1096,12 @@
     },
     "cubism.doc.modeling.ui.template.chooser.I": {
       "default": "com/live2d/cubism/doc/modeling/ui/template/chooser/I",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.doc.modeling.ui.template.merge.TemplateIdMergeType": {
+      "default": "com/live2d/cubism/doc/modeling/ui/template/merge/TemplateIdMergeType",
       "overrides": {
         "5.0.00..5.0.06": null
       }
@@ -453,14 +1124,44 @@
         "5.0.00..5.0.06": null
       }
     },
+    "cubism.doc.modeling.ui.viewer.ViewerUI_Main": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main"
+    },
+    "cubism.doc.modeling.ui.viewer.ViewerUI_Panel.DirectModelDrawingPanel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel$DirectModelDrawingPanel"
+    },
     "cubism.doc.modeling.ui.viewer.ViewerUI_Panel.d": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel$d"
     },
     "cubism.doc.modeling.ui.viewer.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewer/c"
     },
+    "cubism.doc.modeling.ui.viewer.gl_testDraw.ModelDrawWrapper": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/gl_testDraw/ModelDrawWrapper"
+    },
     "cubism.doc.modeling.ui.viewer.m": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewer/m"
+    },
+    "cubism.doc.modeling.ui.viewer.physics.ViewerPhysics_GroupList.GroupListPanel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel"
+    },
+    "cubism.doc.modeling.ui.viewer.physics.cK": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cK"
+    },
+    "cubism.doc.modeling.ui.viewer.physics.cM": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cM"
+    },
+    "cubism.doc.modeling.ui.viewer.physics.cN": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cN"
+    },
+    "cubism.doc.modeling.ui.viewer.physics.cS": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cS"
+    },
+    "cubism.doc.modeling.ui.viewer.physics.cU": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cU"
+    },
+    "cubism.doc.modeling.ui.viewer.physics.cp": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cp"
     },
     "cubism.doc.modeling.ui.viewer.physics.overviewOwner": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cU",
@@ -475,10 +1176,82 @@
     "cubism.doc.modeling.ui.viewer.sceneBlending.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/c"
     },
+    "cubism.doc.modeling.ui.viewer.sceneBlending.c.d": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/c$d"
+    },
+    "cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.CSceneBlendingSettingsSource": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/CSceneBlendingSettingsSource"
+    },
+    "cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.PlaylistData": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/PlaylistData"
+    },
+    "cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.PlaylistItemData": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/PlaylistItemData"
+    },
+    "cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.SceneGroupData": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/SceneGroupData"
+    },
+    "cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.SceneGroupItemData": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/SceneGroupItemData"
+    },
+    "cubism.doc.modeling.ui.viewer.sceneBlending.viewerData_SceneBlending.SceneGroupItemType": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/viewerData_SceneBlending/SceneGroupItemType"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.OWViewer": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.OWViewer.LWViewerMainFrame": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.OWViewerDropFrame": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.OWViewerDropFrame.a": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame$a"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.OWViewerDropFrame.b": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame$b"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.OWViewerDropFrame.companion": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame$b",
       "overrides": {
         "5.0.00..5.3.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame$a"
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.aD": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aD",
+      "overrides": {
+        "5.0.00..5.1.01": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.aK": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aK",
+      "overrides": {
+        "5.0.00..5.1.01": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.aL": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aL",
+      "overrides": {
+        "5.0.00..5.1.01": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.aN": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aN",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.OWPoseEditableEntry": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/OWPoseEditableEntry",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.OWPoseEditableEntry.c": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/OWPoseEditableEntry$c",
+      "overrides": {
+        "5.0.00..5.1.03": null
       }
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.appProject": {
@@ -522,6 +1295,12 @@
         "5.0.00..5.1.03": null
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.expression.OWExpressionMotionEditableEntry": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/expression/OWExpressionMotionEditableEntry",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.expression.exprFile": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/expression/OWExpressionMotionEditableEntry",
       "overrides": {
@@ -534,8 +1313,22 @@
         "5.0.00..5.1.03": null
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l.d": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l$d",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.03..5.3.05": null
+      }
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l.f": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l$f",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.03..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l.h": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/l$h",
       "overrides": {
         "5.0.00..5.1.03": null,
         "5.2.03..5.3.05": null
@@ -554,8 +1347,26 @@
         "5.0.00..5.2.02": null
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m.2": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m.d": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$d",
+      "overrides": {
+        "5.0.00..5.2.02": null
+      }
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m.f": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$f",
+      "overrides": {
+        "5.0.00..5.2.02": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m.h": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$h",
       "overrides": {
         "5.0.00..5.2.02": null
       }
@@ -564,6 +1375,12 @@
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m$j",
       "overrides": {
         "5.0.00..5.2.02": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.motion.OWMotionTree": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/motion/OWMotionTree",
+      "overrides": {
+        "5.0.00..5.1.03": null
       }
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.motion.a": {
@@ -596,6 +1413,12 @@
         "5.0.00..5.1.03": null
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.OWPhysicsEntry": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/physics/OWPhysicsEntry",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.b": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/physics/b",
       "overrides": {
@@ -614,11 +1437,29 @@
         "5.0.00..5.1.03": null
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.userData.OWUserDataEntry": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/userData/OWUserDataEntry",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.aq": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aq"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.ar": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/ar"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/a",
       "overrides": {
         "5.0.00..5.3.03": null
       }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.a.2": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/a"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.b": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/b"
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.b.b": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/b/b",
@@ -632,17 +1473,32 @@
         "5.0.00..5.1.03": null
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.c": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/c"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.d": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/d"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.d.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/d/a",
       "overrides": {
         "5.0.00..5.1.03": null
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.e": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/e"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.f": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/f"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.g": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/g",
       "overrides": {
         "5.3.04..5.3.05": null
       }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.g.2": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/g"
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.g.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/g$a",
@@ -656,8 +1512,41 @@
         "5.0.00..5.3.03": null
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.expression.OWData_Expression": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/expression/OWData_Expression",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.expression.OWData_Expression.a": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/expression/OWData_Expression$a",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.expression.OWData_Expression.b": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/expression/OWData_Expression$b",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.expression.OWData_Expression.d": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/expression/OWData_Expression$d",
+      "overrides": {
+        "5.1.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.OWData_HitArea_forModelSDK": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/hitArea/OWData_HitArea_forModelSDK"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/hitArea/a"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/AOWData_Texture"
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/a"
@@ -665,11 +1554,53 @@
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/c"
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.motion.OWData_Live2DMotion": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motion/OWData_Live2DMotion",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.motion.OWEventMessage": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motion/OWEventMessage"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.motion.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motion/a"
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.motionSync.OWData_MotionSync": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/OWData_MotionSync"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.motionSync.l": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/motionSync/l"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.physics.OWData_Physics": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/physics/OWData_Physics",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.pose.OWData_Pose": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/pose/OWData_Pose",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.pose.OWData_Pose.a": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/pose/OWData_Pose$a",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWData_UserData": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/userData/OWData_UserData",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWWidget_UserData": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/userData/OWWidget_UserData"
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.exprSdkWrapper": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/d",
@@ -684,6 +1615,9 @@
         "5.0.00..5.1.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/pose/OWData_Pose$a"
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.b": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/b",
       "overrides": {
@@ -695,6 +1629,9 @@
       "overrides": {
         "5.2.00..5.3.05": null
       }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.c.2": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/c"
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.projectMotionSyncOwner": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/m",
@@ -711,6 +1648,72 @@
         "5.2.00..5.3.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/e"
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.expr.OWExprSettingWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWExprSettingWidget",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.expr.OWSetting_forExpr": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWSetting_forExpr",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.expr.OWWidgetExpression": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWWidgetExpression",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.hitArea.OWHitAreaSettingWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/hitArea/OWHitAreaSettingWidget"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.hitArea.OWSetting_forHitArea": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/hitArea/OWSetting_forHitArea"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWPartSettingWidget"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWRenderOrderWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWRenderOrderWidget",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWSetting_forModel"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWStatisticsSelectionWidget"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.motion.OWMotionGroupSettingWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/motion/OWMotionGroupSettingWidget",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.motion.OWMotionSettingWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/motion/OWMotionSettingWidget"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.motion.OWSetting_forMotion": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/motion/OWSetting_forMotion"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.pose.OWPoseSettingWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWPoseSettingWidget"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.pose.OWSetting_forPose": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWSetting_forPose"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.pose.PoseTableModel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/PoseTableModel"
+    },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.texture.OWTextureSettingWidget": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/texture/OWTextureSettingWidget",
+      "overrides": {
+        "5.0.00..5.0.02": null
+      }
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.uiModel": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aN",
       "overrides": {
@@ -721,8 +1724,32 @@
         "5.3.00..5.3.01": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/aL"
       }
     },
+    "cubism.doc.resources.ACLayerEntry": {
+      "default": "com/live2d/cubism/doc/resources/ACLayerEntry"
+    },
+    "cubism.doc.resources.CLayer": {
+      "default": "com/live2d/cubism/doc/resources/CLayer"
+    },
+    "cubism.doc.resources.CLayerGroup": {
+      "default": "com/live2d/cubism/doc/resources/CLayerGroup"
+    },
+    "cubism.doc.resources.CLayeredImage": {
+      "default": "com/live2d/cubism/doc/resources/CLayeredImage"
+    },
+    "cubism.doc.resources.LayerSet": {
+      "default": "com/live2d/cubism/doc/resources/LayerSet"
+    },
     "cubism.doc.resources.g": {
       "default": "com/live2d/cubism/doc/resources/g"
+    },
+    "cubism.doc.selection.ACGuidSelection": {
+      "default": "com/live2d/cubism/doc/selection/ACGuidSelection"
+    },
+    "cubism.doc.selection.ACGuidSelector": {
+      "default": "com/live2d/cubism/doc/selection/ACGuidSelector"
+    },
+    "cubism.doc.selection.clipboard.PartExportData": {
+      "default": "com/live2d/cubism/doc/selection/clipboard/PartExportData"
     },
     "cubism.doc.selection.clipboard.PartExportData.a": {
       "default": "com/live2d/cubism/doc/selection/clipboard/PartExportData$a"
@@ -742,6 +1769,15 @@
         "5.0.00..5.0.06": null
       }
     },
+    "cubism.g": {
+      "default": "com/live2d/cubism/g"
+    },
+    "cubism.h": {
+      "default": "com/live2d/cubism/h"
+    },
+    "cubism.pack.CECompletePack": {
+      "default": "com/live2d/cubism/pack/CECompletePack"
+    },
     "cubism.partPackageConstants": {
       "default": "com/live2d/cubism/h",
       "overrides": {
@@ -754,6 +1790,72 @@
         "5.0.00..5.3.00": null
       }
     },
+    "cubism.process.psd.algorithm.Step001_PreAnalyze": {
+      "default": "com/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze"
+    },
+    "cubism.process.psd.algorithm.Step003_EdgeBlur_A": {
+      "default": "com/live2d/cubism/process/psd/algorithm/Step003_EdgeBlur_A"
+    },
+    "cubism.setting.AppSetting": {
+      "default": "com/live2d/cubism/setting/AppSetting"
+    },
+    "cubism.setting.AppSetting.ArtMesh": {
+      "default": "com/live2d/cubism/setting/AppSetting$ArtMesh"
+    },
+    "cubism.setting.AppSetting.CanvasSetting": {
+      "default": "com/live2d/cubism/setting/AppSetting$CanvasSetting"
+    },
+    "cubism.setting.AppSetting.Deformer": {
+      "default": "com/live2d/cubism/setting/AppSetting$Deformer"
+    },
+    "cubism.setting.AppSetting.DeveloperSetting": {
+      "default": "com/live2d/cubism/setting/AppSetting$DeveloperSetting"
+    },
+    "cubism.setting.AppSetting.DrawSetting": {
+      "default": "com/live2d/cubism/setting/AppSetting$DrawSetting"
+    },
+    "cubism.setting.AppSetting.GuiSetting": {
+      "default": "com/live2d/cubism/setting/AppSetting$GuiSetting"
+    },
+    "cubism.setting.AppSetting.RotationDeformer": {
+      "default": "com/live2d/cubism/setting/AppSetting$RotationDeformer"
+    },
+    "cubism.setting.AppSetting.RotationDeformer.Mode": {
+      "default": "com/live2d/cubism/setting/AppSetting$RotationDeformer$Mode"
+    },
+    "cubism.setting.AppSetting.Warning": {
+      "default": "com/live2d/cubism/setting/AppSetting$Warning",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.setting.P": {
+      "default": "com/live2d/cubism/setting/P"
+    },
+    "cubism.setting.Q": {
+      "default": "com/live2d/cubism/setting/Q"
+    },
+    "cubism.setting.S": {
+      "default": "com/live2d/cubism/setting/S"
+    },
+    "cubism.setting.T": {
+      "default": "com/live2d/cubism/setting/T"
+    },
+    "cubism.setting.eb": {
+      "default": "com/live2d/cubism/setting/eb"
+    },
+    "cubism.setting.ec": {
+      "default": "com/live2d/cubism/setting/ec"
+    },
+    "cubism.setting.ej": {
+      "default": "com/live2d/cubism/setting/ej"
+    },
+    "cubism.setting.el": {
+      "default": "com/live2d/cubism/setting/el"
+    },
+    "cubism.setting.em": {
+      "default": "com/live2d/cubism/setting/em"
+    },
     "cubism.setting.temporaryDeformPointShader": {
       "default": "com/live2d/cubism/setting/em",
       "overrides": {
@@ -762,6 +1864,57 @@
         "5.2.00..5.2.03": "com/live2d/cubism/setting/ej",
         "5.3.00..5.3.02": "com/live2d/cubism/setting/el"
       }
+    },
+    "cubism.view.CEMainFrameCtrl": {
+      "default": "com/live2d/cubism/view/CEMainFrameCtrl"
+    },
+    "cubism.view.aj": {
+      "default": "com/live2d/cubism/view/aj"
+    },
+    "cubism.view.ak": {
+      "default": "com/live2d/cubism/view/ak"
+    },
+    "cubism.view.al": {
+      "default": "com/live2d/cubism/view/al"
+    },
+    "cubism.view.ao": {
+      "default": "com/live2d/cubism/view/ao"
+    },
+    "cubism.view.at": {
+      "default": "com/live2d/cubism/view/at"
+    },
+    "cubism.view.au": {
+      "default": "com/live2d/cubism/view/au",
+      "overrides": {
+        "5.0.00..5.0.02": null
+      }
+    },
+    "cubism.view.ay": {
+      "default": "com/live2d/cubism/view/ay",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.view.context.CECameraManager": {
+      "default": "com/live2d/cubism/view/context/CECameraManager"
+    },
+    "cubism.view.context.CESceneGraphEx": {
+      "default": "com/live2d/cubism/view/context/CESceneGraphEx"
+    },
+    "cubism.view.context.CEViewContext": {
+      "default": "com/live2d/cubism/view/context/CEViewContext"
+    },
+    "cubism.view.context.CEViewContext_FormAnimationView": {
+      "default": "com/live2d/cubism/view/context/CEViewContext_FormAnimationView"
+    },
+    "cubism.view.context.CEViewContext_MeshEditor": {
+      "default": "com/live2d/cubism/view/context/CEViewContext_MeshEditor"
+    },
+    "cubism.view.context.CEViewContext_MeshEditor.ImageAndMeshEntity": {
+      "default": "com/live2d/cubism/view/context/CEViewContext_MeshEditor$ImageAndMeshEntity"
+    },
+    "cubism.view.context.CEViewContext_ModelingView": {
+      "default": "com/live2d/cubism/view/context/CEViewContext_ModelingView"
     },
     "cubism.view.context.CEViewContext_ModelingView.c": {
       "default": "com/live2d/cubism/view/context/CEViewContext_ModelingView$c"
@@ -772,11 +1925,26 @@
     "cubism.view.context.K": {
       "default": "com/live2d/cubism/view/context/K"
     },
+    "cubism.view.context.S": {
+      "default": "com/live2d/cubism/view/context/S"
+    },
+    "cubism.view.context.U": {
+      "default": "com/live2d/cubism/view/context/U"
+    },
+    "cubism.view.context.a.b": {
+      "default": "com/live2d/cubism/view/context/a/b"
+    },
     "cubism.view.context.action.C.c": {
       "default": "com/live2d/cubism/view/context/action/C$c",
       "overrides": {
         "5.0.00..5.2.03": null,
         "5.3.04..5.3.05": null
+      }
+    },
+    "cubism.view.context.action.L.b": {
+      "default": "com/live2d/cubism/view/context/action/L$b",
+      "overrides": {
+        "5.3.00..5.3.03": null
       }
     },
     "cubism.view.context.action.N.c": {
@@ -791,11 +1959,20 @@
         "5.3.00..5.3.05": null
       }
     },
+    "cubism.view.context.action.U.b": {
+      "default": "com/live2d/cubism/view/context/action/U$b",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
     "cubism.view.context.action.a": {
       "default": "com/live2d/cubism/view/context/action/a",
       "overrides": {
         "5.0.00..5.3.03": null
       }
+    },
+    "cubism.view.context.action.a.2": {
+      "default": "com/live2d/cubism/view/context/action/a"
     },
     "cubism.view.context.action.a.a": {
       "default": "com/live2d/cubism/view/context/action/a$a"
@@ -825,12 +2002,30 @@
         "5.3.04..5.3.05": null
       }
     },
+    "cubism.view.context.action.action_meshEditor.j": {
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/j"
+    },
+    "cubism.view.context.action.action_meshEditor.k": {
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/k"
+    },
     "cubism.view.context.action.action_meshEditor.meshGeneratorBridge": {
       "default": "com/live2d/cubism/view/context/action/action_meshEditor/r",
       "overrides": {
         "5.0.00..5.2.03": "com/live2d/cubism/view/context/action/action_meshEditor/j",
         "5.3.00..5.3.01": null,
         "5.3.02..5.3.03": "com/live2d/cubism/view/context/action/action_meshEditor/p"
+      }
+    },
+    "cubism.view.context.action.action_meshEditor.p": {
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/p",
+      "overrides": {
+        "5.0.00..5.3.01": null
+      }
+    },
+    "cubism.view.context.action.action_meshEditor.r": {
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/r",
+      "overrides": {
+        "5.0.00..5.3.01": null
       }
     },
     "cubism.view.context.action.action_meshEditor.targetMethod": {
@@ -904,6 +2099,9 @@
         "5.3.04..5.3.05": null
       }
     },
+    "cubism.view.context.actionManager.CEActionManager": {
+      "default": "com/live2d/cubism/view/context/actionManager/CEActionManager"
+    },
     "cubism.view.context.actionManager.N": {
       "default": "com/live2d/cubism/view/context/actionManager/N"
     },
@@ -925,6 +2123,12 @@
     "cubism.view.context.actionManager.b": {
       "default": "com/live2d/cubism/view/context/actionManager/b"
     },
+    "cubism.view.context.actionManager.bd": {
+      "default": "com/live2d/cubism/view/context/actionManager/bd"
+    },
+    "cubism.view.context.actionManager.be": {
+      "default": "com/live2d/cubism/view/context/actionManager/be"
+    },
     "cubism.view.context.actionManager.guideOwner": {
       "default": "com/live2d/cubism/view/context/actionManager/bd",
       "overrides": {
@@ -939,6 +2143,107 @@
         "5.2.00..5.2.02": "com/live2d/cubism/view/context/bO",
         "5.2.03..5.3.02": "com/live2d/cubism/view/context/bR",
         "5.3.03": "com/live2d/cubism/view/context/bS"
+      }
+    },
+    "cubism.view.context.b.b": {
+      "default": "com/live2d/cubism/view/context/b/b",
+      "overrides": {
+        "5.0.00..5.3.03": null
+      }
+    },
+    "cubism.view.context.bA": {
+      "default": "com/live2d/cubism/view/context/bA"
+    },
+    "cubism.view.context.bD": {
+      "default": "com/live2d/cubism/view/context/bD"
+    },
+    "cubism.view.context.bG.a": {
+      "default": "com/live2d/cubism/view/context/bG$a",
+      "overrides": {
+        "5.1.00..5.3.05": null
+      }
+    },
+    "cubism.view.context.bG.b": {
+      "default": "com/live2d/cubism/view/context/bG$b",
+      "overrides": {
+        "5.1.00..5.3.05": null
+      }
+    },
+    "cubism.view.context.bI": {
+      "default": "com/live2d/cubism/view/context/bI"
+    },
+    "cubism.view.context.bJ.a": {
+      "default": "com/live2d/cubism/view/context/bJ$a",
+      "overrides": {
+        "5.0.00..5.0.06": null,
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.view.context.bJ.b": {
+      "default": "com/live2d/cubism/view/context/bJ$b",
+      "overrides": {
+        "5.0.00..5.0.06": null,
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.view.context.bM": {
+      "default": "com/live2d/cubism/view/context/bM",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.view.context.bO.a": {
+      "default": "com/live2d/cubism/view/context/bO$a",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.03..5.3.05": null
+      }
+    },
+    "cubism.view.context.bO.b": {
+      "default": "com/live2d/cubism/view/context/bO$b",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.2.03..5.3.05": null
+      }
+    },
+    "cubism.view.context.bR.a": {
+      "default": "com/live2d/cubism/view/context/bR$a",
+      "overrides": {
+        "5.0.00..5.2.02": null,
+        "5.3.03": null
+      }
+    },
+    "cubism.view.context.bR.b": {
+      "default": "com/live2d/cubism/view/context/bR$b",
+      "overrides": {
+        "5.0.00..5.2.02": null,
+        "5.3.03..5.3.05": null
+      }
+    },
+    "cubism.view.context.bS.a": {
+      "default": "com/live2d/cubism/view/context/bS$a",
+      "overrides": {
+        "5.0.00..5.3.02": null,
+        "5.3.04..5.3.05": null
+      }
+    },
+    "cubism.view.context.bS.b": {
+      "default": "com/live2d/cubism/view/context/bS$b",
+      "overrides": {
+        "5.0.00..5.3.02": null,
+        "5.3.04..5.3.05": null
+      }
+    },
+    "cubism.view.context.bT.a": {
+      "default": "com/live2d/cubism/view/context/bT$a",
+      "overrides": {
+        "5.0.00..5.3.03": null
+      }
+    },
+    "cubism.view.context.bT.b": {
+      "default": "com/live2d/cubism/view/context/bT$b",
+      "overrides": {
+        "5.0.00..5.3.03": null
       }
     },
     "cubism.view.context.canvasController": {
@@ -973,8 +2278,14 @@
         "5.3.04..5.3.05": "com/live2d/cubism/view/context/bT$b"
       }
     },
+    "cubism.view.context.drawImpl.EditableMeshSelectionEntity": {
+      "default": "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity"
+    },
     "cubism.view.context.drawImpl.EditableMeshSelectionEntity.a": {
       "default": "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity$a"
+    },
+    "cubism.view.context.guiEntity.GMouseHandlerComponent": {
+      "default": "com/live2d/cubism/view/context/guiEntity/GMouseHandlerComponent"
     },
     "cubism.view.context.guiEntity.q": {
       "default": "com/live2d/cubism/view/context/guiEntity/q"
@@ -1004,14 +2315,51 @@
         "5.3.03..5.3.05": "T"
       }
     },
+    "cubism.view.context.temporaryHandler.TemporaryHandlerManager": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+      "overrides": {
+        "5.3.00..5.3.05": null
+      }
+    },
+    "cubism.view.context.temporaryHandler.TemporaryHandlerManager.Type": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+      "overrides": {
+        "5.3.00..5.3.05": null
+      }
+    },
+    "cubism.view.context.temporaryHandler.TemporaryHandlerType": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
     "cubism.view.context.temporaryHandler.a": {
       "default": "com/live2d/cubism/view/context/temporaryHandler/a"
+    },
+    "cubism.view.context.temporaryHandler.d": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/d"
+    },
+    "cubism.view.context.temporaryHandler.e": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/e"
     },
     "cubism.view.context.temporaryHandler.extra": {
       "default": "com/live2d/cubism/view/context/temporaryHandler/f",
       "overrides": {
         "5.0.00..5.2.03": null,
         "5.3.00..5.3.01": "com/live2d/cubism/view/context/temporaryHandler/g"
+      }
+    },
+    "cubism.view.context.temporaryHandler.f": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/f",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.view.context.temporaryHandler.g": {
+      "default": "com/live2d/cubism/view/context/temporaryHandler/g",
+      "overrides": {
+        "5.0.00..5.2.03": null,
+        "5.3.02..5.3.05": null
       }
     },
     "cubism.view.context.temporaryHandler.unbind": {
@@ -1033,8 +2381,14 @@
     "cubism.view.gl.SGFramework.h.d": {
       "default": "com/live2d/cubism/view/gl/SGFramework/h$d"
     },
+    "cubism.view.palette.deformer.CDeformerTreeTable.CDeformerTreeTable": {
+      "default": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/CDeformerTreeTable"
+    },
     "cubism.view.palette.deformer.CDeformerTreeTable.a": {
       "default": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/a"
+    },
+    "cubism.view.palette.deformer.CEPaletteCtrl_Deformer.ViewCtrlDeformer": {
+      "default": "com/live2d/cubism/view/palette/deformer/CEPaletteCtrl_Deformer$ViewCtrlDeformer"
     },
     "cubism.view.palette.deformer.b": {
       "default": "com/live2d/cubism/view/palette/deformer/b"
@@ -1067,8 +2421,109 @@
     "cubism.view.palette.deformer.t": {
       "default": "com/live2d/cubism/view/palette/deformer/t"
     },
+    "cubism.view.palette.inspector.CEPaletteCtrl_Inspector": {
+      "default": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector"
+    },
+    "cubism.view.palette.inspector.CEPaletteCtrl_Inspector.ViewCtrlInspector": {
+      "default": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector"
+    },
     "cubism.view.palette.inspector.d": {
       "default": "com/live2d/cubism/view/palette/inspector/d"
+    },
+    "cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting.alphaComposition.1": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector"
+    },
+    "cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector.alphaComposition.1": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.ParameterControllable_wrapperForInspector": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector"
+    },
+    "cubism.view.palette.inspector.editPalette.ParameterControllable_wrapperForInspector.DeformerSelectable": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectable"
+    },
+    "cubism.view.palette.inspector.editPalette.ParameterControllable_wrapperForInspector.DeformerSelectorUiFactory": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectorUiFactory"
+    },
+    "cubism.view.palette.inspector.editPalette.ParameterControllable_wrapperForInspector.DeformerSelectorUiFactory.DeformerComboBoxItem": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectorUiFactory$DeformerComboBoxItem"
+    },
+    "cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector"
+    },
+    "cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector.alphaComposition.1": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.properties.W": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W"
+    },
+    "cubism.view.palette.inspector.editPalette.properties.W.c": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c",
+      "overrides": {
+        "5.2.00..5.3.05": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.properties.X": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X"
+    },
+    "cubism.view.palette.inspector.editPalette.properties.ai": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai"
+    },
+    "cubism.view.palette.inspector.editPalette.properties.ai.c": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c",
+      "overrides": {
+        "5.0.00..5.1.03": null,
+        "5.3.00..5.3.05": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.properties.aj": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj"
+    },
+    "cubism.view.palette.inspector.editPalette.properties.al": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al"
+    },
+    "cubism.view.palette.inspector.editPalette.properties.al.c": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c",
+      "overrides": {
+        "5.0.00..5.2.03": null,
+        "5.3.03..5.3.05": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.properties.am": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.properties.am.c": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am$c",
+      "overrides": {
+        "5.0.00..5.3.02": null
+      }
+    },
+    "cubism.view.palette.inspector.editPalette.properties.an": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/an",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
     },
     "cubism.view.palette.inspector.editPalette.properties.clipMaskOpenedOwner": {
       "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/X",
@@ -1094,6 +2549,48 @@
         "5.3.03..5.3.05": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am$c"
       }
     },
+    "cubism.view.palette.parameter.aD": {
+      "default": "com/live2d/cubism/view/palette/parameter/aD"
+    },
+    "cubism.view.palette.parameter.aE": {
+      "default": "com/live2d/cubism/view/palette/parameter/aE"
+    },
+    "cubism.view.palette.parameter.aL": {
+      "default": "com/live2d/cubism/view/palette/parameter/aL",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.view.palette.parameter.aM": {
+      "default": "com/live2d/cubism/view/palette/parameter/aM",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.view.palette.parameter.aj": {
+      "default": "com/live2d/cubism/view/palette/parameter/aj"
+    },
+    "cubism.view.palette.parameter.al": {
+      "default": "com/live2d/cubism/view/palette/parameter/al"
+    },
+    "cubism.view.palette.parameter.am": {
+      "default": "com/live2d/cubism/view/palette/parameter/am"
+    },
+    "cubism.view.palette.parameter.an": {
+      "default": "com/live2d/cubism/view/palette/parameter/an"
+    },
+    "cubism.view.palette.parameter.ap": {
+      "default": "com/live2d/cubism/view/palette/parameter/ap"
+    },
+    "cubism.view.palette.parameter.ar": {
+      "default": "com/live2d/cubism/view/palette/parameter/ar"
+    },
+    "cubism.view.palette.parameter.av": {
+      "default": "com/live2d/cubism/view/palette/parameter/av"
+    },
+    "cubism.view.palette.parameter.az": {
+      "default": "com/live2d/cubism/view/palette/parameter/az"
+    },
     "cubism.view.palette.parameter.contextMenuOwner": {
       "default": "com/live2d/cubism/view/palette/parameter/aL",
       "overrides": {
@@ -1103,6 +2600,12 @@
         "5.1.02..5.1.03": "com/live2d/cubism/view/palette/parameter/az",
         "5.3.03..5.3.05": "com/live2d/cubism/view/palette/parameter/aM"
       }
+    },
+    "cubism.view.palette.parameter.dialog.G": {
+      "default": "com/live2d/cubism/view/palette/parameter/dialog/G"
+    },
+    "cubism.view.palette.parameter.dialog.af": {
+      "default": "com/live2d/cubism/view/palette/parameter/dialog/af"
     },
     "cubism.view.palette.parameter.highlightGuid": {
       "default": "com/live2d/cubism/view/palette/parameter/s$b",
@@ -1114,8 +2617,21 @@
     "cubism.view.palette.parameter.k": {
       "default": "com/live2d/cubism/view/palette/parameter/k"
     },
+    "cubism.view.palette.parameter.k.b": {
+      "default": "com/live2d/cubism/view/palette/parameter/k$b",
+      "overrides": {
+        "5.0.03..5.3.05": null
+      }
+    },
     "cubism.view.palette.parameter.m": {
       "default": "com/live2d/cubism/view/palette/parameter/m"
+    },
+    "cubism.view.palette.parameter.m.b": {
+      "default": "com/live2d/cubism/view/palette/parameter/m$b",
+      "overrides": {
+        "5.0.00..5.0.02": null,
+        "5.2.00..5.3.05": null
+      }
     },
     "cubism.view.palette.parameter.rowRepaintOwner": {
       "default": "com/live2d/cubism/view/palette/parameter/m",
@@ -1127,11 +2643,38 @@
     "cubism.view.palette.parameter.s": {
       "default": "com/live2d/cubism/view/palette/parameter/s"
     },
+    "cubism.view.palette.parameter.s.b": {
+      "default": "com/live2d/cubism/view/palette/parameter/s$b",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
     "cubism.view.palette.parameter.ui.B": {
       "default": "com/live2d/cubism/view/palette/parameter/ui/B"
     },
+    "cubism.view.palette.parameter.ui.DoubleParameterRowWidget": {
+      "default": "com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget"
+    },
+    "cubism.view.palette.parameter.ui.ParameterGroupRowWidget": {
+      "default": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget"
+    },
+    "cubism.view.palette.parameter.ui.Q": {
+      "default": "com/live2d/cubism/view/palette/parameter/ui/Q"
+    },
+    "cubism.view.palette.parameter.ui.RowLayoutVBox": {
+      "default": "com/live2d/cubism/view/palette/parameter/ui/RowLayoutVBox"
+    },
+    "cubism.view.palette.parameter.ui.SingleParameterRowWidget": {
+      "default": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget"
+    },
     "cubism.view.palette.parameter.ui.SingleParameterRowWidget.a.a": {
       "default": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget$a$a"
+    },
+    "cubism.view.palette.parameter.ui.ab": {
+      "default": "com/live2d/cubism/view/palette/parameter/ui/ab"
+    },
+    "cubism.view.palette.parameter.ui.ac": {
+      "default": "com/live2d/cubism/view/palette/parameter/ui/ac"
     },
     "cubism.view.palette.parameter.ui.pointContextMenuOwner": {
       "default": "com/live2d/cubism/view/palette/parameter/ui/Q",
@@ -1140,14 +2683,41 @@
         "5.3.03..5.3.05": "com/live2d/cubism/view/palette/parameter/ui/ac"
       }
     },
+    "cubism.view.palette.parts.CPartsTreeTable.CPartsTreeTable": {
+      "default": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/CPartsTreeTable"
+    },
     "cubism.view.palette.parts.CPartsTreeTable.a": {
       "default": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a",
       "overrides": {
         "5.0.00..5.2.03": null
       }
     },
+    "cubism.view.palette.parts.CPartsTreeTable.a.2": {
+      "default": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a"
+    },
+    "cubism.view.palette.parts.CPartsTreeTable.b": {
+      "default": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/b"
+    },
+    "cubism.view.palette.parts.CPartsTreeTable.c": {
+      "default": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c"
+    },
+    "cubism.view.palette.parts.CPartsTreeTable.f": {
+      "default": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/f"
+    },
+    "cubism.view.palette.parts.O": {
+      "default": "com/live2d/cubism/view/palette/parts/O"
+    },
+    "cubism.view.palette.parts.Q": {
+      "default": "com/live2d/cubism/view/palette/parts/Q"
+    },
+    "cubism.view.palette.parts.R": {
+      "default": "com/live2d/cubism/view/palette/parts/R"
+    },
     "cubism.view.palette.parts.T": {
       "default": "com/live2d/cubism/view/palette/parts/T"
+    },
+    "cubism.view.palette.parts.a.a": {
+      "default": "com/live2d/cubism/view/palette/parts/a/a"
     },
     "cubism.view.palette.parts.b": {
       "default": "com/live2d/cubism/view/palette/parts/b"
@@ -1166,10 +2736,40 @@
     "cubism.view.palette.scene.m": {
       "default": "com/live2d/cubism/view/palette/scene/m"
     },
+    "cubism.view.palette.scene.parameterBookmark.CustomParameterBookmarkGroupLabel": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/CustomParameterBookmarkGroupLabel"
+    },
+    "cubism.view.palette.scene.parameterBookmark.CustomParameterBookmarkLabel": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/CustomParameterBookmarkLabel"
+    },
+    "cubism.view.palette.scene.parameterBookmark.CustomParameterBookmarkLabelController": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/CustomParameterBookmarkLabelController"
+    },
+    "cubism.view.palette.scene.parameterBookmark.ParameterBookmarkLabelCarrierTrackSet": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet"
+    },
+    "cubism.view.palette.scene.parameterBookmark.ParameterBookmarkLabelSet": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelSet"
+    },
     "cubism.view.palette.scene.parameterBookmark.adapter": {
       "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/l",
       "overrides": {
         "5.0.00..5.1.03": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/k"
+      }
+    },
+    "cubism.view.palette.scene.parameterBookmark.adapters.CustomListKeyObject": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject"
+    },
+    "cubism.view.palette.scene.parameterBookmark.adapters.IParameterBookmarkHolder": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/IParameterBookmarkHolder"
+    },
+    "cubism.view.palette.scene.parameterBookmark.adapters.k": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/k"
+    },
+    "cubism.view.palette.scene.parameterBookmark.adapters.l": {
+      "default": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/l",
+      "overrides": {
+        "5.0.00..5.1.03": null
       }
     },
     "cubism.view.palette.timeline.Utils.s": {
@@ -1178,11 +2778,20 @@
     "cubism.view.palette.timeline.Utils.v": {
       "default": "com/live2d/cubism/view/palette/timeline/Utils/v"
     },
+    "cubism.view.palette.timeline.Utils.w": {
+      "default": "com/live2d/cubism/view/palette/timeline/Utils/w"
+    },
+    "cubism.view.palette.timeline.Utils.z": {
+      "default": "com/live2d/cubism/view/palette/timeline/Utils/z"
+    },
     "cubism.view.palette.timeline.insidePanel.attribute.a.b.a": {
       "default": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a"
     },
     "cubism.view.palette.timeline.insidePanel.attribute.a.c": {
       "default": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c"
+    },
+    "cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor": {
+      "default": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor"
     },
     "cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.e": {
       "default": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e"
@@ -1193,6 +2802,9 @@
     "cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.m": {
       "default": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m"
     },
+    "cubism.view.palette.timeline.insidePanel.headerPanel.HeaderRowEditPanel": {
+      "default": "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel"
+    },
     "cubism.view.palette.timeline.utils": {
       "default": "com/live2d/cubism/view/palette/timeline/Utils/v",
       "overrides": {
@@ -1201,6 +2813,9 @@
     },
     "cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a": {
       "default": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a"
+    },
+    "cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit": {
+      "default": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit"
     },
     "cubism.view.palette.tool.toolMode.meshEditor.g": {
       "default": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g"
@@ -1216,8 +2831,26 @@
         "5.3.00..5.3.05": "com/live2d/cubism/view/ay"
       }
     },
+    "doc.CoordType": {
+      "default": "com/live2d/doc/CoordType"
+    },
     "doc.CoordType.a": {
       "default": "com/live2d/doc/CoordType$a"
+    },
+    "doc.IEditMode": {
+      "default": "com/live2d/doc/IEditMode"
+    },
+    "doc.selection.IPointRef": {
+      "default": "com/live2d/doc/selection/IPointRef"
+    },
+    "doc.selection.IPointRefEx": {
+      "default": "com/live2d/doc/selection/IPointRefEx"
+    },
+    "doc.selection.ITransformBetweenLocalAndCanvas": {
+      "default": "com/live2d/doc/selection/ITransformBetweenLocalAndCanvas"
+    },
+    "doc.selection.PointSelector": {
+      "default": "com/live2d/doc/selection/PointSelector"
     },
     "doc.selection.d": {
       "default": "com/live2d/doc/selection/d"
@@ -1225,8 +2858,17 @@
     "doc.selection.o": {
       "default": "com/live2d/doc/selection/o"
     },
+    "graphics.CImage": {
+      "default": "com/live2d/graphics/CImage"
+    },
     "graphics.CImage.a": {
       "default": "com/live2d/graphics/CImage$a"
+    },
+    "graphics.CImageCanvas": {
+      "default": "com/live2d/graphics/CImageCanvas"
+    },
+    "graphics.CImageResource": {
+      "default": "com/live2d/graphics/CImageResource"
     },
     "graphics.CImageResource.a": {
       "default": "com/live2d/graphics/CImageResource$a"
@@ -1234,8 +2876,17 @@
     "graphics.CImageResource.b": {
       "default": "com/live2d/graphics/CImageResource$b"
     },
+    "graphics.CWritableImage": {
+      "default": "com/live2d/graphics/CWritableImage"
+    },
     "graphics.CWritableImage.b": {
       "default": "com/live2d/graphics/CWritableImage$b"
+    },
+    "graphics.ICImageResourceUser": {
+      "default": "com/live2d/graphics/ICImageResourceUser"
+    },
+    "graphics.cachedImage.CCachedImageManager": {
+      "default": "com/live2d/graphics/cachedImage/CCachedImageManager"
     },
     "graphics.e": {
       "default": "com/live2d/graphics/e"
@@ -1267,11 +2918,23 @@
     "graphics.n.a": {
       "default": "com/live2d/graphics/n$a"
     },
+    "graphics.psd.CPsdDocument": {
+      "default": "com/live2d/graphics/psd/CPsdDocument"
+    },
     "graphics.psd.b": {
       "default": "com/live2d/graphics/psd/b"
     },
+    "graphics.psd.blend.ACBlend": {
+      "default": "com/live2d/graphics/psd/blend/ACBlend"
+    },
     "graphics.psd.blend.ACBlend.a": {
       "default": "com/live2d/graphics/psd/blend/ACBlend$a"
+    },
+    "graphics.psd.blend.CBlend_NotSupported": {
+      "default": "com/live2d/graphics/psd/blend/CBlend_NotSupported"
+    },
+    "graphics.psd.blend.CBlend_PassThrough": {
+      "default": "com/live2d/graphics/psd/blend/CBlend_PassThrough"
     },
     "graphics.psd.d.a": {
       "default": "com/live2d/graphics/psd/d/a"
@@ -1324,8 +2987,26 @@
     "graphics.psd.layer.n": {
       "default": "com/live2d/graphics/psd/layer/n"
     },
+    "graphics.psd.layer.n.b": {
+      "default": "com/live2d/graphics/psd/layer/n$b",
+      "overrides": {
+        "5.3.00..5.3.05": null
+      }
+    },
     "graphics.psd.layer.o": {
       "default": "com/live2d/graphics/psd/layer/o"
+    },
+    "graphics.psd.layer.o.b": {
+      "default": "com/live2d/graphics/psd/layer/o$b",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "graphics.splineCurve.CSplineCurvePoint": {
+      "default": "com/live2d/graphics/splineCurve/CSplineCurvePoint"
+    },
+    "graphics3d.GCamera": {
+      "default": "com/live2d/graphics3d/GCamera"
     },
     "graphics3d.a": {
       "default": "com/live2d/graphics3d/a"
@@ -1339,6 +3020,36 @@
     "graphics3d.a.e": {
       "default": "com/live2d/graphics3d/a/e"
     },
+    "graphics3d.component.AGRenderer": {
+      "default": "com/live2d/graphics3d/component/AGRenderer"
+    },
+    "graphics3d.component.GClipping": {
+      "default": "com/live2d/graphics3d/component/GClipping"
+    },
+    "graphics3d.component.GGroupRenderer": {
+      "default": "com/live2d/graphics3d/component/GGroupRenderer"
+    },
+    "graphics3d.component.GLineRenderer": {
+      "default": "com/live2d/graphics3d/component/GLineRenderer"
+    },
+    "graphics3d.component.GMeshContainer": {
+      "default": "com/live2d/graphics3d/component/GMeshContainer"
+    },
+    "graphics3d.component.GMeshRenderer": {
+      "default": "com/live2d/graphics3d/component/GMeshRenderer"
+    },
+    "graphics3d.component.GPointRenderer": {
+      "default": "com/live2d/graphics3d/component/GPointRenderer"
+    },
+    "graphics3d.component.GRemovableClipping": {
+      "default": "com/live2d/graphics3d/component/GRemovableClipping"
+    },
+    "graphics3d.component.GTransform": {
+      "default": "com/live2d/graphics3d/component/GTransform"
+    },
+    "graphics3d.component.IGComponent": {
+      "default": "com/live2d/graphics3d/component/IGComponent"
+    },
     "graphics3d.component.a.b": {
       "default": "com/live2d/graphics3d/component/a/b"
     },
@@ -1351,14 +3062,35 @@
     "graphics3d.component.a.c.c": {
       "default": "com/live2d/graphics3d/component/a/c$c"
     },
+    "graphics3d.editableMesh.GEditableMesh2": {
+      "default": "com/live2d/graphics3d/editableMesh/GEditableMesh2"
+    },
     "graphics3d.editableMesh.GEditableMesh2.a": {
       "default": "com/live2d/graphics3d/editableMesh/GEditableMesh2$a"
+    },
+    "graphics3d.editableMesh.GEditableMeshHandler": {
+      "default": "com/live2d/graphics3d/editableMesh/GEditableMeshHandler"
+    },
+    "graphics3d.editableMesh.GEditableMeshSelection": {
+      "default": "com/live2d/graphics3d/editableMesh/GEditableMeshSelection"
+    },
+    "graphics3d.editableMesh.MEdge": {
+      "default": "com/live2d/graphics3d/editableMesh/MEdge"
+    },
+    "graphics3d.editableMesh.MEdge.EdgeType": {
+      "default": "com/live2d/graphics3d/editableMesh/MEdge$EdgeType"
     },
     "graphics3d.editableMesh.a": {
       "default": "com/live2d/graphics3d/editableMesh/a"
     },
     "graphics3d.editableMesh.b": {
       "default": "com/live2d/graphics3d/editableMesh/b"
+    },
+    "graphics3d.editableMesh.triangulation.TriPoint": {
+      "default": "com/live2d/graphics3d/editableMesh/triangulation/TriPoint"
+    },
+    "graphics3d.editableMesh.triangulation.TriangleList": {
+      "default": "com/live2d/graphics3d/editableMesh/triangulation/TriangleList"
     },
     "graphics3d.editableMesh.triangulation.a": {
       "default": "com/live2d/graphics3d/editableMesh/triangulation/a"
@@ -1387,6 +3119,36 @@
     "graphics3d.editableMesh.triangulation.r": {
       "default": "com/live2d/graphics3d/editableMesh/triangulation/r"
     },
+    "graphics3d.entity.Components": {
+      "default": "com/live2d/graphics3d/entity/Components"
+    },
+    "graphics3d.entity.Entities": {
+      "default": "com/live2d/graphics3d/entity/Entities"
+    },
+    "graphics3d.entity.GEntity": {
+      "default": "com/live2d/graphics3d/entity/GEntity"
+    },
+    "graphics3d.geometry.GSimpleLinesEntity": {
+      "default": "com/live2d/graphics3d/geometry/GSimpleLinesEntity"
+    },
+    "graphics3d.geometry.GSimpleMeshEntity": {
+      "default": "com/live2d/graphics3d/geometry/GSimpleMeshEntity"
+    },
+    "graphics3d.geometry.GSimplePointsEntity": {
+      "default": "com/live2d/graphics3d/geometry/GSimplePointsEntity"
+    },
+    "graphics3d.material.GMaterial": {
+      "default": "com/live2d/graphics3d/material/GMaterial"
+    },
+    "graphics3d.mesh.GMesh2": {
+      "default": "com/live2d/graphics3d/mesh/GMesh2"
+    },
+    "graphics3d.mesh.GMesh3": {
+      "default": "com/live2d/graphics3d/mesh/GMesh3"
+    },
+    "graphics3d.mesh.MeshUtils": {
+      "default": "com/live2d/graphics3d/mesh/MeshUtils"
+    },
     "graphics3d.mesh.a": {
       "default": "com/live2d/graphics3d/mesh/a"
     },
@@ -1399,8 +3161,17 @@
     "graphics3d.mesh.a.c": {
       "default": "com/live2d/graphics3d/mesh/a/c"
     },
+    "graphics3d.rendering.RenderType": {
+      "default": "com/live2d/graphics3d/rendering/RenderType"
+    },
     "graphics3d.rendering.a": {
       "default": "com/live2d/graphics3d/rendering/a"
+    },
+    "graphics3d.rendering.a.b": {
+      "default": "com/live2d/graphics3d/rendering/a$b",
+      "overrides": {
+        "5.3.00..5.3.05": null
+      }
     },
     "graphics3d.rendering.b": {
       "default": "com/live2d/graphics3d/rendering/b"
@@ -1441,8 +3212,23 @@
         "5.3.00..5.3.05": "com/live2d/graphics3d/rendering/e"
       }
     },
+    "graphics3d.sceneGraph.GCameraManager": {
+      "default": "com/live2d/graphics3d/sceneGraph/GCameraManager"
+    },
+    "graphics3d.sceneGraph.GCameraManager.GCameraWrapper": {
+      "default": "com/live2d/graphics3d/sceneGraph/GCameraManager$GCameraWrapper"
+    },
+    "graphics3d.sceneGraph.GSceneGraph": {
+      "default": "com/live2d/graphics3d/sceneGraph/GSceneGraph"
+    },
     "graphics3d.shader.A": {
       "default": "com/live2d/graphics3d/shader/A"
+    },
+    "graphics3d.shader.GShader": {
+      "default": "com/live2d/graphics3d/shader/GShader"
+    },
+    "graphics3d.shader.ShaderParameter": {
+      "default": "com/live2d/graphics3d/shader/ShaderParameter"
     },
     "graphics3d.shader.a": {
       "default": "com/live2d/graphics3d/shader/a"
@@ -1460,6 +3246,36 @@
     "graphics3d.shader.y": {
       "default": "com/live2d/graphics3d/shader/y"
     },
+    "graphics3d.texture.GRenderTexture": {
+      "default": "com/live2d/graphics3d/texture/GRenderTexture"
+    },
+    "graphics3d.texture.GRenderTexture.PresetColorType": {
+      "default": "com/live2d/graphics3d/texture/GRenderTexture$PresetColorType"
+    },
+    "graphics3d.texture.GTexture": {
+      "default": "com/live2d/graphics3d/texture/GTexture"
+    },
+    "graphics3d.texture.GTexture2D": {
+      "default": "com/live2d/graphics3d/texture/GTexture2D"
+    },
+    "graphics3d.type.GBounds": {
+      "default": "com/live2d/graphics3d/type/GBounds"
+    },
+    "graphics3d.type.GMatrix44": {
+      "default": "com/live2d/graphics3d/type/GMatrix44"
+    },
+    "graphics3d.type.GRectF": {
+      "default": "com/live2d/graphics3d/type/GRectF"
+    },
+    "graphics3d.type.GVector2": {
+      "default": "com/live2d/graphics3d/type/GVector2"
+    },
+    "graphics3d.type.GVector3": {
+      "default": "com/live2d/graphics3d/type/GVector3"
+    },
+    "graphics3d.type.GVector4": {
+      "default": "com/live2d/graphics3d/type/GVector4"
+    },
     "graphics3d.type.a": {
       "default": "com/live2d/graphics3d/type/a"
     },
@@ -1468,6 +3284,9 @@
     },
     "graphics3d.type.f": {
       "default": "com/live2d/graphics3d/type/f"
+    },
+    "graphics3d.view.glWrapper.GLJPanelWrapper": {
+      "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper"
     },
     "graphics3d.view.glWrapper.GLJPanelWrapper.b": {
       "default": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$b"
@@ -1481,6 +3300,12 @@
     "graphics3d.view.glWrapper.a.b": {
       "default": "com/live2d/graphics3d/view/glWrapper/a$b"
     },
+    "inspector.ICInspector": {
+      "default": "com/live2d/inspector/ICInspector"
+    },
+    "inspector.b": {
+      "default": "com/live2d/inspector/b"
+    },
     "inspector.e": {
       "default": "com/live2d/inspector/e"
     },
@@ -1493,11 +3318,23 @@
         "5.0.00..5.0.06": "com/live2d/inspector/h"
       }
     },
+    "inspector.simpleInspectors.CInspector_CInspectableObject": {
+      "default": "com/live2d/inspector/simpleInspectors/CInspector_CInspectableObject"
+    },
+    "inspector.simpleInspectors.CInspector_Enum": {
+      "default": "com/live2d/inspector/simpleInspectors/CInspector_Enum"
+    },
+    "inspector.simpleInspectors.CInspector_Object": {
+      "default": "com/live2d/inspector/simpleInspectors/CInspector_Object"
+    },
     "jp.live2d.cubism.aE": {
       "default": "jp/live2d/cubism/aE"
     },
     "jp.live2d.l.a.a": {
       "default": "jp/live2d/l/a/a"
+    },
+    "jp.live2d.type_editor.LDRect": {
+      "default": "jp/live2d/type_editor/LDRect"
     },
     "jp.live2d.type_editor.a": {
       "default": "jp/live2d/type_editor/a"
@@ -1505,17 +3342,32 @@
     "jp.live2d.type_editor.f": {
       "default": "jp/live2d/type_editor/f"
     },
+    "jp.live2d.type_editor.image.LDImage": {
+      "default": "jp/live2d/type_editor/image/LDImage"
+    },
     "jp.noids.design.layer.c.b": {
       "default": "jp/noids/design/layer/c/b"
     },
+    "jp.noids.design.layer.core.ContainerLayer": {
+      "default": "jp/noids/design/layer/core/ContainerLayer"
+    },
+    "jp.noids.design.layer.core.LayerRef": {
+      "default": "jp/noids/design/layer/core/LayerRef"
+    },
     "jp.noids.design.layer.core.a": {
       "default": "jp/noids/design/layer/core/a"
+    },
+    "jp.noids.framework.ID.Param": {
+      "default": "jp/noids/framework/ID$Param"
     },
     "jp.noids.framework.e.a": {
       "default": "jp/noids/framework/e/a"
     },
     "jp.noids.framework.e.c": {
       "default": "jp/noids/framework/e/c"
+    },
+    "jp.noids.graphics.UtImage": {
+      "default": "jp/noids/graphics/UtImage"
     },
     "jp.noids.graphics.a": {
       "default": "jp/noids/graphics/a"
@@ -1532,17 +3384,53 @@
     "jp.noids.graphics.i": {
       "default": "jp/noids/graphics/i"
     },
+    "jp.noids.grid.bezierGrid.SimpleGrid": {
+      "default": "jp/noids/grid/bezierGrid/SimpleGrid"
+    },
+    "jp.noids.thread.UtThread": {
+      "default": "jp/noids/thread/UtThread"
+    },
+    "jp.noids.util.UtCache": {
+      "default": "jp/noids/util/UtCache"
+    },
     "jp.noids.util.ap": {
       "default": "jp/noids/util/ap"
     },
     "noids.ui.l.n": {
       "default": "jp/noids/ui/l/n"
     },
+    "serialize.CompressOption": {
+      "default": "com/live2d/serialize/CompressOption"
+    },
+    "serialize.IXmlSerializable_postProcess": {
+      "default": "com/live2d/serialize/IXmlSerializable_postProcess"
+    },
+    "serialize.UUSerialize": {
+      "default": "com/live2d/serialize/UUSerialize"
+    },
+    "serialize.XmlParam": {
+      "default": "com/live2d/serialize/XmlParam"
+    },
+    "serialize.XmlReader": {
+      "default": "com/live2d/serialize/XmlReader"
+    },
+    "serialize.XmlWriter": {
+      "default": "com/live2d/serialize/XmlWriter"
+    },
+    "serialize.archiver.ArchiveFormat": {
+      "default": "com/live2d/serialize/archiver/ArchiveFormat"
+    },
     "serialize.archiver.ArchiveFormat.b": {
       "default": "com/live2d/serialize/archiver/ArchiveFormat$b"
     },
     "serialize.archiver.ArchiveFormat.c": {
       "default": "com/live2d/serialize/archiver/ArchiveFormat$c"
+    },
+    "serialize.archiver.ArchiveReader": {
+      "default": "com/live2d/serialize/archiver/ArchiveReader"
+    },
+    "serialize.archiver.ArchiveWriter": {
+      "default": "com/live2d/serialize/archiver/ArchiveWriter"
     },
     "serialize.archiver.RandomAccess.c": {
       "default": "com/live2d/serialize/archiver/RandomAccess$c"
@@ -1556,6 +3444,15 @@
     "serialize.b": {
       "default": "com/live2d/serialize/b"
     },
+    "serialize.impl.AClassSerializer": {
+      "default": "com/live2d/serialize/impl/AClassSerializer"
+    },
+    "serialize.impl.ClassSerializer": {
+      "default": "com/live2d/serialize/impl/ClassSerializer"
+    },
+    "serialize.impl.CustomClassSerializer": {
+      "default": "com/live2d/serialize/impl/CustomClassSerializer"
+    },
     "serialize.impl.D": {
       "default": "com/live2d/serialize/impl/D"
     },
@@ -1564,6 +3461,12 @@
     },
     "serialize.impl.H": {
       "default": "com/live2d/serialize/impl/H"
+    },
+    "serialize.impl.PropertySet": {
+      "default": "com/live2d/serialize/impl/PropertySet"
+    },
+    "serialize.impl.SerializeManager": {
+      "default": "com/live2d/serialize/impl/SerializeManager"
     },
     "serialize.impl.SimpleSerializer.a": {
       "default": "com/live2d/serialize/impl/SimpleSerializer$a"
@@ -1574,14 +3477,92 @@
     "serialize.impl.z": {
       "default": "com/live2d/serialize/impl/z"
     },
+    "type.CAffine": {
+      "default": "com/live2d/type/CAffine"
+    },
+    "type.CArrayList": {
+      "default": "com/live2d/type/CArrayList"
+    },
+    "type.CColor": {
+      "default": "com/live2d/type/CColor"
+    },
     "type.CColor.a": {
       "default": "com/live2d/type/CColor$a"
+    },
+    "type.CCursor": {
+      "default": "com/live2d/type/CCursor"
+    },
+    "type.CDeformerGuid": {
+      "default": "com/live2d/type/CDeformerGuid"
     },
     "type.CDeformerGuid.a": {
       "default": "com/live2d/type/CDeformerGuid$a"
     },
+    "type.CDrawableGuid": {
+      "default": "com/live2d/type/CDrawableGuid"
+    },
+    "type.CFloatColor": {
+      "default": "com/live2d/type/CFloatColor"
+    },
+    "type.CFont": {
+      "default": "com/live2d/type/CFont"
+    },
+    "type.CFormGuid": {
+      "default": "com/live2d/type/CFormGuid"
+    },
+    "type.CGuideGuid": {
+      "default": "com/live2d/type/CGuideGuid"
+    },
+    "type.CIcon": {
+      "default": "com/live2d/type/CIcon"
+    },
+    "type.CImageIcon": {
+      "default": "com/live2d/type/CImageIcon"
+    },
+    "type.CModelGuid": {
+      "default": "com/live2d/type/CModelGuid"
+    },
+    "type.CParameterControllableGuid": {
+      "default": "com/live2d/type/CParameterControllableGuid"
+    },
+    "type.CParameterGuid": {
+      "default": "com/live2d/type/CParameterGuid"
+    },
+    "type.CPartGuid": {
+      "default": "com/live2d/type/CPartGuid"
+    },
+    "type.CPhysicsDataGuid": {
+      "default": "com/live2d/type/CPhysicsDataGuid"
+    },
+    "type.CPoint": {
+      "default": "com/live2d/type/CPoint"
+    },
+    "type.CRect": {
+      "default": "com/live2d/type/CRect"
+    },
+    "type.CSize": {
+      "default": "com/live2d/type/CSize"
+    },
+    "type.CTextureAtlasGuid": {
+      "default": "com/live2d/type/CTextureAtlasGuid"
+    },
+    "type.CTrackGuid": {
+      "default": "com/live2d/type/CTrackGuid"
+    },
+    "type.Guid": {
+      "default": "com/live2d/type/Guid"
+    },
     "type.ah": {
       "default": "com/live2d/type/ah"
+    },
+    "ui.CWidget": {
+      "default": "com/live2d/ui/CWidget"
+    },
+    "ui.FlatLaF.CubismDarkTheme.CubismDarkTheme": {
+      "default": "com/live2d/ui/FlatLaF/CubismDarkTheme/CubismDarkTheme"
+    },
+    "ui.FlatLaF.CubismLightTheme.CubismLightTheme": {
+      "default": "com/live2d/ui/FlatLaF/CubismLightTheme/CubismLightTheme"
     },
     "ui.a": {
       "default": "com/live2d/ui/a"
@@ -1589,11 +3570,41 @@
     "ui.a.a": {
       "default": "com/live2d/ui/a/a"
     },
+    "ui.container.CBorderPane": {
+      "default": "com/live2d/ui/container/CBorderPane"
+    },
+    "ui.container.CFoldingPane": {
+      "default": "com/live2d/ui/container/CFoldingPane"
+    },
+    "ui.container.CScrollPane": {
+      "default": "com/live2d/ui/container/CScrollPane"
+    },
+    "ui.container.CVBox": {
+      "default": "com/live2d/ui/container/CVBox"
+    },
     "ui.container.a.c": {
       "default": "com/live2d/ui/container/a/c"
     },
+    "ui.control.CBlocker": {
+      "default": "com/live2d/ui/control/CBlocker"
+    },
+    "ui.control.CButton": {
+      "default": "com/live2d/ui/control/CButton"
+    },
+    "ui.control.CCheckBox": {
+      "default": "com/live2d/ui/control/CCheckBox"
+    },
+    "ui.control.CComboBox": {
+      "default": "com/live2d/ui/control/CComboBox"
+    },
     "ui.control.CComboBox.a": {
       "default": "com/live2d/ui/control/CComboBox$a"
+    },
+    "ui.control.CComboBox2": {
+      "default": "com/live2d/ui/control/CComboBox2"
+    },
+    "ui.control.CCustomPaintComponent": {
+      "default": "com/live2d/ui/control/CCustomPaintComponent"
     },
     "ui.control.CList.b": {
       "default": "com/live2d/ui/control/CList$b"
@@ -1601,14 +3612,26 @@
     "ui.control.CSlidableInt.b": {
       "default": "com/live2d/ui/control/CSlidableInt$b"
     },
+    "ui.control.CTextField": {
+      "default": "com/live2d/ui/control/CTextField"
+    },
+    "ui.control.CTwoStateIconButton": {
+      "default": "com/live2d/ui/control/CTwoStateIconButton"
+    },
     "ui.control.a.a.b": {
       "default": "com/live2d/ui/control/a/a/b"
+    },
+    "ui.control.a.a.g": {
+      "default": "com/live2d/ui/control/a/a/g"
     },
     "ui.control.a.a.h": {
       "default": "com/live2d/ui/control/a/a/h",
       "overrides": {
         "5.0.05..5.3.05": null
       }
+    },
+    "ui.control.a.a.h.2": {
+      "default": "com/live2d/ui/control/a/a/h"
     },
     "ui.control.a.a.mouseAdapter": {
       "default": "com/live2d/ui/control/a/a/g",
@@ -1622,11 +3645,17 @@
         "5.0.00..5.0.04": "com/live2d/ui/control/a/a/g"
       }
     },
+    "ui.dock.CPMPalette": {
+      "default": "com/live2d/ui/dock/CPMPalette"
+    },
     "ui.dock.tab.c": {
       "default": "com/live2d/ui/dock/tab/c"
     },
     "ui.dock.tab.d": {
       "default": "com/live2d/ui/dock/tab/d"
+    },
+    "ui.event.CAction": {
+      "default": "com/live2d/ui/event/CAction"
     },
     "ui.event.a.a": {
       "default": "com/live2d/ui/event/a/a"
@@ -1652,6 +3681,12 @@
     "ui.m.b": {
       "default": "com/live2d/ui/m$b"
     },
+    "ui.menu.CMenu": {
+      "default": "com/live2d/ui/menu/CMenu"
+    },
+    "ui.menu.CMenuBar": {
+      "default": "com/live2d/ui/menu/CMenuBar"
+    },
     "ui.menu.k": {
       "default": "com/live2d/ui/menu/k"
     },
@@ -1670,11 +3705,32 @@
     "ui.swingImpl.p": {
       "default": "com/live2d/ui/swingImpl/p"
     },
+    "ui.tree.CTree": {
+      "default": "com/live2d/ui/tree/CTree"
+    },
     "ui.tree.a": {
       "default": "com/live2d/ui/tree/a"
     },
+    "ui.treeTable.CTreeTable": {
+      "default": "com/live2d/ui/treeTable/CTreeTable"
+    },
     "ui.treeTable.c": {
       "default": "com/live2d/ui/treeTable/c"
+    },
+    "ui.window.CFrame": {
+      "default": "com/live2d/ui/window/CFrame"
+    },
+    "ui.window.V": {
+      "default": "com/live2d/ui/window/V"
+    },
+    "ui.window.X": {
+      "default": "com/live2d/ui/window/X"
+    },
+    "ui.window.Y": {
+      "default": "com/live2d/ui/window/Y"
+    },
+    "ui.window.colorChooser.CColorChooser": {
+      "default": "com/live2d/ui/window/colorChooser/CColorChooser"
     },
     "ui.window.exportDialog": {
       "default": "com/live2d/ui/window/V",
@@ -1691,6 +3747,30 @@
       "overrides": {
         "5.0.00..5.0.02": "com/live2d/ui/window/z"
       }
+    },
+    "ui.window.y.2": {
+      "default": "com/live2d/ui/window/y"
+    },
+    "ui.window.z": {
+      "default": "com/live2d/ui/window/z"
+    },
+    "undo.ACUndoable": {
+      "default": "com/live2d/undo/ACUndoable"
+    },
+    "undo.CUndoManager": {
+      "default": "com/live2d/undo/CUndoManager"
+    },
+    "undo.GroupUndo": {
+      "default": "com/live2d/undo/GroupUndo"
+    },
+    "undo.SimpleUndo": {
+      "default": "com/live2d/undo/SimpleUndo"
+    },
+    "util.A": {
+      "default": "com/live2d/util/A"
+    },
+    "util.B": {
+      "default": "com/live2d/util/B"
     },
     "util.C": {
       "default": "com/live2d/util/C"
@@ -1710,10 +3790,40 @@
     "util.a.a.a": {
       "default": "com/live2d/util/a/a$a"
     },
+    "util.aA": {
+      "default": "com/live2d/util/aA",
+      "overrides": {
+        "5.0.00..5.0.02": null
+      }
+    },
+    "util.aB": {
+      "default": "com/live2d/util/aB",
+      "overrides": {
+        "5.0.00..5.0.02": null
+      }
+    },
+    "util.aD": {
+      "default": "com/live2d/util/aD",
+      "overrides": {
+        "5.0.00..5.0.02": null
+      }
+    },
     "util.aL": {
       "default": "com/live2d/util/aL",
       "overrides": {
         "5.0.00..5.2.03": null
+      }
+    },
+    "util.as": {
+      "default": "com/live2d/util/as"
+    },
+    "util.ay": {
+      "default": "com/live2d/util/ay"
+    },
+    "util.az": {
+      "default": "com/live2d/util/az",
+      "overrides": {
+        "5.0.00..5.0.02": null
       }
     },
     "util.byteSink": {
@@ -1734,10 +3844,42 @@
         "5.0.03..5.3.05": null
       }
     },
+    "util.d.m": {
+      "default": "com/live2d/util/d/m",
+      "overrides": {
+        "5.0.03..5.3.05": null
+      }
+    },
+    "util.e.g": {
+      "default": "com/live2d/util/e/g",
+      "overrides": {
+        "5.0.00..5.0.02": null,
+        "5.3.00..5.3.05": null
+      }
+    },
+    "util.e.m": {
+      "default": "com/live2d/util/e/m",
+      "overrides": {
+        "5.0.00..5.0.02": null,
+        "5.3.00..5.3.05": null
+      }
+    },
     "util.edgeHelper": {
       "default": "com/live2d/util/D",
       "overrides": {
         "5.0.00..5.1.03": "com/live2d/util/C"
+      }
+    },
+    "util.f.g": {
+      "default": "com/live2d/util/f/g",
+      "overrides": {
+        "5.0.03..5.2.03": null
+      }
+    },
+    "util.f.n": {
+      "default": "com/live2d/util/f/n",
+      "overrides": {
+        "5.0.00..5.2.03": null
       }
     },
     "util.fieldSingletonA": {

@@ -413,7 +413,7 @@ class ClusterEquivalenceTest(unittest.TestCase):
         if not table_path.is_file():
             self.skipTest("cluster artifact not generated in this checkout")
         families = gates.load_cluster_table()
-        for name, entry in families.items():
+        for _name, entry in families.items():
             self.assertIn("strict", entry)
             self.assertIn("shallow", entry)
             for cluster in entry["strict"] + entry["shallow"]:

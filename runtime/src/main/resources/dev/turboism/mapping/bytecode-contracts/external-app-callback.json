@@ -14,7 +14,7 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:17", "var:25:0", "var:25:1", "field:181:Y29tL2xpdmUyZC9jdWJpc20vZG9jL3dlYlNvY2tldC9s:Zg==:TGtvdGxpbi9qdm0vZnVuY3Rpb25zL0Z1bmN0aW9uMDs=", "op:177" ]
+      "expectedShapeSha256": "61e36132337995a80b861aec526015b7533f7b93980f15cc3f64fc09fd9bad3e"
     }
   },
   "metadata": {

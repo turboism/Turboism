@@ -6,7 +6,6 @@ import errno
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import stat
@@ -14,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from reviewed_host_artifacts import compact, load
@@ -870,7 +870,8 @@ class PreparedStore:
             raise QueueError("normalized runner must express all configuration as argv")
         source_root = source_root.resolve(strict=True)
         core_dispatch = any(
-            flag == "--name" and value == "official-core" for flag, value in zip(argv, argv[1:])
+            flag == "--name" and value == "official-core"
+            for flag, value in zip(argv, argv[1:], strict=False)
         )
         if task_spec == "official-core:5302" or core_dispatch:
             if task_spec != "official-core:5302":
@@ -879,7 +880,8 @@ class PreparedStore:
 
             options(argv)
         viewer_dispatch = any(
-            flag == "--name" and value == "official-viewer" for flag, value in zip(argv, argv[1:])
+            flag == "--name" and value == "official-viewer"
+            for flag, value in zip(argv, argv[1:], strict=False)
         )
         if task_spec == "official-viewer:5302" or viewer_dispatch:
             if task_spec != "official-viewer:5302":

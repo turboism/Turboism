@@ -25,7 +25,6 @@ import argparse
 import errno
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import shutil
@@ -35,8 +34,10 @@ import struct
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
-from typing import IO, Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import IO, Any
 
 try:  # POSIX descriptor helper; absent on Windows.
     import fcntl
@@ -1366,7 +1367,7 @@ def _mark_start_failure(path: Path, metadata: dict[str, Any], reason: str) -> No
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _main() -> int:

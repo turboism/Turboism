@@ -19,12 +19,12 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import re
 import os
+import re
+import sys
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
-import sys
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:

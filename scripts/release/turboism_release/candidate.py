@@ -8,18 +8,16 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from .artifact_layout import (
+    DEVELOPER_PRIMARY,
+    PRODUCT_PRIMARY,
+    format_artifact_name,
+    portable_archives,
+    product_primary,
+)
 from .contracts import ReleaseError, canonical_bytes, sha256_bytes
 from .contracts import sha256_file as file_sha256
 from .versions import assert_version_binding, changelog_entry, framework_version, git_source
-
-
-from .artifact_layout import (
-    PRODUCT_PRIMARY,
-    DEVELOPER_PRIMARY,
-    format_artifact_name,
-    product_primary,
-    portable_archives,
-)
 
 EXPECTED_PRIMARY = PRODUCT_PRIMARY
 MEDIA_TYPES = {

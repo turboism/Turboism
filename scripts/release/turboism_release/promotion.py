@@ -480,7 +480,8 @@ def promote(
             run["event"] == "workflow_dispatch",
             "Beta promotion requires a manual verified candidate",
         )
-        from .prerelease import verify_candidate, publish as publish_prerelease
+        from .prerelease import publish as publish_prerelease
+        from .prerelease import verify_candidate
 
         candidate_root = prerelease_files[0].parent
         import shutil
