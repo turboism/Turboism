@@ -78,7 +78,7 @@ def _load_pin_files(selected: list[str]) -> dict[str, tuple[Path, dict[str, list
         try:
             files[path.stem] = (path, class_pins.load(path, versions))
         except class_pins.ClassPinError as failure:
-            raise SystemExit(str(failure))
+            raise SystemExit(str(failure)) from failure
     if not files:
         raise SystemExit(f"no target tables selected under {PIN_DIR}")
     return files
@@ -179,7 +179,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
     tables = _load_pin_files(args.pin)
     failures = 0
     with zipfile.ZipFile(args.jar) as jar:
-        for name, (path, table) in tables.items():
+        for name, (_path, table) in tables.items():
             block = table.get(args.version)
             if block is None:
                 print(f"{name}: no targets recorded for version {args.version}", file=sys.stderr)

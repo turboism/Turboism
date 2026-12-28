@@ -5,7 +5,7 @@
   "values": {
     "default": {
       "dialogClass": "V",
-      "exportContextClass": "com.live2d.cubism.appCtrlImpl.al"
+      "exportContextClass": "@binary:cubism.appCtrlImpl.al"
     },
     "overrides": {
       "5.0.00..5.0.02": {
@@ -16,7 +16,7 @@
       },
       "5.2.03": {
         "dialogClass": "X",
-        "exportContextClass": "com.live2d.cubism.appCtrlImpl.a"
+        "exportContextClass": "@binary:cubism.appCtrlImpl.a"
       }
     }
   }

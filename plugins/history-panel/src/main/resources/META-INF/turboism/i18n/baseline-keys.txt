@@ -159,6 +159,7 @@ history.property.attribute
 history.property.auto-yure-config
 history.property.base-angle
 history.property.base-parameter-map
+history.property.bezier-division
 history.property.bind-vertex-uids
 history.property.binding
 history.property.blend-weight-constraint
@@ -241,6 +242,7 @@ history.property.loop-motion-edit-assist
 history.property.marker
 history.property.max-value
 history.property.memo
+history.property.mesh-generate-setting
 history.property.mesh-geometry
 history.property.mesh-topology
 history.property.min-value
@@ -262,6 +264,7 @@ history.property.opacity
 history.property.origin
 history.property.original-shape
 history.property.parameter
+history.property.parameter-bookmark
 history.property.parameter-set
 history.property.parent-group-guid
 history.property.parts-edit-color
@@ -369,6 +372,7 @@ history.target.deformer
 history.target.design-layer
 history.target.document
 history.target.drawable
+history.target.drawable-morph-target
 history.target.editable-mesh
 history.target.editor-object
 history.target.effect-parameter-groups
@@ -379,6 +383,7 @@ history.target.glue
 history.target.layer-input
 history.target.legacy-ui-edit
 history.target.marker-attr
+history.target.mesh-generate-setting
 history.target.model-image
 history.target.model-image-group
 history.target.model-image-input
@@ -413,6 +418,7 @@ history.target.raw-image
 history.target.raw-image-wrapper
 history.target.rotate3d
 history.target.rotation-deformer
+history.target.rotation-morph-target
 history.target.scene
 history.target.scene-blending-settings
 history.target.step-frame
@@ -439,7 +445,9 @@ history.target.template-transform
 history.target.temporary-transform-handle
 history.target.texture-atlas
 history.target.track
+history.target.warp-bezier-extension
 history.target.warp-deformer
+history.target.warp-morph-target
 history.value.array-summary
 history.value.auto-yure.enabled
 history.value.auto-yure.entries
@@ -456,6 +464,8 @@ history.value.domain.adjust-tracks-len
 history.value.domain.audio-id
 history.value.domain.audio-level-effect-ratio
 history.value.domain.audio-level-limit
+history.value.domain.bezier-col
+history.value.domain.bezier-row
 history.value.domain.bindings
 history.value.domain.blend-percentage
 history.value.domain.camera-x
@@ -466,6 +476,7 @@ history.value.domain.configs
 history.value.domain.control-params
 history.value.domain.curves
 history.value.domain.customized
+history.value.domain.density-scale
 history.value.domain.depth-estimation
 history.value.domain.duration
 history.value.domain.edit-level
@@ -482,19 +493,25 @@ history.value.domain.groups
 history.value.domain.guides
 history.value.domain.has-layer-input
 history.value.domain.height
+history.value.domain.inner-density
+history.value.domain.inner-margin
 history.value.domain.inputs
 history.value.domain.key-frames
 history.value.domain.key-value
 history.value.domain.layer-inputs
 history.value.domain.locked
 history.value.domain.making-curve
+history.value.domain.margin
 history.value.domain.memo
 history.value.domain.mic-input
+history.value.domain.min-bounds-pt
+history.value.domain.min-margin
 history.value.domain.model-track-id
 history.value.domain.morph-forms
 history.value.domain.morph-targets
 history.value.domain.mute
 history.value.domain.name
+history.value.domain.outer-density
 history.value.domain.outputs
 history.value.domain.owner-object-id
 history.value.domain.parameters
@@ -524,6 +541,7 @@ history.value.domain.tag
 history.value.domain.target-marker
 history.value.domain.target-track
 history.value.domain.temporary
+history.value.domain.threshold-alpha
 history.value.domain.total-angle
 history.value.domain.track-cursor-settings
 history.value.domain.type-id

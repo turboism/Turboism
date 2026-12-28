@@ -326,7 +326,9 @@ public enum CubismOperation {
     /** Activates live bidirectional synchronization for a mirror relation. */
     ACTIVATE_MIRROR_RELATION("cubism.model.mirror-relation.activate"),
     /** Updates configuration of an active mirror relation. */
-    UPDATE_MIRROR_RELATION("cubism.model.mirror-relation.update");
+    UPDATE_MIRROR_RELATION("cubism.model.mirror-relation.update"),
+    /** Changes ArtPath curve subdivision density (divNum). */
+    SET_ART_PATH_DIV_NUM("cubism.model.art-path.set-div-num");
 
     private final String id;
 

@@ -17,7 +17,8 @@ public sealed interface AnimationKeyframeBatchOperation
                 AnimationKeyframeBatchOperation.SetBezierHandles,
                 AnimationKeyframeBatchOperation.ApplyEasingPreset,
                 AnimationKeyframeBatchOperation.TidyHandles,
-                AnimationKeyframeBatchOperation.ApplyFrameStep {
+                AnimationKeyframeBatchOperation.ApplyFrameStep,
+                AnimationKeyframeBatchOperation.CloseLoop {
 
     /**
      * Target {@link AnimationAttribute#guid()} within the scene.
@@ -254,6 +255,64 @@ public sealed interface AnimationKeyframeBatchOperation
             if (stepFrames < 2) {
                 throw new IllegalArgumentException("stepFrames must be >= 2, got " + stepFrames);
             }
+        }
+    }
+
+    /**
+     * Closes an animation loop on {@code [startFrame, endFrame]} by unifying boundary values for
+     * {@link AnimationAttributeKind#FLOAT}, {@link AnimationAttributeKind#INTEGER}, or
+     * {@link AnimationAttributeKind#POINT} attributes according to {@code anchor} and, when
+     * {@code alignTangents} is {@code true} on {@link AnimationAttributeKind#FLOAT} attributes with
+     * {@link AnimationCurveType#BEZIER} or {@link AnimationCurveType#SMOOTH} segments, aligning the
+     * outgoing start handle and incoming end handle to a shared C1 tangent slope.
+     *
+     * @param attributeGuid target attribute guid
+     * @param startFrame inclusive loop start frame ({@code < endFrame})
+     * @param endFrame inclusive loop end frame ({@code > startFrame})
+     * @param anchor boundary anchoring strategy
+     * @param alignTangents {@code true} to align cross-seam C1 Bezier handles on float curves
+     */
+    @CubismEditor
+    record CloseLoop(
+            String attributeGuid,
+            int startFrame,
+            int endFrame,
+            AnimationCurveTools.LoopAnchor anchor,
+            boolean alignTangents)
+            implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates loop closure operation parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param startFrame loop start frame ({@code < endFrame})
+         * @param endFrame loop end frame ({@code > startFrame})
+         * @param anchor non-null boundary anchoring strategy
+         * @param alignTangents whether to align cross-seam C1 Bezier handles
+         */
+        public CloseLoop {
+            requireNonBlank(attributeGuid, "attributeGuid");
+            if (startFrame >= endFrame) {
+                throw new IllegalArgumentException(
+                        "startFrame (" + startFrame + ") must be strictly less than endFrame (" + endFrame + ")");
+            }
+            Objects.requireNonNull(anchor, "anchor");
+        }
+
+        /**
+         * Creates a loop closure operation with C1 tangent alignment enabled.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param startFrame loop start frame ({@code < endFrame})
+         * @param endFrame loop end frame ({@code > startFrame})
+         * @param anchor non-null boundary anchoring strategy
+         */
+        public CloseLoop(
+                final String attributeGuid,
+                final int startFrame,
+                final int endFrame,
+                final AnimationCurveTools.LoopAnchor anchor) {
+            this(attributeGuid, startFrame, endFrame, anchor, true);
         }
     }
 

@@ -257,6 +257,11 @@ public final class EditorArtPathReadViews {
         }
 
         @Override
+        public int divNum() {
+            return core.artPathDivNum(current().source());
+        }
+
+        @Override
         public List<ArtMeshId> clippingMaskIds() {
             return core.artPathClippingMaskIds(
                     identity, modelSource, model, current().source());
@@ -385,6 +390,12 @@ public final class EditorArtPathReadViews {
         public void setLineAlignment(final ArtPathLineAlignment alignment) {
             final ArtPathRef value = current();
             inspector.setArtPathLineAlignment(identity, modelSource, model, value, alignment);
+        }
+
+        @Override
+        public void setDivNum(final int divNum) {
+            final ArtPathRef value = current();
+            inspector.setArtPathDivNum(identity, modelSource, model, value, divNum);
         }
 
         @Override

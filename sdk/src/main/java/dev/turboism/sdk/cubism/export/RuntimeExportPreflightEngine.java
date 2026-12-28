@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
@@ -46,6 +47,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -203,7 +205,8 @@ public final class RuntimeExportPreflightEngine {
                                         collector,
                                         checkCancelled);
                             case TEXTURES -> runTexturesStage(model, opts, collector, checkCancelled);
-                            case MOTION3 -> runMotion3Stage(sceneIndices, animSettings, collector, checkCancelled);
+                            case MOTION3 ->
+                                runMotion3Stage(sceneIndices, opts, animSettings, collector, checkCancelled);
                             case EXP3 ->
                                 runExp3Stage(
                                         model,
@@ -603,6 +606,7 @@ public final class RuntimeExportPreflightEngine {
 
     private static StageOutcome runMotion3Stage(
             final List<SceneIndex> sceneIndices,
+            final RuntimeExportPreflightOptions opts,
             final RuntimeAnimationExportSettings animSettings,
             final IssueCollector collector,
             final BooleanSupplier cancelled) {
@@ -666,9 +670,94 @@ public final class RuntimeExportPreflightEngine {
                             "Fix invalid animation curves, timestamps, or metadata in scene '" + sceneName + "'.",
                             List.of(sceneId));
                 }
+                if (scene.durationFrames() > 0 && (scene.loopMotion() || opts.checkLoopContinuity())) {
+                    checkSceneLoopSeamContinuity(sceneIndex, sceneId, sceneName, collector, cancelled);
+                }
             }
         }
         return StageOutcome.ran("Checked " + sceneIndices.size() + " animation scene(s) for motion3.");
+    }
+
+    private static void checkSceneLoopSeamContinuity(
+            final SceneIndex sceneIndex,
+            final String sceneId,
+            final String sceneName,
+            final IssueCollector collector,
+            final BooleanSupplier cancelled) {
+        final AnimationScene scene = sceneIndex.scene;
+        final int loopStartFrame = scene.startFrame();
+        final int loopEndFrame = loopStartFrame + scene.durationFrames();
+        for (final RuntimeAnimationExporter.ExportableAttribute ea : sceneIndex.exportableAttributes) {
+            throwIfCancelled(cancelled);
+            final AnimationAttribute attr = ea.attribute();
+            if (attr.kind() != AnimationAttributeKind.FLOAT && attr.kind() != AnimationAttributeKind.INTEGER) {
+                continue;
+            }
+            final List<AnimationKeyframe> keys = ea.keyframes() != null ? ea.keyframes() : safeList(attr::keyframes);
+            if (keys.isEmpty()) {
+                continue;
+            }
+            final int localStart = loopStartFrame - ea.trackStartFrame();
+            final int localEnd = loopEndFrame - ea.trackStartFrame();
+            final AnimationCurveTools.LoopSeamContinuity continuity;
+            try {
+                continuity = AnimationCurveTools.assessLoopSeamContinuity(keys, localStart, localEnd);
+            } catch (IllegalArgumentException ignored) {
+                continue;
+            }
+            final String targetId = attr.parameterId()
+                    .map(ParameterId::value)
+                    .orElseGet(() -> attr.partId().map(p -> p.value()).orElse(attr.id()));
+            final String objectKind = attr.parameterId().isPresent()
+                    ? "parameter"
+                    : (attr.partId().isPresent() ? "part" : "animation_attribute");
+            final String attrName = attr.name() == null || attr.name().isBlank() ? targetId : attr.name();
+            if (!continuity.valueContinuous()) {
+                collector.add(
+                        RuntimeExportPreflightStage.MOTION3,
+                        targetId,
+                        objectKind,
+                        attrName,
+                        "MOTION3_LOOP_VALUE_DISCONTINUITY",
+                        RuntimeExportPreflightSeverity.WARNING,
+                        String.format(
+                                Locale.ROOT,
+                                "Looping scene '%s' curve '%s' has boundary value discontinuity %.6f (start=%.6f at frame %d, end=%.6f at frame %d).",
+                                sceneName,
+                                targetId,
+                                continuity.valueDiscontinuity(),
+                                continuity.startValue(),
+                                loopStartFrame,
+                                continuity.endValue(),
+                                loopEndFrame),
+                        "Run closeLoop on attribute '" + attr.guid() + "' (or align keyframes at frames "
+                                + loopStartFrame + " and " + loopEndFrame + ") to eliminate loop seam pop.",
+                        List.of(sceneId, targetId));
+            }
+            if (!continuity.tangentContinuous()
+                    && continuity.tangentDiscontinuity().isPresent()) {
+                collector.add(
+                        RuntimeExportPreflightStage.MOTION3,
+                        targetId,
+                        objectKind,
+                        attrName,
+                        "MOTION3_LOOP_TANGENT_DISCONTINUITY",
+                        RuntimeExportPreflightSeverity.WARNING,
+                        String.format(
+                                Locale.ROOT,
+                                "Looping scene '%s' curve '%s' has boundary tangent slope discontinuity %.6f (startSlope=%.6f, endSlope=%.6f across [%d, %d]).",
+                                sceneName,
+                                targetId,
+                                continuity.tangentDiscontinuity().getAsDouble(),
+                                continuity.startOutSlope().orElse(0.0),
+                                continuity.endInSlope().orElse(0.0),
+                                loopStartFrame,
+                                loopEndFrame),
+                        "Run closeLoop with alignTangents=true on attribute '" + attr.guid()
+                                + "' to align C1 Bezier handles across the loop seam.",
+                        List.of(sceneId, targetId));
+            }
+        }
     }
 
     // ---- Stage 4: exp3 ------------------------------------------------------

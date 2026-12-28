@@ -6,10 +6,10 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from unittest.mock import patch
 from pathlib import Path
-from scripts.test.reviewed_releases_fixture import table
+from unittest.mock import patch
 
+from scripts.test.reviewed_releases_fixture import table
 
 ROOT = Path(__file__).resolve().parents[2]
 from scripts import check_reviewed_releases as gate

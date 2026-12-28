@@ -218,7 +218,7 @@ final class HostBindingTableTest {
                           "supportedSince": "5.3.00",
                           "classes": {
                             "a": {
-                              "default": "com/example/A",
+                              "default": "com/example/SampleClass",
                               "supportedUntil": "5.2.03"
                             }
                           }
@@ -248,7 +248,7 @@ final class HostBindingTableTest {
                           "format": "turboism.host-bindings/v1",
                           "schemaVersion": 1,
                           "supportedSince": "5.3.00",
-                          "classes": { "a": "com/example/A" },
+                          "classes": { "a": "com/example/SampleClass" },
                           "bindings": {
                             "b": {
                               "owner": "@class:a",
@@ -275,5 +275,44 @@ final class HostBindingTableTest {
         final HostBindingTable.Table missing = null;
         assertThrows(IllegalStateException.class, () -> HostBindingTable.load("nonexistent-table-xyz"));
         assertEquals(null, missing);
+    }
+
+    @Test
+    void rejectsRawLive2dAndObfuscatedClassesAndUnknownCatalogSymbols() {
+        final IllegalStateException rawLive2d =
+                assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("raw-live2d", """
+                        {
+                          "format": "turboism.host-bindings/v1",
+                          "schemaVersion": 1,
+                          "classes": {
+                            "model": "com/live2d/cubism/doc/model/CModel"
+                          }
+                        }
+                        """));
+        assertTrue(rawLive2d.getMessage().contains("@symbolId"), rawLive2d.getMessage());
+
+        final IllegalStateException rawObf =
+                assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("raw-obf", """
+                        {
+                          "format": "turboism.host-bindings/v1",
+                          "schemaVersion": 1,
+                          "classes": {
+                            "obf": "jp/noids/util/ap"
+                          }
+                        }
+                        """));
+        assertTrue(rawObf.getMessage().contains("@symbolId"), rawObf.getMessage());
+
+        final IllegalStateException unknownSym =
+                assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("unknown-sym", """
+                        {
+                          "format": "turboism.host-bindings/v1",
+                          "schemaVersion": 1,
+                          "classes": {
+                            "missing": "@nonexistent.catalog.symbol"
+                          }
+                        }
+                        """));
+        assertTrue(unknownSym.getMessage().contains("unknown host class catalog symbol"), unknownSym.getMessage());
     }
 }

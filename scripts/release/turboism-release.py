@@ -11,13 +11,11 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from turboism_dev.paths import repo_root
-
 from turboism_release.candidate import build_candidate
 from turboism_release.contracts import ReleaseError, read_document, write_document
 from turboism_release.executor import dispatch_production, load_or_create_state, verify_plan_state
 from turboism_release.planner import make_plan, read_json_source
 from turboism_release.remote import github_release, updates_release, verified_catalog
-
 
 DEFAULT_ROOT = repo_root()
 DEFAULT_BUILD = Path("build/release-orchestrator")

@@ -6,8 +6,8 @@ import argparse
 import csv
 import hashlib
 import json
-from pathlib import Path
 import statistics
+from pathlib import Path
 
 from run_native import properties, save
 

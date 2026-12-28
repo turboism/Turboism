@@ -175,6 +175,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "rotationChainPose",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "runtime",
     "readOnly": true
   }, {
@@ -348,18 +352,6 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
     "method": "command",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "equals",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "hashCode",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "toString",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
@@ -2795,7 +2787,27 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "assessLoopSeamContinuity",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closePointLoop",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closeScalarLoop",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closeScalarValue",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
     "method": "evaluateScalarSegment",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "evaluateScalarTrack",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
@@ -3336,6 +3348,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ArtPath",
     "method": "curveType",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ArtPath",
+    "method": "divNum",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ArtPath",
@@ -3980,6 +3996,14 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer",
     "method": "screenColor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer",
+    "method": "transformCanvasToLocal",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer",
+    "method": "transformLocalToCanvas",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer",
@@ -5276,6 +5300,22 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Rotate3DConfig",
     "method": "zOffset",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "forModel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "solveFk",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "solveIk",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
+    "method": "validateChain",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/RotationDeformer",

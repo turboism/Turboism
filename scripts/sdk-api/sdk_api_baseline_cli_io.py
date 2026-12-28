@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sdk_api_baseline import BaselineError, GENERATOR_VERSION, SCHEMA_VERSION
+from sdk_api_baseline import GENERATOR_VERSION, SCHEMA_VERSION, BaselineError
 
 FORMAT = "turboism.sdk.api-baseline"
 COMMIT_RE = re.compile(r"[0-9a-f]{40}")

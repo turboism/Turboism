@@ -11,7 +11,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/sync_draft_pack_metadata.py"
 SPEC = importlib.util.spec_from_file_location("sync_draft_pack_metadata", SCRIPT)

@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.42` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 224 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 226 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -294,6 +294,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.deformer.reshape` | 带原生 Undo 重塑曲面变形器的贝塞尔/转换分割网格并保持子对象形变。 |
 | `turboism.deformer.original_shape` | 带原生 Undo 重置或恢复变形器的原始未变形形态。 |
 | `turboism.deformer.add_rotation_parameter` | 带原生 Undo 为旋转变形器创建并绑定旋转参数。 |
+| `turboism.rig.rotation_chain.solve_preview` | 以零 Undo 污染的试运行模式求解 2D 旋转变形器链的 IK（1 骨/2 骨）或父级优先 FK 姿态，并返回求解后的角度、画布坐标与残差。 |
+| `turboism.rig.rotation_chain.apply_pose` | 在单个原生 Undo 分组（或加入外层事务/草稿）中原子应用 2D 旋转变形器链的 IK/FK 姿态，并支持可选的 CAS 快照校验。 |
 | `turboism.deformer.validate_containment` | 检查子 ArtMesh 和变形器是否完全位于其父级曲面变形器边界之内。 |
 | `turboism.deformer.delete_and_reflect` | 在单次原生 Undo 步骤中删除变形器并将其当前形变反映到子对象上。 |
 | `turboism.draft.reset_from_baseline` | 将已打开的会话独占草稿的所有暂存步骤清空或原子替换回其固定的 `baseState`，不修改 Cubism 状态或 Undo 历史。 |
@@ -450,7 +452,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 224 个类型化工具工作流。 |
+| `mcp.tools` | 发布 226 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

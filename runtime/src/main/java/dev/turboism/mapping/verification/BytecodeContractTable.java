@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.io.Sha256;
 import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
@@ -7,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -94,6 +96,47 @@ public final class BytecodeContractTable {
 
     /** Allowed pattern for catalog aliases and target-table value keys. */
     private static final Pattern REF_TOKEN_PATTERN = Pattern.compile("[A-Za-z0-9_.$][A-Za-z0-9_.$-]*");
+
+    /**
+     * Returns whether {@code value} is a valid 64-character lowercase SHA-256 hex string.
+     *
+     * @param value candidate digest string
+     * @return {@code true} when {@code value} matches {@code [0-9a-f]{64}}
+     */
+    public static boolean isValidShapeSha256(final String value) {
+        return Sha256.isHex(value);
+    }
+
+    /**
+     * Computes the canonical length-prefixed SHA-256 hex digest of an instruction-shape token list.
+     *
+     * <p>Encodes the 4-byte big-endian token count followed by each token's 4-byte big-endian UTF-8
+     * byte length and UTF-8 bytes so no token boundary or delimiter collision is possible.</p>
+     *
+     * @param tokens immutable or ordered instruction shape tokens
+     * @return 64-character lowercase hexadecimal SHA-256 digest
+     */
+    public static String digestShape(final List<String> tokens) {
+        Objects.requireNonNull(tokens, "tokens");
+        final MessageDigest digest = Sha256.digest();
+        final byte[] intBuf = new byte[4];
+        updateIntBigEndian(digest, intBuf, tokens.size());
+        for (final String token : tokens) {
+            Objects.requireNonNull(token, "token");
+            final byte[] utf8 = token.getBytes(StandardCharsets.UTF_8);
+            updateIntBigEndian(digest, intBuf, utf8.length);
+            digest.update(utf8);
+        }
+        return Sha256.hex(digest);
+    }
+
+    private static void updateIntBigEndian(final MessageDigest digest, final byte[] buf, final int value) {
+        buf[0] = (byte) (value >>> 24);
+        buf[1] = (byte) (value >>> 16);
+        buf[2] = (byte) (value >>> 8);
+        buf[3] = (byte) value;
+        digest.update(buf, 0, 4);
+    }
 
     /** Prefix marking a {@code target-classes/*.json} named-value reference. */
     public static final String TARGET_TABLE_REF_PREFIX = "@targetTable:";
@@ -383,7 +426,8 @@ public final class BytecodeContractTable {
             List<CalleeReference> referencedCallees,
             Map<String, Integer> hostSlots,
             ScratchSlotSpec scratchSlots,
-            List<String> expectedShape) {
+            List<String> expectedShape,
+            String expectedShapeSha256) {
 
         public MethodOverride {
             requiredAccess =
@@ -394,6 +438,49 @@ public final class BytecodeContractTable {
             referencedCallees = referencedCallees == null ? null : List.copyOf(referencedCallees);
             hostSlots = hostSlots == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(hostSlots));
             expectedShape = expectedShape == null ? null : List.copyOf(expectedShape);
+            if (expectedShapeSha256 != null && !isValidShapeSha256(expectedShapeSha256)) {
+                throw new IllegalArgumentException(
+                        "expectedShapeSha256 must be a 64-character lowercase hex string: " + expectedShapeSha256);
+            }
+        }
+
+        /**
+         * Creates a partial method override without an explicit {@code expectedShapeSha256} digest.
+         *
+         * @param owner optional owner override
+         * @param method optional method-name override
+         * @param descriptor optional JVM descriptor override
+         * @param requiredAccess optional required access flags override
+         * @param forbiddenAccess optional forbidden access flags override
+         * @param referencedFields optional referenced fields override
+         * @param referencedCallees optional referenced callees override
+         * @param hostSlots optional host local-slot overrides
+         * @param scratchSlots optional scratch-slot override
+         * @param expectedShape optional expected-shape override
+         */
+        public MethodOverride(
+                final String owner,
+                final String method,
+                final String descriptor,
+                final Set<String> requiredAccess,
+                final Set<String> forbiddenAccess,
+                final List<FieldReference> referencedFields,
+                final List<CalleeReference> referencedCallees,
+                final Map<String, Integer> hostSlots,
+                final ScratchSlotSpec scratchSlots,
+                final List<String> expectedShape) {
+            this(
+                    owner,
+                    method,
+                    descriptor,
+                    requiredAccess,
+                    forbiddenAccess,
+                    referencedFields,
+                    referencedCallees,
+                    hostSlots,
+                    scratchSlots,
+                    expectedShape,
+                    null);
         }
 
         /**
@@ -413,7 +500,7 @@ public final class BytecodeContractTable {
                 final Map<String, Integer> hostSlots,
                 final ScratchSlotSpec scratchSlots,
                 final List<String> expectedShape) {
-            this(owner, method, descriptor, null, null, null, null, hostSlots, scratchSlots, expectedShape);
+            this(owner, method, descriptor, null, null, null, null, hostSlots, scratchSlots, expectedShape, null);
         }
     }
 
@@ -432,6 +519,7 @@ public final class BytecodeContractTable {
             Map<String, Integer> hostSlots,
             ScratchSlotSpec scratchSlots,
             List<String> expectedShape,
+            String expectedShapeSha256,
             Map<String, MethodOverride> overrides,
             Set<String> unsupportedVersions) {
 
@@ -449,10 +537,68 @@ public final class BytecodeContractTable {
                     Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(hostSlots, "hostSlots")));
             scratchSlots = Objects.requireNonNull(scratchSlots, "scratchSlots");
             expectedShape = List.copyOf(Objects.requireNonNull(expectedShape, "expectedShape"));
+            if (expectedShapeSha256 != null && !isValidShapeSha256(expectedShapeSha256)) {
+                throw new IllegalArgumentException(
+                        "expectedShapeSha256 must be a 64-character lowercase hex string: " + expectedShapeSha256);
+            }
             overrides =
                     Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(overrides, "overrides")));
             unsupportedVersions = Collections.unmodifiableSet(
                     new LinkedHashSet<>(Objects.requireNonNull(unsupportedVersions, "unsupportedVersions")));
+        }
+
+        /**
+         * Creates a method contract without an explicit {@code expectedShapeSha256} digest.
+         *
+         * @param id contract-local method identifier
+         * @param owner owner class or reference token
+         * @param method method name or reference token
+         * @param descriptor JVM method descriptor or reference token
+         * @param supportedSince optional minimum supported Cubism version
+         * @param supportedRange optional inclusive supported Cubism version range
+         * @param requiredAccess required JVM access modifiers
+         * @param forbiddenAccess forbidden JVM access modifiers
+         * @param referencedFields referenced host fields
+         * @param referencedCallees referenced host callees
+         * @param hostSlots declared host local-variable slots
+         * @param scratchSlots declared scratch-slot allocation spec
+         * @param expectedShape declared expected bytecode shape assertions
+         * @param overrides per-version partial overrides
+         * @param unsupportedVersions explicitly unsupported Cubism versions or ranges
+         */
+        public MethodContract(
+                final String id,
+                final String owner,
+                final String method,
+                final String descriptor,
+                final String supportedSince,
+                final String supportedRange,
+                final Set<String> requiredAccess,
+                final Set<String> forbiddenAccess,
+                final List<FieldReference> referencedFields,
+                final List<CalleeReference> referencedCallees,
+                final Map<String, Integer> hostSlots,
+                final ScratchSlotSpec scratchSlots,
+                final List<String> expectedShape,
+                final Map<String, MethodOverride> overrides,
+                final Set<String> unsupportedVersions) {
+            this(
+                    id,
+                    owner,
+                    method,
+                    descriptor,
+                    supportedSince,
+                    supportedRange,
+                    requiredAccess,
+                    forbiddenAccess,
+                    referencedFields,
+                    referencedCallees,
+                    hostSlots,
+                    scratchSlots,
+                    expectedShape,
+                    null,
+                    overrides,
+                    unsupportedVersions);
         }
 
         /**
@@ -496,6 +642,7 @@ public final class BytecodeContractTable {
                     hostSlots,
                     scratchSlots,
                     expectedShape,
+                    null,
                     overrides,
                     unsupportedVersions);
         }
@@ -543,9 +690,48 @@ public final class BytecodeContractTable {
             return slot;
         }
 
-        /** Returns whether this method contract declares an explicit expected instruction shape. */
+        /** Returns whether this method contract declares an explicit expected instruction shape or SHA-256 digest. */
         public boolean hasExpectedShape() {
-            return !expectedShape.isEmpty();
+            return !expectedShape.isEmpty() || expectedShapeSha256 != null;
+        }
+
+        /**
+         * Returns the effective SHA-256 digest of this contract's expected shape, or {@code null} when
+         * neither {@code expectedShapeSha256} nor {@code expectedShape} is declared.
+         *
+         * @return 64-character lowercase SHA-256 digest, or {@code null}
+         */
+        public String effectiveExpectedShapeSha256() {
+            if (expectedShapeSha256 != null) {
+                return expectedShapeSha256;
+            }
+            return expectedShape.isEmpty() ? null : digestShape(expectedShape);
+        }
+
+        /**
+         * Returns whether {@code observedShape} matches this method contract's declared shape
+         * (preferring {@code expectedShapeSha256} when present, else exact {@code expectedShape} equality).
+         *
+         * @param observedShape observed instruction shape tokens
+         * @return {@code true} when this contract declares a shape and {@code observedShape} matches it
+         */
+        public boolean matchesExpectedShape(final List<String> observedShape) {
+            Objects.requireNonNull(observedShape, "observedShape");
+            if (expectedShapeSha256 != null) {
+                return expectedShapeSha256.equals(digestShape(observedShape));
+            }
+            return !expectedShape.isEmpty() && expectedShape.equals(observedShape);
+        }
+
+        private boolean matchesExpectedShapeWithDigest(
+                final List<String> observedShape, final String[] observedDigestCache) {
+            if (expectedShapeSha256 != null) {
+                if (observedDigestCache[0] == null) {
+                    observedDigestCache[0] = digestShape(observedShape);
+                }
+                return expectedShapeSha256.equals(observedDigestCache[0]);
+            }
+            return !expectedShape.isEmpty() && expectedShape.equals(observedShape);
         }
 
         /** Applies any version-specific override and expands host references, returning an immutable {@link MethodContract}. */
@@ -601,6 +787,12 @@ public final class BytecodeContractTable {
                 combined.putAll(override.hostSlots());
                 mergedSlots = combined;
             }
+            final boolean overrideHasShape =
+                    override != null && (override.expectedShape() != null || override.expectedShapeSha256() != null);
+            final List<String> resolvedShape = overrideHasShape
+                    ? (override.expectedShape() != null ? override.expectedShape() : List.of())
+                    : expectedShape;
+            final String resolvedShapeSha256 = overrideHasShape ? override.expectedShapeSha256() : expectedShapeSha256;
             return new MethodContract(
                     id,
                     resolvedOwner,
@@ -614,7 +806,8 @@ public final class BytecodeContractTable {
                     resolvedCallees,
                     mergedSlots,
                     override != null && override.scratchSlots() != null ? override.scratchSlots() : scratchSlots,
-                    override != null && override.expectedShape() != null ? override.expectedShape() : expectedShape,
+                    resolvedShape,
+                    resolvedShapeSha256,
                     Map.of(),
                     unsupportedVersions);
         }
@@ -757,12 +950,13 @@ public final class BytecodeContractTable {
                 final List<String> observedShape,
                 final ReferenceResolver resolver) {
             Objects.requireNonNull(observedShape, "observedShape");
+            final String[] observedDigestCache = new String[1];
             if (!isReference(owner)
                     && !isReference(method)
                     && !isReference(descriptor)
                     && matchesSignature(targetOwner, targetMethod, targetDesc)
                     && hasExpectedShape()
-                    && expectedShape.equals(observedShape)) {
+                    && matchesExpectedShapeWithDigest(observedShape, observedDigestCache)) {
                 return true;
             }
             boolean hasRangeOverride = false;
@@ -775,7 +969,7 @@ public final class BytecodeContractTable {
                     final MethodContract resolved = forVersion(version, resolver);
                     if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)
                             && resolved.hasExpectedShape()
-                            && resolved.expectedShape().equals(observedShape)) {
+                            && resolved.matchesExpectedShapeWithDigest(observedShape, observedDigestCache)) {
                         return true;
                     }
                 }
@@ -788,7 +982,7 @@ public final class BytecodeContractTable {
                     final MethodContract resolved = forVersion(version, resolver);
                     if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)
                             && resolved.hasExpectedShape()
-                            && resolved.expectedShape().equals(observedShape)) {
+                            && resolved.matchesExpectedShapeWithDigest(observedShape, observedDigestCache)) {
                         return true;
                     }
                 }
@@ -961,6 +1155,9 @@ public final class BytecodeContractTable {
         final Map<String, Integer> hostSlots = parseHostSlots(obj.get("hostSlots"), "methods." + id, source);
         final ScratchSlotSpec scratchSlots = parseScratchSlots(obj.get("scratchSlots"), "methods." + id, source);
         final List<String> expectedShape = parseExpectedShape(obj.get("expectedShape"), "methods." + id, source);
+        final String expectedShapeSha256 =
+                parseExpectedShapeSha256(obj.get("expectedShapeSha256"), "methods." + id, source);
+        validateShapeAndDigestConsistency(expectedShape, expectedShapeSha256, "methods." + id, source);
         final Map<String, MethodOverride> overrides = new LinkedHashMap<>();
         final Set<String> unsupportedVersions = new LinkedHashSet<>();
         if (obj.containsKey("overrides") && obj.get("overrides") != null) {
@@ -984,6 +1181,13 @@ public final class BytecodeContractTable {
                 if (ovRequiredAccess != null && ovForbiddenAccess != null) {
                     validateDisjointAccessFlags(ovRequiredAccess, ovForbiddenAccess, ovCtx, source);
                 }
+                final List<String> ovExpectedShape = ovObj.containsKey("expectedShape")
+                        ? parseExpectedShape(ovObj.get("expectedShape"), entry.getKey(), source)
+                        : null;
+                final String ovExpectedShapeSha256 = ovObj.containsKey("expectedShapeSha256")
+                        ? parseExpectedShapeSha256(ovObj.get("expectedShapeSha256"), ovCtx, source)
+                        : null;
+                validateShapeAndDigestConsistency(ovExpectedShape, ovExpectedShapeSha256, ovCtx, source);
                 overrides.put(
                         entry.getKey(),
                         new MethodOverride(
@@ -1007,9 +1211,8 @@ public final class BytecodeContractTable {
                                 ovObj.containsKey("scratchSlots")
                                         ? parseScratchSlots(ovObj.get("scratchSlots"), entry.getKey(), source)
                                         : null,
-                                ovObj.containsKey("expectedShape")
-                                        ? parseExpectedShape(ovObj.get("expectedShape"), entry.getKey(), source)
-                                        : null));
+                                ovExpectedShape,
+                                ovExpectedShapeSha256));
             }
         }
         return new MethodContract(
@@ -1026,6 +1229,7 @@ public final class BytecodeContractTable {
                 hostSlots,
                 scratchSlots,
                 expectedShape,
+                expectedShapeSha256,
                 overrides,
                 unsupportedVersions);
     }
@@ -1049,7 +1253,8 @@ public final class BytecodeContractTable {
                             && (override.scratchSlots().budget() > 0
                                     || !override.scratchSlots().slotGroups().isEmpty()))
                     || (override.expectedShape() != null
-                            && !override.expectedShape().isEmpty())) {
+                            && !override.expectedShape().isEmpty())
+                    || override.expectedShapeSha256() != null) {
                 return false;
             }
         }
@@ -1274,6 +1479,32 @@ public final class BytecodeContractTable {
             tokens.add(asNonBlankString(item, context + ".expectedShape", source));
         }
         return tokens;
+    }
+
+    private static String parseExpectedShapeSha256(final Object value, final String context, final String source) {
+        if (value == null) {
+            return null;
+        }
+        final String digest = asNonBlankString(value, context + ".expectedShapeSha256", source);
+        if (!isValidShapeSha256(digest)) {
+            throw new IllegalStateException("expectedShapeSha256 must be a 64-character lowercase hex string at "
+                    + context + ".expectedShapeSha256 in " + source + ": " + digest);
+        }
+        return digest;
+    }
+
+    private static void validateShapeAndDigestConsistency(
+            final List<String> expectedShape,
+            final String expectedShapeSha256,
+            final String context,
+            final String source) {
+        if (expectedShape != null && !expectedShape.isEmpty() && expectedShapeSha256 != null) {
+            final String computed = digestShape(expectedShape);
+            if (!computed.equals(expectedShapeSha256)) {
+                throw new IllegalStateException("expectedShapeSha256 mismatch at " + context + " in " + source
+                        + " (declared=" + expectedShapeSha256 + ", computed=" + computed + ")");
+            }
+        }
     }
 
     private static String requireString(final Map<String, Object> obj, final String key, final String source) {

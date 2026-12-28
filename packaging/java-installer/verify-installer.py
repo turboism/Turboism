@@ -68,12 +68,12 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import stat
 import zipfile
 
 JAVA = "java"
@@ -208,7 +208,7 @@ EULA_ACKNOWLEDGEMENT_TEXT = {
 
 def eula_acknowledgement_record():
     return "".join(
-        '<acknowledgement id="%s" accepted="true"/>\n' % key for key in EULA_ACKNOWLEDGEMENT_KEYS
+        f'<acknowledgement id="{key}" accepted="true"/>\n' for key in EULA_ACKNOWLEDGEMENT_KEYS
     )
 
 
@@ -219,7 +219,7 @@ def assert_eula_acknowledgement_rejection(jar, payload_plugins):
     answers[3] = "2"  # reject the first required acknowledgement
     clear_task_lock()
     rc, out = run_console(jar, answers)
-    check("EULA acknowledgement rejection aborts console install", rc != 0, "rc=%s" % rc)
+    check("EULA acknowledgement rejection aborts console install", rc != 0, f"rc={rc}")
     check(
         "EULA acknowledgement rejection leaves payload absent",
         not os.path.lexists(os.path.join(target, "turboism-agent.jar")),
@@ -252,7 +252,7 @@ def assert_automated_eula_gate(jar):
     check(
         "automated EULA incomplete record rejects",
         proc.returncode != 0,
-        "rc=%s output=%s" % (proc.returncode, proc.stdout[-500:]),
+        f"rc={proc.returncode} output={proc.stdout[-500:]}",
     )
     check(
         "automated EULA rejection names acknowledgement contract",
@@ -335,14 +335,14 @@ RETIRED_PLUGIN_IDS = [
 
 
 def fail(msg):
-    print("FAIL: %s" % msg, file=sys.stderr)
+    print(f"FAIL: {msg}", file=sys.stderr)
     sys.exit(1)
 
 
 def check(name, cond, detail=""):
     if not cond:
-        fail("%s %s" % (name, detail))
-    print("  ok: %s" % name)
+        fail(f"{name} {detail}")
+    print(f"  ok: {name}")
 
 
 def java_cmd(extra_flags=()):
@@ -354,7 +354,7 @@ def java_cmd(extra_flags=()):
     # Piped verification must not read input from the attached Windows console.
     return [
         JAVA,
-        "-Djava.io.tmpdir=%s" % TASK_TMP,
+        f"-Djava.io.tmpdir={TASK_TMP}",
         "-Dfile.encoding=UTF-8",
         PIPED_CONSOLE_TERMINAL_ARGUMENT,
     ] + list(extra_flags)
@@ -417,12 +417,12 @@ def assert_utf8_contract():
     check(
         "base java command pins -Dfile.encoding=UTF-8",
         "-Dfile.encoding=UTF-8" in cmd,
-        "cmd=%s" % cmd,
+        f"cmd={cmd}",
     )
     check(
         "piped verification uses the stream-backed terminal",
         PIPED_CONSOLE_TERMINAL_ARGUMENT in cmd,
-        "cmd=%s" % cmd,
+        f"cmd={cmd}",
     )
 
 
@@ -442,7 +442,7 @@ def run_java_regression(regression_jar):
     )
     out, _ = proc.communicate(timeout=300)
     print(out, end="")
-    check("java config-merge regression passed", proc.returncode == 0, "rc=%s" % proc.returncode)
+    check("java config-merge regression passed", proc.returncode == 0, f"rc={proc.returncode}")
 
 
 def load_plugin_inventory(payload):
@@ -456,7 +456,7 @@ def load_plugin_inventory(payload):
             meta = json.loads(z.read("META-INF/turboism/plugin.json"))
         pid = meta.get("id")
         if not isinstance(pid, str) or not pid.strip():
-            fail("anonymous plugin id in %s: plugin.json has no usable id" % jar)
+            fail(f"anonymous plugin id in {jar}: plugin.json has no usable id")
         pid = pid.strip()
         plugins.append(
             {
@@ -470,7 +470,7 @@ def load_plugin_inventory(payload):
     ids = [p["id"] for p in plugins]
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
     if duplicates:
-        fail("duplicate plugin ids in staged payload: %s" % duplicates)
+        fail(f"duplicate plugin ids in staged payload: {duplicates}")
     plugins.sort(key=lambda p: p["id"])
     return plugins
 
@@ -484,17 +484,17 @@ def load_release_manifest(path):
     check("release manifest exists", os.path.isfile(path), path)
     raw = open(path, encoding="utf-8").read().splitlines()
     invalid = [line for line in raw if not line.strip() or line.strip().startswith("#")]
-    check("release manifest forbids blank/comment lines", not invalid, "found=%s" % invalid[:3])
+    check("release manifest forbids blank/comment lines", not invalid, f"found={invalid[:3]}")
     lines = [line.strip() for line in raw if line.strip() and not line.strip().startswith("#")]
     entry = re.compile(r"^:plugins:[a-z0-9-]+$")
     malformed = [line for line in lines if not entry.match(line)]
-    check("release manifest entries are plugin paths", not malformed, "bad=%s" % malformed[:3])
+    check("release manifest entries are plugin paths", not malformed, f"bad={malformed[:3]}")
     check("release manifest has no duplicates", len(set(lines)) == len(lines))
     check("release manifest is ASCII-sorted", lines == sorted(lines))
     check(
         "release manifest matches the frozen 34-project allowlist",
         lines == MANIFEST_EXPECTED,
-        "n=%d" % len(lines),
+        f"n={len(lines)}",
     )
     return [line[len(":plugins:") :] for line in lines]
 
@@ -617,9 +617,9 @@ def discover_language_indices(jar):
     shutil.rmtree(base, ignore_errors=True)
     for lang in LOCALES:
         check(
-            "language list contains %s" % lang,
+            f"language list contains {lang}",
             lang in indices,
-            "parsed=%s" % sorted(indices.keys()),
+            f"parsed={sorted(indices.keys())}",
         )
     check("language list has distinct indices", len(set(indices.values())) == len(indices))
     return indices
@@ -630,43 +630,43 @@ def assert_locale_probe(jar, payload_plugins, lang_index, iso3):
     Turboism-owned common-pack label, the localized built-in wizard
     headline, and the localized Full/Lite mode names and descriptions
     emitted by the install-side listener through IzPack's message lookup."""
-    base = tempfile.mkdtemp(prefix="turboism-locale-%s " % iso3)
+    base = tempfile.mkdtemp(prefix=f"turboism-locale-{iso3} ")
     target = os.path.join(base, "home with spaces")
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target, lang_index=lang_index))
-    check("locale %s install exit 0" % iso3, rc == 0, "rc=%s" % rc)
+    check(f"locale {iso3} install exit 0", rc == 0, f"rc={rc}")
     check(
-        "locale %s translated pack label" % iso3,
-        "Pack '%s' required" % LOCALIZED_PACK_LABEL[iso3] in out,
+        f"locale {iso3} translated pack label",
+        f"Pack '{LOCALIZED_PACK_LABEL[iso3]}' required" in out,
         "output did not contain the localized common pack label",
     )
     check(
-        "locale %s built-in headline" % iso3,
+        f"locale {iso3} built-in headline",
         LOCALIZED_HEADLINE[iso3] in out,
         "output did not contain the localized wizard headline",
     )
     check(
-        "locale %s EULA text" % iso3,
+        f"locale {iso3} EULA text",
         LOCALIZED_EULA_MARKER[iso3] in out,
         "output did not contain the localized EULA",
     )
     for acknowledgement in EULA_ACKNOWLEDGEMENT_TEXT[iso3]:
         check(
-            "locale %s EULA acknowledgement" % iso3,
+            f"locale {iso3} EULA acknowledgement",
             acknowledgement in out,
             "output did not contain the localized acknowledgement",
         )
     for mode in ("full", "thin", "lite"):
         name, description = LOCALIZED_MODE[iso3][mode]
         check(
-            "locale %s %s mode name" % (iso3, mode),
+            f"locale {iso3} {mode} mode name",
             name in out,
-            "output did not contain the localized %s mode name" % mode,
+            f"output did not contain the localized {mode} mode name",
         )
         check(
-            "locale %s %s mode description" % (iso3, mode),
+            f"locale {iso3} {mode} mode description",
             description in out,
-            "output did not contain the localized %s mode description" % mode,
+            f"output did not contain the localized {mode} mode description",
         )
     shutil.rmtree(base, ignore_errors=True)
 
@@ -676,7 +676,7 @@ def assert_default_install_does_not_download_graal(jar, payload_plugins):
     target = os.path.join(base, "home")
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target))
-    check("default-unselected managed Graal install exits 0", rc == 0, "rc=%s" % rc)
+    check("default-unselected managed Graal install exits 0", rc == 0, f"rc={rc}")
     check(
         "default-unselected managed Graal creates no runtime",
         not os.path.lexists(os.path.join(target, "graal", "runtime")),
@@ -689,7 +689,7 @@ def assert_thin_install(jar, payload_plugins):
     target = os.path.join(base, "home with spaces")
     clear_task_lock()
     rc, out = run_console(jar, install_answers("thin", target, payload_plugins=payload_plugins))
-    check("thin install exit 0", rc == 0, "rc=%s" % rc)
+    check("thin install exit 0", rc == 0, f"rc={rc}")
     installed = sorted(os.listdir(os.path.join(target, "plugins")))
     expected_modules = sorted(p["module"] + ".jar" for p in payload_plugins)
     check("thin installs every bundled plugin jar", installed == expected_modules, str(installed))
@@ -703,7 +703,7 @@ def assert_lite_install(jar, payload_plugins):
     target = os.path.join(base, "home with spaces")
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target))
-    check("lite install exit 0", rc == 0, "rc=%s" % rc)
+    check("lite install exit 0", rc == 0, f"rc={rc}")
     check("lite no plugins dir", not os.path.isdir(os.path.join(target, "plugins")))
     check("lite common pack required line", "Turboism Core' required" in out)
     config = json.load(open(os.path.join(target, "config.json")))
@@ -747,7 +747,7 @@ def assert_full_payload_install(jar, payload_plugins):
         jar,
         install_answers("full", target, payload_plugins=payload_plugins),
     )
-    check("Full payload install exit 0", rc == 0, "rc=%s output=%s" % (rc, out[-2000:]))
+    check("Full payload install exit 0", rc == 0, f"rc={rc} output={out[-2000:]}")
     check("Full payload writes config", os.path.isfile(os.path.join(target, "config.json")))
     check("Full payload installs agent", os.path.isfile(os.path.join(target, "turboism-agent.jar")))
     expected = sorted(p["module"] + ".jar" for p in payload_plugins)
@@ -791,7 +791,7 @@ def assert_full_install(jar, payload, payload_plugins):
     rc, out = run_console(
         jar, install_answers("full", target, deselect=deselect, payload_plugins=payload_plugins)
     )
-    check("full install exit 0", rc == 0, "rc=%s" % rc)
+    check("full install exit 0", rc == 0, f"rc={rc}")
     installed = sorted(os.listdir(os.path.join(target, "plugins")))
     # r6: the payload pack installs every bundled JAR, and a checkbox controls disabledPlugins only
     expected_modules = sorted(p["module"] + ".jar" for p in payload_plugins)
@@ -816,7 +816,7 @@ def assert_full_defaults_all(jar, payload_plugins):
     rc, out = run_console(
         jar, install_answers("full", target, deselect=(), payload_plugins=payload_plugins)
     )
-    check("full-all install exit 0", rc == 0, "rc=%s" % rc)
+    check("full-all install exit 0", rc == 0, f"rc={rc}")
     installed = sorted(os.listdir(os.path.join(target, "plugins")))
     check(
         "full-all installs every plugin jar",
@@ -852,7 +852,7 @@ def assert_reselection(jar, payload_plugins):
     rc, out = run_console(
         jar, install_answers("full", target, deselect=(), payload_plugins=payload_plugins)
     )
-    check("reselection install exit 0", rc == 0, "rc=%s" % rc)
+    check("reselection install exit 0", rc == 0, f"rc={rc}")
     installed = sorted(os.listdir(os.path.join(target, "plugins")))
     check(
         "reselection installs every bundled jar",
@@ -898,7 +898,7 @@ def assert_noop_selection_preserves_bytes(jar, payload_plugins):
     rc, out = run_console(
         jar, install_answers("full", target, deselect=(), payload_plugins=payload_plugins)
     )
-    check("no-op selection install exit 0", rc == 0, "rc=%s" % rc)
+    check("no-op selection install exit 0", rc == 0, f"rc={rc}")
     check(
         "no-op selection preserves current config bytes",
         open(config_path, "rb").read() == original.encode("utf-8"),
@@ -924,7 +924,7 @@ def assert_legacy_config_migration(jar, payload_plugins):
         json.dump(legacy, f, indent=2)
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target, payload_plugins=payload_plugins))
-    check("legacy config migration exit 0", rc == 0, "rc=%s" % rc)
+    check("legacy config migration exit 0", rc == 0, f"rc={rc}")
     migrated = json.load(open(config_path))
     check(
         "legacy config migrated to v1",
@@ -978,7 +978,7 @@ def assert_config_merge(jar, payload_plugins):
     config_before = open(config_path, "rb").read()
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target, payload_plugins=payload_plugins))
-    check("current-config update exit 0", rc == 0, "rc=%s" % rc)
+    check("current-config update exit 0", rc == 0, f"rc={rc}")
     check(
         "current-config selection change rewrites bytes",
         open(config_path, "rb").read() != config_before,
@@ -1073,7 +1073,7 @@ def assert_retired_upgrade(jar, payload_plugins):
     rc, out = run_console(
         jar, install_answers("full", target, deselect=(), payload_plugins=payload_plugins)
     )
-    check("retired upgrade install exit 0", rc == 0, "rc=%s" % rc)
+    check("retired upgrade install exit 0", rc == 0, f"rc={rc}")
     check(
         "retired canonical jar removed", not os.path.exists(os.path.join(plugins, "log-filter.jar"))
     )
@@ -1101,12 +1101,12 @@ def assert_retired_upgrade(jar, payload_plugins):
     check(
         "removal diagnostics emitted",
         "removed retired plugin" in out,
-        "console:%s" % [line for line in out.splitlines() if "retired" in line][:4],
+        "console:{}".format([line for line in out.splitlines() if "retired" in line][:4]),
     )
     check(
         "preservation diagnostics emitted",
         "is not retired" in out,
-        "console:%s" % [line for line in out.splitlines() if "retired" in line][:4],
+        "console:{}".format([line for line in out.splitlines() if "retired" in line][:4]),
     )
     check(
         "retired upgrade updates current config selection",
@@ -1142,7 +1142,7 @@ def assert_number_preservation(jar, payload_plugins):
         f.write(existing)
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target, payload_plugins=payload_plugins))
-    check("number-preservation install exit 0", rc == 0, "rc=%s" % rc)
+    check("number-preservation install exit 0", rc == 0, f"rc={rc}")
     text = open(config_path).read()
     check(
         "numbers never serialized as Infinity/NaN",
@@ -1178,7 +1178,7 @@ def assert_size_boundary(jar, payload_plugins):
     for index in range(3):
         if index:
             parts.append(",")
-        parts.append('"p%d":"%s"' % (index, "x" * (16 * 1024)))
+        parts.append(f'"p{index}":"{"x" * (16 * 1024)}"')
     body = "".join(parts) + "}}"
     spaces = 64 * 1024 - len(body)
     check("size boundary construction fits with padding", spaces >= 0)
@@ -1189,7 +1189,7 @@ def assert_size_boundary(jar, payload_plugins):
         f.write(exact.encode("utf-8"))
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target, payload_plugins=payload_plugins))
-    check("exact MAX-byte current config is admitted (exit 0)", rc == 0, "rc=%s" % rc)
+    check("exact MAX-byte current config is admitted (exit 0)", rc == 0, f"rc={rc}")
     config = json.load(open(cfg))
     check(
         "exact MAX-byte config preserves diagnostics",
@@ -1201,7 +1201,7 @@ def assert_size_boundary(jar, payload_plugins):
         f.write(maxPlusOne)
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target, payload_plugins=payload_plugins))
-    check("MAX+1-byte config aborts install", rc != 0, "rc=%s" % rc)
+    check("MAX+1-byte config aborts install", rc != 0, f"rc={rc}")
     check(
         "MAX+1-byte config source intact", open(cfg, "rb").read() == maxPlusOne, "content changed"
     )
@@ -1209,7 +1209,7 @@ def assert_size_boundary(jar, payload_plugins):
 
 
 def assert_fail_closed(jar, name, setup, expect_rc_nonzero=True):
-    base = tempfile.mkdtemp(prefix="turboism-fail-%s " % name)
+    base = tempfile.mkdtemp(prefix=f"turboism-fail-{name} ")
     target = os.path.join(base, "home")
     os.makedirs(target)
     if setup(target) is False:
@@ -1230,19 +1230,19 @@ def assert_fail_closed(jar, name, setup, expect_rc_nonzero=True):
             before["mode"] = os.lstat(cfg).st_mode
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target))
-    check("%s aborts install" % name, expect_rc_nonzero and rc != 0, "rc=%s" % rc)
+    check(f"{name} aborts install", expect_rc_nonzero and rc != 0, f"rc={rc}")
     if "type" in before:
         if before["type"] == "symlink":
             check(
-                "%s source symlink untouched" % name,
+                f"{name} source symlink untouched",
                 os.path.islink(cfg) and os.readlink(cfg) == before["bytes"],
             )
         elif before["type"] == "file":
-            check("%s source intact" % name, open(cfg, "rb").read() == before["bytes"])
+            check(f"{name} source intact", open(cfg, "rb").read() == before["bytes"])
         else:
-            check("%s source type untouched" % name, os.lstat(cfg).st_mode == before["mode"])
+            check(f"{name} source type untouched", os.lstat(cfg).st_mode == before["mode"])
     else:
-        check("%s source untouched" % name, os.path.isdir(cfg))
+        check(f"{name} source untouched", os.path.isdir(cfg))
     shutil.rmtree(base, ignore_errors=True)
 
 
@@ -1261,7 +1261,7 @@ def assert_install_home_symlink_rejected(jar):
         return
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target))
-    check("install-home symlink aborts Lite", rc != 0, "rc=%s" % rc)
+    check("install-home symlink aborts Lite", rc != 0, f"rc={rc}")
     check("install-home symlink remains a link", os.path.islink(target))
     check(
         "install-home symlink target remains unchanged",
@@ -1294,7 +1294,7 @@ def assert_normalized_install(jar, name, text, dropped=(), carried=None):
     """An ownable but non-v1 document normalizes to v1 and the install
     completes: the source is upgraded, valid values carry, and unknown or
     invalid fields are dropped."""
-    base = tempfile.mkdtemp(prefix="turboism-norm-%s " % name)
+    base = tempfile.mkdtemp(prefix=f"turboism-norm-{name} ")
     target = os.path.join(base, "home")
     os.makedirs(target)
     cfg = os.path.join(target, "config.json")
@@ -1302,16 +1302,16 @@ def assert_normalized_install(jar, name, text, dropped=(), carried=None):
         f.write(text)
     clear_task_lock()
     rc, out = run_console(jar, install_answers("lite", target))
-    check("%s installs via normalization" % name, rc == 0, "rc=%s" % rc)
+    check(f"{name} installs via normalization", rc == 0, f"rc={rc}")
     config = json.load(open(cfg))
     check(
-        "%s normalized to current v1" % name,
+        f"{name} normalized to current v1",
         config.get("format") == "turboism.runtime.config" and config.get("schemaVersion") == 1,
     )
     for field in dropped:
-        check("%s drops %s" % (name, field), field not in config)
+        check(f"{name} drops {field}", field not in config)
     for field, value in (carried or {}).items():
-        check("%s preserves %s" % (name, field), config.get(field) == value)
+        check(f"{name} preserves {field}", config.get(field) == value)
     shutil.rmtree(base, ignore_errors=True)
 
 
@@ -1400,7 +1400,7 @@ def run_shipped_uninstaller(uninstaller_jar, delete_config, timeout=120):
     config per branch). No retries are performed.
     """
     cmd = java_cmd() + [
-        "-D%s=%s" % (UNINSTALL_DELETE_CONFIG_PROP, "true" if delete_config else "false"),
+        "-D{}={}".format(UNINSTALL_DELETE_CONFIG_PROP, "true" if delete_config else "false"),
         "-jar",
         uninstaller_jar,
         "-console",
@@ -1430,7 +1430,7 @@ def run_shipped_uninstaller(uninstaller_jar, delete_config, timeout=120):
         fail("uninstaller phase 1 timed out")
     thread.join(timeout=5)
     if rc != 0:
-        fail("uninstaller entrypoint exited %s; output:\n%s" % (rc, "".join(chunks)))
+        fail("uninstaller entrypoint exited {}; output:\n{}".format(rc, "".join(chunks)))
 
     home = os.path.dirname(os.path.dirname(uninstaller_jar))
     deadline = time.time() + timeout
@@ -1445,10 +1445,7 @@ def run_shipped_uninstaller(uninstaller_jar, delete_config, timeout=120):
         if un_gone and agent_gone and runtime_dirs_gone and config_ok:
             return home
         time.sleep(0.5)
-    fail(
-        "shipped uninstaller chain did not reach terminal state within %ss "
-        "(home=%s)" % (timeout, home)
-    )
+    fail(f"shipped uninstaller chain did not reach terminal state within {timeout}s (home={home})")
 
 
 def assert_malformed_utf8_fail_closed(jar):
@@ -1472,7 +1469,7 @@ def assert_uninstall(jar, payload_plugins, delete_config):
     rc, out = run_console(
         jar, install_answers("full", target, deselect=(), payload_plugins=payload_plugins)
     )
-    check("uninstall setup install exit 0", rc == 0, "rc=%s" % rc)
+    check("uninstall setup install exit 0", rc == 0, f"rc={rc}")
     # synthetic third-party plugin file + runtime dirs
     plugins_dir = os.path.join(target, "plugins")
     with open(os.path.join(plugins_dir, "third-party.jar"), "w") as f:
@@ -1517,7 +1514,7 @@ def run_relocated_uninstaller(copied_jar, cwd, timeout=120):
     (no retry, no bypass) with the delete-config property forced on, and
     returns (rc, output). The caller then waits for the SelfModifier chain's
     terminal state."""
-    cmd = java_cmd() + ["-D%s=true" % UNINSTALL_DELETE_CONFIG_PROP, "-jar", copied_jar, "-console"]
+    cmd = java_cmd() + [f"-D{UNINSTALL_DELETE_CONFIG_PROP}=true", "-jar", copied_jar, "-console"]
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,
@@ -1541,10 +1538,10 @@ def run_relocated_uninstaller(copied_jar, cwd, timeout=120):
         rc = proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         proc.kill()
-        fail("relocated uninstaller phase 1 timed out; output:\n%s" % "".join(chunks))
+        fail("relocated uninstaller phase 1 timed out; output:\n{}".format("".join(chunks)))
     thread.join(timeout=5)
     if rc != 0:
-        fail("relocated uninstaller entrypoint exited %s; output:\n%s" % (rc, "".join(chunks)))
+        fail("relocated uninstaller entrypoint exited {}; output:\n{}".format(rc, "".join(chunks)))
     return rc, "".join(chunks)
 
 
@@ -1559,7 +1556,7 @@ def wait_original_home_terminal(home, timeout=120):
         ):
             return
         time.sleep(0.5)
-    fail("relocated uninstaller chain did not reach terminal state (home=%s)" % home)
+    fail(f"relocated uninstaller chain did not reach terminal state (home={home})")
 
 
 def snapshot_paths(paths):
@@ -1577,14 +1574,14 @@ def snapshot_paths(paths):
 def assert_snapshot_unchanged(label, snap):
     for name, (path, content) in snap.items():
         if content is None:
-            check("%s: %s still absent" % (label, name), not os.path.exists(path))
+            check(f"{label}: {name} still absent", not os.path.exists(path))
             continue
         with open(path, "rb") as f:
             now = f.read()
         check(
-            "%s: %s byte-identical" % (label, name),
+            f"{label}: {name} byte-identical",
             now == content,
-            "content changed (len %d -> %d)" % (len(content), len(now)),
+            f"content changed (len {len(content)} -> {len(now)})",
         )
 
 
@@ -1649,7 +1646,7 @@ def assert_malformed_identity_safety(jar, payload_plugins):
         rc, out = run_console(
             jar, install_answers("full", home, deselect=(), payload_plugins=payload_plugins)
         )
-        check("relocation setup install exit 0", rc == 0, "rc=%s" % rc)
+        check("relocation setup install exit 0", rc == 0, f"rc={rc}")
         return base, home, os.path.join(home, "Uninstaller", "uninstaller.jar")
 
     # (a) wrong shape: <workdir>/uninstaller.jar
@@ -1703,18 +1700,18 @@ def assert_jar_layout(jar, payload, installer_xml_path):
     with zipfile.ZipFile(jar) as z:
         names = set(z.namelist())
         for lang in ("eng", "chn", "jpn", "kor"):
-            check("jar langpack %s" % lang, "resources/langpacks/%s.xml" % lang in names)
+            check(f"jar langpack {lang}", f"resources/langpacks/{lang}.xml" in names)
         for variant in ("", "_eng", "_chn", "_jpn", "_kor"):
             check(
                 "jar custom langpack %s" % (variant or "base"),
-                "resources/CustomLangPack.xml%s" % variant in names,
+                f"resources/CustomLangPack.xml{variant}" in names,
             )
         for iso3, suffix in (("eng", "_eng"), ("chn", "_chn"), ("jpn", "_jpn"), ("kor", "_kor")):
             text = z.read("resources/CustomLangPack.xml" + suffix).decode("utf-8")
             for key in EULA_ACKNOWLEDGEMENT_KEYS:
                 check(
-                    "jar %s localized EULA acknowledgement %s" % (iso3, key),
-                    'id="EulaAcknowledgementPanel.%s"' % key in text,
+                    f"jar {iso3} localized EULA acknowledgement {key}",
+                    f'id="EulaAcknowledgementPanel.{key}"' in text,
                 )
         check(
             "generated installer.xml exists", os.path.isfile(installer_xml_path), installer_xml_path
@@ -1749,7 +1746,7 @@ def assert_jar_layout(jar, payload, installer_xml_path):
         ):
             check(
                 "jar EULA acknowledgement class " + class_name,
-                "dev/turboism/installer/%s.class" % class_name in names,
+                f"dev/turboism/installer/{class_name}.class" in names,
             )
         check("jar config template resource", "turboism/config.template.json" in names)
         eula_resources = {
@@ -1760,9 +1757,9 @@ def assert_jar_layout(jar, payload, installer_xml_path):
             "resources/LicencePanel.eula_kor": "EULA.ko.txt",
         }
         for resource, staged_name in eula_resources.items():
-            check("jar EULA resource %s" % resource, resource in names)
+            check(f"jar EULA resource {resource}", resource in names)
             expected = open(os.path.join(payload, staged_name), "rb").read()
-            check("jar EULA resource %s byte-identical" % resource, z.read(resource) == expected)
+            check(f"jar EULA resource {resource} byte-identical", z.read(resource) == expected)
         agent_path = os.path.join(payload, "turboism-agent.jar")
         with zipfile.ZipFile(agent_path) as agent:
             check(
@@ -1777,7 +1774,7 @@ def assert_jar_layout(jar, payload, installer_xml_path):
         check(
             "jar has one optional managed Graal pack",
             len(managed_pack_names) == 1,
-            "packs=%s" % managed_pack_names,
+            f"packs={managed_pack_names}",
         )
         core_pack = z.read(core_pack_name)
         graal_library_root = os.path.join(payload, "graal", "lib")
@@ -1793,13 +1790,13 @@ def assert_jar_layout(jar, payload, installer_xml_path):
         for prefix in required_graal_prefixes:
             matches = [name for name in graal_libraries if name.startswith(prefix)]
             check(
-                "staged Windows Graal library %s" % prefix,
+                f"staged Windows Graal library {prefix}",
                 bool(matches),
-                "libraries=%s" % graal_libraries,
+                f"libraries={graal_libraries}",
             )
             for name in matches:
                 with open(os.path.join(graal_library_root, name), "rb") as f:
-                    check("jar embeds Windows Graal library %s" % name, f.read() in core_pack)
+                    check(f"jar embeds Windows Graal library {name}", f.read() in core_pack)
         for helper in (
             "launch-cubism-turboism.ps1",
             "cubism-launch-common.ps1",
@@ -1808,14 +1805,14 @@ def assert_jar_layout(jar, payload, installer_xml_path):
         ):
             staged = os.path.join(payload, helper)
             check(
-                "staged Windows helper %s is regular" % helper,
+                f"staged Windows helper {helper} is regular",
                 os.path.isfile(staged) and not os.path.islink(staged),
                 staged,
             )
             with open(staged, "rb") as f:
                 helper_bytes = f.read()
-            check("staged Windows helper %s is non-empty" % helper, bool(helper_bytes))
-            check("jar Windows helper %s embedded in core pack" % helper, helper_bytes in core_pack)
+            check(f"staged Windows helper {helper} is non-empty", bool(helper_bytes))
+            check(f"jar Windows helper {helper} embedded in core pack", helper_bytes in core_pack)
 
 
 def assert_sidecar(jar, sha_path):
@@ -1823,7 +1820,7 @@ def assert_sidecar(jar, sha_path):
     check("sidecar exists", os.path.isfile(sha_path), sha_path)
     content = open(sha_path).read()
     actual = hashlib.sha256(open(jar, "rb").read()).hexdigest()
-    expected = "%s  %s\n" % (actual, os.path.basename(jar))
+    expected = f"{actual}  {os.path.basename(jar)}\n"
     check("sidecar has portable 'hash  filename' format", content == expected, repr(content))
 
 
@@ -1874,7 +1871,7 @@ def assert_global_lock_untouched(before):
             )
         else:
             check(
-                "global lock file %s byte-identical" % GLOBAL_LOCK,
+                f"global lock file {GLOBAL_LOCK} byte-identical",
                 now[0] == "file" and now[1] == before[1],
                 "content changed",
             )
@@ -1912,28 +1909,28 @@ def assert_plugin_identity(payload_plugins, included_metadata, excluded_metadata
     check(
         "included payload identities match committed metadata and build version (module+id+name+version)",
         actual == included_metadata,
-        "actual=%s expected=%s" % (sorted(actual.items()), sorted(included_metadata.items())),
+        f"actual={sorted(actual.items())} expected={sorted(included_metadata.items())}",
     )
     found_modules = set(by_module) & set(EXCLUDED_PUBLIC_MODULES)
     check(
         "excluded public modules absent from payload",
         not found_modules,
-        "found=%s" % sorted(found_modules),
+        f"found={sorted(found_modules)}",
     )
     excluded_ids = {m["id"] for m in excluded_metadata.values()}
     found_ids = set(p["id"] for p in payload_plugins) & excluded_ids
-    check("excluded public ids absent from payload", not found_ids, "found=%s" % sorted(found_ids))
+    check("excluded public ids absent from payload", not found_ids, f"found={sorted(found_ids)}")
     found_retired_modules = sorted(set(by_module) & set(RETIRED_MODULES))
     check(
         "retired fake modules absent from payload",
         not found_retired_modules,
-        "found=%s" % found_retired_modules,
+        f"found={found_retired_modules}",
     )
     found_retired_ids = sorted(p["id"] for p in payload_plugins if p["id"] in RETIRED_PLUGIN_IDS)
     check(
         "retired fake ids absent from payload",
         not found_retired_ids,
-        "found=%s" % found_retired_ids,
+        f"found={found_retired_ids}",
     )
     alg = by_module.get(ALGORITHM_MODULE)
     check(
@@ -1949,7 +1946,7 @@ def assert_plugin_identity(payload_plugins, included_metadata, excluded_metadata
     ):
         p = by_module.get(module)
         check(
-            "payload includes %s (%s)" % (expected_name, module),
+            f"payload includes {expected_name} ({module})",
             p is not None
             and p["name"] == expected_name
             and p["id"] == included_metadata[module]["id"],
@@ -1960,7 +1957,7 @@ def assert_plugin_identity(payload_plugins, included_metadata, excluded_metadata
         ("project-inspector", "Project Inspector"),
     ):
         check(
-            "payload excludes %s (%s)" % (expected_name, module),
+            f"payload excludes {expected_name} ({module})",
             module not in by_module,
             "found=%s" % (by_module.get(module) or "absent"),
         )
@@ -1988,13 +1985,13 @@ def main():
 
     jar = os.path.abspath(args.installer)
     if not os.path.isfile(jar):
-        fail("installer jar not found: %s" % jar)
+        fail(f"installer jar not found: {jar}")
     payload_plugins = load_plugin_inventory(args.payload)
     if len(payload_plugins) < 3:
-        fail("payload plugin inventory too small: %d" % len(payload_plugins))
+        fail(f"payload plugin inventory too small: {len(payload_plugins)}")
     global ALL_BUNDLED_IDS
     ALL_BUNDLED_IDS = [p["id"] for p in payload_plugins]
-    print("verifying installer: %s (%d bundled plugins)" % (jar, len(payload_plugins)))
+    print(f"verifying installer: {jar} ({len(payload_plugins)} bundled plugins)")
 
     # Shared-manifest + committed-descriptor regression oracle: the staged
     # payload must equal the allowlisted plugin modules (core excluded) and
@@ -2010,13 +2007,13 @@ def main():
     check(
         "included and excluded committed plugin ids are disjoint",
         not shared_ids,
-        "shared=%s" % sorted(shared_ids),
+        f"shared={sorted(shared_ids)}",
     )
     payload_modules = sorted(p["module"] for p in payload_plugins)
     check(
         "payload plugin modules equal manifest allowlist (core excluded)",
         payload_modules == sorted(manifest_modules),
-        "payload=%s manifest=%s" % (payload_modules, sorted(manifest_modules)),
+        f"payload={payload_modules} manifest={sorted(manifest_modules)}",
     )
     payload_ids = set(p["id"] for p in payload_plugins)
     check("runtime-owned core absent from payload", "turboism.core" not in payload_ids)
@@ -2075,8 +2072,8 @@ def main():
         )
         unicode_escapes = {
             "bad-unicode-escape": b'{"x": "\\uZZZZ"}',
-            "arabic-indic-unicode-escape": '{"x": "\\u١000"}'.encode("utf-8"),
-            "fullwidth-unicode-escape": '{"x": "\\u０000"}'.encode("utf-8"),
+            "arabic-indic-unicode-escape": '{"x": "\\u١000"}'.encode(),
+            "fullwidth-unicode-escape": '{"x": "\\u０000"}'.encode(),
         }
         for name, source in unicode_escapes.items():
             assert_fail_closed(
@@ -2117,7 +2114,7 @@ def main():
         check(
             "uninstaller phases confined to task tmpdir",
             len(iz_logs) >= 2,
-            "found=%s" % iz_logs[:5],
+            f"found={iz_logs[:5]}",
         )
 
         assert_malformed_identity_safety(jar, payload_plugins)
