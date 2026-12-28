@@ -89,6 +89,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     final VerifiedMethodCallSite csizeWidth;
     final VerifiedMethodCallSite deformerCurrentKeyform;
     final VerifiedMethodCallSite deformerSource;
+    final VerifiedMethodCallSite deformerTransformCanvasToLocal;
+    final VerifiedMethodCallSite deformerTransformLocalToCanvas;
     final VerifiedMethodCallSite drawableFormMultiplyColor;
     final VerifiedMethodCallSite drawableFormScreenColor;
     final VerifiedMethodCallSite floatColorAlpha;
@@ -285,6 +287,10 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.csizeWidth = bundle.bindOptional("cubism.editor-model.csize.width");
         this.deformerCurrentKeyform = bundle.bindOptional("cubism.editor-model.deformer.current-keyform");
         this.deformerSource = bundle.bindOptional("cubism.editor-model.deformer.source");
+        this.deformerTransformCanvasToLocal =
+                bundle.bindOptional("cubism.editor-model.deformer.transform-canvas-to-local");
+        this.deformerTransformLocalToCanvas =
+                bundle.bindOptional("cubism.editor-model.deformer.transform-local-to-canvas");
         this.drawableFormMultiplyColor = bundle.bindOptional("cubism.editor-model.drawable-form.multiply-color");
         this.drawableFormScreenColor = bundle.bindOptional("cubism.editor-model.drawable-form.screen-color");
         this.floatColorAlpha = bundle.bindOptional("cubism.editor-model.float-color.alpha");
@@ -725,6 +731,14 @@ final class EditorObjectReadCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite deformerSource() {
         return require(deformerSource, "cubism.editor-model.deformer.source");
+    }
+
+    VerifiedMethodCallSite deformerTransformCanvasToLocal() {
+        return require(deformerTransformCanvasToLocal, "cubism.editor-model.deformer.transform-canvas-to-local");
+    }
+
+    VerifiedMethodCallSite deformerTransformLocalToCanvas() {
+        return require(deformerTransformLocalToCanvas, "cubism.editor-model.deformer.transform-local-to-canvas");
     }
 
     VerifiedMethodCallSite drawableFormMultiplyColor() {
