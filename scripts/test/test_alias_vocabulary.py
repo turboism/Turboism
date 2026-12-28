@@ -11,8 +11,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from turboism_dev.alias_vocabulary import VocabularyError
-from turboism_dev.alias_vocabulary import constant_name, constants, declaration
+from turboism_dev.alias_vocabulary import VocabularyError, constant_name, constants, declaration
 
 
 def aliases_block(class_name: str = "FixtureAliases", prefix: object = "cubism.fixture.") -> dict:

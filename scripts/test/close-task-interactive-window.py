@@ -2,11 +2,11 @@
 """Explicit smoke client only: close one window after verifying its task prefix and PID."""
 
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 home = Path(sys.argv[1])
 task = sys.argv[2]

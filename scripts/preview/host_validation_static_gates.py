@@ -525,7 +525,7 @@ def _link_findings(plugins: list[tuple[str, Path]], index: _BundleIndex) -> list
     for label, path in plugins:
         for node in _jar_classes(path):
             seen_refs = set()
-            for kind, owner, name, desc in node.refs:
+            for _kind, owner, name, desc in node.refs:
                 if not owner.startswith(DEV_TURBOISM_PREFIX):
                     continue
                 key = (owner, name, desc)
@@ -619,7 +619,7 @@ def check_bundle_jars(
     reason=stale-bundle) naming the jar and call that cannot link; returns
     advisory freshness notes otherwise."""
     jars = ([("turboism-agent.jar", agent)] if agent is not None else []) + list(plugins)
-    for label, path in jars:
+    for _label, path in jars:
         if not path.is_file():
             raise StaticGateRefusal(
                 "SKIP_STATIC",

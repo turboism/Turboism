@@ -3,13 +3,19 @@
 
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from direct_nmt_launcher_common import (
     NMT_PROXY_SUFFIX as SUFFIX,
+)
+from direct_nmt_launcher_common import (
     OFFICIAL_BAT_SHA as OFFICIAL_SHA,
+)
+from direct_nmt_launcher_common import (
     ORIGINAL_PROXY_SHA as ORIGINAL_SHA,
+)
+from direct_nmt_launcher_common import (
     sha256_bytes as digest,
 )
 

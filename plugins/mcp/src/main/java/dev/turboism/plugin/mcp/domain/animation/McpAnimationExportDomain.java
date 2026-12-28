@@ -1132,11 +1132,15 @@ public final class McpAnimationExportDomain implements AutoCloseable {
             final String mediaKind = McpDomainSupport.text(args.get("mediaKind"), 32);
             final EditorFileCommand command = mediaCommandFor(mediaKind);
             final Set<String> extensions = mediaExtensionsFor(mediaKind);
-            final EditorFileCommandOptions options = parseMediaOptions(mediaKind, args.get("options"));
             final String sceneGuid =
                     args.get("sceneGuid") == null ? null : McpDomainSupport.text(args.get("sceneGuid"), 256);
             final AnimationDocument document = requireAnimationDocument();
             final AnimationScene scene = resolveScene(document, sceneGuid);
+            final ParsedMediaOptions parsedOptions = parseMediaOptions(mediaKind, args.get("options"), scene);
+            if (parsedOptions.errorResponse() != null) {
+                return parsedOptions.errorResponse();
+            }
+            final EditorFileCommandOptions options = parsedOptions.options();
             final Map<String, Object> source = summarizeSource(document, scene);
             final String sourceHash = McpWriteResults.digest(source);
             final String snapshotId = UUID.randomUUID().toString();
@@ -1171,21 +1175,18 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                 }
                 mediaPlans.put(snapshotId, plan);
             }
-            return McpWriteResults.envelope(Map.of(
-                    "ok",
-                    true,
-                    "snapshotId",
-                    snapshotId,
-                    "mediaKind",
-                    mediaKind,
-                    "source",
-                    source,
-                    "sourceHash",
-                    sourceHash,
-                    "executeRequest",
-                    request,
-                    "writeAdmission",
-                    "NOT_CHECKED"));
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("snapshotId", snapshotId);
+            out.put("mediaKind", mediaKind);
+            out.put("source", source);
+            out.put("sourceHash", sourceHash);
+            out.put("executeRequest", request);
+            out.put("writeAdmission", "NOT_CHECKED");
+            if (parsedOptions.exactLoopInfo() != null) {
+                out.put("exactLoop", parsedOptions.exactLoopInfo());
+            }
+            return McpWriteResults.envelope(out);
         } catch (RuntimeException failure) {
             return error(code(failure));
         }
@@ -1422,51 +1423,136 @@ public final class McpAnimationExportDomain implements AutoCloseable {
         };
     }
 
-    private static EditorFileCommandOptions parseMediaOptions(final String mediaKind, final Object raw) {
+    private record ParsedMediaOptions(
+            EditorFileCommandOptions options, Map<String, Object> exactLoopInfo, Map<String, Object> errorResponse) {}
+
+    private static final double EXACT_LOOP_EPSILON = 1e-6;
+    private static final double[] STANDARD_EXPORT_FPS = {60.0, 30.0, 24.0, 20.0, 15.0, 12.0, 10.0, 6.0, 5.0};
+
+    private static ParsedMediaOptions parseMediaOptions(
+            final String mediaKind, final Object raw, final AnimationScene scene) {
         final Map<?, ?> map = raw instanceof Map<?, ?> m ? m : Map.of();
-        return switch (mediaKind) {
-            case "VIDEO" -> {
-                final var d = EditorVideoExportOptions.defaults();
-                final var format = map.get("format") instanceof String s
-                        ? EditorVideoExportOptions.VideoFormat.valueOf(s)
-                        : d.format();
-                yield new EditorVideoExportOptions(
-                        intOpt(map, "width", d.width()),
-                        intOpt(map, "height", d.height()),
-                        doubleOpt(map, "fps", d.fps()),
-                        intOpt(map, "startFrame", d.startFrame()),
-                        intOpt(map, "endFrame", d.endFrame()),
-                        boolOpt(map, "transparentBackground", d.transparentBackground()),
-                        intOpt(map, "quality", d.quality()),
-                        boolOpt(map, "includeAudio", d.includeAudio()),
-                        format);
+        final boolean exactLoop = boolOpt(map, "exactLoop", false);
+        Integer startFrameOverride = null;
+        Integer endFrameOverride = null;
+        Map<String, Object> exactLoopInfo = null;
+        if (exactLoop) {
+            final int loopStart = map.get("loopStartFrame") instanceof Number n
+                    ? n.intValue()
+                    : (map.get("startFrame") instanceof Number n ? n.intValue() : scene.startFrame());
+            final int loopEnd = map.get("loopEndFrame") instanceof Number n
+                    ? n.intValue()
+                    : (map.get("endFrame") instanceof Number n
+                            ? n.intValue()
+                            : scene.startFrame() + scene.durationFrames());
+            if (loopStart < 0 || loopEnd <= loopStart || loopEnd - 1 <= 0) {
+                throw new IllegalArgumentException(
+                        "exactLoop requires 0 <= loopStartFrame < loopEndFrame and loopEndFrame >= 2");
             }
-            case "ANIMATED_GIF" -> {
-                final var d = EditorAnimatedGifExportOptions.defaults();
-                yield new EditorAnimatedGifExportOptions(
-                        intOpt(map, "width", d.width()),
-                        intOpt(map, "height", d.height()),
-                        doubleOpt(map, "fps", d.fps()),
-                        intOpt(map, "startFrame", d.startFrame()),
-                        intOpt(map, "endFrame", d.endFrame()),
-                        boolOpt(map, "transparentBackground", d.transparentBackground()),
-                        boolOpt(map, "loop", d.loop()),
-                        intOpt(map, "quality", d.quality()));
+            final double sceneFps = scene.framesPerSecond();
+            if (!Double.isFinite(sceneFps) || sceneFps <= 0.0) {
+                throw new IllegalArgumentException("Scene framesPerSecond must be finite and positive for exactLoop");
             }
-            case "PNG_SEQUENCE" -> {
-                final var d = EditorPngSequenceExportOptions.defaults();
-                yield new EditorPngSequenceExportOptions(
-                        intOpt(map, "width", d.width()),
-                        intOpt(map, "height", d.height()),
-                        doubleOpt(map, "fps", d.fps()),
-                        intOpt(map, "startFrame", d.startFrame()),
-                        intOpt(map, "endFrame", d.endFrame()),
-                        boolOpt(map, "transparentBackground", d.transparentBackground()),
-                        intOpt(map, "quality", d.quality()),
-                        intOpt(map, "zeroPadDigits", d.zeroPadDigits()));
+            final double requestedFps = doubleOpt(map, "fps", 0.0);
+            if (!Double.isFinite(requestedFps) || requestedFps < 0.0) {
+                throw new IllegalArgumentException("fps must be finite and >= 0");
             }
-            default -> throw new IllegalArgumentException("Unsupported mediaKind: " + mediaKind);
-        };
+            final double exportFps = requestedFps > 0.0 ? requestedFps : sceneFps;
+            final int periodFrames = loopEnd - loopStart;
+            final double exactExportFrames = periodFrames * exportFps / sceneFps;
+            final double roundedExportFrames = Math.rint(exactExportFrames);
+            if (Math.abs(exactExportFrames - roundedExportFrames) > EXACT_LOOP_EPSILON || roundedExportFrames < 1.0) {
+                final Map<String, Object> details = new LinkedHashMap<>();
+                details.put("mediaKind", mediaKind);
+                details.put("loopStartFrame", loopStart);
+                details.put("loopEndFrame", loopEnd);
+                details.put("sceneFps", sceneFps);
+                details.put("exportFps", exportFps);
+                details.put("computedFrameCount", exactExportFrames);
+                details.put("recommendedFps", computeRecommendedLoopFps(periodFrames, sceneFps));
+                return new ParsedMediaOptions(
+                        null,
+                        null,
+                        McpWriteResults.envelope(Map.of("ok", false, "error", "INEXACT_LOOP", "details", details)));
+            }
+            startFrameOverride = loopStart;
+            endFrameOverride = loopEnd - 1;
+            exactLoopInfo = new LinkedHashMap<>();
+            exactLoopInfo.put("enabled", true);
+            exactLoopInfo.put("loopStartFrame", loopStart);
+            exactLoopInfo.put("loopEndFrame", loopEnd);
+            exactLoopInfo.put("exportStartFrame", startFrameOverride);
+            exactLoopInfo.put("exportEndFrame", endFrameOverride);
+            exactLoopInfo.put("sceneFps", sceneFps);
+            exactLoopInfo.put("exportFps", exportFps);
+            exactLoopInfo.put("exportFrameCount", (int) roundedExportFrames);
+        }
+        final EditorFileCommandOptions options =
+                switch (mediaKind) {
+                    case "VIDEO" -> {
+                        final var d = EditorVideoExportOptions.defaults();
+                        final var format = map.get("format") instanceof String s
+                                ? EditorVideoExportOptions.VideoFormat.valueOf(s)
+                                : d.format();
+                        yield new EditorVideoExportOptions(
+                                intOpt(map, "width", d.width()),
+                                intOpt(map, "height", d.height()),
+                                doubleOpt(map, "fps", d.fps()),
+                                startFrameOverride != null
+                                        ? startFrameOverride
+                                        : intOpt(map, "startFrame", d.startFrame()),
+                                endFrameOverride != null ? endFrameOverride : intOpt(map, "endFrame", d.endFrame()),
+                                boolOpt(map, "transparentBackground", d.transparentBackground()),
+                                intOpt(map, "quality", d.quality()),
+                                boolOpt(map, "includeAudio", d.includeAudio()),
+                                format);
+                    }
+                    case "ANIMATED_GIF" -> {
+                        final var d = EditorAnimatedGifExportOptions.defaults();
+                        yield new EditorAnimatedGifExportOptions(
+                                intOpt(map, "width", d.width()),
+                                intOpt(map, "height", d.height()),
+                                doubleOpt(map, "fps", d.fps()),
+                                startFrameOverride != null
+                                        ? startFrameOverride
+                                        : intOpt(map, "startFrame", d.startFrame()),
+                                endFrameOverride != null ? endFrameOverride : intOpt(map, "endFrame", d.endFrame()),
+                                boolOpt(map, "transparentBackground", d.transparentBackground()),
+                                boolOpt(map, "loop", d.loop()),
+                                intOpt(map, "quality", d.quality()));
+                    }
+                    case "PNG_SEQUENCE" -> {
+                        final var d = EditorPngSequenceExportOptions.defaults();
+                        yield new EditorPngSequenceExportOptions(
+                                intOpt(map, "width", d.width()),
+                                intOpt(map, "height", d.height()),
+                                doubleOpt(map, "fps", d.fps()),
+                                startFrameOverride != null
+                                        ? startFrameOverride
+                                        : intOpt(map, "startFrame", d.startFrame()),
+                                endFrameOverride != null ? endFrameOverride : intOpt(map, "endFrame", d.endFrame()),
+                                boolOpt(map, "transparentBackground", d.transparentBackground()),
+                                intOpt(map, "quality", d.quality()),
+                                intOpt(map, "zeroPadDigits", d.zeroPadDigits()));
+                    }
+                    default -> throw new IllegalArgumentException("Unsupported mediaKind: " + mediaKind);
+                };
+        return new ParsedMediaOptions(options, exactLoopInfo, null);
+    }
+
+    private static List<Double> computeRecommendedLoopFps(final int periodFrames, final double sceneFps) {
+        final List<Double> candidates = new ArrayList<>();
+        candidates.add(sceneFps);
+        for (final double fps : STANDARD_EXPORT_FPS) {
+            if (Math.abs(fps - sceneFps) <= EXACT_LOOP_EPSILON) {
+                continue;
+            }
+            final double frames = periodFrames * fps / sceneFps;
+            if (frames >= 1.0 && Math.abs(frames - Math.rint(frames)) <= EXACT_LOOP_EPSILON) {
+                candidates.add(fps);
+            }
+        }
+        return List.copyOf(candidates);
     }
 
     private static int intOpt(final Map<?, ?> map, final String key, final int defaultValue) {

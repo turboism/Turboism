@@ -8,11 +8,12 @@ additive changes and ``@Deprecated`` backward-compatible shims.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
-from pathlib import Path
 import re
-from typing import Any, Iterable
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 try:
     from turboism_dev.java_source import strip_java_noise
@@ -436,7 +437,9 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         if type(a) is not type(b):
             return False
         if isinstance(a, list):
-            return len(a) == len(b) and all(_const_literals_equal(x, y) for x, y in zip(a, b))
+            return len(a) == len(b) and all(
+                _const_literals_equal(x, y) for x, y in zip(a, b, strict=False)
+            )
         return bool(a == b)
 
     allowed_py_const_keys = {"symbol", "from", "to", "to_non_literal", "rationale"}

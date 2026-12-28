@@ -1547,6 +1547,52 @@ class McpAnimationDomainTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void closeLoopBatchActionSupportsExplicitAndWildcardTargets() {
+        final var fixture = new Fixture();
+
+        // Explicit attribute closeLoop using scene default bounds
+        final var explicitRes = fixture.call(
+                McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-close-explicit",
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "closeLoop",
+                                "attributeGuid",
+                                "attr-1",
+                                "anchor",
+                                "AVERAGE",
+                                "alignTangents",
+                                true))));
+        assertEquals(true, explicitRes.get("ok"), explicitRes.toString());
+        assertEquals(List.of("attr-1"), explicitRes.get("closedAttributes"));
+        assertEquals(List.of(), explicitRes.get("skippedAttributes"));
+        assertEquals(1, fixture.lastBatchOperations.size());
+        final var op =
+                assertInstanceOf(AnimationKeyframeBatchOperation.CloseLoop.class, fixture.lastBatchOperations.get(0));
+        assertEquals("attr-1", op.attributeGuid());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.AVERAGE, op.anchor());
+        assertTrue(op.alignTangents());
+
+        // Wildcard '*' expands across scene tracks and reports closedAttributes / skippedAttributes
+        final var wildcardRes = fixture.call(
+                McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-close-wildcard",
+                        "operations",
+                        List.of(Map.of("action", "closeLoop", "attributeGuid", "*"))));
+        assertEquals(true, wildcardRes.get("ok"), wildcardRes.toString());
+        final var closed = (List<String>) wildcardRes.get("closedAttributes");
+        assertFalse(closed.isEmpty());
+        assertTrue(closed.contains("attr-1"));
+        assertTrue(wildcardRes.containsKey("skippedAttributes"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void projectsAndWritesAnimationTextStyleViaMcp() {
         final var fixture = new Fixture();
 

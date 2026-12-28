@@ -25,7 +25,6 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from turboism_dev.plugin_sources import iter_plugin_main_java_files
 
-
 PRODUCTION_ROOTS = (
     "sdk/src/main/java",
     "core/contract/src/main/java",
@@ -159,7 +158,7 @@ def get_catch_exempt_reason(
     strictly before the first executable statement.
     """
     head_end = min(block_end, open_brace + BLOCK_HEAD, first_code_pos)
-    for c_start, c_end, comment_text in comments:
+    for c_start, _c_end, comment_text in comments:
         if open_brace <= c_start < head_end:
             m = re.search(r"@containment-exempt\s*:\s*(\S[^\r\n]*)", comment_text)
             if m and m.group(1).strip():

@@ -123,6 +123,7 @@ public final class McpExportPreflightDomain {
         final boolean includeUserData = parseBoolDefaultTrue(args.get("includeUserData"));
         final boolean includeHitAreas = parseBoolDefaultTrue(args.get("includeHitAreas"));
         final boolean includeDisplayInfo = parseBoolDefaultTrue(args.get("includeDisplayInfo"));
+        final boolean checkLoopContinuity = Boolean.TRUE.equals(args.get("checkLoopContinuity"));
 
         return new RuntimeExportPreflightOptions(
                 targetFormat,
@@ -139,7 +140,8 @@ public final class McpExportPreflightDomain {
                 includePose,
                 includeUserData,
                 includeHitAreas,
-                includeDisplayInfo);
+                includeDisplayInfo,
+                checkLoopContinuity);
     }
 
     /**
