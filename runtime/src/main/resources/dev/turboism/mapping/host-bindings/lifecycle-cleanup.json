@@ -4,69 +4,69 @@
   "supportedSince": "5.0.00",
   "classes": {
     "undoManager": {
-      "default": "com/live2d/undo/CUndoManager"
+      "default": "@undo.CUndoManager"
     },
     "undoable": {
-      "default": "com/live2d/undo/ACUndoable"
+      "default": "@undo.ACUndoable"
     },
     "modelingDoc": {
-      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+      "default": "@cubism.doc.modeling.CModelingDocument"
     },
     "modelSource": {
-      "default": "com/live2d/cubism/doc/model/CModelSource"
+      "default": "@cubism.doc.model.CModelSource"
     },
     "acEditMode": {
-      "default": "com/live2d/cubism/doc/ACEditMode"
+      "default": "@cubism.doc.ACEditMode"
     },
     "sceneDoc": {
-      "default": "com/live2d/cubism/doc/animation/CSceneDocument"
+      "default": "@cubism.doc.animation.CSceneDocument"
     },
     "sceneSource": {
-      "default": "com/live2d/cubism/doc/animation/CSceneSource"
+      "default": "@cubism.doc.animation.CSceneSource"
     },
     "inspectorCtrl": {
-      "default": "com/live2d/cubism/view/palette/inspector/d"
+      "default": "@cubism.view.palette.inspector.d"
     },
     "icInspector": {
-      "default": "com/live2d/inspector/ICInspector"
+      "default": "@inspector.ICInspector"
     },
     "inspectorObject": {
-      "default": "com/live2d/inspector/simpleInspectors/CInspector_CInspectableObject"
+      "default": "@inspector.simpleInspectors.CInspector_CInspectableObject"
     },
     "editMode": {
-      "default": "com/live2d/doc/IEditMode"
+      "default": "@doc.IEditMode"
     },
     "rowWidget": {
-      "default": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget"
+      "default": "@cubism.view.palette.parameter.ui.ParameterGroupRowWidget"
     },
     "widget": {
-      "default": "com/live2d/ui/CWidget"
+      "default": "@ui.CWidget"
     },
     "staticHolderPartsDialog": {
-      "default": "com/live2d/cubism/view/palette/parts/a/a",
+      "default": "@cubism.view.palette.parts.a.a",
       "optional": true
     },
     "staticHolderAppUi": {
-      "default": "com/live2d/cubism/appCtrlImpl/ui/a/a",
+      "default": "@cubism.appCtrlImpl.ui.a.a",
       "optional": true
     },
     "staticHolderParameterDialog": {
-      "default": "com/live2d/cubism/view/palette/parameter/dialog/G",
+      "default": "@cubism.view.palette.parameter.dialog.G",
       "optional": true,
       "supportedSince": "5.0.05"
     },
     "staticHolderParameterDialogAf": {
-      "default": "com/live2d/cubism/view/palette/parameter/dialog/af",
+      "default": "@cubism.view.palette.parameter.dialog.af",
       "optional": true,
       "supportedSince": "5.3.00"
     },
     "staticHolderSceneUi": {
-      "default": "com/live2d/cubism/doc/animation/ui/a",
+      "default": "@cubism.doc.animation.ui.a",
       "optional": true,
       "supportedSince": "5.2.00"
     },
     "staticHolderTimelineUtil": {
-      "default": "com/live2d/cubism/view/palette/timeline/Utils/v",
+      "default": "@cubism.view.palette.timeline.Utils.v",
       "optional": true,
       "supportedSince": "5.2.00"
     }

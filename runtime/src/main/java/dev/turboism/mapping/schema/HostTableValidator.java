@@ -3,6 +3,7 @@ package dev.turboism.mapping.schema;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.core.schema.AbstractJsonValidator;
 import dev.turboism.core.schema.SchemaValidationError;
+import dev.turboism.mapping.verification.HostClassNameRules;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
@@ -47,12 +48,16 @@ public final class HostTableValidator extends AbstractJsonValidator {
     private static final Set<String> ALLOWED_VALUES_FIELDS = Set.of("default", "overrides");
     private static final Set<String> ALLOWED_CATALOG_FIELDS = Set.of("format", "schemaVersion", "symbols");
     private static final Set<String> ALLOWED_SYMBOL_FIELDS = Set.of("default", "overrides");
-    private static final Set<String> NON_OBFUSCATED_SHORT_PACKAGES = Set.of("ui", "gl", "id", "io", "jp");
     private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
     private static final Pattern INTERNAL_CLASS_NAME_PATTERN =
             Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(?:/[A-Za-z_$][A-Za-z0-9_$]*)*$");
+    private static final Pattern BINARY_CLASS_NAME_PATTERN =
+            Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)+$");
+    private static final Pattern DESCRIPTOR_CLASS_PATTERN = Pattern.compile("L([A-Za-z_$][A-Za-z0-9_$/]*);");
     private static final String RANGE_SEPARATOR = "..";
     private static final char SYMBOL_REF_PREFIX = '@';
+    private static final String BINARY_SYMBOL_REF_PREFIX = "@binary:";
+    private static final String EMBEDDED_SYMBOL_REF_START = "@{";
 
     private final List<String> reviewedVersions;
     private final Set<String> catalogSymbolIds;
@@ -389,10 +394,10 @@ public final class HostTableValidator extends AbstractJsonValidator {
                             itemPath,
                             source));
                 }
-            } else if (isObfuscatedClassName(text)) {
+            } else if (HostClassNameRules.requiresCatalogSymbol(text)) {
                 errors.add(error(
                         "HOST_TABLE_RAW_OBFUSCATED_CLASS",
-                        "Raw obfuscated class '"
+                        "Raw host/obfuscated class '"
                                 + text
                                 + "' must be referenced via a canonical @symbolId in host-class-catalog.json",
                         itemPath,
@@ -522,10 +527,164 @@ public final class HostTableValidator extends AbstractJsonValidator {
             } else if (!val.isTextual() || val.asText().isBlank()) {
                 errors.add(error("HOST_TABLE_BAD_VALUES", "value must be a non-blank string", entryPath, source));
             } else {
-                result.put(key, val.asText());
+                final String text = val.asText();
+                validateValueEntry(text, entryPath, errors, source);
+                result.put(key, text);
             }
         }
         return result;
+    }
+
+    private void validateValueEntry(
+            final String text, final String entryPath, final List<SchemaValidationError> errors, final String source) {
+        if (text.startsWith(BINARY_SYMBOL_REF_PREFIX)) {
+            final String symId = text.substring(BINARY_SYMBOL_REF_PREFIX.length());
+            if (symId.isBlank() || !catalogSymbolIds.contains(symId)) {
+                errors.add(error(
+                        "HOST_TABLE_UNKNOWN_SYMBOL",
+                        "Unknown canonical host-class symbol reference: " + text,
+                        entryPath,
+                        source));
+            }
+            return;
+        }
+        if (text.charAt(0) == SYMBOL_REF_PREFIX && !text.startsWith(EMBEDDED_SYMBOL_REF_START)) {
+            final String symId = text.substring(1);
+            if (symId.isBlank() || !catalogSymbolIds.contains(symId)) {
+                errors.add(error(
+                        "HOST_TABLE_UNKNOWN_SYMBOL",
+                        "Unknown canonical host-class symbol reference: " + text,
+                        entryPath,
+                        source));
+            }
+            return;
+        }
+        if (text.contains(EMBEDDED_SYMBOL_REF_START)) {
+            int cursor = 0;
+            while (cursor < text.length()) {
+                final int start = text.indexOf(EMBEDDED_SYMBOL_REF_START, cursor);
+                if (start < 0) {
+                    break;
+                }
+                final int end = text.indexOf('}', start + EMBEDDED_SYMBOL_REF_START.length());
+                if (end < 0) {
+                    errors.add(error(
+                            "HOST_TABLE_UNKNOWN_SYMBOL",
+                            "Unterminated canonical host-class symbol reference in: " + text,
+                            entryPath,
+                            source));
+                    break;
+                }
+                final String symId = text.substring(start + EMBEDDED_SYMBOL_REF_START.length(), end);
+                if (symId.isBlank() || !catalogSymbolIds.contains(symId)) {
+                    errors.add(error(
+                            "HOST_TABLE_UNKNOWN_SYMBOL",
+                            "Unknown canonical host-class symbol reference: @{" + symId + "}",
+                            entryPath,
+                            source));
+                }
+                cursor = end + 1;
+            }
+        }
+        checkValueForRawObfuscatedClasses(text, entryPath, errors, source);
+    }
+
+    private void checkValueForRawObfuscatedClasses(
+            final String text, final String entryPath, final List<SchemaValidationError> errors, final String source) {
+        if (text.endsWith(".") || text.endsWith("/")) {
+            return;
+        }
+        if (text.endsWith(".class")) {
+            final String stripped = text.substring(0, text.length() - ".class".length());
+            if (isValidInternalClassName(stripped) && HostClassNameRules.isObfuscatedClassName(stripped)) {
+                errors.add(error(
+                        "HOST_TABLE_RAW_OBFUSCATED_CLASS",
+                        "Raw obfuscated class resource '"
+                                + text
+                                + "' must reference a canonical @{symbolId} in host-class-catalog.json",
+                        entryPath,
+                        source));
+            }
+            return;
+        }
+        if (text.indexOf('#') >= 0) {
+            for (final String part : text.split("#")) {
+                if (part.indexOf('/') >= 0
+                        && isValidInternalClassName(part)
+                        && HostClassNameRules.isObfuscatedClassName(part)) {
+                    errors.add(error(
+                            "HOST_TABLE_RAW_OBFUSCATED_CLASS",
+                            "Raw obfuscated class '"
+                                    + part
+                                    + "' in value '"
+                                    + text
+                                    + "' must reference a canonical @{symbolId} in host-class-catalog.json",
+                            entryPath,
+                            source));
+                }
+            }
+            return;
+        }
+        final java.util.regex.Matcher descMatcher = DESCRIPTOR_CLASS_PATTERN.matcher(text);
+        boolean matchedDescriptor = false;
+        while (descMatcher.find()) {
+            matchedDescriptor = true;
+            final String internal = descMatcher.group(1);
+            if (HostClassNameRules.isObfuscatedClassName(internal)) {
+                errors.add(error(
+                        "HOST_TABLE_RAW_OBFUSCATED_CLASS",
+                        "Raw obfuscated class '"
+                                + internal
+                                + "' in descriptor '"
+                                + text
+                                + "' must reference a canonical @{symbolId} in host-class-catalog.json",
+                        entryPath,
+                        source));
+            }
+        }
+        if (matchedDescriptor) {
+            return;
+        }
+        if (text.indexOf('/') >= 0
+                && isHostValueClassPrefix(text)
+                && !isSyntheticTurboismHelperClass(text)
+                && isValidInternalClassName(text)
+                && HostClassNameRules.isObfuscatedClassName(text)) {
+            errors.add(error(
+                    "HOST_TABLE_RAW_OBFUSCATED_CLASS",
+                    "Raw obfuscated class '"
+                            + text
+                            + "' must be referenced via a canonical @symbolId in host-class-catalog.json",
+                    entryPath,
+                    source));
+            return;
+        }
+        if (text.indexOf('.') >= 0 && BINARY_CLASS_NAME_PATTERN.matcher(text).matches()) {
+            final String internal = text.replace('.', '/');
+            if (isHostValueClassPrefix(internal)
+                    && !isSyntheticTurboismHelperClass(internal)
+                    && HostClassNameRules.isObfuscatedClassName(internal)) {
+                errors.add(error(
+                        "HOST_TABLE_RAW_OBFUSCATED_CLASS",
+                        "Raw obfuscated binary class '"
+                                + text
+                                + "' must be referenced via a canonical @binary:symbolId in host-class-catalog.json",
+                        entryPath,
+                        source));
+            }
+        }
+    }
+
+    private static boolean isSyntheticTurboismHelperClass(final String internalName) {
+        final int slash = internalName.lastIndexOf('/');
+        final String simple = slash >= 0 ? internalName.substring(slash + 1) : internalName;
+        return simple.startsWith("Turboism");
+    }
+
+    private static boolean isHostValueClassPrefix(final String internalName) {
+        return internalName.startsWith("com/live2d/")
+                || internalName.startsWith("jp/live2d/")
+                || internalName.startsWith("jp/noids/");
     }
 
     private void validateSelector(
@@ -627,36 +786,7 @@ public final class HostTableValidator extends AbstractJsonValidator {
      * @return {@code true} if the class name matches the obfuscated naming heuristic
      */
     public static boolean isObfuscatedClassName(final String internalName) {
-        final String[] parts = internalName.split("/");
-        if (parts.length == 0) {
-            return false;
-        }
-        final String last = parts[parts.length - 1];
-        for (final String seg : last.split("\\$")) {
-            if (seg.length() <= 2 && isAllAsciiLetters(seg)) {
-                return true;
-            }
-        }
-        for (int i = 0; i < parts.length - 1; i++) {
-            final String pkg = parts[i];
-            if (pkg.length() <= 2 && isAllAsciiLetters(pkg) && !NON_OBFUSCATED_SHORT_PACKAGES.contains(pkg)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean isAllAsciiLetters(final String value) {
-        if (value.isEmpty()) {
-            return false;
-        }
-        for (int i = 0; i < value.length(); i++) {
-            final char c = value.charAt(i);
-            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) {
-                return false;
-            }
-        }
-        return true;
+        return HostClassNameRules.isObfuscatedClassName(internalName);
     }
 
     private record VersionSpan(String raw, String start, String end) {}

@@ -1,55 +1,55 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/ACEditMode", "@cubism.doc.animation.formAnimation.t", "com/live2d/cubism/doc/model/CModel", "com/live2d/cubism/doc/model/CModelSource", "@cubism.doc.model.updateContext", "com/live2d/cubism/doc/model/drawable/ACDrawable", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm", "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm", "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint", "com/live2d/cubism/doc/model/param/CParameter", "com/live2d/cubism/doc/model/param/CParameterSet", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/setting/AppSetting", "com/live2d/cubism/setting/AppSetting$DrawSetting", "@cubism.view.updater", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "com/live2d/graphics/splineCurve/CSplineCurvePoint", "com/live2d/graphics3d/type/GVector2", "com/live2d/ui/window/colorChooser/CColorChooser" ],
+  "default": [ "@cubism.doc.ACEditMode", "@cubism.doc.animation.formAnimation.t", "@cubism.doc.model.CModel", "@cubism.doc.model.CModelSource", "@cubism.doc.model.updateContext", "@cubism.doc.model.drawable.ACDrawable", "@cubism.doc.model.drawable.artMesh.CArtMeshForm", "@cubism.doc.model.drawable.artPath.CArtPathForm", "@cubism.doc.model.drawable.artPath.CArtPathPoint", "@cubism.doc.model.param.CParameter", "@cubism.doc.model.param.CParameterSet", "@cubism.doc.modeling.CModelingDocument", "@cubism.setting.AppSetting", "@cubism.setting.AppSetting.DrawSetting", "@cubism.view.updater", "@cubism.view.context.CEViewContext", "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "@graphics.splineCurve.CSplineCurvePoint", "@graphics3d.type.GVector2", "@ui.window.colorChooser.CColorChooser" ],
   "overrides": {
-    "5.3.00..5.3.02": [ "com/live2d/cubism/doc/ACEditMode", "@cubism.doc.animation.formAnimation.t", "com/live2d/cubism/doc/model/CModel", "com/live2d/cubism/doc/model/CModelSource", "@cubism.doc.model.updateContext", "com/live2d/cubism/doc/model/drawable/ACDrawable", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm", "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm", "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint", "com/live2d/cubism/doc/model/param/CParameter", "com/live2d/cubism/doc/model/param/CParameterSet", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/setting/AppSetting", "com/live2d/cubism/setting/AppSetting$CanvasSetting", "com/live2d/cubism/setting/AppSetting$DeveloperSetting", "com/live2d/cubism/setting/AppSetting$DrawSetting", "com/live2d/cubism/setting/AppSetting$GuiSetting", "com/live2d/cubism/setting/AppSetting$Warning", "@cubism.view.updater", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "com/live2d/graphics/splineCurve/CSplineCurvePoint", "com/live2d/graphics3d/type/GVector2", "com/live2d/ui/window/colorChooser/CColorChooser" ],
-    "5.3.03": [ "com/live2d/cubism/doc/ACEditMode", "@cubism.doc.animation.formAnimation.t", "com/live2d/cubism/doc/model/CModel", "com/live2d/cubism/doc/model/CModelSource", "@cubism.doc.model.updateContext", "com/live2d/cubism/doc/model/drawable/ACDrawable", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm", "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm", "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint", "com/live2d/cubism/doc/model/param/CParameter", "com/live2d/cubism/doc/model/param/CParameterSet", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/setting/AppSetting", "com/live2d/cubism/setting/AppSetting$CanvasSetting", "com/live2d/cubism/setting/AppSetting$DeveloperSetting", "com/live2d/cubism/setting/AppSetting$DrawSetting", "com/live2d/cubism/setting/AppSetting$GuiSetting", "com/live2d/cubism/setting/AppSetting$Warning", "@cubism.view.updater", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "com/live2d/graphics/splineCurve/CSplineCurvePoint", "com/live2d/graphics3d/type/GVector2", "com/live2d/ui/window/colorChooser/CColorChooser" ],
-    "5.3.04..5.3.05": [ "com/live2d/cubism/doc/ACEditMode", "@cubism.doc.animation.formAnimation.t", "com/live2d/cubism/doc/model/CModel", "com/live2d/cubism/doc/model/CModelSource", "@cubism.doc.model.updateContext", "com/live2d/cubism/doc/model/drawable/ACDrawable", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm", "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm", "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint", "com/live2d/cubism/doc/model/param/CParameter", "com/live2d/cubism/doc/model/param/CParameterSet", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/setting/AppSetting", "com/live2d/cubism/setting/AppSetting$CanvasSetting", "com/live2d/cubism/setting/AppSetting$DeveloperSetting", "com/live2d/cubism/setting/AppSetting$DrawSetting", "com/live2d/cubism/setting/AppSetting$GuiSetting", "com/live2d/cubism/setting/AppSetting$Warning", "@cubism.view.updater", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "com/live2d/graphics/splineCurve/CSplineCurvePoint", "com/live2d/graphics3d/type/GVector2", "com/live2d/ui/window/colorChooser/CColorChooser" ]
+    "5.3.00..5.3.02": [ "@cubism.doc.ACEditMode", "@cubism.doc.animation.formAnimation.t", "@cubism.doc.model.CModel", "@cubism.doc.model.CModelSource", "@cubism.doc.model.updateContext", "@cubism.doc.model.drawable.ACDrawable", "@cubism.doc.model.drawable.artMesh.CArtMeshForm", "@cubism.doc.model.drawable.artPath.CArtPathForm", "@cubism.doc.model.drawable.artPath.CArtPathPoint", "@cubism.doc.model.param.CParameter", "@cubism.doc.model.param.CParameterSet", "@cubism.doc.modeling.CModelingDocument", "@cubism.setting.AppSetting", "@cubism.setting.AppSetting.CanvasSetting", "@cubism.setting.AppSetting.DeveloperSetting", "@cubism.setting.AppSetting.DrawSetting", "@cubism.setting.AppSetting.GuiSetting", "@cubism.setting.AppSetting.Warning", "@cubism.view.updater", "@cubism.view.context.CEViewContext", "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "@graphics.splineCurve.CSplineCurvePoint", "@graphics3d.type.GVector2", "@ui.window.colorChooser.CColorChooser" ],
+    "5.3.03": [ "@cubism.doc.ACEditMode", "@cubism.doc.animation.formAnimation.t", "@cubism.doc.model.CModel", "@cubism.doc.model.CModelSource", "@cubism.doc.model.updateContext", "@cubism.doc.model.drawable.ACDrawable", "@cubism.doc.model.drawable.artMesh.CArtMeshForm", "@cubism.doc.model.drawable.artPath.CArtPathForm", "@cubism.doc.model.drawable.artPath.CArtPathPoint", "@cubism.doc.model.param.CParameter", "@cubism.doc.model.param.CParameterSet", "@cubism.doc.modeling.CModelingDocument", "@cubism.setting.AppSetting", "@cubism.setting.AppSetting.CanvasSetting", "@cubism.setting.AppSetting.DeveloperSetting", "@cubism.setting.AppSetting.DrawSetting", "@cubism.setting.AppSetting.GuiSetting", "@cubism.setting.AppSetting.Warning", "@cubism.view.updater", "@cubism.view.context.CEViewContext", "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "@graphics.splineCurve.CSplineCurvePoint", "@graphics3d.type.GVector2", "@ui.window.colorChooser.CColorChooser" ],
+    "5.3.04..5.3.05": [ "@cubism.doc.ACEditMode", "@cubism.doc.animation.formAnimation.t", "@cubism.doc.model.CModel", "@cubism.doc.model.CModelSource", "@cubism.doc.model.updateContext", "@cubism.doc.model.drawable.ACDrawable", "@cubism.doc.model.drawable.artMesh.CArtMeshForm", "@cubism.doc.model.drawable.artPath.CArtPathForm", "@cubism.doc.model.drawable.artPath.CArtPathPoint", "@cubism.doc.model.param.CParameter", "@cubism.doc.model.param.CParameterSet", "@cubism.doc.modeling.CModelingDocument", "@cubism.setting.AppSetting", "@cubism.setting.AppSetting.CanvasSetting", "@cubism.setting.AppSetting.DeveloperSetting", "@cubism.setting.AppSetting.DrawSetting", "@cubism.setting.AppSetting.GuiSetting", "@cubism.setting.AppSetting.Warning", "@cubism.view.updater", "@cubism.view.context.CEViewContext", "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.canvasDrawInnerA", "@cubism.view.context.canvasDrawInnerB", "@graphics.splineCurve.CSplineCurvePoint", "@graphics3d.type.GVector2", "@ui.window.colorChooser.CColorChooser" ]
   },
   "values": {
     "default": {
       "hasExternalApp": "true",
       "hasConflictHints": "true",
-      "updaterOwner": "com/live2d/cubism/view/ay",
-      "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/az;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+      "updaterOwner": "@cubism.view.ay",
+      "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;L@{cubism.doc.model.az};Lcom/live2d/cubism/view/context/CEViewContext;)V"
     },
     "overrides": {
       "5.0.00..5.0.02": {
         "hasExternalApp": "false",
         "hasConflictHints": "false",
-        "updaterOwner": "com/live2d/cubism/view/aj",
-        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        "updaterOwner": "@cubism.view.aj",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;L@{cubism.doc.model.au};Lcom/live2d/cubism/view/context/CEViewContext;)V"
       },
       "5.0.03..5.0.05": {
         "hasExternalApp": "false",
         "hasConflictHints": "false",
-        "updaterOwner": "com/live2d/cubism/view/ak",
-        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        "updaterOwner": "@cubism.view.ak",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;L@{cubism.doc.model.au};Lcom/live2d/cubism/view/context/CEViewContext;)V"
       },
       "5.0.06": {
         "hasExternalApp": "false",
         "hasConflictHints": "false",
-        "updaterOwner": "com/live2d/cubism/view/al",
-        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        "updaterOwner": "@cubism.view.al",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;L@{cubism.doc.model.au};Lcom/live2d/cubism/view/context/CEViewContext;)V"
       },
       "5.1.00..5.1.03": {
         "hasConflictHints": "false",
-        "updaterOwner": "com/live2d/cubism/view/ao",
-        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        "updaterOwner": "@cubism.view.ao",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;L@{cubism.doc.model.ay};Lcom/live2d/cubism/view/context/CEViewContext;)V"
       },
       "5.2.00..5.2.02": {
         "hasConflictHints": "false",
-        "updaterOwner": "com/live2d/cubism/view/at",
-        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        "updaterOwner": "@cubism.view.at",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;L@{cubism.doc.model.ay};Lcom/live2d/cubism/view/context/CEViewContext;)V"
       },
       "5.2.03": {
         "hasConflictHints": "false",
-        "updaterOwner": "com/live2d/cubism/view/au",
-        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        "updaterOwner": "@cubism.view.au",
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;L@{cubism.doc.model.ay};Lcom/live2d/cubism/view/context/CEViewContext;)V"
       },
       "5.3.00..5.3.03": {
-        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ax;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        "hintDescriptor": "(Lcom/live2d/cubism/doc/model/CModel;L@{cubism.doc.model.ax};Lcom/live2d/cubism/view/context/CEViewContext;)V"
       }
     }
   }

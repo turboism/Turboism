@@ -1,9 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWRenderOrderWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWSetting_forModel", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWStatisticsSelectionWidget", "com/live2d/graphics3d/sceneGraph/GCameraManager", "com/live2d/type/CColor" ],
+  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWRenderOrderWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget", "@graphics3d.sceneGraph.GCameraManager", "@type.CColor" ],
   "overrides": {
-    "5.0.00..5.2.03": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWSetting_forModel", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWStatisticsSelectionWidget", "com/live2d/graphics3d/sceneGraph/GCameraManager", "com/live2d/type/CColor" ]
+    "5.0.00..5.2.03": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget", "@graphics3d.sceneGraph.GCameraManager", "@type.CColor" ]
   },
   "values": {
     "default": {
@@ -21,8 +21,8 @@
       "statisticsSupported": "true",
       "offscreenDepthSupported": "true",
       "renderOrderSupported": "true",
-      "previewWidgetClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget",
-      "previewWidgetInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget",
+      "previewWidgetClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget",
+      "previewWidgetInternalName": "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget",
       "previewCameraManagerField": "cameraManager",
       "previewSetCameraScaleMethod": "setCameraScale",
       "previewShowFullModelMethod": "showFullModel",
@@ -49,7 +49,7 @@
       "kotlinFunction1Class": "kotlin.jvm.functions.Function1",
       "kotlinUnitClass": "kotlin.Unit",
       "kotlinUnitInstanceField": "INSTANCE",
-      "projectClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project",
+      "projectClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project",
       "projectModelPathGetter": "getModel3JsonFilePath",
       "projectModelPathSetter": "setModel3JsonFilePath",
       "projectModelNameGetter": "getModel3JsonName",
@@ -57,7 +57,7 @@
       "projectDirtySetter": "setDirty",
       "projectSaveExeMethod": "saveModel3Json_exe",
       "projectModelGetter": "getModel",
-      "modelSdkClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK",
+      "modelSdkClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK",
       "modelSdkGetCoreModelMethod": "getSdkModel",
       "modelCanvasWidthGetter": "getCanvasWidth",
       "modelCanvasHeightGetter": "getCanvasHeight",
@@ -68,13 +68,13 @@
       "coreModelGetOffscreenViewsMethod": "getOffscreenRenderingViews",
       "coreItemGetIdMethod": "getId",
       "coreOffscreenGetRefPartIndexMethod": "getReferenceObjectIndices",
-      "statisticsWidgetClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget",
+      "statisticsWidgetClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget",
       "statisticsGetMethod": "getStatistics",
       "statisticsGetOffscreenDepthMethod": "getOffscreenDepth",
-      "renderOrderWidgetClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWRenderOrderWidget",
+      "renderOrderWidgetClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWRenderOrderWidget",
       "renderOrderGetModelViewMethod": "getModelView",
       "renderOrderGetTableDataMethod": "getTableData",
-      "modelSettingClass": "com.live2d.cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel"
+      "modelSettingClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel"
     },
     "overrides": {
       "5.0.00..5.0.06": {

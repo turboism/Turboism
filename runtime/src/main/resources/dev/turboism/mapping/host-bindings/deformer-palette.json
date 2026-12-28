@@ -4,64 +4,64 @@
   "supportedSince": "5.0.00",
   "classes": {
     "deformerPanel": {
-      "default": "com/live2d/cubism/view/palette/deformer/t",
+      "default": "@cubism.view.palette.deformer.t",
       "overrides": {
         "5.0.00..5.0.02": {
-          "default": "com/live2d/cubism/view/palette/deformer/j"
+          "default": "@cubism.view.palette.deformer.j"
         },
         "5.0.03..5.0.04": {
-          "default": "com/live2d/cubism/view/palette/deformer/k"
+          "default": "@cubism.view.palette.deformer.k"
         },
         "5.0.05..5.0.06": {
-          "default": "com/live2d/cubism/view/palette/deformer/o"
+          "default": "@cubism.view.palette.deformer.o"
         },
         "5.1.00..5.2.03": {
-          "default": "com/live2d/cubism/view/palette/deformer/p"
+          "default": "@cubism.view.palette.deformer.p"
         },
         "5.3.00..5.3.02": {
-          "default": "com/live2d/cubism/view/palette/deformer/s"
+          "default": "@cubism.view.palette.deformer.s"
         }
       }
     },
     "deformerHandler": {
-      "default": "com/live2d/cubism/view/palette/deformer/b"
+      "default": "@cubism.view.palette.deformer.b"
     },
     "completePack": {
-      "default": "com/live2d/cubism/pack/CECompletePack"
+      "default": "@cubism.pack.CECompletePack"
     },
     "modelingDoc": {
-      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+      "default": "@cubism.doc.modeling.CModelingDocument"
     },
     "model": {
-      "default": "com/live2d/cubism/doc/model/CModel"
+      "default": "@cubism.doc.model.CModel"
     },
     "modelSource": {
-      "default": "com/live2d/cubism/doc/model/CModelSource"
+      "default": "@cubism.doc.model.CModelSource"
     },
     "viewContext": {
-      "default": "com/live2d/cubism/view/context/CEViewContext"
+      "default": "@cubism.view.context.CEViewContext"
     },
     "modelingViewContext": {
-      "default": "com/live2d/cubism/view/context/CEViewContext_ModelingView"
+      "default": "@cubism.view.context.CEViewContext_ModelingView"
     },
     "deformerNode": {
-      "default": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/a",
+      "default": "@cubism.view.palette.deformer.CDeformerTreeTable.a",
       "optional": true
     },
     "updateManager": {
-      "default": "com/live2d/cubism/CEUpdateManager"
+      "default": "@cubism.CEUpdateManager"
     },
     "repaintType": {
-      "default": "com/live2d/cubism/CEUpdateManager$b"
+      "default": "@cubism.CEUpdateManager.b"
     },
     "controllable": {
-      "default": "com/live2d/cubism/doc/model/ACParameterControllable"
+      "default": "@cubism.doc.model.ACParameterControllable"
     },
     "controllableSource": {
-      "default": "com/live2d/cubism/doc/model/ACParameterControllableSource"
+      "default": "@cubism.doc.model.ACParameterControllableSource"
     },
     "partSource": {
-      "default": "com/live2d/cubism/doc/model/parts/CPartSource"
+      "default": "@cubism.doc.model.parts.CPartSource"
     }
   },
   "bindings": {

@@ -3,8 +3,8 @@
   "schemaVersion": 1,
   "supportedSince": "5.0.00",
   "classes": {
-    "form": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
-    "vector": "com/live2d/graphics3d/type/GVector2"
+    "form": "@cubism.doc.model.deformer.warp.CWarpDeformerForm",
+    "vector": "@graphics3d.type.GVector2"
   },
   "bindings": {
     "getPositions": {
