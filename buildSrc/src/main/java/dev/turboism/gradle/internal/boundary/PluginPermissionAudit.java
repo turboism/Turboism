@@ -230,8 +230,10 @@ public final class PluginPermissionAudit {
     private PluginPermissionAudit() {}
 
     /**
-     * The constant-pool member references of one class file, in constant-pool index order.
+     * Returns the constant-pool member references of one class file, in constant-pool index order.
      *
+     * @param file class file bytes and relative path to inspect
+     * @return constant-pool member references in index order
      * @throws UnparseableClassException when the bytes are not a class file this parser understands
      */
     public static List<MemberRef> memberReferences(ClassFile file) {
@@ -309,7 +311,12 @@ public final class PluginPermissionAudit {
         return members;
     }
 
-    /** The permission ids one member reference requires; empty when it crosses no boundary. */
+    /**
+     * Returns the permission ids one member reference requires; empty when it crosses no boundary.
+     *
+     * @param reference constant-pool member reference to classify
+     * @return required boundary permission identifiers
+     */
     public static Set<String> requiredPermissions(MemberRef reference) {
         String owner = reference.owner();
         String name = reference.name();
@@ -339,6 +346,11 @@ public final class PluginPermissionAudit {
      * <p>{@code waivers} maps {@code <owner>.<member>} evidence to the documented reason it may
      * cross the boundary without a manifest declaration; the reason itself is not printed.
      *
+     * @param pluginPath Gradle project path of the plugin being audited
+     * @param classes compiled class files belonging to the plugin
+     * @param declaredPermissions permission ids declared in the plugin manifest
+     * @param waivers reviewed {@code <owner>.<member>} waivers keyed to their documented reasons
+     * @return violation messages in {@code classes} and constant-pool order
      * @throws UnparseableClassException when any class file cannot be parsed; the caller aborts
      */
     public static List<String> audit(
@@ -367,6 +379,9 @@ public final class PluginPermissionAudit {
      * meaningful. The permissions array is located by its key and read to its matching
      * {@code ]}; a manifest without the key, without the array or with an unterminated array
      * declares nothing.
+     *
+     * @param descriptorJson raw {@code plugin.json} text
+     * @return declared permission identifiers in manifest order
      */
     public static Set<String> declaredPermissionIds(String descriptorJson) {
         int key = descriptorJson.indexOf("\"permissions\"");
@@ -449,7 +464,12 @@ public final class PluginPermissionAudit {
         return ((bytes[offset] & UNSIGNED_BYTE_MASK) << BYTE_SHIFT) | (bytes[offset + 1] & UNSIGNED_BYTE_MASK);
     }
 
-    /** A class file already read from disk; the caller owns IO, order and relative paths. */
+    /**
+     * A class file already read from disk; the caller owns IO, order and relative paths.
+     *
+     * @param relativePath project-relative path to the {@code .class} file
+     * @param bytes raw bytecode bytes
+     */
     public record ClassFile(String relativePath, byte[] bytes) {}
 
     /**

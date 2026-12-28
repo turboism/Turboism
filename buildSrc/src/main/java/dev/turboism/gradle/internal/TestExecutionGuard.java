@@ -45,7 +45,13 @@ public final class TestExecutionGuard {
 
     private TestExecutionGuard() {}
 
-    /** Attaches the guard to {@code task}, reading both allowlists from the root project. */
+    /**
+     * Attaches the guard to {@code task}, reading both allowlists from the root project.
+     *
+     * @param task Gradle test task to guard
+     * @param skipAllowlist file listing sanctioned skipped test globs
+     * @param zeroExecutedAllowlist file listing tasks permitted to execute zero tests
+     */
     public static void apply(Test task, File skipAllowlist, File zeroExecutedAllowlist) {
         apply(task, skipAllowlist, zeroExecutedAllowlist, false);
     }
@@ -53,6 +59,11 @@ public final class TestExecutionGuard {
     /**
      * Attaches the guard to {@code task}. When {@code disallowSkips} is {@code true}, any skipped
      * test fails the build even if it matches {@code skipAllowlist}.
+     *
+     * @param task Gradle test task to guard
+     * @param skipAllowlist file listing sanctioned skipped test globs
+     * @param zeroExecutedAllowlist file listing tasks permitted to execute zero tests
+     * @param disallowSkips when {@code true}, rejects all skipped tests regardless of allowlist
      */
     public static void apply(Test task, File skipAllowlist, File zeroExecutedAllowlist, boolean disallowSkips) {
         task.getInputs()
@@ -91,12 +102,23 @@ public final class TestExecutionGuard {
         });
     }
 
-    /** What the guard observed for one task; also the seam used by the unit tests. */
+    /**
+     * What the guard observed for one task; also the seam used by the unit tests.
+     *
+     * @param executed number of test cases that executed without skipping
+     * @param skipped number of skipped test cases
+     * @param sanctionedZeroExecution {@code true} when zero tests executed under an allowlisted task exemption
+     */
     public record Summary(int executed, int skipped, boolean sanctionedZeroExecution) {}
 
     /**
      * Verifies one task's JUnit XML results.
      *
+     * @param taskPath Gradle task path used in diagnostics and zero-execution allowlist matching
+     * @param resultsDir directory containing JUnit XML report files
+     * @param skipAllowlistPath path to the skip allowlist file
+     * @param zeroExecutedAllowlistPath path to the zero-execution allowlist file
+     * @return summary of executed and skipped tests
      * @throws GradleException when the task discovered no test, skipped an unregistered
      *     test, or executed nothing without a registered zero-execution exemption
      */
@@ -108,6 +130,14 @@ public final class TestExecutionGuard {
     /**
      * Verifies one task's JUnit XML results, optionally prohibiting all skips regardless of the
      * skip allowlist (used in strict 21-JAR verification mode).
+     *
+     * @param taskPath Gradle task path used in diagnostics and zero-execution allowlist matching
+     * @param resultsDir directory containing JUnit XML report files
+     * @param skipAllowlistPath path to the skip allowlist file
+     * @param zeroExecutedAllowlistPath path to the zero-execution allowlist file
+     * @param disallowSkips when {@code true}, fails if any test was skipped
+     * @return summary of executed and skipped tests
+     * @throws GradleException when execution counts or skip rules are violated
      */
     public static Summary inspect(
             String taskPath,
