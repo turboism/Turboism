@@ -4,27 +4,27 @@ import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.plugin.PluginHotReloadPort;
-import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.LocalPluginJarPreparer;
 import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.i18n.LocalizationDiagnosticSink;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.CoreUpdateService;
+import dev.turboism.pluginmanagement.install.InstallThreadFactory;
+import dev.turboism.pluginmanagement.install.PluginInstallOrchestrator;
+import dev.turboism.pluginmanagement.lifecycle.BatchTargets;
+import dev.turboism.pluginmanagement.lifecycle.InstalledPluginSummaryCache;
+import dev.turboism.pluginmanagement.lifecycle.LocalDependencyCheck;
+import dev.turboism.pluginmanagement.lifecycle.PluginBatchLifecycleCoordinator;
+import dev.turboism.pluginmanagement.lifecycle.PluginMetadataProjection;
+import dev.turboism.pluginmanagement.lifecycle.RestrictedModeLifecycleCoordinator;
 import dev.turboism.runtime.exec.RuntimeThreads;
-import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.ui.window.TurboismWindowFactory;
-import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.update.UpdateFileSupport;
-import java.awt.Component;
-import java.awt.HeadlessException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -34,18 +34,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import javax.swing.JDialog;
 import javax.swing.JFileChooser;
-import javax.swing.filechooser.FileNameExtensionFilter;
 
 /** Runtime-owned desired-state manager; package mutation is applied only before next discovery. */
 public final class RuntimePluginManagementService implements CorePluginManagement, PluginAutoUpdateControl {
@@ -62,15 +55,15 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private final Path pluginsDirectory;
     private final ConfinedPluginFiles confinedFiles;
     private final Supplier<Optional<Path>> synchronousPackageChooser;
-    private final PackageChooser packageChooser;
     private final Supplier<List<PluginInfo>> runtimePlugins;
     private final MetadataLocaleProvider metadataLocale;
     private final RuntimeConfigRepository config;
     private final PendingPluginOperations pending;
     private final PluginCatalogStateStore catalogState;
-    private final ExecutorService installExecutor;
     private final PluginMarketService marketService;
-    private final AtomicReference<InstallRequest> currentInstall = new AtomicReference<>();
+    private final PluginInstallOrchestrator installOrchestrator;
+    private final RestrictedModeLifecycleCoordinator restrictedModeCoordinator;
+    private final PluginBatchLifecycleCoordinator batchLifecycleCoordinator;
     private final AtomicBoolean active = new AtomicBoolean(true);
     private final LocalizationDiagnosticSink metadataDiagnostics;
     private volatile PluginAutoUpdateControl autoUpdater = PluginAutoUpdateControl.unavailable();
@@ -80,15 +73,9 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private volatile Supplier<Map<String, String>> loadFailureCodes = Map::of;
     private volatile Supplier<Optional<StartupSummary>> startupSummarySupplier = Optional::empty;
     private volatile java.util.function.ToIntFunction<String> quarantinedEventRouteResetter;
-    private volatile boolean sessionSafeMode;
-    private volatile boolean sessionRestrictedReleased;
-    private volatile Set<String> postExitRestartRequiredIds = Set.of();
     private final Object mutationLock = new Object();
-    private final Map<Path, CachedInstalledSummary> installedSummaryCache = new ConcurrentHashMap<>();
+    private final InstalledPluginSummaryCache installedSummaryCache;
     volatile Runnable beforePythonZipInstall = () -> {};
-
-    private record CachedInstalledSummary(
-            long lastModifiedMillis, long sizeBytes, Locale locale, Optional<PluginInfo> info) {}
 
     /**
      * Creates a new {@code RuntimePluginManagementService} instance.
@@ -99,7 +86,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     public RuntimePluginManagementService(final Path home, final Supplier<List<PluginInfo>> runtimePlugins) {
         this(
                 home,
-                RuntimePluginManagementService::choosePluginPackage,
+                dev.turboism.pluginmanagement.install.SwingPackageChooser::choosePluginPackage,
                 new SwingPackageChooser(),
                 runtimePlugins,
                 () -> Locale.getDefault(Locale.Category.DISPLAY));
@@ -156,7 +143,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             final Consumer<String> diagnostics) {
         return new RuntimePluginManagementService(
                 home,
-                RuntimePluginManagementService::choosePluginPackage,
+                dev.turboism.pluginmanagement.install.SwingPackageChooser::choosePluginPackage,
                 new SwingPackageChooser(),
                 runtimePlugins,
                 metadataLocale,
@@ -223,7 +210,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         confinedFiles = new ConfinedPluginFiles(normalized);
         this.synchronousPackageChooser =
                 java.util.Objects.requireNonNull(synchronousPackageChooser, "synchronousPackageChooser");
-        this.packageChooser = java.util.Objects.requireNonNull(packageChooser, "packageChooser");
+        final PackageChooser validatedChooser = java.util.Objects.requireNonNull(packageChooser, "packageChooser");
         this.runtimePlugins = java.util.Objects.requireNonNull(runtimePlugins, "runtimePlugins");
         this.metadataLocale = java.util.Objects.requireNonNull(metadataLocale, "metadataLocale");
         final Consumer<String> diagnostic = java.util.Objects.requireNonNull(diagnostics, "diagnostics");
@@ -231,7 +218,42 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         config = new RuntimeConfigRepository(normalized, ignored -> {});
         pending = new PendingPluginOperations(normalized);
         catalogState = new PluginCatalogStateStore(normalized, diagnostic);
-        this.installExecutor = java.util.Objects.requireNonNull(installExecutor, "installExecutor");
+        this.installedSummaryCache = new InstalledPluginSummaryCache(
+                pluginsDirectory,
+                this.metadataLocale::get,
+                PythonPluginZipInstaller::isPythonPluginDirectory,
+                (path, locale) -> PluginArchiveMetadata.readSummary(path, locale, metadataDiagnostics)
+                        .filter(value -> !CORE_PLUGIN_ID.equals(value.id()))
+                        .map(value -> new PluginInfo(
+                                value.id(),
+                                value.name(),
+                                value.version(),
+                                value.description(),
+                                PluginLifecycleState.DISCOVERED.name(),
+                                "ENABLED",
+                                false,
+                                Optional.empty(),
+                                PluginCategoryRegistry.presentation(value.id(), value.category(), metadataDiagnostics),
+                                value.tags(),
+                                value.authors())));
+        this.installOrchestrator = new PluginInstallOrchestrator(
+                validatedChooser,
+                java.util.Objects.requireNonNull(installExecutor, "installExecutor"),
+                active,
+                pending::recoveryRequired,
+                this::stage);
+        this.restrictedModeCoordinator = new RestrictedModeLifecycleCoordinator(
+                config,
+                this.runtimePlugins,
+                this::installed,
+                this::installedArchive,
+                archive -> PluginArchiveMetadata.readSummary(archive, this.metadataLocale.get(), metadataDiagnostics)
+                        .map(meta ->
+                                meta.dependencies().stream().map(Dependency::id).toList())
+                        .orElse(List.of()),
+                () -> hotReloadCoordinator);
+        this.batchLifecycleCoordinator = new PluginBatchLifecycleCoordinator(
+                config, this.runtimePlugins, this::installed, this::installedArchive, () -> hotReloadCoordinator);
         this.marketService = new PluginMarketService(
                 normalized,
                 new PluginCatalogClient(),
@@ -266,8 +288,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
      * @param active {@code true} when session-only Safe Mode is active for this launch
      */
     public void bindSessionSafeMode(final boolean active) {
-        this.sessionSafeMode = active;
-        this.sessionRestrictedReleased = false;
+        restrictedModeCoordinator.bindSessionSafeMode(active);
     }
 
     /**
@@ -455,10 +476,14 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         final Map<String, String> failureCodes = safeMap(loadFailureCodes);
         final Map<String, String> failures = safeMap(loadFailures);
         installed()
-                .forEach(plugin ->
-                        catalog.putIfAbsent(plugin.id(), withLoadFailureState(plugin, failureCodes, failures)));
+                .forEach(plugin -> catalog.putIfAbsent(
+                        plugin.id(), PluginMetadataProjection.withLoadFailureState(plugin, failureCodes, failures)));
         final PluginInfo loadedCore = catalog.get(CORE_PLUGIN_ID);
-        catalog.put(CORE_PLUGIN_ID, loadedCore == null ? corePlugin() : withCoreFlag(loadedCore));
+        catalog.put(
+                CORE_PLUGIN_ID,
+                loadedCore == null
+                        ? PluginMetadataProjection.corePlugin()
+                        : PluginMetadataProjection.withCoreFlag(loadedCore));
         final Set<String> disabled = config.disabledPlugins();
         final Map<String, String> stagedUpdates = catalogState.read().stagedUpdates();
         List<PendingPluginOperations.Operation> operations;
@@ -479,7 +504,9 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             } else {
                 pendingLabel = "UNINSTALL";
             }
-            if (existing != null) catalog.put(existing.id(), withDesired(existing, disabled, pendingLabel));
+            if (existing != null) {
+                catalog.put(existing.id(), PluginMetadataProjection.withDesired(existing, disabled, pendingLabel));
+            }
             if (existing == null && operation.type().equals("INSTALL")) {
                 catalog.put(
                         operation.pluginId(),
@@ -497,8 +524,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             }
         }
         return catalog.values().stream()
-                .map(plugin ->
-                        withDesired(plugin, disabled, plugin.pendingOperation().orElse(null)))
+                .map(plugin -> PluginMetadataProjection.withDesired(
+                        plugin, disabled, plugin.pendingOperation().orElse(null)))
                 .sorted(Comparator.comparing(PluginInfo::core).reversed().thenComparing(PluginInfo::id))
                 .toList();
     }
@@ -511,7 +538,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 .findFirst()
                 .orElse(null);
         if (plugin == null) return Optional.empty();
-        if (plugin.core()) return Optional.of(coreDetails(plugin));
+        if (plugin.core()) return Optional.of(PluginMetadataProjection.coreDetails(plugin));
         return installedArchive(pluginId)
                 .flatMap(path -> PluginArchiveMetadata.read(path, metadataLocale.get(), metadataDiagnostics))
                 .map(metadata -> details(plugin, metadata))
@@ -526,30 +553,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
 
     @Override
     public void requestInstall(final Consumer<OperationResult> completion) {
-        final Consumer<OperationResult> requested = java.util.Objects.requireNonNull(completion, "completion");
-        if (!active.get()) {
-            requested.accept(cancelledInstall());
-            return;
-        }
-        if (pending.recoveryRequired()) {
-            requested.accept(pendingRecoveryRequired());
-            return;
-        }
-        final InstallRequest request = new InstallRequest(requested);
-        if (!currentInstall.compareAndSet(null, request)) {
-            requested.accept(OperationResult.rejected(
-                    "PLUGIN_INSTALL_BUSY", "Another plugin installation is already in progress."));
-            return;
-        }
-        if (!active.get()) {
-            request.settle(cancelledInstall());
-            return;
-        }
-        try {
-            packageChooser.choose(selection -> selected(selection, request));
-        } catch (RuntimeException failure) {
-            request.settle(cancelledInstall());
-        }
+        installOrchestrator.requestInstall(completion);
     }
 
     @Override
@@ -559,144 +563,11 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
 
     @Override
     public void requestInstallPaths(final List<Path> packagePaths, final Consumer<OperationResult> completion) {
-        final Consumer<OperationResult> requested = java.util.Objects.requireNonNull(completion, "completion");
-        if (!active.get()) {
-            requested.accept(cancelledInstall());
-            return;
-        }
-        if (pending.recoveryRequired()) {
-            requested.accept(pendingRecoveryRequired());
-            return;
-        }
-        if (packagePaths == null || packagePaths.isEmpty()) {
-            requested.accept(cancelledInstall());
-            return;
-        }
-        final List<Path> paths = new ArrayList<>(packagePaths.size());
-        for (final Path candidate : packagePaths) {
-            if (!isSupportedLocalPackagePath(candidate)) {
-                requested.accept(OperationResult.rejected(
-                        "PLUGIN_UNSUPPORTED_PACKAGE_FORMAT", "Only .jar and .zip plugin packages are supported."));
-                return;
-            }
-            paths.add(candidate);
-        }
-        final InstallRequest request = new InstallRequest(requested);
-        if (!currentInstall.compareAndSet(null, request)) {
-            requested.accept(OperationResult.rejected(
-                    "PLUGIN_INSTALL_BUSY", "Another plugin installation is already in progress."));
-            return;
-        }
-        if (!active.get()) {
-            request.settle(cancelledInstall());
-            return;
-        }
-        try {
-            installExecutor.execute(() -> {
-                if (!active.get()) {
-                    request.settle(cancelledInstall());
-                    return;
-                }
-                OperationResult result;
-                try {
-                    result = installPathsSequentially(paths);
-                } catch (RuntimeException failure) {
-                    result = failedInstall();
-                }
-                request.settle(result);
-            });
-        } catch (RejectedExecutionException closed) {
-            request.settle(active.get() ? failedInstall() : cancelledInstall());
-        }
+        installOrchestrator.requestInstallPaths(packagePaths, completion);
     }
 
     static boolean isSupportedLocalPackagePath(final Path path) {
-        if (path == null) {
-            return false;
-        }
-        if (Files.isDirectory(path)) {
-            return false;
-        }
-        final Path fileName = path.getFileName();
-        if (fileName == null) {
-            return false;
-        }
-        final String lower = fileName.toString().toLowerCase(Locale.ROOT);
-        return lower.endsWith(".jar") || lower.endsWith(".zip");
-    }
-
-    private OperationResult installPathsSequentially(final List<Path> paths) {
-        if (paths.size() == 1) {
-            return stage(Optional.of(paths.get(0)));
-        }
-        int hotApplied = 0;
-        int stagedPending = 0;
-        int failed = 0;
-        OperationResult firstFailure = null;
-        for (final Path path : paths) {
-            if (!active.get()) {
-                return cancelledInstall();
-            }
-            final OperationResult single = stage(Optional.of(path));
-            if (single.accepted()) {
-                if ("PLUGIN_HOT_APPLIED".equals(single.code())) {
-                    hotApplied++;
-                } else {
-                    stagedPending++;
-                }
-            } else {
-                failed++;
-                if (firstFailure == null) {
-                    firstFailure = single;
-                }
-            }
-        }
-        final int succeeded = hotApplied + stagedPending;
-        if (failed == 0) {
-            if (stagedPending == 0) {
-                return OperationResult.accepted(
-                        "PLUGIN_HOT_APPLIED",
-                        "Installed and enabled " + hotApplied + " plugin package(s) immediately.");
-            }
-            return OperationResult.accepted(
-                    "PLUGIN_INSTALL_PENDING",
-                    "Installed " + succeeded + " plugin package(s); restart Cubism to apply pending changes.");
-        }
-        if (succeeded == 0 && firstFailure != null) {
-            return firstFailure;
-        }
-        return OperationResult.rejected(
-                "PLUGIN_BATCH_PARTIAL_FAILED",
-                "Installed " + succeeded + " of " + paths.size() + " plugin package(s); " + failed + " failed.");
-    }
-
-    private void selected(final Optional<Path> selection, final InstallRequest request) {
-        if (!active.get()) {
-            request.settle(cancelledInstall());
-            return;
-        }
-        final Optional<Path> selected = selection == null ? Optional.empty() : selection;
-        if (selected.isEmpty()) {
-            request.settle(cancelledInstall());
-            return;
-        }
-        try {
-            installExecutor.execute(() -> {
-                if (!active.get()) {
-                    request.settle(cancelledInstall());
-                    return;
-                }
-                OperationResult result;
-                try {
-                    result = stage(selected);
-                } catch (RuntimeException failure) {
-                    result = failedInstall();
-                }
-                request.settle(result);
-            });
-        } catch (RejectedExecutionException closed) {
-            request.settle(active.get() ? failedInstall() : cancelledInstall());
-        }
+        return PluginInstallOrchestrator.isSupportedLocalPackagePath(path);
     }
 
     private OperationResult stage(final Optional<Path> selected) {
@@ -750,7 +621,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                                     + prepared.descriptor().turboismApi());
                 }
 
-                final LocalDependencyCheck depCheck = checkLocalRequiredDependencies(prepared.descriptor());
+                final LocalDependencyCheck depCheck = LocalDependencyCheck.evaluate(prepared.descriptor(), plugins());
                 if (!depCheck.satisfied()) {
                     pending.discardIfUnreferenced(prepared.stagedJar());
                     return depCheck.rejection();
@@ -840,74 +711,6 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                         : OperationResult.rejected(staged.code(), "Plugin package was rejected safely.");
             }
         }
-    }
-
-    private record LocalDependencyCheck(
-            boolean satisfied, boolean requiresRestartForDependency, OperationResult rejection) {}
-
-    private LocalDependencyCheck checkLocalRequiredDependencies(final PluginDescriptor descriptor) {
-        final List<PluginDescriptor.DependencyRef> deps = descriptor.dependencies();
-        if (deps == null || deps.isEmpty()) {
-            return new LocalDependencyCheck(true, false, null);
-        }
-        final List<PluginInfo> installed = plugins();
-        final Map<String, PluginInfo> byId = new HashMap<>();
-        for (final PluginInfo info : installed) {
-            byId.put(info.id(), info);
-        }
-        boolean pendingDep = false;
-        for (final PluginDescriptor.DependencyRef dep : deps) {
-            if (!"required".equalsIgnoreCase(dep.type())) {
-                continue;
-            }
-            final VersionRange range;
-            try {
-                range = VersionRange.parse(dep.version());
-            } catch (IllegalArgumentException invalid) {
-                return new LocalDependencyCheck(
-                        false,
-                        false,
-                        OperationResult.rejected(
-                                "PLUGIN_DEPENDENCY_INCOMPATIBLE",
-                                "Plugin declares an invalid required dependency version range for " + dep.id() + ": "
-                                        + dep.version()));
-            }
-            final PluginInfo present = byId.get(dep.id());
-            if (present == null) {
-                return new LocalDependencyCheck(
-                        false,
-                        false,
-                        OperationResult.rejected(
-                                "PLUGIN_DEPENDENCY_MISSING",
-                                "Missing required dependency " + dep.id() + " " + dep.version()
-                                        + ". Install it from the Plugin Market first."));
-            }
-            final PluginVersion presentVersion;
-            try {
-                presentVersion = PluginVersion.parse(present.version());
-            } catch (IllegalArgumentException invalid) {
-                return new LocalDependencyCheck(
-                        false,
-                        false,
-                        OperationResult.rejected(
-                                "PLUGIN_DEPENDENCY_INCOMPATIBLE",
-                                "Required dependency " + dep.id() + " has an unparsable version " + present.version()));
-            }
-            if (!range.contains(presentVersion)) {
-                return new LocalDependencyCheck(
-                        false,
-                        false,
-                        OperationResult.rejected(
-                                "PLUGIN_DEPENDENCY_INCOMPATIBLE",
-                                "Required dependency " + dep.id() + " " + dep.version()
-                                        + " is not satisfied by installed version " + presentVersion
-                                        + ". Update it in the Plugin Market first."));
-            }
-            if ("NOT_INSTALLED".equalsIgnoreCase(present.effectiveState())) {
-                pendingDep = true;
-            }
-        }
-        return new LocalDependencyCheck(true, pendingDep, null);
     }
 
     OperationResult installPythonZip(final Path zipPath) {
@@ -1016,18 +819,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         }
     }
 
-    private static OperationResult cancelledInstall() {
-        return OperationResult.rejected("PLUGIN_INSTALL_CANCELLED", "Plugin installation was cancelled.");
-    }
-
-    private static OperationResult failedInstall() {
-        return OperationResult.rejected("PLUGIN_INSTALL_FAILED", "Plugin package was rejected safely.");
-    }
-
     private static OperationResult pendingRecoveryRequired() {
-        return OperationResult.rejected(
-                "PLUGIN_PENDING_RECOVERY_REQUIRED",
-                "Plugin changes are blocked until the pending operations journal is recovered.");
+        return PluginInstallOrchestrator.pendingRecoveryRequired();
     }
 
     private boolean hasPendingOperation(final String pluginId) {
@@ -1055,7 +848,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
 
     @Override
     public OperationResult uninstallBatch(final java.util.Collection<String> pluginIds) {
-        final BatchTargets targets = collectNonCoreTargets(pluginIds);
+        final BatchTargets targets = BatchTargets.collectNonCore(pluginIds);
         if (targets.ids().isEmpty()) {
             return targets.sawCore()
                     ? OperationResult.rejected(
@@ -1065,33 +858,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         synchronized (PluginUpdateGate.rootLock(home)) {
             synchronized (mutationLock) {
                 if (pending.recoveryRequired()) return pendingRecoveryRequired();
-                int appliedCount = 0;
-                int pendingCount = 0;
-                int failedCount = 0;
-                for (final String pluginId : targets.ids()) {
-                    final OperationResult item = uninstallSingleLocked(pluginId);
-                    if (!item.accepted()) {
-                        if ("PLUGIN_PENDING_RECOVERY_REQUIRED".equals(item.code())) {
-                            return item;
-                        }
-                        failedCount++;
-                    } else if ("PLUGIN_HOT_APPLIED".equals(item.code())) {
-                        appliedCount++;
-                    } else {
-                        pendingCount++;
-                    }
-                }
-                final String summary = formatBatchSummary("Uninstall", appliedCount, pendingCount, failedCount);
-                if (appliedCount == 0 && pendingCount == 0) {
-                    return OperationResult.rejected("PLUGIN_BATCH_UNINSTALL_FAILED", summary);
-                }
-                if (failedCount > 0) {
-                    return OperationResult.accepted("PLUGIN_BATCH_UNINSTALL_PARTIAL", summary);
-                }
-                if (pendingCount == 0) {
-                    return OperationResult.accepted("PLUGIN_BATCH_UNINSTALL_APPLIED", summary);
-                }
-                return OperationResult.accepted("PLUGIN_BATCH_UNINSTALL_PENDING", summary);
+                return batchLifecycleCoordinator.uninstallBatchLocked(targets, this::uninstallSingleLocked);
             }
         }
     }
@@ -1147,102 +914,13 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     public OperationResult disableAll() {
         synchronized (mutationLock) {
             if (pending.recoveryRequired()) return pendingRecoveryRequired();
-            final java.util.LinkedHashSet<String> targetIds = new java.util.LinkedHashSet<>();
-            for (final PluginInfo plugin : installed()) {
-                if (!CORE_PLUGIN_ID.equals(plugin.id())) {
-                    targetIds.add(plugin.id());
-                }
-            }
-            for (final PluginInfo plugin : runtimePlugins.get()) {
-                if (!CORE_PLUGIN_ID.equals(plugin.id())) {
-                    targetIds.add(plugin.id());
-                }
-            }
-            if (targetIds.isEmpty()) {
-                return OperationResult.accepted("PLUGIN_DISABLE_ALL_NONE", "No third-party plugins are installed.");
-            }
-            final Set<String> alreadyDisabled = config.disabledPlugins();
-            final List<String> toDisable = targetIds.stream()
-                    .filter(id -> !alreadyDisabled.contains(id)
-                            || (hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(id)))
-                    .toList();
-            if (toDisable.isEmpty()) {
-                return OperationResult.accepted(
-                        "PLUGIN_DISABLE_ALL_NONE", "All third-party plugins are already disabled.");
-            }
-            try {
-                config.disablePlugins(toDisable);
-                boolean pendingRestart = false;
-                if (hotReloadCoordinator != null) {
-                    for (final String pluginId : toDisable) {
-                        if (hotReloadCoordinator.isLoaded(pluginId)) {
-                            final var unloadResult = hotReloadCoordinator.hotUnload(pluginId);
-                            if (!unloadResult.succeeded()) {
-                                pendingRestart = true;
-                            }
-                        }
-                    }
-                }
-                if (!pendingRestart) {
-                    return OperationResult.accepted(
-                            "PLUGIN_DISABLE_ALL_APPLIED", "All third-party plugins were disabled.");
-                }
-                return OperationResult.accepted(
-                        "PLUGIN_DISABLE_ALL_PENDING",
-                        "All third-party plugins were disabled; restart Cubism to apply remaining changes.");
-            } catch (RuntimeException failure) {
-                return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
-            }
+            return batchLifecycleCoordinator.disableAllLocked();
         }
     }
 
     @Override
     public RestrictedModeStatus restrictedModeStatus() {
-        final boolean persistedSafeMode;
-        final Set<String> disabled;
-        try {
-            persistedSafeMode = config.safeMode();
-            disabled = config.disabledPlugins();
-        } catch (RuntimeException invalidConfig) {
-            return new RestrictedModeStatus(true, sessionSafeMode && !sessionRestrictedReleased, true, 0, 0);
-        }
-        final boolean sessionOverrideActive = sessionSafeMode && !sessionRestrictedReleased;
-        final boolean restrictedActive = persistedSafeMode || sessionOverrideActive;
-        final Set<String> runtimeLoaded = collectRuntimeLoadedThirdPartyIds();
-        final java.util.LinkedHashSet<String> installedThirdParty = new java.util.LinkedHashSet<>();
-        for (final PluginInfo plugin : installed()) {
-            if (!CORE_PLUGIN_ID.equals(plugin.id())) {
-                installedThirdParty.add(plugin.id());
-            }
-        }
-        final java.util.LinkedHashSet<String> loadedThirdParty = new java.util.LinkedHashSet<>();
-        for (final String id : installedThirdParty) {
-            if (isCurrentlyLoaded(id, runtimeLoaded)) {
-                loadedThirdParty.add(id);
-            }
-        }
-        for (final String id : runtimeLoaded) {
-            if (isCurrentlyLoaded(id, runtimeLoaded)) {
-                loadedThirdParty.add(id);
-            }
-        }
-        if (restrictedActive) {
-            int pausedCount = 0;
-            for (final String id : installedThirdParty) {
-                if (!disabled.contains(id) && !loadedThirdParty.contains(id)) {
-                    pausedCount++;
-                }
-            }
-            return new RestrictedModeStatus(
-                    persistedSafeMode, sessionOverrideActive, true, pausedCount, loadedThirdParty.size());
-        }
-        int restartRequired = 0;
-        for (final String id : postExitRestartRequiredIds) {
-            if (installedThirdParty.contains(id) && !disabled.contains(id) && !loadedThirdParty.contains(id)) {
-                restartRequired++;
-            }
-        }
-        return new RestrictedModeStatus(false, false, false, 0, restartRequired);
+        return restrictedModeCoordinator.status();
     }
 
     @Override
@@ -1251,210 +929,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             if (pending.recoveryRequired()) {
                 return pendingRecoveryRequired();
             }
-            return enabled ? enableRestrictedModeLocked() : disableRestrictedModeLocked();
+            return enabled ? restrictedModeCoordinator.enableLocked() : restrictedModeCoordinator.disableLocked();
         }
-    }
-
-    private OperationResult enableRestrictedModeLocked() {
-        try {
-            config.setSafeMode(true);
-        } catch (RuntimeException failure) {
-            return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Restricted mode state was not changed.");
-        }
-        sessionRestrictedReleased = false;
-        postExitRestartRequiredIds = Set.of();
-
-        final Set<String> runtimeLoaded = collectRuntimeLoadedThirdPartyIds();
-        final java.util.LinkedHashMap<String, Path> loadedTargets = new java.util.LinkedHashMap<>();
-        for (final PluginInfo plugin : installed()) {
-            final String id = plugin.id();
-            if (!CORE_PLUGIN_ID.equals(id) && isCurrentlyLoaded(id, runtimeLoaded)) {
-                loadedTargets.put(id, installedArchive(id).orElse(null));
-            }
-        }
-        for (final String id : runtimeLoaded) {
-            if (isCurrentlyLoaded(id, runtimeLoaded)) {
-                loadedTargets.putIfAbsent(id, installedArchive(id).orElse(null));
-            }
-        }
-        if (loadedTargets.isEmpty()) {
-            return OperationResult.accepted(
-                    "PLUGIN_RESTRICTED_MODE_ENABLED_APPLIED",
-                    "Restricted mode enabled; no active third-party plugins needed unloading.");
-        }
-        final List<String> unloadOrder = topologicalUnloadOrder(loadedTargets);
-        int appliedCount = 0;
-        int pendingCount = 0;
-        for (final String pluginId : unloadOrder) {
-            if (hotReloadCoordinator == null) {
-                pendingCount++;
-                continue;
-            }
-            try {
-                if (!hotReloadCoordinator.isLoaded(pluginId)) {
-                    appliedCount++;
-                } else if (hotReloadCoordinator.hotUnload(pluginId).succeeded()) {
-                    appliedCount++;
-                } else {
-                    pendingCount++;
-                }
-            } catch (RuntimeException ignored) {
-                pendingCount++;
-            }
-        }
-        final String summary = formatBatchSummary("Restricted mode enable", appliedCount, pendingCount, 0);
-        if (pendingCount == 0) {
-            return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_ENABLED_APPLIED", summary);
-        }
-        if (appliedCount > 0) {
-            return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_ENABLED_PARTIAL", summary);
-        }
-        return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_ENABLED_PENDING", summary);
-    }
-
-    private OperationResult disableRestrictedModeLocked() {
-        final boolean persistedSafeMode;
-        final Set<String> disabled;
-        try {
-            persistedSafeMode = config.safeMode();
-            if (persistedSafeMode) {
-                config.setSafeMode(false);
-            }
-            disabled = config.disabledPlugins();
-        } catch (RuntimeException failure) {
-            return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Restricted mode state was not changed.");
-        }
-        sessionRestrictedReleased = true;
-
-        final Set<String> runtimeLoaded = collectRuntimeLoadedThirdPartyIds();
-        final java.util.LinkedHashMap<String, Path> loadTargets = new java.util.LinkedHashMap<>();
-        for (final PluginInfo plugin : installed()) {
-            final String id = plugin.id();
-            if (CORE_PLUGIN_ID.equals(id) || disabled.contains(id) || isCurrentlyLoaded(id, runtimeLoaded)) {
-                continue;
-            }
-            installedArchive(id).ifPresent(path -> loadTargets.put(id, path));
-        }
-        if (loadTargets.isEmpty()) {
-            postExitRestartRequiredIds = Set.of();
-            return OperationResult.accepted(
-                    "PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED",
-                    "Restricted mode disabled; enabled third-party plugins are active.");
-        }
-        final List<String> loadOrder = topologicalLoadOrder(loadTargets);
-        int appliedCount = 0;
-        final java.util.LinkedHashSet<String> pendingIds = new java.util.LinkedHashSet<>();
-        for (final String pluginId : loadOrder) {
-            final Path archive = loadTargets.get(pluginId);
-            if (hotReloadCoordinator == null || archive == null) {
-                pendingIds.add(pluginId);
-                continue;
-            }
-            try {
-                if (hotReloadCoordinator.isLoaded(pluginId)) {
-                    appliedCount++;
-                } else if (hotReloadCoordinator.hotLoad(archive).succeeded()) {
-                    appliedCount++;
-                } else {
-                    pendingIds.add(pluginId);
-                }
-            } catch (RuntimeException ignored) {
-                pendingIds.add(pluginId);
-            }
-        }
-        postExitRestartRequiredIds = Set.copyOf(pendingIds);
-        final String summary = formatBatchSummary("Restricted mode exit", appliedCount, pendingIds.size(), 0);
-        if (pendingIds.isEmpty()) {
-            return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_DISABLED_APPLIED", summary);
-        }
-        if (appliedCount > 0) {
-            return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_DISABLED_PARTIAL", summary);
-        }
-        return OperationResult.accepted("PLUGIN_RESTRICTED_MODE_DISABLED_PENDING", summary);
-    }
-
-    private Set<String> collectRuntimeLoadedThirdPartyIds() {
-        final java.util.LinkedHashSet<String> loadedIds = new java.util.LinkedHashSet<>();
-        for (final PluginInfo plugin : runtimePlugins.get()) {
-            if (!plugin.core()
-                    && !CORE_PLUGIN_ID.equals(plugin.id())
-                    && ("ENABLED".equals(plugin.effectiveState()) || "LOADED".equals(plugin.effectiveState()))) {
-                loadedIds.add(plugin.id());
-            }
-        }
-        return loadedIds;
-    }
-
-    private boolean isCurrentlyLoaded(final String pluginId, final Set<String> runtimeLoaded) {
-        final PluginHotReloadPort coordinator = this.hotReloadCoordinator;
-        if (coordinator != null) {
-            return coordinator.isLoaded(pluginId);
-        }
-        return runtimeLoaded.contains(pluginId);
-    }
-
-    private List<String> topologicalUnloadOrder(final Map<String, Path> targets) {
-        final List<String> reversed = new ArrayList<>(topologicalLoadOrder(targets));
-        java.util.Collections.reverse(reversed);
-        return reversed;
-    }
-
-    private List<String> topologicalLoadOrder(final Map<String, Path> targets) {
-        if (targets.size() <= 1) {
-            return List.copyOf(targets.keySet());
-        }
-        final Locale locale = metadataLocale.get();
-        final Map<String, Set<String>> dependentsByDependency = new HashMap<>();
-        final Map<String, Integer> inDegree = new HashMap<>();
-        for (final String id : targets.keySet()) {
-            dependentsByDependency.put(id, new java.util.LinkedHashSet<>());
-            inDegree.put(id, 0);
-        }
-        for (final var entry : targets.entrySet()) {
-            final String pluginId = entry.getKey();
-            final Path archive = entry.getValue();
-            if (archive == null) {
-                continue;
-            }
-            final Optional<PluginArchiveMetadata> metadata =
-                    PluginArchiveMetadata.readSummary(archive, locale, metadataDiagnostics);
-            if (metadata.isEmpty()) {
-                continue;
-            }
-            for (final Dependency dep : metadata.get().dependencies()) {
-                final String depId = dep.id();
-                if (targets.containsKey(depId) && !pluginId.equals(depId)) {
-                    if (dependentsByDependency.get(depId).add(pluginId)) {
-                        inDegree.put(pluginId, inDegree.get(pluginId) + 1);
-                    }
-                }
-            }
-        }
-        final java.util.PriorityQueue<String> ready = new java.util.PriorityQueue<>();
-        for (final var entry : inDegree.entrySet()) {
-            if (entry.getValue() == 0) {
-                ready.add(entry.getKey());
-            }
-        }
-        final List<String> ordered = new ArrayList<>(targets.size());
-        while (!ready.isEmpty()) {
-            final String next = ready.poll();
-            ordered.add(next);
-            for (final String dependent : dependentsByDependency.get(next)) {
-                final int remaining = inDegree.get(dependent) - 1;
-                inDegree.put(dependent, remaining);
-                if (remaining == 0) {
-                    ready.add(dependent);
-                }
-            }
-        }
-        if (ordered.size() < targets.size()) {
-            targets.keySet().stream()
-                    .filter(id -> !ordered.contains(id))
-                    .sorted()
-                    .forEach(ordered::add);
-        }
-        return ordered;
     }
 
     @Override
@@ -1497,7 +973,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
 
     @Override
     public OperationResult setEnabledBatch(final java.util.Collection<String> pluginIds, final boolean enabled) {
-        final BatchTargets targets = collectNonCoreTargets(pluginIds);
+        final BatchTargets targets = BatchTargets.collectNonCore(pluginIds);
         if (targets.ids().isEmpty()) {
             return targets.sawCore()
                     ? OperationResult.rejected(
@@ -1506,105 +982,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         }
         synchronized (mutationLock) {
             if (pending.recoveryRequired()) return pendingRecoveryRequired();
-            final java.util.LinkedHashMap<String, Path> installedTargets = new java.util.LinkedHashMap<>();
-            int failedCount = 0;
-            for (final String pluginId : targets.ids()) {
-                final Optional<Path> archive = installedArchive(pluginId);
-                if (archive.isPresent()) {
-                    installedTargets.put(pluginId, archive.get());
-                } else {
-                    failedCount++;
-                }
-            }
-            if (installedTargets.isEmpty()) {
-                return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "No selected plugins are installed.");
-            }
-            try {
-                config.setPluginsEnabled(installedTargets.keySet(), enabled);
-            } catch (RuntimeException failure) {
-                return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
-            }
-            int appliedCount = 0;
-            int pendingCount = 0;
-            for (final var entry : installedTargets.entrySet()) {
-                final String pluginId = entry.getKey();
-                final Path archive = entry.getValue();
-                if (hotReloadCoordinator != null) {
-                    try {
-                        if (!enabled) {
-                            if (!hotReloadCoordinator.isLoaded(pluginId)) {
-                                appliedCount++;
-                            } else if (hotReloadCoordinator.hotUnload(pluginId).succeeded()) {
-                                appliedCount++;
-                            } else {
-                                pendingCount++;
-                            }
-                        } else {
-                            if (hotReloadCoordinator.isLoaded(pluginId)) {
-                                appliedCount++;
-                            } else if (hotReloadCoordinator.hotLoad(archive).succeeded()) {
-                                appliedCount++;
-                            } else {
-                                pendingCount++;
-                            }
-                        }
-                    } catch (RuntimeException ignored) {
-                        // Config change already succeeded; fall back to pending restart for this plugin.
-                        pendingCount++;
-                    }
-                } else {
-                    pendingCount++;
-                }
-            }
-            final String summary =
-                    formatBatchSummary(enabled ? "Enable" : "Disable", appliedCount, pendingCount, failedCount);
-            if (failedCount > 0) {
-                return OperationResult.accepted(
-                        enabled ? "PLUGIN_BATCH_ENABLE_PARTIAL" : "PLUGIN_BATCH_DISABLE_PARTIAL", summary);
-            }
-            if (pendingCount == 0) {
-                return OperationResult.accepted(
-                        enabled ? "PLUGIN_BATCH_ENABLE_APPLIED" : "PLUGIN_BATCH_DISABLE_APPLIED", summary);
-            }
-            return OperationResult.accepted(
-                    enabled ? "PLUGIN_BATCH_ENABLE_PENDING" : "PLUGIN_BATCH_DISABLE_PENDING", summary);
+            return batchLifecycleCoordinator.setEnabledBatchLocked(targets, enabled);
         }
-    }
-
-    private record BatchTargets(Set<String> ids, boolean sawCore) {}
-
-    private static BatchTargets collectNonCoreTargets(final java.util.Collection<String> pluginIds) {
-        if (pluginIds == null || pluginIds.isEmpty()) {
-            return new BatchTargets(Set.of(), false);
-        }
-        final java.util.LinkedHashSet<String> targetIds = new java.util.LinkedHashSet<>();
-        boolean sawCore = false;
-        for (final String pluginId : pluginIds) {
-            if (pluginId == null || pluginId.isBlank()) {
-                continue;
-            }
-            if (CORE_PLUGIN_ID.equals(pluginId)) {
-                sawCore = true;
-                continue;
-            }
-            targetIds.add(pluginId);
-        }
-        return new BatchTargets(targetIds, sawCore);
-    }
-
-    private static String formatBatchSummary(
-            final String verb, final int appliedCount, final int pendingCount, final int failedCount) {
-        final List<String> parts = new ArrayList<>();
-        if (appliedCount > 0) {
-            parts.add(appliedCount + " applied immediately");
-        }
-        if (pendingCount > 0) {
-            parts.add(pendingCount + " pending restart");
-        }
-        if (failedCount > 0) {
-            parts.add(failedCount + " failed");
-        }
-        return verb + " batch completed: " + String.join(", ", parts) + ".";
     }
 
     private void clearCrashFaultQuietly(final String pluginId) {
@@ -1701,205 +1080,25 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             if (closeFailure == null) closeFailure = failure;
             else closeFailure.addSuppressed(failure);
         }
-        try {
-            packageChooser.close();
-        } catch (RuntimeException failure) {
-            if (closeFailure == null) closeFailure = failure;
-            else closeFailure.addSuppressed(failure);
-        }
-        final InstallRequest request = currentInstall.get();
-        if (request != null) {
-            try {
-                request.settle(cancelledInstall());
-            } catch (RuntimeException failure) {
-                if (closeFailure == null) closeFailure = failure;
-                else closeFailure.addSuppressed(failure);
-            }
-        }
-        installExecutor.shutdownNow();
-        try {
-            if (!installExecutor.awaitTermination(5L, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("Plugin installation did not quiesce before core scope close");
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while closing plugin installation", interrupted);
-        }
+        closeFailure = installOrchestrator.close(closeFailure);
         if (closeFailure != null) throw closeFailure;
     }
 
     private List<PluginInfo> installed() {
-        if (!Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) {
-            installedSummaryCache.clear();
-            return List.of();
-        }
-        final List<PluginInfo> result = new ArrayList<>();
-        final Locale locale = metadataLocale.get();
-        final List<Path> entries = listInstalledCandidates();
-        installedSummaryCache.keySet().retainAll(Set.copyOf(entries));
-        for (Path path : entries) {
-            final Optional<PluginInfo> summary = readCachedInstalledSummary(path, locale);
-            summary.ifPresent(result::add);
-        }
-        return result;
-    }
-
-    private List<Path> listInstalledCandidates() {
-        try (var files = Files.list(pluginsDirectory)) {
-            return files.filter(candidate -> (Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)
-                                    && candidate.getFileName().toString().endsWith(".jar"))
-                            || PythonPluginZipInstaller.isPythonPluginDirectory(candidate))
-                    .sorted()
-                    .toList();
-        } catch (Exception ignored) {
-            return List.of();
-        }
-    }
-
-    /**
-     * Reuses parsed plugin archive summaries when file timestamp, byte size, and locale stay
-     * unchanged to avoid reopening every plugin JAR across repeated startup and UI queries.
-     */
-    private Optional<PluginInfo> readCachedInstalledSummary(final Path path, final Locale locale) {
-        final BasicFileAttributes attributes;
-        try {
-            attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        } catch (IOException unreadable) {
-            installedSummaryCache.remove(path);
-            return Optional.empty();
-        }
-        final long mtime = attributes.lastModifiedTime().toMillis();
-        final long size = attributes.size();
-        final CachedInstalledSummary cached = installedSummaryCache.get(path);
-        if (cached != null
-                && cached.lastModifiedMillis() == mtime
-                && cached.sizeBytes() == size
-                && Objects.equals(cached.locale(), locale)) {
-            return cached.info();
-        }
-        final Optional<PluginArchiveMetadata> metadata =
-                PluginArchiveMetadata.readSummary(path, locale, metadataDiagnostics);
-        final Optional<PluginInfo> parsed = metadata.filter(value -> !CORE_PLUGIN_ID.equals(value.id()))
-                .map(value -> new PluginInfo(
-                        value.id(),
-                        value.name(),
-                        value.version(),
-                        value.description(),
-                        PluginLifecycleState.DISCOVERED.name(),
-                        "ENABLED",
-                        false,
-                        Optional.empty(),
-                        PluginCategoryRegistry.presentation(value.id(), value.category(), metadataDiagnostics),
-                        value.tags(),
-                        value.authors()));
-        installedSummaryCache.put(path, new CachedInstalledSummary(mtime, size, locale, parsed));
-        return parsed;
+        return installedSummaryCache.installed();
     }
 
     private Optional<Path> installedArchive(final String pluginId) {
-        return installedPaths(pluginId).stream().findFirst();
+        return installedSummaryCache.installedArchive(pluginId);
     }
 
     private List<Path> installedPaths(final String pluginId) {
-        if (!Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) {
-            installedSummaryCache.clear();
-            return List.of();
-        }
-        final Locale locale = metadataLocale.get();
-        final List<Path> entries = listInstalledCandidates();
-        final List<Path> matches = new ArrayList<>();
-        for (Path candidate : entries) {
-            final Optional<PluginInfo> summary = readCachedInstalledSummary(candidate, locale);
-            if (summary.isPresent() && pluginId.equals(summary.get().id())) {
-                matches.add(candidate);
-            }
-        }
-        return matches;
+        return installedSummaryCache.installedPaths(pluginId);
     }
 
     private static Map<String, String> safeMap(final Supplier<Map<String, String>> supplier) {
         final Map<String, String> values = supplier.get();
         return values == null ? Map.of() : values;
-    }
-
-    private static PluginInfo withLoadFailureState(
-            final PluginInfo plugin, final Map<String, String> failureCodes, final Map<String, String> failures) {
-        final String code = failureCodes.get(plugin.id());
-        final String resolvedState;
-        if (code != null && !code.isBlank()) {
-            resolvedState = code.strip();
-        } else {
-            final String detail = failures.get(plugin.id());
-            if (detail == null || detail.isBlank()) {
-                return plugin;
-            }
-            resolvedState = PluginLifecycleState.LOAD_FAILED.name();
-        }
-        return new PluginInfo(
-                plugin.id(),
-                plugin.name(),
-                plugin.version(),
-                plugin.description(),
-                resolvedState,
-                plugin.desiredState(),
-                plugin.core(),
-                plugin.pendingOperation(),
-                plugin.category(),
-                plugin.tags(),
-                plugin.authors(),
-                plugin.startupMetrics());
-    }
-
-    private static PluginInfo withDesired(
-            final PluginInfo plugin, final Set<String> disabled, final String pendingOperation) {
-        final String desired = plugin.core() || !disabled.contains(plugin.id()) ? "ENABLED" : "DISABLED";
-        return new PluginInfo(
-                plugin.id(),
-                plugin.name(),
-                plugin.version(),
-                plugin.description(),
-                plugin.effectiveState(),
-                desired,
-                plugin.core(),
-                Optional.ofNullable(pendingOperation),
-                plugin.category(),
-                plugin.tags(),
-                plugin.authors(),
-                plugin.startupMetrics());
-    }
-
-    private static PluginInfo withCoreFlag(final PluginInfo plugin) {
-        return new PluginInfo(
-                plugin.id(),
-                plugin.name(),
-                plugin.version(),
-                plugin.description(),
-                plugin.effectiveState(),
-                plugin.desiredState(),
-                true,
-                plugin.pendingOperation(),
-                plugin.category(),
-                plugin.tags(),
-                plugin.authors(),
-                plugin.startupMetrics());
-    }
-
-    private static PluginInfo corePlugin() {
-        final dev.turboism.sdk.plugin.PluginDescriptor shell = dev.turboism.core.descriptor.ShellManifest.descriptor();
-        return new PluginInfo(
-                shell.id(),
-                shell.name(),
-                shell.version(),
-                shell.description(),
-                PluginLifecycleState.ENABLED.name(),
-                "ENABLED",
-                true,
-                Optional.empty(),
-                shell.category().orElse("system"),
-                shell.tags(),
-                shell.authors().stream()
-                        .map(author -> new Author(author.name(), author.email()))
-                        .toList());
     }
 
     private static PluginDetails details(final PluginInfo plugin, final PluginArchiveMetadata metadata) {
@@ -1925,205 +1124,23 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 metadata.cubismCompatibility());
     }
 
-    private PluginDetails coreDetails(final PluginInfo plugin) {
-        final dev.turboism.sdk.plugin.PluginDescriptor shell = dev.turboism.core.descriptor.ShellManifest.descriptor();
-        return new PluginDetails(
-                plugin,
-                shell.turboismApi(),
-                shell.authors().stream()
-                        .map(author -> new Author(author.name(), author.email()))
-                        .toList(),
-                shell.license(),
-                shell.website(),
-                shell.dependencies().stream()
-                        .map(dependency -> new Dependency(
-                                dependency.id(),
-                                dependency.type(),
-                                dependency.version(),
-                                dependency.ordering(),
-                                dependency.reason()))
-                        .toList(),
-                shell.permissions().stream()
-                        .map(permission -> new Permission(permission.id(), permission.scope(), permission.reason()))
-                        .toList(),
-                List.copyOf(shell.capabilities()),
-                shell.environment().requiresCubism(),
-                shell.environment().ui(),
-                List.copyOf(shell.entrypoints()),
-                List.copyOf(shell.resources()),
-                shell.i18n().baseName(),
-                List.copyOf(shell.i18n().locales()),
-                shell.eventExports().stream()
-                        .map(exported ->
-                                new EventExport(exported.id(), exported.contractVersion(), exported.eventType()))
-                        .toList(),
-                shell.eventImports().stream()
-                        .map(imported -> new EventImport(
-                                imported.providerId(),
-                                imported.eventId(),
-                                imported.contractVersion(),
-                                imported.eventType(),
-                                imported.required()))
-                        .toList(),
-                Optional.empty(),
-                false);
-    }
-
     static void configurePluginJarChooser(final JFileChooser chooser) {
-        chooser.setDialogTitle("Install Turboism plugin");
-        chooser.resetChoosableFileFilters();
-        chooser.setAcceptAllFileFilterUsed(false);
-        chooser.setFileFilter(new FileNameExtensionFilter("Turboism plugin (*.jar, *.zip)", "jar", "zip"));
+        dev.turboism.pluginmanagement.install.SwingPackageChooser.configurePluginJarChooser(chooser);
     }
 
-    private static Optional<Path> choosePluginPackage() {
-        final AtomicReference<JFileChooser> active = new AtomicReference<>();
-        try {
-            return EdtDispatch.call(
-                    "plugin-package chooser",
-                    EdtDispatch.DEFAULT_ACCEPT_TIMEOUT,
-                    () -> {
-                        final JFileChooser chooser = new TurboismFileChooser();
-                        active.set(chooser);
-                        configurePluginJarChooser(chooser);
-                        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                            return Optional.of(chooser.getSelectedFile().toPath());
-                        }
-                        return Optional.<Path>empty();
-                    },
-                    () -> {
-                        // Post-start interrupt: cancelSelection releases the modal pump so the
-                        // caller stops waiting instead of leaving an orphaned chooser behind.
-                        final JFileChooser chooser = active.get();
-                        if (chooser != null) {
-                            chooser.cancelSelection();
-                        }
-                    });
-        } catch (RuntimeException failure) {
-            return Optional.empty();
-        }
-    }
+    interface PackageChooser extends dev.turboism.pluginmanagement.install.PackageChooser {}
 
-    private final class InstallRequest {
-        private final Consumer<OperationResult> completion;
-        private final AtomicBoolean settled = new AtomicBoolean();
-
-        private InstallRequest(final Consumer<OperationResult> completion) {
-            this.completion = completion;
-        }
-
-        private void settle(final OperationResult result) {
-            if (!settled.compareAndSet(false, true)) return;
-            currentInstall.compareAndSet(this, null);
-            completion.accept(result);
-        }
-    }
-
-    interface PackageChooser extends AutoCloseable {
-        void choose(Consumer<Optional<Path>> completion);
-
-        @Override
-        default void close() {}
-    }
-
-    static final class SwingPackageChooser implements PackageChooser {
-        private final Object lifecycleLock = new Object();
-        private final Supplier<JFileChooser> chooserFactory;
-        private final Runnable afterInitialActiveCheck;
-        private final Runnable afterCloseDeactivated;
-        private boolean active = true;
-        private Consumer<Optional<Path>> pending;
-        private JFileChooser visible;
-
+    static final class SwingPackageChooser extends dev.turboism.pluginmanagement.install.SwingPackageChooser
+            implements PackageChooser {
         SwingPackageChooser() {
-            this(TurboismFileChooser::new, () -> {}, () -> {});
+            super();
         }
 
         SwingPackageChooser(
                 final Supplier<JFileChooser> chooserFactory,
                 final Runnable afterInitialActiveCheck,
                 final Runnable afterCloseDeactivated) {
-            this.chooserFactory = java.util.Objects.requireNonNull(chooserFactory, "chooserFactory");
-            this.afterInitialActiveCheck =
-                    java.util.Objects.requireNonNull(afterInitialActiveCheck, "afterInitialActiveCheck");
-            this.afterCloseDeactivated =
-                    java.util.Objects.requireNonNull(afterCloseDeactivated, "afterCloseDeactivated");
-        }
-
-        @Override
-        public void choose(final Consumer<Optional<Path>> completion) {
-            final Consumer<Optional<Path>> requested = java.util.Objects.requireNonNull(completion, "completion");
-            synchronized (lifecycleLock) {
-                if (!active) {
-                    requested.accept(Optional.empty());
-                    return;
-                }
-                pending = requested;
-            }
-            final Runnable choose = () -> {
-                synchronized (lifecycleLock) {
-                    if (!active) return;
-                }
-                afterInitialActiveCheck.run();
-                final JFileChooser chooser;
-                synchronized (lifecycleLock) {
-                    if (!active) return;
-                    chooser = chooserFactory.get();
-                    visible = chooser;
-                }
-                configurePluginJarChooser(chooser);
-                final Optional<Path> selected = chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION
-                        ? Optional.of(chooser.getSelectedFile().toPath())
-                        : Optional.empty();
-                final Consumer<Optional<Path>> terminal;
-                synchronized (lifecycleLock) {
-                    visible = null;
-                    terminal = pending;
-                    pending = null;
-                }
-                if (terminal != null) terminal.accept(selected);
-            };
-            EdtDispatch.post("plugin file chooser", choose);
-        }
-
-        @Override
-        public void close() {
-            final Consumer<Optional<Path>> terminal;
-            synchronized (lifecycleLock) {
-                if (!active) return;
-                active = false;
-                terminal = pending;
-                pending = null;
-            }
-            afterCloseDeactivated.run();
-            // Cleanup semantics: the cancel must not be dropped on acceptance timeout —
-            // it stays queued and runs when the EDT drains, while close() returns promptly.
-            EdtDispatch.runEventually("plugin-package-chooser close", () -> {
-                final JFileChooser chooser;
-                synchronized (lifecycleLock) {
-                    chooser = visible;
-                }
-                if (chooser != null) chooser.cancelSelection();
-            });
-            if (terminal != null) terminal.accept(Optional.empty());
-        }
-    }
-
-    /** JFileChooser whose dialog carries the Turboism window icon. */
-    private static final class TurboismFileChooser extends JFileChooser {
-        @Override
-        protected JDialog createDialog(final Component parent) throws HeadlessException {
-            final JDialog dialog = super.createDialog(parent);
-            TurboismWindowFactory.style(dialog);
-            return dialog;
-        }
-    }
-
-    private static final class InstallThreadFactory implements ThreadFactory {
-        @Override
-        public Thread newThread(final Runnable work) {
-            return RuntimeThreads.daemonThreadsWithFixedName("turboism-plugin-install")
-                    .newThread(work);
+            super(chooserFactory, afterInitialActiveCheck, afterCloseDeactivated);
         }
     }
 }

@@ -52,7 +52,7 @@ class HostTableValidatorTest {
             }
         }
         allTables.put("host-symbols.json", MAPPER.readTree(Files.readString(HOST_SYMBOLS_PATH)));
-        assertEquals(79, allTables.size(), "Expected 78 target-classes tables + host-symbols.json");
+        assertEquals(76, allTables.size(), "Expected 75 target-classes tables + host-symbols.json");
 
         final List<SchemaValidationError> errors = validator.validateAll(allTables);
         assertTrue(errors.isEmpty(), "Host table validation errors: " + errors);
@@ -191,8 +191,18 @@ class HostTableValidatorTest {
         assertTrue(
                 rawErrors.stream()
                         .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
+                                && e.path().equals("default[0]")),
+                "Expected raw com/live2d/* default error, got: " + rawErrors);
+        assertTrue(
+                rawErrors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
                                 && e.path().equals("default[1]")),
                 "Expected raw obfuscated default error, got: " + rawErrors);
+        assertTrue(
+                rawErrors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
+                                && e.path().equals("overrides." + oldest + "[0]")),
+                "Expected raw com/live2d/* override error, got: " + rawErrors);
         assertTrue(
                 rawErrors.stream()
                         .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
@@ -204,15 +214,83 @@ class HostTableValidatorTest {
                   "format": "turboism.host-table/v2",
                   "schemaVersion": 2,
                   "default": [
-                    "com/live2d/cubism/CEAppCtrl",
-                    "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
                     "jp/noids/graphics/UtImage",
                     "@cubism.partPackageConstants"
                   ]
                 }
                 """);
         final List<SchemaValidationError> validErrors = validator.validate(validTable, "valid.json");
-        assertTrue(validErrors.isEmpty(), "Expected no errors for non-obfuscated + @catalog entries: " + validErrors);
+        assertTrue(
+                validErrors.isEmpty(),
+                "Expected no errors for non-live2d non-obfuscated + @catalog entries: " + validErrors);
+    }
+
+    @Test
+    void rejectsRawObfuscatedClassesAndUnknownSymbolsInValuesBlock() throws Exception {
+        final List<String> versions = reviewedVersions();
+        final HostTableValidator validator = new HostTableValidator(versions, Set.of("graphics3d.a"));
+
+        final JsonNode badValues = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@graphics3d.a"],
+                  "values": {
+                    "default": {
+                      "rawInternal": "com/live2d/graphics3d/a",
+                      "rawBinary": "com.live2d.graphics3d.a",
+                      "rawDesc": "(Lcom/live2d/graphics3d/a;)V",
+                      "rawClassRes": "com/live2d/graphics3d/a.class",
+                      "unknownRef": "@missing.sym",
+                      "unknownBinaryRef": "@binary:missing.sym",
+                      "unknownEmbedded": "(L@{missing.sym};)V",
+                      "validInternal": "@graphics3d.a",
+                      "validBinary": "@binary:graphics3d.a",
+                      "validDesc": "(L@{graphics3d.a};)V",
+                      "validClassRes": "@{graphics3d.a}.class"
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> errors = validator.validate(badValues, "bad-values.json");
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
+                                && e.path().equals("values.default.rawInternal")),
+                "Errors: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
+                                && e.path().equals("values.default.rawBinary")),
+                "Errors: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
+                                && e.path().equals("values.default.rawDesc")),
+                "Errors: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_RAW_OBFUSCATED_CLASS")
+                                && e.path().equals("values.default.rawClassRes")),
+                "Errors: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_UNKNOWN_SYMBOL")
+                                && e.path().equals("values.default.unknownRef")),
+                "Errors: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_UNKNOWN_SYMBOL")
+                                && e.path().equals("values.default.unknownBinaryRef")),
+                "Errors: " + errors);
+        assertTrue(
+                errors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_UNKNOWN_SYMBOL")
+                                && e.path().equals("values.default.unknownEmbedded")),
+                "Errors: " + errors);
+        assertFalse(
+                errors.stream().anyMatch(e -> e.path().contains(".valid")),
+                "Valid symbol references in values should not produce errors: " + errors);
     }
 
     @Test

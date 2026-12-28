@@ -126,7 +126,8 @@ public record RenderPassTraversalTarget(
     public static final String PART_OWNER = "com/live2d/cubism/doc/model/parts/CPart";
 
     /** Alias model component owner exposing {@code setRelativeDrawOrder(I)V} on Cubism 5.3.x. */
-    public static final String ALIAS_OWNER = "com/live2d/cubism/doc/model/alias/CAlias";
+    public static final String ALIAS_OWNER =
+            TargetClassTable.uniqueValue("optimization-render-host-names", "aliasOwner");
 
     /** Form-animation onion-skin entity owner exposing {@code setRelativeDrawOrder(I)V}. */
     public static final String ONION_SKIN_FORM_OWNER =

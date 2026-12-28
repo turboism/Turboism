@@ -51,7 +51,7 @@ public record InspectorPropertyBypassTarget(String version) {
     public static final List<String> DRAWABLE_OWNERS = List.of(
             "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
             "com/live2d/cubism/doc/model/parts/CPart",
-            "com/live2d/cubism/doc/model/alias/CAlias");
+            OptimizationModelHostNames.aliasOwnerDefault());
 
     /** Inspector setter for an ArtMesh's alpha composition. */
     public static final String ART_MESH_ALPHA_OWNER = OptimizationModelHostNames.artMeshAlphaOwnerDefault();
@@ -71,8 +71,7 @@ public record InspectorPropertyBypassTarget(String version) {
             "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector";
 
     /** Alias inspector drawing-setting colour-composition setter. */
-    public static final String ALIAS_COLOR_OWNER =
-            "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting";
+    public static final String ALIAS_COLOR_OWNER = OptimizationModelHostNames.aliasColorOwnerDefault();
 
     /**
      * One reviewed setter method whose single full-rebuild call may be bypassed.

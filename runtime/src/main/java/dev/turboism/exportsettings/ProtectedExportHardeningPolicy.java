@@ -1,6 +1,7 @@
 package dev.turboism.exportsettings;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.exportsettings.orchestration.OrchestrationHardeningPolicy;
 import dev.turboism.persistence.config.StoredDocument;
 import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import java.nio.charset.StandardCharsets;
@@ -64,7 +65,8 @@ public record ProtectedExportHardeningPolicy(
         String visibleWatermarkColor,
         int visibleWatermarkOpacity,
         Set<String> preservePartIds,
-        Set<String> preserveParameterIds) {
+        Set<String> preserveParameterIds)
+        implements OrchestrationHardeningPolicy {
 
     /** Typed-config file path relative to the plugin's config directory. */
     public static final String CONFIG_RELATIVE_PATH = "protected-export/hardening.cfg";
@@ -462,6 +464,7 @@ public record ProtectedExportHardeningPolicy(
      * @param visibleText the visible text
      * @return the updated instance with watermark override
      */
+    @Override
     public ProtectedExportHardeningPolicy withWatermarkOverride(
             final String author,
             final String recipient,
@@ -582,6 +585,16 @@ public record ProtectedExportHardeningPolicy(
                         MAX_VISIBLE_WATERMARK_OPACITY),
                 parseCsvIds(values.get(KEY_PRESERVE_PART_IDS)),
                 parseCsvIds(values.get(KEY_PRESERVE_PARAMETER_IDS)));
+    }
+
+    @Override
+    public boolean isStrictFlatten() {
+        return deformerMode == DeformerMode.STRICT_FLATTEN;
+    }
+
+    @Override
+    public boolean isHybridObfuscate() {
+        return deformerMode == DeformerMode.HYBRID_OBFUSCATE;
     }
 
     /**

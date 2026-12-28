@@ -313,6 +313,18 @@ abstract class AbstractSessionDeformer<T extends Deformer> implements Deformer {
     public dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
         return host.guarded(generation, delegate::deleteAndReflectToChildren);
     }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.Point2 transformLocalToCanvas(
+            final dev.turboism.sdk.cubism.model.Point2 localPoint) {
+        return host.guarded(generation, () -> delegate.transformLocalToCanvas(localPoint));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.Point2 transformCanvasToLocal(
+            final dev.turboism.sdk.cubism.model.Point2 canvasPoint) {
+        return host.guarded(generation, () -> delegate.transformCanvasToLocal(canvasPoint));
+    }
 }
 
 final class SessionDeformer extends AbstractSessionDeformer<Deformer> {
