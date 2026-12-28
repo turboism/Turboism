@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -46,10 +48,6 @@ final class ParameterBookmarkUndoDecoder {
     private static final String NODE_OR_DEPTH_LIMIT = "history.detail.node-or-depth-limit";
     private static final String UNMAPPED = "history.semantic-operation-unmapped";
 
-    private static final String LABEL_SET_CLASS = "cubism.editor-model.parameter-bookmark-label-set.class";
-    private static final String CARRIER_SET_CLASS = "cubism.editor-model.parameter-bookmark-carrier-track-set.class";
-    private static final String LABEL_CLASS = "cubism.editor-model.parameter-bookmark-label.class";
-
     private static final HistoryEditContext OBJECT_CONTEXT =
             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
 
@@ -71,10 +69,12 @@ final class ParameterBookmarkUndoDecoder {
             return Optional.empty();
         }
         final HistoryDecoderCallSites handles = context.handles();
-        if (handles.isExactInstance(LABEL_SET_CLASS, target) && handles.isExactInstance(LABEL_SET_CLASS, undo)) {
+        if (isExactInstance(handles.parameterBookmarkLabelSetClass, target)
+                && isExactInstance(handles.parameterBookmarkLabelSetClass, undo)) {
             return Optional.of(decodeLabelSet(entry, context.boundedLabel(label), target, undo, redo, context));
         }
-        if (handles.isExactInstance(CARRIER_SET_CLASS, target) && handles.isExactInstance(CARRIER_SET_CLASS, undo)) {
+        if (isExactInstance(handles.parameterBookmarkCarrierTrackSetClass, target)
+                && isExactInstance(handles.parameterBookmarkCarrierTrackSetClass, undo)) {
             return Optional.of(decodeCarrierTrackSet(entry, context.boundedLabel(label), target, undo, redo, context));
         }
         return Optional.empty();
@@ -93,13 +93,21 @@ final class ParameterBookmarkUndoDecoder {
         if (post == null) {
             return targetWithoutPostState(label, new HistoryTarget(TARGET_BOOKMARK, ownerTrackGuid, Optional.empty()));
         }
-        if (!handles.isExactInstance(LABEL_SET_CLASS, post)) {
+        if (!isExactInstance(handles.parameterBookmarkLabelSetClass, post)) {
             return NativeHistoryDecodeResult.unsupported(VALUE_UNSUPPORTED);
         }
         final BookmarkListResult before = readLabelCollection(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-label-set.labels", undo));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkLabelSetLabels,
+                        "cubism.editor-model.parameter-bookmark-label-set.labels",
+                        undo));
         final BookmarkListResult after = readLabelCollection(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-label-set.labels", post));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkLabelSetLabels,
+                        "cubism.editor-model.parameter-bookmark-label-set.labels",
+                        post));
         if (before.invalid() || after.invalid()) {
             return NativeHistoryDecodeResult.unsupported(VALUE_CODEC_UNAVAILABLE);
         }
@@ -121,26 +129,43 @@ final class ParameterBookmarkUndoDecoder {
         if (post == null) {
             final GuidListResult liveTracks = readGuidList(
                     handles,
-                    handles.invoke("cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track", undo));
+                    invokeRequired(
+                            handles.parameterBookmarkCarrierTrackSetSortedTrack,
+                            "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track",
+                            undo));
             final Optional<String> targetId =
                     liveTracks.invalid() || liveTracks.values().size() != 1
                             ? Optional.empty()
                             : Optional.of(liveTracks.values().get(0));
             return targetWithoutPostState(label, new HistoryTarget(TARGET_BOOKMARK_TRACK, targetId, Optional.empty()));
         }
-        if (!handles.isExactInstance(CARRIER_SET_CLASS, post)) {
+        if (!isExactInstance(handles.parameterBookmarkCarrierTrackSetClass, post)) {
             return NativeHistoryDecodeResult.unsupported(VALUE_UNSUPPORTED);
         }
         final GuidListResult beforeTracks = readGuidList(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track", undo));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkCarrierTrackSetSortedTrack,
+                        "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track",
+                        undo));
         final GuidListResult afterTracks = readGuidList(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track", post));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkCarrierTrackSetSortedTrack,
+                        "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track",
+                        post));
         final BookmarkListResult beforeLabels = readLabelCollection(
                 handles,
-                handles.invoke("cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects", undo));
+                invokeRequired(
+                        handles.parameterBookmarkCarrierTrackSetAllKeyObjects,
+                        "cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects",
+                        undo));
         final BookmarkListResult afterLabels = readLabelCollection(
                 handles,
-                handles.invoke("cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects", post));
+                invokeRequired(
+                        handles.parameterBookmarkCarrierTrackSetAllKeyObjects,
+                        "cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects",
+                        post));
         if (beforeTracks.invalid() || afterTracks.invalid() || beforeLabels.invalid() || afterLabels.invalid()) {
             return NativeHistoryDecodeResult.unsupported(VALUE_CODEC_UNAVAILABLE);
         }
@@ -459,15 +484,18 @@ final class ParameterBookmarkUndoDecoder {
 
     private static Optional<String> readLabelSetOwnerGuid(
             final HistoryDecoderCallSites handles, final Object labelSet) {
-        final Object owner = handles.invoke("cubism.editor-model.parameter-bookmark-label-set.owner", labelSet);
+        final Object owner = invokeRequired(
+                handles.parameterBookmarkLabelSetOwner,
+                "cubism.editor-model.parameter-bookmark-label-set.owner",
+                labelSet);
         if (owner == null) {
             return Optional.empty();
         }
-        final Object guid = handles.invoke("cubism.editor-model.track-source.guid", owner);
+        final Object guid = invokeRequired(handles.trackSourceGuid, "cubism.editor-model.track-source.guid", owner);
         if (guid == null) {
             return Optional.empty();
         }
-        final Object raw = handles.invoke("cubism.editor-model.guid.value", guid);
+        final Object raw = invokeRequired(handles.guidValue, "cubism.editor-model.guid.value", guid);
         return raw instanceof String text ? nonEmpty(boundText(text).value()) : Optional.empty();
     }
 
@@ -491,7 +519,7 @@ final class ParameterBookmarkUndoDecoder {
             if (item == null) {
                 continue;
             }
-            if (!handles.isExactInstance(LABEL_CLASS, item)) {
+            if (!isExactInstance(handles.parameterBookmarkLabelClass, item)) {
                 return BookmarkListResult.INVALID;
             }
             final BookmarkItemResult parsed = readBookmarkItem(handles, item);
@@ -505,30 +533,52 @@ final class ParameterBookmarkUndoDecoder {
     }
 
     private static BookmarkItemResult readBookmarkItem(final HistoryDecoderCallSites handles, final Object bookmark) {
-        final BoundedString title =
-                readBoundedString(handles.invoke("cubism.editor-model.parameter-bookmark-label.title", bookmark));
+        final BoundedString title = readBoundedString(invokeRequired(
+                handles.parameterBookmarkLabelTitle, "cubism.editor-model.parameter-bookmark-label.title", bookmark));
         if (title.invalid()) {
             return BookmarkItemResult.INVALID;
         }
-        final Object rawOwnerGuid =
-                handles.invoke("cubism.editor-model.parameter-bookmark-label.owner-track-guid", bookmark);
+        final Object rawOwnerGuid = invokeRequired(
+                handles.parameterBookmarkLabelOwnerTrackGuid,
+                "cubism.editor-model.parameter-bookmark-label.owner-track-guid",
+                bookmark);
         final BoundedString ownerGuid = readGuid(handles, rawOwnerGuid);
         if (ownerGuid.invalid()) {
             return BookmarkItemResult.INVALID;
         }
         final IdListResult paramIds = readParamIdList(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-label.param-ids", bookmark));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkLabelParamIds,
+                        "cubism.editor-model.parameter-bookmark-label.param-ids",
+                        bookmark));
         if (paramIds.invalid()) {
             return BookmarkItemResult.INVALID;
         }
         final BoundedString trackPos = readVector2(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-label.track-position", bookmark));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkLabelTrackPosition,
+                        "cubism.editor-model.parameter-bookmark-label.track-position",
+                        bookmark));
         final BoundedString canvasPos = readVector2(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-label.canvas-position", bookmark));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkLabelCanvasPosition,
+                        "cubism.editor-model.parameter-bookmark-label.canvas-position",
+                        bookmark));
         final BoundedString viewPos = readVector2(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-label.view-position", bookmark));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkLabelViewPosition,
+                        "cubism.editor-model.parameter-bookmark-label.view-position",
+                        bookmark));
         final BoundedString windowPos = readPoint(
-                handles, handles.invoke("cubism.editor-model.parameter-bookmark-label.window-position", bookmark));
+                handles,
+                invokeRequired(
+                        handles.parameterBookmarkLabelWindowPosition,
+                        "cubism.editor-model.parameter-bookmark-label.window-position",
+                        bookmark));
         if (trackPos.invalid() || canvasPos.invalid() || viewPos.invalid() || windowPos.invalid()) {
             return BookmarkItemResult.INVALID;
         }
@@ -561,7 +611,7 @@ final class ParameterBookmarkUndoDecoder {
             if (item == null) {
                 continue;
             }
-            final Object raw = handles.invoke("cubism.editor-model.id.value", item);
+            final Object raw = invokeRequired(handles.idValue, "cubism.editor-model.id.value", item);
             if (!(raw instanceof String text)) {
                 return IdListResult.INVALID;
             }
@@ -609,7 +659,7 @@ final class ParameterBookmarkUndoDecoder {
         if (guid == null) {
             return BoundedString.EMPTY;
         }
-        final Object raw = handles.invoke("cubism.editor-model.guid.value", guid);
+        final Object raw = invokeRequired(handles.guidValue, "cubism.editor-model.guid.value", guid);
         if (!(raw instanceof String text)) {
             return BoundedString.INVALID;
         }
@@ -620,8 +670,8 @@ final class ParameterBookmarkUndoDecoder {
         if (vector == null) {
             return new BoundedString("(0.0,0.0)", false, false);
         }
-        final Object rawX = handles.invoke("cubism.editor-model.vector.x", vector);
-        final Object rawY = handles.invoke("cubism.editor-model.vector.y", vector);
+        final Object rawX = invokeRequired(handles.vectorX, "cubism.editor-model.vector.x", vector);
+        final Object rawY = invokeRequired(handles.vectorY, "cubism.editor-model.vector.y", vector);
         if (!(rawX instanceof Number x)
                 || !(rawY instanceof Number y)
                 || !Float.isFinite(x.floatValue())
@@ -636,12 +686,24 @@ final class ParameterBookmarkUndoDecoder {
         if (point == null) {
             return new BoundedString("(0,0)", false, false);
         }
-        final Object rawX = handles.invoke("cubism.editor-model.point.x", point);
-        final Object rawY = handles.invoke("cubism.editor-model.point.y", point);
+        final Object rawX = invokeRequired(handles.pointX, "cubism.editor-model.point.x", point);
+        final Object rawY = invokeRequired(handles.pointY, "cubism.editor-model.point.y", point);
         if (!(rawX instanceof Number x) || !(rawY instanceof Number y)) {
             return BoundedString.INVALID;
         }
         return new BoundedString("(" + x.intValue() + "," + y.intValue() + ")", false, false);
+    }
+
+    private static boolean isExactInstance(final VerifiedClassCheck check, final Object value) {
+        return check != null && check.isExactInstance(value);
+    }
+
+    private static Object invokeRequired(
+            final VerifiedMethodCallSite callSite, final String alias, final Object target) {
+        if (callSite == null) {
+            throw HistoryDecoderCallSites.missing(alias);
+        }
+        return callSite.invoke(target);
     }
 
     private static Object resolvePostState(
