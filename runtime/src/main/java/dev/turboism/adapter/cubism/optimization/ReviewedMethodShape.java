@@ -265,6 +265,16 @@ public final class ReviewedMethodShape {
     }
 
     /**
+     * Computes the canonical length-prefixed SHA-256 hex digest of an instruction shape token list.
+     *
+     * @param tokens immutable or ordered instruction shape tokens
+     * @return 64-character lowercase hexadecimal SHA-256 digest
+     */
+    public static String digest(final List<String> tokens) {
+        return BytecodeContractTable.digestShape(tokens);
+    }
+
+    /**
      * Returns immutable semantic instructions, or null for absent/duplicate/abstract/native methods.
      *
      * <p>The result is served from the class-level cache keyed by class bytes digest and owner,
@@ -340,7 +350,7 @@ public final class ReviewedMethodShape {
             return null;
         }
         if (reference == null) {
-            return matched.hasExpectedShape() ? matched.expectedShape() : null;
+            return matched.expectedShape().isEmpty() ? null : matched.expectedShape();
         }
         final List<String> referenceShape = read(reference, owner, methodName, descriptor);
         return resolveExpectedFromShape(contract, owner, methodName, descriptor, referenceShape);
@@ -529,8 +539,13 @@ public final class ReviewedMethodShape {
                 throw new IllegalStateException("method contract '" + resolved.id()
                         + "' declares expectedShape without concrete owner/method/descriptor");
             }
-            specs.add(new ReviewedHostContract.MethodShapeSpec(
-                    resolved.owner(), resolved.method(), resolved.descriptor(), resolved.expectedShape()));
+            if (!resolved.expectedShape().isEmpty()) {
+                specs.add(new ReviewedHostContract.MethodShapeSpec(
+                        resolved.owner(), resolved.method(), resolved.descriptor(), resolved.expectedShape()));
+            } else {
+                specs.add(ReviewedHostContract.MethodShapeSpec.ofDigest(
+                        resolved.owner(), resolved.method(), resolved.descriptor(), resolved.expectedShapeSha256()));
+            }
         }
         return List.copyOf(specs);
     }
