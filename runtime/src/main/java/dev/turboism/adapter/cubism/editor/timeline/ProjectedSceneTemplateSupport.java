@@ -768,8 +768,8 @@ final class ProjectedSceneTemplateSupport {
             final Point2 startPt = readPointAtOrNearest(nativeAttr, existingFrames, startFrame);
             final Point2 endPt = readPointAtOrNearest(nativeAttr, existingFrames, endFrame);
             final Point2 closed = AnimationCurveTools.closePointLoop(startPt, endPt, closeLoop.anchor());
-            core.handles().attrPtSetValueAuto().invoke(nativeAttr, startFrame, closed.x(), closed.y());
-            core.handles().attrPtSetValueAuto().invoke(nativeAttr, endFrame, closed.x(), closed.y());
+            core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, startFrame, closed.x(), closed.y());
+            core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, endFrame, closed.x(), closed.y());
             exp.recordPoint(startFrame, closed);
             exp.recordPoint(endFrame, closed);
             return;
@@ -788,8 +788,8 @@ final class ProjectedSceneTemplateSupport {
             final double endVal = AnimationCurveTools.evaluateScalarTrack(keys, endFrame);
             final double closed =
                     (double) Math.round(AnimationCurveTools.closeScalarValue(startVal, endVal, closeLoop.anchor()));
-            core.handles().attrISetValueAuto().invoke(nativeAttr, startFrame, closed);
-            core.handles().attrISetValueAuto().invoke(nativeAttr, endFrame, closed);
+            core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, startFrame, closed);
+            core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, endFrame, closed);
             exp.recordScalar(startFrame, closed, null);
             exp.recordScalar(endFrame, closed, null);
             return;
@@ -801,7 +801,10 @@ final class ProjectedSceneTemplateSupport {
         for (final int f : existingFrames) {
             final double val = core.scalarValue(nativeAttr, f);
             final AnimationCurveType curveType = sequence != null
-                    ? core.curveType(core.handles().mutableSequenceCurveType().invoke(sequence, f))
+                    ? core.curveType(core.handles()
+                            .trackCurve()
+                            .mutableSequenceCurveType()
+                            .invoke(sequence, f))
                     : AnimationCurveType.LINEAR;
             final AnimationBezierHandle inHandle = sequence != null ? readHandleOnSequence(sequence, f, true) : null;
             final AnimationBezierHandle outHandle = sequence != null ? readHandleOnSequence(sequence, f, false) : null;
@@ -847,7 +850,7 @@ final class ProjectedSceneTemplateSupport {
             core.setFloatKeyframeWithCurveType(nativeAttr, frame, value, core.curveTypeConstant(existingCurveType));
             exp.recordScalar(frame, value, existingCurveType);
         } else {
-            core.handles().attrSetValueAuto().invoke(nativeAttr, frame, value);
+            core.handles().trackCurve().attrSetValueAuto().invoke(nativeAttr, frame, value);
             exp.recordScalar(frame, value, null);
         }
     }
