@@ -2,6 +2,8 @@ package dev.turboism.plugin.virtualbonedeformer.export;
 
 import dev.turboism.plugin.virtualbonedeformer.baking.WarpDeformerBaker;
 import dev.turboism.plugin.virtualbonedeformer.baking.WarpGridSkinningSolver;
+import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
+import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.ControlPointWeights;
 import dev.turboism.plugin.virtualbonedeformer.model.ParameterBoneMapping;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
@@ -11,6 +13,7 @@ import dev.turboism.plugin.virtualbonedeformer.solver.RigPoseState;
 import dev.turboism.plugin.virtualbonedeformer.solver.SkeletalPhysicsState;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.Point2;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -88,6 +91,41 @@ public final class VirtualBoneExportOrchestrator {
     }
 
     /**
+     * Returns whether {@code deformerId} is a backing deformer managed by Virtual Bone Deformer
+     * according to the shared {@value BoneDeformerIdentity#DEFORMER_ID_PREFIX} prefix convention.
+     *
+     * @param deformerId candidate Cubism deformer ID
+     * @return {@code true} when {@code deformerId} carries the bone deformer prefix
+     */
+    public static boolean isManagedBoneDeformer(final String deformerId) {
+        return BoneDeformerIdentity.isBoneDeformerId(deformerId);
+    }
+
+    /**
+     * Resolves all effective {@link WarpBindingDefinition} targets for {@code rig}, combining
+     * explicit sidecar bindings with any bone-level {@code turboism_bone_deformer_*} backing
+     * deformers not yet listed explicitly.
+     *
+     * @param rig virtual bone rig
+     * @return immutable list of warp bindings to bake during isolated export
+     */
+    public static List<WarpBindingDefinition> effectiveWarpBindings(final VirtualBoneRig rig) {
+        Objects.requireNonNull(rig, "rig");
+        final List<WarpBindingDefinition> resolved = new ArrayList<>(rig.warpBindings());
+        final Set<String> seenIds = new LinkedHashSet<>();
+        for (final WarpBindingDefinition binding : rig.warpBindings()) {
+            seenIds.add(binding.warpDeformerId());
+        }
+        for (final BoneDefinition bone : rig.bones()) {
+            bone.backingDeformerId()
+                    .filter(BoneDeformerIdentity::isBoneDeformerId)
+                    .filter(seenIds::add)
+                    .ifPresent(id -> resolved.add(WarpBindingDefinition.defaults(id, id)));
+        }
+        return List.copyOf(resolved);
+    }
+
+    /**
      * Executes isolated-copy baking and native export for {@code descriptor} and {@code rigs}.
      *
      * @param descriptor export lifecycle descriptor
@@ -106,7 +144,7 @@ public final class VirtualBoneExportOrchestrator {
         }
         final List<VirtualBoneRig> activeRigs = rigs.stream()
                 .filter(VirtualBoneRig::enabled)
-                .filter(rig -> !rig.warpBindings().isEmpty())
+                .filter(rig -> !effectiveWarpBindings(rig).isEmpty())
                 .toList();
         if (activeRigs.isEmpty()) {
             return new ExportBakeReport(false, true, true, true, 0, "");
@@ -170,7 +208,7 @@ public final class VirtualBoneExportOrchestrator {
             for (final ParameterBoneMapping mapping : rig.parameterMappings()) {
                 paramIds.add(mapping.parameterId());
             }
-            for (final WarpBindingDefinition binding : rig.warpBindings()) {
+            for (final WarpBindingDefinition binding : effectiveWarpBindings(rig)) {
                 final List<Point2> restPoints = host.readWarpRestControlPoints(copy, binding.warpDeformerId());
                 if (restPoints.isEmpty()) {
                     continue;
@@ -205,7 +243,7 @@ public final class VirtualBoneExportOrchestrator {
             final SkeletalPhysicsState physicsState = new SkeletalPhysicsState();
             physicsState.resetAll();
             final RigPoseState restPose = RigEvaluator.evaluateKinematic(rig, Map.of());
-            for (final WarpBindingDefinition binding : rig.warpBindings()) {
+            for (final WarpBindingDefinition binding : effectiveWarpBindings(rig)) {
                 final List<Point2> restPoints = host.readWarpRestControlPoints(copy, binding.warpDeformerId());
                 if (restPoints.isEmpty()) {
                     continue;

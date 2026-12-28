@@ -1,6 +1,7 @@
 package dev.turboism.plugin.virtualbonedeformer.baking;
 
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
+import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.model.WorldTransform;
@@ -49,7 +50,7 @@ public final class NativeRigCompiler {
 
         for (final BoneDefinition bone : ordered) {
             final String sanitized = sanitizeId(bone.boneId());
-            final String deformerId = "D_VBONE_" + sanitized;
+            final String deformerId = BoneDeformerIdentity.forBone(bone.boneId());
             final String paramId = "ParamVBoneRot_" + sanitized;
             boneToDeformerId.put(bone.boneId(), deformerId);
             boneToParamId.put(bone.boneId(), paramId);

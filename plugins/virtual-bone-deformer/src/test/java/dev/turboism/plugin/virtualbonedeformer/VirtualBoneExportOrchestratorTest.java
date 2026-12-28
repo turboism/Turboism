@@ -146,6 +146,56 @@ final class VirtualBoneExportOrchestratorTest {
         assertEquals(0, host.nativeExportsDriven);
     }
 
+    @Test
+    void exportRecognizesBackingPrefixedDeformerAndIsolatesUnrelatedRegularDeformers() {
+        final BoneDefinition root = new BoneDefinition(
+                "spine",
+                "Spine",
+                Optional.empty(),
+                80.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of("turboism_bone_deformer_spine"),
+                Optional.empty(),
+                List.of(),
+                Optional.of("turboism_bone_deformer_spine"));
+        final VirtualBoneRig rigWithBackingOnly = new VirtualBoneRig(
+                "rig_spine",
+                "model-backing",
+                "SpineRig",
+                Optional.empty(),
+                List.of(root),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true);
+
+        assertTrue(VirtualBoneExportOrchestrator.isManagedBoneDeformer("turboism_bone_deformer_spine"));
+        assertFalse(VirtualBoneExportOrchestrator.isManagedBoneDeformer("D_WARP_REGULAR"));
+
+        final FakeExportHost host = new FakeExportHost(false);
+        final VirtualBoneExportOrchestrator orchestrator = new VirtualBoneExportOrchestrator(host);
+        final ExportLifecycleEvent.Descriptor desc = new ExportLifecycleEvent.Descriptor(
+                ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                ExportLifecycleEvent.Origin.NATIVE_EMBEDDED_DIALOG,
+                Optional.of("doc-2"),
+                Optional.of("model-backing"),
+                Optional.of("spine.moc3"),
+                Optional.empty());
+
+        final VirtualBoneExportOrchestrator.ExportBakeReport report =
+                orchestrator.executeIsolatedExport(desc, "model-backing", List.of(rigWithBackingOnly));
+        assertTrue(report.handled());
+        assertTrue(report.succeeded());
+        assertEquals(1, host.appliedPlans.size());
+        assertEquals("turboism_bone_deformer_spine", host.appliedPlans.get(0).warpDeformerId());
+    }
+
     private static final class FakeExportHost implements IsolatedExportHostOperations {
         private final boolean failOnExport;
         int nativeExportsDriven;

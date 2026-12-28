@@ -6,6 +6,7 @@ import dev.turboism.sdk.ui.appearance.UiColor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Immutable canvas-space overlay scene describing Spine 2D-style virtual bones, joint pivots,
@@ -45,6 +46,7 @@ public record BoneOverlayScene(
      * @param outline closed 5-point tapered bone polygon
      * @param selected whether this bone is currently selected
      * @param locked whether this bone is locked
+     * @param backingDeformerId optional native Cubism backing deformer ID ({@code turboism_bone_deformer_*})
      */
     public record BoneShape(
             String rigId,
@@ -53,7 +55,31 @@ public record BoneOverlayScene(
             Point2 tip,
             List<Point2> outline,
             boolean selected,
-            boolean locked) {
+            boolean locked,
+            Optional<String> backingDeformerId) {
+
+        /**
+         * Backward-compatible 7-argument constructor defaulting {@code backingDeformerId} to empty.
+         *
+         * @param rigId rig ID
+         * @param boneId bone ID
+         * @param origin joint origin
+         * @param tip bone tip
+         * @param outline polygon vertices
+         * @param selected selection state
+         * @param locked lock state
+         */
+        public BoneShape(
+                final String rigId,
+                final String boneId,
+                final Point2 origin,
+                final Point2 tip,
+                final List<Point2> outline,
+                final boolean selected,
+                final boolean locked) {
+            this(rigId, boneId, origin, tip, outline, selected, locked, Optional.empty());
+        }
+
         /**
          * Validates fields and copies outline vertices.
          *
@@ -64,6 +90,7 @@ public record BoneOverlayScene(
          * @param outline polygon vertices
          * @param selected selection state
          * @param locked lock state
+         * @param backingDeformerId optional backing deformer ID
          */
         public BoneShape {
             Objects.requireNonNull(rigId, "rigId");
@@ -71,6 +98,7 @@ public record BoneOverlayScene(
             Objects.requireNonNull(origin, "origin");
             Objects.requireNonNull(tip, "tip");
             outline = List.copyOf(Objects.requireNonNull(outline, "outline"));
+            backingDeformerId = Objects.requireNonNull(backingDeformerId, "backingDeformerId");
         }
     }
 

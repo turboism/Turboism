@@ -6,6 +6,7 @@ import dev.turboism.plugin.virtualbonedeformer.baking.WarpDeformerBaker;
 import dev.turboism.plugin.virtualbonedeformer.export.IsolatedExportHostOperations;
 import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneExportOrchestrator;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
+import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneInheritMode;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneTransform;
 import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
@@ -20,6 +21,7 @@ import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
 import dev.turboism.plugin.virtualbonedeformer.solver.RigEvaluator;
 import dev.turboism.plugin.virtualbonedeformer.solver.RigPoseState;
 import dev.turboism.plugin.virtualbonedeformer.solver.SkeletalPhysicsState;
+import dev.turboism.plugin.virtualbonedeformer.storage.BoneDeformerProjectRecognizer;
 import dev.turboism.plugin.virtualbonedeformer.storage.VirtualBoneRigStore;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
@@ -29,9 +31,11 @@ import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -62,6 +66,7 @@ import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectStatus;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -139,6 +144,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private VirtualBoneExportOrchestrator exportOrchestrator;
 
     private final Map<String, Map<String, VirtualBoneRig>> rigsByModel = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> recognizedBoneDeformerIdsByModel = new ConcurrentHashMap<>();
     private final Map<String, Map<String, Double>> liveParamValuesByModel = new ConcurrentHashMap<>();
     private final Map<String, SkeletalPhysicsState> physicsStateByModel = new ConcurrentHashMap<>();
     private final Map<String, BoneOverlayScene> overlaySceneByModel = new ConcurrentHashMap<>();
@@ -190,6 +196,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         registrations.clear();
         rigsByModel.clear();
+        recognizedBoneDeformerIdsByModel.clear();
         liveParamValuesByModel.clear();
         physicsStateByModel.clear();
         overlaySceneByModel.clear();
@@ -239,7 +246,32 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     /**
-     * Loads virtual bone rigs for {@code modelGuid} from external plugin sidecar storage.
+     * Returns whether {@code deformerId} is recognized as a Virtual Bone Deformer using the
+     * shared {@value BoneDeformerIdentity#DEFORMER_ID_PREFIX} prefix convention.
+     *
+     * @param deformerId candidate Cubism deformer ID
+     * @return {@code true} when {@code deformerId} identifies a bone deformer
+     */
+    public static boolean isRecognizedBoneDeformerId(final String deformerId) {
+        return BoneDeformerIdentity.isBoneDeformerId(deformerId);
+    }
+
+    /**
+     * Returns the set of {@code turboism_bone_deformer_*} deformer IDs recognized in the loaded
+     * project for {@code modelGuid}.
+     *
+     * @param modelGuid owning model GUID
+     * @return immutable set of recognized bone deformer IDs
+     */
+    public Set<String> recognizedProjectBoneDeformerIds(final String modelGuid) {
+        final Set<String> ids = recognizedBoneDeformerIdsByModel.get(modelGuid);
+        return ids == null ? Set.of() : Set.copyOf(ids);
+    }
+
+    /**
+     * Loads virtual bone rigs for {@code modelGuid} from external plugin sidecar storage and
+     * reconciles them with any {@code turboism_bone_deformer_*} deformers present in the active
+     * Cubism project.
      *
      * @param modelGuid owning model GUID
      */
@@ -247,28 +279,37 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (!enabled.get() || modelGuid == null || modelGuid.isBlank()) {
             return;
         }
+        List<VirtualBoneRig> sidecarRigs = List.of();
         try {
             final StorageReadResult<String> readResult = context.storage()
                     .readUtf8(VirtualBoneRigStore.storagePathForModel(modelGuid), VirtualBoneRigStore.MAX_STORE_BYTES)
                     .toCompletableFuture()
                     .get(STORAGE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (readResult == null || readResult.value().isEmpty()) {
-                return;
+            if (readResult != null && readResult.value().isPresent()) {
+                sidecarRigs = VirtualBoneRigStore.parse(readResult.value().get());
             }
-            final List<VirtualBoneRig> loaded =
-                    VirtualBoneRigStore.parse(readResult.value().get());
-            final Map<String, VirtualBoneRig> modelMap = new LinkedHashMap<>();
-            for (final VirtualBoneRig rig : loaded) {
-                modelMap.put(rig.rigId(), rig);
-            }
-            rigsByModel.put(modelGuid, modelMap);
-            physicsStateByModel
-                    .computeIfAbsent(modelGuid, ignored -> new SkeletalPhysicsState())
-                    .resetAll();
-            syncPartsTreeAndOverlay(modelGuid);
         } catch (final Exception failure) {
             logger.warn("Failed to load virtual bone sidecar for model " + modelGuid + ": " + failure.getMessage());
         }
+
+        final List<BoneDeformerProjectRecognizer.RecognizedProjectDeformer> projectDeformers =
+                scanActiveModelIfMatching(modelGuid);
+        final BoneDeformerProjectRecognizer.ReconciliationResult reconciled =
+                BoneDeformerProjectRecognizer.reconcile(modelGuid, sidecarRigs, projectDeformers);
+        recognizedBoneDeformerIdsByModel.put(modelGuid, reconciled.recognizedDeformerIds());
+
+        if (reconciled.rigs().isEmpty()) {
+            return;
+        }
+        final Map<String, VirtualBoneRig> modelMap = new LinkedHashMap<>();
+        for (final VirtualBoneRig rig : reconciled.rigs()) {
+            modelMap.put(rig.rigId(), rig);
+        }
+        rigsByModel.put(modelGuid, modelMap);
+        physicsStateByModel
+                .computeIfAbsent(modelGuid, ignored -> new SkeletalPhysicsState())
+                .resetAll();
+        syncPartsTreeAndOverlay(modelGuid);
     }
 
     /**
@@ -303,6 +344,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return;
         }
         final Map<String, VirtualBoneRig> removed = rigsByModel.remove(modelGuid);
+        recognizedBoneDeformerIdsByModel.remove(modelGuid);
         liveParamValuesByModel.remove(modelGuid);
         physicsStateByModel.remove(modelGuid);
         overlaySceneByModel.remove(modelGuid);
@@ -477,7 +519,18 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (!enabled.get()) {
             return;
         }
-        activeModelGuid().ifPresent(this::rebuildOverlayScene);
+        activeModelGuid().ifPresent(modelGuid -> {
+            if (event != null && event.currentSelection() != null) {
+                for (final DeformerId deformerId : event.currentSelection().selectedDeformerIds()) {
+                    if (BoneDeformerIdentity.isBoneDeformerId(deformerId.value())) {
+                        findNodeIdByBackingDeformerId(modelGuid, deformerId.value())
+                                .ifPresent(nodeId -> selectedBoneNodeId = nodeId);
+                        break;
+                    }
+                }
+            }
+            rebuildOverlayScene(modelGuid);
+        });
     }
 
     /**
@@ -506,8 +559,10 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return;
         }
         final List<VirtualBoneRig> rigs = rigsForModel(modelGuid);
-        final boolean hasActiveBindings =
-                rigs.stream().anyMatch(r -> r.enabled() && !r.warpBindings().isEmpty());
+        final boolean hasActiveBindings = rigs.stream()
+                .anyMatch(r -> r.enabled()
+                        && !VirtualBoneExportOrchestrator.effectiveWarpBindings(r)
+                                .isEmpty());
         if (!hasActiveBindings) {
             return;
         }
@@ -677,6 +732,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private void handleCreateRigAction(final ActionRegistry.ActionContext actionContext) {
         final String modelGuid = activeModelGuid().orElse("default-model");
         final String rigId = "rig_" + UUID.randomUUID().toString().substring(0, 8);
+        final String backingDeformerId = BoneDeformerIdentity.forRig(rigId);
+        createBackingWarpDeformerIfSupported("RootBone", backingDeformerId);
         final BoneDefinition rootBone = new BoneDefinition(
                 "bone_root",
                 "RootBone",
@@ -687,7 +744,10 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 BoneInheritMode.NORMAL,
                 true,
                 false,
-                List.of());
+                List.of(backingDeformerId),
+                Optional.empty(),
+                List.of(),
+                Optional.of(backingDeformerId));
         final VirtualBoneRig rig = new VirtualBoneRig(
                 rigId,
                 modelGuid,
@@ -697,7 +757,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 List.of(),
                 List.of(),
                 List.of(),
-                List.of(),
+                List.of(WarpBindingDefinition.defaults(backingDeformerId, backingDeformerId)),
                 List.of(),
                 true);
         upsertRig(rig);
@@ -715,14 +775,13 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                         rig.enabled() ? PartsTreeCustomObjectStatus.ACTIVE : PartsTreeCustomObjectStatus.PAUSED;
                 for (final BoneDefinition bone : rig.bones()) {
                     final String nodeId = encodeNodeId(rig.rigId(), bone.boneId());
-                    final List<String> targets =
-                            bone.linkedTargetGuids().isEmpty() ? linkedTargets : bone.linkedTargetGuids();
+                    final List<String> targets = mergeLinkedTargets(bone, linkedTargets);
                     final PartsTreeCustomObject customObject = PartsTreeCustomObject.builder(
                                     modelGuid, nodeId, CUSTOM_TYPE_ID, bone.name())
                             .parentPartId(rig.parentPartId())
                             .status(status)
                             .statusBadge(badgeForBone(rig, bone))
-                            .tooltip(rig.displayName() + " / " + bone.name())
+                            .tooltip(tooltipForBone(rig, bone))
                             .visible(bone.visible())
                             .locked(bone.locked())
                             .iconOverride(Optional.of(VirtualBoneIcons.forStatus(status)))
@@ -745,8 +804,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                             bone.parentBoneId().map(parentBoneId -> encodeNodeId(rig.rigId(), parentBoneId));
                     final Optional<String> parentNativeGuid =
                             parentObjectId.isPresent() ? Optional.empty() : bone.parentNativeDeformerGuid();
-                    final List<String> targets =
-                            bone.linkedTargetGuids().isEmpty() ? linkedTargets : bone.linkedTargetGuids();
+                    final List<String> targets = mergeLinkedTargets(bone, linkedTargets);
                     final DeformerTreeCustomObject customObject = DeformerTreeCustomObject.builder(
                                     modelGuid, nodeId, CUSTOM_TYPE_ID, bone.name())
                             .parentObjectId(parentObjectId)
@@ -754,7 +812,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                             .childNativeObjectGuids(bone.childNativeObjectGuids())
                             .status(status)
                             .statusBadge(badgeForBone(rig, bone))
-                            .tooltip(rig.displayName() + " / " + bone.name())
+                            .tooltip(tooltipForBone(rig, bone))
                             .visible(bone.visible())
                             .locked(bone.locked())
                             .iconOverride(Optional.of(VirtualBoneIcons.forStatus(status)))
@@ -797,6 +855,68 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
 
     private void loadActiveModelRigsIfPresent() {
         activeModelGuid().ifPresent(this::loadModelRigs);
+    }
+
+    private List<BoneDeformerProjectRecognizer.RecognizedProjectDeformer> scanActiveModelIfMatching(
+            final String modelGuid) {
+        try {
+            final CubismModel model = context.cubism().model().active();
+            if (model == null
+                    || model.id() == null
+                    || !modelGuid.equals(model.id().value())) {
+                return List.of();
+            }
+            return BoneDeformerProjectRecognizer.scanModel(model);
+        } catch (final RuntimeException unavailable) {
+            return List.of();
+        }
+    }
+
+    private void createBackingWarpDeformerIfSupported(final String displayName, final String backingDeformerId) {
+        try {
+            final CubismModel model = context.cubism().model().active();
+            if (model == null || model.deformers() == null) {
+                return;
+            }
+            final WarpDeformer warp = model.deformers().createWarp(displayName, null, -1, 2, 2);
+            if (warp != null) {
+                warp.setId(new DeformerId(backingDeformerId));
+            }
+        } catch (final RuntimeException unavailable) {
+            // Host environment or headless test stub does not expose native WarpDeformer creation.
+        }
+    }
+
+    private Optional<String> findNodeIdByBackingDeformerId(final String modelGuid, final String deformerId) {
+        final Map<String, VirtualBoneRig> modelRigs = rigsByModel.get(modelGuid);
+        if (modelRigs == null || !BoneDeformerIdentity.isBoneDeformerId(deformerId)) {
+            return Optional.empty();
+        }
+        for (final VirtualBoneRig rig : modelRigs.values()) {
+            for (final BoneDefinition bone : rig.bones()) {
+                if (bone.backingDeformerId().filter(deformerId::equals).isPresent()
+                        || bone.linkedTargetGuids().contains(deformerId)) {
+                    return Optional.of(encodeNodeId(rig.rigId(), bone.boneId()));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<String> mergeLinkedTargets(final BoneDefinition bone, final List<String> rigWarpTargets) {
+        final Set<String> merged = new LinkedHashSet<>();
+        if (bone.linkedTargetGuids().isEmpty()) {
+            merged.addAll(rigWarpTargets);
+        } else {
+            merged.addAll(bone.linkedTargetGuids());
+        }
+        bone.backingDeformerId().ifPresent(merged::add);
+        return List.copyOf(merged);
+    }
+
+    private static String tooltipForBone(final VirtualBoneRig rig, final BoneDefinition bone) {
+        final String base = rig.displayName() + " / " + bone.name();
+        return bone.backingDeformerId().map(id -> base + " [" + id + "]").orElse(base);
     }
 
     private Optional<String> activeModelGuid() {
@@ -1230,6 +1350,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
 
     private void addChildBone(final VirtualBoneRig rig, final BoneDefinition parent) {
         final String childId = "bone_" + UUID.randomUUID().toString().substring(0, 6);
+        final String backingDeformerId = BoneDeformerIdentity.forRigBone(rig.rigId(), childId);
         final BoneDefinition child = new BoneDefinition(
                 childId,
                 parent.name() + "_Child",
@@ -1240,7 +1361,10 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 BoneInheritMode.NORMAL,
                 true,
                 false,
-                List.of());
+                List.of(backingDeformerId),
+                Optional.empty(),
+                List.of(),
+                Optional.of(backingDeformerId));
         final List<BoneDefinition> bones = new ArrayList<>(rig.bones());
         bones.add(child);
         upsertRig(rig.withBones(bones));

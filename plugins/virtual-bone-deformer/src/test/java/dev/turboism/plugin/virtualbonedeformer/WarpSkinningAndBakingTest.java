@@ -175,6 +175,10 @@ final class WarpSkinningAndBakingTest {
 
         final NativeRigCompilationPlan plan = NativeRigCompiler.compile(rig, List.of("ArtMeshHair"));
         assertEquals(2, plan.rotationDeformers().size());
+        assertEquals(
+                "turboism_bone_deformer_b0", plan.rotationDeformers().get(0).deformerId());
+        assertEquals(
+                "turboism_bone_deformer_b1", plan.rotationDeformers().get(1).deformerId());
         assertTrue(plan.rotationDeformers().get(0).parentDeformerId().isEmpty());
         assertEquals(
                 Optional.of(plan.rotationDeformers().get(0).deformerId()),

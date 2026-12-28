@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.plugin.virtualbonedeformer.baking.WarpDeformerBaker;
 import dev.turboism.plugin.virtualbonedeformer.export.IsolatedExportHostOperations;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
+import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneInheritMode;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneTransform;
 import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
@@ -19,11 +20,18 @@ import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -54,6 +62,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -479,6 +488,89 @@ final class VirtualBoneDeformerPluginTest {
     }
 
     @Test
+    void projectOpenRecognizesPrefixedDeformersIsolatesRegularOnesAndSyncsTreesAndOverlay() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-prefix-recognition";
+        final List<Deformer> projectDeformers = List.of(
+                fakeDeformer(
+                        WarpDeformer.class,
+                        "D_WARP_BODY",
+                        "BodyWarp",
+                        Optional.empty(),
+                        Optional.of(new PartId("PartBody"))),
+                fakeDeformer(
+                        WarpDeformer.class,
+                        "turboism_bone_deformer_tail_root",
+                        "TailRoot",
+                        Optional.of("D_WARP_BODY"),
+                        Optional.of(new PartId("PartTail"))),
+                fakeDeformer(
+                        WarpDeformer.class,
+                        "turboism_bone_deformer_tail_tip",
+                        "TailTip",
+                        Optional.of("turboism_bone_deformer_tail_root"),
+                        Optional.of(new PartId("PartTail"))));
+
+        final TestHarness harness = new TestHarness(storage, modelGuid, projectDeformers);
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        assertEquals(
+                Set.of("turboism_bone_deformer_tail_root", "turboism_bone_deformer_tail_tip"),
+                plugin.recognizedProjectBoneDeformerIds(modelGuid));
+        assertTrue(VirtualBoneDeformerPlugin.isRecognizedBoneDeformerId("turboism_bone_deformer_tail_root"));
+        assertFalse(VirtualBoneDeformerPlugin.isRecognizedBoneDeformerId("D_WARP_BODY"));
+
+        // Recovered rig appears in both Parts tree and Deformer tree with native parent/child hierarchy intact.
+        assertEquals(1, plugin.rigsForModel(modelGuid).size());
+        assertEquals(2, harness.upsertedObjects.size());
+        assertEquals(2, harness.upsertedDeformerObjects.size());
+
+        final VirtualBoneRig recovered = plugin.rigsForModel(modelGuid).get(0);
+        final String rootNodeId = VirtualBoneDeformerPlugin.encodeNodeId(recovered.rigId(), "tail_root");
+        final String tipNodeId = VirtualBoneDeformerPlugin.encodeNodeId(recovered.rigId(), "tail_tip");
+        final DeformerTreeCustomObject rootDeformerNode =
+                harness.upsertedDeformerObjects.get(modelGuid + "|" + rootNodeId);
+        final DeformerTreeCustomObject tipDeformerNode =
+                harness.upsertedDeformerObjects.get(modelGuid + "|" + tipNodeId);
+        assertNotNull(rootDeformerNode);
+        assertNotNull(tipDeformerNode);
+        assertEquals(Optional.of("D_WARP_BODY"), rootDeformerNode.parentNativeDeformerGuid());
+        assertEquals(Optional.of(rootNodeId), tipDeformerNode.parentObjectId());
+        assertTrue(rootDeformerNode.tooltip().contains("turboism_bone_deformer_tail_root"));
+
+        // Selecting the native turboism_bone_deformer_tail_tip deformer highlights that bone in the canvas overlay.
+        final SelectionSummary selection = new SelectionSummary(
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(),
+                List.of(),
+                List.of(new DeformerId("turboism_bone_deformer_tail_tip")),
+                List.of());
+        plugin.onSelectionChanged(new SelectionChangedEvent(SelectionSummary.empty(), selection));
+        final BoneOverlayScene scene = plugin.overlaySceneForModel(modelGuid).orElseThrow();
+        final BoneOverlayScene.BoneShape tipShape = scene.bones().stream()
+                .filter(shape -> shape.boneId().equals("tail_tip"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(tipShape.selected());
+        assertEquals(Optional.of("turboism_bone_deformer_tail_tip"), tipShape.backingDeformerId());
+
+        // Creating a new rig via registered action creates a backing WarpDeformer with turboism_bone_deformer_ prefix.
+        assertNotNull(harness.registeredActions.get(VirtualBoneDeformerPlugin.ACTION_CREATE_RIG));
+        harness.registeredActions
+                .get(VirtualBoneDeformerPlugin.ACTION_CREATE_RIG)
+                .handler()
+                .accept(null);
+        assertEquals(1, harness.createdWarpIds.size());
+        assertTrue(BoneDeformerIdentity.isBoneDeformerId(harness.createdWarpIds.get(0)));
+
+        plugin.disable();
+    }
+
+    @Test
     void productionSourcesContainZeroTimersOrPollingLoops() throws IOException {
         final Path mainSrc = Path.of("src/main/java");
         final List<String> forbiddenTokens = List.of(
@@ -502,20 +594,65 @@ final class VirtualBoneDeformerPluginTest {
         }
     }
 
+    private static Deformer fakeDeformer(
+            final Class<? extends Deformer> iface,
+            final String id,
+            final String name,
+            final Optional<String> parentDeformerId,
+            final Optional<PartId> parentPartId) {
+        return (Deformer) Proxy.newProxyInstance(
+                iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> switch (method.getName()) {
+                    case "id" -> new DeformerId(id);
+                    case "name" -> name;
+                    case "parentDeformerId" -> parentDeformerId.map(DeformerId::new);
+                    case "parentPartId" -> parentPartId;
+                    case "visible" -> true;
+                    case "locked" -> false;
+                    default -> null;
+                });
+    }
+
     private static final class TestHarness {
         final Map<String, PartsTreeCustomObject> upsertedObjects = new LinkedHashMap<>();
         final Map<String, DeformerTreeCustomObject> upsertedDeformerObjects = new LinkedHashMap<>();
+        final Map<String, ActionRegistry.Action> registeredActions = new LinkedHashMap<>();
+        final List<String> createdWarpIds = new ArrayList<>();
         final List<OverlayContribution> overlays = new ArrayList<>();
         final AtomicReference<PartsTreeCustomObjectType> registeredType = new AtomicReference<>();
         final AtomicReference<DeformerTreeCustomObjectType> registeredDeformerType = new AtomicReference<>();
         final PluginContext context;
 
         TestHarness(final PluginStorage storage, final String activeModelGuid) {
+            this(storage, activeModelGuid, List.of());
+        }
+
+        TestHarness(final PluginStorage storage, final String activeModelGuid, final List<Deformer> projectDeformers) {
             final DisposableScope scope = new DisposableScope();
+            final Deformers deformers = (Deformers) Proxy.newProxyInstance(
+                    Deformers.class.getClassLoader(),
+                    new Class<?>[] {Deformers.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "all" -> projectDeformers;
+                        case "createWarp" ->
+                            (WarpDeformer) Proxy.newProxyInstance(
+                                    WarpDeformer.class.getClassLoader(),
+                                    new Class<?>[] {WarpDeformer.class},
+                                    (wp, wm, wa) -> {
+                                        if ("setId".equals(wm.getName()) && wa != null && wa.length == 1) {
+                                            createdWarpIds.add(((DeformerId) wa[0]).value());
+                                        }
+                                        return null;
+                                    });
+                        default -> null;
+                    });
             final CubismModel model = (CubismModel) Proxy.newProxyInstance(
                     CubismModel.class.getClassLoader(),
                     new Class<?>[] {CubismModel.class},
-                    (proxy, method, args) -> "id".equals(method.getName()) ? new ModelId(activeModelGuid) : null);
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "id" -> new ModelId(activeModelGuid);
+                        case "deformers" -> deformers;
+                        default -> null;
+                    });
             final CubismModelAccess modelAccess = () -> model;
             final CubismFacade cubism = (CubismFacade) Proxy.newProxyInstance(
                     CubismFacade.class.getClassLoader(),
@@ -574,7 +711,10 @@ final class VirtualBoneDeformerPluginTest {
                     });
 
             final ContextMenuRegistry contextMenus = contribution -> () -> {};
-            final ActionRegistry actions = (id, action) -> () -> {};
+            final ActionRegistry actions = (id, action) -> {
+                registeredActions.put(id, action);
+                return () -> registeredActions.remove(id);
+            };
 
             this.context = (PluginContext) Proxy.newProxyInstance(
                     PluginContext.class.getClassLoader(),

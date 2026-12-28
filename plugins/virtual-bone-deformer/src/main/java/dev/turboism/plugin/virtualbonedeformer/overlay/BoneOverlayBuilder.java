@@ -58,7 +58,14 @@ public final class BoneOverlayBuilder {
             final boolean isSelected = selected.contains(bone.boneId());
 
             shapes.add(new BoneOverlayScene.BoneShape(
-                    rig.rigId(), bone.boneId(), origin, tip, outline, isSelected, bone.locked()));
+                    rig.rigId(),
+                    bone.boneId(),
+                    origin,
+                    tip,
+                    outline,
+                    isSelected,
+                    bone.locked(),
+                    bone.backingDeformerId()));
 
             if (!bone.locked()) {
                 handles.add(new BoneOverlayScene.ManipulationHandle(

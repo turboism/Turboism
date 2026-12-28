@@ -102,6 +102,7 @@ final class VirtualBoneInspectorView {
                 .orElse("Root");
         final String childrenSummary =
                 String.valueOf(bone.childNativeObjectGuids().size());
+        final String backingDeformerLabel = bone.backingDeformerId().orElse("-");
         return PanelView.collapsibleSection(
                 i18n.text("inspector.section.basic"),
                 true,
@@ -115,7 +116,8 @@ final class VirtualBoneInspectorView {
                         currentMethod.name(),
                         ACTION_SET_SKINNING_METHOD),
                 PanelView.text(i18n.text("inspector.field.parent") + ": " + parentLabel, true),
-                PanelView.text(i18n.text("inspector.field.native_children") + ": " + childrenSummary, true));
+                PanelView.text(i18n.text("inspector.field.native_children") + ": " + childrenSummary, true),
+                PanelView.text(i18n.text("inspector.field.backing_deformer_id") + ": " + backingDeformerLabel, true));
     }
 
     private static PanelView buildTransformSection(final BoneDefinition bone, final PluginLocalization i18n) {

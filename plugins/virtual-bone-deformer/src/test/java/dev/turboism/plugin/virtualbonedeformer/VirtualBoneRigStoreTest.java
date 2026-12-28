@@ -47,7 +47,10 @@ final class VirtualBoneRigStoreTest {
                 BoneInheritMode.NORMAL,
                 true,
                 false,
-                List.of("guid-warp-1"));
+                List.of("guid-warp-1"),
+                Optional.empty(),
+                List.of(),
+                Optional.of("turboism_bone_deformer_root"));
         final BoneDefinition child = new BoneDefinition(
                 "child",
                 "Child",

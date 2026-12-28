@@ -19,6 +19,8 @@ import java.util.Optional;
  * @param linkedTargetGuids native Cubism object GUIDs associated with this bone in the Parts tree
  * @param parentNativeDeformerGuid optional native Cubism deformer GUID acting as this bone's parent in the Deformer tree
  * @param childNativeObjectGuids native Cubism deformer/ArtMesh/ArtPath GUIDs nested beneath this bone in the Deformer tree
+ * @param backingDeformerId optional native Cubism backing deformer ID (typically prefixed with
+ *     {@link BoneDeformerIdentity#DEFORMER_ID_PREFIX}) linking this bone to a project deformer
  */
 public record BoneDefinition(
         String boneId,
@@ -32,11 +34,12 @@ public record BoneDefinition(
         boolean locked,
         List<String> linkedTargetGuids,
         Optional<String> parentNativeDeformerGuid,
-        List<String> childNativeObjectGuids) {
+        List<String> childNativeObjectGuids,
+        Optional<String> backingDeformerId) {
 
     /**
      * Backward-compatible 10-argument constructor defaulting Deformer tree native parent/child
-     * links to empty.
+     * links and backing deformer ID to empty.
      *
      * @param boneId stable unique identifier within the rig
      * @param name human-readable bone name displayed in the Parts/Deformer trees and canvas overlay
@@ -72,7 +75,53 @@ public record BoneDefinition(
                 locked,
                 linkedTargetGuids,
                 Optional.empty(),
-                List.of());
+                List.of(),
+                Optional.empty());
+    }
+
+    /**
+     * Backward-compatible 12-argument constructor defaulting {@code backingDeformerId} to empty.
+     *
+     * @param boneId stable unique identifier within the rig
+     * @param name human-readable bone name displayed in the Parts/Deformer trees and canvas overlay
+     * @param parentBoneId optional parent bone identifier
+     * @param length bone visual and IK segment length in canvas units (non-negative)
+     * @param restTransform local bind/rest transform relative to parent
+     * @param poseTransform additive local pose delta applied on top of {@code restTransform}
+     * @param inheritMode Spine 2D transform inheritance mode
+     * @param visible whether the bone overlay and tree visibility toggle are shown
+     * @param locked whether interactive manipulation is locked
+     * @param linkedTargetGuids native Cubism object GUIDs associated with this bone in the Parts tree
+     * @param parentNativeDeformerGuid optional native Cubism deformer GUID acting as parent in the Deformer tree
+     * @param childNativeObjectGuids native Cubism deformer/ArtMesh/ArtPath GUIDs nested beneath this bone
+     */
+    public BoneDefinition(
+            final String boneId,
+            final String name,
+            final Optional<String> parentBoneId,
+            final double length,
+            final BoneTransform restTransform,
+            final BoneTransform poseTransform,
+            final BoneInheritMode inheritMode,
+            final boolean visible,
+            final boolean locked,
+            final List<String> linkedTargetGuids,
+            final Optional<String> parentNativeDeformerGuid,
+            final List<String> childNativeObjectGuids) {
+        this(
+                boneId,
+                name,
+                parentBoneId,
+                length,
+                restTransform,
+                poseTransform,
+                inheritMode,
+                visible,
+                locked,
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids,
+                Optional.empty());
     }
 
     /**
@@ -90,6 +139,7 @@ public record BoneDefinition(
      * @param linkedTargetGuids native Cubism object GUIDs associated with this bone in the Parts tree
      * @param parentNativeDeformerGuid optional native Cubism deformer GUID acting as parent in the Deformer tree
      * @param childNativeObjectGuids native Cubism deformer/ArtMesh/ArtPath GUIDs nested beneath this bone
+     * @param backingDeformerId optional native Cubism backing deformer ID
      */
     public BoneDefinition {
         if (boneId == null || boneId.isBlank()) {
@@ -115,6 +165,10 @@ public record BoneDefinition(
             throw new IllegalArgumentException("parentNativeDeformerGuid must not be blank when present");
         }
         childNativeObjectGuids = List.copyOf(Objects.requireNonNull(childNativeObjectGuids, "childNativeObjectGuids"));
+        backingDeformerId = Objects.requireNonNull(backingDeformerId, "backingDeformerId");
+        if (backingDeformerId.isPresent() && backingDeformerId.get().isBlank()) {
+            throw new IllegalArgumentException("backingDeformerId must not be blank when present");
+        }
     }
 
     /**
@@ -136,7 +190,8 @@ public record BoneDefinition(
                 locked,
                 linkedTargetGuids,
                 parentNativeDeformerGuid,
-                childNativeObjectGuids);
+                childNativeObjectGuids,
+                backingDeformerId);
     }
 
     /**
@@ -158,7 +213,8 @@ public record BoneDefinition(
                 locked,
                 linkedTargetGuids,
                 parentNativeDeformerGuid,
-                childNativeObjectGuids);
+                childNativeObjectGuids,
+                backingDeformerId);
     }
 
     /**
@@ -180,7 +236,8 @@ public record BoneDefinition(
                 newLocked,
                 linkedTargetGuids,
                 parentNativeDeformerGuid,
-                childNativeObjectGuids);
+                childNativeObjectGuids,
+                backingDeformerId);
     }
 
     /**
@@ -202,7 +259,8 @@ public record BoneDefinition(
                 locked,
                 linkedTargetGuids,
                 parentNativeDeformerGuid,
-                childNativeObjectGuids);
+                childNativeObjectGuids,
+                backingDeformerId);
     }
 
     /**
@@ -224,7 +282,8 @@ public record BoneDefinition(
                 locked,
                 linkedTargetGuids,
                 parentNativeDeformerGuid,
-                childNativeObjectGuids);
+                childNativeObjectGuids,
+                backingDeformerId);
     }
 
     /**
@@ -246,7 +305,8 @@ public record BoneDefinition(
                 locked,
                 newTargets,
                 parentNativeDeformerGuid,
-                childNativeObjectGuids);
+                childNativeObjectGuids,
+                backingDeformerId);
     }
 
     /**
@@ -268,7 +328,8 @@ public record BoneDefinition(
                 locked,
                 linkedTargetGuids,
                 parentNativeDeformerGuid,
-                childNativeObjectGuids);
+                childNativeObjectGuids,
+                backingDeformerId);
     }
 
     /**
@@ -290,7 +351,8 @@ public record BoneDefinition(
                 locked,
                 linkedTargetGuids,
                 newParentNativeDeformerGuid,
-                childNativeObjectGuids);
+                childNativeObjectGuids,
+                backingDeformerId);
     }
 
     /**
@@ -312,6 +374,31 @@ public record BoneDefinition(
                 locked,
                 linkedTargetGuids,
                 parentNativeDeformerGuid,
-                newChildNativeObjectGuids);
+                newChildNativeObjectGuids,
+                backingDeformerId);
+    }
+
+    /**
+     * Returns a copy with an updated backing deformer ID (typically prefixed with
+     * {@link BoneDeformerIdentity#DEFORMER_ID_PREFIX}).
+     *
+     * @param newBackingDeformerId replacement optional backing deformer ID
+     * @return updated bone definition
+     */
+    public BoneDefinition withBackingDeformerId(final Optional<String> newBackingDeformerId) {
+        return new BoneDefinition(
+                boneId,
+                name,
+                parentBoneId,
+                length,
+                restTransform,
+                poseTransform,
+                inheritMode,
+                visible,
+                locked,
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids,
+                newBackingDeformerId);
     }
 }

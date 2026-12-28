@@ -15,6 +15,7 @@ action.toggle_enabled
 inspector.action.bake
 inspector.action.compile
 inspector.action.reset
+inspector.field.backing_deformer_id
 inspector.field.damping
 inspector.field.enabled
 inspector.field.gravity

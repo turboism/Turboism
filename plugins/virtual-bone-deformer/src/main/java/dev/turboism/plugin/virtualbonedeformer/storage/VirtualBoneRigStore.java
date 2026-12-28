@@ -138,6 +138,8 @@ public final class VirtualBoneRigStore {
                     .append(quote(b.parentNativeDeformerGuid().orElse("")))
                     .append(", \"childNativeObjectGuids\": ");
             appendStringList(sb, b.childNativeObjectGuids());
+            sb.append(", \"backingDeformerId\": ")
+                    .append(quote(b.backingDeformerId().orElse("")));
             sb.append('}');
         }
         sb.append("],\n");
@@ -389,6 +391,7 @@ public final class VirtualBoneRigStore {
             if (item instanceof Map<?, ?> m) {
                 final String parentStr = str(m, "parentBoneId");
                 final String parentNativeStr = str(m, "parentNativeDeformerGuid");
+                final String backingDeformerStr = str(m, "backingDeformerId");
                 out.add(new BoneDefinition(
                         str(m, "boneId"),
                         str(m, "name"),
@@ -401,7 +404,8 @@ public final class VirtualBoneRigStore {
                         bool(m, "locked", false),
                         stringList(m.get("linkedTargetGuids")),
                         parentNativeStr.isBlank() ? Optional.empty() : Optional.of(parentNativeStr),
-                        stringList(m.get("childNativeObjectGuids"))));
+                        stringList(m.get("childNativeObjectGuids")),
+                        backingDeformerStr.isBlank() ? Optional.empty() : Optional.of(backingDeformerStr)));
             }
         }
         return out;
