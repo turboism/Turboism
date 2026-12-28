@@ -158,6 +158,8 @@ public final class ReviewedContractExtractorCli {
             throws IOException {
         final Path contractsDir =
                 projectRoot.resolve("runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts");
+        final Path shapesDir =
+                projectRoot.resolve("runtime/src/test/resources/dev/turboism/mapping/bytecode-contract-shapes");
         final List<String> allVersions = List.copyOf(inventories.keySet());
         int contractsUpdated = 0;
         int methodsUpdated = 0;
@@ -173,6 +175,7 @@ public final class ReviewedContractExtractorCli {
                         rawJson, contractPath.getFileName().toString());
                 final ObjectNode rootNode = (ObjectNode) MAPPER.readTree(rawJson);
                 final ObjectNode methodsNode = (ObjectNode) rootNode.get("methods");
+                final ObjectNode fixtureMethodsNode = MAPPER.createObjectNode();
                 boolean fileModified = false;
 
                 for (final Map.Entry<String, BytecodeContractTable.MethodContract> entry :
@@ -218,24 +221,33 @@ public final class ReviewedContractExtractorCli {
                     final List<String> supportedVersions = List.copyOf(shapeByVersion.keySet());
                     final List<String> baseShape =
                             shapeByVersion.get(supportedVersions.get(supportedVersions.size() - 1));
+                    final String baseSha256 = ReviewedMethodShape.digest(baseShape);
                     final ObjectNode methodNode = (ObjectNode) methodsNode.get(methodKey);
-                    methodNode.set("expectedShape", toStringArray(baseShape));
+                    methodNode.remove("expectedShape");
+                    methodNode.put("expectedShapeSha256", baseSha256);
+
+                    final ObjectNode fixtureMethodNode = MAPPER.createObjectNode();
+                    fixtureMethodNode.set("expectedShape", toStringArray(baseShape));
 
                     // Build per-version non-base shapes and merge into overrides cleanly.
                     final Map<String, List<String>> nonBaseByVersion = new LinkedHashMap<>();
+                    final Map<String, String> nonBaseDigestByVersion = new LinkedHashMap<>();
                     for (final String version : supportedVersions) {
                         final List<String> shape = shapeByVersion.get(version);
                         if (!shape.equals(baseShape)) {
                             nonBaseByVersion.put(version, shape);
+                            nonBaseDigestByVersion.put(version, ReviewedMethodShape.digest(shape));
                         }
                     }
 
                     if (!nonBaseByVersion.isEmpty()) {
-                        applyVersionedOverrides(methodNode, allVersions, nonBaseByVersion, "expectedShape");
+                        applyVersionedDigestOverrides(methodNode, allVersions, nonBaseDigestByVersion);
+                        applyVersionedOverrides(fixtureMethodNode, allVersions, nonBaseByVersion, "expectedShape");
                     }
+                    fixtureMethodsNode.set(methodKey, fixtureMethodNode);
                     fileModified = true;
                     methodsUpdated++;
-                    System.out.println("Extracted expectedShape for "
+                    System.out.println("Extracted expectedShapeSha256 + fixture for "
                             + contractId
                             + "#"
                             + methodKey
@@ -251,7 +263,13 @@ public final class ReviewedContractExtractorCli {
                 if (fileModified) {
                     contractsUpdated++;
                     if (write) {
-                        writePrettyJson(contractPath, rootNode);
+                        if (!fixtureMethodsNode.isEmpty()) {
+                            final Path fixturePath = shapesDir.resolve(contractId + ".json");
+                            final ObjectNode fixtureRoot =
+                                    BytecodeContractShapeFixtures.buildFixtureDocument(contractId, fixtureMethodsNode);
+                            BytecodeContractShapeFixtures.writeJsonAtomicallyIfChanged(fixturePath, fixtureRoot);
+                        }
+                        BytecodeContractShapeFixtures.writeJsonAtomicallyIfChanged(contractPath, rootNode);
                     }
                 }
             }
@@ -265,7 +283,7 @@ public final class ReviewedContractExtractorCli {
                         .toList();
             }
             final BytecodeContractJarVerifier.VerificationResult result =
-                    BytecodeContractJarVerifier.verifyInventories(inventories, allContractFiles);
+                    BytecodeContractJarVerifier.verifyInventories(inventories, allContractFiles, shapesDir);
             if (!result.isSuccess()) {
                 throw new IllegalStateException(result.formatFailureSummary());
             }
@@ -292,6 +310,51 @@ public final class ReviewedContractExtractorCli {
                 + methodsUpdated
                 + ", write="
                 + write);
+    }
+
+    private static void applyVersionedDigestOverrides(
+            final ObjectNode targetNode,
+            final List<String> allVersions,
+            final Map<String, String> nonBaseDigestsByVersion) {
+        final Map<String, ObjectNode> existingPatchByVersion = new LinkedHashMap<>();
+        final JsonNode existingOverrides = targetNode.get("overrides");
+        if (existingOverrides != null && existingOverrides.isObject()) {
+            for (final String version : allVersions) {
+                ObjectNode merged = null;
+                final Iterator<Map.Entry<String, JsonNode>> it = existingOverrides.fields();
+                while (it.hasNext()) {
+                    final Map.Entry<String, JsonNode> ov = it.next();
+                    if (!matchesVersionSpec(version, ov.getKey())) {
+                        continue;
+                    }
+                    if (ov.getValue() == null || ov.getValue().isNull()) {
+                        merged = null;
+                        existingPatchByVersion.put(version, null);
+                        continue;
+                    }
+                    if (ov.getValue().isObject()) {
+                        if (merged == null) {
+                            merged = MAPPER.createObjectNode();
+                        }
+                        final ObjectNode copy = (ObjectNode) ov.getValue().deepCopy();
+                        copy.remove("expectedShape");
+                        copy.remove("expectedShapeSha256");
+                        merged.setAll(copy);
+                    }
+                }
+                if (merged != null && !merged.isEmpty()) {
+                    existingPatchByVersion.put(version, merged);
+                }
+            }
+        }
+        for (final Map.Entry<String, String> e : nonBaseDigestsByVersion.entrySet()) {
+            final ObjectNode patch =
+                    existingPatchByVersion.computeIfAbsent(e.getKey(), ignored -> MAPPER.createObjectNode());
+            if (patch != null) {
+                patch.put("expectedShapeSha256", e.getValue());
+            }
+        }
+        writeGroupedOverrides(targetNode, allVersions, existingPatchByVersion);
     }
 
     private static void applyVersionedOverrides(
@@ -339,6 +402,13 @@ public final class ReviewedContractExtractorCli {
             }
         }
 
+        writeGroupedOverrides(targetNode, allVersions, existingPatchByVersion);
+    }
+
+    private static void writeGroupedOverrides(
+            final ObjectNode targetNode,
+            final List<String> allVersions,
+            final Map<String, ObjectNode> existingPatchByVersion) {
         // Re-group contiguous identical patches into compact range keys.
         final ObjectNode rebuiltOverrides = MAPPER.createObjectNode();
         int idx = 0;
@@ -370,6 +440,8 @@ public final class ReviewedContractExtractorCli {
         }
         if (!rebuiltOverrides.isEmpty()) {
             targetNode.set("overrides", rebuiltOverrides);
+        } else {
+            targetNode.remove("overrides");
         }
     }
 
