@@ -1,5 +1,5 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/graphics3d/GCamera", "com/live2d/graphics3d/component/GLineRenderer", "com/live2d/graphics3d/component/GMeshContainer", "com/live2d/graphics3d/component/GMeshRenderer", "com/live2d/graphics3d/component/GTransform", "com/live2d/graphics3d/entity/GEntity", "com/live2d/graphics3d/material/GMaterial", "@graphics3d.mesh.a", "com/live2d/graphics3d/shader/GShader", "com/live2d/graphics3d/type/GMatrix44", "@graphics3d.type.a" ]
+  "default": [ "@graphics3d.GCamera", "@graphics3d.component.GLineRenderer", "@graphics3d.component.GMeshContainer", "@graphics3d.component.GMeshRenderer", "@graphics3d.component.GTransform", "@graphics3d.entity.GEntity", "@graphics3d.material.GMaterial", "@graphics3d.mesh.a", "@graphics3d.shader.GShader", "@graphics3d.type.GMatrix44", "@graphics3d.type.a" ]
 }

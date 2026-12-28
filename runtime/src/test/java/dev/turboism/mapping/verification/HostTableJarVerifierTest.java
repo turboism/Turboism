@@ -2270,7 +2270,11 @@ final class HostTableJarVerifierTest {
                 {
                   "format": "turboism.host-class-catalog/v1",
                   "schemaVersion": 1,
-                  "symbols": {}
+                  "symbols": {
+                    "cubism.doc.model.CModel": {
+                      "default": "com/live2d/cubism/doc/model/CModel"
+                    }
+                  }
                 }
                 """);
         final Path targetDir = tempDir.resolve("target-classes");
@@ -2284,10 +2288,10 @@ final class HostTableJarVerifierTest {
                   "format": "turboism.host-table/v2",
                   "schemaVersion": 2,
                   "supportedSince": "5.3.05",
-                  "default": ["com/live2d/cubism/Sample"],
+                  "default": ["@cubism.doc.model.CModel"],
                   "values": {
                     "default": {
-                      "sampleOwner": "com/live2d/cubism/Sample",
+                      "sampleOwner": "@cubism.doc.model.CModel",
                       "alphaMethod": "run",
                       "unmatchedMethod": "extra",
                       "noDescMethod": "ping"
@@ -2302,7 +2306,7 @@ final class HostTableJarVerifierTest {
                   "schemaVersion": 1,
                   "supportedSince": "5.3.05",
                   "classes": {
-                    "sample": "com/live2d/cubism/Sample"
+                    "sample": "@cubism.doc.model.CModel"
                   },
                   "bindings": {
                     "alpha": {
@@ -2374,7 +2378,7 @@ final class HostTableJarVerifierTest {
                   "schemaVersion": 1,
                   "supportedSince": "5.3.05",
                   "classes": {
-                    "cModel": "com/live2d/cubism/doc/model/CModel"
+                    "cModel": "@cubism.doc.model.CModel"
                   },
                   "bindings": {
                     "getSource": {
@@ -2393,7 +2397,7 @@ final class HostTableJarVerifierTest {
                   "schemaVersion": 1,
                   "supportedSince": "5.3.05",
                   "classes": {
-                    "cModel": "com/live2d/cubism/doc/model/CModel"
+                    "cModel": "@cubism.doc.model.CModel"
                   },
                   "bindings": {
                     "getSource": {

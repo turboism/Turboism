@@ -124,6 +124,12 @@ public final class ReviewedResourceTable {
     /** Prefix marking a symbolic reference into the canonical host-class catalog. */
     private static final char SYMBOL_REF_PREFIX = '@';
 
+    /** Prefix marking a binary (dot-separated) symbolic reference into the canonical host-class catalog. */
+    private static final String BINARY_SYMBOL_REF_PREFIX = "@binary:";
+
+    /** Delimiter starting an embedded internal-name catalog reference inside a value string. */
+    private static final String EMBEDDED_SYMBOL_REF_START = "@{";
+
     /** Parsed tables keyed by resource base name; values are deeply immutable. */
     private static final Map<String, Table> CACHE = new ConcurrentHashMap<>();
 
@@ -782,11 +788,109 @@ public final class ReviewedResourceTable {
             }
         }
         final Map<String, Map<String, String>> resolved = new LinkedHashMap<>();
+        Map<String, Map<String, String>> catalog = null;
         for (final String version : reviewed) {
-            final Map<String, String> values = expandedOverrides.get(version);
-            resolved.put(version, values != null ? values : defaults);
+            final Map<String, String> raw = expandedOverrides.get(version);
+            final Map<String, String> rawMap = raw != null ? raw : defaults;
+            if (containsValueSymbolRef(rawMap)) {
+                if (catalog == null) {
+                    catalog = hostClassCatalog(reviewed);
+                }
+                resolved.put(version, resolveValueSymbolRefs(rawMap, version, catalog, source));
+            } else {
+                resolved.put(version, rawMap);
+            }
         }
         return Collections.unmodifiableMap(resolved);
+    }
+
+    private static boolean containsValueSymbolRef(final Map<String, String> rawMap) {
+        for (final String value : rawMap.values()) {
+            if (value != null && value.indexOf(SYMBOL_REF_PREFIX) >= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Map<String, String> resolveValueSymbolRefs(
+            final Map<String, String> rawMap,
+            final String version,
+            final Map<String, Map<String, String>> catalog,
+            final String source) {
+        final Map<String, String> expanded = new LinkedHashMap<>(rawMap.size());
+        for (final Map.Entry<String, String> entry : rawMap.entrySet()) {
+            final String raw = entry.getValue();
+            if (raw == null || raw.indexOf(SYMBOL_REF_PREFIX) < 0) {
+                expanded.put(entry.getKey(), raw);
+                continue;
+            }
+            final String resolvedValue = resolveSingleValueSymbolRef(raw, version, catalog, source);
+            if (resolvedValue != null) {
+                expanded.put(entry.getKey(), resolvedValue);
+            }
+        }
+        return Collections.unmodifiableMap(expanded);
+    }
+
+    private static String resolveSingleValueSymbolRef(
+            final String raw,
+            final String version,
+            final Map<String, Map<String, String>> catalog,
+            final String source) {
+        if (raw.startsWith(BINARY_SYMBOL_REF_PREFIX)) {
+            final String symbolId = raw.substring(BINARY_SYMBOL_REF_PREFIX.length());
+            final String resolvedClass = lookupCatalogSymbol(symbolId, raw, version, catalog, source);
+            return resolvedClass == null ? null : resolvedClass.replace('/', '.');
+        }
+        if (raw.charAt(0) == SYMBOL_REF_PREFIX && !raw.startsWith(EMBEDDED_SYMBOL_REF_START)) {
+            final String symbolId = raw.substring(1);
+            return lookupCatalogSymbol(symbolId, raw, version, catalog, source);
+        }
+        final int firstEmbedded = raw.indexOf(EMBEDDED_SYMBOL_REF_START);
+        if (firstEmbedded < 0) {
+            return raw;
+        }
+        final StringBuilder sb = new StringBuilder(raw.length() + 32);
+        int cursor = 0;
+        while (cursor < raw.length()) {
+            final int start = raw.indexOf(EMBEDDED_SYMBOL_REF_START, cursor);
+            if (start < 0) {
+                sb.append(raw, cursor, raw.length());
+                break;
+            }
+            sb.append(raw, cursor, start);
+            final int end = raw.indexOf('}', start + EMBEDDED_SYMBOL_REF_START.length());
+            if (end < 0) {
+                throw new IllegalStateException(
+                        "unterminated host class catalog symbol reference in '" + raw + "' of " + source);
+            }
+            final String symbolId = raw.substring(start + EMBEDDED_SYMBOL_REF_START.length(), end);
+            final String token = raw.substring(start, end + 1);
+            final String resolvedClass = lookupCatalogSymbol(symbolId, token, version, catalog, source);
+            if (resolvedClass == null) {
+                return null;
+            }
+            sb.append(resolvedClass);
+            cursor = end + 1;
+        }
+        return sb.toString();
+    }
+
+    private static String lookupCatalogSymbol(
+            final String symbolId,
+            final String rawToken,
+            final String version,
+            final Map<String, Map<String, String>> catalog,
+            final String source) {
+        if (symbolId.isBlank()) {
+            throw new IllegalStateException("blank host class catalog symbol reference in " + source);
+        }
+        final Map<String, String> byVersion = catalog.get(symbolId);
+        if (byVersion == null) {
+            throw new IllegalStateException("unknown host class catalog symbol '" + rawToken + "' in " + source);
+        }
+        return byVersion.get(version);
     }
 
     private static List<String> expandSelector(
