@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -1037,6 +1038,158 @@ final class BytecodeContractJarVerifierTest {
                 summary.contains("com/live2d/cubism/TamperTarget.calc(II)I expectedShape mismatch at index 3"),
                 summary);
         assertTrue(summary.contains("expected=op:96, observed=op:100"), summary);
+    }
+
+    @Test
+    void verifiesExpectedShapeDigestAndVersionOverridesAndDetectsTampering() throws Exception {
+        final String owner = "com/live2d/cubism/DigestHost";
+        final byte[] v52Bytes = generateIntReturningClass(owner, "compute", Opcodes.ICONST_1);
+        final byte[] v53Bytes = generateIntReturningClass(owner, "compute", Opcodes.ICONST_2);
+        final byte[] tamperedV53Bytes = generateIntReturningClass(owner, "compute", Opcodes.ICONST_3);
+
+        final List<String> v52Shape = ReviewedMethodShape.read(v52Bytes, owner, "compute", "()I");
+        final List<String> v53Shape = ReviewedMethodShape.read(v53Bytes, owner, "compute", "()I");
+        final String v52Digest = BytecodeContractTable.computeShapeDigest(v52Shape);
+        final String v53Digest = BytecodeContractTable.computeShapeDigest(v53Shape);
+
+        final String contractJson = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "digest-sample",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.2-5.3",
+                  "methods": {
+                    "compute": {
+                      "owner": "com/live2d/cubism/DigestHost",
+                      "method": "compute",
+                      "descriptor": "()I",
+                      "expectedShapeDigest": "%s",
+                      "overrides": {
+                        "5.2.00": {
+                          "expectedShapeDigest": "%s"
+                        }
+                      }
+                    }
+                  }
+                }
+                """.formatted(v53Digest, v52Digest);
+        final Path contractFile = writeFile("digest-sample.json", contractJson);
+
+        final Map<String, HostTableJarVerifier.JarInventory> validJars = Map.of(
+                "5.2.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(Set.of(owner), Map.of(owner, v52Bytes)),
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(Set.of(owner), Map.of(owner, v53Bytes)));
+        final var validResult = BytecodeContractJarVerifier.verifyInventories(validJars, List.of(contractFile));
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+        assertTrue(validResult.missingExpectedShapeEntries().isEmpty());
+
+        final Map<String, HostTableJarVerifier.JarInventory> tamperedJars = Map.of(
+                "5.2.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(Set.of(owner), Map.of(owner, v52Bytes)),
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of(owner), Map.of(owner, tamperedV53Bytes)));
+        final var tamperedResult = BytecodeContractJarVerifier.verifyInventories(tamperedJars, List.of(contractFile));
+        assertFalse(tamperedResult.isSuccess());
+        final String summary = tamperedResult.formatFailureSummary();
+        assertTrue(summary.contains("expectedShapeDigest mismatch"), summary);
+        assertTrue(summary.contains(v53Digest), summary);
+
+        // ReviewedMethodShape.resolveExpected compatibility with expectedShapeDigest
+        final BytecodeContractTable.MethodContract parsedMethod =
+                BytecodeContractTable.parse(contractJson, "digest-sample.json").method("compute");
+        assertEquals(v53Shape, ReviewedMethodShape.resolveExpected(parsedMethod, v53Bytes, owner, "compute", "()I"));
+        assertEquals(v52Shape, ReviewedMethodShape.resolveExpected(parsedMethod, v52Bytes, owner, "compute", "()I"));
+        assertEquals(
+                null, ReviewedMethodShape.resolveExpected(parsedMethod, tamperedV53Bytes, owner, "compute", "()I"));
+        assertEquals(null, ReviewedMethodShape.resolveExpected(parsedMethod, null, owner, "compute", "()I"));
+    }
+
+    @Test
+    void rejectsMalformedOrConflictingExpectedShapeDigestAtParseTime() {
+        final String malformedDigest = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "bad-digest",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "m": {
+                      "owner": "com/live2d/cubism/Host",
+                      "method": "m",
+                      "descriptor": "()V",
+                      "expectedShapeDigest": "sha256:not-a-valid-hex-digest"
+                    }
+                  }
+                }
+                """;
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class, () -> BytecodeContractTable.parse(malformedDigest, "bad-digest.json"));
+
+        final String conflictingBase = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "conflict-digest",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "m": {
+                      "owner": "com/live2d/cubism/Host",
+                      "method": "m",
+                      "descriptor": "()V",
+                      "expectedShape": ["access:1", "op:177"],
+                      "expectedShapeDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                    }
+                  }
+                }
+                """;
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> BytecodeContractTable.parse(conflictingBase, "conflict-digest.json"));
+
+        final String conflictingOverride = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "conflict-override",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "m": {
+                      "owner": "com/live2d/cubism/Host",
+                      "method": "m",
+                      "descriptor": "()V",
+                      "overrides": {
+                        "5.3.05": {
+                          "expectedShape": ["access:1", "op:177"],
+                          "expectedShapeDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                        }
+                      }
+                    }
+                  }
+                }
+                """;
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> BytecodeContractTable.parse(conflictingOverride, "conflict-override.json"));
+    }
+
+    private static byte[] generateIntReturningClass(
+            final String internalName, final String methodName, final int constOpcode) {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        final var mv = writer.visitMethod(Opcodes.ACC_PUBLIC, methodName, "()I", null, null);
+        mv.visitCode();
+        mv.visitInsn(constOpcode);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitMaxs(1, 1);
+        mv.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {

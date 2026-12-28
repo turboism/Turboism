@@ -41,6 +41,7 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             "hostSlots",
             "scratchSlots",
             "expectedShape",
+            "expectedShapeDigest",
             "overrides");
     private static final Set<String> ALLOWED_OVERRIDE_FIELDS = Set.of(
             "owner",
@@ -52,7 +53,8 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             "referencedCallees",
             "hostSlots",
             "scratchSlots",
-            "expectedShape");
+            "expectedShape",
+            "expectedShapeDigest");
     private static final Set<String> ALLOWED_ACCESS_FLAGS = Set.of(
             "public",
             "private",
@@ -293,6 +295,11 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                 && !node.get("expectedShape").isEmpty()) {
             return false;
         }
+        if (node.has("expectedShapeDigest")
+                && node.get("expectedShapeDigest").isTextual()
+                && !node.get("expectedShapeDigest").asText().isBlank()) {
+            return false;
+        }
         return true;
     }
 
@@ -380,8 +387,22 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
         if (node.has("scratchSlots") && !node.get("scratchSlots").isNull()) {
             validateScratchSlots(node.get("scratchSlots"), path + ".scratchSlots", errors, source);
         }
-        if (node.has("expectedShape") && !node.get("expectedShape").isNull()) {
+        final boolean hasExpectedShape =
+                node.has("expectedShape") && !node.get("expectedShape").isNull();
+        final boolean hasExpectedShapeDigest = node.has("expectedShapeDigest")
+                && !node.get("expectedShapeDigest").isNull();
+        if (hasExpectedShape && hasExpectedShapeDigest) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_SHAPE",
+                    "cannot declare both expectedShape and expectedShapeDigest",
+                    path + ".expectedShapeDigest",
+                    source));
+        }
+        if (hasExpectedShape) {
             validateExpectedShape(node.get("expectedShape"), path + ".expectedShape", errors, source);
+        }
+        if (hasExpectedShapeDigest) {
+            validateExpectedShapeDigest(node.get("expectedShapeDigest"), path + ".expectedShapeDigest", errors, source);
         }
         if (!isOverride && node.has("overrides") && !node.get("overrides").isNull()) {
             final JsonNode overrides = node.get("overrides");
@@ -701,6 +722,17 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                         path + "[" + i + "]",
                         source));
             }
+        }
+    }
+
+    private void validateExpectedShapeDigest(
+            final JsonNode node, final String path, final List<SchemaValidationError> errors, final String source) {
+        if (!node.isTextual() || !node.asText().matches("sha256:[0-9a-f]{64}")) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_SHAPE",
+                    "expectedShapeDigest must match sha256:<64 lowercase hex>",
+                    path,
+                    source));
         }
     }
 

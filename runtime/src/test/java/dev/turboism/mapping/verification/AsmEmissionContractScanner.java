@@ -75,17 +75,32 @@ final class AsmEmissionContractScanner {
     private static final String VISIT_METHOD_INSN_DESC = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V";
     private static final String VISIT_FIELD_INSN_DESC = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
     private static final String TURBOISM_SYNTHETIC_PREFIX = "turboism$";
-    private static final int CONSTANT_FIXPOINT_PASSES = 8;
+    private static final String LAMBDA_METAFACTORY = "java/lang/invoke/LambdaMetafactory";
+    private static final String TRANSFORM_METHOD_DESC =
+            "(Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/lang/Class;Ljava/security/ProtectionDomain;[B)[B";
+    private static final String MODULE_TRANSFORM_METHOD_DESC =
+            "(Ljava/lang/Module;Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/lang/Class;Ljava/security/ProtectionDomain;[B)[B";
+    private static final String CLASS_VISITOR_VISIT_DESC =
+            "(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V";
+    private static final String VISIT_TYPE_INSN_DESC = "(ILjava/lang/String;)V";
+    private static final String VISIT_FIELD_DESC =
+            "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lorg/objectweb/asm/FieldVisitor;";
+    private static final int CONSTANT_FIXPOINT_PASSES = 16;
     private static final int MAX_DOMAIN_SIZE = 64;
     private static final int MAX_CALL_CONTEXTS_PER_METHOD = 128;
+    private static final int MAX_ARRAY_LEN = 32;
+    private static final int MAX_STRING_REPEAT = 16;
 
     private static final List<String> HOST_OWNER_PREFIXES = List.of("com/live2d/", "jp/noids/");
     private static final List<String> NON_HOST_OWNER_PREFIXES = List.of(
             "java/", "javax/", "jdk/", "sun/", "com/sun/", "dev/turboism/", "org/objectweb/asm/", "kotlin/", "[");
 
     private static final Object UNKNOWN = new Object();
+    private static final Object UNSET = new Object();
     private static final Object NULL_VALUE = new Object();
     private static final Object NON_HOST_GENERATED_OWNER = new Object();
+    private static final Object CAPTURED_HOST_OPERAND = new Object();
+    private static final Object CAPTURED_CLASS_OWNER = new Object();
 
     private AsmEmissionContractScanner() {}
 
@@ -141,6 +156,9 @@ final class AsmEmissionContractScanner {
         }
     }
 
+    /** Multi-version string-set domain keyed by reviewed Cubism version (e.g. version-gated contract methods). */
+    private record VersionedStringDomain(Map<String, List<String>> byVersion) {}
+
     /** Finite set of concrete string candidates, optionally correlated via an origin tag. */
     private record StringDomain(Object originId, List<String> values) {
         Object simplified() {
@@ -159,6 +177,181 @@ final class AsmEmissionContractScanner {
 
     /** Tracks a {@code Class<?>} value whose internal name is represented by {@code ownerValue}. */
     private record ClassTypeValue(Object ownerValue) {}
+
+    /** Tracks a {@code String.equals}/{@code Objects.equals} check on a local slot for branch narrowing. */
+    private record LocalEqualsPredicate(int localSlot, Object expectedValue) {}
+
+    /** Tracks a {@code String.equals}/{@code Objects.equals} check on an instance field (e.g. {@code val$owner}). */
+    private record FieldEqualsPredicate(String fieldKey, Object expectedValue) {}
+
+    /**
+     * Concrete string value produced by narrowing a {@link #CAPTURED_HOST_OPERAND} local via an
+     * equality branch (never via {@code ASTORE}). Merging back with {@link #CAPTURED_HOST_OPERAND}
+     * at a join point safely widens back to {@link #CAPTURED_HOST_OPERAND}.
+     */
+    private record NarrowedCapturedString(Object baseSentinel, Object concreteValue) {}
+
+    /** Tracks a small fixed-element {@code List}/{@code Iterator} produced by {@code List.of(...)}. */
+    private record TrackedCollection(Object mergedElement) {}
+
+    /** Tracks a version-indexed {@code Type[]} produced by {@code Type.getArgumentTypes(VersionedString)}. */
+    private record VersionedTypeArray(Map<String, Type[]> byVersion) {}
+
+    /** Tracks a version-indexed {@code Type} read from a {@link VersionedTypeArray}. */
+    private record VersionedType(Map<String, Type> byVersion) {}
+
+    /** Tracks a correlated domain of {@code Type[]} produced by {@code Type.getArgumentTypes(StringDomain)}. */
+    private record DomainTypeArray(Object originId, List<Type[]> values) {}
+
+    /** Tracks a correlated domain of {@code Type} read from a {@link DomainTypeArray}. */
+    private record DomainType(Object originId, List<Type> values) {}
+
+    /** Tracks a small fixed-length array (e.g. {@code String[]}, {@code String[][]}, {@code Type[]}). */
+    private static final class TrackedArray {
+        private final String allocId;
+        private final Object[] elements;
+        private boolean tainted;
+
+        TrackedArray(final int length) {
+            this(null, new Object[length], false);
+        }
+
+        TrackedArray(final String allocId, final int length) {
+            this(allocId, new Object[length], false);
+        }
+
+        TrackedArray(final Object[] elements, final boolean tainted) {
+            this(null, elements, tainted);
+        }
+
+        TrackedArray(final String allocId, final Object[] elements, final boolean tainted) {
+            this.allocId = allocId;
+            this.elements = elements.clone();
+            this.tainted = tainted;
+        }
+
+        String allocId() {
+            return allocId;
+        }
+
+        int length() {
+            return elements.length;
+        }
+
+        void set(final Object indexVal, final Object value) {
+            if (indexVal instanceof Integer idx && idx >= 0 && idx < elements.length) {
+                elements[idx] = elements[idx] == null ? value : joinValues(elements[idx], value);
+            } else {
+                tainted = true;
+            }
+        }
+
+        void mergeFrom(final TrackedArray other) {
+            if (other == null || other.length() != elements.length) {
+                return;
+            }
+            if (other.tainted) {
+                tainted = true;
+                return;
+            }
+            for (int i = 0; i < elements.length; i++) {
+                if (other.elements[i] != null) {
+                    elements[i] = elements[i] == null ? other.elements[i] : joinValues(elements[i], other.elements[i]);
+                }
+            }
+        }
+
+        Object get(final Object indexVal, final boolean fixpointActive) {
+            if (tainted) {
+                return UNKNOWN;
+            }
+            if (indexVal instanceof Integer idx && idx >= 0 && idx < elements.length) {
+                if (elements[idx] != null) {
+                    return elements[idx];
+                }
+                return (fixpointActive && allocId != null) ? UNSET : UNKNOWN;
+            }
+            return mergedElements();
+        }
+
+        Object mergedElements() {
+            if (tainted || elements.length == 0) {
+                return UNKNOWN;
+            }
+            // If all elements are equal-length TrackedArrays (e.g. String[][]), merge column-wise
+            // with a shared origin id so pair[0] and pair[1] remain correlated.
+            if (elements[0] instanceof TrackedArray firstRow && !firstRow.tainted) {
+                final int cols = firstRow.length();
+                boolean allMatchingRows = true;
+                for (final Object elem : elements) {
+                    if (!(elem instanceof TrackedArray row) || row.tainted || row.length() != cols) {
+                        allMatchingRows = false;
+                        break;
+                    }
+                }
+                if (allMatchingRows) {
+                    final Object rowOrigin = "array2d:" + Arrays.deepHashCode(elements);
+                    final TrackedArray mergedRow = new TrackedArray(cols);
+                    for (int c = 0; c < cols; c++) {
+                        final List<String> colStrings = new ArrayList<>(elements.length);
+                        boolean allStrings = true;
+                        for (final Object elem : elements) {
+                            final Object cell = ((TrackedArray) elem).elements[c];
+                            if (cell instanceof String s) {
+                                colStrings.add(s);
+                            } else {
+                                allStrings = false;
+                                break;
+                            }
+                        }
+                        if (allStrings && colStrings.size() == elements.length) {
+                            mergedRow.elements[c] = new StringDomain(rowOrigin, List.copyOf(colStrings)).simplified();
+                        } else {
+                            Object acc = null;
+                            for (final Object elem : elements) {
+                                final Object cell = ((TrackedArray) elem).elements[c];
+                                acc = acc == null ? cell : joinValues(acc, cell);
+                            }
+                            mergedRow.elements[c] = acc != null ? acc : UNKNOWN;
+                        }
+                    }
+                    return mergedRow;
+                }
+            }
+            Object acc = null;
+            for (final Object elem : elements) {
+                if (elem == null) {
+                    return UNKNOWN;
+                }
+                acc = acc == null ? elem : joinValues(acc, elem);
+                if (acc == UNKNOWN) {
+                    return UNKNOWN;
+                }
+            }
+            return acc != null ? acc : UNKNOWN;
+        }
+
+        TrackedArray copy() {
+            final Object[] cloned = new Object[elements.length];
+            for (int i = 0; i < elements.length; i++) {
+                cloned[i] = elements[i] instanceof TrackedArray sub ? sub.copy() : elements[i];
+            }
+            return new TrackedArray(allocId, cloned, tainted);
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof TrackedArray that
+                    && Objects.equals(this.allocId, that.allocId)
+                    && this.tainted == that.tainted
+                    && Arrays.equals(this.elements, that.elements);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * (31 * Objects.hashCode(allocId) + Boolean.hashCode(tainted)) + Arrays.hashCode(elements);
+        }
+    }
 
     /** Method identity key across compiled classes. */
     private record MethodKey(String owner, String name, String descriptor) {}
@@ -191,10 +384,18 @@ final class AsmEmissionContractScanner {
     /** Tracks merged values flowing into a field or method return slot across passes. */
     private static final class ValueAccumulator {
         private Object value;
+        private boolean sawNull;
         private boolean tainted;
 
         boolean add(final Object candidate) {
-            if (candidate == null || candidate == NULL_VALUE) {
+            if (candidate == null || candidate == UNSET) {
+                return false;
+            }
+            if (candidate == NULL_VALUE) {
+                if (!sawNull) {
+                    sawNull = true;
+                    return true;
+                }
                 return false;
             }
             if (tainted) {
@@ -223,7 +424,20 @@ final class AsmEmissionContractScanner {
         }
 
         Object resolvedOrUnknown() {
-            return !tainted && value != null ? value : UNKNOWN;
+            return resolvedOrUnknown(false);
+        }
+
+        Object resolvedOrUnknown(final boolean fixpointActive) {
+            if (tainted) {
+                return UNKNOWN;
+            }
+            if (value != null) {
+                return value;
+            }
+            if (sawNull) {
+                return NULL_VALUE;
+            }
+            return fixpointActive ? UNSET : UNKNOWN;
         }
     }
 
@@ -231,6 +445,7 @@ final class AsmEmissionContractScanner {
     private static final class AnalysisState {
         final Map<String, Object> staticFields = new HashMap<>();
         final Map<String, ValueAccumulator> instanceFields = new HashMap<>();
+        final Map<String, TrackedArray> arraySummaries = new HashMap<>();
         final Map<MethodKey, ValueAccumulator> methodReturns = new HashMap<>();
         final Map<MethodKey, Set<ArgTuple>> callSiteContexts = new HashMap<>();
         final Map<MethodKey, Set<String>> callSiteVersions = new HashMap<>();
@@ -238,6 +453,7 @@ final class AsmEmissionContractScanner {
         final Set<String> knownClasses;
         final Map<String, Integer> methodAccess = new HashMap<>();
         final BytecodeContractTable.ReferenceResolver resolver;
+        boolean fixpointActive = true;
 
         AnalysisState(final Set<String> knownClasses, final BytecodeContractTable.ReferenceResolver resolver) {
             this.knownClasses = knownClasses;
@@ -269,9 +485,9 @@ final class AsmEmissionContractScanner {
         Object getInstanceField(final String owner, final String name) {
             final ValueAccumulator acc = instanceFields.get(owner + "#" + name);
             if (acc == null) {
-                return UNKNOWN;
+                return fixpointActive ? UNSET : UNKNOWN;
             }
-            final Object resolved = acc.resolvedOrUnknown();
+            final Object resolved = acc.resolvedOrUnknown(fixpointActive);
             if (resolved instanceof StringDomain domain && domain.originId() == null) {
                 return new StringDomain(owner + "#" + name, domain.values());
             }
@@ -286,7 +502,7 @@ final class AsmEmissionContractScanner {
 
         Object getMethodReturn(final String owner, final String name, final String desc) {
             final ValueAccumulator acc = methodReturns.get(new MethodKey(owner, name, desc));
-            return acc == null ? UNKNOWN : acc.resolvedOrUnknown();
+            return acc == null ? (fixpointActive ? UNSET : UNKNOWN) : acc.resolvedOrUnknown(fixpointActive);
         }
 
         boolean recordMethodReturn(final String owner, final String name, final String desc, final Object val) {
@@ -316,6 +532,7 @@ final class AsmEmissionContractScanner {
 
         boolean updateInterproceduralState(
                 final Map<String, ValueAccumulator> nextInstanceFields,
+                final Map<String, TrackedArray> nextArraySummaries,
                 final Map<MethodKey, ValueAccumulator> nextMethodReturns,
                 final Map<MethodKey, Set<ArgTuple>> nextCallSiteContexts,
                 final Map<MethodKey, Set<String>> nextCallSiteVersions,
@@ -324,10 +541,13 @@ final class AsmEmissionContractScanner {
             final Map<MethodKey, Object> prevReturns = snapshotResolved(methodReturns);
             final boolean contextsEqual = callSiteContexts.equals(nextCallSiteContexts)
                     && callSiteVersions.equals(nextCallSiteVersions)
-                    && classActiveVersions.equals(nextClassActiveVersions);
+                    && classActiveVersions.equals(nextClassActiveVersions)
+                    && arraySummaries.equals(nextArraySummaries);
 
             instanceFields.clear();
             instanceFields.putAll(nextInstanceFields);
+            arraySummaries.clear();
+            arraySummaries.putAll(nextArraySummaries);
             methodReturns.clear();
             methodReturns.putAll(nextMethodReturns);
             callSiteContexts.clear();
@@ -519,12 +739,15 @@ final class AsmEmissionContractScanner {
             }
         }
 
-        // Phase 2: Multi-pass interprocedural fixpoint for call-site argument tuples, instance fields
-        // (including record components), and method returns. Each pass computes fresh call-site
-        // contexts and field/return summaries from the previous pass's converged state so early
-        // UNKNOWN contexts never permanently taint resolved fields or helper call sites.
+        // Phase 2: Multi-pass interprocedural fixpoint for <clinit> static fields, call-site
+        // argument tuples, instance fields (including record components), and method returns.
+        // Each pass computes fresh call-site contexts and field/return summaries from the previous
+        // pass's converged state so early UNKNOWN contexts never permanently taint resolved fields
+        // or helper call sites.
         for (int pass = 0; pass < CONSTANT_FIXPOINT_PASSES; pass++) {
+            final boolean[] staticChanged = new boolean[1];
             final Map<String, ValueAccumulator> nextInstanceFields = new HashMap<>();
+            final Map<String, TrackedArray> nextArraySummaries = new HashMap<>();
             final Map<MethodKey, ValueAccumulator> nextMethodReturns = new HashMap<>();
             final Map<MethodKey, Set<ArgTuple>> nextCallSiteContexts = new HashMap<>();
             final Map<MethodKey, Set<String>> nextCallSiteVersions = new HashMap<>();
@@ -533,23 +756,29 @@ final class AsmEmissionContractScanner {
                 propagateClassDataflow(
                         entry.getKey(),
                         entry.getValue(),
+                        superNames,
                         state,
+                        staticChanged,
                         nextInstanceFields,
+                        nextArraySummaries,
                         nextMethodReturns,
                         nextCallSiteContexts,
                         nextCallSiteVersions,
                         nextClassActiveVersions);
             }
             final boolean converged = state.updateInterproceduralState(
-                    nextInstanceFields,
-                    nextMethodReturns,
-                    nextCallSiteContexts,
-                    nextCallSiteVersions,
-                    nextClassActiveVersions);
+                            nextInstanceFields,
+                            nextArraySummaries,
+                            nextMethodReturns,
+                            nextCallSiteContexts,
+                            nextCallSiteVersions,
+                            nextClassActiveVersions)
+                    && !staticChanged[0];
             if (converged) {
                 break;
             }
         }
+        state.fixpointActive = false;
 
         final Map<String, UnitAccumulator> units = new TreeMap<>();
         for (final Map.Entry<String, byte[]> entry : classBytesByName.entrySet()) {
@@ -559,7 +788,8 @@ final class AsmEmissionContractScanner {
             if (isAsmVisitorSubclass(internalName, superNames)) {
                 acc.hasAsmVisitor = true;
             }
-            inspectClassMethods(internalName, superNames.get(internalName), unitPath, entry.getValue(), state, acc);
+            inspectClassMethods(
+                    internalName, superNames.get(internalName), superNames, unitPath, entry.getValue(), state, acc);
         }
 
         int totalUnits = 0;
@@ -643,6 +873,22 @@ final class AsmEmissionContractScanner {
                 Collections.unmodifiableSet(unresolvableMembers));
     }
 
+    private static boolean isTrackedStaticFieldDesc(final String fieldDesc) {
+        return "Ljava/lang/String;".equals(fieldDesc)
+                || "[Ljava/lang/String;".equals(fieldDesc)
+                || "[[Ljava/lang/String;".equals(fieldDesc)
+                || "Ljava/lang/Class;".equals(fieldDesc)
+                || "Z".equals(fieldDesc);
+    }
+
+    private static boolean isTrackedInstanceFieldDesc(final String fieldDesc) {
+        return "Ljava/lang/String;".equals(fieldDesc)
+                || "[Ljava/lang/String;".equals(fieldDesc)
+                || "Ljava/util/List;".equals(fieldDesc)
+                || "Ljava/lang/Class;".equals(fieldDesc)
+                || "Z".equals(fieldDesc);
+    }
+
     private static void propagateClinitStaticFields(
             final String internalName, final byte[] bytes, final AnalysisState state, final boolean[] changed) {
         final ClassReader reader = new ClassReader(bytes);
@@ -650,11 +896,10 @@ final class AsmEmissionContractScanner {
             @Override
             public void visitFieldInsn(
                     final int opcode, final String owner, final String fieldName, final String fieldDesc) {
-                if (opcode == Opcodes.PUTSTATIC
-                        && internalName.equals(owner)
-                        && "Ljava/lang/String;".equals(fieldDesc)) {
+                if (opcode == Opcodes.PUTSTATIC && internalName.equals(owner) && isTrackedStaticFieldDesc(fieldDesc)) {
                     final Object val = pop();
-                    if (state.putStaticField(owner, fieldName, val)) {
+                    final Object stored = val instanceof TrackedArray arr ? arr.copy() : val;
+                    if (state.putStaticField(owner, fieldName, stored)) {
                         changed[0] = true;
                     }
                     return;
@@ -667,8 +912,11 @@ final class AsmEmissionContractScanner {
     private static void propagateClassDataflow(
             final String internalName,
             final byte[] bytes,
+            final Map<String, String> superNames,
             final AnalysisState state,
+            final boolean[] staticChanged,
             final Map<String, ValueAccumulator> nextInstanceFields,
+            final Map<String, TrackedArray> nextArraySummaries,
             final Map<MethodKey, ValueAccumulator> nextMethodReturns,
             final Map<MethodKey, Set<ArgTuple>> nextCallSiteContexts,
             final Map<MethodKey, Set<String>> nextCallSiteVersions,
@@ -690,107 +938,140 @@ final class AsmEmissionContractScanner {
                 },
                 ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES);
 
+        final boolean isVisitorClass = isAsmVisitorSubclass(internalName, superNames);
         for (final MethodHeader mh : methods) {
-            if ("<clinit>".equals(mh.name())) {
-                continue;
-            }
             final MethodKey key = new MethodKey(internalName, mh.name(), mh.descriptor());
             final Set<String> initialActiveVersions = state.effectiveActiveVersions(key, mh.access());
-            final List<Map<Integer, Object>> initialContexts = buildInitialLocalContexts(key, mh.access(), state);
+            final List<Map<Integer, Object>> initialContexts =
+                    buildInitialLocalContexts(key, mh.access(), isVisitorClass, state);
             final boolean trackCorrelatedCtorFields = "<init>".equals(mh.name()) && initialContexts.size() > 1;
             final List<Map<String, Object>> ctorContextFields =
                     trackCorrelatedCtorFields ? new ArrayList<>(initialContexts.size()) : List.of();
             for (final Map<Integer, Object> initLocals : initialContexts) {
                 final Map<String, Object> currentCtorFields = trackCorrelatedCtorFields ? new HashMap<>() : null;
-                runSingleMethodVisitor(
-                        reader,
-                        mh.name(),
-                        mh.descriptor(),
-                        new StackTrackingMethodVisitor(state, initLocals, initialActiveVersions) {
-                            @Override
-                            public void visitFieldInsn(
-                                    final int opcode,
-                                    final String owner,
-                                    final String fieldName,
-                                    final String fieldDesc) {
-                                if (opcode == Opcodes.PUTFIELD
-                                        && internalName.equals(owner)
-                                        && ("Ljava/lang/String;".equals(fieldDesc)
-                                                || "Ljava/lang/Class;".equals(fieldDesc)
-                                                || "Z".equals(fieldDesc))) {
-                                    final Object val = pop();
-                                    pop();
-                                    if (currentCtorFields != null) {
-                                        currentCtorFields.merge(fieldName, val, AsmEmissionContractScanner::joinValues);
-                                    } else {
-                                        nextInstanceFields
-                                                .computeIfAbsent(
-                                                        owner + "#" + fieldName, ignored -> new ValueAccumulator())
-                                                .add(val);
+                final String methodAllocPrefix = internalName + "#" + mh.name() + mh.descriptor();
+                Map<Integer, Map<Integer, Object>> backEdgeSeed = Map.of();
+                for (int loopPass = 0; loopPass < 2; loopPass++) {
+                    final StackTrackingMethodVisitor visitor =
+                            new StackTrackingMethodVisitor(
+                                    state,
+                                    initLocals,
+                                    initialActiveVersions,
+                                    methodAllocPrefix,
+                                    nextArraySummaries,
+                                    backEdgeSeed) {
+                                @Override
+                                public void visitFieldInsn(
+                                        final int opcode,
+                                        final String owner,
+                                        final String fieldName,
+                                        final String fieldDesc) {
+                                    if (opcode == Opcodes.PUTSTATIC
+                                            && internalName.equals(owner)
+                                            && isTrackedStaticFieldDesc(fieldDesc)) {
+                                        final Object val = pop();
+                                        final Object stored = val instanceof TrackedArray arr ? arr.copy() : val;
+                                        if (state.putStaticField(owner, fieldName, stored)) {
+                                            staticChanged[0] = true;
+                                        }
+                                        return;
                                     }
-                                    return;
+                                    if (opcode == Opcodes.PUTFIELD
+                                            && internalName.equals(owner)
+                                            && isTrackedInstanceFieldDesc(fieldDesc)) {
+                                        final Object val = pop();
+                                        pop();
+                                        if ("Ljava/util/List;".equals(fieldDesc) && val == UNKNOWN) {
+                                            return;
+                                        }
+                                        final Object stored = val instanceof TrackedArray arr ? arr.copy() : val;
+                                        if (currentCtorFields != null) {
+                                            currentCtorFields.merge(
+                                                    fieldName, stored, AsmEmissionContractScanner::joinValues);
+                                        } else {
+                                            nextInstanceFields
+                                                    .computeIfAbsent(
+                                                            owner + "#" + fieldName, ignored -> new ValueAccumulator())
+                                                    .add(stored);
+                                        }
+                                        return;
+                                    }
+                                    super.visitFieldInsn(opcode, owner, fieldName, fieldDesc);
                                 }
-                                super.visitFieldInsn(opcode, owner, fieldName, fieldDesc);
-                            }
 
-                            @Override
-                            public void visitInsn(final int opcode) {
-                                if (opcode == Opcodes.ARETURN
-                                        && (mh.descriptor().endsWith(")Ljava/lang/String;")
-                                                || mh.descriptor().endsWith(")Ljava/lang/Class;"))) {
-                                    final Object retVal = peek();
-                                    nextMethodReturns
-                                            .computeIfAbsent(key, ignored -> new ValueAccumulator())
-                                            .add(retVal);
-                                } else if (opcode == Opcodes.IRETURN
-                                        && mh.descriptor().endsWith(")Z")) {
-                                    final Object retVal = peek();
-                                    if (retVal instanceof VersionedBoolean) {
+                                @Override
+                                protected void onListFieldAdd(final String fieldKey, final Object element) {
+                                    if (fieldKey != null && element != null && element != UNKNOWN) {
+                                        nextInstanceFields
+                                                .computeIfAbsent(fieldKey, ignored -> new ValueAccumulator())
+                                                .add(new TrackedCollection(element));
+                                    }
+                                }
+
+                                @Override
+                                public void visitInsn(final int opcode) {
+                                    if (opcode == Opcodes.ARETURN
+                                            && (mh.descriptor().endsWith(")Ljava/lang/String;")
+                                                    || mh.descriptor().endsWith(")Ljava/lang/Class;"))) {
+                                        final Object retVal = peek();
                                         nextMethodReturns
                                                 .computeIfAbsent(key, ignored -> new ValueAccumulator())
                                                 .add(retVal);
+                                    } else if (opcode == Opcodes.IRETURN
+                                            && mh.descriptor().endsWith(")Z")) {
+                                        final Object retVal = peek();
+                                        if (retVal instanceof VersionedBoolean) {
+                                            nextMethodReturns
+                                                    .computeIfAbsent(key, ignored -> new ValueAccumulator())
+                                                    .add(retVal);
+                                        }
                                     }
+                                    super.visitInsn(opcode);
                                 }
-                                super.visitInsn(opcode);
-                            }
 
-                            @Override
-                            protected void onMethodCall(
-                                    final int opcode,
-                                    final String owner,
-                                    final String name,
-                                    final String desc,
-                                    final Object receiver,
-                                    final Object[] callArgs) {
-                                if (!state.knownClasses.contains(owner)) {
-                                    return;
-                                }
-                                final MethodKey calleeKey = new MethodKey(owner, name, desc);
-                                final Set<String> active = currentActiveVersions();
-                                if (active != null && !active.isEmpty()) {
-                                    nextCallSiteVersions
-                                            .computeIfAbsent(calleeKey, ignored -> new LinkedHashSet<>())
-                                            .addAll(active);
-                                    if ("<init>".equals(name)) {
-                                        nextClassActiveVersions
-                                                .computeIfAbsent(owner, ignored -> new LinkedHashSet<>())
+                                @Override
+                                protected void onMethodCall(
+                                        final int opcode,
+                                        final String owner,
+                                        final String name,
+                                        final String desc,
+                                        final Object receiver,
+                                        final Object[] callArgs) {
+                                    if (!state.knownClasses.contains(owner)) {
+                                        return;
+                                    }
+                                    final MethodKey calleeKey = new MethodKey(owner, name, desc);
+                                    final Set<String> active = currentActiveVersions();
+                                    if (active != null && !active.isEmpty()) {
+                                        nextCallSiteVersions
+                                                .computeIfAbsent(calleeKey, ignored -> new LinkedHashSet<>())
                                                 .addAll(active);
+                                        if ("<init>".equals(name)) {
+                                            nextClassActiveVersions
+                                                    .computeIfAbsent(owner, ignored -> new LinkedHashSet<>())
+                                                    .addAll(active);
+                                        }
+                                    }
+                                    if (callArgs.length == 0) {
+                                        return;
+                                    }
+                                    final Set<ArgTuple> contexts = nextCallSiteContexts.computeIfAbsent(
+                                            calleeKey, ignored -> new LinkedHashSet<>());
+                                    if (contexts.size() < MAX_CALL_CONTEXTS_PER_METHOD) {
+                                        final Object[] normalized = new Object[callArgs.length];
+                                        for (int i = 0; i < callArgs.length; i++) {
+                                            normalized[i] = normalizeArgForContext(callArgs[i]);
+                                        }
+                                        contexts.add(new ArgTuple(normalized));
                                     }
                                 }
-                                if (callArgs.length == 0) {
-                                    return;
-                                }
-                                final Set<ArgTuple> contexts = nextCallSiteContexts.computeIfAbsent(
-                                        calleeKey, ignored -> new LinkedHashSet<>());
-                                if (contexts.size() < MAX_CALL_CONTEXTS_PER_METHOD) {
-                                    final Object[] normalized = new Object[callArgs.length];
-                                    for (int i = 0; i < callArgs.length; i++) {
-                                        normalized[i] = normalizeArgForContext(callArgs[i]);
-                                    }
-                                    contexts.add(new ArgTuple(normalized));
-                                }
-                            }
-                        });
+                            };
+                    runSingleMethodVisitor(reader, mh.name(), mh.descriptor(), visitor);
+                    if (!visitor.hasBackEdgeUpdate()) {
+                        break;
+                    }
+                    backEdgeSeed = visitor.backEdgeLocals();
+                }
                 if (currentCtorFields != null) {
                     ctorContextFields.add(currentCtorFields);
                 }
@@ -838,6 +1119,7 @@ final class AsmEmissionContractScanner {
     private static void inspectClassMethods(
             final String internalName,
             final String superName,
+            final Map<String, String> superNames,
             final String unitPath,
             final byte[] bytes,
             final AnalysisState state,
@@ -860,23 +1142,28 @@ final class AsmEmissionContractScanner {
                 },
                 ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES);
 
+        final boolean isVisitorClass = isAsmVisitorSubclass(internalName, superNames);
         for (final MethodHeader mh : methods) {
-            if (isPureSuperPassthroughLambda(reader, mh.access(), mh.name(), mh.descriptor(), superName)) {
+            final MethodKey key = new MethodKey(internalName, mh.name(), mh.descriptor());
+            if (isPurePassthroughLambda(reader, internalName, mh.access(), mh.name(), mh.descriptor(), superName)
+                    && !hasConcreteCapturedLambdaArgs(key, mh.access(), state)) {
                 continue;
             }
-            final MethodKey key = new MethodKey(internalName, mh.name(), mh.descriptor());
             final Set<String> initialActiveVersions = state.effectiveActiveVersions(key, mh.access());
-            final List<Map<Integer, Object>> initialContexts = buildInitialLocalContexts(key, mh.access(), state);
+            final List<Map<Integer, Object>> initialContexts =
+                    buildInitialLocalContexts(key, mh.access(), isVisitorClass, state);
             // Track unresolvable site keys per call-site index within this method so specializing
             // across N call contexts does not artificially multiply an unresolvable site count by N.
             final Map<String, Integer> maxUnresolvableInMethod = new TreeMap<>();
+            final String methodAllocPrefix = internalName + "#" + mh.name() + mh.descriptor();
             for (final Map<Integer, Object> initLocals : initialContexts) {
                 final Map<String, Integer> contextUnresolvable = new TreeMap<>();
                 runSingleMethodVisitor(
                         reader,
                         mh.name(),
                         mh.descriptor(),
-                        new StackTrackingMethodVisitor(state, initLocals, initialActiveVersions) {
+                        new StackTrackingMethodVisitor(
+                                state, initLocals, initialActiveVersions, methodAllocPrefix, null) {
                             @Override
                             protected void onMethodCall(
                                     final int opcode,
@@ -938,6 +1225,9 @@ final class AsmEmissionContractScanner {
                                 if (isSyntheticTurboismName(nameVal)) {
                                     return;
                                 }
+                                if (isVerifiedHostBytecodeReplay(ownerVal, nameVal, descVal)) {
+                                    return;
+                                }
 
                                 final String kind = isEmitMethod ? "METHOD" : "FIELD";
                                 final List<EmittedMember> expanded =
@@ -984,44 +1274,112 @@ final class AsmEmissionContractScanner {
     }
 
     /**
-     * Strictly verifies whether a compiler-generated synthetic replay lambda method only forwards
-     * its exact captured parameters unmodified to {@code super.visitMethodInsn} or
-     * {@code super.visitFieldInsn}. Any constant injection, argument replacement, or call to a
-     * non-super owner fails this check and is scanned strictly.
+     * Returns true when an emitted {@code visitMethodInsn}/{@code visitFieldInsn} replays operands
+     * captured directly from the host class's own bytecode (via {@code MethodVisitor.visit*Insn}),
+     * with no unresolvable ({@code UNKNOWN}) operand.
      */
-    private static boolean isPureSuperPassthroughLambda(
+    private static boolean isVerifiedHostBytecodeReplay(
+            final Object ownerVal, final Object nameVal, final Object descVal) {
+        if (ownerVal == CAPTURED_CLASS_OWNER && nameVal == CAPTURED_HOST_OPERAND && descVal == CAPTURED_HOST_OPERAND) {
+            return true;
+        }
+        final boolean ownerOk = ownerVal == CAPTURED_HOST_OPERAND || isConcreteStringValue(ownerVal);
+        final boolean nameOk = nameVal == CAPTURED_HOST_OPERAND || isConcreteStringValue(nameVal);
+        final boolean descOk = descVal == CAPTURED_HOST_OPERAND || isConcreteStringValue(descVal);
+        final boolean anyCaptured = ownerVal == CAPTURED_HOST_OPERAND
+                || nameVal == CAPTURED_HOST_OPERAND
+                || descVal == CAPTURED_HOST_OPERAND;
+        return ownerOk && nameOk && descOk && anyCaptured;
+    }
+
+    /**
+     * Checks whether any recorded {@code INVOKEDYNAMIC} capture site for a passthrough lambda
+     * supplied a concrete string constant (e.g. a forged constant host owner/name/descriptor)
+     * instead of forwarding captured host operands.
+     */
+    private static boolean hasConcreteCapturedLambdaArgs(
+            final MethodKey key, final int access, final AnalysisState state) {
+        final Set<ArgTuple> contexts = state.callSiteContexts.get(key);
+        if (contexts == null || contexts.isEmpty()) {
+            return false;
+        }
+        for (final ArgTuple tuple : contexts) {
+            for (final Object arg : tuple.args()) {
+                if (isConcreteStringValue(arg) && !(arg instanceof NarrowedCapturedString)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static final String STATIC_METHOD_REPLAY_DESC =
+            "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLorg/objectweb/asm/MethodVisitor;)V";
+    private static final String STATIC_FIELD_REPLAY_DESC =
+            "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/objectweb/asm/MethodVisitor;)V";
+
+    /**
+     * Strictly verifies whether a compiler-generated synthetic replay lambda method only forwards
+     * its exact captured parameters unmodified to {@code super.visitMethodInsn},
+     * {@code super.visitFieldInsn}, {@code this.mv.visit*Insn}, or a parameter
+     * {@code MethodVisitor.visit*Insn}. Any constant injection, argument replacement, or call to
+     * another target fails this check and is scanned strictly.
+     */
+    private static boolean isPurePassthroughLambda(
             final ClassReader reader,
+            final String internalName,
             final int access,
             final String methodName,
             final String descriptor,
             final String superName) {
-        if ((access & Opcodes.ACC_SYNTHETIC) == 0 || (access & Opcodes.ACC_STATIC) != 0) {
+        if ((access & Opcodes.ACC_SYNTHETIC) == 0) {
             return false;
         }
-        final boolean isMethodReplay =
-                methodName.startsWith("lambda$visitMethodInsn$") && VISIT_METHOD_INSN_DESC.equals(descriptor);
-        final boolean isFieldReplay =
-                methodName.startsWith("lambda$visitFieldInsn$") && VISIT_FIELD_INSN_DESC.equals(descriptor);
-        if (!isMethodReplay && !isFieldReplay) {
-            return false;
+        final boolean isStatic = (access & Opcodes.ACC_STATIC) != 0;
+        final boolean isMethodReplay;
+        if (isStatic) {
+            final boolean isStaticMethod =
+                    methodName.startsWith("lambda$visitMethodInsn$") && STATIC_METHOD_REPLAY_DESC.equals(descriptor);
+            final boolean isStaticField =
+                    methodName.startsWith("lambda$visitFieldInsn$") && STATIC_FIELD_REPLAY_DESC.equals(descriptor);
+            if (!isStaticMethod && !isStaticField) {
+                return false;
+            }
+            isMethodReplay = isStaticMethod;
+        } else {
+            final boolean isInstMethod =
+                    methodName.startsWith("lambda$visitMethodInsn$") && VISIT_METHOD_INSN_DESC.equals(descriptor);
+            final boolean isInstField =
+                    methodName.startsWith("lambda$visitFieldInsn$") && VISIT_FIELD_INSN_DESC.equals(descriptor);
+            if (!isInstMethod && !isInstField) {
+                return false;
+            }
+            isMethodReplay = isInstMethod;
         }
-        final PurePassthroughVerifier verifier = new PurePassthroughVerifier(isMethodReplay, superName, descriptor);
+        final PurePassthroughVerifier verifier =
+                new PurePassthroughVerifier(isStatic, isMethodReplay, internalName, superName);
         runSingleMethodVisitor(reader, methodName, descriptor, verifier);
         return verifier.isPurePassthrough();
     }
 
     private static final class PurePassthroughVerifier extends MethodVisitor {
+        private final boolean isStatic;
         private final boolean isMethodReplay;
+        private final String ownerName;
         private final String superName;
         private final String expectedDesc;
         private int step;
+        private boolean usesDelegateField;
         private boolean invalid;
 
-        PurePassthroughVerifier(final boolean isMethodReplay, final String superName, final String expectedDesc) {
+        PurePassthroughVerifier(
+                final boolean isStatic, final boolean isMethodReplay, final String ownerName, final String superName) {
             super(Opcodes.ASM9);
+            this.isStatic = isStatic;
             this.isMethodReplay = isMethodReplay;
+            this.ownerName = ownerName;
             this.superName = superName;
-            this.expectedDesc = expectedDesc;
+            this.expectedDesc = isMethodReplay ? VISIT_METHOD_INSN_DESC : VISIT_FIELD_INSN_DESC;
         }
 
         boolean isPurePassthrough() {
@@ -1034,20 +1392,51 @@ final class AsmEmissionContractScanner {
             if (invalid) {
                 return;
             }
-            final boolean ok =
-                    switch (step) {
-                        case 0 -> opcode == Opcodes.ALOAD && varIndex == 0;
-                        case 1 -> opcode == Opcodes.ILOAD && varIndex == 1;
-                        case 2 -> opcode == Opcodes.ALOAD && varIndex == 2;
-                        case 3 -> opcode == Opcodes.ALOAD && varIndex == 3;
-                        case 4 -> opcode == Opcodes.ALOAD && varIndex == 4;
-                        case 5 -> isMethodReplay && opcode == Opcodes.ILOAD && varIndex == 5;
-                        default -> false;
-                    };
+            final boolean ok;
+            if (isStatic) {
+                final int mvSlot = isMethodReplay ? 5 : 4;
+                ok = switch (step) {
+                    case 0 -> opcode == Opcodes.ALOAD && varIndex == mvSlot;
+                    case 1 -> opcode == Opcodes.ILOAD && varIndex == 0;
+                    case 2 -> opcode == Opcodes.ALOAD && varIndex == 1;
+                    case 3 -> opcode == Opcodes.ALOAD && varIndex == 2;
+                    case 4 -> opcode == Opcodes.ALOAD && varIndex == 3;
+                    case 5 -> isMethodReplay && opcode == Opcodes.ILOAD && varIndex == 4;
+                    default -> false;
+                };
+            } else {
+                ok = switch (step) {
+                    case 0 -> opcode == Opcodes.ALOAD && varIndex == 0;
+                    case 1 -> opcode == Opcodes.ILOAD && varIndex == 1;
+                    case 2 -> opcode == Opcodes.ALOAD && varIndex == 2;
+                    case 3 -> opcode == Opcodes.ALOAD && varIndex == 3;
+                    case 4 -> opcode == Opcodes.ALOAD && varIndex == 4;
+                    case 5 -> isMethodReplay && opcode == Opcodes.ILOAD && varIndex == 5;
+                    default -> false;
+                };
+            }
             if (!ok) {
                 invalid = true;
             } else {
                 step++;
+            }
+        }
+
+        @Override
+        public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
+            if (!invalid
+                    && !isStatic
+                    && !usesDelegateField
+                    && step == 1
+                    && opcode == Opcodes.GETFIELD
+                    && "mv".equals(name)
+                    && "Lorg/objectweb/asm/MethodVisitor;".equals(descriptor)
+                    && (Objects.equals(owner, ownerName)
+                            || Objects.equals(owner, superName)
+                            || ASM_VISITOR_BASE_CLASSES.contains(owner))) {
+                usesDelegateField = true;
+            } else {
+                invalid = true;
             }
         }
 
@@ -1060,13 +1449,18 @@ final class AsmEmissionContractScanner {
                 final boolean isInterface) {
             final int callStep = isMethodReplay ? 6 : 5;
             final String expectedName = isMethodReplay ? "visitMethodInsn" : "visitFieldInsn";
-            final boolean validSuperOwner =
-                    Objects.equals(owner, superName) || ASM_VISITOR_BASE_CLASSES.contains(owner);
+            final boolean validInvoke;
+            if (isStatic || usesDelegateField) {
+                validInvoke =
+                        opcode == Opcodes.INVOKEVIRTUAL && !isInterface && ASM_VISITOR_BASE_CLASSES.contains(owner);
+            } else {
+                final boolean validSuperOwner =
+                        Objects.equals(owner, superName) || ASM_VISITOR_BASE_CLASSES.contains(owner);
+                validInvoke = opcode == Opcodes.INVOKESPECIAL && !isInterface && validSuperOwner;
+            }
             if (!invalid
                     && step == callStep
-                    && opcode == Opcodes.INVOKESPECIAL
-                    && !isInterface
-                    && validSuperOwner
+                    && validInvoke
                     && expectedName.equals(name)
                     && expectedDesc.equals(descriptor)) {
                 step++;
@@ -1092,11 +1486,6 @@ final class AsmEmissionContractScanner {
 
         @Override
         public void visitTypeInsn(final int opcode, final String type) {
-            invalid = true;
-        }
-
-        @Override
-        public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
             invalid = true;
         }
 
@@ -1141,19 +1530,20 @@ final class AsmEmissionContractScanner {
     }
 
     private static List<Map<Integer, Object>> buildInitialLocalContexts(
-            final MethodKey key, final int access, final AnalysisState state) {
+            final MethodKey key, final int access, final boolean isVisitorClass, final AnalysisState state) {
+        final Map<Integer, Object> seeded = seedHostCallbackLocals(key, access, isVisitorClass);
         if (!state.shouldSpecializeMethod(key, access)) {
-            return List.of(Map.of());
+            return List.of(seeded);
         }
         final Set<ArgTuple> contexts = state.callSiteContexts.get(key);
         if (contexts == null || contexts.isEmpty()) {
-            return List.of(Map.of());
+            return List.of(seeded);
         }
         final Type[] argTypes = Type.getArgumentTypes(key.descriptor());
         final boolean isStatic = (access & Opcodes.ACC_STATIC) != 0;
         final List<Map<Integer, Object>> result = new ArrayList<>(contexts.size());
         for (final ArgTuple tuple : contexts) {
-            final Map<Integer, Object> locals = new HashMap<>();
+            final Map<Integer, Object> locals = new HashMap<>(seeded);
             int slot = isStatic ? 0 : 1;
             final Object[] args = tuple.args();
             for (int i = 0; i < argTypes.length && i < args.length; i++) {
@@ -1165,6 +1555,43 @@ final class AsmEmissionContractScanner {
             result.add(locals);
         }
         return result;
+    }
+
+    private static Map<Integer, Object> seedHostCallbackLocals(
+            final MethodKey key, final int access, final boolean isVisitorClass) {
+        if ((access & Opcodes.ACC_STATIC) != 0) {
+            return Map.of();
+        }
+        if (isVisitorClass) {
+            if ("visitMethodInsn".equals(key.name()) && VISIT_METHOD_INSN_DESC.equals(key.descriptor())) {
+                return Map.of(
+                        2, CAPTURED_HOST_OPERAND,
+                        3, CAPTURED_HOST_OPERAND,
+                        4, CAPTURED_HOST_OPERAND);
+            }
+            if ("visitFieldInsn".equals(key.name()) && VISIT_FIELD_INSN_DESC.equals(key.descriptor())) {
+                return Map.of(
+                        2, CAPTURED_HOST_OPERAND,
+                        3, CAPTURED_HOST_OPERAND,
+                        4, CAPTURED_HOST_OPERAND);
+            }
+            if ("visitTypeInsn".equals(key.name()) && VISIT_TYPE_INSN_DESC.equals(key.descriptor())) {
+                return Map.of(2, CAPTURED_HOST_OPERAND);
+            }
+            if ("visit".equals(key.name()) && CLASS_VISITOR_VISIT_DESC.equals(key.descriptor())) {
+                return Map.of(3, CAPTURED_CLASS_OWNER);
+            }
+            if ("visitField".equals(key.name()) && VISIT_FIELD_DESC.equals(key.descriptor())) {
+                return Map.of(2, CAPTURED_HOST_OPERAND, 3, CAPTURED_HOST_OPERAND);
+            }
+        }
+        if ("transform".equals(key.name()) && TRANSFORM_METHOD_DESC.equals(key.descriptor())) {
+            return Map.of(2, CAPTURED_CLASS_OWNER);
+        }
+        if ("transform".equals(key.name()) && MODULE_TRANSFORM_METHOD_DESC.equals(key.descriptor())) {
+            return Map.of(3, CAPTURED_CLASS_OWNER);
+        }
+        return Map.of();
     }
 
     private static void runSingleMethodVisitor(
@@ -1189,10 +1616,13 @@ final class AsmEmissionContractScanner {
 
     private static List<EmittedMember> expandEmittedMembers(
             final String kind,
-            final Object ownerVal,
-            final Object nameVal,
-            final Object descVal,
+            final Object rawOwnerVal,
+            final Object rawNameVal,
+            final Object rawDescVal,
             final Set<String> activeVersions) {
+        final Object ownerVal = unwrapNarrowed(rawOwnerVal);
+        final Object nameVal = unwrapNarrowed(rawNameVal);
+        final Object descVal = unwrapNarrowed(rawDescVal);
         if (!isConcreteStringValue(ownerVal) || !isConcreteStringValue(nameVal) || !isConcreteStringValue(descVal)) {
             return null;
         }
@@ -1201,10 +1631,13 @@ final class AsmEmissionContractScanner {
             return List.of(new EmittedMember(kind, o, n, d));
         }
 
-        // If any operand is a VersionedString, evaluate version-by-version to preserve correlation.
+        // If any operand is a VersionedString or VersionedStringDomain, evaluate version-by-version.
         if (ownerVal instanceof VersionedString
                 || nameVal instanceof VersionedString
-                || descVal instanceof VersionedString) {
+                || descVal instanceof VersionedString
+                || ownerVal instanceof VersionedStringDomain
+                || nameVal instanceof VersionedStringDomain
+                || descVal instanceof VersionedStringDomain) {
             final Set<String> versions = collectCommonVersions(ownerVal, nameVal, descVal);
             if (activeVersions != null) {
                 versions.retainAll(activeVersions);
@@ -1275,6 +1708,12 @@ final class AsmEmissionContractScanner {
                 } else {
                     common.retainAll(vs.byVersion().keySet());
                 }
+            } else if (v instanceof VersionedStringDomain vsd) {
+                if (common == null) {
+                    common = new LinkedHashSet<>(vsd.byVersion().keySet());
+                } else {
+                    common.retainAll(vsd.byVersion().keySet());
+                }
             }
         }
         return common == null ? Set.of() : common;
@@ -1284,6 +1723,13 @@ final class AsmEmissionContractScanner {
         if (val instanceof VersionedString vs) {
             final String s = vs.byVersion().get(version);
             return s != null ? s : UNKNOWN;
+        }
+        if (val instanceof VersionedStringDomain vsd) {
+            final List<String> vals = vsd.byVersion().get(version);
+            if (vals == null || vals.isEmpty()) {
+                return UNKNOWN;
+            }
+            return vals.size() == 1 ? vals.get(0) : new StringDomain(null, vals);
         }
         return val;
     }
@@ -1302,22 +1748,31 @@ final class AsmEmissionContractScanner {
         return val instanceof StringDomain domain ? domain.originId() : null;
     }
 
+    private static Object unwrapNarrowed(final Object val) {
+        return val instanceof NarrowedCapturedString ncs ? ncs.concreteValue() : val;
+    }
+
     private static boolean isConcreteStringValue(final Object val) {
-        return val instanceof String || val instanceof VersionedString || val instanceof StringDomain;
+        final Object unwrapped = unwrapNarrowed(val);
+        return unwrapped instanceof String
+                || unwrapped instanceof VersionedString
+                || unwrapped instanceof VersionedStringDomain
+                || unwrapped instanceof StringDomain;
     }
 
     private static boolean isNonHostValue(final Object val) {
-        if (val == NON_HOST_GENERATED_OWNER) {
+        final Object unwrapped = unwrapNarrowed(val);
+        if (unwrapped == NON_HOST_GENERATED_OWNER) {
             return true;
         }
-        if (val instanceof String s) {
+        if (unwrapped instanceof String s) {
             return isNonHostOwner(s);
         }
-        if (val instanceof VersionedString vs) {
+        if (unwrapped instanceof VersionedString vs) {
             return !vs.byVersion().isEmpty()
                     && vs.byVersion().values().stream().allMatch(AsmEmissionContractScanner::isNonHostOwner);
         }
-        if (val instanceof StringDomain domain) {
+        if (unwrapped instanceof StringDomain domain) {
             return !domain.values().isEmpty()
                     && domain.values().stream().allMatch(AsmEmissionContractScanner::isNonHostOwner);
         }
@@ -1325,10 +1780,11 @@ final class AsmEmissionContractScanner {
     }
 
     private static boolean isSyntheticTurboismName(final Object val) {
-        if (val instanceof String s) {
+        final Object unwrapped = unwrapNarrowed(val);
+        if (unwrapped instanceof String s) {
             return s.startsWith(TURBOISM_SYNTHETIC_PREFIX);
         }
-        if (val instanceof StringDomain domain) {
+        if (unwrapped instanceof StringDomain domain) {
             return !domain.values().isEmpty()
                     && domain.values().stream().allMatch(s -> s.startsWith(TURBOISM_SYNTHETIC_PREFIX));
         }
@@ -1336,37 +1792,71 @@ final class AsmEmissionContractScanner {
     }
 
     private static String formatSiteOperand(final Object val) {
-        return val instanceof String s ? s : "?";
+        final Object unwrapped = unwrapNarrowed(val);
+        return unwrapped instanceof String s ? s : "?";
     }
 
     private static Object normalizeArgForContext(final Object val) {
-        if (val == null || val == NULL_VALUE) {
+        if (val == null) {
             return UNKNOWN;
+        }
+        if (val == NULL_VALUE || val == UNSET) {
+            return val;
         }
         if (val instanceof String
                 || val instanceof VersionedString
+                || val instanceof VersionedStringDomain
                 || val instanceof VersionedBoolean
                 || val instanceof StringDomain
+                || val instanceof NarrowedCapturedString
                 || val == NON_HOST_GENERATED_OWNER
+                || val == CAPTURED_HOST_OPERAND
+                || val == CAPTURED_CLASS_OWNER
                 || val instanceof Type
+                || val instanceof VersionedType
+                || val instanceof VersionedTypeArray
+                || val instanceof DomainType
+                || val instanceof DomainTypeArray
                 || val instanceof ClassTypeValue
                 || val instanceof HostBinderRef) {
             return val;
+        }
+        if (val instanceof TrackedArray arr) {
+            return arr.copy();
         }
         return UNKNOWN;
     }
 
     private static Object joinValues(final Object a, final Object b) {
-        if (a == null || a == NULL_VALUE) {
+        if (a == null || a == UNSET || a == NULL_VALUE) {
             return b == null ? UNKNOWN : b;
         }
-        if (b == null || b == NULL_VALUE) {
+        if (b == null || b == UNSET || b == NULL_VALUE) {
             return a;
         }
         if (Objects.equals(a, b)) {
             return a;
         }
         if (a == UNKNOWN || b == UNKNOWN) {
+            return UNKNOWN;
+        }
+        if (a instanceof NarrowedCapturedString na && na.baseSentinel() == b) {
+            return b;
+        }
+        if (b instanceof NarrowedCapturedString nb && nb.baseSentinel() == a) {
+            return a;
+        }
+        if (a instanceof NarrowedCapturedString na && b instanceof NarrowedCapturedString nb) {
+            if (na.baseSentinel() != nb.baseSentinel()) {
+                return UNKNOWN;
+            }
+            final Object merged = joinValues(na.concreteValue(), nb.concreteValue());
+            return merged == UNKNOWN ? UNKNOWN : new NarrowedCapturedString(na.baseSentinel(), merged);
+        }
+        if (a == CAPTURED_HOST_OPERAND || b == CAPTURED_HOST_OPERAND) {
+            return UNKNOWN;
+        }
+        if (a == CAPTURED_CLASS_OWNER || b == CAPTURED_CLASS_OWNER) {
             return UNKNOWN;
         }
         if (a == NON_HOST_GENERATED_OWNER && b == NON_HOST_GENERATED_OWNER) {
@@ -1376,8 +1866,23 @@ final class AsmEmissionContractScanner {
             final Object merged = joinValues(ca.ownerValue(), cb.ownerValue());
             return merged == UNKNOWN ? UNKNOWN : new ClassTypeValue(merged);
         }
-        final List<String> aStrings = extractAllStrings(a);
-        final List<String> bStrings = extractAllStrings(b);
+        if (a instanceof TrackedArray ta && b instanceof TrackedArray tb) {
+            if (ta.tainted || tb.tainted || ta.length() != tb.length()) {
+                return UNKNOWN;
+            }
+            final String mergedAllocId = Objects.equals(ta.allocId, tb.allocId) ? ta.allocId : null;
+            final TrackedArray merged = new TrackedArray(mergedAllocId, ta.length());
+            for (int i = 0; i < ta.length(); i++) {
+                merged.elements[i] = joinValues(ta.elements[i], tb.elements[i]);
+            }
+            return merged;
+        }
+        if (a instanceof TrackedCollection ca && b instanceof TrackedCollection cb) {
+            final Object merged = joinValues(ca.mergedElement(), cb.mergedElement());
+            return merged == UNKNOWN ? UNKNOWN : new TrackedCollection(merged);
+        }
+        final List<String> aStrings = extractAllStrings(unwrapNarrowed(a));
+        final List<String> bStrings = extractAllStrings(unwrapNarrowed(b));
         if (aStrings != null && bStrings != null) {
             final Set<String> union = new LinkedHashSet<>(aStrings);
             union.addAll(bStrings);
@@ -1558,7 +2063,81 @@ final class AsmEmissionContractScanner {
         return UNKNOWN;
     }
 
-    private static Object evaluateConcatRecipe(final String recipe, final Object[] dynamicArgs) {
+    private static Object narrowNameByContractVersions(
+            final String contractId,
+            final Object methodKeyVal,
+            final StringDomain nameDomain,
+            final BytecodeContractTable.ReferenceResolver resolver) {
+        final List<String> methodKeys = toStringList(unwrapNarrowed(methodKeyVal));
+        if (methodKeys == null || methodKeys.isEmpty()) {
+            return null;
+        }
+        final BytecodeContractTable.BytecodeContract contract;
+        try {
+            contract = BytecodeContractTable.load(contractId);
+        } catch (final RuntimeException ignored) {
+            return null;
+        }
+        final Map<String, List<String>> byVersion = new LinkedHashMap<>();
+        for (final String version : resolver.reviewedVersions()) {
+            if (!contract.supportsVersion(version)) {
+                continue;
+            }
+            final Set<String> allowed = new LinkedHashSet<>();
+            for (final String mk : methodKeys) {
+                final BytecodeContractTable.MethodContract mc =
+                        contract.methods().get(mk);
+                if (mc == null || !mc.supportsVersion(version)) {
+                    continue;
+                }
+                try {
+                    final String resolvedName = mc.forVersion(version, resolver).method();
+                    if (nameDomain.values().contains(resolvedName)) {
+                        allowed.add(resolvedName);
+                    }
+                } catch (final RuntimeException ignored) {
+                    // Ignore unresolved version-specific entries.
+                }
+            }
+            if (!allowed.isEmpty()) {
+                byVersion.put(version, List.copyOf(allowed));
+            }
+        }
+        return byVersion.isEmpty() ? null : new VersionedStringDomain(Collections.unmodifiableMap(byVersion));
+    }
+
+    private static Object resolveModelUpdateTargetTableField(final String getterName) {
+        try {
+            final Map<String, String> byVersion = new LinkedHashMap<>();
+            for (final ModelUpdateTargetTable.Row row : ModelUpdateTargetTable.all()) {
+                final String value =
+                        switch (getterName) {
+                            case "version" -> row.version();
+                            case "updater" -> row.updater();
+                            case "entryDescriptor" -> row.entryDescriptor();
+                            case "updateContext" -> row.updateContext();
+                            case "developSetting" -> row.developSetting();
+                            case "appearanceSetting" -> row.appearanceSetting();
+                            default -> null;
+                        };
+                if (value == null) {
+                    return UNKNOWN;
+                }
+                byVersion.put(row.version(), value);
+            }
+            return byVersion.isEmpty()
+                    ? UNKNOWN
+                    : new VersionedString(Collections.unmodifiableMap(byVersion)).simplified();
+        } catch (final RuntimeException ignored) {
+            return UNKNOWN;
+        }
+    }
+
+    private static Object evaluateConcatRecipe(final String recipe, final Object[] rawDynamicArgs) {
+        final Object[] dynamicArgs = new Object[rawDynamicArgs.length];
+        for (int i = 0; i < rawDynamicArgs.length; i++) {
+            dynamicArgs[i] = unwrapNarrowed(rawDynamicArgs[i]);
+        }
         // First check if all dynamic arguments are concrete; if not, check for a known non-host prefix.
         boolean allConcrete = true;
         boolean hasVersioned = false;
@@ -1583,6 +2162,33 @@ final class AsmEmissionContractScanner {
         }
 
         if (!allConcrete) {
+            // If every dynamic arg is either CAPTURED_HOST_OPERAND or concrete (none UNKNOWN),
+            // propagate CAPTURED_HOST_OPERAND (e.g. "L" + capturedOwner + ";").
+            boolean allCapturedOrConcrete = true;
+            boolean anyCaptured = false;
+            for (int i = 0, argIdx = 0; i < recipe.length(); i++) {
+                final char c = recipe.charAt(i);
+                if (c == '\u0001') {
+                    if (argIdx >= dynamicArgs.length) {
+                        allCapturedOrConcrete = false;
+                        break;
+                    }
+                    final Object arg = dynamicArgs[argIdx++];
+                    if (arg == CAPTURED_HOST_OPERAND) {
+                        anyCaptured = true;
+                    } else if (!isConcreteStringValue(arg)) {
+                        allCapturedOrConcrete = false;
+                        break;
+                    }
+                } else if (c == '\u0002') {
+                    allCapturedOrConcrete = false;
+                    break;
+                }
+            }
+            if (allCapturedOrConcrete && anyCaptured) {
+                return CAPTURED_HOST_OPERAND;
+            }
+
             // Check whether the leading concrete prefix is already a known non-host prefix (e.g. "dev/turboism/").
             final StringBuilder prefix = new StringBuilder();
             for (int i = 0, argIdx = 0; i < recipe.length(); i++) {
@@ -1753,6 +2359,151 @@ final class AsmEmissionContractScanner {
         return UNKNOWN;
     }
 
+    private static Object evaluateRepeat(final Object receiver, final int count) {
+        if (count < 0 || count > MAX_STRING_REPEAT) {
+            return UNKNOWN;
+        }
+        if (receiver instanceof String s) {
+            return s.repeat(count);
+        }
+        if (receiver instanceof VersionedString vs) {
+            final Map<String, String> out = new LinkedHashMap<>();
+            for (final Map.Entry<String, String> entry : vs.byVersion().entrySet()) {
+                out.put(entry.getKey(), entry.getValue().repeat(count));
+            }
+            return new VersionedString(Collections.unmodifiableMap(out)).simplified();
+        }
+        if (receiver instanceof StringDomain d) {
+            final List<String> out = new ArrayList<>(d.values().size());
+            for (final String s : d.values()) {
+                out.add(s.repeat(count));
+            }
+            return new StringDomain(d.originId(), List.copyOf(out)).simplified();
+        }
+        return UNKNOWN;
+    }
+
+    private static Object evaluateGetArgumentTypes(final Object descVal) {
+        final Object unwrapped = unwrapNarrowed(descVal);
+        if (unwrapped instanceof String s) {
+            try {
+                final Type[] args = Type.getArgumentTypes(s);
+                return new TrackedArray(args, false);
+            } catch (final RuntimeException ignored) {
+                return UNKNOWN;
+            }
+        }
+        if (unwrapped instanceof VersionedString vs) {
+            final Map<String, Type[]> byVersion = new LinkedHashMap<>();
+            for (final Map.Entry<String, String> entry : vs.byVersion().entrySet()) {
+                try {
+                    byVersion.put(entry.getKey(), Type.getArgumentTypes(entry.getValue()));
+                } catch (final RuntimeException ignored) {
+                    return UNKNOWN;
+                }
+            }
+            return byVersion.isEmpty() ? UNKNOWN : new VersionedTypeArray(Collections.unmodifiableMap(byVersion));
+        }
+        if (unwrapped instanceof StringDomain domain) {
+            final List<Type[]> values = new ArrayList<>(domain.values().size());
+            for (final String s : domain.values()) {
+                try {
+                    values.add(Type.getArgumentTypes(s));
+                } catch (final RuntimeException ignored) {
+                    return UNKNOWN;
+                }
+            }
+            return values.isEmpty() ? UNKNOWN : new DomainTypeArray(domain.originId(), List.copyOf(values));
+        }
+        return UNKNOWN;
+    }
+
+    private static Object evaluateGetMethodDescriptor(final Object returnTypeVal, final Object argTypesVal) {
+        if (!(returnTypeVal instanceof Type retType) || !(argTypesVal instanceof TrackedArray arr) || arr.tainted) {
+            return UNKNOWN;
+        }
+        boolean hasVersioned = false;
+        boolean hasDomain = false;
+        Object domainOrigin = null;
+        int domainSize = -1;
+        Set<String> commonVersions = null;
+        for (final Object elem : arr.elements) {
+            if (elem instanceof VersionedType vt) {
+                hasVersioned = true;
+                if (commonVersions == null) {
+                    commonVersions = new LinkedHashSet<>(vt.byVersion().keySet());
+                } else {
+                    commonVersions.retainAll(vt.byVersion().keySet());
+                }
+            } else if (elem instanceof DomainType dt) {
+                hasDomain = true;
+                if (domainSize < 0) {
+                    domainOrigin = dt.originId();
+                    domainSize = dt.values().size();
+                } else if (!Objects.equals(domainOrigin, dt.originId())
+                        || domainSize != dt.values().size()) {
+                    return UNKNOWN;
+                }
+            } else if (!(elem instanceof Type)) {
+                return UNKNOWN;
+            }
+        }
+        if (hasVersioned && hasDomain) {
+            return UNKNOWN;
+        }
+        if (!hasVersioned && !hasDomain) {
+            final Type[] types = new Type[arr.elements.length];
+            for (int i = 0; i < arr.elements.length; i++) {
+                types[i] = (Type) arr.elements[i];
+            }
+            return Type.getMethodDescriptor(retType, types);
+        }
+        if (hasDomain) {
+            final List<String> out = new ArrayList<>(domainSize);
+            for (int idx = 0; idx < domainSize; idx++) {
+                final Type[] types = new Type[arr.elements.length];
+                for (int i = 0; i < arr.elements.length; i++) {
+                    final Object elem = arr.elements[i];
+                    types[i] = elem instanceof DomainType dt ? dt.values().get(idx) : (Type) elem;
+                }
+                out.add(Type.getMethodDescriptor(retType, types));
+            }
+            return new StringDomain(domainOrigin, List.copyOf(out)).simplified();
+        }
+        if (commonVersions == null || commonVersions.isEmpty()) {
+            return UNKNOWN;
+        }
+        final Map<String, String> byVersion = new LinkedHashMap<>();
+        for (final String v : commonVersions) {
+            final Type[] types = new Type[arr.elements.length];
+            for (int i = 0; i < arr.elements.length; i++) {
+                final Object elem = arr.elements[i];
+                final Type t = elem instanceof VersionedType vt ? vt.byVersion().get(v) : (Type) elem;
+                if (t == null) {
+                    return UNKNOWN;
+                }
+                types[i] = t;
+            }
+            byVersion.put(v, Type.getMethodDescriptor(retType, types));
+        }
+        return new VersionedString(Collections.unmodifiableMap(byVersion)).simplified();
+    }
+
+    private static Type asmStaticTypeConstant(final String name) {
+        return switch (name) {
+            case "VOID_TYPE" -> Type.VOID_TYPE;
+            case "BOOLEAN_TYPE" -> Type.BOOLEAN_TYPE;
+            case "CHAR_TYPE" -> Type.CHAR_TYPE;
+            case "BYTE_TYPE" -> Type.BYTE_TYPE;
+            case "SHORT_TYPE" -> Type.SHORT_TYPE;
+            case "INT_TYPE" -> Type.INT_TYPE;
+            case "FLOAT_TYPE" -> Type.FLOAT_TYPE;
+            case "LONG_TYPE" -> Type.LONG_TYPE;
+            case "DOUBLE_TYPE" -> Type.DOUBLE_TYPE;
+            default -> null;
+        };
+    }
+
     private record MethodHeader(int access, String name, String descriptor) {}
 
     private static final class UnitAccumulator {
@@ -1769,31 +2520,75 @@ final class AsmEmissionContractScanner {
     private static class StackTrackingMethodVisitor extends MethodVisitor {
 
         private final AnalysisState state;
+        private final String methodAllocPrefix;
+        private final Map<String, TrackedArray> nextArraySummaries;
+        private int arrayAllocCounter;
         private Deque<Object> stack = new ArrayDeque<>();
+        private Deque<Integer> stackSlots = new ArrayDeque<>();
+        private Deque<String> stackFieldKeys = new ArrayDeque<>();
         private Map<Integer, Object> locals;
+        private Map<String, Object> narrowedFields = new HashMap<>();
         private Set<String> activeVersions;
         private final Map<Label, Deque<Object>> labelStacks = new HashMap<>();
         private final Map<Label, Map<Integer, Object>> labelLocals = new HashMap<>();
+        private final Map<Label, Map<String, Object>> labelNarrowedFields = new HashMap<>();
         private final Map<Label, Set<String>> labelVersions = new HashMap<>();
+        private final Map<Label, Integer> visitedLabelOrdinals = new HashMap<>();
+        private final Map<Integer, Map<Integer, Object>> seededBackEdgeLocals;
+        private final Map<Integer, Map<Integer, Object>> nextBackEdgeLocals = new HashMap<>();
+        private int labelOrdinalCounter;
+        private boolean backEdgeUpdated;
         private boolean afterUnconditionalTerminator;
 
         StackTrackingMethodVisitor(final AnalysisState state, final Map<Integer, Object> initialLocals) {
-            this(state, initialLocals, null);
+            this(state, initialLocals, null, null, null, Map.of());
         }
 
         StackTrackingMethodVisitor(
                 final AnalysisState state,
                 final Map<Integer, Object> initialLocals,
                 final Set<String> initialActiveVersions) {
+            this(state, initialLocals, initialActiveVersions, null, null, Map.of());
+        }
+
+        StackTrackingMethodVisitor(
+                final AnalysisState state,
+                final Map<Integer, Object> initialLocals,
+                final Set<String> initialActiveVersions,
+                final String methodAllocPrefix,
+                final Map<String, TrackedArray> nextArraySummaries) {
+            this(state, initialLocals, initialActiveVersions, methodAllocPrefix, nextArraySummaries, Map.of());
+        }
+
+        StackTrackingMethodVisitor(
+                final AnalysisState state,
+                final Map<Integer, Object> initialLocals,
+                final Set<String> initialActiveVersions,
+                final String methodAllocPrefix,
+                final Map<String, TrackedArray> nextArraySummaries,
+                final Map<Integer, Map<Integer, Object>> seededBackEdgeLocals) {
             super(Opcodes.ASM9);
             this.state = state;
+            this.methodAllocPrefix = methodAllocPrefix;
+            this.nextArraySummaries = nextArraySummaries;
+            this.seededBackEdgeLocals = seededBackEdgeLocals == null ? Map.of() : seededBackEdgeLocals;
             this.locals = new HashMap<>(initialLocals);
             this.activeVersions = initialActiveVersions == null ? null : new LinkedHashSet<>(initialActiveVersions);
+        }
+
+        boolean hasBackEdgeUpdate() {
+            return backEdgeUpdated;
+        }
+
+        Map<Integer, Map<Integer, Object>> backEdgeLocals() {
+            return nextBackEdgeLocals;
         }
 
         protected final Set<String> currentActiveVersions() {
             return activeVersions;
         }
+
+        protected void onListFieldAdd(final String fieldKey, final Object element) {}
 
         protected void onMethodCall(
                 final int opcode,
@@ -1804,18 +2599,74 @@ final class AsmEmissionContractScanner {
                 final Object[] callArgs) {}
 
         protected final void push(final Object value) {
+            pushWithOrigin(value, -1, null);
+        }
+
+        protected final void pushWithSlot(final Object value, final int localSlot) {
+            pushWithOrigin(value, localSlot, null);
+        }
+
+        protected final void pushWithOrigin(final Object value, final int localSlot, final String fieldKey) {
             stack.push(value == null ? UNKNOWN : value);
+            stackSlots.push(localSlot);
+            stackFieldKeys.push(fieldKey != null ? fieldKey : "");
         }
 
         protected final Object pop() {
+            if (!stackSlots.isEmpty()) {
+                stackSlots.pop();
+            }
+            if (!stackFieldKeys.isEmpty()) {
+                stackFieldKeys.pop();
+            }
             return stack.isEmpty() ? UNKNOWN : stack.pop();
+        }
+
+        protected final int peekSlot() {
+            return stackSlots.isEmpty() ? -1 : stackSlots.peek();
+        }
+
+        protected final String peekFieldKey() {
+            if (stackFieldKeys.isEmpty()) {
+                return null;
+            }
+            final String key = stackFieldKeys.peek();
+            return key.isEmpty() ? null : key;
         }
 
         protected final Object peek() {
             return stack.isEmpty() ? UNKNOWN : stack.peek();
         }
 
+        private void clearStack() {
+            stack.clear();
+            stackSlots.clear();
+            stackFieldKeys.clear();
+        }
+
+        private void resetStackSlots() {
+            stackSlots.clear();
+            stackFieldKeys.clear();
+            for (int i = 0; i < stack.size(); i++) {
+                stackSlots.push(-1);
+                stackFieldKeys.push("");
+            }
+        }
+
         private void recordBranchState(final Label target, final Set<String> branchVersions) {
+            recordBranchState(target, branchVersions, locals, narrowedFields);
+        }
+
+        private void recordBranchState(
+                final Label target, final Set<String> branchVersions, final Map<Integer, Object> branchLocals) {
+            recordBranchState(target, branchVersions, branchLocals, narrowedFields);
+        }
+
+        private void recordBranchState(
+                final Label target,
+                final Set<String> branchVersions,
+                final Map<Integer, Object> branchLocals,
+                final Map<String, Object> branchFields) {
             final Deque<Object> existingStack = labelStacks.get(target);
             if (existingStack == null) {
                 labelStacks.put(target, new ArrayDeque<>(stack));
@@ -1827,9 +2678,27 @@ final class AsmEmissionContractScanner {
 
             final Map<Integer, Object> existingLocals = labelLocals.get(target);
             if (existingLocals == null) {
-                labelLocals.put(target, new HashMap<>(locals));
+                labelLocals.put(target, new HashMap<>(branchLocals));
             } else {
-                labelLocals.put(target, mergeLocals(existingLocals, locals));
+                labelLocals.put(target, mergeLocals(existingLocals, branchLocals));
+            }
+            final Integer visitedOrdinal = visitedLabelOrdinals.get(target);
+            if (visitedOrdinal != null) {
+                final Map<Integer, Object> prevBack = nextBackEdgeLocals.get(visitedOrdinal);
+                final Map<Integer, Object> mergedBack =
+                        prevBack == null ? new HashMap<>(branchLocals) : mergeLocals(prevBack, branchLocals);
+                nextBackEdgeLocals.put(visitedOrdinal, mergedBack);
+                final Map<Integer, Object> seeded = seededBackEdgeLocals.get(visitedOrdinal);
+                if (seeded == null || !seeded.equals(mergedBack)) {
+                    backEdgeUpdated = true;
+                }
+            }
+
+            final Map<String, Object> existingFields = labelNarrowedFields.get(target);
+            if (existingFields == null) {
+                labelNarrowedFields.put(target, new HashMap<>(branchFields));
+            } else {
+                labelNarrowedFields.put(target, mergeNarrowedFields(existingFields, branchFields));
             }
 
             if (branchVersions == null) {
@@ -1839,6 +2708,21 @@ final class AsmEmissionContractScanner {
             } else {
                 labelVersions.get(target).addAll(branchVersions);
             }
+        }
+
+        private static Map<String, Object> mergeNarrowedFields(
+                final Map<String, Object> a, final Map<String, Object> b) {
+            final Map<String, Object> merged = new HashMap<>();
+            for (final Map.Entry<String, Object> e : a.entrySet()) {
+                final Object vb = b.get(e.getKey());
+                if (vb != null) {
+                    final Object m = joinValues(e.getValue(), vb);
+                    if (m != UNKNOWN) {
+                        merged.put(e.getKey(), m);
+                    }
+                }
+            }
+            return merged;
         }
 
         private static Set<String> intersectVersions(final Set<String> current, final Set<String> allowed) {
@@ -1878,22 +2762,38 @@ final class AsmEmissionContractScanner {
 
         @Override
         public void visitLabel(final Label label) {
+            final int ordinal = labelOrdinalCounter++;
+            visitedLabelOrdinals.put(label, ordinal);
             final Deque<Object> incomingStack = labelStacks.get(label);
             final Map<Integer, Object> incomingLocals = labelLocals.get(label);
+            final Map<Integer, Object> backEdgeSeed = seededBackEdgeLocals.get(ordinal);
+            final Map<String, Object> incomingFields = labelNarrowedFields.get(label);
             final Set<String> incomingVersions = labelVersions.get(label);
             if (afterUnconditionalTerminator) {
                 stack = incomingStack != null ? new ArrayDeque<>(incomingStack) : new ArrayDeque<>();
+                resetStackSlots();
                 if (incomingLocals != null) {
                     locals = new HashMap<>(incomingLocals);
                 }
+                if (backEdgeSeed != null) {
+                    locals = mergeLocals(locals, backEdgeSeed);
+                }
+                narrowedFields = incomingFields != null ? new HashMap<>(incomingFields) : new HashMap<>();
                 activeVersions = incomingVersions != null ? new LinkedHashSet<>(incomingVersions) : null;
                 afterUnconditionalTerminator = false;
             } else {
                 if (incomingStack != null && incomingStack.size() == stack.size()) {
                     stack = mergeStacks(stack, incomingStack);
+                    resetStackSlots();
                 }
                 if (incomingLocals != null) {
                     locals = mergeLocals(locals, incomingLocals);
+                }
+                if (backEdgeSeed != null) {
+                    locals = mergeLocals(locals, backEdgeSeed);
+                }
+                if (incomingFields != null) {
+                    narrowedFields = mergeNarrowedFields(narrowedFields, incomingFields);
                 }
                 if (incomingVersions != null && activeVersions != null) {
                     activeVersions.addAll(incomingVersions);
@@ -1907,7 +2807,7 @@ final class AsmEmissionContractScanner {
         public void visitJumpInsn(final int opcode, final Label label) {
             if (opcode == Opcodes.GOTO) {
                 recordBranchState(label, activeVersions);
-                stack.clear();
+                clearStack();
                 afterUnconditionalTerminator = true;
             } else if (opcode == Opcodes.IF_ICMPEQ
                     || opcode == Opcodes.IF_ICMPNE
@@ -1927,6 +2827,38 @@ final class AsmEmissionContractScanner {
                 final Set<String> fallVersions = intersectVersions(activeVersions, vb.versionsMatching(!jumpOnTrue));
                 recordBranchState(label, jumpVersions);
                 activeVersions = fallVersions;
+            } else if ((opcode == Opcodes.IFEQ || opcode == Opcodes.IFNE)
+                    && peek() instanceof LocalEqualsPredicate pred) {
+                pop();
+                final Object prevLocal = locals.get(pred.localSlot());
+                final Object narrowedValue;
+                if (prevLocal == CAPTURED_HOST_OPERAND || prevLocal == CAPTURED_CLASS_OWNER) {
+                    narrowedValue = new NarrowedCapturedString(prevLocal, unwrapNarrowed(pred.expectedValue()));
+                } else if (prevLocal instanceof NarrowedCapturedString ncs) {
+                    narrowedValue =
+                            new NarrowedCapturedString(ncs.baseSentinel(), unwrapNarrowed(pred.expectedValue()));
+                } else {
+                    narrowedValue = pred.expectedValue();
+                }
+                if (opcode == Opcodes.IFEQ) {
+                    recordBranchState(label, activeVersions);
+                    locals.put(pred.localSlot(), narrowedValue);
+                } else {
+                    final Map<Integer, Object> narrowed = new HashMap<>(locals);
+                    narrowed.put(pred.localSlot(), narrowedValue);
+                    recordBranchState(label, activeVersions, narrowed);
+                }
+            } else if ((opcode == Opcodes.IFEQ || opcode == Opcodes.IFNE)
+                    && peek() instanceof FieldEqualsPredicate fpred) {
+                pop();
+                if (opcode == Opcodes.IFEQ) {
+                    recordBranchState(label, activeVersions);
+                    narrowedFields.put(fpred.fieldKey(), fpred.expectedValue());
+                } else {
+                    final Map<String, Object> narrowed = new HashMap<>(narrowedFields);
+                    narrowed.put(fpred.fieldKey(), fpred.expectedValue());
+                    recordBranchState(label, activeVersions, locals, narrowed);
+                }
             } else {
                 pop();
                 recordBranchState(label, activeVersions);
@@ -1940,7 +2872,7 @@ final class AsmEmissionContractScanner {
             for (final Label l : labels) {
                 recordBranchState(l, activeVersions);
             }
-            stack.clear();
+            clearStack();
             afterUnconditionalTerminator = true;
         }
 
@@ -1951,7 +2883,7 @@ final class AsmEmissionContractScanner {
             for (final Label l : labels) {
                 recordBranchState(l, activeVersions);
             }
-            stack.clear();
+            clearStack();
             afterUnconditionalTerminator = true;
         }
 
@@ -1984,15 +2916,85 @@ final class AsmEmissionContractScanner {
                     pop();
                 }
                 case Opcodes.DUP -> {
+                    final int topSlot = peekSlot();
                     final Object top = pop();
-                    push(top);
-                    push(top);
+                    pushWithSlot(top, topSlot);
+                    pushWithSlot(top, topSlot);
                 }
                 case Opcodes.SWAP -> {
+                    final int topSlot = peekSlot();
                     final Object top = pop();
+                    final int secondSlot = peekSlot();
                     final Object second = pop();
-                    push(top);
-                    push(second);
+                    pushWithSlot(top, topSlot);
+                    pushWithSlot(second, secondSlot);
+                }
+                case Opcodes.AASTORE -> {
+                    final Object val = pop();
+                    final Object idx = pop();
+                    final Object arr = pop();
+                    if (arr instanceof TrackedArray ta) {
+                        ta.set(idx, val);
+                        if (nextArraySummaries != null && ta.allocId() != null) {
+                            final TrackedArray summary = nextArraySummaries.computeIfAbsent(
+                                    ta.allocId(), ignored -> new TrackedArray(ta.allocId(), ta.length()));
+                            summary.set(idx, val);
+                        }
+                    }
+                }
+                case Opcodes.AALOAD -> {
+                    final Object idx = pop();
+                    final Object arr = pop();
+                    if (arr instanceof TrackedArray ta) {
+                        push(ta.get(idx, state.fixpointActive));
+                    } else if (arr instanceof VersionedTypeArray vta && idx instanceof Integer i && i >= 0) {
+                        final Map<String, Type> byVersion = new LinkedHashMap<>();
+                        boolean ok = true;
+                        for (final Map.Entry<String, Type[]> entry :
+                                vta.byVersion().entrySet()) {
+                            if (i < entry.getValue().length) {
+                                byVersion.put(entry.getKey(), entry.getValue()[i]);
+                            } else {
+                                ok = false;
+                                break;
+                            }
+                        }
+                        if (ok && !byVersion.isEmpty()) {
+                            final Set<Type> distinct = new LinkedHashSet<>(byVersion.values());
+                            push(
+                                    distinct.size() == 1
+                                            ? distinct.iterator().next()
+                                            : new VersionedType(Collections.unmodifiableMap(byVersion)));
+                        } else {
+                            push(UNKNOWN);
+                        }
+                    } else if (arr instanceof DomainTypeArray dta && idx instanceof Integer i && i >= 0) {
+                        final List<Type> col = new ArrayList<>(dta.values().size());
+                        boolean ok = true;
+                        for (final Type[] row : dta.values()) {
+                            if (i < row.length) {
+                                col.add(row[i]);
+                            } else {
+                                ok = false;
+                                break;
+                            }
+                        }
+                        if (ok && !col.isEmpty()) {
+                            final Set<Type> distinct = new LinkedHashSet<>(col);
+                            push(
+                                    distinct.size() == 1
+                                            ? distinct.iterator().next()
+                                            : new DomainType(dta.originId(), List.copyOf(col)));
+                        } else {
+                            push(UNKNOWN);
+                        }
+                    } else {
+                        push(UNKNOWN);
+                    }
+                }
+                case Opcodes.ARRAYLENGTH -> {
+                    final Object arr = pop();
+                    push(arr instanceof TrackedArray ta ? ta.length() : UNKNOWN);
                 }
                 case Opcodes.RETURN,
                         Opcodes.IRETURN,
@@ -2001,7 +3003,7 @@ final class AsmEmissionContractScanner {
                         Opcodes.DRETURN,
                         Opcodes.ARETURN,
                         Opcodes.ATHROW -> {
-                    stack.clear();
+                    clearStack();
                     afterUnconditionalTerminator = true;
                 }
                 default -> {}
@@ -2012,13 +3014,16 @@ final class AsmEmissionContractScanner {
         public void visitIntInsn(final int opcode, final int operand) {
             if (opcode == Opcodes.BIPUSH || opcode == Opcodes.SIPUSH) {
                 push(operand);
+            } else if (opcode == Opcodes.NEWARRAY) {
+                pop();
+                push(UNKNOWN);
             }
         }
 
         @Override
         public void visitVarInsn(final int opcode, final int varIndex) {
             switch (opcode) {
-                case Opcodes.ALOAD, Opcodes.ILOAD -> push(locals.getOrDefault(varIndex, UNKNOWN));
+                case Opcodes.ALOAD, Opcodes.ILOAD -> pushWithSlot(locals.getOrDefault(varIndex, UNKNOWN), varIndex);
                 case Opcodes.LLOAD, Opcodes.FLOAD, Opcodes.DLOAD -> push(UNKNOWN);
                 case Opcodes.ASTORE, Opcodes.ISTORE -> locals.put(varIndex, pop());
                 case Opcodes.LSTORE, Opcodes.FSTORE, Opcodes.DSTORE -> pop();
@@ -2030,23 +3035,40 @@ final class AsmEmissionContractScanner {
         public void visitTypeInsn(final int opcode, final String type) {
             if (opcode == Opcodes.NEW) {
                 push(UNKNOWN);
+            } else if (opcode == Opcodes.ANEWARRAY) {
+                final Object len = pop();
+                if (len instanceof Integer n && n >= 0 && n <= MAX_ARRAY_LEN) {
+                    final String allocId =
+                            methodAllocPrefix != null ? methodAllocPrefix + "#arr" + (arrayAllocCounter++) : null;
+                    final TrackedArray created = new TrackedArray(allocId, n);
+                    if (allocId != null) {
+                        created.mergeFrom(state.arraySummaries.get(allocId));
+                    }
+                    push(created);
+                } else {
+                    push(UNKNOWN);
+                }
             }
         }
 
         @Override
         public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
             if (opcode == Opcodes.GETSTATIC) {
-                final Object val =
-                        "Ljava/lang/String;".equals(descriptor) ? state.getStaticField(owner, name) : UNKNOWN;
+                if ("org/objectweb/asm/Type".equals(owner) && "Lorg/objectweb/asm/Type;".equals(descriptor)) {
+                    final Type t = asmStaticTypeConstant(name);
+                    push(t != null ? t : UNKNOWN);
+                    return;
+                }
+                final Object val = isTrackedStaticFieldDesc(descriptor) ? state.getStaticField(owner, name) : UNKNOWN;
                 push(val);
             } else if (opcode == Opcodes.GETFIELD) {
                 pop();
-                final Object val = ("Ljava/lang/String;".equals(descriptor)
-                                || "Ljava/lang/Class;".equals(descriptor)
-                                || "Z".equals(descriptor))
-                        ? state.getInstanceField(owner, name)
-                        : UNKNOWN;
-                push(val);
+                final String fieldKey = owner + "#" + name;
+                final Object narrowed = narrowedFields.get(fieldKey);
+                final Object val = narrowed != null
+                        ? narrowed
+                        : (isTrackedInstanceFieldDesc(descriptor) ? state.getInstanceField(owner, name) : UNKNOWN);
+                pushWithOrigin(val, -1, fieldKey);
             } else if (opcode == Opcodes.PUTSTATIC) {
                 pop();
             } else if (opcode == Opcodes.PUTFIELD) {
@@ -2073,6 +3095,24 @@ final class AsmEmissionContractScanner {
                     && bootstrapMethodArguments.length > 0
                     && bootstrapMethodArguments[0] instanceof String recipe) {
                 result = evaluateConcatRecipe(recipe, args);
+            } else if (LAMBDA_METAFACTORY.equals(bootstrapMethodHandle.getOwner())
+                    && bootstrapMethodArguments.length >= 2
+                    && bootstrapMethodArguments[1] instanceof Handle implHandle
+                    && state.knownClasses.contains(implHandle.getOwner())) {
+                final boolean isStaticImpl = implHandle.getTag() == Opcodes.H_INVOKESTATIC;
+                final Object[] capturedArgs;
+                if (!isStaticImpl && args.length > 0) {
+                    capturedArgs = Arrays.copyOfRange(args, 1, args.length);
+                } else {
+                    capturedArgs = args;
+                }
+                onMethodCall(
+                        isStaticImpl ? Opcodes.INVOKESTATIC : Opcodes.INVOKESPECIAL,
+                        implHandle.getOwner(),
+                        implHandle.getName(),
+                        implHandle.getDesc(),
+                        !isStaticImpl && args.length > 0 ? args[0] : null,
+                        capturedArgs);
             }
             if (methodType.getReturnType() != Type.VOID_TYPE) {
                 push(result);
@@ -2089,10 +3129,24 @@ final class AsmEmissionContractScanner {
             final Type methodType = Type.getMethodType(descriptor);
             final int argc = methodType.getArgumentTypes().length;
             final Object[] callArgs = new Object[argc];
+            final int[] callArgSlots = new int[argc];
+            final String[] callArgFieldKeys = new String[argc];
             for (int i = argc - 1; i >= 0; i--) {
+                callArgSlots[i] = peekSlot();
+                callArgFieldKeys[i] = peekFieldKey();
                 callArgs[i] = pop();
             }
+            final int receiverSlot = opcode != Opcodes.INVOKESTATIC ? peekSlot() : -1;
+            final String receiverFieldKey = opcode != Opcodes.INVOKESTATIC ? peekFieldKey() : null;
             final Object receiver = opcode != Opcodes.INVOKESTATIC ? pop() : null;
+
+            if (("java/util/List".equals(owner) || "java/util/ArrayList".equals(owner))
+                    && "add".equals(name)
+                    && "(Ljava/lang/Object;)Z".equals(descriptor)
+                    && receiverFieldKey != null
+                    && callArgs.length == 1) {
+                onListFieldAdd(receiverFieldKey, callArgs[0]);
+            }
 
             onMethodCall(opcode, owner, name, descriptor, receiver, callArgs);
 
@@ -2168,6 +3222,34 @@ final class AsmEmissionContractScanner {
                 returnValue = new ClassTypeValue(dotName.replace('.', '/'));
             } else if (opcode == Opcodes.INVOKESTATIC
                     && "org/objectweb/asm/Type".equals(owner)
+                    && "getType".equals(name)
+                    && "(Ljava/lang/String;)Lorg/objectweb/asm/Type;".equals(descriptor)
+                    && callArgs.length == 1) {
+                if (callArgs[0] == CAPTURED_HOST_OPERAND) {
+                    returnValue = CAPTURED_HOST_OPERAND;
+                } else if (unwrapNarrowed(callArgs[0]) instanceof String typeDesc) {
+                    try {
+                        returnValue = Type.getType(typeDesc);
+                    } catch (final RuntimeException ignored) {
+                        returnValue = UNKNOWN;
+                    }
+                }
+            } else if (opcode == Opcodes.INVOKEVIRTUAL
+                    && "org/objectweb/asm/Type".equals(owner)
+                    && "getInternalName".equals(name)
+                    && "()Ljava/lang/String;".equals(descriptor)) {
+                if (receiver == CAPTURED_HOST_OPERAND) {
+                    returnValue = CAPTURED_HOST_OPERAND;
+                } else if (receiver instanceof Type type && type.getSort() == Type.OBJECT) {
+                    returnValue = type.getInternalName();
+                }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && "java/util/Objects".equals(owner)
+                    && "requireNonNull".equals(name)
+                    && callArgs.length >= 1) {
+                returnValue = callArgs[0];
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && "org/objectweb/asm/Type".equals(owner)
                     && "getInternalName".equals(name)
                     && "(Ljava/lang/Class;)Ljava/lang/String;".equals(descriptor)
                     && callArgs.length == 1) {
@@ -2183,6 +3265,86 @@ final class AsmEmissionContractScanner {
                     && callArgs.length == 1
                     && callArgs[0] instanceof Type type) {
                 returnValue = type.getDescriptor();
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && "org/objectweb/asm/Type".equals(owner)
+                    && "getArgumentTypes".equals(name)
+                    && "(Ljava/lang/String;)[Lorg/objectweb/asm/Type;".equals(descriptor)
+                    && callArgs.length == 1) {
+                returnValue = evaluateGetArgumentTypes(callArgs[0]);
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && "org/objectweb/asm/Type".equals(owner)
+                    && "getMethodDescriptor".equals(name)
+                    && "(Lorg/objectweb/asm/Type;[Lorg/objectweb/asm/Type;)Ljava/lang/String;".equals(descriptor)
+                    && callArgs.length == 2) {
+                returnValue = evaluateGetMethodDescriptor(callArgs[0], callArgs[1]);
+            } else if (opcode == Opcodes.INVOKEVIRTUAL
+                    && "java/lang/String".equals(owner)
+                    && "equals".equals(name)
+                    && "(Ljava/lang/Object;)Z".equals(descriptor)
+                    && callArgs.length == 1) {
+                if (receiverSlot >= 0 && isConcreteStringValue(callArgs[0])) {
+                    returnValue = new LocalEqualsPredicate(receiverSlot, callArgs[0]);
+                } else if (callArgSlots[0] >= 0 && isConcreteStringValue(receiver)) {
+                    returnValue = new LocalEqualsPredicate(callArgSlots[0], receiver);
+                } else if (receiverFieldKey != null && isConcreteStringValue(callArgs[0])) {
+                    returnValue = new FieldEqualsPredicate(receiverFieldKey, callArgs[0]);
+                } else if (callArgFieldKeys[0] != null && isConcreteStringValue(receiver)) {
+                    returnValue = new FieldEqualsPredicate(callArgFieldKeys[0], receiver);
+                }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && "java/util/Objects".equals(owner)
+                    && "equals".equals(name)
+                    && "(Ljava/lang/Object;Ljava/lang/Object;)Z".equals(descriptor)
+                    && callArgs.length == 2) {
+                if (callArgSlots[0] >= 0 && isConcreteStringValue(callArgs[1])) {
+                    returnValue = new LocalEqualsPredicate(callArgSlots[0], callArgs[1]);
+                } else if (callArgSlots[1] >= 0 && isConcreteStringValue(callArgs[0])) {
+                    returnValue = new LocalEqualsPredicate(callArgSlots[1], callArgs[0]);
+                } else if (callArgFieldKeys[0] != null && isConcreteStringValue(callArgs[1])) {
+                    returnValue = new FieldEqualsPredicate(callArgFieldKeys[0], callArgs[1]);
+                } else if (callArgFieldKeys[1] != null && isConcreteStringValue(callArgs[0])) {
+                    returnValue = new FieldEqualsPredicate(callArgFieldKeys[1], callArgs[0]);
+                }
+            } else if (opcode == Opcodes.INVOKEVIRTUAL
+                    && "java/lang/String".equals(owner)
+                    && "repeat".equals(name)
+                    && "(I)Ljava/lang/String;".equals(descriptor)
+                    && callArgs.length == 1
+                    && callArgs[0] instanceof Integer count) {
+                returnValue = evaluateRepeat(receiver, count);
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && ("java/util/List".equals(owner) || "java/util/Set".equals(owner))
+                    && "of".equals(name)
+                    && callArgs.length > 0) {
+                Object merged = null;
+                if (callArgs.length == 1 && callArgs[0] instanceof TrackedArray ta) {
+                    merged = ta.mergedElements();
+                } else {
+                    for (final Object arg : callArgs) {
+                        merged = merged == null ? arg : joinValues(merged, arg);
+                    }
+                }
+                if (merged != null && merged != UNKNOWN) {
+                    returnValue = new TrackedCollection(merged);
+                }
+            } else if (("java/util/List".equals(owner)
+                            || "java/util/Set".equals(owner)
+                            || "java/util/Collection".equals(owner)
+                            || "java/lang/Iterable".equals(owner))
+                    && "iterator".equals(name)
+                    && "()Ljava/util/Iterator;".equals(descriptor)
+                    && receiver instanceof TrackedCollection) {
+                returnValue = receiver;
+            } else if ("java/util/Iterator".equals(owner)
+                    && "next".equals(name)
+                    && "()Ljava/lang/Object;".equals(descriptor)
+                    && receiver instanceof TrackedCollection tc) {
+                returnValue = tc.mergedElement();
+            } else if ("java/util/List".equals(owner)
+                    && "get".equals(name)
+                    && "(I)Ljava/lang/Object;".equals(descriptor)
+                    && receiver instanceof TrackedCollection tc) {
+                returnValue = tc.mergedElement();
             } else if (opcode == Opcodes.INVOKEVIRTUAL
                     && "java/lang/String".equals(owner)
                     && "concat".equals(name)
@@ -2228,6 +3390,40 @@ final class AsmEmissionContractScanner {
                     && receiver != null
                     && receiver != UNKNOWN) {
                 returnValue = receiver;
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && REVIEWED_SHAPE_OWNER.equals(owner)
+                    && "resolveExpected".equals(name)
+                    && callArgs.length == 6
+                    && callArgs[0] instanceof String contractId
+                    && callArgSlots[4] >= 0
+                    && callArgs[4] instanceof StringDomain nameDomain) {
+                final Object narrowed =
+                        narrowNameByContractVersions(contractId, callArgs[1], nameDomain, state.resolver);
+                if (narrowed != null) {
+                    locals.put(callArgSlots[4], narrowed);
+                }
+            } else if ("dev/turboism/mapping/verification/ModelUpdateTargetTable$Row".equals(owner)
+                    && "()Ljava/lang/String;".equals(descriptor)) {
+                returnValue = resolveModelUpdateTargetTableField(name);
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && state.knownClasses.contains(owner)
+                    && "distinctValues".equals(name)
+                    && "(Ljava/lang/String;)Ljava/util/Set;".equals(descriptor)
+                    && callArgs.length == 1
+                    && callArgs[0] instanceof String key
+                    && state.getStaticField(owner, "TABLE") instanceof String tableId) {
+                final Object resolved = resolveTableValues(tableId, key, state.resolver);
+                if (resolved != UNKNOWN) {
+                    returnValue = new TrackedCollection(resolved);
+                }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && state.knownClasses.contains(owner)
+                    && "owner".equals(name)
+                    && "(Ljava/lang/String;)Ljava/lang/String;".equals(descriptor)
+                    && callArgs.length == 1
+                    && callArgs[0] instanceof String key
+                    && state.getStaticField(owner, "TABLE") instanceof String tableId) {
+                returnValue = resolveBaselineTableValue(tableId, key, state.resolver);
             } else if (state.knownClasses.contains(owner)
                     && (descriptor.endsWith(")Ljava/lang/String;")
                             || descriptor.endsWith(")Ljava/lang/Class;")

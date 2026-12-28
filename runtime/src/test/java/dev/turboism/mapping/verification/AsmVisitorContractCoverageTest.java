@@ -460,6 +460,317 @@ final class AsmVisitorContractCoverageTest {
                 scan.undeclaredEmittedCallees().isEmpty(), "Unexpected undeclared: " + scan.undeclaredEmittedCallees());
     }
 
+    @Test
+    void scannerResolvesMultiValueRecordGettersAndRejectsUndeclaredCandidates() throws Exception {
+        final Path pkg = Files.createDirectories(tempDir.resolve("record"));
+        final String recName = "dev/turboism/adapter/cubism/record/TargetPair";
+        final String emitterName = "dev/turboism/adapter/cubism/record/RecordEmitter";
+
+        // Synthetic record-like immutable value holder with owner() and method() getters
+        final ClassWriter recCw = new ClassWriter(0);
+        recCw.visit(Opcodes.V17, Opcodes.ACC_FINAL, recName, null, "java/lang/Object", null);
+        recCw.visitSource("RecordEmitter.java", null);
+        recCw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "owner", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        recCw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "method", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        final MethodVisitor recInit =
+                recCw.visitMethod(0, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", null, null);
+        recInit.visitCode();
+        recInit.visitVarInsn(Opcodes.ALOAD, 0);
+        recInit.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        recInit.visitVarInsn(Opcodes.ALOAD, 0);
+        recInit.visitVarInsn(Opcodes.ALOAD, 1);
+        recInit.visitFieldInsn(Opcodes.PUTFIELD, recName, "owner", "Ljava/lang/String;");
+        recInit.visitVarInsn(Opcodes.ALOAD, 0);
+        recInit.visitVarInsn(Opcodes.ALOAD, 2);
+        recInit.visitFieldInsn(Opcodes.PUTFIELD, recName, "method", "Ljava/lang/String;");
+        recInit.visitInsn(Opcodes.RETURN);
+        recInit.visitMaxs(2, 3);
+        recInit.visitEnd();
+        for (final String field : List.of("owner", "method")) {
+            final MethodVisitor getter = recCw.visitMethod(0, field, "()Ljava/lang/String;", null, null);
+            getter.visitCode();
+            getter.visitVarInsn(Opcodes.ALOAD, 0);
+            getter.visitFieldInsn(Opcodes.GETFIELD, recName, field, "Ljava/lang/String;");
+            getter.visitInsn(Opcodes.ARETURN);
+            getter.visitMaxs(1, 1);
+            getter.visitEnd();
+        }
+        recCw.visitEnd();
+        Files.write(pkg.resolve("TargetPair.class"), recCw.toByteArray());
+
+        final ClassWriter emCw = new ClassWriter(0);
+        emCw.visit(Opcodes.V17, Opcodes.ACC_FINAL, emitterName, null, "java/lang/Object", null);
+        emCw.visitSource("RecordEmitter.java", null);
+        final MethodVisitor emit =
+                emCw.visitMethod(Opcodes.ACC_STATIC, "emit", "(Lorg/objectweb/asm/MethodVisitor;Z)V", null, null);
+        emit.visitCode();
+        final org.objectweb.asm.Label secondBranch = new org.objectweb.asm.Label();
+        final org.objectweb.asm.Label merge = new org.objectweb.asm.Label();
+        emit.visitVarInsn(Opcodes.ILOAD, 1);
+        emit.visitJumpInsn(Opcodes.IFEQ, secondBranch);
+        emit.visitTypeInsn(Opcodes.NEW, recName);
+        emit.visitInsn(Opcodes.DUP);
+        emit.visitLdcInsn("com/live2d/cubism/Alpha");
+        emit.visitLdcInsn("runAlpha");
+        emit.visitMethodInsn(
+                Opcodes.INVOKESPECIAL, recName, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", false);
+        emit.visitVarInsn(Opcodes.ASTORE, 2);
+        emit.visitJumpInsn(Opcodes.GOTO, merge);
+        emit.visitLabel(secondBranch);
+        emit.visitTypeInsn(Opcodes.NEW, recName);
+        emit.visitInsn(Opcodes.DUP);
+        emit.visitLdcInsn("com/live2d/cubism/Beta");
+        emit.visitLdcInsn("runBeta");
+        emit.visitMethodInsn(
+                Opcodes.INVOKESPECIAL, recName, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", false);
+        emit.visitVarInsn(Opcodes.ASTORE, 2);
+        emit.visitLabel(merge);
+        emit.visitVarInsn(Opcodes.ALOAD, 0);
+        emit.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        emit.visitVarInsn(Opcodes.ALOAD, 2);
+        emit.visitMethodInsn(Opcodes.INVOKEVIRTUAL, recName, "owner", "()Ljava/lang/String;", false);
+        emit.visitVarInsn(Opcodes.ALOAD, 2);
+        emit.visitMethodInsn(Opcodes.INVOKEVIRTUAL, recName, "method", "()Ljava/lang/String;", false);
+        emit.visitLdcInsn("()V");
+        emit.visitInsn(Opcodes.ICONST_0);
+        emit.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        emit.visitInsn(Opcodes.RETURN);
+        emit.visitMaxs(6, 3);
+        emit.visitEnd();
+        emCw.visitEnd();
+        Files.write(pkg.resolve("RecordEmitter.class"), emCw.toByteArray());
+
+        final Map<String, Set<String>> bindings = Map.of("record/RecordEmitter.java", Set.of("record-contract"));
+        final var partialDecls = Map.of(
+                "record-contract",
+                new AsmEmissionContractScanner.ContractMemberDeclarations(
+                        Set.of("com/live2d/cubism/Alpha.runAlpha()V"), Set.of()));
+        final var partialScan = AsmEmissionContractScanner.scan(
+                tempDir,
+                Set.of(),
+                bindings,
+                Set.of("record-contract"),
+                partialDecls,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertTrue(partialScan.unresolvableEmittedMembers().isEmpty(), "Should resolve both record candidates");
+        assertTrue(
+                partialScan
+                        .undeclaredEmittedCallees()
+                        .contains("record/RecordEmitter.java -> com/live2d/cubism/Beta.runBeta()V"),
+                "Expected undeclared Beta.runBeta, got: " + partialScan.undeclaredEmittedCallees());
+    }
+
+    @Test
+    void scannerAcceptsPurePassthroughLambdaAndRejectsForgedConstantHostLambda() throws Exception {
+        final Path pkg = Files.createDirectories(tempDir.resolve("lambda"));
+        final String pureName = "dev/turboism/adapter/cubism/lambda/PurePassthroughVisitor";
+        final String forgedName = "dev/turboism/adapter/cubism/lambda/ForgedLambdaVisitor";
+
+        // 1. Pure passthrough lambda: lambda$visitMethodInsn$0(int, String, String, String, boolean) ->
+        // super.visitMethodInsn(...)
+        final ClassWriter pureCw = new ClassWriter(0);
+        pureCw.visit(Opcodes.V17, Opcodes.ACC_FINAL, pureName, null, "org/objectweb/asm/MethodVisitor", null);
+        pureCw.visitSource("PurePassthroughVisitor.java", null);
+        final MethodVisitor pureLambda = pureCw.visitMethod(
+                Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC,
+                "lambda$visitMethodInsn$0",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        pureLambda.visitCode();
+        pureLambda.visitVarInsn(Opcodes.ALOAD, 0);
+        pureLambda.visitVarInsn(Opcodes.ILOAD, 1);
+        pureLambda.visitVarInsn(Opcodes.ALOAD, 2);
+        pureLambda.visitVarInsn(Opcodes.ALOAD, 3);
+        pureLambda.visitVarInsn(Opcodes.ALOAD, 4);
+        pureLambda.visitVarInsn(Opcodes.ILOAD, 5);
+        pureLambda.visitMethodInsn(
+                Opcodes.INVOKESPECIAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        pureLambda.visitInsn(Opcodes.RETURN);
+        pureLambda.visitMaxs(6, 6);
+        pureLambda.visitEnd();
+        pureCw.visitEnd();
+        Files.write(pkg.resolve("PurePassthroughVisitor.class"), pureCw.toByteArray());
+
+        // 2. Forged lambda: ignores parameters and emits a hardcoded host call com/live2d/cubism/Forged.secret()V
+        final ClassWriter forgedCw = new ClassWriter(0);
+        forgedCw.visit(Opcodes.V17, Opcodes.ACC_FINAL, forgedName, null, "org/objectweb/asm/MethodVisitor", null);
+        forgedCw.visitSource("ForgedLambdaVisitor.java", null);
+        final MethodVisitor forgedLambda = forgedCw.visitMethod(
+                Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC,
+                "lambda$visitMethodInsn$0",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        forgedLambda.visitCode();
+        forgedLambda.visitVarInsn(Opcodes.ALOAD, 0);
+        forgedLambda.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        forgedLambda.visitLdcInsn("com/live2d/cubism/Forged");
+        forgedLambda.visitLdcInsn("secret");
+        forgedLambda.visitLdcInsn("()V");
+        forgedLambda.visitInsn(Opcodes.ICONST_0);
+        forgedLambda.visitMethodInsn(
+                Opcodes.INVOKESPECIAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        forgedLambda.visitInsn(Opcodes.RETURN);
+        forgedLambda.visitMaxs(6, 6);
+        forgedLambda.visitEnd();
+        forgedCw.visitEnd();
+        Files.write(pkg.resolve("ForgedLambdaVisitor.class"), forgedCw.toByteArray());
+
+        final Map<String, Set<String>> bindings = Map.of(
+                "lambda/PurePassthroughVisitor.java", Set.of("lambda-contract"),
+                "lambda/ForgedLambdaVisitor.java", Set.of("lambda-contract"));
+        final var emptyDecls = Map.of("lambda-contract", AsmEmissionContractScanner.ContractMemberDeclarations.EMPTY);
+        final var scan = AsmEmissionContractScanner.scan(
+                tempDir,
+                Set.of(),
+                bindings,
+                Set.of("lambda-contract"),
+                emptyDecls,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertTrue(
+                scan.unresolvableEmittedMembers().isEmpty(),
+                "Unexpected unresolvable: " + scan.unresolvableEmittedMembers());
+        assertEquals(
+                Set.of("lambda/ForgedLambdaVisitor.java -> com/live2d/cubism/Forged.secret()V"),
+                scan.undeclaredEmittedCallees());
+    }
+
+    @Test
+    void scannerAcceptsCapturedHostReplayAndRejectsTaintedOrConstantReplay() throws Exception {
+        final Path pkg = Files.createDirectories(tempDir.resolve("replay"));
+        final String cleanName = "dev/turboism/adapter/cubism/replay/CleanReplayVisitor";
+        final String taintedName = "dev/turboism/adapter/cubism/replay/TaintedReplayVisitor";
+
+        // 1. Clean replay: visitMethodInsn captures (owner, name, desc) into fields; replay() emits them via
+        // super.visitMethodInsn
+        final ClassWriter cleanCw = new ClassWriter(0);
+        cleanCw.visit(Opcodes.V17, Opcodes.ACC_FINAL, cleanName, null, "org/objectweb/asm/MethodVisitor", null);
+        cleanCw.visitSource("CleanReplayVisitor.java", null);
+        cleanCw.visitField(Opcodes.ACC_PRIVATE, "savedOwner", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        cleanCw.visitField(Opcodes.ACC_PRIVATE, "savedName", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        cleanCw.visitField(Opcodes.ACC_PRIVATE, "savedDesc", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        final MethodVisitor cleanVisit = cleanCw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        cleanVisit.visitCode();
+        cleanVisit.visitVarInsn(Opcodes.ALOAD, 0);
+        cleanVisit.visitVarInsn(Opcodes.ALOAD, 2);
+        cleanVisit.visitFieldInsn(Opcodes.PUTFIELD, cleanName, "savedOwner", "Ljava/lang/String;");
+        cleanVisit.visitVarInsn(Opcodes.ALOAD, 0);
+        cleanVisit.visitVarInsn(Opcodes.ALOAD, 3);
+        cleanVisit.visitFieldInsn(Opcodes.PUTFIELD, cleanName, "savedName", "Ljava/lang/String;");
+        cleanVisit.visitVarInsn(Opcodes.ALOAD, 0);
+        cleanVisit.visitVarInsn(Opcodes.ALOAD, 4);
+        cleanVisit.visitFieldInsn(Opcodes.PUTFIELD, cleanName, "savedDesc", "Ljava/lang/String;");
+        cleanVisit.visitInsn(Opcodes.RETURN);
+        cleanVisit.visitMaxs(2, 6);
+        cleanVisit.visitEnd();
+        final MethodVisitor cleanReplay = cleanCw.visitMethod(Opcodes.ACC_PRIVATE, "replay", "()V", null, null);
+        cleanReplay.visitCode();
+        cleanReplay.visitVarInsn(Opcodes.ALOAD, 0);
+        cleanReplay.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        cleanReplay.visitVarInsn(Opcodes.ALOAD, 0);
+        cleanReplay.visitFieldInsn(Opcodes.GETFIELD, cleanName, "savedOwner", "Ljava/lang/String;");
+        cleanReplay.visitVarInsn(Opcodes.ALOAD, 0);
+        cleanReplay.visitFieldInsn(Opcodes.GETFIELD, cleanName, "savedName", "Ljava/lang/String;");
+        cleanReplay.visitVarInsn(Opcodes.ALOAD, 0);
+        cleanReplay.visitFieldInsn(Opcodes.GETFIELD, cleanName, "savedDesc", "Ljava/lang/String;");
+        cleanReplay.visitInsn(Opcodes.ICONST_0);
+        cleanReplay.visitMethodInsn(
+                Opcodes.INVOKESPECIAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        cleanReplay.visitInsn(Opcodes.RETURN);
+        cleanReplay.visitMaxs(6, 1);
+        cleanReplay.visitEnd();
+        cleanCw.visitEnd();
+        Files.write(pkg.resolve("CleanReplayVisitor.class"), cleanCw.toByteArray());
+
+        // 2. Tainted replay: mixes captured savedOwner with an uncaptured UNKNOWN method name parameter -> must be
+        // flagged as unresolvable
+        final ClassWriter taintedCw = new ClassWriter(0);
+        taintedCw.visit(Opcodes.V17, Opcodes.ACC_FINAL, taintedName, null, "org/objectweb/asm/MethodVisitor", null);
+        taintedCw.visitSource("TaintedReplayVisitor.java", null);
+        taintedCw
+                .visitField(Opcodes.ACC_PRIVATE, "savedOwner", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        final MethodVisitor taintedVisit = taintedCw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                null,
+                null);
+        taintedVisit.visitCode();
+        taintedVisit.visitVarInsn(Opcodes.ALOAD, 0);
+        taintedVisit.visitVarInsn(Opcodes.ALOAD, 2);
+        taintedVisit.visitFieldInsn(Opcodes.PUTFIELD, taintedName, "savedOwner", "Ljava/lang/String;");
+        taintedVisit.visitInsn(Opcodes.RETURN);
+        taintedVisit.visitMaxs(2, 6);
+        taintedVisit.visitEnd();
+        final MethodVisitor taintedReplay =
+                taintedCw.visitMethod(Opcodes.ACC_PRIVATE, "replay", "(Ljava/lang/String;)V", null, null);
+        taintedReplay.visitCode();
+        taintedReplay.visitVarInsn(Opcodes.ALOAD, 0);
+        taintedReplay.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        taintedReplay.visitVarInsn(Opcodes.ALOAD, 0);
+        taintedReplay.visitFieldInsn(Opcodes.GETFIELD, taintedName, "savedOwner", "Ljava/lang/String;");
+        taintedReplay.visitVarInsn(Opcodes.ALOAD, 1);
+        taintedReplay.visitLdcInsn("()V");
+        taintedReplay.visitInsn(Opcodes.ICONST_0);
+        taintedReplay.visitMethodInsn(
+                Opcodes.INVOKESPECIAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        taintedReplay.visitInsn(Opcodes.RETURN);
+        taintedReplay.visitMaxs(6, 2);
+        taintedReplay.visitEnd();
+        taintedCw.visitEnd();
+        Files.write(pkg.resolve("TaintedReplayVisitor.class"), taintedCw.toByteArray());
+
+        final Map<String, Set<String>> bindings = Map.of(
+                "replay/CleanReplayVisitor.java", Set.of("replay-contract"),
+                "replay/TaintedReplayVisitor.java", Set.of("replay-contract"));
+        final var emptyDecls = Map.of("replay-contract", AsmEmissionContractScanner.ContractMemberDeclarations.EMPTY);
+        final var scan = AsmEmissionContractScanner.scan(
+                tempDir,
+                Set.of(),
+                bindings,
+                Set.of("replay-contract"),
+                emptyDecls,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertEquals(
+                Set.of(
+                        "replay/TaintedReplayVisitor.java#TaintedReplayVisitor.replay [METHOD owner=? name=? desc=()V] x1"),
+                scan.unresolvableEmittedMembers());
+        assertTrue(scan.undeclaredEmittedCallees().isEmpty());
+    }
+
     static Path resolveCompiledAdapterCubismRoot() throws URISyntaxException {
         final Path codeSource = Paths.get(BytecodeContractTable.class
                 .getProtectionDomain()

@@ -781,40 +781,55 @@ final class BytecodeContractJarVerifier {
         }
         final String methodSig = owner + "." + methodName + descriptor;
         final List<String> observed = ReviewedMethodShape.read(classBytes, owner, methodName, descriptor);
-        if (!resolved.hasExpectedShape()) {
+        if (!resolved.hasExpectedShapeOrDigest()) {
             if (observed != null) {
                 missingExpectedShapeEntries.add(entryId);
             }
             return;
         }
         if (observed == null) {
+            final String fieldLabel = resolved.hasExpectedShape() ? "expectedShape" : "expectedShapeDigest";
             recordMissing(
                     missingByKey,
                     fileName,
                     methodKey,
-                    methodSig + " expectedShape declared but method has no concrete bytecode shape",
+                    methodSig + " " + fieldLabel + " declared but method has no concrete bytecode shape",
                     version);
             return;
         }
-        final List<String> expected = resolved.expectedShape();
-        if (!expected.equals(observed)) {
-            final int minLen = Math.min(expected.size(), observed.size());
-            int firstDiff = minLen;
-            for (int i = 0; i < minLen; i++) {
-                if (!expected.get(i).equals(observed.get(i))) {
-                    firstDiff = i;
-                    break;
+        if (resolved.hasExpectedShape()) {
+            final List<String> expected = resolved.expectedShape();
+            if (!expected.equals(observed)) {
+                final int minLen = Math.min(expected.size(), observed.size());
+                int firstDiff = minLen;
+                for (int i = 0; i < minLen; i++) {
+                    if (!expected.get(i).equals(observed.get(i))) {
+                        firstDiff = i;
+                        break;
+                    }
                 }
+                final String expectedToken = firstDiff < expected.size() ? expected.get(firstDiff) : "<end>";
+                final String observedToken = firstDiff < observed.size() ? observed.get(firstDiff) : "<end>";
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        methodSig + " expectedShape mismatch at index " + firstDiff + " (expected=" + expectedToken
+                                + ", observed=" + observedToken + ", expectedSize=" + expected.size()
+                                + ", observedSize=" + observed.size() + ")",
+                        version);
             }
-            final String expectedToken = firstDiff < expected.size() ? expected.get(firstDiff) : "<end>";
-            final String observedToken = firstDiff < observed.size() ? observed.get(firstDiff) : "<end>";
+            return;
+        }
+        final String expectedDigest = resolved.expectedShapeDigest();
+        final String observedDigest = BytecodeContractTable.computeShapeDigest(observed);
+        if (!expectedDigest.equals(observedDigest)) {
             recordMissing(
                     missingByKey,
                     fileName,
                     methodKey,
-                    methodSig + " expectedShape mismatch at index " + firstDiff + " (expected=" + expectedToken
-                            + ", observed=" + observedToken + ", expectedSize=" + expected.size() + ", observedSize="
-                            + observed.size() + ")",
+                    methodSig + " expectedShapeDigest mismatch (expected=" + expectedDigest + ", observed="
+                            + observedDigest + ", observedSize=" + observed.size() + ")",
                     version);
         }
     }

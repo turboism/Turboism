@@ -48,7 +48,6 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:49", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:ZW5hYmxlZA==:Wg==", "jump:154:8", "op:4", "op:172", "op:4", "var:54:2", "op:0", "var:25:0", "var:25:1", "call:183:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:aXNTaWduaWZpY2FudA==:KExjb20vbGl2ZTJkL3VuZG8vQUNVbmRvYWJsZTspWg==:false", "jump:153:54", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:Y3VycmVudFBvcw==:SQ==", "op:4", "jump:164:54", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:Y3VycmVudFBvcw==:SQ==", "op:4", "op:100", "var:54:3", "var:21:3", "var:54:4", "op:2", "var:21:4", "jump:162:54", "var:25:0", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:X3VuZG9MaXN0:TGNvbS9saXZlMmQvdHlwZS9DQXJyYXlMaXN0Ow==", "var:21:4", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:Z2V0:KEkpTGphdmEvbGFuZy9PYmplY3Q7:false", "type:192:Y29tL2xpdmUyZC91bmRvL0FDVW5kb2FibGU=", "call:183:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:aXNTaWduaWZpY2FudA==:KExjb20vbGl2ZTJkL3VuZG8vQUNVbmRvYWJsZTspWg==:false", "jump:154:51", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:X3VuZG9MaXN0:TGNvbS9saXZlMmQvdHlwZS9DQXJyYXlMaXN0Ow==", "var:21:4", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:cmVtb3Zl:KEkpTGphdmEvbGFuZy9PYmplY3Q7:false", "op:87", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:Y3VycmVudFBvcw==:SQ==", "var:54:5", "var:25:0", "var:21:5", "op:2", "op:96", "field:181:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:Y3VycmVudFBvcw==:SQ==", "jump:167:52", "jump:167:54", "inc:4:-1", "jump:167:26", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:X3VuZG9MaXN0:TGNvbS9saXZlMmQvdHlwZS9DQXJyYXlMaXN0Ow==", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:Y3VycmVudFBvcw==:SQ==", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:X3VuZG9MaXN0:TGNvbS9saXZlMmQvdHlwZS9DQXJyYXlMaXN0Ow==", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:c2l6ZQ==:KClJ:false", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:cmVtb3ZlUmFuZ2U=:KElJKVY=:false", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:X3VuZG9MaXN0:TGNvbS9saXZlMmQvdHlwZS9DQXJyYXlMaXN0Ow==", "var:25:1", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:YWRk:KExqYXZhL2xhbmcvT2JqZWN0Oyla:false", "op:87", "var:25:0", "field:180:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:Y3VycmVudFBvcw==:SQ==", "var:54:3", "var:25:0", "var:21:3", "op:4", "op:96", "field:181:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:Y3VycmVudFBvcw==:SQ==", "var:25:0", "call:183:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:Y2xlYW51cA==:KClW:false", "var:25:0", "field:178:Y29tL2xpdmUyZC91bmRvL2Q=:Yg==:TGNvbS9saXZlMmQvdW5kby9kOw==", "call:182:Y29tL2xpdmUyZC91bmRvL0NVbmRvTWFuYWdlcg==:dXBkYXRlJGNvcmU=:KExjb20vbGl2ZTJkL3VuZG8vZDspVg==:false", "op:4", "op:172" ],
       "referencedFields": [ {
         "owner": "com/live2d/undo/CUndoManager",
         "name": "enabled",
@@ -98,7 +97,8 @@
         "owner": "com/live2d/undo/CUndoManager",
         "method": "update$core",
         "descriptor": "(Lcom/live2d/undo/d;)V"
-      } ]
+      } ],
+      "expectedShapeDigest": "sha256:476e5adf5342385fc11fc4bb36c746a0c6fa3b39a62d0da19eba20ceac838f02"
     },
     "swingUndoManagerAddEdit": {
       "owner": "jp/noids/ui/l/n",

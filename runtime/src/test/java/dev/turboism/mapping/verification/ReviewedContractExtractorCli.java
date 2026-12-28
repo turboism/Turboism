@@ -55,16 +55,24 @@ public final class ReviewedContractExtractorCli {
         final String command = args[0];
         String refRootArg = System.getProperty("turboism.cubismRefRoot", System.getenv("TURBOISM_CUBISM_REF_ROOT"));
         final Set<String> contractsFilter = new LinkedHashSet<>();
+        final Set<String> fullShapeContracts = new LinkedHashSet<>();
         final Set<String> tablesFilter = new LinkedHashSet<>();
+        boolean allContracts = false;
         boolean write = false;
         boolean refreshBaseline = false;
+        boolean diagnoseMismatches = false;
         boolean highRiskOnly = false;
+        int digestThreshold = Integer.MAX_VALUE;
         int maxEntries = Integer.MAX_VALUE;
 
         for (int i = 1; i < args.length; i++) {
             switch (args[i]) {
                 case "--ref-root" -> refRootArg = args[++i];
                 case "--contracts" -> contractsFilter.addAll(splitCsv(args[++i]));
+                case "--all" -> allContracts = true;
+                case "--full-shape-contracts" -> fullShapeContracts.addAll(splitCsv(args[++i]));
+                case "--digest-threshold" -> digestThreshold = Integer.parseInt(args[++i]);
+                case "--diagnose-mismatches" -> diagnoseMismatches = true;
                 case "--tables" -> tablesFilter.addAll(splitCsv(args[++i]));
                 case "--write" -> write = true;
                 case "--refresh-baseline" -> refreshBaseline = true;
@@ -89,7 +97,16 @@ public final class ReviewedContractExtractorCli {
         try {
             switch (command) {
                 case "extract-expected-shape" ->
-                    extractExpectedShape(projectRoot, inventories, contractsFilter, refreshBaseline, write);
+                    extractExpectedShape(
+                            projectRoot,
+                            inventories,
+                            contractsFilter,
+                            allContracts,
+                            fullShapeContracts,
+                            digestThreshold,
+                            diagnoseMismatches,
+                            refreshBaseline,
+                            write);
                 case "extract-class-identity" -> extractClassIdentity(projectRoot, inventories, write);
                 case "extract-descriptors" ->
                     extractDescriptors(projectRoot, inventories, tablesFilter, highRiskOnly, maxEntries, write);
@@ -110,7 +127,7 @@ public final class ReviewedContractExtractorCli {
         System.err.println("Usage: ReviewedContractExtractorCli <command> [options]");
         System.err.println("Commands:");
         System.err.println(
-                "  extract-expected-shape [--contracts id1,id2] [--refresh-baseline] [--write] [--ref-root dir]");
+                "  extract-expected-shape [--contracts id1,id2 | --all] [--digest-threshold N] [--full-shape-contracts id1,id2] [--diagnose-mismatches] [--refresh-baseline] [--write] [--ref-root dir]");
         System.err.println("  extract-class-identity [--write] [--ref-root dir]");
         System.err.println(
                 "  extract-descriptors [--tables t1,t2] [--high-risk-only] [--max-entries N] [--write] [--ref-root dir]");
@@ -153,17 +170,42 @@ public final class ReviewedContractExtractorCli {
             final Path projectRoot,
             final Map<String, HostTableJarVerifier.JarInventory> inventories,
             final Set<String> contractsFilter,
+            final boolean allContracts,
+            final Set<String> fullShapeContracts,
+            final int digestThreshold,
+            final boolean diagnoseMismatches,
             final boolean refreshBaseline,
             final boolean write)
             throws IOException {
         final Path contractsDir =
                 projectRoot.resolve("runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts");
         final List<String> allVersions = List.copyOf(inventories.keySet());
+        final Set<String> targetContractIds = new LinkedHashSet<>(contractsFilter);
+        if (allContracts) {
+            try (Stream<Path> stream = Files.list(contractsDir)) {
+                stream.filter(p -> p.getFileName().toString().endsWith(".json"))
+                        .sorted()
+                        .forEach(p -> {
+                            final String fn = p.getFileName().toString();
+                            targetContractIds.add(fn.substring(0, fn.length() - ".json".length()));
+                        });
+            }
+        }
+
+        if (diagnoseMismatches) {
+            final Set<String> diagIds =
+                    targetContractIds.isEmpty() ? listAllContractIds(contractsDir) : targetContractIds;
+            diagnoseExpectedShapeMismatches(contractsDir, inventories, allVersions, diagIds);
+            return;
+        }
+
         int contractsUpdated = 0;
         int methodsUpdated = 0;
+        int digestMethods = 0;
+        int fullShapeMethods = 0;
 
-        if (!contractsFilter.isEmpty()) {
-            for (final String contractId : contractsFilter) {
+        if (!targetContractIds.isEmpty()) {
+            for (final String contractId : targetContractIds) {
                 final Path contractPath = contractsDir.resolve(contractId + ".json");
                 if (!Files.isRegularFile(contractPath)) {
                     throw new IllegalArgumentException("Contract file not found: " + contractPath);
@@ -192,6 +234,7 @@ public final class ReviewedContractExtractorCli {
                         final String mName = resolved.method();
                         final String mDesc = resolved.descriptor();
                         if (owner == null
+                                || (!owner.startsWith("com/live2d/") && !owner.startsWith("jp/noids/"))
                                 || mName == null
                                 || mDesc == null
                                 || BytecodeContractTable.WILDCARD.equals(owner)
@@ -218,24 +261,46 @@ public final class ReviewedContractExtractorCli {
                     final List<String> supportedVersions = List.copyOf(shapeByVersion.keySet());
                     final List<String> baseShape =
                             shapeByVersion.get(supportedVersions.get(supportedVersions.size() - 1));
-                    final ObjectNode methodNode = (ObjectNode) methodsNode.get(methodKey);
-                    methodNode.set("expectedShape", toStringArray(baseShape));
-
-                    // Build per-version non-base shapes and merge into overrides cleanly.
-                    final Map<String, List<String>> nonBaseByVersion = new LinkedHashMap<>();
-                    for (final String version : supportedVersions) {
-                        final List<String> shape = shapeByVersion.get(version);
-                        if (!shape.equals(baseShape)) {
-                            nonBaseByVersion.put(version, shape);
-                        }
+                    int maxLen = 0;
+                    for (final List<String> shape : shapeByVersion.values()) {
+                        maxLen = Math.max(maxLen, shape.size());
                     }
+                    final boolean useDigest = !fullShapeContracts.contains(contractId) && maxLen > digestThreshold;
 
-                    if (!nonBaseByVersion.isEmpty()) {
-                        applyVersionedOverrides(methodNode, allVersions, nonBaseByVersion, "expectedShape");
+                    final ObjectNode methodNode = (ObjectNode) methodsNode.get(methodKey);
+                    final Map<String, JsonNode> nonBaseByVersion = new LinkedHashMap<>();
+                    if (useDigest) {
+                        final String baseDigest = BytecodeContractTable.computeShapeDigest(baseShape);
+                        methodNode.remove("expectedShape");
+                        methodNode.put("expectedShapeDigest", baseDigest);
+                        for (final String version : supportedVersions) {
+                            final String digest = BytecodeContractTable.computeShapeDigest(shapeByVersion.get(version));
+                            if (!digest.equals(baseDigest)) {
+                                nonBaseByVersion.put(
+                                        version, MAPPER.getNodeFactory().textNode(digest));
+                            }
+                        }
+                        applyVersionedShapeOverrides(
+                                methodNode, allVersions, nonBaseByVersion, "expectedShapeDigest", "expectedShape");
+                        digestMethods++;
+                    } else {
+                        methodNode.remove("expectedShapeDigest");
+                        methodNode.set("expectedShape", toStringArray(baseShape));
+                        for (final String version : supportedVersions) {
+                            final List<String> shape = shapeByVersion.get(version);
+                            if (!shape.equals(baseShape)) {
+                                nonBaseByVersion.put(version, toStringArray(shape));
+                            }
+                        }
+                        applyVersionedShapeOverrides(
+                                methodNode, allVersions, nonBaseByVersion, "expectedShape", "expectedShapeDigest");
+                        fullShapeMethods++;
                     }
                     fileModified = true;
                     methodsUpdated++;
-                    System.out.println("Extracted expectedShape for "
+                    System.out.println("Extracted "
+                            + (useDigest ? "expectedShapeDigest" : "expectedShape")
+                            + " for "
                             + contractId
                             + "#"
                             + methodKey
@@ -290,21 +355,142 @@ public final class ReviewedContractExtractorCli {
                 + contractsUpdated
                 + ", methodsUpdated="
                 + methodsUpdated
+                + ", fullShapeMethods="
+                + fullShapeMethods
+                + ", digestMethods="
+                + digestMethods
                 + ", write="
                 + write);
     }
 
-    private static void applyVersionedOverrides(
+    private static Set<String> listAllContractIds(final Path contractsDir) throws IOException {
+        final Set<String> ids = new LinkedHashSet<>();
+        try (Stream<Path> stream = Files.list(contractsDir)) {
+            stream.filter(p -> p.getFileName().toString().endsWith(".json"))
+                    .sorted()
+                    .forEach(p -> {
+                        final String fn = p.getFileName().toString();
+                        ids.add(fn.substring(0, fn.length() - ".json".length()));
+                    });
+        }
+        return ids;
+    }
+
+    private static void diagnoseExpectedShapeMismatches(
+            final Path contractsDir,
+            final Map<String, HostTableJarVerifier.JarInventory> inventories,
+            final List<String> allVersions,
+            final Set<String> contractIds)
+            throws IOException {
+        int mismatches = 0;
+        for (final String contractId : contractIds) {
+            final Path contractPath = contractsDir.resolve(contractId + ".json");
+            if (!Files.isRegularFile(contractPath)) {
+                throw new IllegalArgumentException("Contract file not found: " + contractPath);
+            }
+            final String rawJson = Files.readString(contractPath, StandardCharsets.UTF_8);
+            final BytecodeContractTable.BytecodeContract parsed = BytecodeContractTable.parse(
+                    rawJson, contractPath.getFileName().toString());
+            for (final Map.Entry<String, BytecodeContractTable.MethodContract> entry :
+                    parsed.methods().entrySet()) {
+                final String methodKey = entry.getKey();
+                final BytecodeContractTable.MethodContract methodContract = entry.getValue();
+                List<String> referenceShape = null;
+                for (final String version : allVersions) {
+                    if (!parsed.supportsVersion(version) || !methodContract.supportsVersion(version)) {
+                        continue;
+                    }
+                    final BytecodeContractTable.MethodContract resolved =
+                            methodContract.forVersion(version, BytecodeContractTable.DEFAULT_RESOLVER);
+                    final String owner =
+                            resolved.owner() != null ? resolved.owner().replace('.', '/') : null;
+                    if (owner == null
+                            || (!owner.startsWith("com/live2d/") && !owner.startsWith("jp/noids/"))
+                            || BytecodeContractTable.WILDCARD.equals(owner)
+                            || BytecodeContractTable.WILDCARD.equals(resolved.method())
+                            || BytecodeContractTable.WILDCARD.equals(resolved.descriptor())) {
+                        continue;
+                    }
+                    final byte[] bytes = inventories.get(version).readClassBytes(owner);
+                    if (bytes == null) {
+                        continue;
+                    }
+                    final List<String> observed =
+                            ReviewedMethodShape.read(bytes, owner, resolved.method(), resolved.descriptor());
+                    if (observed == null) {
+                        continue;
+                    }
+                    final String observedDigest = BytecodeContractTable.computeShapeDigest(observed);
+                    if (resolved.hasExpectedShape()) {
+                        final List<String> expected = resolved.expectedShape();
+                        if (!expected.equals(observed)) {
+                            mismatches++;
+                            final int firstDiff = firstDiffIndex(expected, observed);
+                            System.out.println("MISMATCH " + contractId + "#" + methodKey + " [" + version
+                                    + "] firstDiff=" + firstDiff
+                                    + " expectedToken=" + tokenAt(expected, firstDiff)
+                                    + " observedToken=" + tokenAt(observed, firstDiff)
+                                    + " expectedDigest=" + BytecodeContractTable.computeShapeDigest(expected)
+                                    + " observedDigest=" + observedDigest);
+                        } else if (referenceShape == null) {
+                            referenceShape = observed;
+                        }
+                    } else if (resolved.hasExpectedShapeDigest()) {
+                        final String expectedDigest = resolved.expectedShapeDigest();
+                        if (!expectedDigest.equals(observedDigest)) {
+                            mismatches++;
+                            final String diffInfo;
+                            if (referenceShape != null) {
+                                final int firstDiff = firstDiffIndex(referenceShape, observed);
+                                diffInfo = " firstDiffVsRef=" + firstDiff
+                                        + " refToken=" + tokenAt(referenceShape, firstDiff)
+                                        + " observedToken=" + tokenAt(observed, firstDiff);
+                            } else {
+                                diffInfo = "";
+                            }
+                            System.out.println("MISMATCH " + contractId + "#" + methodKey + " [" + version
+                                    + "] expectedDigest=" + expectedDigest
+                                    + " observedDigest=" + observedDigest
+                                    + " observedSize=" + observed.size()
+                                    + diffInfo);
+                        } else if (referenceShape == null) {
+                            referenceShape = observed;
+                        }
+                    }
+                }
+            }
+        }
+        System.out.println("diagnose-mismatches complete: mismatches=" + mismatches);
+    }
+
+    private static int firstDiffIndex(final List<String> a, final List<String> b) {
+        final int minLen = Math.min(a.size(), b.size());
+        for (int i = 0; i < minLen; i++) {
+            if (!a.get(i).equals(b.get(i))) {
+                return i;
+            }
+        }
+        return minLen;
+    }
+
+    private static String tokenAt(final List<String> tokens, final int index) {
+        return index < tokens.size() ? tokens.get(index) : "<end>";
+    }
+
+    private static void applyVersionedShapeOverrides(
             final ObjectNode targetNode,
             final List<String> allVersions,
-            final Map<String, List<String>> nonBaseShapesByVersion,
-            final String fieldName) {
-        // Expand existing overrides per version so we never clobber existing descriptor/owner overrides.
+            final Map<String, JsonNode> nonBaseValuesByVersion,
+            final String activeFieldName,
+            final String staleFieldName) {
+        // Expand existing overrides per version so we never clobber existing descriptor/owner overrides,
+        // while removing stale expectedShape / expectedShapeDigest entries.
         final Map<String, ObjectNode> existingPatchByVersion = new LinkedHashMap<>();
         final JsonNode existingOverrides = targetNode.get("overrides");
         if (existingOverrides != null && existingOverrides.isObject()) {
             for (final String version : allVersions) {
                 ObjectNode merged = null;
+                boolean explicitlyNull = false;
                 final Iterator<Map.Entry<String, JsonNode>> it = existingOverrides.fields();
                 while (it.hasNext()) {
                     final Map.Entry<String, JsonNode> ov = it.next();
@@ -313,29 +499,36 @@ public final class ReviewedContractExtractorCli {
                     }
                     if (ov.getValue() == null || ov.getValue().isNull()) {
                         merged = null;
-                        existingPatchByVersion.put(version, null);
+                        explicitlyNull = true;
                         continue;
                     }
                     if (ov.getValue().isObject()) {
+                        explicitlyNull = false;
                         if (merged == null) {
                             merged = MAPPER.createObjectNode();
                         }
                         merged.setAll((ObjectNode) ov.getValue().deepCopy());
                     }
                 }
-                if (merged != null) {
-                    existingPatchByVersion.put(version, merged);
+                if (explicitlyNull) {
+                    existingPatchByVersion.put(version, null);
+                } else if (merged != null) {
+                    merged.remove(activeFieldName);
+                    merged.remove(staleFieldName);
+                    if (!merged.isEmpty()) {
+                        existingPatchByVersion.put(version, merged);
+                    }
                 }
             }
         }
 
-        // Apply non-base shapes into per-version patch map.
-        for (final Map.Entry<String, List<String>> e : nonBaseShapesByVersion.entrySet()) {
+        // Apply non-base values into per-version patch map.
+        for (final Map.Entry<String, JsonNode> e : nonBaseValuesByVersion.entrySet()) {
             final String version = e.getKey();
             final ObjectNode patch =
                     existingPatchByVersion.computeIfAbsent(version, ignored -> MAPPER.createObjectNode());
             if (patch != null) {
-                patch.set(fieldName, toStringArray(e.getValue()));
+                patch.set(activeFieldName, e.getValue());
             }
         }
 
@@ -368,7 +561,9 @@ public final class ReviewedContractExtractorCli {
             }
             idx = end + 1;
         }
-        if (!rebuiltOverrides.isEmpty()) {
+        if (rebuiltOverrides.isEmpty()) {
+            targetNode.remove("overrides");
+        } else {
             targetNode.set("overrides", rebuiltOverrides);
         }
     }
