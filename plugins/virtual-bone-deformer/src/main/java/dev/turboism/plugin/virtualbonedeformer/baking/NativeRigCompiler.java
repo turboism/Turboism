@@ -9,6 +9,7 @@ import dev.turboism.plugin.virtualbonedeformer.solver.RigEvaluator;
 import dev.turboism.plugin.virtualbonedeformer.solver.RigPoseState;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.model.PhysicsSettingsSource;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -156,6 +157,61 @@ public final class NativeRigCompiler {
         }
         return Optional.of(
                 new PhysicsSettings.DocumentSpec(gravityX, gravityY, windX, windY, DEFAULT_PHYSICS_FPS, groups));
+    }
+
+    /**
+     * Merges generated virtual-bone physics groups into an existing model {@link PhysicsSettings}
+     * document, upserting generated {@code VBonePhysics_*} groups by ID while preserving all
+     * unrelated user physics groups and existing global gravity/wind/FPS settings when present.
+     *
+     * @param existing existing model physics settings, or {@code null} when unavailable
+     * @param generated compiled virtual-bone physics document specification
+     * @return merged physics document specification ready for {@code replacePhysicsSettings}
+     */
+    public static PhysicsSettings.DocumentSpec mergePhysicsSettings(
+            final PhysicsSettings existing, final PhysicsSettings.DocumentSpec generated) {
+        Objects.requireNonNull(generated, "generated");
+        if (existing == null) {
+            return generated;
+        }
+        final float gravityX = Float.isFinite(existing.gravityX()) ? existing.gravityX() : generated.gravityX();
+        final float gravityY = Float.isFinite(existing.gravityY()) ? existing.gravityY() : generated.gravityY();
+        final float windX = Float.isFinite(existing.windX()) ? existing.windX() : generated.windX();
+        final float windY = Float.isFinite(existing.windY()) ? existing.windY() : generated.windY();
+        final Integer settingFps = existing.settingFps() != null && existing.settingFps() > 0
+                ? existing.settingFps()
+                : generated.settingFps();
+
+        final Map<String, PhysicsSettings.GroupSpec> mergedById = new LinkedHashMap<>();
+        final List<PhysicsSettingsSource> existingSources = existing.sources();
+        if (existingSources != null) {
+            for (final PhysicsSettingsSource source : existingSources) {
+                if (source == null || source.id() == null || source.id().isBlank()) {
+                    continue;
+                }
+                final String name = source.name() == null || source.name().isBlank() ? source.id() : source.name();
+                mergedById.put(
+                        source.id(),
+                        new PhysicsSettings.GroupSpec(
+                                source.id(),
+                                name,
+                                source.enabled(),
+                                source.normalizationPositionMin(),
+                                source.normalizationPositionDefault(),
+                                source.normalizationPositionMax(),
+                                source.normalizationAngleMin(),
+                                source.normalizationAngleDefault(),
+                                source.normalizationAngleMax(),
+                                source.inputs() == null ? List.of() : source.inputs(),
+                                source.outputs() == null ? List.of() : source.outputs(),
+                                source.vertices() == null ? List.of() : source.vertices()));
+            }
+        }
+        for (final PhysicsSettings.GroupSpec group : generated.groups()) {
+            mergedById.put(group.id(), group);
+        }
+        return new PhysicsSettings.DocumentSpec(
+                gravityX, gravityY, windX, windY, settingFps, List.copyOf(mergedById.values()));
     }
 
     private static String sanitizeId(final String raw) {

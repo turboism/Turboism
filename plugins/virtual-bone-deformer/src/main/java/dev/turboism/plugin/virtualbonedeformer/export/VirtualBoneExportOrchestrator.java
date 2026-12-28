@@ -81,6 +81,18 @@ public final class VirtualBoneExportOrchestrator {
     }
 
     /**
+     * Returns whether the backing {@link IsolatedExportHostOperations} can deliver a baked export
+     * artifact to the user's chosen destination for {@code descriptor}.
+     *
+     * @param descriptor export lifecycle descriptor
+     * @return {@code true} only when intercepting and vetoing the native export can deliver output
+     */
+    public boolean canDeliverNativeExport(final ExportLifecycleEvent.Descriptor descriptor) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        return supportsExportKind(descriptor.kind()) && host.canDeliverNativeExport(descriptor);
+    }
+
+    /**
      * Returns whether {@code kind} is a runtime artifact export that requires virtual bone baking.
      *
      * @param kind export artifact kind

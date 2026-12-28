@@ -140,6 +140,45 @@ public record SkeletalPhysicsConfig(
                 true);
     }
 
+    /**
+     * Returns a copy of this configuration with updated tuning parameters, clamping
+     * {@code inertia} and {@code strength} to {@code >= 0} and {@code damping} to {@code [0, 1]}.
+     *
+     * @param nextInertia inertia factor
+     * @param nextStrength spring stiffness
+     * @param nextDamping velocity damping in {@code [0, 1]}
+     * @param nextGravity vertical gravity force
+     * @param nextWind horizontal wind force
+     * @return updated physics configuration
+     */
+    public SkeletalPhysicsConfig withTuning(
+            final double nextInertia,
+            final double nextStrength,
+            final double nextDamping,
+            final double nextGravity,
+            final double nextWind) {
+        return new SkeletalPhysicsConfig(
+                id,
+                name,
+                order,
+                boneId,
+                xInfluence,
+                yInfluence,
+                rotateInfluence,
+                scaleXInfluence,
+                shearXInfluence,
+                Math.max(0.0, nextInertia),
+                Math.max(0.0, nextStrength),
+                Math.max(0.0, Math.min(1.0, nextDamping)),
+                massInverse,
+                nextWind,
+                nextGravity,
+                mix,
+                limit,
+                stepRate,
+                enabled);
+    }
+
     private static void requireFinite(final double value, final String name) {
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException(name + " must be finite, got " + value);

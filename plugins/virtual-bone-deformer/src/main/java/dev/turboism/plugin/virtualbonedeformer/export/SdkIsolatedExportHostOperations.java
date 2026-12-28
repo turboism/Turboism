@@ -67,6 +67,22 @@ public final class SdkIsolatedExportHostOperations implements IsolatedExportHost
         return Optional.ofNullable(lastMocExport);
     }
 
+    /**
+     * Returns {@code false} because {@link ExportLifecycleEvent.BeforeVeto} intentionally omits
+     * destination filesystem paths, {@link CubismModel#exportMoc(CubismMocExportSettings)} returns
+     * an in-memory {@link CubismMocExport} payload rather than writing to disk, and isolated
+     * {@code .motion3} delivery is unavailable. Callers must therefore never veto/cancel a user's
+     * native Cubism export when using this adapter.
+     *
+     * @param descriptor export lifecycle descriptor
+     * @return always {@code false}
+     */
+    @Override
+    public boolean canDeliverNativeExport(final ExportLifecycleEvent.Descriptor descriptor) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        return false;
+    }
+
     @Override
     public SourceInvariants snapshotSourceInvariants(final String modelGuid) {
         Objects.requireNonNull(modelGuid, "modelGuid");
