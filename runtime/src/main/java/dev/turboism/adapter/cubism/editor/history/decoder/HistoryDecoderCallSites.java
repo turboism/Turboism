@@ -6,6 +6,7 @@ import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,7 @@ final class HistoryDecoderCallSites implements AutoCloseable {
     // Precomputed ListUndoDecoder hot-path authorization (metadata-only; loads no host classes).
     private final ListUndoDecoder.FormFamily[] authorizedFormFamilies;
     private final boolean floatColorAlphaAuthorized;
+    private final boolean morphKeyformContextAuthorized;
 
     // Prebound ListUndoDecoder hot-path handles (bound once at open via bundle; closed on close()).
     final VerifiedMethodCallSite listUndo;
@@ -72,14 +74,21 @@ final class HistoryDecoderCallSites implements AutoCloseable {
     final VerifiedMethodCallSite floatColorGreen;
     final VerifiedMethodCallSite floatColorBlue;
     final VerifiedMethodCallSite floatColorAlpha;
+    final VerifiedMethodCallSite morphTargetSet;
+    final VerifiedMethodCallSite morphTargets;
+    final VerifiedMethodCallSite morphTargetKeyformGuid;
+    final VerifiedMethodCallSite morphTargetKeyValue;
+    final VerifiedMethodCallSite morphTargetParameterSource;
 
     private HistoryDecoderCallSites(
             final VerifiedMemberResolver resolver,
             final ListUndoDecoder.FormFamily[] authorizedFormFamilies,
-            final boolean floatColorAlphaAuthorized) {
+            final boolean floatColorAlphaAuthorized,
+            final boolean morphKeyformContextAuthorized) {
         this.resolverRef = new WeakReference<>(resolver);
         this.authorizedFormFamilies = authorizedFormFamilies;
         this.floatColorAlphaAuthorized = floatColorAlphaAuthorized;
+        this.morphKeyformContextAuthorized = morphKeyformContextAuthorized;
         try {
             this.listUndo = bindOptional(bundle, resolver, "cubism.editor-history.semantic.list.undo");
             this.listRedo = bindOptional(bundle, resolver, "cubism.editor-history.semantic.list.redo");
@@ -121,6 +130,14 @@ final class HistoryDecoderCallSites implements AutoCloseable {
             this.floatColorGreen = bindOptional(bundle, resolver, "cubism.editor-model.float-color.green");
             this.floatColorBlue = bindOptional(bundle, resolver, "cubism.editor-model.float-color.blue");
             this.floatColorAlpha = bindOptional(bundle, resolver, "cubism.editor-model.float-color.alpha");
+            this.morphTargetSet =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-controllable.morph-target-set");
+            this.morphTargets = bindOptional(bundle, resolver, "cubism.editor-model.morph-target-set.morph-targets");
+            this.morphTargetKeyformGuid =
+                    bindOptional(bundle, resolver, "cubism.editor-model.morph-target.keyform-guid");
+            this.morphTargetKeyValue = bindOptional(bundle, resolver, "cubism.editor-model.morph-target.key-value");
+            this.morphTargetParameterSource =
+                    bindOptional(bundle, resolver, "cubism.editor-model.morph-target.parameter-source");
         } catch (final Throwable failure) {
             dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
             bundle.closeOnFailure(failure);
@@ -162,8 +179,13 @@ final class HistoryDecoderCallSites implements AutoCloseable {
         }
         final boolean floatColorAlphaAuthorized =
                 NativeHistoryDecoderRegistry.authorized(resolver, Set.of("cubism.editor-model.float-color.alpha"));
+        final boolean morphKeyformContextAuthorized = NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.MORPH_KEYFORM_CONTEXT_ALIASES);
         return new HistoryDecoderCallSites(
-                resolver, authorized.toArray(new ListUndoDecoder.FormFamily[0]), floatColorAlphaAuthorized);
+                resolver,
+                authorized.toArray(new ListUndoDecoder.FormFamily[0]),
+                floatColorAlphaAuthorized,
+                morphKeyformContextAuthorized);
     }
 
     static <T> T runWithScope(
@@ -245,6 +267,10 @@ final class HistoryDecoderCallSites implements AutoCloseable {
 
     boolean isFloatColorAlphaAuthorized() {
         return floatColorAlphaAuthorized;
+    }
+
+    boolean isMorphKeyformContextAuthorized() {
+        return morphKeyformContextAuthorized;
     }
 
     Object invoke(final String alias, final Object target) {

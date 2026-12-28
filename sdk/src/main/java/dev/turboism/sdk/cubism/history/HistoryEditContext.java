@@ -69,7 +69,7 @@ public record HistoryEditContext(Kind kind, Optional<String> formId, List<Histor
                     throw new IllegalArgumentException("DEFAULT_FORM context must not contain parameter coordinates");
                 }
             }
-            case KEYFORM -> {
+            case KEYFORM, MORPH_KEYFORM -> {
                 // An empty tuple can represent a verified keyform with incomplete coordinates,
                 // but the enclosing detail must then remain PARTIAL.
             }
@@ -97,6 +97,8 @@ public record HistoryEditContext(Kind kind, Optional<String> formId, List<Histor
         /** Document option. */
         DOCUMENT,
         /** Unknown option. */
-        UNKNOWN
+        UNKNOWN,
+        /** Blendshape morph target keyform option. */
+        MORPH_KEYFORM
     }
 }

@@ -89,6 +89,14 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.parameter-source.id",
             "cubism.editor-model.parameter-source.name");
 
+    /** Optional morph-target keyform context selectors verified across Cubism 5.0.00-5.3.05. */
+    public static final Set<String> MORPH_KEYFORM_CONTEXT_ALIASES = Set.of(
+            "cubism.editor-model.parameter-controllable.morph-target-set",
+            "cubism.editor-model.morph-target-set.morph-targets",
+            "cubism.editor-model.morph-target.keyform-guid",
+            "cubism.editor-model.morph-target.key-value",
+            "cubism.editor-model.morph-target.parameter-source");
+
     private static final Set<String> DEFORMER_FORM_SCALARS = Set.of(
             "cubism.editor-model.deformer-form.opacity",
             "cubism.editor-model.deformer-form.multiply-color",
@@ -1243,6 +1251,7 @@ public final class EditorHistorySemanticSelectorContract {
             KEYFORM_GRID_REQUIRED_ALIASES,
             SELECTION_PROJECTION_REQUIRED_ALIASES,
             GESTURE_BASE_REQUIRED_ALIASES,
+            MORPH_KEYFORM_CONTEXT_ALIASES,
             MORPH_TARGET_ADD_REQUIRED_ALIASES,
             MORPH_TARGET_PARAM_REQUIRED_ALIASES,
             MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES,

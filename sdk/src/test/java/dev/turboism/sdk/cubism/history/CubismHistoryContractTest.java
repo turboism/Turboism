@@ -555,6 +555,31 @@ class CubismHistoryContractTest {
                         Optional.of(relation)));
     }
 
+    @Test
+    void morphKeyformContextAcceptsFormIdAndCoordinatesAndRejectsDuplicateParameters() {
+        final HistoryParameterCoordinate coordinate = new HistoryParameterCoordinate(
+                new HistoryTarget("PARAMETER", Optional.of("ParamBlendSmile"), Optional.of("Blend Smile")), "1.0");
+        final HistoryEditContext context = new HistoryEditContext(
+                HistoryEditContext.Kind.MORPH_KEYFORM, Optional.of("morph-form-1"), List.of(coordinate));
+        assertEquals(HistoryEditContext.Kind.MORPH_KEYFORM, context.kind());
+        assertEquals(Optional.of("morph-form-1"), context.formId());
+        assertEquals(List.of(coordinate), context.coordinates());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new HistoryEditContext(
+                        HistoryEditContext.Kind.MORPH_KEYFORM,
+                        Optional.of("morph-form-1"),
+                        List.of(
+                                coordinate,
+                                new HistoryParameterCoordinate(
+                                        new HistoryTarget(
+                                                "PARAMETER",
+                                                Optional.of("ParamBlendSmile"),
+                                                Optional.of("Blend Smile")),
+                                        "0.5"))));
+    }
+
     private static HistoryEntryDetail fullDetail(final HistoryTarget target, final HistoryChange change) {
         return new HistoryEntryDetail(
                 "Semantic change",

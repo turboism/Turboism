@@ -40401,6 +40401,15 @@
                 "KEYFORM"
               ]
             },
+            "MORPH_KEYFORM": {
+              "annotation": "HistoryEditContext.Kind",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.history.HistoryEditContext$Kind",
+                "MORPH_KEYFORM"
+              ]
+            },
             "OBJECT": {
               "annotation": "HistoryEditContext.Kind",
               "has_default": false,

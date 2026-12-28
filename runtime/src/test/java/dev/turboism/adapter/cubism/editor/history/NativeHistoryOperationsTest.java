@@ -1225,6 +1225,120 @@ class NativeHistoryOperationsTest {
                         .operation());
     }
 
+    @Test
+    void classifiesMorphKeyformPropertyEditsAndGroupCreationsWithContextAwareness() {
+        final HistoryEditContext morphCtx = new HistoryEditContext(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                Optional.of("morph-1"),
+                List.of(new dev.turboism.sdk.cubism.history.HistoryParameterCoordinate(
+                        new HistoryTarget("PARAMETER", Optional.of("ParamBlend"), Optional.of("Blend")), "1.0")));
+        final HistoryEditContext defaultCtx =
+                new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.of("default-1"), List.of());
+
+        // ART_MESH vertexPositions & drawOrder under MORPH_KEYFORM vs DEFAULT_FORM
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_POSITIONS, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(
+                        scopedPropertyLeaf("ART_MESH", "ArtMesh1", "vertexPositions", morphCtx)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.SET_DRAWABLE_MORPH_KEYFORM_DRAW_ORDER, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(scopedPropertyLeaf("ART_MESH", "ArtMesh1", "drawOrder", morphCtx)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(
+                        scopedPropertyLeaf("ART_MESH", "ArtMesh1", "vertexPositions", defaultCtx)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(scopedPropertyLeaf("ART_MESH", "ArtMesh1", "drawOrder", defaultCtx)));
+
+        // GroupUndo[ListUndo(formList ADD), targetSet.createUndo] preserves single-subject creation
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(group(
+                        morphAddLeaf("ART_MESH", "ArtMesh1", Optional.empty(), morphCtx),
+                        addRemoveLeaf("DRAWABLE_MORPH_TARGET", "ArtMesh1", HistoryChange.Operation.ADD))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(group(
+                        morphAddLeaf("ART_MESH", "ArtMesh1", Optional.empty(), morphCtx),
+                        leaf("MORPH_TARGET", "ArtMesh1", "baseParameterMap"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM, Optional.of("Warp1")),
+                NativeHistoryOperations.resolve(group(
+                        morphAddLeaf(
+                                "WARP_DEFORMER",
+                                "Warp1",
+                                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "OPACITY_VALUE", "0.5")),
+                                morphCtx),
+                        addRemoveLeaf("WARP_MORPH_TARGET", "Warp1", HistoryChange.Operation.ADD))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM, Optional.of("Rot1")),
+                NativeHistoryOperations.resolve(group(
+                        morphAddLeaf(
+                                "ROTATION_DEFORMER",
+                                "Rot1",
+                                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "OPACITY_VALUE", "0.4")),
+                                morphCtx),
+                        addRemoveLeaf("ROTATION_MORPH_TARGET", "Rot1", HistoryChange.Operation.ADD))));
+
+        // Combined morph keyform edits across MORPH_KEYFORM_FAMILY collapse to UPDATE_BLEND_SHAPE_BINDING
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_BLEND_SHAPE_BINDING, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(group(
+                        scopedPropertyLeaf("ART_MESH", "ArtMesh1", "vertexPositions", morphCtx),
+                        scopedPropertyLeaf("ART_MESH", "ArtMesh1", "drawOrder", morphCtx))));
+    }
+
+    private static HistoryEntryDetail scopedPropertyLeaf(
+            final String targetType, final String targetId, final String property, final HistoryEditContext context) {
+        return new HistoryEntryDetail(
+                "Edit " + property,
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of(property),
+                        Optional.of("1"),
+                        Optional.of("2"),
+                        context)),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static HistoryEntryDetail morphAddLeaf(
+            final String targetType,
+            final String targetId,
+            final Optional<String> after,
+            final HistoryEditContext context) {
+        return new HistoryEntryDetail(
+                "Add morph keyform",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.ADD,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        after,
+                        context)),
+                Optional.empty(),
+                Optional.empty());
+    }
+
     private static void assertCombined(
             final String paramId,
             final Optional<String> before,

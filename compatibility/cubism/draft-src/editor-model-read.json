@@ -5389,6 +5389,12 @@
         "template": 62
       }
     ],
+    "cubism.editor-model.morph-target.parameter-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 33
+      }
+    ],
     "cubism.editor-model.morph-target.set-parameter": [
       {
         "versions": "5.0.01-5.3.05",
