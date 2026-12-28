@@ -202,6 +202,8 @@ final class VerifiedEditorFileCommandOperations {
     static final String SCENE_MOVIE_INFO = "cubism.editor-command.file.scene.movie-info";
     static final String MOVIE_INFO_FPS = "cubism.editor-command.file.movie-info.fps";
     static final String MOVIE_INFO_DURATION = "cubism.editor-command.file.movie-info.duration";
+    static final String MOVIE_INFO_SET_BEZIER_RESTRICTED =
+            "cubism.editor-command.file.movie-info.set-bezier-restricted";
 
     static final String CREATE_SCENE_FROM_SOUNDS_INSTANCE =
             "cubism.editor-command.file.create-scene-from-sounds.instance";
@@ -725,6 +727,15 @@ final class VerifiedEditorFileCommandOperations {
 
     Object activeSceneDocument() {
         return sceneContext.activeSceneDocument();
+    }
+
+    Object activeSceneMovieInfo(final Object sceneDoc) {
+        if (sceneDoc == null) return null;
+        final Object animation = sceneContext.animation(sceneDoc);
+        if (animation == null) return null;
+        final Object scene = resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
+        if (scene == null) return null;
+        return resolver.invoke(SCENE_MOVIE_INFO, scene);
     }
 
     Object resolveMotionExportableTrack(final EditorModelTrackTarget target) {
