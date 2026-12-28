@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.EditorObjectInspectorAccess;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -67,6 +68,61 @@ final class EditorArtPathNativeCapabilitiesTest {
 
         final Object nativeEnum = core.resolveNativeLineAlignment(ArtPathLineAlignment.CENTER);
         assertEquals(FakeLineAlignment.CENTER, nativeEnum);
+    }
+
+    @Test
+    void divNumReadsEnforcesBoundsAndFailsClosedWithoutAuthorization() {
+        final List<StaticSelector> selectors = new ArrayList<>(List.of(
+                method(M + "art-path-source.div-num", FakeArtPathSource.class, "getDivNum"),
+                method(M + "art-path-source.set-div-num", FakeArtPathSource.class, "setDivNum", int.class)));
+        fillMissing(selectors, EditorArtPathSelectorContract.READ_ALIASES);
+        fillMissing(selectors, EditorArtPathSelectorContract.REQUIRED_ALIASES);
+        fillMissing(selectors, EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES);
+        final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                "5.0.06",
+                EditorArtPathAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        "cubism.editor-model.read",
+                        EditorArtPathSelectorContract.CAPABILITY_ID,
+                        EditorArtPathAuthoringSelectorContract.CAPABILITY_ID),
+                selectors,
+                FakeArtPathSource.class.getClassLoader());
+        final EditorObjectReadCore core = new EditorObjectReadCore(resolver, (id, m) -> {}, null);
+        final EditorObjectInspectorAccess inspector =
+                new EditorObjectInspectorAccess(resolver, (id, m) -> {}, core, null, null, null, null);
+        final FakeArtPathSource source = new FakeArtPathSource(FakeLineAlignment.CENTER);
+
+        assertEquals(20, EditorHostThread.dispatch("read default divNum", () -> core.artPathDivNum(source)));
+        source.setDivNum(64);
+        assertEquals(64, EditorHostThread.dispatch("read updated divNum", () -> core.artPathDivNum(source)));
+
+        final EditorObjectReadCore.ArtPathRef ref = new EditorObjectReadCore.ArtPathRef("ArtPath1", source);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> inspector.setArtPathDivNum("doc-1", new Object(), new Object(), ref, 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> inspector.setArtPathDivNum("doc-1", new Object(), new Object(), ref, -1));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> inspector.setArtPathDivNum("doc-1", new Object(), new Object(), ref, 201));
+
+        final VerifiedMemberResolver unauthorized = TestVerifiedResolvers.create(
+                "5.0.06",
+                EditorArtPathAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                Set.of("cubism.editor-model.read"),
+                List.of(method(M + "art-path-source.div-num", FakeArtPathSource.class, "getDivNum")),
+                FakeArtPathSource.class.getClassLoader());
+        final EditorObjectReadCore unauthorizedCore = new EditorObjectReadCore(unauthorized, (id, m) -> {}, null);
+        final EditorObjectInspectorAccess unauthorizedInspector =
+                new EditorObjectInspectorAccess(unauthorized, (id, m) -> {}, unauthorizedCore, null, null, null, null);
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> EditorHostThread.dispatch(
+                        "unauthorized read divNum", () -> unauthorizedCore.artPathDivNum(source)));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> unauthorizedInspector.setArtPathDivNum("doc-1", new Object(), new Object(), ref, 32));
     }
 
     @Test
@@ -365,6 +421,7 @@ final class EditorArtPathNativeCapabilitiesTest {
 
     public static final class FakeArtPathSource {
         public FakeLineAlignment alignment;
+        public int divNum = 20;
 
         FakeArtPathSource(final FakeLineAlignment alignment) {
             this.alignment = alignment;
@@ -372,6 +429,14 @@ final class EditorArtPathNativeCapabilitiesTest {
 
         public FakeLineAlignment getLineAlignment() {
             return alignment;
+        }
+
+        public int getDivNum() {
+            return divNum;
+        }
+
+        public void setDivNum(final int divNum) {
+            this.divNum = divNum;
         }
     }
 

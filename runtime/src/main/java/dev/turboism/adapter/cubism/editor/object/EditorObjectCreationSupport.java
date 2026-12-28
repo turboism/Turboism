@@ -141,6 +141,9 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
                     .invokeStatic(geometry.lineAlignment().orElseThrow().name());
             handles().artPathSourceSetLineAlignment().invoke(source, nativeAlignment);
         }
+        if (geometry.divNum().isPresent()) {
+            handles().artPathSourceSetDivNum().invoke(source, geometry.divNum().orElseThrow());
+        }
         final Object form = resolver.construct(
                 "cubism.editor-model.art-path-form.create",
                 source,

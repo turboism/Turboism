@@ -3143,6 +3143,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ArtPath",
+    "method": "divNum",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ArtPath",
     "method": "drawOrder",
     "readOnly": true
   }, {

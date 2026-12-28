@@ -581,12 +581,15 @@ final class McpArtPathDomainTest {
                         List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", 20.0, "y", 10.0)),
                         "lineAlignment",
                         "LEFT_CCW",
+                        "divNum",
+                        40,
                         "expectedState",
                         stateToken)));
         assertTrue((Boolean) createOutput.get("ok"), createOutput.toString());
         final Map<String, Object> createdReadback =
                 object(object(createOutput.get("result")).get("readback"));
         assertEquals("LEFT_CCW", createdReadback.get("lineAlignment"));
+        assertEquals(40, createdReadback.get("divNum"));
         final String createdId = (String) createdReadback.get("id");
 
         stateToken = currentStateToken(tools);
@@ -599,16 +602,20 @@ final class McpArtPathDomainTest {
                         createdId,
                         "lineAlignment",
                         "RIGHT_CCW",
+                        "divNum",
+                        64,
                         "expectedState",
                         stateToken)));
         assertTrue((Boolean) setGeometryOutput.get("ok"), setGeometryOutput.toString());
         final Map<String, Object> updatedReadback =
                 object(object(setGeometryOutput.get("result")).get("readback"));
         assertEquals("RIGHT_CCW", updatedReadback.get("lineAlignment"));
+        assertEquals(64, updatedReadback.get("divNum"));
 
         final EditArtPathData editData =
                 McpArtPathDomain.toEditData(facade.model().active().artPaths().find(new ArtPathId(createdId)));
         assertEquals(Optional.of(ArtPathLineAlignment.RIGHT_CCW), editData.lineAlignment());
+        assertEquals(Optional.of(64), editData.divNum());
     }
 
     @Test
@@ -1081,6 +1088,7 @@ final class McpArtPathDomainTest {
                     created.controlPoints = List.copyOf(geometry.controlPoints());
                     created.closed = geometry.closed();
                     created.lineAlignment = geometry.lineAlignment().orElse(ArtPathLineAlignment.CENTER);
+                    created.divNum = geometry.divNum().orElse(20);
                     created.onMutate = onHistory;
                     values.add(created);
                     onHistory.accept("Create ArtPath");
@@ -1226,6 +1234,7 @@ final class McpArtPathDomainTest {
         private Color screenColor = new Color(0.0F, 0.0F, 0.0F, 1.0F);
         private String userData = "";
         private ArtPathLineAlignment lineAlignment = ArtPathLineAlignment.CENTER;
+        private int divNum = 20;
         private java.util.function.Consumer<String> onMutate = label -> {};
 
         private FakeArtPath(
@@ -1438,6 +1447,17 @@ final class McpArtPathDomainTest {
         public void setLineAlignment(final ArtPathLineAlignment alignment) {
             this.lineAlignment = alignment;
             onMutate.accept("Set ArtPath Line Alignment");
+        }
+
+        @Override
+        public int divNum() {
+            return divNum;
+        }
+
+        @Override
+        public void setDivNum(final int divNum) {
+            this.divNum = divNum;
+            onMutate.accept("Set ArtPath DivNum");
         }
 
         @Override

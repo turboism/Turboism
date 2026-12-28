@@ -850,6 +850,7 @@ final class McpRevisionAnchoredPaginationTest {
             case "brushGuid" -> Optional.empty();
             case "curveType" -> Optional.empty();
             case "lineAlignment" -> Optional.empty();
+            case "divNum" -> 20;
             case "closed" -> false;
             case "controlPointCount" -> 2;
             case "controlPoints" -> List.of();

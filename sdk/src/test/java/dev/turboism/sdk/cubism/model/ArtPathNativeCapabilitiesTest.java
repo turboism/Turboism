@@ -35,6 +35,36 @@ final class ArtPathNativeCapabilitiesTest {
         final ArtPathGeometry aligned = new ArtPathGeometry(
                 pts, true, Optional.of("brush-1"), Optional.of("CUBIC"), Optional.of(ArtPathLineAlignment.LEFT_CCW));
         assertEquals(Optional.of(ArtPathLineAlignment.LEFT_CCW), aligned.lineAlignment());
+        assertEquals(Optional.empty(), aligned.divNum());
+
+        final ArtPathGeometry withDivNum = new ArtPathGeometry(
+                pts,
+                true,
+                Optional.of("brush-1"),
+                Optional.of("CUBIC"),
+                Optional.of(ArtPathLineAlignment.LEFT_CCW),
+                Optional.of(48));
+        assertEquals(Optional.of(48), withDivNum.divNum());
+        assertEquals(
+                Optional.of(1),
+                new ArtPathGeometry(pts, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(1))
+                        .divNum());
+        assertEquals(
+                Optional.of(200),
+                new ArtPathGeometry(pts, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(200))
+                        .divNum());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ArtPathGeometry(
+                        pts, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(0)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ArtPathGeometry(
+                        pts, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(-1)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ArtPathGeometry(
+                        pts, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(201)));
     }
 
     @Test
@@ -55,6 +85,7 @@ final class ArtPathNativeCapabilitiesTest {
                 Optional.empty(),
                 Optional.of(""));
         assertEquals(Optional.empty(), legacy.lineAlignment());
+        assertEquals(Optional.empty(), legacy.divNum());
 
         final EditArtPathData withAlignment = new EditArtPathData(
                 "Hair",
@@ -72,6 +103,25 @@ final class ArtPathNativeCapabilitiesTest {
                 Optional.of(""),
                 Optional.of(ArtPathLineAlignment.RIGHT_CCW));
         assertEquals(Optional.of(ArtPathLineAlignment.RIGHT_CCW), withAlignment.lineAlignment());
+        assertEquals(Optional.empty(), withAlignment.divNum());
+
+        final EditArtPathData withDivNum = new EditArtPathData(
+                "Hair",
+                Optional.empty(),
+                Optional.empty(),
+                500,
+                1.0,
+                Optional.of("brush-1"),
+                Optional.of("CUBIC"),
+                2,
+                undefinedColor,
+                Optional.of(BlendMode.NORMAL),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(""),
+                Optional.of(ArtPathLineAlignment.RIGHT_CCW),
+                Optional.of(32));
+        assertEquals(Optional.of(32), withDivNum.divNum());
     }
 
     @Test

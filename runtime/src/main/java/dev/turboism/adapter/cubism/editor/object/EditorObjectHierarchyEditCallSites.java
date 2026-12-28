@@ -71,6 +71,7 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     final VerifiedMethodCallSite artPathSourceSetLineAlgorithm;
     final VerifiedMethodCallSite artPathLineAlignmentValueOf;
     final VerifiedMethodCallSite artPathSourceSetLineAlignment;
+    final VerifiedMethodCallSite artPathSourceSetDivNum;
     final VerifiedMethodCallSite coordTypeCanvas;
     final VerifiedMethodCallSite artMeshSourceGuid;
     final VerifiedMethodCallSite artPathPointCurvePosition;
@@ -233,6 +234,7 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
                 bundle.bindStaticOptional("cubism.editor-model.art-path-line-alignment.value-of");
         this.artPathSourceSetLineAlignment =
                 bundle.bindOptional("cubism.editor-model.art-path-source.set-line-alignment");
+        this.artPathSourceSetDivNum = bundle.bindOptional("cubism.editor-model.art-path-source.set-div-num");
         this.coordTypeCanvas = bundle.bindStaticOptional("cubism.editor-model.coord-type.canvas");
         this.artMeshSourceGuid = bundle.bindOptional("cubism.editor-model.art-mesh-source.guid");
         this.artPathPointCurvePosition = bundle.bindOptional("cubism.editor-model.art-path-point.curve-position");
@@ -580,6 +582,10 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite artPathSourceSetLineAlignment() {
         return require(artPathSourceSetLineAlignment, "cubism.editor-model.art-path-source.set-line-alignment");
+    }
+
+    VerifiedMethodCallSite artPathSourceSetDivNum() {
+        return require(artPathSourceSetDivNum, "cubism.editor-model.art-path-source.set-div-num");
     }
 
     VerifiedMethodCallSite coordTypeCanvas() {

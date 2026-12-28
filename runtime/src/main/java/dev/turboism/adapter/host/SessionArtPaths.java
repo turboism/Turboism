@@ -214,6 +214,11 @@ final class SessionArtPath implements ArtPath {
     }
 
     @Override
+    public int divNum() {
+        return host.guarded(generation, delegate::divNum);
+    }
+
+    @Override
     public List<ArtMeshId> clippingMaskIds() {
         return host.guarded(generation, delegate::clippingMaskIds);
     }
@@ -316,6 +321,11 @@ final class SessionArtPath implements ArtPath {
     @Override
     public void setLineAlignment(final ArtPathLineAlignment alignment) {
         host.guardedVoid(generation, () -> delegate.setLineAlignment(alignment));
+    }
+
+    @Override
+    public void setDivNum(final int divNum) {
+        host.guardedVoid(generation, () -> delegate.setDivNum(divNum));
     }
 
     @Override

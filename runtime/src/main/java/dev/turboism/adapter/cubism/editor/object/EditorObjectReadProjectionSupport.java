@@ -560,6 +560,15 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
         return Boolean.TRUE.equals(handles().artPathSourceClosed().invoke(artPathSource));
     }
 
+    public int artPathDivNum(final Object artPathSource) {
+        requireArtPathAuthoringAuthorized();
+        final Object raw = handles().artPathSourceDivNum().invoke(artPathSource);
+        if (!(raw instanceof Number number)) {
+            throw unavailable("Editor ArtPath divNum is invalid.");
+        }
+        return number.intValue();
+    }
+
     public Optional<ArtPathLineAlignment> artPathLineAlignment(final Object artPathSource) {
         requireArtPathAuthoringAuthorized();
         final Object raw = handles().artPathSourceLineAlignment().invoke(artPathSource);

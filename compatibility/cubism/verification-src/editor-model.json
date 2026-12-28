@@ -96757,6 +96757,44 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.temp_motion_sync_map_tempo_info_list_undo"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-source.set-div-num",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
+        "memberName": "setDivNum",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.art_path_source_set_div_num"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_set_div_num"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_set_div_num"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -98827,7 +98865,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -100899,7 +100938,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -102972,7 +103012,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -105046,7 +105087,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -107216,7 +107258,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -109391,7 +109434,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -111566,7 +111610,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -113881,7 +113926,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -116196,7 +116242,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -118603,7 +118650,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -121018,7 +121066,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -123433,7 +123482,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -125848,7 +125898,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     },
     {
@@ -128263,7 +128314,8 @@
         2606,
         2607,
         2608,
-        2609
+        2609,
+        2610
       ]
     }
   ],
