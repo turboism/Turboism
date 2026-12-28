@@ -813,7 +813,8 @@
         "dev.turboism.plugin.mcp.geometry",
         "dev.turboism.plugin.mcp.support",
         "dev.turboism.plugin.mcp.transport",
-        "dev.turboism.plugin.mcp.ui"
+        "dev.turboism.plugin.mcp.ui",
+        "dev.turboism.plugin.mcp.vts"
       ]
     },
     ":plugins:mesh-edit-mirror-axis-enhance": {
