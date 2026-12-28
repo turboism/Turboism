@@ -256,6 +256,84 @@ class VerifiedMatrixScratchInstallerTest {
         }
     }
 
+    @Test
+    void dependencyGuardRegistersExactTargetsWithZeroWildcardsAndRetiresOnlyOnDependencyChange() throws Exception {
+        System.getProperties().remove(GATE);
+        System.getProperties().remove(CALLBACK);
+        System.getProperties().remove(RENDER_CALLBACK);
+        System.getProperties().remove(SORTING_CALLBACK);
+        System.getProperties().remove(SORT_BATCH_BEGIN);
+        System.getProperties().remove(SORT_BATCH_END);
+        System.getProperties().remove(STATS);
+        try (Fixture f = fixture()) {
+            final Instrumentation wrapped =
+                    HookInstrumentation.wrap(f.instrumentation, VerifiedMatrixScratchInstaller.HOOK_ID);
+            final InstallContext ctx = new InstallContext(
+                    wrapped,
+                    f.artifact,
+                    f.loader,
+                    new RuntimeStartupConfig(false, false, false, false),
+                    Runtime.version().feature());
+            try (var installer = new VerifiedMatrixScratchInstaller(ctx)) {
+                installer.install();
+                assertEquals(
+                        0,
+                        HookInstrumentation.wildcardCount(wrapped, true),
+                        "retransform lane must have 0 wildcards after matrix scratch installation");
+                assertEquals(
+                        0, HookInstrumentation.wildcardCount(wrapped, false), "load-time lane must have 0 wildcards");
+                assertEquals(
+                        3,
+                        HookInstrumentation.entryCount(wrapped, true),
+                        "dependencyGuard, MatrixScratchTransformer, and RenderMatrixTransformer must be registered");
+                assertEquals(1, f.active.size(), "multiplexer must register a single retransform lane");
+
+                final AtomicBoolean gate =
+                        (AtomicBoolean) System.getProperties().get(GATE);
+                assertTrue(gate.get());
+
+                // Unrelated class load takes O(1) fast path without triggering dependencyGuard.
+                final ClassFileTransformer lane = f.active.get(0);
+                assertNull(lane.transform(
+                        getClass().getModule(), f.loader, "com/example/UnrelatedHostClass", null, null, new byte[0]));
+                assertTrue(gate.get());
+
+                // Dependency redefinition with altered bytecode routes directly to dependencyGuard and retires
+                // admission.
+                f.changeMatrixBody = true;
+                wrapped.retransformClasses(f.loader.loadClass(MatrixScratchTransformer.MATRIX.replace('/', '.')));
+                assertFalse(
+                        gate.get(), "altered dependency bytecode must trigger dependencyGuard and retire admission");
+            }
+            assertEquals(0, HookInstrumentation.entryCount(wrapped, true));
+            assertTrue(f.active.isEmpty());
+        }
+    }
+
+    @Test
+    void preparationReadsEachDependencyReferenceClassOnceFromHostJar() throws Exception {
+        System.getProperties().remove(GATE);
+        System.getProperties().remove(CALLBACK);
+        System.getProperties().remove(STATS);
+        try (Fixture f = fixture()) {
+            final Class<?> matrix = f.loader.loadClass(MatrixScratchTransformer.MATRIX.replace('/', '.'));
+            assertTrue(
+                    matrix.getDeclaredMethods().length > 5,
+                    "expected GMatrix4x4 to declare multiple methods to verify grouped reference reading");
+            HookInstallCostProbe.begin();
+            try (var installer = new VerifiedMatrixScratchInstaller(f.context())) {
+                final long referenceReads = HookInstallCostProbe.referenceReads();
+                // Each distinct dependency class is read once, plus GMeshRenderer and GLineRenderer (GTransform is
+                // reused).
+                final int expectedReads = installer.dependencyTypes().size() + 2;
+                assertEquals(
+                        expectedReads,
+                        referenceReads,
+                        "each dependency class and renderer target must be read from the host JAR at most once");
+            }
+        }
+    }
+
     private static Fixture fixture() throws Exception {
         String supplied = System.getenv("TURBOISM_UNIFORM_HOST_JAR");
         assumeTrue(supplied != null && !supplied.isBlank(), "explicit reviewed archive is required");

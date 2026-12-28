@@ -347,6 +347,99 @@ class VerifiedInstallTest {
     }
 
     @Test
+    void observedOnlyGuardRoutesExactTargetsWithoutWildcardsOrRetransformation() throws Exception {
+        final Fake fake = new Fake();
+        final Instrumentation wrapped = HookInstrumentation.wrap(fake.instrumentation(), "observed-guard-test");
+        final List<String> observed = new ArrayList<>();
+        final ClassFileTransformer guard = new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final Module module,
+                    final ClassLoader loader,
+                    final String name,
+                    final Class<?> redefined,
+                    final ProtectionDomain domain,
+                    final byte[] bytes) {
+                observed.add(name);
+                return null;
+            }
+        };
+        final var spec = new WeaveSpec<>(
+                ADMISSION,
+                "test hook",
+                artifact -> Optional.of(new Contract("bound")),
+                plan(
+                        List.of(
+                                WeaveTarget.registeredOnly(guard, List.of(HostB.class)),
+                                target(fake.transformer("only", HostA.class), HostA.class)),
+                        WeavePlan.PostCheck.NONE),
+                BridgeFactory.none(),
+                WeaveEffects.none());
+
+        final Path artifact = directory.resolve("host-observed.jar");
+        try (OutputStream out = Files.newOutputStream(artifact);
+                JarOutputStream ignored = new JarOutputStream(out)) {
+            // Empty readable archive; targets are supplied directly by the plan.
+        }
+        final InstallContext ctx = new InstallContext(
+                wrapped,
+                artifact,
+                getClass().getClassLoader(),
+                openPolicy(),
+                Runtime.version().feature());
+        final var attempt = VerifiedInstall.install(spec, ctx);
+        final var installed = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, attempt)
+                .hook();
+
+        assertEquals(0, HookInstrumentation.wildcardCount(wrapped, true), "exact guard must not register a wildcard");
+        assertEquals(0, HookInstrumentation.wildcardCount(wrapped, false));
+        assertEquals(2, HookInstrumentation.entryCount(wrapped, true));
+        assertTrue(
+                fake.events.contains("retransform:" + WeaveTarget.internalName(HostA.class)),
+                "rewrite target must be retransformed");
+        assertFalse(
+                fake.events.contains("retransform:" + WeaveTarget.internalName(HostB.class)),
+                "observed-only class must not join retransformClasses");
+        assertTrue(observed.isEmpty(), "guard must not be invoked for non-observed class HostA");
+
+        assertEquals(1, fake.active.size(), "multiplexed retransform lane registers one delegate transformer");
+        final ClassFileTransformer lane = fake.active.get(0);
+        assertEquals(
+                null,
+                lane.transform(
+                        getClass().getModule(),
+                        getClass().getClassLoader(),
+                        "com/example/Unrelated",
+                        null,
+                        null,
+                        new byte[0]));
+        assertTrue(observed.isEmpty(), "unrelated class load must take O(1) fast path without invoking guard");
+
+        lane.transform(
+                HostB.class.getModule(),
+                HostB.class.getClassLoader(),
+                WeaveTarget.internalName(HostB.class),
+                HostB.class,
+                HostB.class.getProtectionDomain(),
+                new byte[0]);
+        assertEquals(
+                List.of(WeaveTarget.internalName(HostB.class)),
+                observed,
+                "observed class redefinition must trigger guard via exact routing");
+
+        installed.close();
+        assertTrue(installed.restored());
+        assertEquals(0, HookInstrumentation.entryCount(wrapped, true));
+        assertTrue(fake.active.isEmpty());
+    }
+
+    @Test
+    void registeredOnlyWithEmptyObservedTypesIsRejected() {
+        final ClassFileTransformer guard = new ClassFileTransformer() {};
+        assertThrows(IllegalArgumentException.class, () -> WeaveTarget.registeredOnly(guard, List.of()));
+    }
+
+    @Test
     void batchedHooksShareSingleRetransformCallAndRollBackCleanlyOnFailure() throws Exception {
         final Fake fake = new Fake();
         final Woven first = fake.transformer("first", HostA.class);

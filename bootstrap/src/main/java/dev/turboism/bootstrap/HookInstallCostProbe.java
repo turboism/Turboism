@@ -44,6 +44,11 @@ final class HookInstallCostProbe {
         cost[3] += nanos;
     }
 
+    /** @return the number of reference-byte reads recorded since {@link #begin()} on this thread */
+    static long referenceReads() {
+        return COST.get()[0];
+    }
+
     /** @return the number of uncached loaded-byte captures recorded since {@link #begin()} on this thread */
     static long loadedCaptures() {
         return COST.get()[2];

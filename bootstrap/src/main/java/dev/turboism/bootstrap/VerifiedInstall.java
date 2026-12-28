@@ -332,12 +332,18 @@ final class VerifiedInstall<T> implements AutoCloseable {
         final Map<ClassFileTransformer, Set<String>> targetNamesByTransformer = new IdentityHashMap<>();
         final Set<ClassFileTransformer> wildcardTransformers = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final WeaveTarget target : registered) {
-            if (target.type() == null) {
-                wildcardTransformers.add(target.transformer());
-            } else {
+            if (target.type() != null) {
                 targetNamesByTransformer
                         .computeIfAbsent(target.transformer(), ignored -> new LinkedHashSet<>())
-                        .add(target.type().getName().replace('.', '/'));
+                        .add(WeaveTarget.internalName(target.type()));
+            }
+            if (!target.observedInternalNames().isEmpty()) {
+                targetNamesByTransformer
+                        .computeIfAbsent(target.transformer(), ignored -> new LinkedHashSet<>())
+                        .addAll(target.observedInternalNames());
+            }
+            if (target.type() == null && target.observedInternalNames().isEmpty()) {
+                wildcardTransformers.add(target.transformer());
             }
         }
         for (final WeaveTarget target : registered) {

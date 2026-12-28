@@ -168,40 +168,42 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         }
         addRequirement(requirements, product.getMethod(PRODUCT_METHOD, matrix, matrix));
 
-        final Set<Class<?>> requiredTypes = new LinkedHashSet<>();
+        final Map<Class<?>, List<Requirement>> requirementsByType = new LinkedHashMap<>();
         for (final Requirement requirement : requirements) {
-            if (requiredTypes.add(requirement.type())) {
-                VerifiedHookInstallerSupport.attestClassSource(
-                        requirement.type(),
-                        loader,
-                        source,
-                        "matrix dependency loader/source mismatch: "
-                                + requirement.type().getName());
-            }
+            requirementsByType
+                    .computeIfAbsent(requirement.type(), ignored -> new ArrayList<>())
+                    .add(requirement);
+        }
+        for (final Class<?> requiredType : requirementsByType.keySet()) {
+            VerifiedHookInstallerSupport.attestClassSource(
+                    requiredType,
+                    loader,
+                    source,
+                    "matrix dependency loader/source mismatch: " + requiredType.getName());
         }
         final Map<Class<?>, byte[]> captured = VerifiedHookInstallerSupport.captureLoadedBytes(
                 instrumentation,
-                requiredTypes,
+                requirementsByType.keySet(),
                 "matrix dependency is not modifiable",
                 "matrix class capture missing",
                 "matrix inspection observer removal failed");
         try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(source)) {
             final JarFile jar = jarHandle.jar();
-            for (final Requirement requirement : requirements) {
-                require(
-                        jar,
-                        requirement.type(),
-                        requirement.name(),
-                        requirement.descriptor(),
-                        captured.get(requirement.type()));
+            final Map<Class<?>, byte[]> referenceBytesByType = new LinkedHashMap<>(requirementsByType.size() + 2);
+            for (final var entry : requirementsByType.entrySet()) {
+                final Class<?> requiredType = entry.getKey();
+                final byte[] referenceBytes = VerifiedHookInstallerSupport.readReferenceBytes(
+                        jar, requiredType, "matrix reference class missing: " + requiredType.getName());
+                referenceBytesByType.put(requiredType, referenceBytes);
+                requireAll(requiredType, referenceBytes, entry.getValue(), captured.get(requiredType));
             }
             transformer = new MatrixScratchTransformer(
-                    loader, source, VerifiedHookInstallerSupport.readReferenceBytes(jar, target));
+                    loader, source, readReferenceBytesOnce(jar, referenceBytesByType, target));
             renderTransformer = new RenderMatrixTransformer(
                     loader,
                     source,
-                    VerifiedHookInstallerSupport.readReferenceBytes(jar, meshRenderer),
-                    VerifiedHookInstallerSupport.readReferenceBytes(jar, lineRenderer));
+                    readReferenceBytesOnce(jar, referenceBytesByType, meshRenderer),
+                    readReferenceBytesOnce(jar, referenceBytesByType, lineRenderer));
             bridge = new MatrixScratchBridge(loader, admission);
         }
         dependencyGuard = new ClassFileTransformer() {
@@ -229,7 +231,7 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 return null;
             }
         };
-        targets.add(WeaveTarget.registeredOnly(dependencyGuard));
+        targets.add(WeaveTarget.registeredOnly(dependencyGuard, dependencies.keySet()));
         targets.add(
                 WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
         targets.add(new WeaveTarget(
@@ -391,21 +393,34 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                         .descriptorString()));
     }
 
-    private void require(
-            final JarFile jar, final Class<?> type, final String name, final String descriptor, final byte[] actual)
-            throws Exception {
+    private static byte[] readReferenceBytesOnce(
+            final JarFile jar, final Map<Class<?>, byte[]> referenceBytesByType, final Class<?> type) throws Exception {
+        final byte[] existing = referenceBytesByType.get(type);
+        if (existing != null) {
+            return existing;
+        }
+        final byte[] bytes = VerifiedHookInstallerSupport.readReferenceBytes(jar, type);
+        referenceBytesByType.put(type, bytes);
+        return bytes;
+    }
+
+    private void requireAll(
+            final Class<?> type,
+            final byte[] referenceBytes,
+            final List<Requirement> typeRequirements,
+            final byte[] actual) {
         if (actual == null) {
             throw new IllegalStateException("matrix class capture missing: " + type.getName());
         }
-        List<String> expected = ReviewedMethodShape.read(
-                VerifiedHookInstallerSupport.readReferenceBytes(
-                        jar, type, "matrix reference class missing: " + type.getName()),
-                type.getName().replace('.', '/'),
-                name,
-                descriptor);
-        Body body = new Body(name, descriptor, expected);
-        verifyBodies(type, actual, List.of(body));
-        dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).add(body);
+        final String owner = WeaveTarget.internalName(type);
+        final List<Body> bodies = new ArrayList<>(typeRequirements.size());
+        for (final Requirement requirement : typeRequirements) {
+            final List<String> expected =
+                    ReviewedMethodShape.read(referenceBytes, owner, requirement.name(), requirement.descriptor());
+            bodies.add(new Body(requirement.name(), requirement.descriptor(), expected));
+        }
+        verifyBodies(type, actual, bodies);
+        dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).addAll(bodies);
     }
 
     private static void verifyBodies(Class<?> type, byte[] actual, List<Body> bodies) {
@@ -539,5 +554,9 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
 
     boolean restored() {
         return handle.restored();
+    }
+
+    Set<Class<?>> dependencyTypes() {
+        return Set.copyOf(dependencies.keySet());
     }
 }
