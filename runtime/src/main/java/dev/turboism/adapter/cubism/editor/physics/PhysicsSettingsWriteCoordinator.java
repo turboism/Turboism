@@ -11,7 +11,7 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.asList;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.invoke;
 
-import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.DeferredSemanticWrapper;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +59,7 @@ public final class PhysicsSettingsWriteCoordinator {
      */
     public static <T> T withDeferredSemanticWrapper(
             final Function<Supplier<Object>, Object> wrapper, final Supplier<T> action) {
-        return SemanticOperationLifecycleCoordinator.withDeferredSemanticWrapper(wrapper, action);
+        return DeferredSemanticWrapper.withDeferredSemanticWrapper(wrapper, action);
     }
 
     /**
@@ -144,7 +144,7 @@ public final class PhysicsSettingsWriteCoordinator {
                 events.after(operation, modelIdentity, groupCount, settingFps, succeeded);
             }
         };
-        return SemanticOperationLifecycleCoordinator.invokeDeferredSemanticWrapper(admittedExecution);
+        return DeferredSemanticWrapper.invokeDeferredSemanticWrapper(admittedExecution);
     }
 
     /**

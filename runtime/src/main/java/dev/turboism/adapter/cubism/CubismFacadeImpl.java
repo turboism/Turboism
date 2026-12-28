@@ -627,7 +627,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         instanceof
                         dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsWriteCoordinator
                                 .VetoGuardedPhysicsSimulator) {
-                    return dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                    return dev.turboism.adapter.cubism.editor.transaction.DeferredSemanticWrapper
                             .withDeferredSemanticWrapper(
                                     admitted -> runSemanticWithOutcome(
                                             operation,
