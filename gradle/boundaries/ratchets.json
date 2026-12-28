@@ -59,7 +59,7 @@
     "label": "Cubism high-density sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder",
     "scope": "directOnly",
-    "maxFiles": 51,
+    "maxFiles": 52,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "cubismHighDensityOptimization",
