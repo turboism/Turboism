@@ -93,8 +93,7 @@ final class SwingUndoTransformerTest {
                 new SwingUndoTransformer.MethodTarget("discardAllEdits", "()V", SwingUndoBridge.OP_DISCARD_ALL_EDITS));
 
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
-        final SwingUndoTransformer transformer =
-                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY);
+        final SwingUndoTransformer transformer = singleTargetTransformer(ownerInternal, targets, loader, null, null);
 
         final byte[] patchedBytes = transformer.transform(null, loader, ownerInternal, null, null, originalBytes);
         assertNotNull(patchedBytes, "transformer must patch uninstrumented class");
@@ -245,8 +244,7 @@ final class SwingUndoTransformerTest {
                 new SwingUndoTransformer.MethodTarget("c", "()V", SwingUndoBridge.OP_END_GROUP));
 
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
-        final SwingUndoTransformer transformer =
-                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY, "c", "Z");
+        final SwingUndoTransformer transformer = singleTargetTransformer(ownerInternal, targets, loader, "c", "Z");
         final byte[] patchedBytes = transformer.transform(null, loader, ownerInternal, null, null, originalBytes);
         assertNotNull(patchedBytes);
 
@@ -306,7 +304,7 @@ final class SwingUndoTransformerTest {
                 "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", SwingUndoBridge.OP_ADD_EDIT));
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
         final SwingUndoTransformer mismatchedField =
-                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY, "wrongField", "Z");
+                singleTargetTransformer(ownerInternal, targets, loader, "wrongField", "Z");
         assertNull(mismatchedField.transform(null, loader, ownerInternal, null, null, originalBytes));
     }
 
@@ -318,7 +316,7 @@ final class SwingUndoTransformerTest {
                 "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", SwingUndoBridge.OP_ADD_EDIT));
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
         final SwingUndoTransformer staticFieldTransformer =
-                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY, "r", "Z");
+                singleTargetTransformer(ownerInternal, targets, loader, "r", "Z");
         assertNull(staticFieldTransformer.transform(null, loader, ownerInternal, null, null, originalBytes));
     }
 
@@ -335,7 +333,7 @@ final class SwingUndoTransformerTest {
 
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
         final SwingUndoTransformer transformer =
-                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY, recordingFieldName, "Z");
+                singleTargetTransformer(ownerInternal, targets, loader, recordingFieldName, "Z");
         final byte[] patchedBytes = transformer.transform(null, loader, ownerInternal, null, null, originalBytes);
         assertNotNull(patchedBytes, "non-baseline owner and recording field selector must transform");
         assertNull(
@@ -381,8 +379,7 @@ final class SwingUndoTransformerTest {
                 new SwingUndoTransformer.MethodTarget("c", "()V", SwingUndoBridge.OP_END_GROUP));
 
         final ByteArrayClassLoader loader = new ByteArrayClassLoader();
-        final SwingUndoTransformer transformer =
-                new SwingUndoTransformer(ownerInternal, targets, loader, TEST_CALLBACK_KEY, "c", "Z");
+        final SwingUndoTransformer transformer = singleTargetTransformer(ownerInternal, targets, loader, "c", "Z");
         final byte[] patchedBytes = transformer.transform(null, loader, ownerInternal, null, null, originalBytes);
         assertNotNull(patchedBytes);
 
@@ -1050,6 +1047,23 @@ final class SwingUndoTransformerTest {
 
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    private static SwingUndoTransformer singleTargetTransformer(
+            final String ownerInternal,
+            final List<SwingUndoTransformer.MethodTarget> targets,
+            final ClassLoader loader,
+            final String recordingFieldName,
+            final String recordingFieldDescriptor) {
+        final SwingUndoTransformer.RecordingFieldGuard recordingFieldGuard =
+                recordingFieldName != null && recordingFieldDescriptor != null
+                        ? new SwingUndoTransformer.RecordingFieldGuard(
+                                ownerInternal, recordingFieldName, recordingFieldDescriptor)
+                        : null;
+        return new SwingUndoTransformer(
+                List.of(new SwingUndoTransformer.ClassTarget(ownerInternal, targets, List.of(), recordingFieldGuard)),
+                loader,
+                TEST_CALLBACK_KEY);
     }
 
     static final class ByteArrayClassLoader extends ClassLoader {

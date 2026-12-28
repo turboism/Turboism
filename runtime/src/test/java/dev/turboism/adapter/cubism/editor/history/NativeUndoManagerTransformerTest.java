@@ -719,8 +719,10 @@ final class NativeUndoManagerTransformerTest {
                                             swingDiscard.descriptor(),
                                             SwingUndoBridge.OP_DISCARD_ALL_EDITS)),
                             List.of(),
-                            swingRecordingEnabled.memberName(),
-                            swingRecordingEnabled.descriptor()),
+                            new SwingUndoTransformer.RecordingFieldGuard(
+                                    swingRecordingEnabled.ownerInternalName(),
+                                    swingRecordingEnabled.memberName(),
+                                    swingRecordingEnabled.descriptor())),
                     new SwingUndoTransformer.ClassTarget(
                             altAdd.ownerInternalName(),
                             List.of(
