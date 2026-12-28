@@ -109,7 +109,7 @@ final class VerifiedSliceLoaderSupport {
         return Optional.of(new VerifiedMemberResolver(plan, hostClassLoader));
     }
 
-    private static byte[] readVerificationRecordBytes(final String resourcePath, final String fileName) {
+    static byte[] readVerificationRecordBytes(final String resourcePath, final String fileName) {
         final ClassLoader loader = VerifiedSliceLoaderSupport.class.getClassLoader();
         try (InputStream stream = loader != null
                 ? loader.getResourceAsStream(resourcePath)
