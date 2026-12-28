@@ -1,5 +1,6 @@
 package dev.turboism.script.shm;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -463,10 +464,10 @@ public final class SharedMemoryArena implements AutoCloseable {
     private static BufferCleaner resolveBufferCleaner() {
         try {
             final Class<?> unsafeClass = Class.forName(UNSAFE_CLASS_NAME);
-            final Field instanceField = unsafeClass.getDeclaredField(UNSAFE_INSTANCE_FIELD);
-            instanceField.setAccessible(true);
+            final Field instanceField = ReflectAccess.declaredField(unsafeClass, UNSAFE_INSTANCE_FIELD);
             final Object unsafe = instanceField.get(null);
-            final Method invokeCleaner = unsafeClass.getMethod(INVOKE_CLEANER_METHOD, ByteBuffer.class);
+            final Method invokeCleaner =
+                    ReflectAccess.publicMethod(unsafeClass, INVOKE_CLEANER_METHOD, ByteBuffer.class);
             return target -> invokeCleaner.invoke(unsafe, target);
         } catch (Throwable unavailable) {
             FatalErrors.rethrowIfFatal(unavailable);
