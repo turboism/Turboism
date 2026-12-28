@@ -164,12 +164,32 @@ final class BytecodeContractJarVerifier {
     static VerificationResult verifyInventories(
             final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion, final List<Path> contractPaths)
             throws IOException {
-        return verifyInventories(inventoriesByVersion, contractPaths, null, BytecodeContractTable.DEFAULT_RESOLVER);
+        return verifyInventories(
+                inventoriesByVersion, contractPaths, null, null, BytecodeContractTable.DEFAULT_RESOLVER);
     }
 
     static VerificationResult verifyInventories(
             final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion,
             final List<Path> contractPaths,
+            final Path shapesDir)
+            throws IOException {
+        return verifyInventories(
+                inventoriesByVersion, contractPaths, shapesDir, null, BytecodeContractTable.DEFAULT_RESOLVER);
+    }
+
+    static VerificationResult verifyInventories(
+            final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion,
+            final List<Path> contractPaths,
+            final Set<String> allowedAllWildcardKeys,
+            final BytecodeContractTable.ReferenceResolver resolver)
+            throws IOException {
+        return verifyInventories(inventoriesByVersion, contractPaths, null, allowedAllWildcardKeys, resolver);
+    }
+
+    static VerificationResult verifyInventories(
+            final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion,
+            final List<Path> contractPaths,
+            final Path shapesDir,
             final Set<String> allowedAllWildcardKeys,
             final BytecodeContractTable.ReferenceResolver resolver)
             throws IOException {
@@ -193,6 +213,8 @@ final class BytecodeContractJarVerifier {
                     ? BytecodeContractTable.parse(json, fileName)
                     : BytecodeContractTable.parse(json, fileName, allowedAllWildcardKeys);
             contractsChecked++;
+            final BytecodeContractShapeFixtures.ContractShapeFixture shapeFixture =
+                    loadShapeFixtureIfPresent(shapesDir, contract.contractId());
 
             for (final Map.Entry<String, BytecodeContractTable.MethodContract> entry :
                     contract.methods().entrySet()) {
@@ -298,6 +320,8 @@ final class BytecodeContractJarVerifier {
                                     methodName,
                                     descriptor,
                                     resolved,
+                                    shapeFixture,
+                                    shapesDir != null,
                                     fileName,
                                     methodKey,
                                     entryId,
@@ -762,12 +786,26 @@ final class BytecodeContractJarVerifier {
         }
     }
 
+    private static BytecodeContractShapeFixtures.ContractShapeFixture loadShapeFixtureIfPresent(
+            final Path shapesDir, final String contractId) throws IOException {
+        if (shapesDir == null) {
+            return null;
+        }
+        final Path fixturePath = shapesDir.resolve(contractId + ".json");
+        if (!Files.isRegularFile(fixturePath)) {
+            return null;
+        }
+        return BytecodeContractShapeFixtures.load(fixturePath);
+    }
+
     private static void verifyExpectedShape(
             final HostTableJarVerifier.JarInventory inventory,
             final String owner,
             final String methodName,
             final String descriptor,
             final BytecodeContractTable.MethodContract resolved,
+            final BytecodeContractShapeFixtures.ContractShapeFixture shapeFixture,
+            final boolean requireFixtureForDigest,
             final String fileName,
             final String methodKey,
             final String entryId,
@@ -796,27 +834,82 @@ final class BytecodeContractJarVerifier {
                     version);
             return;
         }
-        final List<String> expected = resolved.expectedShape();
-        if (!expected.equals(observed)) {
-            final int minLen = Math.min(expected.size(), observed.size());
-            int firstDiff = minLen;
-            for (int i = 0; i < minLen; i++) {
-                if (!expected.get(i).equals(observed.get(i))) {
-                    firstDiff = i;
-                    break;
+        final String declaredSha256 = resolved.expectedShapeSha256();
+        if (declaredSha256 != null) {
+            final List<String> fixtureExpected =
+                    shapeFixture != null ? shapeFixture.resolveExpectedShape(methodKey, version) : null;
+            if (requireFixtureForDigest) {
+                if (fixtureExpected == null) {
+                    recordMissing(
+                            missingByKey,
+                            fileName,
+                            methodKey,
+                            methodSig + " missing expectedShape test fixture for " + entryId,
+                            version);
+                } else {
+                    final String fixtureSha256 = ReviewedMethodShape.digest(fixtureExpected);
+                    if (!declaredSha256.equals(fixtureSha256)) {
+                        recordMissing(
+                                missingByKey,
+                                fileName,
+                                methodKey,
+                                methodSig + " expectedShapeSha256 drift between runtime contract (" + declaredSha256
+                                        + ") and test fixture (" + fixtureSha256 + ")",
+                                version);
+                    }
                 }
             }
-            final String expectedToken = firstDiff < expected.size() ? expected.get(firstDiff) : "<end>";
-            final String observedToken = firstDiff < observed.size() ? observed.get(firstDiff) : "<end>";
-            recordMissing(
-                    missingByKey,
-                    fileName,
-                    methodKey,
-                    methodSig + " expectedShape mismatch at index " + firstDiff + " (expected=" + expectedToken
-                            + ", observed=" + observedToken + ", expectedSize=" + expected.size() + ", observedSize="
-                            + observed.size() + ")",
-                    version);
+            final String observedSha256 = ReviewedMethodShape.digest(observed);
+            if (!declaredSha256.equals(observedSha256)) {
+                final List<String> diagnosticExpected =
+                        fixtureExpected != null ? fixtureExpected : resolved.expectedShape();
+                if (!diagnosticExpected.isEmpty()) {
+                    recordShapeTokenMismatch(
+                            missingByKey, fileName, methodKey, methodSig, diagnosticExpected, observed, version);
+                } else {
+                    recordMissing(
+                            missingByKey,
+                            fileName,
+                            methodKey,
+                            methodSig + " expectedShapeSha256 mismatch (expected=" + declaredSha256 + ", observed="
+                                    + observedSha256 + ")",
+                            version);
+                }
+            }
+            return;
         }
+        final List<String> expected = resolved.expectedShape();
+        if (!expected.equals(observed)) {
+            recordShapeTokenMismatch(missingByKey, fileName, methodKey, methodSig, expected, observed, version);
+        }
+    }
+
+    private static void recordShapeTokenMismatch(
+            final Map<MissingKey, List<String>> missingByKey,
+            final String fileName,
+            final String methodKey,
+            final String methodSig,
+            final List<String> expected,
+            final List<String> observed,
+            final String version) {
+        final int minLen = Math.min(expected.size(), observed.size());
+        int firstDiff = minLen;
+        for (int i = 0; i < minLen; i++) {
+            if (!expected.get(i).equals(observed.get(i))) {
+                firstDiff = i;
+                break;
+            }
+        }
+        final String expectedToken = firstDiff < expected.size() ? expected.get(firstDiff) : "<end>";
+        final String observedToken = firstDiff < observed.size() ? observed.get(firstDiff) : "<end>";
+        recordMissing(
+                missingByKey,
+                fileName,
+                methodKey,
+                methodSig + " expectedShape mismatch at index " + firstDiff + " (expected=" + expectedToken
+                        + ", observed=" + observedToken + ", expectedSize=" + expected.size() + ", observedSize="
+                        + observed.size() + ")",
+                version);
     }
 
     private static void recordMissing(

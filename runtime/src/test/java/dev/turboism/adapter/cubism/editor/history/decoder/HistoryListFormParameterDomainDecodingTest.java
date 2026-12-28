@@ -325,7 +325,7 @@ class HistoryListFormParameterDomainDecodingTest {
                         0.01F));
         assertSingleChange(descEdit, "PARAMETER", "description", "Initial note", "Updated note");
         assertEquals(
-                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                CubismOperation.SET_PARAMETER_DESCRIPTION,
                 NativeHistoryOperations.resolve(descEdit).operation());
 
         final ParamSource nullDesc =
@@ -389,7 +389,7 @@ class HistoryListFormParameterDomainDecodingTest {
                         0.01F));
         assertSingleChange(decimalEdit, "PARAMETER", "decimalPlaces", "2", "3");
         assertEquals(
-                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                CubismOperation.SET_PARAMETER_DECIMAL_PLACES,
                 NativeHistoryOperations.resolve(decimalEdit).operation());
 
         // Single-field: snapEpsilon
@@ -492,7 +492,7 @@ class HistoryListFormParameterDomainDecodingTest {
                         true));
         assertSingleChange(descEdit, "PARAMETER_GROUP", "description", "Head parameters", "Updated head description");
         assertEquals(
-                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION,
                 NativeHistoryOperations.resolve(descEdit).operation());
 
         // Single-field: parentGroupGuid (guid -> null)

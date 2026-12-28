@@ -318,7 +318,17 @@ public enum CubismOperation {
     /** Removes a Deform Path extension from a target modeling object. */
     DELETE_DEFORM_PATH("cubism.model.deform-path.delete"),
     /** Mirrors a Warp Deformer's grid control points across its axis. */
-    MIRROR_WARP_DEFORMER("cubism.model.warp-deformer.mirror");
+    MIRROR_WARP_DEFORMER("cubism.model.warp-deformer.mirror"),
+    /** Duplicates one native object into its mirrored counterpart across a mirror axis. */
+    DUPLICATE_MIRRORED_OBJECT("cubism.model.mirror-relation.duplicate-mirrored"),
+    /** Executes a one-shot full synchronization across a mirror relation. */
+    SYNC_MIRROR_RELATION("cubism.model.mirror-relation.sync-now"),
+    /** Activates live bidirectional synchronization for a mirror relation. */
+    ACTIVATE_MIRROR_RELATION("cubism.model.mirror-relation.activate"),
+    /** Updates configuration of an active mirror relation. */
+    UPDATE_MIRROR_RELATION("cubism.model.mirror-relation.update"),
+    /** Changes ArtPath curve subdivision density (divNum). */
+    SET_ART_PATH_DIV_NUM("cubism.model.art-path.set-div-num");
 
     private final String id;
 

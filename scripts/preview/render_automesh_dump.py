@@ -65,7 +65,7 @@ class Variant:
     positions: list[tuple[float, float]]
     uvs: list[tuple[float, float]]
     indices: list[int]
-    texture: "Image.Image | None"
+    texture: Image.Image | None
 
     @property
     def vertices(self) -> int:
@@ -108,7 +108,7 @@ def read_indices(path: Path) -> list[int]:
     return [int(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def read_texture(path: Path) -> "Image.Image | None":
+def read_texture(path: Path) -> Image.Image | None:
     """Read the ``width, height, ARGB...`` raster the probe wrote."""
     if not path.is_file():
         return None
@@ -200,7 +200,7 @@ def apply_transform(
 
 
 def draw_mesh(
-    draw: "ImageDraw.ImageDraw",
+    draw: ImageDraw.ImageDraw,
     variant: Variant,
     affine: tuple[float, ...],
     transform: tuple[float, float, float],
@@ -225,7 +225,7 @@ def panel_title(variant: Variant) -> str:
     return f"{variant.name}  {variant.vertices} v / {variant.triangles} t"
 
 
-def texture_transform(texture: "Image.Image") -> tuple[float, float, float]:
+def texture_transform(texture: Image.Image) -> tuple[float, float, float]:
     """Return the scale and offset that fit a texture into one panel without distortion."""
     scale = min(PANEL_SIZE / texture.width, PANEL_SIZE / texture.height)
     offset_x = (PANEL_SIZE - texture.width * scale) / 2
@@ -233,7 +233,7 @@ def texture_transform(texture: "Image.Image") -> tuple[float, float, float]:
     return (scale, offset_x, offset_y)
 
 
-def render_panel(variant: Variant, affine: tuple[float, ...]) -> "Image.Image":
+def render_panel(variant: Variant, affine: tuple[float, ...]) -> Image.Image:
     """Render one variant over its texture, or over a dark panel when it has none.
 
     The mesh and the texture share one coordinate space: a uv first maps to a texture pixel
@@ -289,7 +289,7 @@ def render_mesh(mesh_directory: Path, output: Path) -> Path:
     return output
 
 
-def load_font(size: int) -> "ImageFont.ImageFont":
+def load_font(size: int) -> ImageFont.ImageFont:
     """Return a usable font; the bitmap fallback keeps the renderer dependency-free."""
     try:
         return ImageFont.load_default(size=size)

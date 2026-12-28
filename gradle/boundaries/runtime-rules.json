@@ -44,6 +44,14 @@
     "sourceTopPackages": [ "internal", "runtime" ],
     "forbiddenTopPackages": [ "adapter", "ui", "hook", "mapping", "core", "shell", "kernel", "distribution", "pluginmanagement", "ingress", "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd", "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n" ],
     "message": "leaf runtime/internal packages must not reach into core, feature, or surface layers"
+  }, {
+    "sourceTopPackages": [ "pluginmanagement" ],
+    "forbiddenTopPackages": [ "shell", "exportsettings" ],
+    "message": "pluginmanagement must not reach into shell or exportsettings"
+  }, {
+    "sourceTopPackages": [ "shell" ],
+    "forbiddenTopPackages": [ "exportsettings" ],
+    "message": "shell must not reach into exportsettings"
   } ],
   "packageWaivers": { },
   "classifiedOptimizationSubPackages": [ "animation", "atlas", "baking", "camera", "clipmask", "clipmaskpicker", "composite", "cursor", "deferred", "drag", "export", "extendedinterpolation", "extinterpsibling", "geometry", "glerror", "hittest", "image", "inputpath", "inspector", "interpolation", "lineupload", "memory", "meshedit", "meshsetup", "modelinstances", "modelopen", "modelupdate", "pair", "paramrow", "physics", "physicsopen", "physicsviewer", "psd", "readback", "renderpass", "save", "scenehandler", "serialization", "shader", "sorting", "startup", "stateelision", "triangulation", "uniform", "uploadelision", "warpdeform", "warpdraw", "warpgrid" ],

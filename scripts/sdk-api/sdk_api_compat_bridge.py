@@ -655,7 +655,7 @@ def _inspect_static_dict(node: ast.Dict) -> tuple[str | None, set[str], bool]:
     keys: set[str] = set()
     ftype: str | None = None
     is_dynamic = False
-    for k, v in zip(node.keys, node.values):
+    for k, v in zip(node.keys, node.values, strict=False):
         key_str = _const_str(k)
         if key_str is None:
             is_dynamic = True
@@ -1111,6 +1111,50 @@ def resolve_python_runtime_files(
     return [runtime_path, *expected]
 
 
+PYTHON_PLUGIN_CLI_SUBMODULE_FILENAMES: tuple[str, ...] = (
+    "_plugin_cli_contracts.py",
+    "_plugin_cli_manifest.py",
+    "_plugin_cli_ast_audit.py",
+    "_plugin_cli_validate.py",
+    "_plugin_cli_package.py",
+    "_plugin_cli_scaffold.py",
+    "_plugin_cli_commands.py",
+)
+
+_GENERATED_PLUGIN_CLI_DATA_FILENAME = "_plugin_cli_data.py"
+
+
+def resolve_python_plugin_cli_files(
+    cli_path: Path, *, require_submodules: bool = True
+) -> list[Path]:
+    """Return ``plugin_cli.py`` and all expected ``_plugin_cli_*.py`` submodules, failing closed if any are missing."""
+    if not cli_path.is_file():
+        raise FileNotFoundError(f"Missing required Python plugin CLI entry file: {cli_path}")
+    if not require_submodules:
+        return [cli_path]
+    parent = cli_path.parent
+    expected = [parent / name for name in PYTHON_PLUGIN_CLI_SUBMODULE_FILENAMES]
+    missing = [path.name for path in expected if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"Missing required Python plugin CLI submodule(s) in {parent}: {', '.join(missing)}"
+        )
+    expected_set = set(PYTHON_PLUGIN_CLI_SUBMODULE_FILENAMES) | {
+        _GENERATED_PLUGIN_CLI_DATA_FILENAME
+    }
+    unexpected = sorted(
+        path.name
+        for path in parent.glob("_plugin_cli_*.py")
+        if path.is_file() and path.name not in expected_set
+    )
+    if unexpected:
+        raise ValueError(
+            f"Unexpected Python plugin CLI submodule(s) not listed in "
+            f"PYTHON_PLUGIN_CLI_SUBMODULE_FILENAMES in {parent}: {', '.join(unexpected)}"
+        )
+    return [cli_path, *expected]
+
+
 def load_python_runtime_sources(runtime_path: Path) -> list[str]:
     """Read ``_runtime.py`` and all expected sibling ``_runtime_*.py`` submodules in deterministic order."""
     return [
@@ -1201,7 +1245,7 @@ def extract_python_bridge_facts(runtime_source: str | Sequence[str]) -> dict[str
         ):
             frame_dict = node.args[0]
             frame_type: str | None = None
-            for k, v in zip(frame_dict.keys, frame_dict.values):
+            for k, v in zip(frame_dict.keys, frame_dict.values, strict=False):
                 if _const_str(k) == "t":
                     frame_type = _const_str(v)
                     break

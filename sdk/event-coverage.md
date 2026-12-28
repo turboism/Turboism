@@ -126,6 +126,11 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   phases require `turboism.cubism.model.observe` and the synchronous
   `BeforeVeto` state requires
   `turboism.cubism.animation-parameter-bookmark.intercept`.
+- `sdk.cubism.event.MirrorRelationLifecycleEvent` — object mirror relation
+  mutations (`DUPLICATE_MIRRORED`, `SYNC_NOW`, `ACTIVATE_RELATION`,
+  `UPDATE_RELATION`, `SELECT_TARGETS`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.mirror-relation.intercept`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
   automatic layout, layout apply, data-model capture, texture input mode and
   preview reduction ratio writes (`SET_TEXTURE_INPUT_MODE`,
@@ -183,20 +188,20 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 ## Synchronous delivery contracts vs asynchronous observations
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
-`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (68 synchronous types and
-103 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (70 synchronous types and
+105 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 36 types)**:
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 37 types)**:
   The thirteen object-state `Before` families (`ParameterValueEvent`,
   `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
   `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  twenty-two pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  twenty-three pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`,
   `ExternalAppLinkLifecycleEvent.BeforeVeto`,
@@ -214,8 +219,9 @@ synchronous subtypes.
   `PsdTextureReplaceLifecycleEvent.BeforeVeto`,
   `AnimationResourceLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
-  `ShapeCopyPasteLifecycleEvent.BeforeVeto`, and
-  `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
+  `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
+  `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`, and
+  `MirrorRelationLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
   thread (blocking for both Java and Python plugins). Receiving the thirteen
   object-state `Before` transforms requires `turboism.cubism.model.intercept`,
@@ -226,7 +232,7 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 26 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 27 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
   `AnimationParameterBookmarkLifecycleEvent.Before`,
   `AnimationResourceLifecycleEvent.Before`,
@@ -235,7 +241,8 @@ synchronous subtypes.
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
   `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
-  `MeshEditLifecycleEvent.Before`, `ModelObjectLifecycleEvent.Before`,
+  `MeshEditLifecycleEvent.Before`, `MirrorRelationLifecycleEvent.Before`,
+  `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
   `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
@@ -248,7 +255,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 103 types)**:
+- **Asynchronous observations (`ASYNC`, 105 types)**:
   All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas
@@ -258,7 +265,7 @@ synchronous subtypes.
   `UnsupportedOperationException`); marshal UI or authoring work via
   `UiScheduler.runOnUiThread` or `AuthoringTransactionService`.
 
-- For the twenty-two `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
+- For the twenty-three `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
   programmatic history move and every verified `CUndoManager` entry (`addEdit`,
   `undo`, `redo`, `clear`, `revert`, `undoRedoTo`);
   `EditorClipboardLifecycleEvent.BeforeVeto` covers the programmatic
@@ -301,7 +308,9 @@ synchronous subtypes.
   `UPDATE_BLEND_SETTINGS`; and
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto` covers `CREATE_LABEL`,
   `RENAME_LABEL`, `UPDATE_LABEL_PARAMETERS`, `UPDATE_LABEL_POSITION`,
-  `DELETE_LABEL`, `MOVE_LABEL`, `MOVE_CARRIER_TRACK`, and `COPY_LABELS`.
+  `DELETE_LABEL`, `MOVE_LABEL`, `MOVE_CARRIER_TRACK`, and `COPY_LABELS`; and
+  `MirrorRelationLifecycleEvent.BeforeVeto` covers `DUPLICATE_MIRRORED`,
+  `SYNC_NOW`, `ACTIVATE_RELATION`, `UPDATE_RELATION`, and `SELECT_TARGETS`.
   Each requires its own interception permission
   (`turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`,
   `turboism.cubism.texture-atlas.intercept`,
@@ -317,7 +326,8 @@ synchronous subtypes.
   `turboism.cubism.animation-resource.intercept`,
   `turboism.cubism.parameter-structure.intercept`,
   `turboism.cubism.shape-copy-paste.intercept`,
-  `turboism.cubism.animation-parameter-bookmark.intercept`) and is never delivered to a
+  `turboism.cubism.animation-parameter-bookmark.intercept`,
+  `turboism.cubism.mirror-relation.intercept`) and is never delivered to a
   subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are
   short-circuited. A cancelled state is terminal for that invocation: the

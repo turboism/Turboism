@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 from turboism_dev.versions import cubism_version_key, dotted_to_compact, version_tag
 

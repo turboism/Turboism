@@ -9,7 +9,9 @@ import dev.turboism.core.event.failure.NoFailureInterception;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventSubscriberRegistrar;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.GeneratedSubscriberCatalog;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.net.URL;
@@ -160,6 +162,30 @@ class GeneratedSubscriberCatalogLoaderTest {
                 failure.getMessage().contains("method ordinals must be contiguous"));
     }
 
+    @Test
+    void loadsGeneratedCustomCatalogWithTopicMetadataAndFailureAnnotations() throws Exception {
+        final List<EventSubscriberDescriptor> descriptors = inspectWithProviders(CustomFixtureCatalog.class);
+
+        assertEquals(1, descriptors.size());
+        final EventSubscriberDescriptor descriptor = descriptors.get(0);
+        assertTrue(descriptor.isCustomEvent());
+        assertEquals(PluginCustomEvent.class, descriptor.eventType());
+        assertEquals("dev.example.provider", descriptor.customProviderId());
+        assertEquals("sync.completed", descriptor.customEventId());
+        assertEquals(EventPriority.HIGH, descriptor.priority());
+        assertEquals(EventThreadAffinity.UI, descriptor.threadAffinity());
+        assertEquals("onCustom", descriptor.method().getName());
+        assertEquals("event.custom.generated", descriptor.failureBoundary());
+        assertTrue(descriptor.noFailureInterception());
+    }
+
+    @Test
+    void rejectsRawPluginCustomEventInGeneratedCatalogRegister() {
+        final IllegalArgumentException failure =
+                assertThrows(IllegalArgumentException.class, () -> inspectWithProviders(RawCustomFixtureCatalog.class));
+        assertTrue(failure.getMessage().contains("registerCustom"));
+    }
+
     private List<EventSubscriberDescriptor> inspectWithProviders(final Class<?>... providerTypes) throws Exception {
         final Path root = Files.createTempDirectory("generated-subscriber-loader");
         final Path serviceFile = root.resolve("META-INF/services").resolve(GeneratedSubscriberCatalog.class.getName());
@@ -187,6 +213,8 @@ class GeneratedSubscriberCatalogLoaderTest {
             protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
                 if (name.startsWith(GeneratedSubscriberCatalogLoaderTest.class.getName() + "$Fixture")
                         || name.startsWith(GeneratedSubscriberCatalogLoaderTest.class.getName() + "$DuplicateFixture")
+                        || name.startsWith(GeneratedSubscriberCatalogLoaderTest.class.getName() + "$CustomFixture")
+                        || name.startsWith(GeneratedSubscriberCatalogLoaderTest.class.getName() + "$RawCustomFixture")
                         || name.startsWith(
                                 GeneratedSubscriberCatalogLoaderTest.class.getName() + "$NonContiguousFixture")) {
                     synchronized (getClassLoadingLock(name)) {
@@ -212,6 +240,10 @@ class GeneratedSubscriberCatalogLoaderTest {
         @FailureBoundary("event.generated")
         @NoFailureInterception
         public void on(final TestEvent event) {}
+
+        @FailureBoundary("event.custom.generated")
+        @NoFailureInterception
+        public void onCustom(final PluginCustomEvent event) {}
     }
 
     public static final class FixtureCatalog implements GeneratedSubscriberCatalog {
@@ -265,6 +297,44 @@ class GeneratedSubscriberCatalogLoaderTest {
                     2,
                     FixtureSubscriber.class.getName() + "#on(" + TestEvent.class.getName() + "):void",
                     target::on);
+        }
+    }
+
+    public static final class CustomFixtureCatalog implements GeneratedSubscriberCatalog {
+        @Override
+        public Class<?> entrypointType() {
+            return FixtureSubscriber.class;
+        }
+
+        @Override
+        public void register(final Object entrypoint, final EventSubscriberRegistrar registrar) {
+            final FixtureSubscriber target = (FixtureSubscriber) entrypoint;
+            registrar.registerCustom(
+                    "dev.example.provider",
+                    "sync.completed",
+                    EventPriority.HIGH,
+                    EventThreadAffinity.UI,
+                    0,
+                    FixtureSubscriber.class.getName() + "#onCustom(" + PluginCustomEvent.class.getName() + "):void",
+                    target::onCustom);
+        }
+    }
+
+    public static final class RawCustomFixtureCatalog implements GeneratedSubscriberCatalog {
+        @Override
+        public Class<?> entrypointType() {
+            return FixtureSubscriber.class;
+        }
+
+        @Override
+        public void register(final Object entrypoint, final EventSubscriberRegistrar registrar) {
+            final FixtureSubscriber target = (FixtureSubscriber) entrypoint;
+            registrar.register(
+                    PluginCustomEvent.class,
+                    EventPriority.NORMAL,
+                    0,
+                    FixtureSubscriber.class.getName() + "#onCustom(" + PluginCustomEvent.class.getName() + "):void",
+                    target::onCustom);
         }
     }
 }

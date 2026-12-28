@@ -21,7 +21,6 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 # The wrapper is a shell script on POSIX and a batch file on Windows; the fixtures run on both.
 GRADLEW = ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")

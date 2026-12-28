@@ -1,9 +1,9 @@
 """Offline Viewer dispatcher and launch isolation contracts. Never starts Viewer."""
 
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "preview"))
@@ -68,6 +68,7 @@ class ViewerTests(unittest.TestCase):
 
     def test_dispatch_cannot_impersonate_another_task(self):
         import types
+
         from host_validation_queue import PreparedStore
 
         with tempfile.TemporaryDirectory() as tmp:

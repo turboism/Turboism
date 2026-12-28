@@ -2,13 +2,14 @@
 """Read a task-local JFR and summarize sample attribution; never modify the recording."""
 
 from __future__ import annotations
+
 import argparse
 import collections
 import json
-from pathlib import Path
-import subprocess
 import shutil
+import subprocess
 import sys
+from pathlib import Path
 
 
 def main() -> int:
@@ -90,4 +91,4 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print(f"JFR summary failed: {exc}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from exc

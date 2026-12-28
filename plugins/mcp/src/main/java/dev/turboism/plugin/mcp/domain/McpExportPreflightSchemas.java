@@ -35,6 +35,7 @@ final class McpExportPreflightSchemas {
         input.put("includeUserData", Map.of("type", "boolean"));
         input.put("includeHitAreas", Map.of("type", "boolean"));
         input.put("includeDisplayInfo", Map.of("type", "boolean"));
+        input.put("checkLoopContinuity", Map.of("type", "boolean"));
 
         final var stageSummary = object(Map.of(
                 "stage", Map.of("enum", STAGE_IDS),

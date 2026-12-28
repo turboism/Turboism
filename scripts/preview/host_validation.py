@@ -12,7 +12,6 @@ import argparse
 import dataclasses
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import signal
@@ -23,6 +22,7 @@ import tempfile
 import threading
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 import host_validation_queue as queue
@@ -646,7 +646,7 @@ def main(argv: list[str] | None = None) -> int:
                     1 if has_failure else 3
                 )  # Every spec was refused by a static gate; nothing enqueued.
             if args.command == "prepare":
-                for item, entry in zip(prepared, accepted):
+                for item, entry in zip(prepared, accepted, strict=False):
                     emit(
                         {
                             "schemaVersion": 1,
@@ -658,7 +658,7 @@ def main(argv: list[str] | None = None) -> int:
             jobs = [
                 store.submit(item["digest"], item["digest"], str(uuid.uuid4())) for item in prepared
             ]
-            for (_, _, covered), job in zip(accepted, jobs):
+            for (_, _, covered), job in zip(accepted, jobs, strict=False):
                 emit(
                     {
                         "schemaVersion": 1,
