@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
-import dev.turboism.core.reflect.ReflectHandles;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -1511,7 +1511,7 @@ public final class ImageDecodeBridge {
     }
 
     private static MethodHandle resolveDeclaredFieldGetter(final Class<?> targetClass, final String fieldName) {
-        return ReflectHandles.optionalDeclaredFieldGetterUp(targetClass, fieldName)
+        return HostHandleBinder.optionalDeclaredFieldGetterUp(targetClass, fieldName)
                 .orElse(null);
     }
 

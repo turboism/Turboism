@@ -74,6 +74,7 @@ final class HostHandlesDeclarativeGateTest {
 
     private static final Set<String> ALLOWED_TRACK1_CALLERS = Set.of(
             "dev/turboism/mapping/verification/HostHandleBinder",
+            "dev/turboism/core/reflect/HostHandleBinder",
             "dev/turboism/core/reflect/HostHandles",
             "dev/turboism/adapter/cubism/optimization/HostMemberVerifier");
 
