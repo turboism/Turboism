@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
 import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
 import dev.turboism.sdk.cubism.model.ModelTextures;
@@ -56,6 +57,8 @@ import dev.turboism.ui.host.EdtDispatchException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
 import java.io.Reader;
 import java.io.StringReader;
 import java.lang.ref.Cleaner;
@@ -63,12 +66,15 @@ import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
@@ -157,6 +163,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     public static final int MAX_ISSUED_PATH_TOKENS = 4_096;
 
     private static final int PATH_TOKEN_BYTES = 24;
+    private static final int OUTPUT_STREAM_BUFFER_BYTES = 8 * 1024;
+    private static final int SIGNED_LONG_BIT_LENGTH = 63;
+    private static final long MAX_LONG_DECIMAL_DIGITS = 19L;
     private static final SecureRandom PATH_TOKEN_RANDOM = new SecureRandom();
     private static final String CLOSE_MEMBER_NAME = "close";
     private static final String UNREGISTER_MEMBER_NAME = "unregister";
@@ -177,7 +186,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             BoundedInput.class.getName(),
             Set.of("readNBytes"),
             ConstrainedDelaunay.class.getName(),
-            Set.of("triangulate"));
+            Set.of("triangulate"),
+            CubismExportTexture.class.getName(),
+            Set.of("writePng"),
+            CubismExportTexture.PngEncoder.class.getName(),
+            Set.of("encodeArgbToStream"));
     private static final Object[] EMPTY_ARGS = new Object[0];
     private static final ObjectHandleRegistry.ResolvedHandle NULL_RECEIVER =
             new ObjectHandleRegistry.ResolvedHandle(null, null);
@@ -903,6 +916,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         private final boolean callScopedOneShot;
         private List<ArmedCleanable> pendingCleanables;
         private List<DeferredProxyRegistration> deferredProxies;
+        private List<PythonCallbackOutputStream> outputStreams;
         private boolean trackedByRegistration;
 
         private CallCallbackContext(final LazyCallbackIds lazyCallbackIds, final boolean callScopedOneShot) {
@@ -912,6 +926,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
         private List<Integer> resolveCallbackIds() {
             return lazyCallbackIds != null ? lazyCallbackIds.resolve() : List.of();
+        }
+
+        private void registerOutputStream(final PythonCallbackOutputStream stream) {
+            if (outputStreams == null) {
+                outputStreams = new ArrayList<>(1);
+            }
+            outputStreams.add(stream);
+        }
+
+        private void flushOutputStreams() throws IOException {
+            if (outputStreams == null || outputStreams.isEmpty()) {
+                return;
+            }
+            for (PythonCallbackOutputStream stream : outputStreams) {
+                stream.flushBufferedOnly();
+            }
+            outputStreams.clear();
         }
 
         private void registerCleanable(final ArmedCleanable cleanable) {
@@ -1236,6 +1267,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     private InvokeResponse finalizeInvokeResponse(final Object raw, final CallCallbackContext callbackContext)
             throws Exception {
+        if (callbackContext != null) {
+            callbackContext.flushOutputStreams();
+        }
         final Object wireValue = toWire(raw);
         final List<Integer> releasedCallbacks;
         if (callbackContext != null && callbackContext.callScopedOneShot && !callbackContext.trackedByRegistration) {
@@ -2805,6 +2839,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return targetType.cast(handles.resolve(ownerId, hid.longValue()));
             }
         }
+        if (targetType == OutputStream.class) {
+            if (wireValue instanceof OutputStream existing) {
+                return (T) existing;
+            }
+            if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$h") instanceof Number hid) {
+                    return targetType.cast(handles.resolve(ownerId, hid.longValue()));
+                }
+                if (m.get("$cbm") instanceof Map<?, ?> rawMethodMap) {
+                    return (T) createCallbackOutputStream(parseCallbackMethodMap(rawMethodMap));
+                }
+            }
+        }
         if (targetType.isArray()) {
             return (T) decodeArray(wireValue, targetType);
         }
@@ -3007,6 +3054,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 || javaValue instanceof Float
                 || javaValue instanceof String) {
             return javaValue;
+        }
+        if (javaValue instanceof BigInteger bigInt) {
+            return encodeBigInteger(bigInt);
+        }
+        if (javaValue instanceof BigDecimal bigDec) {
+            return encodeBigDecimal(bigDec);
         }
         if (javaValue instanceof Character ch) {
             return ch.toString();
@@ -3443,6 +3496,27 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return 7;
             }
         }
+        if (OutputStream.class.isAssignableFrom(targetType)) {
+            if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$h") instanceof Number hid) {
+                    try {
+                        final Object obj = handles.resolve(ownerId, hid.longValue());
+                        return targetType.isInstance(obj) ? 10 : -1;
+                    } catch (RuntimeException invalid) {
+                        return -1;
+                    }
+                }
+                if (targetType == OutputStream.class
+                        && m.get("$cbm") instanceof Map<?, ?> rawMethodMap
+                        && rawMethodMap.get("write") instanceof Number) {
+                    return 8;
+                }
+            }
+            if (targetType.isInstance(wireValue)) {
+                return 10;
+            }
+            return -1;
+        }
         if (Throwable.class.isAssignableFrom(targetType)) {
             if (targetType.isInstance(wireValue)) {
                 return 10;
@@ -3741,6 +3815,197 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
         registerProxyCleanerIfNeeded(proxy, List.copyOf(distinctIds));
         return proxy;
+    }
+
+    private static Number encodeBigInteger(final BigInteger value) {
+        if (value.bitLength() <= SIGNED_LONG_BIT_LENGTH) {
+            return value.longValueExact();
+        }
+        final double asDouble = value.doubleValue();
+        if (!Double.isFinite(asDouble)) {
+            throw new IllegalArgumentException(
+                    "BigInteger value exceeds finite IEEE-754 double range and cannot be encoded on the wire");
+        }
+        return asDouble;
+    }
+
+    private static Number encodeBigDecimal(final BigDecimal value) {
+        if (value.signum() == 0) {
+            if (value.scale() <= 0) {
+                return 0L;
+            }
+            return 0.0d;
+        }
+        if (value.scale() <= 0 && (long) value.precision() - (long) value.scale() <= MAX_LONG_DECIMAL_DIGITS) {
+            final BigInteger exactInt = value.toBigIntegerExact();
+            if (exactInt.bitLength() <= SIGNED_LONG_BIT_LENGTH) {
+                return exactInt.longValueExact();
+            }
+        }
+        final double asDouble = value.doubleValue();
+        if (!Double.isFinite(asDouble)) {
+            throw new IllegalArgumentException(
+                    "BigDecimal value exceeds finite IEEE-754 double range and cannot be encoded on the wire");
+        }
+        return asDouble;
+    }
+
+    private OutputStream createCallbackOutputStream(final Map<String, Integer> methodMap) {
+        final Integer writeCallbackId = methodMap.get("write");
+        if (writeCallbackId == null) {
+            throw new IllegalArgumentException("Python OutputStream callback object must implement write(bytes)");
+        }
+        final Integer flushCallbackId = methodMap.get("flush");
+        final Integer closeCallbackId = methodMap.get(CLOSE_MEMBER_NAME);
+        final PythonCallbackOutputStream stream =
+                new PythonCallbackOutputStream(writeCallbackId, flushCallbackId, closeCallbackId);
+        final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
+        registerProxyCleanerIfNeeded(stream, List.copyOf(distinctIds));
+        final CallCallbackContext activeContext = activeCallCallbackContext.get();
+        if (activeContext != null) {
+            activeContext.registerOutputStream(stream);
+        }
+        return stream;
+    }
+
+    private final class PythonCallbackOutputStream extends OutputStream {
+        private final int writeCallbackId;
+        private final Integer flushCallbackId;
+        private final Integer closeCallbackId;
+        private final byte[] buffer = new byte[OUTPUT_STREAM_BUFFER_BYTES];
+        private final Object lock = new Object();
+        private int buffered;
+        private boolean closed;
+
+        private PythonCallbackOutputStream(
+                final int writeCallbackId, final Integer flushCallbackId, final Integer closeCallbackId) {
+            this.writeCallbackId = writeCallbackId;
+            this.flushCallbackId = flushCallbackId;
+            this.closeCallbackId = closeCallbackId;
+        }
+
+        @Override
+        public void write(final int b) throws IOException {
+            synchronized (lock) {
+                ensureOpen();
+                buffer[buffered++] = (byte) b;
+                if (buffered == buffer.length) {
+                    flushBufferLocked();
+                }
+            }
+        }
+
+        @Override
+        public void write(final byte[] b, final int off, final int len) throws IOException {
+            Objects.requireNonNull(b, "b");
+            Objects.checkFromIndexSize(off, len, b.length);
+            if (len == 0) {
+                return;
+            }
+            synchronized (lock) {
+                ensureOpen();
+                if (len <= buffer.length - buffered) {
+                    System.arraycopy(b, off, buffer, buffered, len);
+                    buffered += len;
+                    if (buffered == buffer.length) {
+                        flushBufferLocked();
+                    }
+                    return;
+                }
+                flushBufferLocked();
+                if (len < buffer.length) {
+                    System.arraycopy(b, off, buffer, 0, len);
+                    buffered = len;
+                    return;
+                }
+                int cursor = off;
+                int remaining = len;
+                while (remaining > 0) {
+                    final int chunkLen = Math.min(remaining, DEFAULT_STREAM_CHUNK_BYTES);
+                    final byte[] chunk = Arrays.copyOfRange(b, cursor, cursor + chunkLen);
+                    writeChunkLocked(chunk);
+                    cursor += chunkLen;
+                    remaining -= chunkLen;
+                }
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            synchronized (lock) {
+                ensureOpen();
+                flushBufferLocked();
+                if (flushCallbackId != null) {
+                    invokeStreamCallback(flushCallbackId, "flush", List.of());
+                }
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            synchronized (lock) {
+                if (closed) {
+                    return;
+                }
+                try {
+                    flushBufferLocked();
+                    if (closeCallbackId != null) {
+                        invokeStreamCallback(closeCallbackId, CLOSE_MEMBER_NAME, List.of());
+                    }
+                } finally {
+                    closed = true;
+                }
+            }
+        }
+
+        private void flushBufferedOnly() throws IOException {
+            synchronized (lock) {
+                if (!closed) {
+                    flushBufferLocked();
+                }
+            }
+        }
+
+        private void ensureOpen() throws IOException {
+            if (closed) {
+                throw new IOException("Python OutputStream proxy is closed");
+            }
+        }
+
+        private void flushBufferLocked() throws IOException {
+            if (buffered == 0) {
+                return;
+            }
+            final byte[] chunk = Arrays.copyOf(buffer, buffered);
+            buffered = 0;
+            writeChunkLocked(chunk);
+        }
+
+        private void writeChunkLocked(final byte[] chunk) throws IOException {
+            invokeStreamCallback(writeCallbackId, "write", List.of(chunk));
+        }
+
+        private void invokeStreamCallback(final int callbackId, final String methodName, final List<Object> encodedArgs)
+                throws IOException {
+            try {
+                dispatchSyncCallback("OutputStream#" + methodName, callbackId, methodName, EMPTY_ARGS, encodedArgs);
+            } catch (RuntimeException failure) {
+                if (failure.getCause() instanceof InterruptedException
+                        || Thread.currentThread().isInterrupted()) {
+                    final InterruptedIOException interrupted = new InterruptedIOException(
+                            "Python OutputStream." + methodName + "() interrupted: " + failure.getMessage());
+                    interrupted.initCause(failure);
+                    throw interrupted;
+                }
+                final String detail = failure.getMessage();
+                throw new IOException(
+                        "Python OutputStream."
+                                + methodName
+                                + "() failed"
+                                + (detail != null && !detail.isBlank() ? ": " + detail : ""),
+                        failure);
+            }
+        }
     }
 
     private void registerProxyCleanerIfNeeded(final Object proxy, final List<Integer> callbackIds) {
