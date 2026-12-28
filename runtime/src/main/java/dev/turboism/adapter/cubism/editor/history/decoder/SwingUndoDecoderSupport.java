@@ -44,6 +44,9 @@ final class SwingUndoDecoderSupport {
     static final int MAX_VALUE_LENGTH = 256;
 
     private static final String SUMMARY_ALIAS_PREFIX = EditorSwingHistorySliceLoader.SUMMARY_ALIAS_PREFIX;
+    private static final Set<String> HOST_GUID_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS);
+    private static final Set<String> HOST_ID_ALIASES = Set.of(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS);
     private static final Map<VerifiedMemberResolver, Map<String, SummaryGroup>> SUMMARY_CACHE = new WeakHashMap<>();
 
     private record SummaryGroup(String typeSlug, Map<String, StaticSelector> members, Set<String> requiredAliases) {}
@@ -161,6 +164,30 @@ final class SwingUndoDecoderSupport {
         }
         final String sanitized = sanitize(text, maxLength);
         return sanitized.isEmpty() ? Optional.empty() : Optional.of(sanitized);
+    }
+
+    static Optional<String> optionalHostGuid(
+            final VerifiedMemberResolver resolver, final Object value, final int maxLength) {
+        if (resolver == null
+                || value == null
+                || !authorized(resolver, HOST_GUID_ALIASES)
+                || !resolver.hasAlias(EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS)) {
+            return Optional.empty();
+        }
+        return invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS, value)
+                .flatMap(v -> optionalText(v, maxLength));
+    }
+
+    static Optional<String> optionalHostId(
+            final VerifiedMemberResolver resolver, final Object value, final int maxLength) {
+        if (resolver == null
+                || value == null
+                || !authorized(resolver, HOST_ID_ALIASES)
+                || !resolver.hasAlias(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS)) {
+            return Optional.empty();
+        }
+        return readField(resolver, EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS, value)
+                .flatMap(v -> optionalText(v, maxLength));
     }
 
     static String sanitize(final CharSequence raw, final int maxLength) {

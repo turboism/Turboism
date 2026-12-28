@@ -1,0 +1,142 @@
+package dev.turboism.gradle.internal.boundary;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import org.gradle.api.GradleException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Unit tests for {@link StrictJsonParser} and {@link BoundaryConfigLoader}. */
+class BoundaryConfigLoaderTest {
+
+    @Test
+    void loadsActualRepositoryBoundaryConfigurationsWithZeroWaivers() {
+        Path repoRoot = Path.of("..").toAbsolutePath().normalize();
+        Path boundariesDir = repoRoot.resolve("gradle/boundaries");
+
+        BoundaryConfigLoader.RatchetsConfig ratchets =
+                BoundaryConfigLoader.loadRatchets(boundariesDir.resolve("ratchets.json"), Set.of());
+        assertEquals(1, ratchets.schemaVersion());
+        assertEquals(1000, ratchets.defaultMaxFileLines());
+        assertEquals(36, ratchets.runtimeTopPackages().size());
+        assertEquals(47, ratchets.deployablePlugins().size());
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "cubismSubPackages".equals(r.id())
+                        && Integer.valueOf(2000).equals(r.maxFileLines())
+                        && !r.legacyFileLimits().isEmpty()));
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "cubismHighDensityMesh".equals(r.id()) && Integer.valueOf(59).equals(r.maxFiles())));
+
+        BoundaryConfigLoader.RuntimeRulesConfig runtimeRules =
+                BoundaryConfigLoader.loadRuntimeRules(boundariesDir.resolve("runtime-rules.json"), Set.of());
+        assertEquals(1, runtimeRules.schemaVersion());
+        assertEquals(36, runtimeRules.classifiedTopPackages().size());
+        assertTrue(runtimeRules.packageWaivers().isEmpty());
+        assertTrue(runtimeRules.subPackageWaivers().isEmpty());
+        assertEquals(2, runtimeRules.kernelModules().size());
+
+        BoundaryConfigLoader.PluginRulesConfig pluginRules =
+                BoundaryConfigLoader.loadPluginRules(boundariesDir.resolve("plugin-rules.json"), Set.of());
+        assertEquals(1, pluginRules.schemaVersion());
+        assertEquals(6, pluginRules.subPackageSpecs().size());
+        assertTrue(pluginRules.subPackageWaivers().isEmpty());
+        assertTrue(pluginRules.permissionAuditWaivers().isEmpty());
+    }
+
+    @Test
+    void rejectsDuplicateJsonKeys(@TempDir Path tempDir) throws IOException {
+        Path file = tempDir.resolve("ratchets.json");
+        Files.writeString(file, "{\"schemaVersion\": 1, \"schemaVersion\": 1}", StandardCharsets.UTF_8);
+        GradleException ex =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(file, Set.of()));
+        assertTrue(ex.getMessage().contains("duplicate JSON object key 'schemaVersion'"));
+    }
+
+    @Test
+    void rejectsMissingRequiredFieldAndUnknownField(@TempDir Path tempDir) throws IOException {
+        Path missing = tempDir.resolve("missing.json");
+        Files.writeString(missing, "{\"schemaVersion\": 1}", StandardCharsets.UTF_8);
+        GradleException missingEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(missing, Set.of()));
+        assertTrue(missingEx.getMessage().contains("missing required field"));
+
+        Path unknown = tempDir.resolve("unknown.json");
+        Files.writeString(
+                unknown,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"unexpected\": true"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException unknownEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(unknown, Set.of()));
+        assertTrue(unknownEx.getMessage().contains("unknown field 'unexpected'"));
+    }
+
+    @Test
+    void rejectsNonPositiveRatchetLimitsAndUnknownProjectPaths(@TempDir Path tempDir) throws IOException {
+        Path zeroLimit = tempDir.resolve("zero.json");
+        Files.writeString(
+                zeroLimit,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 0},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException zeroEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(zeroLimit, Set.of()));
+        assertTrue(zeroEx.getMessage().contains("expected positive integer"));
+
+        Path unknownProject = tempDir.resolve("unknown-project.json");
+        Files.writeString(
+                unknownProject,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:ghost\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException projEx = assertThrows(
+                GradleException.class,
+                () -> BoundaryConfigLoader.loadRatchets(unknownProject, Set.of(":plugins:demo")));
+        assertTrue(projEx.getMessage().contains("unknown Gradle project ':plugins:ghost'"));
+    }
+
+    @Test
+    void rejectsUnsupportedSchemaVersionAndTrailingGarbage(@TempDir Path tempDir) throws IOException {
+        Path badVersion = tempDir.resolve("bad-version.json");
+        Files.writeString(
+                badVersion,
+                "{"
+                        + "\"schemaVersion\": 99,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException versionEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(badVersion, Set.of()));
+        assertTrue(versionEx.getMessage().contains("unsupported schemaVersion 99"));
+
+        GradleException trailingEx = assertThrows(
+                GradleException.class, () -> StrictJsonParser.parseObject("{\"a\":1} trailing", "fixture.json"));
+        assertTrue(trailingEx.getMessage().contains("unexpected trailing content"));
+    }
+}
