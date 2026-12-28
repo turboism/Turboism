@@ -104,7 +104,7 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
     private final AtomicBoolean active = new AtomicBoolean();
     private final AtomicReference<CacheEntry> lastHit = new AtomicReference<>();
     private final AtomicReference<CacheEntry[]> table = new AtomicReference<>(new CacheEntry[CACHE_CAPACITY]);
-    private final ThreadLocal<LookupScratch> lookupScratch = ThreadLocal.withInitial(LookupScratch::new);
+    private final ThreadLocal<int[]> scratchBits = ThreadLocal.withInitial(() -> new int[STATE_LENGTH]);
 
     private final Function<Object, Object> getCallback = this::lookup;
     private final BiFunction<Object, Object, Object> putCallback = this::store;
@@ -209,13 +209,12 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
     }
 
     private Object lookup(final Object camera) {
-        final LookupScratch scratch = lookupScratch.get();
         if (!active.get() || camera == null) {
             misses.increment();
             return null;
         }
         try {
-            final int[] bits = scratch.bits;
+            final int[] bits = scratchBits.get();
             if (!readCameraHierarchyState(camera, bits)) {
                 misses.increment();
                 return null;
@@ -245,12 +244,11 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
     }
 
     private Object store(final Object camera, final Object matrix) {
-        final LookupScratch scratch = lookupScratch.get();
         if (!active.get() || camera == null || matrix == null) {
             return matrix;
         }
         try {
-            final int[] bits = scratch.bits;
+            final int[] bits = scratchBits.get();
             if (!readCameraHierarchyState(camera, bits)) {
                 return matrix;
             }
@@ -316,10 +314,6 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
         private boolean matches(final Object camera, final int[] bits) {
             return cameraRef.get() == camera && Arrays.equals(stateBits, bits);
         }
-    }
-
-    private static final class LookupScratch {
-        private final int[] bits = new int[STATE_LENGTH];
     }
 
     private boolean readCameraHierarchyState(final Object camera, final int[] outBits) throws Throwable {

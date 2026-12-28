@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -378,35 +377,27 @@ final class CameraMatrixCacheBridgeTest {
     }
 
     @Test
-    void missThenStoreReusesThreadLocalStateAndFallsBackWhenInvalidatedOrMismatched() throws Exception {
-        final ClassLoader stubLoader = buildHostShapedLoader(true);
+    void storeReReadsHierarchyStateAfterMidFlightMutationAndMissDoesNotPinCamera() throws Exception {
+        final ClassLoader stubLoader = buildHostShapedLoader();
         final Class<?> cameraCls = stubLoader.loadClass(CameraMatrixCacheTarget.CAMERA_OWNER.replace('/', '.'));
         final Class<?> transformCls = stubLoader.loadClass(CameraMatrixCacheTarget.TRANSFORM_OWNER.replace('/', '.'));
         final Class<?> entityCls = stubLoader.loadClass(CameraMatrixCacheTarget.ENTITY_OWNER.replace('/', '.'));
         final Class<?> vecCls = stubLoader.loadClass(CameraMatrixCacheTarget.VECTOR3_OWNER.replace('/', '.'));
         final Class<?> matCls = stubLoader.loadClass("com.live2d.graphics3d.type.GMatrix44");
-        final Field transformReads = entityCls.getField("transformReads");
 
-        final Object pos1 =
+        final Object pos =
                 vecCls.getConstructor(float.class, float.class, float.class).newInstance(1f, 2f, 3f);
         final Object rot =
                 vecCls.getConstructor(float.class, float.class, float.class).newInstance(0f, 0f, 0f);
         final Object scl =
                 vecCls.getConstructor(float.class, float.class, float.class).newInstance(1f, 1f, 1f);
-        final Object camTx1 =
-                transformCls.getConstructor(vecCls, vecCls, vecCls).newInstance(pos1, rot, scl);
-        final Object camera1 = cameraCls.getConstructor(entityCls, transformCls).newInstance(null, camTx1);
-        transformCls.getMethod("attach", entityCls).invoke(camTx1, camera1);
-
-        final Object pos2 =
-                vecCls.getConstructor(float.class, float.class, float.class).newInstance(4f, 5f, 6f);
-        final Object camTx2 =
-                transformCls.getConstructor(vecCls, vecCls, vecCls).newInstance(pos2, rot, scl);
-        final Object camera2 = cameraCls.getConstructor(entityCls, transformCls).newInstance(null, camTx2);
-        transformCls.getMethod("attach", entityCls).invoke(camTx2, camera2);
+        final Object camTx = transformCls.getConstructor(vecCls, vecCls, vecCls).newInstance(pos, rot, scl);
+        final Object camera = cameraCls.getConstructor(entityCls, transformCls).newInstance(null, camTx);
+        transformCls.getMethod("attach", entityCls).invoke(camTx, camera);
+        final var setVec = vecCls.getMethod("set", float.class, float.class, float.class);
 
         try (CameraMatrixCacheBridge bridge = new CameraMatrixCacheBridge(stubLoader)) {
-            assertTrue(bridge.usesCompiledReader(), "counting host stub must still use compiled ASM reader");
+            assertTrue(bridge.usesCompiledReader(), "public host stub must use compiled ASM reader");
             bridge.install();
             @SuppressWarnings("unchecked")
             final Function<Object, Object> getter =
@@ -415,50 +406,35 @@ final class CameraMatrixCacheBridgeTest {
             final BiFunction<Object, Object, Object> setter = (BiFunction<Object, Object, Object>)
                     System.getProperties().get(CameraMatrixCacheBridge.PUT_PROPERTY);
 
-            // 1. lookup (miss) + store must read hierarchy state only once.
-            final Object m1 = matCls.getConstructor().newInstance();
-            assertNull(getter.apply(camera1));
-            assertEquals(1, transformReads.getInt(camera1));
-            assertSame(m1, setter.apply(camera1, m1));
-            assertEquals(1, transformReads.getInt(camera1), "store after miss must reuse LookupScratch state");
-            assertSame(m1, getter.apply(camera1));
-            assertEquals(2, transformReads.getInt(camera1));
+            // 1. lookup misses at position (1, 2, 3), then position mutates to (7, 8, 9) before store().
+            assertNull(getter.apply(camera));
+            setVec.invoke(pos, 7f, 8f, 9f);
+            final Object matrixForNewState = matCls.getConstructor().newInstance();
+            assertSame(matrixForNewState, setter.apply(camera, matrixForNewState));
 
-            // 2. Direct store after a hit (no pending miss) must fall back to reading hierarchy state.
-            vecCls.getMethod("set", float.class, float.class, float.class).invoke(pos1, 7f, 8f, 9f);
-            final Object m2 = matCls.getConstructor().newInstance();
-            assertSame(m2, setter.apply(camera1, m2));
-            assertEquals(3, transformReads.getInt(camera1), "direct store without pending miss must re-read state");
-            assertSame(m2, getter.apply(camera1));
-            assertEquals(4, transformReads.getInt(camera1));
+            // Cache must hit for the mutated state (7, 8, 9) and miss if reverted to stale lookup-time state (1, 2, 3).
+            assertSame(matrixForNewState, getter.apply(camera));
+            setVec.invoke(pos, 1f, 2f, 3f);
+            assertNull(
+                    getter.apply(camera),
+                    "store() must re-read current state rather than caching under stale lookup-time bits");
 
-            // 3. lookup(camera1) miss followed by store(camera2, ...) must fall back for camera2 and clear pending.
-            vecCls.getMethod("set", float.class, float.class, float.class).invoke(pos1, 11f, 12f, 13f);
-            assertNull(getter.apply(camera1));
-            assertEquals(5, transformReads.getInt(camera1));
-            final Object m3 = matCls.getConstructor().newInstance();
-            assertSame(m3, setter.apply(camera2, m3));
-            assertEquals(1, transformReads.getInt(camera2), "mismatched camera in store must fall back to reading");
-            assertSame(m3, getter.apply(camera2));
-            assertEquals(2, transformReads.getInt(camera2));
-
-            // Subsequent store(camera1, ...) must also re-read because pending was cleared by store(camera2, ...).
-            final Object m4 = matCls.getConstructor().newInstance();
-            assertSame(m4, setter.apply(camera1, m4));
-            assertEquals(6, transformReads.getInt(camera1));
-            assertSame(m4, getter.apply(camera1));
-            assertEquals(7, transformReads.getInt(camera1));
-
-            // 4. Failed/bypassed lookup (non-null static matrix) clears pending state.
-            transformCls
-                    .getMethod("setStaticMatrix", matCls)
-                    .invoke(camTx1, matCls.getConstructor().newInstance());
-            assertNull(getter.apply(camera1));
-            assertEquals(8, transformReads.getInt(camera1));
-            transformCls.getMethod("setStaticMatrix", matCls).invoke(camTx1, new Object[] {null});
-            final Object m5 = matCls.getConstructor().newInstance();
-            assertSame(m5, setter.apply(camera1, m5));
-            assertEquals(9, transformReads.getInt(camera1), "store after bypassed lookup must re-read state");
+            // 2. lookup() miss without a subsequent store() must not strongly retain the camera in ThreadLocal.
+            Object transientCamera = newRootCamera(cameraCls, transformCls, entityCls, vecCls, 42f, 43f, 44f);
+            final WeakReference<Object> transientRef = new WeakReference<>(transientCamera);
+            assertNull(getter.apply(transientCamera));
+            transientCamera = null;
+            boolean collected = false;
+            for (int attempt = 0; attempt < 20; attempt++) {
+                System.gc();
+                if (transientRef.refersTo(null)) {
+                    collected = true;
+                    break;
+                }
+                final byte[] pressure = new byte[1024 * 256];
+                assertNotNull(pressure);
+            }
+            assertTrue(collected, "lookup() miss without store() must not strongly retain camera in ThreadLocal");
         }
     }
 
@@ -529,7 +505,7 @@ final class CameraMatrixCacheBridgeTest {
                 futures.add(executor.submit(() -> {
                     startGate.await();
                     final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-                    while (!done.get() && System.nanoTime() < deadline) {
+                    while (!done.get() && !Thread.currentThread().isInterrupted() && System.nanoTime() < deadline) {
                         final Map<String, Long> snap = bridge.snapshot();
                         assertEquals(snap.get("hits") + snap.get("misses"), snap.get("lookups"));
                         assertEquals(0L, snap.get("observerFailures"));
@@ -537,10 +513,13 @@ final class CameraMatrixCacheBridgeTest {
                     return null;
                 }));
                 startGate.countDown();
-                for (int i = 0; i < workerThreads; i++) {
-                    futures.get(i).get(30, TimeUnit.SECONDS);
+                try {
+                    for (int i = 0; i < workerThreads; i++) {
+                        futures.get(i).get(30, TimeUnit.SECONDS);
+                    }
+                } finally {
+                    done.set(true);
                 }
-                done.set(true);
                 futures.get(workerThreads).get(30, TimeUnit.SECONDS);
             } finally {
                 executor.shutdownNow();
@@ -575,10 +554,6 @@ final class CameraMatrixCacheBridgeTest {
     }
 
     private static ClassLoader buildHostShapedLoader() throws Exception {
-        return buildHostShapedLoader(false);
-    }
-
-    private static ClassLoader buildHostShapedLoader(final boolean countTransformReads) throws Exception {
         final String vecOwner = CameraMatrixCacheTarget.VECTOR3_OWNER;
         final String entityOwner = CameraMatrixCacheTarget.ENTITY_OWNER;
         final String transformOwner = CameraMatrixCacheTarget.TRANSFORM_OWNER;
@@ -587,7 +562,7 @@ final class CameraMatrixCacheBridgeTest {
         final java.util.Map<String, byte[]> classes = new java.util.LinkedHashMap<>();
         classes.put(matOwner.replace('/', '.'), buildMatrixBytes(matOwner));
         classes.put(vecOwner.replace('/', '.'), buildVectorBytes(vecOwner));
-        classes.put(entityOwner.replace('/', '.'), buildEntityBytes(entityOwner, transformOwner, countTransformReads));
+        classes.put(entityOwner.replace('/', '.'), buildEntityBytes(entityOwner, transformOwner));
         classes.put(
                 transformOwner.replace('/', '.'), buildTransformBytes(transformOwner, entityOwner, vecOwner, matOwner));
         classes.put(cameraOwner.replace('/', '.'), buildCameraBytes(cameraOwner, entityOwner, transformOwner));
@@ -677,8 +652,7 @@ final class CameraMatrixCacheBridgeTest {
         return cw.toByteArray();
     }
 
-    private static byte[] buildEntityBytes(
-            final String entityOwner, final String transformOwner, final boolean countTransformReads) {
+    private static byte[] buildEntityBytes(final String entityOwner, final String transformOwner) {
         final String eDesc = "L" + entityOwner + ";";
         final String tDesc = "L" + transformOwner + ";";
         final var cw = new org.objectweb.asm.ClassWriter(org.objectweb.asm.ClassWriter.COMPUTE_FRAMES);
@@ -693,10 +667,6 @@ final class CameraMatrixCacheBridgeTest {
                 .visitEnd();
         cw.visitField(org.objectweb.asm.Opcodes.ACC_PRIVATE, "transform", tDesc, null, null)
                 .visitEnd();
-        if (countTransformReads) {
-            cw.visitField(org.objectweb.asm.Opcodes.ACC_PUBLIC, "transformReads", "I", null, null)
-                    .visitEnd();
-        }
         final var init =
                 cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "<init>", "(" + eDesc + tDesc + ")V", null, null);
         init.visitCode();
@@ -727,14 +697,6 @@ final class CameraMatrixCacheBridgeTest {
 
         final var getT = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "getTransform", "()" + tDesc, null, null);
         getT.visitCode();
-        if (countTransformReads) {
-            getT.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
-            getT.visitInsn(org.objectweb.asm.Opcodes.DUP);
-            getT.visitFieldInsn(org.objectweb.asm.Opcodes.GETFIELD, entityOwner, "transformReads", "I");
-            getT.visitInsn(org.objectweb.asm.Opcodes.ICONST_1);
-            getT.visitInsn(org.objectweb.asm.Opcodes.IADD);
-            getT.visitFieldInsn(org.objectweb.asm.Opcodes.PUTFIELD, entityOwner, "transformReads", "I");
-        }
         getT.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
         getT.visitFieldInsn(org.objectweb.asm.Opcodes.GETFIELD, entityOwner, "transform", tDesc);
         getT.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
