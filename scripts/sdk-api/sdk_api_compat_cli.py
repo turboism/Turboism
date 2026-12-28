@@ -36,6 +36,7 @@ from sdk_api_compat_bridge import (
     PYTHON_BRIDGE_CONTRACT_REL,
     PYTHON_GATEWAY_SESSION_REL,
     PYTHON_HOST_MANAGER_REL,
+    PYTHON_MSGPACK_CODEC_REL,
     BridgeContractError,
     check_bridge_wire_compatibility,
     load_bridge_contract,
@@ -599,11 +600,15 @@ def cmd_check(args: argparse.Namespace) -> int:
                     )
                 )
             else:
+                codec_path = repo_root / PYTHON_MSGPACK_CODEC_REL
                 consistency_violations = validate_bridge_wire_contract(
                     current_bridge,
                     runtime_source=runtime_path.read_text(encoding="utf-8"),
                     host_manager_source=host_manager_path.read_text(encoding="utf-8"),
                     gateway_source=gateway_path.read_text(encoding="utf-8"),
+                    codec_source=(
+                        codec_path.read_text(encoding="utf-8") if codec_path.is_file() else None
+                    ),
                 )
                 if consistency_violations:
                     all_failures.append(

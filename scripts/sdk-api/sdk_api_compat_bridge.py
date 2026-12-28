@@ -28,6 +28,9 @@ _SNAKE_CASE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 PYTHON_BRIDGE_CONTRACT_REL = "sdk/api-contracts/python-bridge-wire-contract.json"
 PYTHON_RUNTIME_REL = "scripts/python_sdk_template/_runtime.py"
 PYTHON_HOST_MANAGER_REL = "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java"
+PYTHON_MSGPACK_CODEC_REL = (
+    "runtime/src/main/java/dev/turboism/script/msgpack/MessagePackCodec.java"
+)
 PYTHON_GATEWAY_SESSION_REL = (
     "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java"
 )
@@ -61,6 +64,10 @@ _JAVA_ENCODE_EXCEPTION_FIELDS_RE = re.compile(
     r"\bpublic\s+Map<String,\s*Object>\s+encodeExceptionFields\s*\("
 )
 _JAVA_PUT_TYPE_RE = re.compile(r'\b([A-Za-z_]\w*)\.put\(\s*"t"\s*,\s*"([A-Z0-9_]+)"\s*\)')
+_JAVA_PREENCODED_KEY_RE = re.compile(
+    r'\bstatic\s+final\s+byte\[\]\s+(KEY_[A-Z0-9_]+)\s*=\s*preencodeFixStr\(\s*"([^"]+)"\s*\)\s*;'
+)
+_JAVA_OUT_WRITE_KEY_RE = re.compile(r"\bout\.writeBytes\(\s*(KEY_[A-Z0-9_]+)\s*\)")
 _JAVA_FRAME_GET_RE = re.compile(r'\bframe\.get\(\s*"([^"]+)"\s*\)')
 _JAVA_RESPONSE_GET_RE = re.compile(r'\bresponse\.get\(\s*"([^"]+)"\s*\)')
 _JAVA_ERR_PUT_RE = re.compile(r'\berr\.put\(\s*"([^"]+)"')
@@ -1052,7 +1059,7 @@ def _extract_python_envelope_fields(tree: ast.Module) -> dict[str, Any]:
         if isinstance(node, ast.FunctionDef) and node.name == "send_frame":
             py_to_host |= _collect_python_dict_writes(node, {"frame"})
         elif isinstance(node, ast.FunctionDef) and node.name == "request":
-            py_to_host |= _collect_python_dict_writes(node, {"frame"})
+            py_to_host |= _collect_python_dict_writes(node, {"frame"}) - {"t", "id"}
             resp_reads = _collect_python_dict_reads(node, {"resp"})
             host_to_py |= resp_reads - {"ok", "v"}
             err_keys |= _collect_python_dict_reads(node, {"err"})
@@ -1439,7 +1446,117 @@ def _parse_java_map_of_call(
     return frame_type, keys, has_t_key, None
 
 
-def _extract_java_sent_frames(host_manager_source: str) -> dict[str, Any]:
+def _resolve_java_codec_source(codec_source: str | None) -> str | None:
+    """Return ``codec_source`` or fall back to reading ``MessagePackCodec.java`` from the repo."""
+    if codec_source is not None:
+        return codec_source
+    default_path = Path(__file__).resolve().parents[2] / PYTHON_MSGPACK_CODEC_REL
+    if default_path.is_file():
+        return default_path.read_text(encoding="utf-8")
+    return None
+
+
+def _extract_java_direct_response_fields(codec_source: str | None) -> tuple[set[str], set[str]]:
+    """Extract ``(always_keys, all_keys)`` written by ``MessagePackCodec.writeResponseFrame``."""
+    resolved = _resolve_java_codec_source(codec_source)
+    if not resolved:
+        return set(), set()
+    key_table = {m.group(1): m.group(2) for m in _JAVA_PREENCODED_KEY_RE.finditer(resolved)}
+    if not key_table:
+        return set(), set()
+    method_body = _slice_java_method_body(resolved, "public static void writeResponseFrame(")
+    if not method_body:
+        return set(), set()
+    scan_block = method_body
+    try_match = re.search(r"\btry\s*\{", method_body)
+    if try_match:
+        try_block, _ = _slice_java_brace_block(method_body, try_match.end() - 1)
+        if len(try_block) >= 2 and try_block[0] == "{" and try_block[-1] == "}":
+            scan_block = try_block[1:-1]
+        else:
+            scan_block = try_block
+
+    depth = 0
+    in_string = False
+    in_char = False
+    in_line_comment = False
+    in_block_comment = False
+    escape = False
+    depths = [0] * len(scan_block)
+    i = 0
+    n = len(scan_block)
+    while i < n:
+        ch = scan_block[i]
+        nxt = scan_block[i + 1] if i + 1 < n else ""
+        depths[i] = depth
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            i += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if in_string:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if in_char:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == "'":
+                in_char = False
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
+            continue
+        if ch == '"':
+            in_string = True
+            i += 1
+            continue
+        if ch == "'":
+            in_char = True
+            i += 1
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        i += 1
+
+    always_keys: set[str] = set()
+    all_keys: set[str] = set()
+    for match in _JAVA_OUT_WRITE_KEY_RE.finditer(scan_block):
+        key = key_table.get(match.group(1))
+        if key is None:
+            continue
+        all_keys.add(key)
+        if depths[match.start()] == 0:
+            always_keys.add(key)
+    return always_keys, all_keys
+
+
+def _extract_java_sent_frames(
+    host_manager_source: str,
+    codec_source: str | None = None,
+) -> dict[str, Any]:
     """Extract Java-sent runtime frames and their keys from ``PythonHostManager.java``."""
     sent_sites: dict[str, list[tuple[set[str], set[str]]]] = {}
     unclassified_sends: list[str] = []
@@ -1591,6 +1708,12 @@ def _extract_java_sent_frames(host_manager_source: str) -> dict[str, Any]:
         unclassified_sends.append(
             f"offset {tok.start}: {tok.value}(...) argument cannot be statically classified"
         )
+
+    rpc_body = _slice_java_method_body(host_manager_source, "private void dispatchRpcCall(")
+    if "sendResponseFrame(" in rpc_body:
+        direct_always, direct_all = _extract_java_direct_response_fields(codec_source)
+        if direct_all:
+            _record("RES", direct_always, direct_all)
 
     sent_frames: dict[str, dict[str, list[str]]] = {}
     for frame_type, sites in sorted(sent_sites.items()):
@@ -2003,7 +2126,10 @@ def _extract_java_received_frames(host_manager_source: str) -> dict[str, Any]:
     }
 
 
-def _extract_java_envelope_fields(host_manager_source: str) -> dict[str, Any]:
+def _extract_java_envelope_fields(
+    host_manager_source: str,
+    codec_source: str | None = None,
+) -> dict[str, Any]:
     """Extract cross-frame envelope keys read/written by ``PythonHostManager.java``."""
     py_to_host: set[str] = set()
     resolve_body = _slice_java_method_body(
@@ -2026,6 +2152,9 @@ def _extract_java_envelope_fields(host_manager_source: str) -> dict[str, Any]:
     host_to_py: set[str] = set()
     _, rpc_resp_all = _extract_java_puts_with_depth(rpc_body, "response")
     host_to_py |= rpc_resp_all - {"t", "id", "ok", "v"}
+    if "sendResponseFrame(" in rpc_body:
+        _, direct_resp_all = _extract_java_direct_response_fields(codec_source)
+        host_to_py |= direct_resp_all - {"t", "id", "ok", "v"}
 
     err_method_sig = re.compile(
         r"\bprivate\s+void\s+sendRpcError\s*\([^)]*PythonSdkGatewaySession\s+\w+\s*\)\s*\{"
@@ -2045,7 +2174,10 @@ def _extract_java_envelope_fields(host_manager_source: str) -> dict[str, Any]:
     }
 
 
-def extract_java_host_facts(host_manager_source: str) -> dict[str, Any]:
+def extract_java_host_facts(
+    host_manager_source: str,
+    codec_source: str | None = None,
+) -> dict[str, Any]:
     """Extract handshake and capability facts from ``PythonHostManager.java``."""
     int_constants: dict[str, int] = {}
     for match in _JAVA_INT_CONST_RE.finditer(host_manager_source):
@@ -2071,7 +2203,7 @@ def extract_java_host_facts(host_manager_source: str) -> dict[str, Any]:
 
     hello_ack_keys = sorted(set(_JAVA_PUT_KEY_RE.findall(host_manager_source)))
 
-    sent_info = _extract_java_sent_frames(host_manager_source)
+    sent_info = _extract_java_sent_frames(host_manager_source, codec_source=codec_source)
     recv_info = _extract_java_received_frames(host_manager_source)
 
     return {
@@ -2089,7 +2221,9 @@ def extract_java_host_facts(host_manager_source: str) -> dict[str, Any]:
             "unclassified_sends": sent_info["unclassified_sends"],
             "unclassified_received": recv_info["unclassified_received"],
         },
-        "envelope_fields": _extract_java_envelope_fields(host_manager_source),
+        "envelope_fields": _extract_java_envelope_fields(
+            host_manager_source, codec_source=codec_source
+        ),
     }
 
 
@@ -2348,11 +2482,12 @@ def validate_bridge_wire_contract(
     runtime_source: str,
     host_manager_source: str,
     gateway_source: str,
+    codec_source: str | None = None,
 ) -> list[CompatibilityViolation]:
     """Verify live Python and Java bridge sources match the committed bridge contract snapshot."""
     violations: list[CompatibilityViolation] = []
     py_facts = extract_python_bridge_facts(runtime_source)
-    java_host_facts = extract_java_host_facts(host_manager_source)
+    java_host_facts = extract_java_host_facts(host_manager_source, codec_source=codec_source)
     java_gw_facts = extract_java_gateway_facts(gateway_source)
 
     def _fail(code: str, symbol: str, message: str, remediation: str) -> None:
