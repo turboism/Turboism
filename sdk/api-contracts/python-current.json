@@ -60975,7 +60975,7 @@
                     "annotation": "MotionSyncSettings.BakeRequest",
                     "has_default": false,
                     "kind": "pos_or_kw",
-                    "name": "arg_0"
+                    "name": "request"
                   }
                 ],
                 "return_annotation": "MotionSyncSettings.BakeResult"
@@ -100543,6 +100543,12 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "write_sha256"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "strict_preflight"
               }
             ],
             "return_annotation": "tuple[Path, str]"
@@ -100591,6 +100597,12 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "allow_excluded_package_files"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "strict_preflight"
               }
             ],
             "return_annotation": "list[ValidationIssue]"
@@ -100621,6 +100633,12 @@
                 "has_default": false,
                 "kind": "pos_or_kw",
                 "name": "target"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "strict_preflight"
               }
             ],
             "return_annotation": "list[ValidationIssue]"
@@ -100642,6 +100660,12 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "require_turboism_api"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "strict_preflight"
               }
             ],
             "return_annotation": "list[ValidationIssue]"
@@ -118514,11 +118538,5 @@
       "functions": {}
     }
   },
-  "schemaVersion": 3,
-  "stub_divergences": [
-    {
-      "detail": "stub .pyi parameter 'arg_0' at position 0 does not match runtime .py parameter 'request'",
-      "symbol": "turboism.cubism.model.CubismModel.bake_motion_sync"
-    }
-  ]
+  "schemaVersion": 3
 }

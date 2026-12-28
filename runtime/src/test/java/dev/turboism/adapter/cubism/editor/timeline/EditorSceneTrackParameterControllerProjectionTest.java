@@ -7,7 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -17,6 +22,7 @@ import dev.turboism.mapping.verification.selector.EditorParameterControllerGroup
 import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
@@ -27,12 +33,18 @@ import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
+import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -295,6 +307,668 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                 bakeEx.getMessage().contains("5.2.00+"), "Expected Cubism 5.2.00+ hint, got: " + bakeEx.getMessage());
     }
 
+    @Test
+    void allThirteenSceneAndTrackWritesBindTargetSceneDocumentRegardlessOfActiveTab() {
+        exerciseAllThirteenWrites(VersionProfile.CUBISM_5_3, true);
+        exerciseAllThirteenWrites(VersionProfile.CUBISM_5_3, false);
+        exerciseAllThirteenWrites(VersionProfile.CUBISM_5_2, true);
+        exerciseAllThirteenWrites(VersionProfile.CUBISM_5_2, false);
+    }
+
+    private static void exerciseAllThirteenWrites(final VersionProfile profile, final boolean activeTabIsAnimation) {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(profile);
+        final EditorAnimationTimelineAccess access = host.timelineAccess();
+        final AnimationScene sceneA = access.scene(host.sceneA, host.fileContent);
+        final ParameterControllers trackPc =
+                sceneA.parameterControllerTracks().get(0).parameterControllers().orElseThrow();
+        host.activeTabIsAnimation = activeTabIsAnimation;
+        final FakeModelTrack modelTrack1 = (FakeModelTrack) host.sceneA.rootTrack.children.get(0);
+        final FakeSceneDoc docA = host.sceneDocA;
+        final FakeSceneDoc docB = host.sceneDocB;
+
+        int expectedBegin = 0;
+        int expectedCommit = 0;
+        int expectedModified = 0;
+        int expectedProjectUpdates = 0;
+        int expectedRepaints = 0;
+        int expectedNotifications = 0;
+
+        // 1. upsertPoint (create 2 instant-drag points)
+        final String pt1 = trackPc.upsertPoint(new ParameterControllers.PointSpec(
+                null, ParameterControllerPointKind.INSTANT_DRAG, null, null, new Point2(10f, 20f)));
+        assertTrue(pt1 != null && !pt1.isBlank());
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        final String pt2 = trackPc.upsertPoint(new ParameterControllers.PointSpec(
+                null, ParameterControllerPointKind.INSTANT_DRAG, null, null, new Point2(30f, 40f)));
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+
+        // 2. movePoint
+        trackPc.movePoint(pt1, new ParameterControllers.PointPosition(null, null, new Point2(15f, 25f)));
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 3. upsertController (two single-point controllers bound to pt1 and pt2)
+        trackPc.upsertController(new ParameterControllers.ControllerSpec(
+                null,
+                "SingleA",
+                ParameterControllerKind.SINGLE_POINT,
+                true,
+                List.of(new ParameterId("ParamAngleX")),
+                null,
+                List.of(pt1),
+                List.of()));
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+
+        trackPc.upsertController(new ParameterControllers.ControllerSpec(
+                null,
+                "SingleB",
+                ParameterControllerKind.SINGLE_POINT,
+                true,
+                List.of(new ParameterId("ParamAngleY")),
+                null,
+                List.of(pt2),
+                List.of()));
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+
+        final String singleAGuid = modelTrack1.groupSet.markers.stream()
+                .filter(c -> "SingleA".equals(c.name))
+                .findFirst()
+                .orElseThrow()
+                .guid
+                .value;
+        final String singleBGuid = modelTrack1.groupSet.markers.stream()
+                .filter(c -> "SingleB".equals(c.name))
+                .findFirst()
+                .orElseThrow()
+                .guid
+                .value;
+
+        // 4. convertToLineController
+        final String lineGuid = trackPc.convertToLineController(singleAGuid, singleBGuid);
+        assertTrue(lineGuid != null && !lineGuid.isBlank());
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 5. reverseLineControllerDirection
+        final String reversedGuid = trackPc.reverseLineControllerDirection(lineGuid);
+        assertTrue(reversedGuid != null && !reversedGuid.isBlank());
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 6. splitLineController
+        final List<String> splitGuids = trackPc.splitLineController(reversedGuid);
+        assertEquals(2, splitGuids.size());
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 7. removeController
+        trackPc.removeController(splitGuids.get(0));
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 8. removePoint
+        final String extraPt = trackPc.upsertPoint(new ParameterControllers.PointSpec(
+                null, ParameterControllerPointKind.INSTANT_DRAG, null, null, new Point2(50f, 60f)));
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        trackPc.removePoint(extraPt);
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 9. importJson
+        trackPc.importJson("{\"imported\":\"ImportedCtrl\"}");
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 10. track.setCalculationOrder
+        trackPc.setCalculationOrder(List.of(
+                new ParameterControllers.CalculationOrderUpdate("ctrl-m2", true),
+                new ParameterControllers.CalculationOrderUpdate("ctrl-m1", true)));
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 11. track.previewBake
+        final ParameterControllers.PreviewBakeResult trackBake = trackPc.previewBake();
+        assertTrue(trackBake.succeeded());
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 12. scene.setParameterControllerCalculationOrder
+        sceneA.setParameterControllerCalculationOrder(List.of(
+                new ParameterControllers.CalculationOrderUpdate("ctrl-m1", true),
+                new ParameterControllers.CalculationOrderUpdate("ctrl-m2", false)));
+        expectedBegin++;
+        expectedCommit++;
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // 13. scene.previewBakeParameterControllers
+        final ParameterControllers.PreviewBakeResult sceneBake = sceneA.previewBakeParameterControllers();
+        assertTrue(sceneBake.succeeded());
+        expectedModified++;
+        expectedProjectUpdates++;
+        expectedRepaints++;
+        expectedNotifications++;
+        assertSceneDocCounts(
+                host,
+                docA,
+                docB,
+                expectedBegin,
+                expectedCommit,
+                expectedModified,
+                expectedProjectUpdates,
+                expectedRepaints,
+                expectedNotifications);
+
+        // Verify Undo/Redo replay listener registered on GroupUndo refreshes completePack
+        assertFalse(docA.edit.listeners.isEmpty());
+        final Object listener = docA.edit.listeners.get(docA.edit.listeners.size() - 1);
+        assertTrue(listener instanceof FakeUndoListener);
+        ((FakeUndoListener) listener).onUndo(null);
+        assertEquals(expectedProjectUpdates + 1, docA.completePack.updateProjectCount);
+        assertEquals(expectedRepaints + 1, docA.completePack.repaintCanvasCount);
+        assertEquals(0, host.modelingUndoCount);
+        assertEquals(0, host.modelingDirtyCount);
+    }
+
+    private static void assertSceneDocCounts(
+            final FakeTimelineParamCtrlHost host,
+            final FakeSceneDoc docA,
+            final FakeSceneDoc docB,
+            final int expectedBegin,
+            final int expectedCommit,
+            final int expectedModified,
+            final int expectedProjectUpdates,
+            final int expectedRepaints,
+            final int expectedNotifications) {
+        assertEquals(0, host.modelingUndoCount, "Modeling document undo stack must remain untouched");
+        assertEquals(0, host.modelingDirtyCount, "Modeling document dirty flag must remain untouched");
+        assertEquals(expectedBegin, docA.beginEditCount);
+        assertEquals(expectedCommit, docA.endEditCommitCount);
+        assertEquals(0, docA.endEditAbortCount);
+        assertEquals(expectedModified, docA.updateModifiedCount);
+        assertEquals(expectedProjectUpdates, docA.completePack.updateProjectCount);
+        assertEquals(expectedRepaints, docA.completePack.repaintCanvasCount);
+        assertEquals(expectedNotifications, host.committedNotifications.size());
+        assertEquals(0, docB.beginEditCount);
+        assertEquals(0, docB.updateModifiedCount);
+        assertEquals(0, docB.completePack.updateProjectCount);
+    }
+
+    @Test
+    void sceneDocumentAuthoringWriterRollsBackAndAbortsOnFailureOrFailedPostcondition() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final EditorTimelineAccessCore core = host.accessCore(null);
+        final SceneDocumentAuthoringWriter writer =
+                new SceneDocumentAuthoringWriter(core, host.fileContent, host.sceneA);
+        final FakeSceneDoc docA = host.sceneDocA;
+        final AtomicBoolean afterCommitRan = new AtomicBoolean(false);
+
+        // Case 1: mutation throws midway
+        final RuntimeException mutationFailure = assertThrows(
+                RuntimeException.class,
+                () -> writer.apply(EditorAuthoringWrite.of("test.fail.mutate", "Turboism: Failing Mutate")
+                        .subject("scene-a:test")
+                        .admit((edit, label) -> ((FakeEdit) edit).addUndo(new FakeSimpleUndo(label, null, null), true))
+                        .mutate(() -> {
+                            throw new IllegalStateException("boom");
+                        })
+                        .verifyApplied(() -> true)
+                        .afterCommit(() -> afterCommitRan.set(true))
+                        .build()));
+        assertEquals("boom", mutationFailure.getMessage());
+        assertEquals(1, docA.beginEditCount);
+        assertEquals(0, docA.endEditCommitCount);
+        assertEquals(1, docA.endEditAbortCount);
+        assertEquals(1, docA.edit.groupUndoCount);
+        assertEquals(0, docA.updateModifiedCount);
+        assertEquals(0, docA.completePack.updateProjectCount);
+        assertEquals(0, docA.completePack.repaintCanvasCount);
+        assertFalse(afterCommitRan.get());
+
+        // Case 2: verifyApplied returns false
+        final IllegalStateException postconditionFailure = assertThrows(
+                IllegalStateException.class,
+                () -> writer.apply(EditorAuthoringWrite.of("test.fail.verify", "Turboism: Failing Verify")
+                        .subject("scene-a:test")
+                        .admit((edit, label) -> ((FakeEdit) edit).addUndo(new FakeSimpleUndo(label, null, null), true))
+                        .mutate(() -> {})
+                        .verifyApplied(() -> false)
+                        .afterCommit(() -> afterCommitRan.set(true))
+                        .build()));
+        assertTrue(postconditionFailure.getMessage().contains("postcondition"));
+        assertEquals(2, docA.beginEditCount);
+        assertEquals(0, docA.endEditCommitCount);
+        assertEquals(2, docA.endEditAbortCount);
+        assertEquals(2, docA.edit.groupUndoCount);
+        assertEquals(0, docA.updateModifiedCount);
+        assertEquals(0, docA.completePack.updateProjectCount);
+        assertEquals(0, docA.completePack.repaintCanvasCount);
+        assertFalse(afterCommitRan.get());
+    }
+
+    @Test
+    void sceneDocumentAuthoringWriterRejectsActiveAmbientTransactionBeforeOpeningEditMode() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final EditorAuthoringTransactionCoordinator coordinator =
+                new EditorAuthoringTransactionCoordinator(new StubCoordinatorHost(), new AtomicBoolean());
+        final EditorTimelineAccessCore core = host.accessCore(coordinator);
+        final SceneDocumentAuthoringWriter writer =
+                new SceneDocumentAuthoringWriter(core, host.fileContent, host.sceneA);
+        final FakeSceneDoc docA = host.sceneDocA;
+
+        EditorHostThread.dispatch("Ambient transaction rejection test", () -> {
+            final EditorAuthoringTransactionCoordinator.Binding binding =
+                    new EditorAuthoringTransactionCoordinator.Binding(
+                            "plugin.test", "doc-1", 1L, "model-1", 1L, Thread.currentThread());
+            coordinator.execute(binding, AuthoringTransactionOptions.of("Ambient test"), () -> {
+                assertThrows(
+                        EditorAmbientTransactionRejection.class,
+                        () -> writer.apply(EditorAuthoringWrite.of("test.ambient", "Turboism: Ambient Test")
+                                .subject("scene-a:test")
+                                .refusalLabel("Scene.ambientWrite")
+                                .admit((edit, label) -> {})
+                                .mutate(() -> {})
+                                .verifyApplied(() -> true)
+                                .build()));
+                return "ok";
+            });
+            return null;
+        });
+
+        assertEquals(0, docA.getCurrentEditModeCount, "CSceneEditMode must not be opened during ambient transaction");
+        assertEquals(0, docA.beginEditCount);
+        assertEquals(0, docA.updateModifiedCount);
+    }
+
+    @Test
+    void failedPreviewBakeDoesNotDirtySceneDocumentOrPublishCommitNotification() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        FakeBakeUtils.INSTANCE.nextBakeResult = false;
+        final AnimationScene sceneA = host.timelineAccess().scene(host.sceneA, host.fileContent);
+
+        final ParameterControllers.PreviewBakeResult result = sceneA.previewBakeParameterControllers();
+        assertFalse(result.succeeded());
+        assertEquals(0, host.sceneDocA.updateModifiedCount);
+        assertEquals(0, host.sceneDocA.completePack.updateProjectCount);
+        assertEquals(0, host.sceneDocA.completePack.repaintCanvasCount);
+        assertTrue(host.committedNotifications.isEmpty());
+    }
+
+    @Test
+    void missingTimelineEnvelopeAuthorizationFailsClosedOnParameterControllerWrites() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        host.authorizeTimelineWriteEnvelope = false;
+        final AnimationScene sceneA = host.timelineAccess().scene(host.sceneA, host.fileContent);
+
+        assertThrows(
+                UnsupportedOperationException.class, () -> sceneA.setParameterControllerCalculationOrder(List.of()));
+        assertThrows(UnsupportedOperationException.class, sceneA::previewBakeParameterControllers);
+    }
+
+    @Test
+    void sceneDocumentGuardFailsClosedWhenTargetSceneDocumentIsStale() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final AnimationScene sceneA = host.timelineAccess().scene(host.sceneA, host.fileContent);
+        final ParameterControllers trackPc =
+                sceneA.parameterControllerTracks().get(0).parameterControllers().orElseThrow();
+        host.activeTabIsAnimation = true;
+        host.fileContent.sceneDocs.remove(host.sceneDocA);
+
+        final IllegalStateException writeEx = assertThrows(
+                IllegalStateException.class,
+                () -> trackPc.upsertPoint(new ParameterControllers.PointSpec(
+                        null, ParameterControllerPointKind.INSTANT_DRAG, null, null, new Point2(1f, 2f))));
+        assertTrue(writeEx.getMessage().contains("stale"), "Expected stale scene doc error: " + writeEx.getMessage());
+
+        final IllegalStateException bakeEx =
+                assertThrows(IllegalStateException.class, sceneA::previewBakeParameterControllers);
+        assertTrue(bakeEx.getMessage().contains("stale"), "Expected stale scene doc error: " + bakeEx.getMessage());
+    }
+
+    @Test
+    void sceneDocumentAuthoringWriterContainsAfterCommitRuntimeException() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        host.activeTabIsAnimation = true;
+        final EditorTimelineAccessCore core = host.accessCore(null);
+        final SceneDocumentAuthoringWriter writer =
+                new SceneDocumentAuthoringWriter(core, host.fileContent, host.sceneA);
+        final FakeSceneDoc docA = host.sceneDocA;
+        final AtomicBoolean afterCommitInvoked = new AtomicBoolean(false);
+
+        writer.apply(EditorAuthoringWrite.of("test.after-commit.throws", "Turboism: After Commit Failure")
+                .subject("scene-a:test")
+                .admit((edit, label) -> ((FakeEdit) edit).addUndo(new FakeSimpleUndo(label, null, null), true))
+                .mutate(() -> {})
+                .verifyApplied(() -> true)
+                .afterCommit(() -> {
+                    afterCommitInvoked.set(true);
+                    throw new IllegalStateException("recursive lifecycle guard");
+                })
+                .build());
+
+        assertTrue(afterCommitInvoked.get());
+        assertEquals(1, docA.beginEditCount);
+        assertEquals(1, docA.endEditCommitCount);
+        assertEquals(0, docA.endEditAbortCount);
+        assertEquals(1, docA.updateModifiedCount);
+    }
+
+    @Test
+    void sceneDocumentAuthoringWriterHonorsRollbackRestoredAndCompensationContract() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        host.activeTabIsAnimation = true;
+        final EditorTimelineAccessCore core = host.accessCore(null);
+        final SceneDocumentAuthoringWriter writer =
+                new SceneDocumentAuthoringWriter(core, host.fileContent, host.sceneA);
+        final FakeSceneDoc docA = host.sceneDocA;
+
+        // Case 1: restored() initially false -> compensation runs AFTER groupUndo and endEdit(abort=true)
+        final List<String> events = new ArrayList<>();
+        docA.eventLog = events;
+        final AtomicBoolean restoredFlag = new AtomicBoolean(false);
+        final IllegalStateException failure1 = assertThrows(
+                IllegalStateException.class,
+                () -> writer.apply(EditorAuthoringWrite.of("test.rollback.compensate", "Turboism: Compensate")
+                        .subject("scene-a:test")
+                        .admit((edit, label) -> ((FakeEdit) edit).addUndo(new FakeSimpleUndo(label, null, null), true))
+                        .mutate(() -> {
+                            throw new IllegalStateException("mutation-failed");
+                        })
+                        .verifyApplied(() -> true)
+                        .restored(() -> {
+                            events.add("restored:" + restoredFlag.get());
+                            return restoredFlag.get();
+                        })
+                        .compensate(() -> {
+                            events.add("compensate");
+                            restoredFlag.set(true);
+                        })
+                        .build()));
+        assertEquals("mutation-failed", failure1.getMessage());
+        assertEquals(0, failure1.getSuppressed().length);
+        assertEquals(List.of("groupUndo", "endEdit:abort", "restored:false", "compensate", "restored:true"), events);
+
+        // Case 2: restored() remains false after compensation -> verification failure attached as suppressed
+        events.clear();
+        final IllegalStateException failure2 = assertThrows(
+                IllegalStateException.class,
+                () -> writer.apply(EditorAuthoringWrite.of("test.rollback.unrestored", "Turboism: Unrestored")
+                        .subject("scene-a:test")
+                        .admit((edit, label) -> ((FakeEdit) edit).addUndo(new FakeSimpleUndo(label, null, null), true))
+                        .mutate(() -> {
+                            throw new IllegalStateException("mutation-failed-2");
+                        })
+                        .verifyApplied(() -> true)
+                        .restored(() -> {
+                            events.add("restored:false");
+                            return false;
+                        })
+                        .compensate(() -> events.add("compensate"))
+                        .build()));
+        assertEquals("mutation-failed-2", failure2.getMessage());
+        assertEquals(1, failure2.getSuppressed().length);
+        assertTrue(failure2.getSuppressed()[0].getMessage().contains("Authoring rollback verification failed"));
+        assertEquals(List.of("groupUndo", "endEdit:abort", "restored:false", "compensate", "restored:false"), events);
+
+        // Case 3: contribution construction failure happens BEFORE editModeBaseBegin (no leaked bracket)
+        final int beginBefore = docA.beginEditCount;
+        final dev.turboism.sdk.cubism.history.HistoryEntryDetail mismatchedDetail =
+                new dev.turboism.sdk.cubism.history.HistoryEntryDetail(
+                        "Mismatch",
+                        dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.PARTIAL,
+                        dev.turboism.sdk.cubism.history.HistoryOrigin.turboism("dev.turboism.runtime", "other.op"),
+                        List.of(new dev.turboism.sdk.cubism.history.HistoryTarget(
+                                "EDITOR_OBJECT", Optional.of("scene-a:test"), Optional.empty())),
+                        List.of(new dev.turboism.sdk.cubism.history.HistoryChange(
+                                dev.turboism.sdk.cubism.history.HistoryChange.Operation.UNKNOWN,
+                                Optional.of(0),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())),
+                        Optional.empty(),
+                        Optional.of("test.mismatch"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> writer.apply(EditorAuthoringWrite.of("test.bad-contribution", "Turboism: Bad Contribution")
+                        .subject("scene-a:test")
+                        .admit((edit, label) -> {})
+                        .mutate(() -> {})
+                        .verifyApplied(() -> true)
+                        .detail(mismatchedDetail)
+                        .build()));
+        assertEquals(beginBefore, docA.beginEditCount, "editModeBaseBegin must not run when contribution fails");
+    }
+
+    @Test
+    void previewBakeContainsAfterBakeRefreshFailureAndStillNotifiesCommitted() {
+        final FakeTimelineParamCtrlHost host = new FakeTimelineParamCtrlHost(VersionProfile.CUBISM_5_3);
+        final AnimationScene sceneA = host.timelineAccess().scene(host.sceneA, host.fileContent);
+        host.activeTabIsAnimation = true;
+        host.sceneDocA.completePack.failUpdateProject = true;
+
+        final ParameterControllers.PreviewBakeResult result = sceneA.previewBakeParameterControllers();
+        assertTrue(result.succeeded());
+        assertEquals(1, host.committedNotifications.size());
+    }
+
+    private static final class StubCoordinatorHost implements EditorAuthoringTransactionCoordinator.Host {
+        private final AtomicInteger counter = new AtomicInteger();
+
+        @Override
+        public boolean isCurrent(final EditorAuthoringTransactionCoordinator.Binding expected) {
+            return true;
+        }
+
+        @Override
+        public HistorySnapshot history(final EditorAuthoringTransactionCoordinator.Binding binding) {
+            return HistorySnapshot.unavailable();
+        }
+
+        @Override
+        public Object beginEdit(final EditorAuthoringTransactionCoordinator.Binding binding, final String label) {
+            return new Object();
+        }
+
+        @Override
+        public void endEdit(
+                final EditorAuthoringTransactionCoordinator.Binding binding, final Object edit, final boolean abort) {}
+
+        @Override
+        public void undoEditGroup(final EditorAuthoringTransactionCoordinator.Binding binding, final Object edit) {}
+
+        @Override
+        public void refresh(
+                final EditorAuthoringTransactionCoordinator.Binding binding,
+                final Set<dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement> requirements) {}
+
+        @Override
+        public String diagnosticId(final String code, final Throwable failure) {
+            return code;
+        }
+
+        @Override
+        public Optional<String> committedHistoryEntryId(
+                final EditorAuthoringTransactionCoordinator.Binding binding,
+                final HistorySnapshot before,
+                final HistorySnapshot after,
+                final String transactionId,
+                final String label) {
+            return Optional.of("entry-" + counter.incrementAndGet());
+        }
+    }
+
     // ------------------------------------------------------------------
     // Fake host model implementing Cubism timeline + paramCtrl structures
     // ------------------------------------------------------------------
@@ -492,16 +1166,77 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         }
     }
 
-    public static final class FakeMarker {
+    public static final class FakeFloat2D {
+        float x;
+        float y;
+
+        public FakeFloat2D(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float x() {
+            return x;
+        }
+
+        public float y() {
+            return y;
+        }
+
+        public void set(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    public abstract static class FakePoint {
         final FakeGuid guid;
+
+        protected FakePoint(final String guid) {
+            this.guid = new FakeGuid(guid);
+        }
+
+        public FakeGuid guid() {
+            return guid;
+        }
+
+        public boolean canUseEffector() {
+            return true;
+        }
+    }
+
+    public static final class FakeInstantDragPoint extends FakePoint {
+        final FakeFloat2D canvasPos;
+
+        public FakeInstantDragPoint(final FakeFloat2D pos) {
+            super("pt-" + System.nanoTime());
+            this.canvasPos = new FakeFloat2D(pos.x, pos.y);
+        }
+
+        public FakeFloat2D canvasPos() {
+            return canvasPos;
+        }
+    }
+
+    public static class FakeMarker {
+        final FakeGuid guid;
+        FakeGuid trackGuid = new FakeGuid("track-model-1");
         String name;
         boolean enabled = true;
         boolean targetTracking = false;
+        boolean standAlone = true;
+        FakeGuid pointGuid;
         final List<FakeId> targetParams = new ArrayList<>();
         FakeAssessorMode assessorMode = FakeAssessorMode.AUTO;
 
         public FakeMarker() {
             this("ctrl-auto-" + System.nanoTime(), "Auto", List.of());
+        }
+
+        public FakeMarker(final FakeGuid trackGuid, final FakePoint point, final String name) {
+            this("ctrl-single-" + System.nanoTime(), name, List.of());
+            this.trackGuid = trackGuid;
+            this.pointGuid = point == null ? null : point.guid;
         }
 
         FakeMarker(final String guid, final String name, final List<String> params) {
@@ -514,6 +1249,10 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
         public FakeGuid getGuid() {
             return guid;
+        }
+
+        public FakeGuid getTrackGuid() {
+            return trackGuid;
         }
 
         public String getName() {
@@ -550,13 +1289,24 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         }
 
         public boolean isStandAlone() {
-            return false;
+            return standAlone;
         }
 
-        public void setStandAlone(final boolean standAlone) {}
+        public void setStandAlone(final boolean standAlone) {
+            this.standAlone = standAlone;
+        }
+
+        public FakeGuid getPointGuid() {
+            return pointGuid;
+        }
+
+        public Object setPointGuid(final FakeGuid next) {
+            this.pointGuid = next;
+            return new FakeSimpleUndo("setPointGuid", this, null);
+        }
 
         public List<FakeGuid> getPointGuids() {
-            return List.of();
+            return pointGuid == null ? List.of() : List.of(pointGuid);
         }
 
         public Object getTargetAssessor() {
@@ -573,10 +1323,58 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
         public void addOrRemoveControlParam(final FakeId paramId, final boolean add) {
             if (add) {
-                targetParams.add(paramId);
+                if (targetParams.stream().noneMatch(p -> p.value.equals(paramId.value))) {
+                    targetParams.add(paramId);
+                }
             } else {
                 targetParams.removeIf(p -> p.value.equals(paramId.value));
             }
+        }
+    }
+
+    public static final class FakeLineMarker extends FakeMarker {
+        FakeGuid startPointGuid;
+        FakeGuid endPointGuid;
+
+        public FakeLineMarker() {
+            super("ctrl-line-" + System.nanoTime(), "Line", List.of());
+        }
+
+        public FakeLineMarker(final FakeGuid trackGuid, final FakePoint start, final FakePoint end, final String name) {
+            super("ctrl-line-" + System.nanoTime(), name, List.of());
+            this.trackGuid = trackGuid;
+            this.startPointGuid = start == null ? null : start.guid;
+            this.endPointGuid = end == null ? null : end.guid;
+        }
+
+        public FakeGuid getStartPointGuid() {
+            return startPointGuid;
+        }
+
+        public FakeGuid getEndPointGuid() {
+            return endPointGuid;
+        }
+
+        public Object setStartPointGuid(final FakeGuid guid) {
+            this.startPointGuid = guid;
+            return new FakeSimpleUndo("setStartPointGuid", this, null);
+        }
+
+        public Object setEndPointGuid(final FakeGuid guid) {
+            this.endPointGuid = guid;
+            return new FakeSimpleUndo("setEndPointGuid", this, null);
+        }
+
+        @Override
+        public List<FakeGuid> getPointGuids() {
+            final List<FakeGuid> out = new ArrayList<>();
+            if (startPointGuid != null) {
+                out.add(startPointGuid);
+            }
+            if (endPointGuid != null) {
+                out.add(endPointGuid);
+            }
+            return out;
         }
     }
 
@@ -601,6 +1399,7 @@ final class EditorSceneTrackParameterControllerProjectionTest {
     public static final class FakeGroupSet {
         final List<FakeMarker> markers = new ArrayList<>();
         final List<FakeParamCtrlGroup> groups = new ArrayList<>();
+        final List<FakePoint> points = new ArrayList<>();
 
         void addInitial(final FakeMarker m) {
             markers.add(m);
@@ -627,7 +1426,39 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         public Object addMarker(final FakeMarker m) {
             markers.add(m);
             groups.add(new FakeParamCtrlGroup(m));
-            return m;
+            return new FakeSimpleUndo("addMarker", this, null);
+        }
+
+        public Object removeMarker(final FakeMarker m) {
+            markers.remove(m);
+            groups.removeIf(g -> g.headGuid.equals(m.guid));
+            return new FakeSimpleUndo("removeMarker", this, null);
+        }
+
+        public List<FakePoint> getPoints() {
+            return points;
+        }
+
+        public Object addPoint(final FakePoint pt) {
+            points.add(pt);
+            return new FakeSimpleUndo("addPoint", this, null);
+        }
+
+        public Object removePoint(final FakePoint pt) {
+            points.remove(pt);
+            return new FakeSimpleUndo("removePoint", this, null);
+        }
+
+        public FakePoint getPoint(final FakeGuid guid) {
+            if (guid == null) {
+                return null;
+            }
+            for (final FakePoint pt : points) {
+                if (guid.equals(pt.guid)) {
+                    return pt;
+                }
+            }
+            return null;
         }
 
         public void setDirty() {}
@@ -695,7 +1526,11 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         public void moveParamCtrlMarkerAttr(final FakeAttrF attr, final int index) {}
 
         public Object addMarkerAttrs(final FakeMarker marker) {
-            return null;
+            return new FakeSimpleUndo("addMarkerAttrs", this, null);
+        }
+
+        public Object removeMarkerAttrs(final FakeMarker marker) {
+            return new FakeSimpleUndo("removeMarkerAttrs", this, null);
         }
     }
 
@@ -907,7 +1742,7 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         public void refresh(final FakeScene scene) {}
 
         public Object createUndo() {
-            return null;
+            return new FakeSimpleUndo("calcOrderUndo", this, null);
         }
     }
 
@@ -1023,15 +1858,31 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         }
     }
 
-    public static final class FakeEdit {
+    public abstract static class FakeUndoable {
+        final List<Object> listeners = new ArrayList<>();
+
+        public boolean addListener(final Object listener) {
+            listeners.add(listener);
+            return true;
+        }
+    }
+
+    public static final class FakeEdit extends FakeUndoable {
         final List<Object> undos = new ArrayList<>();
+        int groupUndoCount;
+        FakeSceneDoc owner;
 
         public boolean addUndo(final Object undo, final boolean flag) {
             undos.add(undo);
             return true;
         }
 
-        public void addListener(final Object listener) {}
+        public void groupUndo() {
+            groupUndoCount++;
+            if (owner != null && owner.eventLog != null) {
+                owner.eventLog.add("groupUndo");
+            }
+        }
     }
 
     @FunctionalInterface
@@ -1045,25 +1896,41 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         }
     }
 
-    public static final class FakeSimpleUndo {
+    public static final class FakeSimpleUndo extends FakeUndoable {
         public FakeSimpleUndo(final String label, final Object target, final Object extra) {}
-
-        public void addListener(final Object listener) {}
     }
 
     public static final class FakeCompletePack {
-        public void repaintCanvas(final boolean immediate) {}
+        int repaintCanvasCount;
+        int updateProjectCount;
+        boolean failUpdateProject;
 
-        public void updateProject() {}
+        public void repaintCanvas(final boolean immediate) {
+            repaintCanvasCount++;
+        }
+
+        public void updateProject() {
+            updateProjectCount++;
+            if (failUpdateProject) {
+                throw new IllegalStateException("Simulated post-bake completePack refresh failure");
+            }
+        }
     }
 
     public static final class FakeSceneDoc {
         final FakeScene scene;
         final FakeCompletePack completePack = new FakeCompletePack();
         final FakeEdit edit = new FakeEdit();
+        List<String> eventLog;
+        int getCurrentEditModeCount;
+        int beginEditCount;
+        int endEditCommitCount;
+        int endEditAbortCount;
+        int updateModifiedCount;
 
         FakeSceneDoc(final FakeScene scene) {
             this.scene = scene;
+            this.edit.owner = this;
         }
 
         public FakeScene getSceneSource() {
@@ -1075,16 +1942,32 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         }
 
         public FakeEdit beginEdit(final String label) {
+            beginEditCount++;
             return edit;
         }
 
         public FakeSceneDoc getCurrentEditMode() {
+            getCurrentEditModeCount++;
             return this;
         }
 
-        public void endEdit(final boolean cancel, final Object ignored) {}
+        public void endEdit(final boolean cancel, final Object ignored) {
+            if (cancel) {
+                endEditAbortCount++;
+                if (eventLog != null) {
+                    eventLog.add("endEdit:abort");
+                }
+            } else {
+                endEditCommitCount++;
+                if (eventLog != null) {
+                    eventLog.add("endEdit:commit");
+                }
+            }
+        }
 
-        public void updateModified() {}
+        public void updateModified() {
+            updateModifiedCount++;
+        }
     }
 
     public static final class FakeAnimation {
@@ -1132,6 +2015,11 @@ final class EditorSceneTrackParameterControllerProjectionTest {
     public static final class FakeBakeUtils {
         public static FakeBakeUtils INSTANCE;
         final FakeTimelineParamCtrlHost host;
+        boolean nextBakeResult = true;
+
+        public FakeBakeUtils() {
+            this.host = null;
+        }
 
         FakeBakeUtils(final FakeTimelineParamCtrlHost host) {
             this.host = host;
@@ -1148,8 +2036,21 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         }
 
         public boolean previewBake(final FakeScene scene, final List<FakeParamCtrlGroup> groups, final boolean flag) {
-            host.lastBakedSceneGuid = scene.guid.value;
-            return true;
+            if (host != null) {
+                host.lastBakedSceneGuid = scene.guid.value;
+            }
+            return nextBakeResult;
+        }
+
+        public String exportJson(final Object groupSet) {
+            return "{}";
+        }
+
+        public Object importJson(final Object groupSet, final String json) {
+            if (groupSet instanceof FakeGroupSet gs) {
+                gs.addMarker(new FakeMarker("ctrl-imported-" + System.nanoTime(), "ImportedCtrl", List.of()));
+            }
+            return new FakeSimpleUndo("importJson", groupSet, null);
         }
     }
 
@@ -1160,6 +2061,13 @@ final class EditorSceneTrackParameterControllerProjectionTest {
         final FakeScene sceneA = new FakeScene("scene-a", "SceneA");
         final FakeScene sceneB = new FakeScene("scene-b", "SceneB");
         final FakeFileContent fileContent = new FakeFileContent();
+        final FakeSceneDoc sceneDocA;
+        final FakeSceneDoc sceneDocB;
+        final List<String> committedNotifications = new ArrayList<>();
+        boolean activeTabIsAnimation = false;
+        boolean authorizeTimelineWriteEnvelope = true;
+        int modelingUndoCount;
+        int modelingDirtyCount;
         String lastBakedSceneGuid;
 
         FakeTimelineParamCtrlHost(final VersionProfile profile) {
@@ -1211,24 +2119,52 @@ final class EditorSceneTrackParameterControllerProjectionTest {
             modelSource1.linkedScenes.add(sceneB);
             modelSource2.linkedScenes.add(sceneA);
 
-            fileContent.sceneDocs.add(new FakeSceneDoc(sceneA));
-            fileContent.sceneDocs.add(new FakeSceneDoc(sceneB));
+            this.sceneDocA = new FakeSceneDoc(sceneA);
+            this.sceneDocB = new FakeSceneDoc(sceneB);
+            fileContent.sceneDocs.add(sceneDocA);
+            fileContent.sceneDocs.add(sceneDocB);
+        }
+
+        private EditorModelGuard modelingDocumentGuard() {
+            return (id, m) -> {
+                if (activeTabIsAnimation) {
+                    throw new IllegalStateException("The active Cubism document is not a modeling document.");
+                }
+            };
+        }
+
+        EditorTimelineAccessCore accessCore(final EditorAuthoringTransactionCoordinator coordinator) {
+            final VerifiedMemberResolver resolver = resolver();
+            return new EditorTimelineAccessCore(
+                    resolver,
+                    modelingDocumentGuard(),
+                    "model-1",
+                    modelSource1,
+                    coordinator,
+                    modelingAuthoringRuntime(resolver));
+        }
+
+        private PhysicsAuthoringRuntime modelingAuthoringRuntime(final VerifiedMemberResolver resolver) {
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter modelingWriter = write -> {
+                if (activeTabIsAnimation) {
+                    throw new IllegalStateException("The active Cubism document is not a modeling document.");
+                }
+                modelingUndoCount++;
+                modelingDirtyCount++;
+            };
+            return new PhysicsAuthoringRuntime(
+                    modelingWriter, resolver, (subject, label) -> committedNotifications.add(subject + "|" + label));
         }
 
         EditorAnimationTimelineAccess timelineAccess() {
             final VerifiedMemberResolver resolver = resolver();
-            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter writer = write -> {
-                final FakeEdit fakeEdit = new FakeEdit();
-                final var contribution = write.contribution(() -> true);
-                contribution.undoAdmission().admit(fakeEdit, contribution.standaloneLabel());
-                contribution.mutation().run();
-                if (!contribution.applied().getAsBoolean()) {
-                    throw new AssertionError("applied returned false for " + write.operationId());
-                }
-                contribution.afterCommit().run();
-            };
-            final PhysicsAuthoringRuntime authoring = new PhysicsAuthoringRuntime(writer, resolver, (id, m) -> {});
-            return new EditorAnimationTimelineAccess(resolver, (id, m) -> {}, "model-1", modelSource1, null, authoring);
+            return new EditorAnimationTimelineAccess(
+                    resolver,
+                    modelingDocumentGuard(),
+                    "model-1",
+                    modelSource1,
+                    null,
+                    modelingAuthoringRuntime(resolver));
         }
 
         VerifiedMemberResolver resolver() {
@@ -1563,16 +2499,18 @@ final class EditorSceneTrackParameterControllerProjectionTest {
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.edit-mode-base.end", FakeSceneDoc.class, "endEdit", "(ZLjava/lang/Object;)V"));
             selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.edit-mode-base.update-modified", FakeSceneDoc.class, "updateModified", "()V"));
+                    "cubism.editor-model.scene-document.update-modified", FakeSceneDoc.class, "updateModified", "()V"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.undo.add", FakeEdit.class, "addUndo", "(Ljava/lang/Object;Z)Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.undo.group-undo", FakeEdit.class, "groupUndo", "()V"));
             selectors.add(StaticSelector.classSelector(
                     "cubism.editor-model.undo-listener.class", EditorTestFixtures.internal(FakeUndoListener.class)));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.undo.add-listener",
-                    FakeSimpleUndo.class,
+                    FakeUndoable.class,
                     "addListener",
-                    "(Ljava/lang/Object;)V"));
+                    "(Ljava/lang/Object;)Z"));
             selectors.add(StaticSelector.constructor(
                     "cubism.editor-model.simple-undo.create",
                     EditorTestFixtures.internal(FakeSimpleUndo.class),
@@ -1591,13 +2529,15 @@ final class EditorSceneTrackParameterControllerProjectionTest {
 
             final Set<String> caps = new java.util.LinkedHashSet<>();
             caps.add(EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID);
-            caps.add(EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID);
             capEvidence.put(
                     EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
                     List.copyOf(EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES));
-            capEvidence.put(
-                    EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
-                    List.copyOf(EditorAnimationTimelineEditSelectorContract.WRITE_REQUIRED_ALIASES));
+            if (authorizeTimelineWriteEnvelope) {
+                caps.add(EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID);
+                capEvidence.put(
+                        EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
+                        List.copyOf(EditorAnimationTimelineEditSelectorContract.WRITE_REQUIRED_ALIASES));
+            }
 
             if (profile.hasParamCtrl) {
                 selectors.add(StaticSelector.classSelector(
@@ -1643,6 +2583,32 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                         "addMarker",
                         "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";)Ljava/lang/Object;"));
                 selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-group-set.remove-marker",
+                        FakeGroupSet.class,
+                        "removeMarker",
+                        "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";)Ljava/lang/Object;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-group-set.point-list",
+                        FakeGroupSet.class,
+                        "getPoints",
+                        "()Ljava/util/List;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-group-set.add-point",
+                        FakeGroupSet.class,
+                        "addPoint",
+                        "(L" + EditorTestFixtures.internal(FakePoint.class) + ";)Ljava/lang/Object;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-group-set.remove-point",
+                        FakeGroupSet.class,
+                        "removePoint",
+                        "(L" + EditorTestFixtures.internal(FakePoint.class) + ";)Ljava/lang/Object;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-group-set.point",
+                        FakeGroupSet.class,
+                        "getPoint",
+                        "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";)L"
+                                + EditorTestFixtures.internal(FakePoint.class) + ";"));
+                selectors.add(EditorTestFixtures.method(
                         "cubism.editor-model.param-ctrl-group-set.set-dirty", FakeGroupSet.class, "setDirty", "()V"));
                 selectors.add(StaticSelector.classSelector(
                         "cubism.editor-model.param-ctrl-marker.class", EditorTestFixtures.internal(FakeMarker.class)));
@@ -1651,17 +2617,130 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                         EditorTestFixtures.internal(FakeMarker.class)));
                 selectors.add(StaticSelector.classSelector(
                         "cubism.editor-model.param-ctrl-line-marker.class",
-                        EditorTestFixtures.internal(FakeMarkerType.class)));
+                        EditorTestFixtures.internal(FakeLineMarker.class)));
                 selectors.add(StaticSelector.constructor(
                         "cubism.editor-model.param-ctrl-single-marker.create",
                         EditorTestFixtures.internal(FakeMarker.class),
                         "()V",
+                        StaticSelector.ACCESS_PUBLIC));
+                selectors.add(StaticSelector.constructor(
+                        "cubism.editor-model.param-ctrl-single-marker.create-with-point",
+                        EditorTestFixtures.internal(FakeMarker.class),
+                        "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";L"
+                                + EditorTestFixtures.internal(FakePoint.class) + ";Ljava/lang/String;)V",
+                        StaticSelector.ACCESS_PUBLIC));
+                selectors.add(StaticSelector.constructor(
+                        "cubism.editor-model.param-ctrl-line-marker.create",
+                        EditorTestFixtures.internal(FakeLineMarker.class),
+                        "()V",
+                        StaticSelector.ACCESS_PUBLIC));
+                selectors.add(StaticSelector.constructor(
+                        "cubism.editor-model.param-ctrl-line-marker.create-with-points",
+                        EditorTestFixtures.internal(FakeLineMarker.class),
+                        "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";L"
+                                + EditorTestFixtures.internal(FakePoint.class) + ";L"
+                                + EditorTestFixtures.internal(FakePoint.class) + ";Ljava/lang/String;)V",
                         StaticSelector.ACCESS_PUBLIC));
                 selectors.add(EditorTestFixtures.method(
                         "cubism.editor-model.param-ctrl-marker.guid",
                         FakeMarker.class,
                         "getGuid",
                         "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-marker.track-guid",
+                        FakeMarker.class,
+                        "getTrackGuid",
+                        "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-single-marker.point-guid",
+                        FakeMarker.class,
+                        "getPointGuid",
+                        "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-single-marker.set-point-guid",
+                        FakeMarker.class,
+                        "setPointGuid",
+                        "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";)Ljava/lang/Object;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
+                        FakeLineMarker.class,
+                        "getStartPointGuid",
+                        "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-line-marker.end-point-guid",
+                        FakeLineMarker.class,
+                        "getEndPointGuid",
+                        "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid",
+                        FakeLineMarker.class,
+                        "setStartPointGuid",
+                        "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";)Ljava/lang/Object;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid",
+                        FakeLineMarker.class,
+                        "setEndPointGuid",
+                        "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";)Ljava/lang/Object;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-point.guid",
+                        FakePoint.class,
+                        "guid",
+                        "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-point.can-use-effector",
+                        FakePoint.class,
+                        "canUseEffector",
+                        "()Z"));
+                selectors.add(StaticSelector.classSelector(
+                        "cubism.editor-model.instant-drag-edit-point.class",
+                        EditorTestFixtures.internal(FakeInstantDragPoint.class)));
+                selectors.add(StaticSelector.constructor(
+                        "cubism.editor-model.instant-drag-edit-point.create",
+                        EditorTestFixtures.internal(FakeInstantDragPoint.class),
+                        "(L" + EditorTestFixtures.internal(FakeFloat2D.class) + ";)V",
+                        StaticSelector.ACCESS_PUBLIC));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.instant-drag-edit-point.canvas-pos",
+                        FakeInstantDragPoint.class,
+                        "canvasPos",
+                        "()L" + EditorTestFixtures.internal(FakeFloat2D.class) + ";"));
+                selectors.add(StaticSelector.constructor(
+                        "cubism.editor-model.vector2.create",
+                        EditorTestFixtures.internal(FakeFloat2D.class),
+                        "(FF)V",
+                        StaticSelector.ACCESS_PUBLIC));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.vector2.set", FakeFloat2D.class, "set", "(FF)V"));
+                selectors.add(
+                        EditorTestFixtures.method("cubism.editor-model.vector2.x", FakeFloat2D.class, "x", "()F"));
+                selectors.add(
+                        EditorTestFixtures.method("cubism.editor-model.vector2.y", FakeFloat2D.class, "y", "()F"));
+                selectors.add(StaticSelector.field(
+                        "cubism.editor-model.param-ctrl-json-serializer.companion",
+                        EditorTestFixtures.internal(FakeBakeUtils.class),
+                        "INSTANCE",
+                        "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+                selectors.add(StaticSelector.constructor(
+                        "cubism.editor-model.param-ctrl-json-serializer.create",
+                        EditorTestFixtures.internal(FakeBakeUtils.class),
+                        "()V",
+                        StaticSelector.ACCESS_PUBLIC));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-json-serializer.export",
+                        FakeBakeUtils.class,
+                        "exportJson",
+                        "(Ljava/lang/Object;)Ljava/lang/String;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-json-serializer.import",
+                        FakeBakeUtils.class,
+                        "importJson",
+                        "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs",
+                        FakeParamCtrlGroupsEffect.class,
+                        "removeMarkerAttrs",
+                        "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";)Ljava/lang/Object;"));
                 selectors.add(EditorTestFixtures.method(
                         "cubism.editor-model.param-ctrl-marker.name",
                         FakeMarker.class,

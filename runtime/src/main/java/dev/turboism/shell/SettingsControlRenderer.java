@@ -112,8 +112,20 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             return null;
         }
 
+        default boolean isDirty() {
+            return false;
+        }
+
         static ControlSaver withFocus(final Supplier<ControlSaveStatus> saver, final JComponent focusTarget) {
+            return withFocus(saver, focusTarget, () -> false);
+        }
+
+        static ControlSaver withFocus(
+                final Supplier<ControlSaveStatus> saver,
+                final JComponent focusTarget,
+                final BooleanSupplier dirtySupplier) {
             Objects.requireNonNull(saver, "saver");
+            Objects.requireNonNull(dirtySupplier, "dirtySupplier");
             return new ControlSaver() {
                 @Override
                 public ControlSaveStatus save() {
@@ -123,6 +135,11 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 @Override
                 public JComponent focusTarget() {
                     return focusTarget;
+                }
+
+                @Override
+                public boolean isDirty() {
+                    return dirtySupplier.getAsBoolean();
                 }
             };
         }
@@ -205,7 +222,22 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
     @Override
     public ControlSaver renderWithFocus(
             final JDialog owner, final JPanel panel, final int row, final SettingsControl control) {
-        return renderControlWithStatus(owner, panel, row, control, null, null);
+        return renderControlWithStatus(owner, panel, row, control, null, null, null);
+    }
+
+    @Override
+    public ControlSaver renderWithFocus(
+            final JDialog owner,
+            final JPanel panel,
+            final int row,
+            final SettingsControl control,
+            final Runnable onDirtyStateChanged) {
+        return renderControlWithStatus(owner, panel, row, control, null, null, onDirtyStateChanged);
+    }
+
+    @Override
+    public boolean tracksDirtyState() {
+        return true;
     }
 
     BooleanSupplier renderControl(
@@ -216,7 +248,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             final PerformanceToggleCoordinator toggleCoordinator,
             final List<PerformanceToggleCoordinator.ToggleEntry> sectionToggles) {
         final ControlSaver saver =
-                renderControlWithStatus(owner, panel, row, control, toggleCoordinator, sectionToggles);
+                renderControlWithStatus(owner, panel, row, control, toggleCoordinator, sectionToggles, null);
         return () -> saver.save() != ControlSaveStatus.REJECTED;
     }
 
@@ -227,20 +259,32 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             final SettingsControl control,
             final PerformanceToggleCoordinator toggleCoordinator,
             final List<PerformanceToggleCoordinator.ToggleEntry> sectionToggles) {
+        return renderControlWithStatus(owner, panel, row, control, toggleCoordinator, sectionToggles, null);
+    }
+
+    ControlSaver renderControlWithStatus(
+            final JDialog owner,
+            final JPanel panel,
+            final int row,
+            final SettingsControl control,
+            final PerformanceToggleCoordinator toggleCoordinator,
+            final List<PerformanceToggleCoordinator.ToggleEntry> sectionToggles,
+            final Runnable onDirtyStateChanged) {
+        final Runnable notifyDirty = onDirtyStateChanged != null ? onDirtyStateChanged : () -> {};
         if (control instanceof SettingsControl.Choice choice) {
-            return renderChoiceControl(owner, panel, row, choice, toggleCoordinator);
+            return renderChoiceControl(owner, panel, row, choice, toggleCoordinator, notifyDirty);
         }
         if (control instanceof SettingsControl.Toggle toggle) {
-            return renderToggleControl(owner, panel, row, toggle, toggleCoordinator, sectionToggles);
+            return renderToggleControl(owner, panel, row, toggle, toggleCoordinator, sectionToggles, notifyDirty);
         }
         if (control instanceof SettingsControl.Text text) {
-            return renderTextControl(owner, panel, row, text);
+            return renderTextControl(owner, panel, row, text, notifyDirty);
         }
         if (control instanceof SettingsControl.Password password) {
-            return renderPasswordControl(owner, panel, row, password);
+            return renderPasswordControl(owner, panel, row, password, notifyDirty);
         }
         if (control instanceof SettingsControl.FilePath path) {
-            return renderFilePathControl(panel, row, path);
+            return renderFilePathControl(panel, row, path, notifyDirty);
         }
         if (control instanceof SettingsControl.Action action) {
             return renderActionControl(owner, panel, row, action);
@@ -301,7 +345,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             final JPanel panel,
             final int row,
             final SettingsControl.Choice choice,
-            final PerformanceToggleCoordinator toggleCoordinator) {
+            final PerformanceToggleCoordinator toggleCoordinator,
+            final Runnable notifyDirty) {
         final JComboBox<SettingsControl.Option> combo =
                 new JComboBox<>(choice.options().toArray(SettingsControl.Option[]::new));
         final String initial = requireChoiceValue(choice, choice.binding().read());
@@ -324,6 +369,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             }
             if (CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(choice.id())) {
                 accepted[0] = selected.value();
+                notifyDirty.run();
                 return;
             }
             final SettingsChangeDecision decision = choice.validator().validate(accepted[0], selected.value());
@@ -331,6 +377,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 accepted[0] = selected.value();
                 if (isPresetChoice) {
                     toggleCoordinator.onPresetSelected(selected.value());
+                } else {
+                    notifyDirty.run();
                 }
                 return;
             }
@@ -365,11 +413,17 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     lastSaved[0] = accepted[0];
                     return ControlSaveStatus.SAVED;
                 },
-                combo);
+                combo,
+                () -> !OptimizationSettingsContribution.PRESET_CONTRIBUTION_ID.equals(choice.id())
+                        && !Objects.equals(lastSaved[0], accepted[0]));
     }
 
     private ControlSaver renderTextControl(
-            final JDialog owner, final JPanel panel, final int row, final SettingsControl.Text text) {
+            final JDialog owner,
+            final JPanel panel,
+            final int row,
+            final SettingsControl.Text text,
+            final Runnable notifyDirty) {
         final String initial = Objects.toString(text.binding().read(), "");
         final String[] lastSaved = {initial};
         final JTextField field = new JTextField(initial, text.columns());
@@ -378,6 +432,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             field.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, placeholder);
             field.setToolTipText(placeholder);
         }
+        attachDocumentDirtyListener(field.getDocument(), notifyDirty);
         ShellWindowHost.addFormRow(panel, row, new JLabel(text.label()), field);
         return ControlSaver.withFocus(
                 () -> {
@@ -394,11 +449,16 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     lastSaved[0] = proposed;
                     return ControlSaveStatus.SAVED;
                 },
-                field);
+                field,
+                () -> !Objects.equals(lastSaved[0], field.getText()));
     }
 
     private ControlSaver renderPasswordControl(
-            final JDialog owner, final JPanel panel, final int row, final SettingsControl.Password password) {
+            final JDialog owner,
+            final JPanel panel,
+            final int row,
+            final SettingsControl.Password password,
+            final Runnable notifyDirty) {
         final String initial = Objects.toString(password.binding().read(), "");
         final String[] lastSaved = {initial};
         final JPasswordField field = new JPasswordField(initial, password.columns());
@@ -408,24 +468,11 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             final JButton clear = new JButton(password.clearLabel().orElseThrow());
             clear.setName(password.id() + CLEAR_BUTTON_SUFFIX);
             clear.setEnabled(!initial.isEmpty());
-            final Runnable syncClearEnabled =
-                    () -> clear.setEnabled(field.getDocument().getLength() > 0);
-            field.getDocument().addDocumentListener(new DocumentListener() {
-                @Override
-                public void insertUpdate(final DocumentEvent e) {
-                    syncClearEnabled.run();
-                }
-
-                @Override
-                public void removeUpdate(final DocumentEvent e) {
-                    syncClearEnabled.run();
-                }
-
-                @Override
-                public void changedUpdate(final DocumentEvent e) {
-                    syncClearEnabled.run();
-                }
-            });
+            final Runnable syncClearEnabled = () -> {
+                clear.setEnabled(field.getDocument().getLength() > 0);
+                notifyDirty.run();
+            };
+            attachDocumentDirtyListener(field.getDocument(), syncClearEnabled);
             clear.addActionListener(ignored -> {
                 field.setText("");
                 field.requestFocusInWindow();
@@ -436,6 +483,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             input.add(clear, BorderLayout.EAST);
             right = input;
         } else {
+            attachDocumentDirtyListener(field.getDocument(), notifyDirty);
             right = field;
         }
         ShellWindowHost.addFormRow(panel, row, new JLabel(password.label()), right);
@@ -460,7 +508,15 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     lastSaved[0] = proposed;
                     return ControlSaveStatus.SAVED;
                 },
-                field);
+                field,
+                () -> {
+                    final char[] raw = field.getPassword();
+                    try {
+                        return passwordDiffers(lastSaved[0], raw);
+                    } finally {
+                        Arrays.fill(raw, '\0');
+                    }
+                });
     }
 
     private ControlSaver renderActionControl(
@@ -512,10 +568,12 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         return () -> ControlSaveStatus.UNCHANGED;
     }
 
-    private ControlSaver renderFilePathControl(final JPanel panel, final int row, final SettingsControl.FilePath path) {
+    private ControlSaver renderFilePathControl(
+            final JPanel panel, final int row, final SettingsControl.FilePath path, final Runnable notifyDirty) {
         final String initial = Objects.toString(path.binding().read(), "");
         final String[] lastSaved = {initial};
         final JTextField field = new JTextField(initial, path.columns());
+        attachDocumentDirtyListener(field.getDocument(), notifyDirty);
         final JButton browse = new JButton(path.browseLabel());
         browse.addActionListener(ignored -> path.browse().get().ifPresent(field::setText));
         final JPanel input = new JPanel(new BorderLayout(FILE_PATH_GAP, 0));
@@ -532,7 +590,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     lastSaved[0] = proposed;
                     return ControlSaveStatus.SAVED;
                 },
-                field);
+                field,
+                () -> !Objects.equals(lastSaved[0], field.getText()));
     }
 
     private ControlSaver renderNoteControl(final JPanel panel, final int row, final SettingsControl.Note note) {
@@ -562,7 +621,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             final int row,
             final SettingsControl.Toggle toggle,
             final PerformanceToggleCoordinator toggleCoordinator,
-            final List<PerformanceToggleCoordinator.ToggleEntry> sectionToggles) {
+            final List<PerformanceToggleCoordinator.ToggleEntry> sectionToggles,
+            final Runnable notifyDirty) {
         final OptimizationSettingsContribution.OptimizationToggleBinding optBinding =
                 toggle.binding() instanceof OptimizationSettingsContribution.OptimizationToggleBinding binding
                         ? binding
@@ -629,6 +689,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 if (decision.accepted()) {
                     entry.applyUniformState(proposed);
                     toggleCoordinator.onToggleChanged(!optimizations.isEmpty());
+                    notifyDirty.run();
                     return;
                 }
                 entry.syncCheckBox();
@@ -639,6 +700,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             final SettingsChangeDecision decision = toggle.validator().validate(accepted[0], proposed);
             if (decision.accepted()) {
                 accepted[0] = proposed;
+                notifyDirty.run();
                 return;
             }
             changing[0] = true;
@@ -683,7 +745,52 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     lastSaved[0] = current;
                     return ControlSaveStatus.SAVED;
                 },
-                checkbox);
+                checkbox,
+                () -> {
+                    if (entry != null && optBinding != null) {
+                        for (final Optimization optimization : optBinding.optimizations()) {
+                            if (entry.memberState(optimization)
+                                    != Boolean.TRUE.equals(initialMembers.get(optimization))) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    }
+                    final boolean current = entry != null ? entry.allAccepted() : accepted[0];
+                    return current != lastSaved[0];
+                });
+    }
+
+    private static void attachDocumentDirtyListener(
+            final javax.swing.text.Document document, final Runnable notifyDirty) {
+        document.addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(final DocumentEvent e) {
+                notifyDirty.run();
+            }
+
+            @Override
+            public void removeUpdate(final DocumentEvent e) {
+                notifyDirty.run();
+            }
+
+            @Override
+            public void changedUpdate(final DocumentEvent e) {
+                notifyDirty.run();
+            }
+        });
+    }
+
+    private static boolean passwordDiffers(final String saved, final char[] raw) {
+        if (saved.length() != raw.length) {
+            return true;
+        }
+        for (int i = 0; i < raw.length; i++) {
+            if (saved.charAt(i) != raw[i]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void showRejectedChange(final JDialog owner, final SettingsChangeDecision decision) {

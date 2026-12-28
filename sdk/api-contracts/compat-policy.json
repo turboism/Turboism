@@ -183,10 +183,7 @@
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   } ],
-  "python_stub_exceptions": [ {
-    "symbol": "turboism.cubism.model.CubismModel.bake_motion_sync",
-    "rationale": "Legacy .pyi overload bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) retained via LEGACY_PYTHON_COMPAT_PYI_OVERLOADS for backward compatibility with pre-capability-safe snapshots while runtime .py dispatches only UserFileBakeRequest."
-  } ],
+  "python_stub_exceptions": [ ],
   "python_property_promotion_exceptions": [ {
     "symbol": "turboism.action.ActionRegistry.Action.handler",
     "rationale": "Unified zero-arg interface accessor with colliding @dataclass(frozen=True) SdkRecord component field as a read-only @property to restore Liskov substitution and remove static type-override suppressions (see docs/python-sdk-property-migration.md)."

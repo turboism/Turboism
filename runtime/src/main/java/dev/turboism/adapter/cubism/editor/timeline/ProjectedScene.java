@@ -191,8 +191,8 @@ final class ProjectedScene implements AnimationScene {
         core.requireParameterControllerWriteAuthorization();
         NativeParameterControllerBridge.setCalculationOrderForScene(
                 core.resolver,
-                core.modelGuard(),
-                core.physicsAuthoringRuntime(),
+                core.sceneDocumentGuard(fileContent, sceneSource),
+                core.sceneParameterControllerRuntime(fileContent, sceneSource),
                 core.identity(),
                 sceneSource,
                 core.model(),
@@ -204,12 +204,13 @@ final class ProjectedScene implements AnimationScene {
         core.requireParameterControllerWriteAuthorization();
         return NativeParameterControllerBridge.previewBakeForScene(
                 core.resolver,
-                core.modelGuard(),
+                core.sceneDocumentGuard(fileContent, sceneSource),
                 core.authoringCoordinator(),
-                core.physicsAuthoringRuntime(),
+                core.sceneParameterControllerRuntime(fileContent, sceneSource),
                 core.identity(),
                 sceneSource,
-                core.model());
+                core.model(),
+                () -> core.refreshAndMarkSceneDocumentForSource(fileContent, sceneSource));
     }
 
     private static void collectProjectedParamCtrlTracks(
