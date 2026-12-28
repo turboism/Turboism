@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.Transparency;
@@ -1650,19 +1651,19 @@ public final class DirectTextureUploadBridge {
         }
         try {
             final ClassLoader loader = gl3.getClass().getClassLoader();
-            final Class<?> glProfileClass = Class.forName(GL_PROFILE_CLASS, false, loader);
-            final Class<?> glClass = Class.forName(GL_CLASS, false, loader);
-            final Class<?> gl3Class = Class.forName(GL3_CLASS, false, loader);
-            final Class<?> textureDataClass = Class.forName(TEXTURE_DATA_CLASS, false, loader);
-            final Class<?> flusherClass = Class.forName(TEXTURE_FLUSHER_CLASS, false, loader);
-            final Class<?> textureIoClass = Class.forName(TEXTURE_IO_CLASS, false, loader);
-            final Class<?> textureClass = Class.forName(TEXTURE_CLASS, false, loader);
+            final Class<?> glProfileClass = HostClassCache.load(loader, GL_PROFILE_CLASS, false);
+            final Class<?> glClass = HostClassCache.load(loader, GL_CLASS, false);
+            final Class<?> gl3Class = HostClassCache.load(loader, GL3_CLASS, false);
+            final Class<?> textureDataClass = HostClassCache.load(loader, TEXTURE_DATA_CLASS, false);
+            final Class<?> flusherClass = HostClassCache.load(loader, TEXTURE_FLUSHER_CLASS, false);
+            final Class<?> textureIoClass = HostClassCache.load(loader, TEXTURE_IO_CLASS, false);
+            final Class<?> textureClass = HostClassCache.load(loader, TEXTURE_CLASS, false);
 
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final MethodHandle getGlProfile = adaptExact(
                     lookup.findVirtual(glClass, METHOD_GET_GL_PROFILE, MethodType.methodType(glProfileClass)),
                     MethodType.methodType(Object.class, Object.class));
-            final Constructor<?> ctor = ReflectAccess.publicConstructor(
+            final Constructor<?> ctor = HostHandleBinder.publicConstructor(
                     textureDataClass,
                     glProfileClass,
                     int.class,
@@ -1967,7 +1968,7 @@ public final class DirectTextureUploadBridge {
     private static MethodHandle findShaderGlErrorMethod(
             final MethodHandles.Lookup lookup, final Class<?> shaderClass, final Class<?> glClass) {
         try {
-            final Method m = ReflectAccess.publicMethod(
+            final Method m = HostHandleBinder.publicMethod(
                     shaderClass, OptimizationModelHostNames.SHADER_METHOD_A, glClass, String.class, boolean.class);
             if (m.getReturnType() == int.class) {
                 return lookup.unreflect(m);

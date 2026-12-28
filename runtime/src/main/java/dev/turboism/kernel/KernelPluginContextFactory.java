@@ -36,6 +36,7 @@ final class KernelPluginContextFactory implements AutoCloseable {
     private final PythonHostConfiguration pythonConfiguration;
     private final PythonHostManager pythonHost;
     private final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory;
+    private volatile dev.turboism.pluginmanagement.RuntimePluginManagementService pluginManagement;
     /**
      * Session-wide auto-mesh catalog shared by every plugin generation. The native selection lives
      * here, so reloading a plugin never resets which algorithm the Auto Mesh Generate entry runs.
@@ -224,6 +225,24 @@ final class KernelPluginContextFactory implements AutoCloseable {
             });
             final PreviewPluginServices services =
                     servicesFactory.create(requestedDescriptor, requestedClassLoader, requestedScope, eventOwner);
+            final dev.turboism.pluginmanagement.RuntimePluginManagementService management = this.pluginManagement;
+            final dev.turboism.sdk.runtime.PluginCatalogService pluginCatalogService;
+            final dev.turboism.sdk.runtime.PluginDevReloadService pluginDevReloadService;
+            if (management != null) {
+                final var permissionChecker = dev.turboism.permissions.PermissionChecker.from(
+                        new dev.turboism.permissions.CubismPermissionGate(
+                                requestedDescriptor.id(),
+                                services.dependencies().permissions(),
+                                services.dependencies().cubismAuditSink(),
+                                services.dependencies().clock()));
+                pluginCatalogService = new dev.turboism.pluginmanagement.catalog.RuntimePluginCatalogService(
+                        requestedDescriptor.id(), permissionChecker, management);
+                pluginDevReloadService = new dev.turboism.pluginmanagement.catalog.RuntimePluginDevReloadService(
+                        requestedDescriptor.id(), permissionChecker, management);
+            } else {
+                pluginCatalogService = null;
+                pluginDevReloadService = null;
+            }
             final PluginContextEnvironment environment = PluginContextEnvironment.builder(hostAccess)
                     .generationAdmission(checkedGenerationAdmission)
                     .generationGate(generationGate)
@@ -235,6 +254,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
                     .fileChooserHistory(fileChooserHistoryFor(requestedDescriptor.id(), fileChooserHistory))
                     .exportSettings(services.exportSettings())
                     .mcpConnectionService(services.mcpConnections())
+                    .pluginCatalogService(pluginCatalogService)
+                    .pluginDevReloadService(pluginDevReloadService)
                     .recentPreviewCacheRegistry(servicesFactory.recentPreviewCacheRegistry())
                     .screenshotCaptureEngine(servicesFactory.screenshotCaptureEngine())
                     .build();
@@ -380,6 +401,11 @@ final class KernelPluginContextFactory implements AutoCloseable {
     /** Forwards the host-level export-settings authority to the per-plugin services factory. */
     void bindExportSettingsAuthority(final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
         servicesFactory.bindExportSettingsAuthority(authority);
+    }
+
+    /** Binds the runtime plugin management service for per-plugin catalog and dev reload facades. */
+    void bindPluginManagement(final dev.turboism.pluginmanagement.RuntimePluginManagementService management) {
+        this.pluginManagement = Objects.requireNonNull(management, "management");
     }
 
     /**

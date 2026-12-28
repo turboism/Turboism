@@ -17,7 +17,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
@@ -69,8 +69,8 @@ final class NativePhysicsWindowController {
     private static final String VIEWER_PANEL_MAIN_GETTER = hostSymbol("viewerPanelMainGetter");
     private static final String VIEWER_DIALOG_WRAPPER_GETTER = hostSymbol("viewerDialogWrapperGetter");
     private static final String DIALOG_WINDOW_WRAPPER_GETTER = hostSymbol("dialogWindowWrapperGetter");
-    private static final String WINDOW_SWING_GETTER = "getJWindow";
-    private static final String COMPONENT_SWING_GETTER = "getJComponent";
+    private static final String WINDOW_SWING_GETTER = hostSymbol("cFrame.getJWindow");
+    private static final String COMPONENT_SWING_GETTER = hostSymbol("cWidget.getJComponent");
     private static final String VIEWER_PANEL_GETTER = hostSymbol("viewerPanelGetter");
     private static final String VIEWER_PANEL_MODEL_DRAW_GETTER = hostSymbol("viewerPanelModelDrawGetter");
     private static final String VIEWER_PANEL_TABS_GETTER = hostSymbol("viewerPanelTabsGetter");
@@ -126,13 +126,13 @@ final class NativePhysicsWindowController {
     private static final String DEFAULT_VALUE_GETTER = "getDefaultValue";
     private static final String VALUE_SETTER = "setValue";
     private static final String UPDATE_MODEL_INSTANCES = "updateModelInstances";
-    private static final String REPAINT_CANVAS = "repaintCanvas";
+    private static final String REPAINT_CANVAS = hostSymbol("modelingGuide.repaintMethod");
     private static final String COMPLETE_PACK_GETTER = "getCompletePack";
 
     private static final String SELECTED_PHYSICS_SETTING_GETTER = "getSelectedPhysicsSetting";
     private static final String SELECTED_PHYSICS_SETTING_SETTER = "setSelectedPhysicsSetting";
     private static final String GROUP_GUID_GETTER = "getGuid";
-    private static final String GUID_UUID_GETTER = "getUuidString";
+    private static final String GUID_UUID_GETTER = hostSymbol("guid.getUuidString");
 
     private static final String EDIT_MODE_MODELING_GETTER = "getEditMode_modeling";
     private static final String UNDO_MANAGER_GETTER = "getUndoManager";
@@ -206,7 +206,7 @@ final class NativePhysicsWindowController {
         }
         final Object viewerPanel = readFieldOrNull(previewPanel, PREVIEW_PANEL_OWNER_FIELD);
         final Object viewer =
-                viewerPanel == null ? null : ReflectAccess.tryInvokeZeroArg(viewerPanel, VIEWER_PANEL_MAIN_GETTER);
+                viewerPanel == null ? null : HostHandleBinder.tryInvokeZeroArg(viewerPanel, VIEWER_PANEL_MAIN_GETTER);
         if (viewer == null || !VIEWER_CLASS.equals(viewer.getClass().getName())) {
             return;
         }
@@ -847,15 +847,16 @@ final class NativePhysicsWindowController {
         if (viewerState == null) {
             return false;
         }
-        return readBoolean(ReflectAccess.tryInvokeZeroArg(viewerState, FLAG_PLAYING_GETTER), false);
+        return readBoolean(HostHandleBinder.tryInvokeZeroArg(viewerState, FLAG_PLAYING_GETTER), false);
     }
 
     private static PhysicsSimulatorService.FadeType readFadeType(final Object viewer) {
-        final Object combo = ReflectAccess.tryInvokeZeroArg(viewer, VIEWER_FADE_TYPE_GETTER);
+        final Object combo = HostHandleBinder.tryInvokeZeroArg(viewer, VIEWER_FADE_TYPE_GETTER);
         if (combo == null) {
             return PhysicsSimulatorService.FadeType.NONE;
         }
-        return fadeTypeOf(readInt(ReflectAccess.tryInvokeZeroArg(combo, COMBO_SELECTED_INDEX_READ), FADE_INDEX_NONE));
+        return fadeTypeOf(
+                readInt(HostHandleBinder.tryInvokeZeroArg(combo, COMBO_SELECTED_INDEX_READ), FADE_INDEX_NONE));
     }
 
     private static PhysicsSimulatorService.FadeType fadeTypeOf(final int index) {
@@ -867,11 +868,11 @@ final class NativePhysicsWindowController {
     }
 
     private static int readSlidableInt(final Object viewer, final String getter, final int fallback) {
-        final Object slidable = ReflectAccess.tryInvokeZeroArg(viewer, getter);
+        final Object slidable = HostHandleBinder.tryInvokeZeroArg(viewer, getter);
         if (slidable == null) {
             return fallback;
         }
-        return readInt(ReflectAccess.tryInvokeZeroArg(slidable, SLIDABLE_VALUE_READ), fallback);
+        return readInt(HostHandleBinder.tryInvokeZeroArg(slidable, SLIDABLE_VALUE_READ), fallback);
     }
 
     private static PhysicsSimulatorService.PreviewMode previewModeOf(final int index) {
@@ -1022,7 +1023,7 @@ final class NativePhysicsWindowController {
         if (rawGuid == null) {
             return "";
         }
-        final Object value = ReflectAccess.tryInvokeZeroArg(rawGuid, GUID_UUID_GETTER);
+        final Object value = HostHandleBinder.tryInvokeZeroArg(rawGuid, GUID_UUID_GETTER);
         if (value instanceof String text) {
             return text;
         }
@@ -1034,12 +1035,12 @@ final class NativePhysicsWindowController {
         if (pack == null) {
             return;
         }
-        final Method repaint = ReflectAccess.findMethod(pack.getClass(), REPAINT_CANVAS, boolean.class);
+        final Method repaint = HostHandleBinder.findMethod(pack.getClass(), REPAINT_CANVAS, boolean.class);
         if (repaint == null) {
             return;
         }
         try {
-            repaint.invoke(pack, Boolean.FALSE);
+            HostHandleBinder.invokeMethod(repaint, pack, Boolean.FALSE);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // A missing repaint hook must not fail a parameter reset.
         }
@@ -1055,7 +1056,7 @@ final class NativePhysicsWindowController {
         Window resolveWindow() {
             final Object panel = previewPanel.get();
             if (panel != null) {
-                final Object component = ReflectAccess.tryInvokeZeroArg(panel, COMPONENT_SWING_GETTER);
+                final Object component = HostHandleBinder.tryInvokeZeroArg(panel, COMPONENT_SWING_GETTER);
                 if (component instanceof Component swingComponent && swingComponent.isShowing()) {
                     final Window ancestor = SwingUtilities.getWindowAncestor(swingComponent);
                     if (ancestor != null && ancestor.isShowing()) {
@@ -1067,12 +1068,12 @@ final class NativePhysicsWindowController {
             if (owner == null) {
                 return null;
             }
-            final Object dialogWrapper = ReflectAccess.tryInvokeZeroArg(owner, VIEWER_DIALOG_WRAPPER_GETTER);
+            final Object dialogWrapper = HostHandleBinder.tryInvokeZeroArg(owner, VIEWER_DIALOG_WRAPPER_GETTER);
             final Object cWindow = dialogWrapper == null
                     ? null
-                    : ReflectAccess.tryInvokeZeroArg(dialogWrapper, DIALOG_WINDOW_WRAPPER_GETTER);
+                    : HostHandleBinder.tryInvokeZeroArg(dialogWrapper, DIALOG_WINDOW_WRAPPER_GETTER);
             final Object swingWindow =
-                    cWindow == null ? null : ReflectAccess.tryInvokeZeroArg(cWindow, WINDOW_SWING_GETTER);
+                    cWindow == null ? null : HostHandleBinder.tryInvokeZeroArg(cWindow, WINDOW_SWING_GETTER);
             return swingWindow instanceof Window window && window.isShowing() ? window : null;
         }
     }

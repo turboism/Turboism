@@ -8,7 +8,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
@@ -545,10 +545,10 @@ final class EditorTextureAtlasAppendAccess {
         } catch (RuntimeException ignored) {
             // Fall through to reflective lookup when entry.transform alias is not registered.
         }
-        for (final Field field : ReflectAccess.declaredFieldsUp(entry.getClass())) {
+        for (final Field field : HostHandleBinder.declaredFieldsUp(entry.getClass())) {
             if (AffineTransform.class.isAssignableFrom(field.getType())) {
                 try {
-                    ReflectAccess.open(field);
+                    HostHandleBinder.open(field);
                     final Object value = field.get(entry);
                     if (value instanceof AffineTransform at) {
                         return new AffineTransform(at);
@@ -607,7 +607,7 @@ final class EditorTextureAtlasAppendAccess {
                     && m.getParameterCount() == 1
                     && m.getParameterTypes()[0].isInstance(oldGuid)) {
                 try {
-                    m.invoke(resizedAtlas, oldGuid);
+                    HostHandleBinder.invokeMethod(m, resizedAtlas, oldGuid);
                     return;
                 } catch (ReflectiveOperationException ignored) {
                     // Fall through to field copy.
@@ -615,12 +615,12 @@ final class EditorTextureAtlasAppendAccess {
             }
         }
         Field fallback = null;
-        for (final Field field : ReflectAccess.declaredFieldsUp(resizedAtlas.getClass())) {
+        for (final Field field : HostHandleBinder.declaredFieldsUp(resizedAtlas.getClass())) {
             if (field.getType().isInstance(oldGuid)) {
                 final String lower = field.getName().toLowerCase(java.util.Locale.ROOT);
                 if (lower.contains("guid") || lower.equals("id")) {
                     try {
-                        ReflectAccess.open(field);
+                        HostHandleBinder.open(field);
                         field.set(resizedAtlas, oldGuid);
                         return;
                     } catch (ReflectiveOperationException | RuntimeException ignored) {

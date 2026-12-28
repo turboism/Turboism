@@ -323,7 +323,8 @@ final class SwingUndoDecoderRegistryTest {
 
         final String sbGuidRet = returnDescriptor(sbGuidSel.descriptor());
         final String sbListRet = returnDescriptor(sbPlaylistsSel.descriptor());
-        final Class<?> sbGuidType = defineToStringBean(loader, internalFromDescriptor(sbGuidRet), "SceneGuid_1");
+        final Class<?> sbGuidType =
+                defineThrowingToStringHostGuidSubclass(loader, resolver, internalFromDescriptor(sbGuidRet));
         final Class<?> sbListType = defineArrayListSubclass(loader, internalFromDescriptor(sbListRet));
         final Class<?> sbType = defineSimpleBean(
                 loader,
@@ -338,7 +339,7 @@ final class SwingUndoDecoderRegistryTest {
                 "Edit Scene Blending",
                 List.of(sbTargetSel, sbBeforeSel, sbAfterSel));
         final Object sbEdit = sbEditClass.getDeclaredConstructor().newInstance();
-        final Object sbGuid = sbGuidType.getDeclaredConstructor().newInstance();
+        final Object sbGuid = instantiateHostGuid(sbGuidType, resolver, "SceneGuid_1");
         final List<Object> plBefore = instantiateList(sbListType, 1);
         final List<Object> plAfter = instantiateList(sbListType, 2);
         final List<Object> grpBefore = instantiateList(sbListType, 3);
@@ -376,7 +377,8 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(HistoryAction.DetailLevel.FULL, sbResult.detail().detailLevel());
         assertEquals(
                 "SCENE_BLENDING_SETTINGS", sbResult.detail().targets().get(0).type());
-        assertEquals(Optional.empty(), sbResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("SceneGuid_1"), sbResult.detail().targets().get(0).id());
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken("SCENE_BLENDING_SETTINGS_SUMMARY", "1", "3")),
                 sbResult.detail().changes().get(0).before());
@@ -439,7 +441,8 @@ final class SwingUndoDecoderRegistryTest {
                 resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_ID_ALIAS);
 
         final String trackIdRet = returnDescriptor(movieTrackIdSel.descriptor());
-        final Class<?> trackIdType = defineToStringBean(loader, internalFromDescriptor(trackIdRet), "Track_7");
+        final Class<?> trackIdType =
+                defineThrowingToStringHostIdSubclass(loader, resolver, internalFromDescriptor(trackIdRet));
         final Class<?> movieTrackType = defineSimpleBean(
                 loader,
                 movieTrackNameSel.ownerInternalName(),
@@ -466,7 +469,7 @@ final class SwingUndoDecoderRegistryTest {
                                 movieTrackNameSel.memberName(),
                                 "BGM Track",
                                 movieTrackIdSel.memberName(),
-                                trackIdType.getDeclaredConstructor().newInstance())));
+                                instantiateHostId(trackIdType, resolver, "Track_7"))));
         setField(movieEdit, beforeStartSel.memberName(), 0);
         setField(movieEdit, beforeOffsetSel.memberName(), 0);
         setField(movieEdit, beforeDurSel.memberName(), 120);
@@ -478,7 +481,8 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(movieResult.tier2());
         assertEquals(HistoryAction.DetailLevel.FULL, movieResult.detail().detailLevel());
         assertEquals("MOVIE_TRACK", movieResult.detail().targets().get(0).type());
-        assertEquals(Optional.empty(), movieResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Track_7"), movieResult.detail().targets().get(0).id());
         assertEquals(
                 Optional.of("BGM Track"), movieResult.detail().targets().get(0).displayName());
         assertEquals(
@@ -531,6 +535,26 @@ final class SwingUndoDecoderRegistryTest {
                 "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.before");
         final StaticSelector textTrackAfterSel = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.after");
+        final StaticSelector movieEditorTrackNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS);
+        final StaticSelector movieEditorTrackIdSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_ID_ALIAS);
+        final String movieEditorTrackIdRet = returnDescriptor(movieEditorTrackIdSel.descriptor());
+        final Class<?> movieEditorTrackIdType =
+                defineThrowingToStringHostIdSubclass(loader, resolver, internalFromDescriptor(movieEditorTrackIdRet));
+        final String movieEditorTrackBaseInternal = movieEditorTrackNameSel.ownerInternalName();
+        if (!loader.hasDefined(movieEditorTrackBaseInternal)) {
+            defineThrowingToStringBeanWithGetters(
+                    loader,
+                    movieEditorTrackBaseInternal,
+                    Map.of(
+                            movieEditorTrackNameSel.memberName(),
+                            "Ljava/lang/String;",
+                            movieEditorTrackIdSel.memberName(),
+                            movieEditorTrackIdRet));
+        }
+        final Class<?> movieEditorTrackType = defineSubclassBean(
+                loader, internalFromDescriptor(textTrackTargetSel.descriptor()), movieEditorTrackBaseInternal);
         final Class<?> textLayerType =
                 defineToStringBean(loader, internalFromDescriptor(textTrackBeforeSel.descriptor()), "TextLayerState");
         final Class<?> textTrackEditClass = defineUndoEditWithFields(
@@ -539,6 +563,14 @@ final class SwingUndoDecoderRegistryTest {
                 "Raw Japanese Text Edit",
                 List.of(textTrackTargetSel, textTrackBeforeSel, textTrackAfterSel));
         final Object textTrackFull = textTrackEditClass.getDeclaredConstructor().newInstance();
+        final Object movieEditorTrack =
+                movieEditorTrackType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(movieEditorTrack, "f_" + movieEditorTrackNameSel.memberName(), "Title Track");
+        setDeclaredFieldInHierarchy(
+                movieEditorTrack,
+                "f_" + movieEditorTrackIdSel.memberName(),
+                instantiateHostId(movieEditorTrackIdType, resolver, "EditorTrack_9"));
+        setField(textTrackFull, textTrackTargetSel.memberName(), movieEditorTrack);
         setField(
                 textTrackFull,
                 textTrackBeforeSel.memberName(),
@@ -554,6 +586,11 @@ final class SwingUndoDecoderRegistryTest {
         // TextLayer is a non-scalar host object; formatScalar must not leak Object.toString()
         assertEquals(HistoryAction.DetailLevel.PARTIAL, movieFull.detail().detailLevel());
         assertEquals("MOVIE_TRACK", movieFull.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("EditorTrack_9"),
+                movieFull.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Title Track"), movieFull.detail().targets().get(0).displayName());
 
         final Object textTrackPartial =
                 textTrackEditClass.getDeclaredConstructor().newInstance();
@@ -2603,7 +2640,8 @@ final class SwingUndoDecoderRegistryTest {
         final StaticSelector movieAttrIdSel =
                 resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS);
         final String attrIdRet = returnDescriptor(movieAttrIdSel.descriptor());
-        final Class<?> attrIdType = defineThrowingToStringBean(loader, internalFromDescriptor(attrIdRet));
+        final Class<?> attrIdType =
+                defineThrowingToStringHostIdSubclass(loader, resolver, internalFromDescriptor(attrIdRet));
         final Class<?> mvAttrType = defineThrowingToStringBeanWithGetters(
                 loader,
                 movieAttrNameSel.ownerInternalName(),
@@ -2614,14 +2652,14 @@ final class SwingUndoDecoderRegistryTest {
                         movieAttrNameSel.memberName(),
                         "OpacityOld",
                         movieAttrIdSel.memberName(),
-                        attrIdType.getDeclaredConstructor().newInstance()));
+                        instantiateHostId(attrIdType, resolver, "Attr_41")));
         final Object attrAfter = instantiateBean(
                 mvAttrType,
                 Map.of(
                         movieAttrNameSel.memberName(),
                         "OpacityNew",
                         movieAttrIdSel.memberName(),
-                        attrIdType.getDeclaredConstructor().newInstance()));
+                        instantiateHostId(attrIdType, resolver, "Attr_42")));
         final Class<?> movieAttrEditType = defineUndoEditWithFields(
                 loader,
                 movieAttrEditClass.ownerInternalName(),
@@ -2634,7 +2672,9 @@ final class SwingUndoDecoderRegistryTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult movieAttrResult = registry.decode(resolver, movieAttrEdit);
         assertTrue(movieAttrResult.tier2());
         assertEquals(HistoryAction.DetailLevel.FULL, movieAttrResult.detail().detailLevel());
-        assertEquals(Optional.empty(), movieAttrResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Attr_42"),
+                movieAttrResult.detail().targets().get(0).id());
         assertEquals(
                 Optional.of("OpacityNew"),
                 movieAttrResult.detail().targets().get(0).displayName());
@@ -2644,6 +2684,41 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of("OpacityNew"),
                 movieAttrResult.detail().changes().get(0).after());
+
+        // formatAttrValue falls back to unwrapped AttrID.id when MOVIE_ATTR_NAME_ALIAS is blank
+        final Object unnamedAttrBefore = instantiateBean(
+                mvAttrType,
+                Map.of(
+                        movieAttrNameSel.memberName(),
+                        "   ",
+                        movieAttrIdSel.memberName(),
+                        instantiateHostId(attrIdType, resolver, "AttrFallback_1")));
+        final Object unnamedAttrAfter = instantiateBean(
+                mvAttrType,
+                Map.of(
+                        movieAttrNameSel.memberName(),
+                        "",
+                        movieAttrIdSel.memberName(),
+                        instantiateHostId(attrIdType, resolver, "AttrFallback_2")));
+        final Object unnamedAttrEdit =
+                movieAttrEditType.getDeclaredConstructor().newInstance();
+        setField(unnamedAttrEdit, movieAttrTargetSel.memberName(), unnamedAttrAfter);
+        setField(unnamedAttrEdit, movieAttrBeforeSel.memberName(), unnamedAttrBefore);
+        setField(unnamedAttrEdit, movieAttrAfterSel.memberName(), unnamedAttrAfter);
+        final SwingUndoDecoderRegistry.SwingDecodeResult unnamedAttrResult = registry.decode(resolver, unnamedAttrEdit);
+        assertTrue(unnamedAttrResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, unnamedAttrResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("AttrFallback_2"),
+                unnamedAttrResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.empty(), unnamedAttrResult.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("AttrFallback_1"),
+                unnamedAttrResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("AttrFallback_2"),
+                unnamedAttrResult.detail().changes().get(0).after());
 
         // 3) SwingPhysicsUndoDecoder: CPhysicsSettingsGuid & non-Collection group with throwing toString()
         final StaticSelector physEditClass =
@@ -2777,6 +2852,13 @@ final class SwingUndoDecoderRegistryTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult animeAttrUnknownRes =
                 registry.decode(resolver, animeAttrUnknown);
         assertTrue(animeAttrUnknownRes.tier2());
+        assertEquals("ANIME_ATTR", animeAttrUnknownRes.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("Attr_42"),
+                animeAttrUnknownRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("OpacityNew"),
+                animeAttrUnknownRes.detail().targets().get(0).displayName());
         assertEquals(
                 Optional.of("attrValue"),
                 animeAttrUnknownRes.detail().changes().get(0).property());
@@ -2792,6 +2874,9 @@ final class SwingUndoDecoderRegistryTest {
         setField(animeAttrKnown, animeAttrAfter.memberName(), 0.8f);
         final SwingUndoDecoderRegistry.SwingDecodeResult animeAttrKnownRes = registry.decode(resolver, animeAttrKnown);
         assertTrue(animeAttrKnownRes.tier2());
+        assertEquals(
+                Optional.of("Attr_42"),
+                animeAttrKnownRes.detail().targets().get(0).id());
         assertEquals(
                 Optional.of("opacity"),
                 animeAttrKnownRes.detail().changes().get(0).property());
@@ -3456,13 +3541,138 @@ final class SwingUndoDecoderRegistryTest {
         return loader.define(internalName.replace('/', '.'), cw.toByteArray());
     }
 
+    @Test
+    void hostIdUnwrapHelpersSanitizeAndFailClosedOnNullBlankOrUnauthorizedSelectors() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final StaticSelector sbGuidSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_GUID_ALIAS);
+        final StaticSelector movieTrackIdSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_ID_ALIAS);
+
+        final Class<?> sbGuidType = defineThrowingToStringHostGuidSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(sbGuidSel.descriptor())));
+        final Class<?> trackIdType = defineThrowingToStringHostIdSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(movieTrackIdSel.descriptor())));
+
+        final Object dirtyGuid = instantiateHostGuid(sbGuidType, resolver, "  guid\t123\n456  ");
+        final Object blankGuid = instantiateHostGuid(sbGuidType, resolver, "   ");
+        final Object nullGuid = instantiateHostGuid(sbGuidType, resolver, null);
+        assertEquals(Optional.of("guid 123 4"), SwingUndoDecoderSupport.optionalHostGuid(resolver, dirtyGuid, 10));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostGuid(resolver, blankGuid, 256));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostGuid(resolver, nullGuid, 256));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostGuid(null, dirtyGuid, 256));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostGuid(resolver, null, 256));
+
+        final Object dirtyId = instantiateHostId(trackIdType, resolver, "\nTrack\t99\r");
+        final Object blankId = instantiateHostId(trackIdType, resolver, " \t ");
+        final Object nullId = instantiateHostId(trackIdType, resolver, null);
+        assertEquals(Optional.of("Track 9"), SwingUndoDecoderSupport.optionalHostId(resolver, dirtyId, 7));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostId(resolver, blankId, 256));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostId(resolver, nullId, 256));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostId(null, dirtyId, 256));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostId(resolver, null, 256));
+    }
+
+    private static Class<?> defineThrowingToStringHostGuidSubclass(
+            final DynamicClassLoader loader, final VerifiedMemberResolver resolver, final String subclassInternalName) {
+        final StaticSelector guidUuidSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS);
+        final String baseInternal = guidUuidSel.ownerInternalName();
+        if (!loader.hasDefined(baseInternal)) {
+            defineThrowingToStringBeanWithGetters(
+                    loader, baseInternal, Map.of(guidUuidSel.memberName(), "Ljava/lang/String;"));
+        }
+        if (subclassInternalName.equals(baseInternal)) {
+            return loadDefinedClass(loader, baseInternal);
+        }
+        if (loader.hasDefined(subclassInternalName)) {
+            return loadDefinedClass(loader, subclassInternalName);
+        }
+        return defineSubclassBean(loader, subclassInternalName, baseInternal);
+    }
+
+    private static Object instantiateHostGuid(
+            final Class<?> guidType, final VerifiedMemberResolver resolver, final String uuid) throws Exception {
+        final StaticSelector guidUuidSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS);
+        final Object instance = guidType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(instance, "f_" + guidUuidSel.memberName(), uuid);
+        return instance;
+    }
+
+    private static Class<?> defineThrowingToStringHostIdSubclass(
+            final DynamicClassLoader loader, final VerifiedMemberResolver resolver, final String subclassInternalName) {
+        final StaticSelector idValueSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS);
+        final String baseInternal = idValueSel.ownerInternalName();
+        if (!loader.hasDefined(baseInternal)) {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, baseInternal, null, "java/lang/Object", null);
+            emitDefaultCtor(cw, "java/lang/Object");
+            emitThrowingToString(cw);
+            cw.visitField(Opcodes.ACC_PUBLIC, idValueSel.memberName(), idValueSel.descriptor(), null, null)
+                    .visitEnd();
+            cw.visitEnd();
+            loader.define(baseInternal.replace('/', '.'), cw.toByteArray());
+        }
+        if (subclassInternalName.equals(baseInternal)) {
+            return loadDefinedClass(loader, baseInternal);
+        }
+        if (loader.hasDefined(subclassInternalName)) {
+            return loadDefinedClass(loader, subclassInternalName);
+        }
+        return defineSubclassBean(loader, subclassInternalName, baseInternal);
+    }
+
+    private static Object instantiateHostId(
+            final Class<?> idType, final VerifiedMemberResolver resolver, final String idValue) throws Exception {
+        final StaticSelector idValueSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS);
+        final Object instance = idType.getDeclaredConstructor().newInstance();
+        setDeclaredFieldInHierarchy(instance, idValueSel.memberName(), idValue);
+        return instance;
+    }
+
+    private static void setDeclaredFieldInHierarchy(final Object instance, final String fieldName, final Object value)
+            throws Exception {
+        Class<?> cursor = instance.getClass();
+        while (cursor != null && cursor != Object.class) {
+            try {
+                final Field field = cursor.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                field.set(instance, value);
+                return;
+            } catch (NoSuchFieldException ignored) {
+                cursor = cursor.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(fieldName);
+    }
+
+    private static Class<?> loadDefinedClass(final DynamicClassLoader loader, final String internalName) {
+        try {
+            return loader.loadClass(internalName.replace('/', '.'));
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException("Expected defined class " + internalName, e);
+        }
+    }
+
     private static class DynamicClassLoader extends ClassLoader {
+        private final Set<String> definedBinaryNames = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
         DynamicClassLoader() {
             super(SwingUndoDecoderRegistryTest.class.getClassLoader());
         }
 
         Class<?> define(final String binaryName, final byte[] bytes) {
+            definedBinaryNames.add(binaryName);
             return defineClass(binaryName, bytes, 0, bytes.length);
+        }
+
+        boolean hasDefined(final String internalName) {
+            return definedBinaryNames.contains(internalName.replace('/', '.'));
         }
     }
 

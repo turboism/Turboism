@@ -4,8 +4,9 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.VerifiedAccessException;
@@ -2098,14 +2099,14 @@ public class PaletteFilterHostOperations
     private static boolean nodeSourceAccessorResolvable(
             final VerifiedMemberResolver appearance, final DeformerNodeSourceProfile profile) {
         try {
-            final Class<?> owner = Class.forName(profile.ownerBinaryName(), false, appearance.hostClassLoader());
-            final Method accessor = ReflectAccess.declaredMethod(owner, profile.accessorName());
+            final Class<?> owner = HostClassCache.load(appearance.hostClassLoader(), profile.ownerBinaryName(), false);
+            final Method accessor = HostHandleBinder.declaredMethodMember(owner, profile.accessorName());
             if (accessor.getParameterCount() != 0
                     || accessor.getReturnType() != Object.class
                     || !accessor.getDeclaringClass().equals(owner)) {
                 return false;
             }
-            // ReflectAccess.declaredMethod already opened reflective access; reaching here
+            // HostHandleBinder.declaredMethod already opened reflective access; reaching here
             // confirms the no-arg instance accessor is resolvable and accessible.
             return true;
         } catch (ClassNotFoundException
@@ -2188,7 +2189,7 @@ public class PaletteFilterHostOperations
         }
         try {
             // Cached hierarchy walk of declared methods; the cache applies the access policy once.
-            return MethodHandleCache.declaredUp(target.getClass(), methodName).invoke(target);
+            return HostHandleBinder.invokeMethod(MethodHandleCache.declaredUp(target.getClass(), methodName), target);
         } catch (ReflectiveOperationException | LinkageError ignored) {
             return null;
         }

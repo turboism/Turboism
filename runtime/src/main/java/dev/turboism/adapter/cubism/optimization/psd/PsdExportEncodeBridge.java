@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -625,17 +626,18 @@ public final class PsdExportEncodeBridge {
                 return retry;
             }
             try {
-                final Class<?> layerClass = Class.forName(LAYER_CLASS, false, loader);
-                final Class<?> resultClass = Class.forName(RESULT_CLASS, false, loader);
-                final Class<?> writerClass = Class.forName(WRITER_CLASS, false, loader);
+                final Class<?> layerClass = HostClassCache.load(loader, LAYER_CLASS, false);
+                final Class<?> resultClass = HostClassCache.load(loader, RESULT_CLASS, false);
+                final Class<?> writerClass = HostClassCache.load(loader, WRITER_CLASS, false);
 
-                final Field layerChannels = ReflectAccess.declaredField(layerClass, LAYER_CHANNELS_FIELD);
-                final Field layerCompression = ReflectAccess.declaredField(layerClass, LAYER_COMPRESSION_FIELD);
-                final Field layerRleInfo = ReflectAccess.declaredField(layerClass, LAYER_RLE_INFO_FIELD);
-                final Field rleHeaders = ReflectAccess.declaredField(resultClass, RLE_HEADERS_FIELD);
-                final Field rleScanlineLengths = ReflectAccess.declaredField(resultClass, RLE_SCANLINE_LENGTHS_FIELD);
-                final Field writerPos = ReflectAccess.declaredField(writerClass, WRITER_POS_FIELD);
-                final Field writerBuffer = ReflectAccess.declaredField(writerClass, WRITER_BUF_FIELD);
+                final Field layerChannels = HostHandleBinder.declaredField(layerClass, LAYER_CHANNELS_FIELD);
+                final Field layerCompression = HostHandleBinder.declaredField(layerClass, LAYER_COMPRESSION_FIELD);
+                final Field layerRleInfo = HostHandleBinder.declaredField(layerClass, LAYER_RLE_INFO_FIELD);
+                final Field rleHeaders = HostHandleBinder.declaredField(resultClass, RLE_HEADERS_FIELD);
+                final Field rleScanlineLengths =
+                        HostHandleBinder.declaredField(resultClass, RLE_SCANLINE_LENGTHS_FIELD);
+                final Field writerPos = HostHandleBinder.declaredField(writerClass, WRITER_POS_FIELD);
+                final Field writerBuffer = HostHandleBinder.declaredField(writerClass, WRITER_BUF_FIELD);
 
                 layerChannels.setAccessible(true);
                 layerCompression.setAccessible(true);
@@ -646,7 +648,7 @@ public final class PsdExportEncodeBridge {
                 writerBuffer.setAccessible(true);
 
                 final Constructor<?> resultCtor =
-                        ReflectAccess.declaredConstructor(resultClass, int[].class, int[].class);
+                        HostHandleBinder.declaredConstructorMember(resultClass, int[].class, int[].class);
                 resultCtor.setAccessible(true);
                 final MethodHandle newResult = MethodHandles.lookup().unreflectConstructor(resultCtor);
 

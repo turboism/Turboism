@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
@@ -451,7 +452,7 @@ public final class RuntimeEventContractCatalog {
     private static Class<?> loadTurboismEventType(final String eventTypeName) {
         try {
             final Class<?> candidate =
-                    Class.forName(eventTypeName, false, RuntimeEventContractCatalog.class.getClassLoader());
+                    HostClassCache.load(RuntimeEventContractCatalog.class.getClassLoader(), eventTypeName, false);
             if (EventBus.TurboismEvent.class.isAssignableFrom(candidate)) {
                 return candidate;
             }

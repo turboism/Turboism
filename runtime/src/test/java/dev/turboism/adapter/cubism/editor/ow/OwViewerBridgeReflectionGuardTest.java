@@ -52,11 +52,11 @@ final class OwViewerBridgeReflectionGuardTest {
         assertFalse(
                 UNCACHED_SCAN.matcher(facadeSource).find(),
                 "OwViewerMemberCache must delegate scans to dev.turboism.core.reflect");
-        assertTrue(facadeSource.contains("ReflectHandles."), "OwViewerMemberCache must delegate to ReflectHandles");
+        assertTrue(facadeSource.contains("HostHandleBinder."), "OwViewerMemberCache must delegate to HostHandleBinder");
         final Path coreReflectPackage = Path.of("src/main/java/dev/turboism/core/reflect");
-        final String reflectHandlesSource = Files.readString(coreReflectPackage.resolve("ReflectHandles.java"));
+        final String reflectHandlesSource = Files.readString(coreReflectPackage.resolve("HostHandleBinder.java"));
         assertTrue(
                 UNCACHED_SCAN.matcher(reflectHandlesSource).find(),
-                "ReflectHandles must own the shared host metadata scans");
+                "HostHandleBinder must own the shared host metadata scans");
     }
 }

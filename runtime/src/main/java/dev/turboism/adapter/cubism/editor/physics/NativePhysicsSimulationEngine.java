@@ -31,8 +31,8 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
@@ -2032,7 +2032,7 @@ final class NativePhysicsSimulationEngine {
             };
             for (final Method candidate : MethodHandleCache.overloads(owner, EVALUATOR_STEP, EVALUATOR_STEP_ARITY)) {
                 if (NativePhysicsSimulatorBridge.isAssignable(candidate.getParameterTypes(), prototypeArgs)) {
-                    return ReflectAccess.open(candidate);
+                    return HostHandleBinder.open(candidate);
                 }
             }
             throw new UnsupportedOperationException(
@@ -2042,7 +2042,8 @@ final class NativePhysicsSimulationEngine {
         private void step(final Object nativeGroup) {
             scratchOutputs.clear();
             try {
-                evaluatorStep.invoke(
+                HostHandleBinder.invokeMethod(
+                        evaluatorStep,
                         evaluator,
                         nativeGroup,
                         context.parameterSet(),
