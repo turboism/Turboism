@@ -1,10 +1,10 @@
 # Python lint & format baseline for tracked Python files across the repository.
-# Lint intentionally stays narrow: pycodestyle errors, warnings and pyflakes only.
-# Widen the select list deliberately, not by accident.
+# Lint enforces pycodestyle errors/warnings (E, W), pyflakes (F), flake8-bugbear (B),
+# isort (I), and pyupgrade (UP). Widen the select list deliberately, not by accident.
 # Every tracked Python file under scripts/, packaging/, plugins/, testing/ and validation/
 # is linted; active directories (scripts/, packaging/, plugins/, testing/) are also enforced
 # with `ruff format --check`, while historical probes under validation/ stay exempt from
-# reformatting.
+# reformatting and the extended B/I/UP rules.
 target-version = "py311"
 line-length = 100
 extend-exclude = []
@@ -17,7 +17,7 @@ skip-magic-trailing-comma = false
 docstring-code-format = false
 
 [lint]
-select = ["E", "F", "W"]
+select = ["E", "F", "W", "B", "I", "UP"]
 ignore = [
     # Scripts keep long diagnostic strings and host-output expectations inline.
     "E501",
@@ -30,7 +30,6 @@ ignore = [
 
 [lint.per-file-ignores]
 # validation/ probes are historical, host-driven evidence scripts: their results have
-# already been recorded, so the remaining 29 findings (13 F841 unused locals,
-# 11 E731 lambda assignments, 5 E741 names like `O`/`l`) are left as recorded instead
-# of rewriting evidence-producing code. Revisit only if a probe is revived.
-"validation/**/*.py" = ["F841", "E731", "E741"]
+# already been recorded, so legacy findings and extended B/I/UP rules are left exempt
+# instead of rewriting archived evidence-producing code. Revisit only if a probe is revived.
+"validation/**/*.py" = ["F841", "E731", "E741", "B", "I", "UP"]

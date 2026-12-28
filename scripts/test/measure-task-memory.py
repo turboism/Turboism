@@ -3,9 +3,9 @@
 
 import importlib.util
 import json
-from pathlib import Path
 import sys
 import time
+from pathlib import Path
 
 HELPER = Path(__file__).with_name("host_memory_identity.py")
 SPEC = importlib.util.spec_from_file_location("memory_task_identity", HELPER)
@@ -98,7 +98,9 @@ def validate_window(rows, ready, end):
     idle = [row for row in rows if start_ms <= row["epochMillis"] <= end_ms]
     if len(idle) < seconds * 0.8:
         raise RuntimeError("too few idle samples")
-    gaps = [(b["monotonicNs"] - a["monotonicNs"]) / 1e9 for a, b in zip(rows, rows[1:])]
+    gaps = [
+        (b["monotonicNs"] - a["monotonicNs"]) / 1e9 for a, b in zip(rows, rows[1:], strict=False)
+    ]
     if any(gap <= 0 or gap > 5 for gap in gaps):
         raise RuntimeError("memory sample timing gap outside 0..5 seconds")
 

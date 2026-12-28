@@ -33,7 +33,7 @@ from pathlib import Path
 from .candidate import _load_script, developer_artifacts, framework_artifacts
 from .channels import require_version
 from .contracts import ReleaseError, canonical_bytes, read_document, write_document
-from .framework_client import ENDPOINT, KEYS_RESOURCE, CLIENT_RESOURCE, trusted_keyring
+from .framework_client import CLIENT_RESOURCE, ENDPOINT, KEYS_RESOURCE, trusted_keyring
 from .framework_update import (
     MAX_ARCHIVE,
     MAX_DOCUMENT,

@@ -2,22 +2,20 @@
 
 from __future__ import annotations
 
-from preview.reviewed_host_artifacts import load_releases
-
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
+from preview.reviewed_host_artifacts import load_releases
 from turboism_dev import class_pins
 from turboism_dev.json_io import read_json
-from turboism_dev.versions import cubism_version_key as version_key, reviewed_range_versions
+from turboism_dev.versions import cubism_version_key as version_key
+from turboism_dev.versions import reviewed_range_versions
 
 from .constants import (
     ANNOTATION_RE,
     CAMPAIGN_JOBS,
     CAPABILITY_CONSTANT_RE,
-    TARGET_CLASSES_DIR,
-    TARGET_CLASS_LOAD_RE,
     COMMAND_ENUMS,
     ENUM_ENTRY_RE,
     FAMILIES_DIR,
@@ -35,6 +33,8 @@ from .constants import (
     SDK_IMPORT_RE,
     SDK_MAIN,
     SUPPORTED_SET_RE,
+    TARGET_CLASS_LOAD_RE,
+    TARGET_CLASSES_DIR,
     TEMPLATES_DIR,
     TYPE_DECL_RE,
     VERIFICATION_DIR,

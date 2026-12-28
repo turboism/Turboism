@@ -220,6 +220,150 @@ final class AnimationEasingAndCurveToolsTest {
                         "attr-1", 0, 1.0, Optional.of(AnimationCurveType.LINEAR)))));
     }
 
+    @Test
+    void closeLoopValuesAndPointsSupportAllAnchors() {
+        assertEquals(
+                10.0, AnimationCurveTools.closeScalarValue(10.0, 20.0, AnimationCurveTools.LoopAnchor.MATCH_START));
+        assertEquals(20.0, AnimationCurveTools.closeScalarValue(10.0, 20.0, AnimationCurveTools.LoopAnchor.MATCH_END));
+        assertEquals(15.0, AnimationCurveTools.closeScalarValue(10.0, 20.0, AnimationCurveTools.LoopAnchor.AVERAGE));
+
+        final Point2 a = new Point2(2.0f, -4.0f);
+        final Point2 b = new Point2(8.0f, 6.0f);
+        assertEquals(a, AnimationCurveTools.closePointLoop(a, b, AnimationCurveTools.LoopAnchor.MATCH_START));
+        assertEquals(b, AnimationCurveTools.closePointLoop(a, b, AnimationCurveTools.LoopAnchor.MATCH_END));
+        assertEquals(
+                new Point2(5.0f, 1.0f),
+                AnimationCurveTools.closePointLoop(a, b, AnimationCurveTools.LoopAnchor.AVERAGE));
+    }
+
+    @Test
+    void closeScalarLoopAlignsBezierTangentsAndClearsSeamContinuityDiagnostics() {
+        final List<AnimationKeyframe> unclosed = List.of(
+                AnimationKeyframe.scalar(
+                        0,
+                        0.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.empty(),
+                        Optional.of(new AnimationBezierHandle(10.0f, 12.0f, false))),
+                AnimationKeyframe.scalar(
+                        30,
+                        15.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.of(new AnimationBezierHandle(20.0f, 15.0f, false)),
+                        Optional.of(new AnimationBezierHandle(40.0f, 15.0f, false))),
+                AnimationKeyframe.scalar(
+                        60,
+                        4.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.of(new AnimationBezierHandle(50.0f, -2.0f, false)),
+                        Optional.empty()));
+
+        final AnimationCurveTools.LoopSeamContinuity before =
+                AnimationCurveTools.assessLoopSeamContinuity(unclosed, 0, 60);
+        assertFalse(before.valueContinuous());
+        assertEquals(4.0, before.valueDiscontinuity(), 1e-6);
+        assertFalse(before.tangentContinuous());
+        assertTrue(before.tangentDiscontinuity().isPresent());
+
+        final AnimationCurveTools.ScalarLoopClosure closure =
+                AnimationCurveTools.closeScalarLoop(unclosed, 0, 60, AnimationCurveTools.LoopAnchor.AVERAGE, true);
+        assertEquals(2.0, closure.closedValue(), 1e-6);
+        assertTrue(closure.startOutHandle().isPresent());
+        assertTrue(closure.endInHandle().isPresent());
+        final AnimationBezierHandle startOut = closure.startOutHandle().orElseThrow();
+        final AnimationBezierHandle endIn = closure.endInHandle().orElseThrow();
+        assertTrue(startOut.frame() >= 0.0f && startOut.frame() <= 30.0f);
+        assertTrue(endIn.frame() >= 30.0f && endIn.frame() <= 60.0f);
+
+        final List<AnimationKeyframe> closed = List.of(
+                AnimationKeyframe.scalar(
+                        0, closure.closedValue(), AnimationCurveType.BEZIER, Optional.empty(), Optional.of(startOut)),
+                unclosed.get(1),
+                AnimationKeyframe.scalar(
+                        60, closure.closedValue(), AnimationCurveType.BEZIER, Optional.of(endIn), Optional.empty()));
+        final AnimationCurveTools.LoopSeamContinuity after =
+                AnimationCurveTools.assessLoopSeamContinuity(closed, 0, 60);
+        assertTrue(after.valueContinuous(), "Expected value continuity after closeScalarLoop");
+        assertTrue(after.tangentContinuous(), "Expected C1 tangent continuity after closeScalarLoop");
+        assertEquals(0.0, after.valueDiscontinuity(), 1e-6);
+        assertTrue(after.tangentDiscontinuity().orElse(1.0) <= 1e-6);
+    }
+
+    @Test
+    void closeScalarLoopWithAlignTangentsFalseClosesValueOnly() {
+        final List<AnimationKeyframe> keys =
+                List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(30, 10.0));
+        final AnimationCurveTools.ScalarLoopClosure closure =
+                AnimationCurveTools.closeScalarLoop(keys, 0, 30, AnimationCurveTools.LoopAnchor.MATCH_START, false);
+        assertEquals(0.0, closure.closedValue(), 1e-6);
+        assertTrue(closure.startOutHandle().isEmpty());
+        assertTrue(closure.endInHandle().isEmpty());
+    }
+
+    @Test
+    void closeScalarLoopHandlesStepLinearSmoothAndOvershootingHandles() {
+        // STEP curve: closes value without synthesizing Bezier handles
+        final List<AnimationKeyframe> stepKeys = List.of(
+                AnimationKeyframe.scalar(0, 1.0, AnimationCurveType.STEP, Optional.empty(), Optional.empty()),
+                AnimationKeyframe.scalar(30, 5.0, AnimationCurveType.STEP, Optional.empty(), Optional.empty()));
+        final AnimationCurveTools.ScalarLoopClosure stepClosure =
+                AnimationCurveTools.closeScalarLoop(stepKeys, 0, 30, AnimationCurveTools.LoopAnchor.MATCH_END, true);
+        assertEquals(5.0, stepClosure.closedValue(), 1e-6);
+        assertFalse(stepClosure.tangentAligned());
+        assertTrue(stepClosure.startOutHandle().isEmpty());
+        assertTrue(stepClosure.endInHandle().isEmpty());
+
+        // LINEAR curve: closes value without synthesizing Bezier handles
+        final List<AnimationKeyframe> linearKeys = List.of(
+                AnimationKeyframe.scalar(0, 0.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty()),
+                AnimationKeyframe.scalar(15, 10.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty()),
+                AnimationKeyframe.scalar(30, 2.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty()));
+        final AnimationCurveTools.ScalarLoopClosure linearClosure =
+                AnimationCurveTools.closeScalarLoop(linearKeys, 0, 30, AnimationCurveTools.LoopAnchor.AVERAGE, true);
+        assertEquals(1.0, linearClosure.closedValue(), 1e-6);
+        assertFalse(linearClosure.tangentAligned());
+
+        // SMOOTH curve: wraps C1 tangents across the seam using default 1/3 span handles
+        final List<AnimationKeyframe> smoothKeys = List.of(
+                AnimationKeyframe.scalar(0, 0.0, AnimationCurveType.SMOOTH, Optional.empty(), Optional.empty()),
+                AnimationKeyframe.scalar(20, 12.0, AnimationCurveType.SMOOTH, Optional.empty(), Optional.empty()),
+                AnimationKeyframe.scalar(40, 4.0, AnimationCurveType.SMOOTH, Optional.empty(), Optional.empty()));
+        final AnimationCurveTools.ScalarLoopClosure smoothClosure =
+                AnimationCurveTools.closeScalarLoop(smoothKeys, 0, 40, AnimationCurveTools.LoopAnchor.AVERAGE, true);
+        assertEquals(2.0, smoothClosure.closedValue(), 1e-6);
+        assertTrue(smoothClosure.tangentAligned());
+        assertTrue(smoothClosure.startOutHandle().isPresent());
+        assertTrue(smoothClosure.endInHandle().isPresent());
+
+        // Overshooting Bezier handles are clamped monotonically within their adjacent spans via tidyHandles
+        final List<AnimationKeyframe> overshootKeys = List.of(
+                AnimationKeyframe.scalar(
+                        0,
+                        0.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.empty(),
+                        Optional.of(new AnimationBezierHandle(25.0f, 30.0f, false))),
+                AnimationKeyframe.scalar(
+                        10,
+                        10.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.of(new AnimationBezierHandle(5.0f, 10.0f, false)),
+                        Optional.of(new AnimationBezierHandle(15.0f, 10.0f, false))),
+                AnimationKeyframe.scalar(
+                        20,
+                        2.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.of(new AnimationBezierHandle(-5.0f, -15.0f, false)),
+                        Optional.empty()));
+        final AnimationCurveTools.ScalarLoopClosure clamped =
+                AnimationCurveTools.closeScalarLoop(overshootKeys, 0, 20, AnimationCurveTools.LoopAnchor.AVERAGE, true);
+        assertTrue(clamped.tangentAligned());
+        final AnimationBezierHandle startOut = clamped.startOutHandle().orElseThrow();
+        final AnimationBezierHandle endIn = clamped.endInHandle().orElseThrow();
+        assertTrue(startOut.frame() >= 0.0f && startOut.frame() <= 10.0f, "startOut must stay in [0, 10]");
+        assertTrue(endIn.frame() >= 10.0f && endIn.frame() <= 20.0f, "endIn must stay in [10, 20]");
+    }
+
     private static AnimationScene stubScene() {
         return new AnimationScene() {
             @Override
