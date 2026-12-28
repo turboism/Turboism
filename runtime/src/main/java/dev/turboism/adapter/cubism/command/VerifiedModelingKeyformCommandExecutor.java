@@ -561,20 +561,30 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     }
 
     private EditorCommandResult inversionOfMovement(final EditorInversionOfMovementRequest request) {
+        if (request.reflectRotDeformerPosition().isPresent()
+                && !modelingCommandResolver.hasAlias(
+                        Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
+        }
         return support.executeSelectedModelingEdit(
                 modelingCommandResolver,
                 request.commandId(),
                 "Inversion Of Movement",
                 (context, selected, groupUndo) -> {
-                    final Object parameter = VerifiedCommandSupport.findParameter(
-                            modelingCommandResolver,
-                            context.modelSource(),
-                            request.parameterId(),
-                            Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
-                            Aliases.MODELING_PARAMETER_ID,
-                            Aliases.MODELING_ID_STRING);
-                    if (parameter == null) {
-                        return false;
+                    final List<String> parameterIds = request.parameterIds();
+                    final List<Object> parameters = new ArrayList<>(parameterIds.size());
+                    for (String parameterId : parameterIds) {
+                        final Object parameter = VerifiedCommandSupport.findParameter(
+                                modelingCommandResolver,
+                                context.modelSource(),
+                                parameterId,
+                                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                                Aliases.MODELING_PARAMETER_ID,
+                                Aliases.MODELING_ID_STRING);
+                        if (parameter == null) {
+                            return false;
+                        }
+                        parameters.add(parameter);
                     }
                     final List<Object> targetGuids = new ArrayList<>(selected.size());
                     for (Object obj : selected) {
@@ -607,7 +617,24 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     if (!(rawSelectedParams instanceof Collection<?> selectedParams)) {
                         return false;
                     }
-                    addToCollection(selectedParams, parameter);
+                    for (Object parameter : parameters) {
+                        addToCollection(selectedParams, parameter);
+                    }
+                    final Object optionSetting =
+                            modelingCommandResolver.invoke(Aliases.MODELING_REFLECTION_SETTING_OPTION_SETTING, setting);
+                    if (optionSetting == null) {
+                        return false;
+                    }
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_SKIP_SETUP_CULLING,
+                            optionSetting,
+                            request.skipSetupCulling());
+                    if (request.reflectRotDeformerPosition().isPresent()) {
+                        modelingCommandResolver.invoke(
+                                Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION,
+                                optionSetting,
+                                request.reflectRotDeformerPosition().get());
+                    }
                     final Object reflection =
                             modelingCommandResolver.readStaticField(Aliases.MODELING_REFLECTION_INSTANCE);
                     modelingCommandResolver.invoke(
@@ -627,6 +654,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR,
                 Aliases.MODELING_REFLECTION_SETTING_CTOR,
                 Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING,
+                Aliases.MODELING_REFLECTION_SETTING_OPTION_SETTING,
+                Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_SKIP_SETUP_CULLING,
                 Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
                 Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V,
                 Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS,
