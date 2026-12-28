@@ -9111,17 +9111,111 @@
         },
         "EditorBlendShapeRequest": {
           "bases": [
+            "SdkRecord",
             "EditorParameterizedRequest"
           ],
-          "fields": {},
-          "is_dataclass": false,
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "properties": {
+              "annotation": "set[EditorBlendShapeRequest.Property] | list[EditorBlendShapeRequest.Property]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "source_mode": {
+              "annotation": "EditorBlendShapeRequest.SourceMode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
           "methods": {
-            "__init__": [
+            "calculated_form": [
               {
                 "is_async": false,
-                "kind": "method",
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  }
+                ],
+                "return_annotation": "EditorBlendShapeRequest"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  },
+                  {
+                    "annotation": "set[EditorBlendShapeRequest.Property] | list[EditorBlendShapeRequest.Property]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "properties"
+                  }
+                ],
+                "return_annotation": "EditorBlendShapeRequest"
+              }
+            ],
+            "clipboard": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
                 "params": [],
-                "return_annotation": "None"
+                "return_annotation": "EditorBlendShapeRequest"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  }
+                ],
+                "return_annotation": "EditorBlendShapeRequest"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  },
+                  {
+                    "annotation": "set[EditorBlendShapeRequest.Property] | list[EditorBlendShapeRequest.Property]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "properties"
+                  }
+                ],
+                "return_annotation": "EditorBlendShapeRequest"
               }
             ],
             "command": [
@@ -9132,30 +9226,7 @@
                 "return_annotation": "EditorParameterizedCommand"
               }
             ],
-            "equals": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [
-                  {
-                    "annotation": "Any",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "o"
-                  }
-                ],
-                "return_annotation": "bool"
-              }
-            ],
-            "hash_code": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "int"
-              }
-            ],
-            "to_string": [
+            "command_id": [
               {
                 "is_async": false,
                 "kind": "method",
@@ -9164,6 +9235,132 @@
               }
             ]
           }
+        },
+        "EditorBlendShapeRequest.Property": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ANGLE": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "ANGLE"
+              ]
+            },
+            "DRAW_ORDER": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "DRAW_ORDER"
+              ]
+            },
+            "GLUE_INTENSITY": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "GLUE_INTENSITY"
+              ]
+            },
+            "MULTIPLY_COLOR": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "MULTIPLY_COLOR"
+              ]
+            },
+            "OPACITY": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "OPACITY"
+              ]
+            },
+            "POSITION": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "POSITION"
+              ]
+            },
+            "REFLECT_X": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "REFLECT_X"
+              ]
+            },
+            "REFLECT_Y": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "REFLECT_Y"
+              ]
+            },
+            "SCALE": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "SCALE"
+              ]
+            },
+            "SCREEN_COLOR": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "SCREEN_COLOR"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorBlendShapeRequest.SourceMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CALCULATED_FORM": {
+              "annotation": "EditorBlendShapeRequest.SourceMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$SourceMode",
+                "CALCULATED_FORM"
+              ]
+            },
+            "CLIPBOARD": {
+              "annotation": "EditorBlendShapeRequest.SourceMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$SourceMode",
+                "CLIPBOARD"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorCanvasSettingsRequest": {
           "bases": [
@@ -15790,6 +15987,12 @@
         "NormalizedMotion": {
           "annotation": null
         },
+        "Property": {
+          "annotation": null
+        },
+        "SourceMode": {
+          "annotation": null
+        },
         "Status": {
           "annotation": null
         },
@@ -15879,10 +16082,12 @@
         "Mode",
         "MtnMotionNormalizer",
         "NormalizedMotion",
+        "Property",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "SourceMode",
         "Status",
         "TargetScope",
         "VersionMismatchPolicy",
@@ -36572,31 +36777,37 @@
             "DEFAULT_MAX_FINDINGS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 15,
+              "order": 16,
               "value": 100
             },
             "DEFAULT_MAX_TEXTURE_DIMENSION": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 17,
+              "order": 18,
               "value": 8192
             },
             "DEFAULT_MAX_TOTAL_TEXTURE_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 18,
+              "order": 19,
               "value": 33554432
             },
             "MAX_FINDINGS_LIMIT": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 16,
+              "order": 17,
               "value": 500
             },
             "animation_settings": {
               "annotation": "RuntimeAnimationExportSettings | None",
               "has_default": true,
               "order": 7,
+              "value": null
+            },
+            "check_loop_continuity": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 15,
               "value": null
             },
             "include_display_info": {
@@ -36707,6 +36918,21 @@
                   }
                 ],
                 "return_annotation": "bool"
+              }
+            ],
+            "with_check_loop_continuity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "check_loop"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
               }
             ],
             "with_max_findings": [
@@ -51329,9 +51555,179 @@
           "bases": [
             "SdkObject"
           ],
-          "fields": {},
+          "fields": {
+            "DEFAULT_LOOP_TANGENT_TOLERANCE": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 1,
+              "value": 0.001
+            },
+            "DEFAULT_LOOP_VALUE_TOLERANCE": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 0,
+              "value": 0.0001
+            }
+          },
           "is_dataclass": false,
           "methods": {
+            "assess_loop_seam_continuity": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframe]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "keyframes"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_end_frame"
+                  }
+                ],
+                "return_annotation": "AnimationCurveTools.LoopSeamContinuity"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframe]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "keyframes"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value_tolerance"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "tangent_tolerance"
+                  }
+                ],
+                "return_annotation": "AnimationCurveTools.LoopSeamContinuity"
+              }
+            ],
+            "close_point_loop": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_point"
+                  },
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_point"
+                  },
+                  {
+                    "annotation": "AnimationCurveTools.LoopAnchor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "anchor"
+                  }
+                ],
+                "return_annotation": "Point2"
+              }
+            ],
+            "close_scalar_loop": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframe]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "keyframes"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_end_frame"
+                  },
+                  {
+                    "annotation": "AnimationCurveTools.LoopAnchor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "anchor"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "align_tangents"
+                  }
+                ],
+                "return_annotation": "AnimationCurveTools.ScalarLoopClosure"
+              }
+            ],
+            "close_scalar_value": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  },
+                  {
+                    "annotation": "AnimationCurveTools.LoopAnchor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "anchor"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ],
             "evaluate_scalar_segment": [
               {
                 "is_async": false,
@@ -51403,6 +51799,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "end"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ],
+            "evaluate_scalar_track": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframe]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "keyframes"
                   },
                   {
                     "annotation": "float",
@@ -51569,6 +51986,148 @@
               }
             ]
           }
+        },
+        "AnimationCurveTools.LoopAnchor": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AVERAGE": {
+              "annotation": "AnimationCurveTools.LoopAnchor",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationCurveTools$LoopAnchor",
+                "AVERAGE"
+              ]
+            },
+            "MATCH_END": {
+              "annotation": "AnimationCurveTools.LoopAnchor",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationCurveTools$LoopAnchor",
+                "MATCH_END"
+              ]
+            },
+            "MATCH_START": {
+              "annotation": "AnimationCurveTools.LoopAnchor",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationCurveTools$LoopAnchor",
+                "MATCH_START"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationCurveTools.LoopSeamContinuity": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "end_in_slope": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "end_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "start_out_slope": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "start_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "tangent_continuous": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "tangent_discontinuity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "value_continuous": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "value_discontinuity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCurveTools.ScalarLoopClosure": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "closed_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "end_in_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "start_out_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "tangent_aligned": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "AnimationCurveType": {
           "bases": [
@@ -53521,6 +54080,54 @@
               "annotation": "int",
               "has_default": true,
               "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.CloseLoop": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "align_tangents": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "anchor": {
+              "annotation": "AnimationCurveTools.LoopAnchor",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
               "value": null
             }
           },
@@ -80725,6 +81332,9 @@
         "Check": {
           "annotation": null
         },
+        "CloseLoop": {
+          "annotation": null
+        },
         "Code": {
           "annotation": null
         },
@@ -80789,6 +81399,12 @@
           "annotation": null
         },
         "IssueCode": {
+          "annotation": null
+        },
+        "LoopAnchor": {
+          "annotation": null
+        },
+        "LoopSeamContinuity": {
           "annotation": null
         },
         "Mapping": {
@@ -80876,6 +81492,9 @@
           "annotation": null
         },
         "ResolutionState": {
+          "annotation": null
+        },
+        "ScalarLoopClosure": {
           "annotation": null
         },
         "SceneReference": {
@@ -81071,6 +81690,7 @@
         "ChainValidationResult",
         "Check",
         "ClosableSdkObject",
+        "CloseLoop",
         "Code",
         "Color",
         "ColorComposition",
@@ -81133,6 +81753,8 @@
         "InstanceRenderType",
         "IntSequence",
         "IssueCode",
+        "LoopAnchor",
+        "LoopSeamContinuity",
         "Mapping",
         "MappingDetail",
         "MappingItem",
@@ -81248,6 +81870,7 @@
         "RotationKeyformForm",
         "RotationKeyformValues",
         "RotationMorphSnapshot",
+        "ScalarLoopClosure",
         "SceneReference",
         "SceneSize",
         "SdkEnum",

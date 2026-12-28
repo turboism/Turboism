@@ -5,11 +5,11 @@ import copy
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 SOURCE = (
     Path(__file__).resolve().parents[2]

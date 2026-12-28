@@ -10,7 +10,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-
 FORMATS = {
     "candidate": ("turboism.release-candidate", 1),
     "plan": ("turboism.release-plan", 1),

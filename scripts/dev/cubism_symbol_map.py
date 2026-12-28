@@ -54,11 +54,10 @@ from pathlib import Path
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import cubism_reachability_clusters as rc  # noqa: E402  (cp/bytecode primitives)
 from turboism_dev.json_io import write_json
 from turboism_dev.paths import repo_root
 from turboism_dev.versions import cubism_version_key
-
-import cubism_reachability_clusters as rc  # noqa: E402  (cp/bytecode primitives)
 
 ROOT = repo_root()
 LIVE2D_PREFIX = "com/live2d/"
@@ -806,7 +805,7 @@ def _match_members(pm: PairMap, modelA: JarModel, modelB: JarModel) -> None:
                     out.add(("m", n))
             return out
 
-        def resolve_pool(pool_a, pool_b, kind):
+        def resolve_pool(pool_a, pool_b, kind, *, _a_name=a_name, _b_name=b_name):
             for (n, d), mi in pool_a.items():
                 src_rd = rewrite_desc_source(d, pm.classes)
                 a_refs = ref_names(mi) if kind == "m" else frozenset()
@@ -849,8 +848,8 @@ def _match_members(pm: PairMap, modelA: JarModel, modelB: JarModel) -> None:
                     top_s += 0.25
                 second = scored[1][0] if len(scored) > 1 else 0.0
                 if top_s >= MEMBER_RESOLVE_MIN and top_s - second >= MEMBER_RESOLVE_MARGIN:
-                    key = (a_name, n, d)
-                    pm.members[key] = (b_name, tn, td)
+                    key = (_a_name, n, d)
+                    pm.members[key] = (_b_name, tn, td)
                     pm.member_conf[key] = min(top_s, 1.0)
 
         resolve_pool(a.methods, b.methods, "m")
@@ -954,7 +953,7 @@ def resolve(selector: dict, from_version: str, to_version: str) -> dict | None:
         step = 1 if i1 > i0 else -1
         path = [versions[i] for i in range(i0, i1 + step, step)]
         current = selector
-        for hop_a, hop_b in zip(path, path[1:]):
+        for hop_a, hop_b in zip(path, path[1:], strict=False):
             current = _resolve_direct(current, hop_a, hop_b)
             if current is None:
                 break

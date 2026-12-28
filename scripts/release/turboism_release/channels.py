@@ -1,6 +1,7 @@
 """Public product channel policy; local previews never allocate official identities."""
 
 from __future__ import annotations
+
 import re
 
 BASE = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"

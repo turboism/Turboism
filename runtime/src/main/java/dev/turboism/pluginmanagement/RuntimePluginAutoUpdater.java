@@ -1267,6 +1267,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         if (closed || !started || !automaticEnabled || safeModeLocked()) return;
         final RuntimeTimerSubmission submission;
         try {
+            // ast-grep-ignore: no-self-rescheduling-timer (periodic background plugin update check schedule)
             submission = scheduler.schedule(delay, () -> request(false));
         } catch (RuntimeException rejected) {
             report("PLUGIN_UPDATE_TIMER_REJECTED");

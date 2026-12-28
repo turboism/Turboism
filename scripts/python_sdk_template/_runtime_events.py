@@ -241,7 +241,7 @@ def _validate_event_subscriber_callable(fn: Any, *, bound: bool) -> None:
         raise TypeError(f"@subscribe_event handler must be a synchronous callable, got {fn!r}")
     handler_name = getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None) or repr(fn)
     call_target = (
-        fn if inspect.isfunction(fn) or inspect.ismethod(fn) else getattr(fn, "__call__", fn)
+        fn if inspect.isfunction(fn) or inspect.ismethod(fn) else getattr(fn, "__call__", fn)  # noqa: B004
     )
     if (
         inspect.iscoroutinefunction(fn)
@@ -347,6 +347,7 @@ def _discover_subscribed_event_descriptors(
         else:
             resolved_type = _validate_event_type_target(str(event_type_name))
         member_boundary = getattr(member, "__turboism_failure_boundary__", None)
+        failure_boundary: str | None
         if isinstance(member_boundary, str) and member_boundary.strip():
             failure_boundary = member_boundary.strip()
         else:

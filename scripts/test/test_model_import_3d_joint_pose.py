@@ -4,10 +4,10 @@ import copy
 import itertools
 import json
 import math
-from pathlib import Path
 import runpy
 import struct
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VERIFY = runpy.run_path(str(ROOT / "validation/model-import-3d-host-probe/verify-joint-pose.py"))
@@ -92,12 +92,12 @@ def fixture():
             cells=cells,
             axes=[
                 dict(id=i, guid=g, minimum=-30, default=0, maximum=30, keys=keys)
-                for i, g in zip(ids, ["yaw", "pitch"])
+                for i, g in zip(ids, ["yaw", "pitch"], strict=False)
             ],
         )
         e["before"].append(s)
         after = copy.deepcopy(s)
-        for form, (y, p) in zip(after["forms"], itertools.product(keys, repeat=2)):
+        for form, (y, p) in zip(after["forms"], itertools.product(keys, repeat=2), strict=False):
             form["positions"] = projection(source, y, p)
         e["written"].append(after)
     e["meshIds"] = ["mesh0", "mesh1"]
@@ -105,7 +105,7 @@ def fixture():
     e["redone"] = copy.deepcopy(e["written"])
     e["afterEvaluation"] = copy.deepcopy(e["written"])
     subkeys = [keys[0]]
-    for a, b in zip(keys, keys[1:]):
+    for a, b in zip(keys, keys[1:], strict=False):
         subkeys.extend([f(f(a + b) / 2), b])
     poses = list(itertools.product(subkeys, repeat=2))
     seed = (4012026 ^ 25214903917) % (2**48)
@@ -116,10 +116,10 @@ def fixture():
         seed = (seed * 25214903917 + 11) % (2**48)
         second = seed // (2**21)
         random_coords.append(f(-30 + 60 * (first * 2**27 + second) / 2**53))
-    poses.extend(zip(random_coords[::2], random_coords[1::2]))
+    poses.extend(zip(random_coords[::2], random_coords[1::2], strict=False))
     position, prior_pose = 6, (0.0, 0.0)
     for n, pose in enumerate(poses):
-        position += sum(a != b for a, b in zip(prior_pose, pose))
+        position += sum(a != b for a, b in zip(prior_pose, pose, strict=False))
         prior_pose = pose
         h = {**history, "position": position, "revision": 10 + n}
         row = dict(
@@ -132,7 +132,8 @@ def fixture():
         )
         for mesh, source in enumerate(sources):
             parameters = [
-                dict(guid=g, id=i, value=v) for g, i, v in zip(["yaw", "pitch"], ids, pose)
+                dict(guid=g, id=i, value=v)
+                for g, i, v in zip(["yaw", "pitch"], ids, pose, strict=False)
             ]
             # Synthetic evaluator truth is supplied directly. Native behavior remains untested.
             actual = dict(

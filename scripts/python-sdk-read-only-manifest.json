@@ -354,18 +354,6 @@
     "method": "command",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "equals",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "hashCode",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "toString",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
     "method": "available",
     "readOnly": true
@@ -2799,7 +2787,27 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "assessLoopSeamContinuity",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closePointLoop",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closeScalarLoop",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closeScalarValue",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
     "method": "evaluateScalarSegment",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "evaluateScalarTrack",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",

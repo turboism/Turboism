@@ -73,6 +73,9 @@
     "symbol": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation",
+    "rationale": "Open keyframe batch operation family that grows as new atomic timeline editing commands (such as CloseLoop) are added; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.ui.PanelView",
     "rationale": "Declarative panel UI widget hierarchy that evolves as new host-rendered controls are added; callers switching on it must include a default branch."
   } ],
@@ -737,5 +740,14 @@
   }, {
     "symbol": "turboism._runtime.SdkObject.close",
     "rationale": "Moved close() from SdkObject to ClosableSdkObject(SdkObject) so non-AutoCloseable proxies (e.g. CubismModel, PluginContext, EventBus) do not expose an invalid close() method."
+  }, {
+    "symbol": "turboism.cubism.command.EditorBlendShapeRequest.equals",
+    "rationale": "Promoted EditorBlendShapeRequest from a zero-component marker record to a component-bearing SdkRecord dataclass (source_mode, blend_weight, properties), replacing Java proxy equals() with native Python dataclass __eq__."
+  }, {
+    "symbol": "turboism.cubism.command.EditorBlendShapeRequest.hash_code",
+    "rationale": "Promoted EditorBlendShapeRequest from a zero-component marker record to a component-bearing SdkRecord dataclass (source_mode, blend_weight, properties), replacing Java proxy hash_code() with native Python dataclass __hash__."
+  }, {
+    "symbol": "turboism.cubism.command.EditorBlendShapeRequest.to_string",
+    "rationale": "Promoted EditorBlendShapeRequest from a zero-component marker record to a component-bearing SdkRecord dataclass (source_mode, blend_weight, properties), replacing Java proxy to_string() with native Python dataclass __repr__."
   } ]
 }
