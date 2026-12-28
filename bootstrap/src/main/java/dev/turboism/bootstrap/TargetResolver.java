@@ -18,12 +18,12 @@ import java.util.Optional;
  * @param <T> the target/profile type the hook installs with
  */
 @FunctionalInterface
-interface TargetResolver<T> {
+public interface TargetResolver<T> {
 
     /**
      * @param context the launch facts for this attempt
      * @return the reviewed target for this artifact, or empty when the artifact is not admitted
      * @throws Exception when the artifact cannot be read or inspected
      */
-    Optional<T> resolve(InstallContext context) throws Exception;
+    public Optional<T> resolve(InstallContext context) throws Exception;
 }
