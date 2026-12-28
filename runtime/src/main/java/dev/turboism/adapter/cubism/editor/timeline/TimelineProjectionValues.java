@@ -49,9 +49,14 @@ final class TimelineProjectionValues {
             float pointY,
             AnimationCurveType curveType,
             HandleData inHandle,
-            HandleData outHandle) {
+            HandleData outHandle,
+            Boolean forceFixSmoothHandle) {
         boolean hasHandles() {
             return inHandle != null || outHandle != null;
+        }
+
+        boolean hasBezierState() {
+            return hasHandles() || forceFixSmoothHandle != null;
         }
 
         /** Translates the key and its handles by the same frame delta. */
@@ -64,7 +69,8 @@ final class TimelineProjectionValues {
                     pointY,
                     curveType,
                     inHandle == null ? null : inHandle.shifted(delta),
-                    outHandle == null ? null : outHandle.shifted(delta));
+                    outHandle == null ? null : outHandle.shifted(delta),
+                    forceFixSmoothHandle);
         }
 
         /** Scales the key position and its handle times around the origin. */
@@ -76,9 +82,13 @@ final class TimelineProjectionValues {
                     pointY,
                     curveType,
                     inHandle == null ? null : inHandle.scaled(originFrame, factor),
-                    outHandle == null ? null : outHandle.scaled(originFrame, factor));
+                    outHandle == null ? null : outHandle.scaled(originFrame, factor),
+                    forceFixSmoothHandle);
         }
     }
+
+    /** Stored bezier handle pair and smooth-handle lock used by template capture/decode. */
+    record TemplateBezierState(HandleData inHandle, HandleData outHandle, Boolean forceFixSmoothHandle) {}
 
     /** Buffered sample captured during phase 1 of {@code bakeEvaluatedOnEdt}. */
     record BakedSample(int frame, double value) {}

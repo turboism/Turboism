@@ -97790,6 +97790,120 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.bezier-point.force-fix-smooth-handle",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt",
+        "memberName": "getForceFixSmoothHandle",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.bezier-point_force-fix-smooth-handle"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.bezier-point_force-fix-smooth-handle"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.bezier-point_force-fix-smooth-handle"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.bezier-point.set-force-fix-smooth-handle",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt",
+        "memberName": "setForceFixSmoothHandle",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.bezier-point_set-force-fix-smooth-handle"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.bezier-point_set-force-fix-smooth-handle"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.bezier-point_set-force-fix-smooth-handle"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.track-source.set-guide",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source",
+        "memberName": "setGuide",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.track-source_set-guide"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.track-source_set-guide"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.track-source_set-guide"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.morph-target.parameter-source",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget",
@@ -99927,7 +100041,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -102031,7 +102148,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -104136,7 +104256,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -106242,7 +106365,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -108444,7 +108570,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -110651,7 +110780,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -112858,7 +112990,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -115205,7 +115340,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -117552,7 +117690,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -119993,7 +120134,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -122442,7 +122586,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -124891,7 +125038,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -127340,7 +127490,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     },
     {
@@ -129789,7 +129942,10 @@
         2640,
         2641,
         2642,
-        2643
+        2643,
+        2644,
+        2645,
+        2646
       ]
     }
   ],
