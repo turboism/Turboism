@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from ._runtime_events import register_event_subscribers, subscribe_event
     from ._runtime_handles import (
+        ClosableSdkObject,
         ScriptCancelledError,
         SdkEnum,
         SdkEnumValue,
@@ -139,6 +140,7 @@ for _sub_mod in _LOADED_SUBMODULES.values():
 
 __all__ = [
     "BridgeConnection",
+    "ClosableSdkObject",
     "DEFAULT_STREAM_CHUNK_BYTES",
     "DeferredAuthoringTransaction",
     "ENV_ALLOWED_WRITE_ROOTS",

@@ -325,8 +325,8 @@ final class PythonPluginSessionCoordinator {
         handles.releaseOwner(session.ownerId);
     }
 
-    private Map<?, ?> sendLifecycleCall(
-            final PythonHostManager.WorkerSession worker, final Map<String, Object> frame) throws Exception {
+    private Map<?, ?> sendLifecycleCall(final PythonHostManager.WorkerSession worker, final Map<String, Object> frame)
+            throws Exception {
         final long reqId = lifecycleReqCounter.getAndIncrement();
         frame.put("id", reqId);
         final CompletableFuture<Map<?, ?>> future = new CompletableFuture<>();

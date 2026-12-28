@@ -1,14 +1,14 @@
 package dev.turboism.script.gateway;
 
-import dev.turboism.ui.host.EdtDispatch;
-import dev.turboism.ui.host.EdtDispatchException;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeEventContractCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.host.EdtDispatchException;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -192,14 +192,16 @@ final class GatewaySyncCallbackCoordinator {
     }
 
     void invokeEventSubscriberCallback(
-            final int callbackId, final String canonicalSignature, final EventBus.TurboismEvent event) throws Exception {
+            final int callbackId, final String canonicalSignature, final EventBus.TurboismEvent event)
+            throws Exception {
         Objects.requireNonNull(event, "event");
         final String label = canonicalSignature != null && !canonicalSignature.isBlank()
                 ? canonicalSignature
                 : "EventSubscriber#" + callbackId;
         final Object[] rawArgs = new Object[] {event};
         final List<Object> encodedArgs = session.withCapabilityScope(
-                GatewayPermissionPolicy.eventSubscriberCapabilityScope(), () -> session.wireCodec().encodeArgs(rawArgs));
+                GatewayPermissionPolicy.eventSubscriberCapabilityScope(),
+                () -> session.wireCodec().encodeArgs(rawArgs));
         dispatchVoidCallback(label, callbackId, "accept", null, rawArgs, encodedArgs, false);
     }
 
@@ -245,7 +247,7 @@ final class GatewaySyncCallbackCoordinator {
                 interfaceType.getSimpleName() + "#" + method.getName(), callbackId, methodName, rawArgs, encodedArgs);
     }
 
-    private Object dispatchSyncCallback(
+    Object dispatchSyncCallback(
             final String callbackLabel,
             final int callbackId,
             final String methodName,
@@ -327,7 +329,8 @@ final class GatewaySyncCallbackCoordinator {
 
     private void runInlineRpcWithCleanThreadState(final Runnable rpcTask) {
         final Boolean previousUiTurn = activeUiTurn.get();
-        final HandleCapabilityScope previousScope = session.invocationPermissions().currentCapabilityScope();
+        final HandleCapabilityScope previousScope =
+                session.invocationPermissions().currentCapabilityScope();
         activeUiTurn.remove();
         session.invocationPermissions().clearCapabilityScope();
         try {

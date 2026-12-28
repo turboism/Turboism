@@ -151,8 +151,8 @@ final class GatewayHostPathAndCustomEventCodec {
             }
             return Map.of("$map", entries);
         }
-        throw new IllegalArgumentException(
-                "Unsupported PluginCustomEvent payload value type: " + value.getClass().getName());
+        throw new IllegalArgumentException("Unsupported PluginCustomEvent payload value type: "
+                + value.getClass().getName());
     }
 
     static PluginCustomEvent decodeCustomEvent(final Object wireValue, final Set<String> reservedWireTags) {
@@ -160,8 +160,8 @@ final class GatewayHostPathAndCustomEventCodec {
             return existing;
         }
         if (!(wireValue instanceof Map<?, ?> rawMap)) {
-            throw new IllegalArgumentException(
-                    "Expected PluginCustomEvent wire map, got " + wireValue.getClass().getName());
+            throw new IllegalArgumentException("Expected PluginCustomEvent wire map, got "
+                    + wireValue.getClass().getName());
         }
         final Map<?, ?> fields;
         if (rawMap.get("$r") instanceof String rtype) {
@@ -193,14 +193,13 @@ final class GatewayHostPathAndCustomEventCodec {
         return new PluginCustomEvent(p, e, v, payload);
     }
 
-    static Map<String, ?> decodeCustomEventPayload(
-            final Object wireValue, final Set<String> reservedWireTags) {
+    static Map<String, ?> decodeCustomEventPayload(final Object wireValue, final Set<String> reservedWireTags) {
         if (wireValue == null) {
             return Map.of();
         }
         if (!(wireValue instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException(
-                    "PluginCustomEvent payload must be a string-keyed map, got " + wireValue.getClass().getName());
+            throw new IllegalArgumentException("PluginCustomEvent payload must be a string-keyed map, got "
+                    + wireValue.getClass().getName());
         }
         final Map<String, Object> decoded = decodeCustomPayloadMap(map, 1, reservedWireTags);
         return PluginCustomEvent.sanitizePayload(decoded);
@@ -267,8 +266,8 @@ final class GatewayHostPathAndCustomEventCodec {
         if (wireValue instanceof Map<?, ?> map) {
             return decodeCustomPayloadMap(map, depth, reservedWireTags);
         }
-        throw new IllegalArgumentException(
-                "Unsupported PluginCustomEvent payload value type: " + wireValue.getClass().getName());
+        throw new IllegalArgumentException("Unsupported PluginCustomEvent payload value type: "
+                + wireValue.getClass().getName());
     }
 
     private record IssuedHostPath(String ownerId, Path path) {}

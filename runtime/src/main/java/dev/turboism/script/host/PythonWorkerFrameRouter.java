@@ -153,11 +153,9 @@ final class PythonWorkerFrameRouter {
         if (Boolean.TRUE.equals(frame.get("ok"))) {
             pending.future().complete(frame);
         } else {
-            final String code =
-                    frame.get("code") != null ? String.valueOf(frame.get("code")) : "PYTHON_PLUGIN_FAILED";
-            final String msg = frame.get("msg") != null
-                    ? String.valueOf(frame.get("msg"))
-                    : "Python plugin lifecycle failed";
+            final String code = frame.get("code") != null ? String.valueOf(frame.get("code")) : "PYTHON_PLUGIN_FAILED";
+            final String msg =
+                    frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Python plugin lifecycle failed";
             pending.future().completeExceptionally(new IllegalStateException(code + ": " + msg));
         }
     }
@@ -189,7 +187,8 @@ final class PythonWorkerFrameRouter {
         final boolean ok = Boolean.TRUE.equals(frame.get("ok"));
         final String out = frame.get("out") != null ? String.valueOf(frame.get("out")) : "";
         if (ok) {
-            exec.future().complete(new PythonHostManager.TransportResult(PythonHostManager.Status.SUCCEEDED, "", "", out));
+            exec.future()
+                    .complete(new PythonHostManager.TransportResult(PythonHostManager.Status.SUCCEEDED, "", "", out));
         } else {
             final String code = frame.get("code") != null ? String.valueOf(frame.get("code")) : "SCRIPT_FAILED";
             final String msg = frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Script failed";
@@ -221,8 +220,7 @@ final class PythonWorkerFrameRouter {
         if (Boolean.TRUE.equals(frame.get("ok"))) {
             pending.future().complete(frame.get("v"));
         } else {
-            final String msg =
-                    frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Python callback failed";
+            final String msg = frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Python callback failed";
             pending.future().completeExceptionally(new IllegalStateException("Python callback failed: " + msg));
         }
     }
@@ -371,10 +369,16 @@ final class PythonWorkerFrameRouter {
             worker.sendFrame(response);
         } catch (CubismPermissionException denied) {
             sendRpcError(
-                    worker, reqId, "SCRIPT_PERMISSION_DENIED", PythonWorkerTransport.safeMessage(denied), denied, session);
+                    worker,
+                    reqId,
+                    "SCRIPT_PERMISSION_DENIED",
+                    PythonWorkerTransport.safeMessage(denied),
+                    denied,
+                    session);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            sendRpcError(worker, reqId, "SDK_CALL_FAILED", PythonWorkerTransport.safeMessage(failure), failure, session);
+            sendRpcError(
+                    worker, reqId, "SDK_CALL_FAILED", PythonWorkerTransport.safeMessage(failure), failure, session);
         } finally {
             worker.activeRpcCalls.decrementAndGet();
             host.scriptCoordinator().resetSharedMemoryIfFullyIdle(worker);

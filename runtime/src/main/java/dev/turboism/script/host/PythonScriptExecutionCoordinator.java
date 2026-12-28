@@ -399,12 +399,14 @@ final class PythonScriptExecutionCoordinator {
         if (worker != null) {
             sendShutdownAndClose(worker);
         }
-        final List<PythonHostManager.WorkerSession> activeDedicatedScripts = new java.util.ArrayList<>(dedicatedScriptWorkers);
+        final List<PythonHostManager.WorkerSession> activeDedicatedScripts =
+                new java.util.ArrayList<>(dedicatedScriptWorkers);
         dedicatedScriptWorkers.clear();
         for (PythonHostManager.WorkerSession dedicated : activeDedicatedScripts) {
             sendShutdownAndClose(dedicated);
         }
-        final List<PythonHostManager.PluginSession> activePluginSessions = new java.util.ArrayList<>(pluginSessionsByWorker.values());
+        final List<PythonHostManager.PluginSession> activePluginSessions =
+                new java.util.ArrayList<>(pluginSessionsByWorker.values());
         pluginSessionsByWorker.clear();
         for (PythonHostManager.PluginSession pluginSession : activePluginSessions) {
             sendShutdownAndClose(pluginSession.worker);
@@ -419,7 +421,10 @@ final class PythonScriptExecutionCoordinator {
         for (ActiveExecution exec : executions.values()) {
             exec.future()
                     .complete(new PythonHostManager.TransportResult(
-                            PythonHostManager.Status.CANCELLED, "PYTHON_HOST_CLOSED", "Python script host closed.", ""));
+                            PythonHostManager.Status.CANCELLED,
+                            "PYTHON_HOST_CLOSED",
+                            "Python script host closed.",
+                            ""));
             PythonWorkerTransport.closeScopeQuietly(exec.scope());
         }
         executions.clear();
@@ -661,7 +666,8 @@ final class PythonScriptExecutionCoordinator {
                 }
             }
 
-            final PythonHostManager.WorkerSession session = host.newWorkerSession(
+            final PythonHostManager.WorkerSession session = host
+            .new WorkerSession(
                     genId,
                     startedProcess,
                     channel,

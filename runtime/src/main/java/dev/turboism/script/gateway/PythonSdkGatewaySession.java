@@ -316,7 +316,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final SharedMemoryArena sharedMemory,
             final CallbackSender callbackSender,
             final Duration uiTimeout) {
-        this(ownerId, callerContext, allowedPermissions, handles, dispatcher, sharedMemory, callbackSender, uiTimeout,
+        this(
+                ownerId,
+                callerContext,
+                allowedPermissions,
+                handles,
+                dispatcher,
+                sharedMemory,
+                callbackSender,
+                uiTimeout,
                 DEFAULT_CALLBACK_TIMEOUT);
     }
 
@@ -343,8 +351,18 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final CallbackSender callbackSender,
             final Duration uiTimeout,
             final Duration callbackTimeout) {
-        this(ownerId, callerContext, allowedPermissions, handles, dispatcher, sharedMemory, callbackSender, uiTimeout,
-                callbackTimeout, null, null);
+        this(
+                ownerId,
+                callerContext,
+                allowedPermissions,
+                handles,
+                dispatcher,
+                sharedMemory,
+                callbackSender,
+                uiTimeout,
+                callbackTimeout,
+                null,
+                null);
     }
 
     /**
@@ -374,8 +392,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final Duration callbackTimeout,
             final int[] methodIdRemap,
             final String[] remappedMemberKeys) {
-        this(ownerId, callerContext, allowedPermissions, handles, dispatcher, sharedMemory, callbackSender, uiTimeout,
-                callbackTimeout, methodIdRemap, remappedMemberKeys, null);
+        this(
+                ownerId,
+                callerContext,
+                allowedPermissions,
+                handles,
+                dispatcher,
+                sharedMemory,
+                callbackSender,
+                uiTimeout,
+                callbackTimeout,
+                methodIdRemap,
+                remappedMemberKeys,
+                null);
     }
 
     /**
@@ -728,7 +757,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final GatewayCallbackLifecycle.LazyCallbackIds overloadCallbackIds =
                 args.length == 0 ? null : new GatewayCallbackLifecycle.LazyCallbackIds(args);
         try {
-            return handleOverloadInternal(
+            return invocationDispatcher.handleOverloadInternal(
                     ownerBinaryName,
                     memberName,
                     resolvedReceiver.target(),
@@ -742,65 +771,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
             throw failure;
         }
-    }
-
-    private InvokeResponse handleOverloadInternal(
-            final String ownerBinaryName,
-            final String memberName,
-            final Object receiver,
-            final HandleCapabilityScope receiverScope,
-            final Object[] args,
-            final GatewayCallbackLifecycle.LazyCallbackIds overloadCallbackIds)
-            throws Exception {
-        if (receiver instanceof EventBus bus
-                && "subscribe".equals(memberName)
-                && (args.length == 2 || args.length == 3 || args.length == 4)) {
-            return eventBusBridge.handleSubscribe(bus, receiverScope, args, overloadCallbackIds);
-        }
-        if (receiver instanceof EventBus bus
-                && "subscribeDescriptor".equals(memberName)
-                && args.length == 1
-                && args[0] instanceof Map<?, ?> descMap) {
-            final boolean isCustom = descMap.get("providerId") != null || descMap.get("eventId") != null;
-            return eventBusBridge.handleSubscribeDescriptor(
-                    bus,
-                    receiverScope,
-                    isCustom,
-                    descMap.get("providerId"),
-                    descMap.get("eventId"),
-                    isCustom ? null : Objects.requireNonNull(descMap.get("eventType"), "eventType"),
-                    Objects.requireNonNull(descMap.get("listener"), "listener"),
-                    descMap.get("priority"),
-                    descMap.get("threadAffinity"),
-                    descMap.get("signature"),
-                    descMap.get("failureBoundary"),
-                    Boolean.TRUE.equals(descMap.get("noFailureInterception")),
-                    overloadCallbackIds);
-        }
-        if (receiver instanceof EventBus bus && "publishCustom".equals(memberName) && args.length == 2) {
-            final HandleCapabilityScope callScope = invocationPermissions.checkReceiverPermissions(
-                    receiver, receiverScope, memberName, args.length, false);
-            final EventBus effectiveBus = eventBusBridge.effectiveEventBus(bus);
-            return withCapabilityScope(callScope, () -> {
-                final String eventId = fromWire(args[0], String.class);
-                final Map<String, ?> payload =
-                        GatewayHostPathAndCustomEventCodec.decodeCustomEventPayload(args[1], RESERVED_WIRE_TAGS);
-                effectiveBus.publishCustom(eventId, payload);
-                return new InvokeResponse(null, List.of());
-            });
-        }
-        if (receiver instanceof EventBus bus
-                && "subscribeCustom".equals(memberName)
-                && (args.length == 3 || args.length == 4 || args.length == 5)) {
-            return eventBusBridge.handleSubscribeCustom(bus, receiverScope, args, overloadCallbackIds);
-        }
-        final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
-        if (methodId >= 0) {
-            return invocationDispatcher.invokeWithResolvedReceiver(
-                    methodId, receiver, receiverScope, args, overloadCallbackIds);
-        }
-        return invocationDispatcher.handleFallbackCloseOrUnregister(
-                ownerBinaryName, memberName, receiver, receiverScope, args);
     }
 
     /**
@@ -985,13 +955,24 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return eventBusBridge;
     }
 
+    static boolean isExplicitlyExcludedCloseableType(final Class<?> type) {
+        return GatewaySessionRegistrations.isExplicitlyExcludedCloseableType(type);
+    }
+
+    static boolean isSessionOwnedCloseableType(final Class<?> type) {
+        return GatewaySessionRegistrations.isSessionOwnedCloseableType(type);
+    }
+
     static boolean isSessionOwnedCloseable(final Object value) {
         return GatewaySessionRegistrations.isSessionOwnedCloseable(value);
     }
 
     static boolean isUnavailableSentinel(final Object service) {
-        return service instanceof Enum<?> e
-                && "Unavailable".equals(e.getDeclaringClass().getSimpleName());
+        return GatewayWireCodec.isUnavailableSentinel(service);
+    }
+
+    static boolean shouldSerializeEnumAsHandle(final Enum<?> e) {
+        return GatewayWireCodec.shouldSerializeEnumAsHandle(e);
     }
 
     private static Object[] toArgArray(final List<?> wireArgs) {

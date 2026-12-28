@@ -1,9 +1,7 @@
 package dev.turboism.script.gateway;
 
-import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
-import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.action.ActionCatalogService;
@@ -481,8 +479,7 @@ final class GatewayHostUiDomainPolicy {
                             grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
                     yield GatewayCubismDomainPolicy.SCOPE_PROJECT_READ;
                 }
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_HOST_UNSAFE);
+                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_HOST_UNSAFE);
                 yield SCOPE_HOST_UNSAFE;
             }
             case SCENE_TABLE -> {
@@ -626,8 +623,7 @@ final class GatewayHostUiDomainPolicy {
                     grantedPermissionIds, PermissionIds.TURBOISM_CONFIG_PLUGIN_READ);
             return SCOPE_CONFIG_READ;
         }
-        GatewayPermissionPrimitives.requirePermission(
-                grantedPermissionIds, PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
+        GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
         return SCOPE_CONFIG_WRITE;
     }
 
@@ -638,8 +634,7 @@ final class GatewayHostUiDomainPolicy {
                     grantedPermissionIds, PermissionIds.TURBOISM_CONFIG_PLUGIN_READ);
             return SCOPE_CONFIG_READ;
         }
-        GatewayPermissionPrimitives.requirePermission(
-                grantedPermissionIds, PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
+        GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
         return SCOPE_CONFIG_WRITE;
     }
 
@@ -896,8 +891,7 @@ final class GatewayHostUiDomainPolicy {
             final List<ServiceGate> effectiveRows = new ArrayList<>(baseRows.size());
             for (final ServiceGate row : baseRows) {
                 if (row.permissionId() == null && row.access() == ServiceGate.Access.WRITE) {
-                    final String capabilityPermission =
-                            GatewayPermissionPrimitives.capabilityWritePermissionFor(api);
+                    final String capabilityPermission = GatewayPermissionPrimitives.capabilityWritePermissionFor(api);
                     if (capabilityPermission != null) {
                         effectiveRows.add(new ServiceGate(
                                 row.api(), row.method(), capabilityPermission, row.operationId(), row.access()));

@@ -112,8 +112,8 @@ final class GatewayPermissionPolicy {
         }
 
         final boolean eventPayload = EventBus.TurboismEvent.class.isAssignableFrom(concreteClass);
-        final boolean cubismEventPayload =
-                eventPayload && concreteClass.getName().startsWith(GatewayPermissionPrimitives.CUBISM_SDK_PACKAGE_PREFIX);
+        final boolean cubismEventPayload = eventPayload
+                && concreteClass.getName().startsWith(GatewayPermissionPrimitives.CUBISM_SDK_PACKAGE_PREFIX);
         final Set<String> eventRequiredPermissions = eventPayload
                 ? EventSubscriptionPermissionCatalog.requiredPermissions(
                         concreteClass.asSubclass(EventBus.TurboismEvent.class))

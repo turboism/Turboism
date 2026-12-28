@@ -350,8 +350,7 @@ final class GatewayPermissionPrimitives {
         OW_PROJECT
     }
 
-    record ServiceGateBinding(
-            Class<?> api, Map<String, PermissionDecision> decisions, Set<String> zeroArgTerminals) {}
+    record ServiceGateBinding(Class<?> api, Map<String, PermissionDecision> decisions, Set<String> zeroArgTerminals) {}
 
     static final class PermissionDecision {
         private enum Kind {

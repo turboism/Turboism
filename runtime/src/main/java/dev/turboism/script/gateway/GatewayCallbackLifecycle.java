@@ -1,12 +1,15 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
-import dev.turboism.sdk.io.BoundedInput;
-import dev.turboism.sdk.geometry.ConstrainedDelaunay;
+import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.geometry.ConstrainedDelaunay;
+import dev.turboism.sdk.io.BoundedInput;
 import dev.turboism.sdk.ui.UiScheduler;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.lang.ref.Cleaner;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -40,7 +43,11 @@ final class GatewayCallbackLifecycle {
             BoundedInput.class.getName(),
             Set.of("readNBytes"),
             ConstrainedDelaunay.class.getName(),
-            Set.of("triangulate"));
+            Set.of("triangulate"),
+            CubismExportTexture.class.getName(),
+            Set.of("writePng"),
+            CubismExportTexture.PngEncoder.class.getName(),
+            Set.of("encodeArgbToStream"));
 
     private final PythonSdkGatewaySession session;
     private final AtomicBoolean sessionClosed;
@@ -80,7 +87,8 @@ final class GatewayCallbackLifecycle {
     Object createCallbackProxy(
             final SdkTypeDescriptor interfaceDescriptor, final int callbackId, final boolean syncMarked) {
         final Class<?> interfaceType = interfaceDescriptor.rawType();
-        final HandleCapabilityScope callbackScope = session.invocationPermissions().currentCapabilityScope();
+        final HandleCapabilityScope callbackScope =
+                session.invocationPermissions().currentCapabilityScope();
         final Object proxy = Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (p, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
@@ -108,7 +116,8 @@ final class GatewayCallbackLifecycle {
             final Map<String, Integer> methodMap,
             final boolean syncMarked) {
         final Class<?> interfaceType = interfaceDescriptor.rawType();
-        final HandleCapabilityScope callbackScope = session.invocationPermissions().currentCapabilityScope();
+        final HandleCapabilityScope callbackScope =
+                session.invocationPermissions().currentCapabilityScope();
         final Object proxy = Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (p, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
@@ -137,6 +146,24 @@ final class GatewayCallbackLifecycle {
         final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
         registerProxyCleanerIfNeeded(proxy, List.copyOf(distinctIds));
         return proxy;
+    }
+
+    OutputStream createCallbackOutputStream(final Map<String, Integer> methodMap) {
+        final Integer writeCallbackId = methodMap.get("write");
+        if (writeCallbackId == null) {
+            throw new IllegalArgumentException("Python OutputStream callback object must implement write(bytes)");
+        }
+        final Integer flushCallbackId = methodMap.get("flush");
+        final Integer closeCallbackId = methodMap.get(GatewaySessionRegistrations.CLOSE_MEMBER_NAME);
+        final GatewayCallbackOutputStream stream = new GatewayCallbackOutputStream(
+                session.syncCoordinator(), writeCallbackId, flushCallbackId, closeCallbackId);
+        final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
+        registerProxyCleanerIfNeeded(stream, List.copyOf(distinctIds));
+        final CallCallbackContext activeContext = activeCallCallbackContext.get();
+        if (activeContext != null) {
+            activeContext.registerOutputStream(stream);
+        }
+        return stream;
     }
 
     private void registerProxyCleanerIfNeeded(final Object proxy, final List<Integer> callbackIds) {
@@ -170,18 +197,20 @@ final class GatewayCallbackLifecycle {
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
         if (isVoid) {
-            session.syncCoordinator().dispatchVoidCallback(
-                    interfaceDescriptor.rawType().getSimpleName() + "#" + method.getName(),
-                    callbackId,
-                    methodName,
-                    method,
-                    methodArgs,
-                    encodedArgs,
-                    syncMarked);
+            session.syncCoordinator()
+                    .dispatchVoidCallback(
+                            interfaceDescriptor.rawType().getSimpleName() + "#" + method.getName(),
+                            callbackId,
+                            methodName,
+                            method,
+                            methodArgs,
+                            encodedArgs,
+                            syncMarked);
             return null;
         }
-        final Object wireResult = session.syncCoordinator().dispatchSyncCallback(
-                interfaceDescriptor.rawType(), method, callbackId, methodName, methodArgs, encodedArgs);
+        final Object wireResult = session.syncCoordinator()
+                .dispatchSyncCallback(
+                        interfaceDescriptor.rawType(), method, callbackId, methodName, methodArgs, encodedArgs);
         return session.fromWire(wireResult, CallbackReturnTypeResolver.resolve(interfaceDescriptor, method));
     }
 
@@ -304,6 +333,7 @@ final class GatewayCallbackLifecycle {
         final boolean callScopedOneShot;
         private List<ArmedCleanable> pendingCleanables;
         private List<DeferredProxyRegistration> deferredProxies;
+        private List<GatewayCallbackOutputStream> outputStreams;
         boolean trackedByRegistration;
 
         CallCallbackContext(final LazyCallbackIds lazyCallbackIds, final boolean callScopedOneShot) {
@@ -313,6 +343,23 @@ final class GatewayCallbackLifecycle {
 
         List<Integer> resolveCallbackIds() {
             return lazyCallbackIds != null ? lazyCallbackIds.resolve() : List.of();
+        }
+
+        void registerOutputStream(final GatewayCallbackOutputStream stream) {
+            if (outputStreams == null) {
+                outputStreams = new ArrayList<>(1);
+            }
+            outputStreams.add(stream);
+        }
+
+        void flushOutputStreams() throws IOException {
+            if (outputStreams == null || outputStreams.isEmpty()) {
+                return;
+            }
+            for (GatewayCallbackOutputStream stream : outputStreams) {
+                stream.flushBufferedOnly();
+            }
+            outputStreams.clear();
         }
 
         void registerCleanable(final ArmedCleanable cleanable) {

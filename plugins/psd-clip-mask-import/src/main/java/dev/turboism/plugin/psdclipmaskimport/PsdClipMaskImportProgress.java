@@ -5,6 +5,8 @@ interface PsdClipMaskImportProgress extends AutoCloseable {
 
     void show();
 
+    default void hide() {}
+
     void preparing();
 
     void awaitingConfirmation();

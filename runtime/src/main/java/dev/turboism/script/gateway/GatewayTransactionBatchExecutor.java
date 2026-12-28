@@ -1,12 +1,14 @@
 package dev.turboism.script.gateway;
 
-import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.permission.PermissionIds;
-import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.ui.CanvasHintHandle;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -101,13 +103,20 @@ final class GatewayTransactionBatchExecutor {
                 final int methodId = session.translateMethodId(rawMethodId);
                 final String member = dispatcher.memberName(methodId);
                 final HandleCapabilityScope callScope = receiver == null
-                        ? session.invocationPermissions().checkStaticCallPermissions(
-                                dispatcher.ownerBinaryName(methodId), member, arr, dispatcher.isStaticCall(methodId))
-                        : session.invocationPermissions().checkReceiverPermissions(
-                                receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
-                session.invocationPermissions().enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
-                final Object effectiveReceiver =
-                        receiver instanceof EventBus bus ? session.eventBusBridge().effectiveEventBus(bus) : receiver;
+                        ? session.invocationPermissions()
+                                .checkStaticCallPermissions(
+                                        dispatcher.ownerBinaryName(methodId),
+                                        member,
+                                        arr,
+                                        dispatcher.isStaticCall(methodId))
+                        : session.invocationPermissions()
+                                .checkReceiverPermissions(
+                                        receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
+                session.invocationPermissions()
+                        .enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
+                final Object effectiveReceiver = receiver instanceof EventBus bus
+                        ? session.eventBusBridge().effectiveEventBus(bus)
+                        : receiver;
                 if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
                     session.eventBusBridge().enforceEventBusSubscribeType(arr[0]);
                 }
@@ -121,11 +130,13 @@ final class GatewayTransactionBatchExecutor {
                 final int methodId = session.resolveTargetMethodId(owner, member, receiver, arr);
                 final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
                 final HandleCapabilityScope callScope = receiver == null
-                        ? session.invocationPermissions().checkStaticCallPermissions(
-                                owner, member, arr, methodId < 0 || dispatcher.isStaticCall(methodId))
-                        : session.invocationPermissions().checkReceiverPermissions(
-                                receiver, receiverScope, member, arr.length, readOnly);
-                session.invocationPermissions().enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
+                        ? session.invocationPermissions()
+                                .checkStaticCallPermissions(
+                                        owner, member, arr, methodId < 0 || dispatcher.isStaticCall(methodId))
+                        : session.invocationPermissions()
+                                .checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
+                session.invocationPermissions()
+                        .enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 if (methodId < 0) {
                     if (CLOSE_MEMBER_NAME.equals(member)
                             && arr.length == 0
@@ -149,10 +160,27 @@ final class GatewayTransactionBatchExecutor {
                         resultScopes.add(callScope);
                         continue;
                     }
+                    if (GatewaySessionRegistrations.DISMISS_MEMBER_NAME.equals(member)
+                            && arr.length == 0
+                            && (receiver instanceof ProgressDialogHandle || receiver instanceof CanvasHintHandle)) {
+                        final AutoCloseable dismissable = (AutoCloseable) receiver;
+                        results.add(session.withCapabilityScope(callScope, () -> {
+                            if (receiver instanceof ProgressDialogHandle progressDialog) {
+                                progressDialog.dismiss();
+                            } else {
+                                ((CanvasHintHandle) receiver).dismiss();
+                            }
+                            return null;
+                        }));
+                        session.sessionRegistrations().untrackAndReleaseCallbacks(dismissable);
+                        resultScopes.add(callScope);
+                        continue;
+                    }
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
                 }
-                final Object effectiveReceiver =
-                        receiver instanceof EventBus bus ? session.eventBusBridge().effectiveEventBus(bus) : receiver;
+                final Object effectiveReceiver = receiver instanceof EventBus bus
+                        ? session.eventBusBridge().effectiveEventBus(bus)
+                        : receiver;
                 if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
                     session.eventBusBridge().enforceEventBusSubscribeType(arr[0]);
                 }

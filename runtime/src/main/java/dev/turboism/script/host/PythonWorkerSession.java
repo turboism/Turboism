@@ -250,8 +250,7 @@ class PythonWorkerSession {
             sendFrame(frame);
         } catch (IOException sendFailure) {
             if (!hostClosed.get() && !closing.get()) {
-                diagnostics.accept(
-                        "PYTHON_CB_RELEASE_SEND_FAILED: " + PythonWorkerTransport.safeMessage(sendFailure));
+                diagnostics.accept("PYTHON_CB_RELEASE_SEND_FAILED: " + PythonWorkerTransport.safeMessage(sendFailure));
             }
         }
     }
@@ -307,8 +306,7 @@ class PythonWorkerSession {
             });
         } catch (RejectedExecutionException saturated) {
             if (!hostClosed.get() && !closing.get()) {
-                diagnostics.accept(
-                        "PYTHON_FUTURE_DONE_DROPPED: handle=" + futureHandleId + " writer queue saturated");
+                diagnostics.accept("PYTHON_FUTURE_DONE_DROPPED: handle=" + futureHandleId + " writer queue saturated");
             }
         }
     }

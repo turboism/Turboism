@@ -156,8 +156,7 @@ final class PythonWorkerHandshake {
                 && !hostTableHash.isEmpty()
                 && !hostTableHash.equals(hello.get("tableHash"));
         final boolean workerReportedConfined = Boolean.TRUE.equals(hello.get("osConfined"));
-        final String workerBackend =
-                hello.get("osBackend") instanceof String s && !s.isBlank() ? s : "audit-hook-only";
+        final String workerBackend = hello.get("osBackend") instanceof String s && !s.isBlank() ? s : "audit-hook-only";
         final boolean verifiedConfined = launch.osConfined() && workerReportedConfined;
         if (!verifiedConfined) {
             if (launch.osConfined()) {
@@ -188,10 +187,8 @@ final class PythonWorkerHandshake {
             throw new IOException("Malformed SYNC_TABLE frame: missing 'keys' list");
         }
         if (rawKeys.size() > MAX_SYNC_TABLE_ENTRIES) {
-            throw new IOException("SYNC_TABLE frame exceeds maximum entry limit ("
-                    + MAX_SYNC_TABLE_ENTRIES
-                    + "): "
-                    + rawKeys.size());
+            throw new IOException(
+                    "SYNC_TABLE frame exceeds maximum entry limit (" + MAX_SYNC_TABLE_ENTRIES + "): " + rawKeys.size());
         }
         final int count = rawKeys.size();
         final int[] remap = new int[count];

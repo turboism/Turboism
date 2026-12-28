@@ -3,8 +3,11 @@ package dev.turboism.plugin.mcp.domain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -28,6 +31,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -234,5 +242,195 @@ final class McpEvaluatedWarpDomainTest {
                         .get("structuredContent"));
         assertFalse((Boolean) conflict.get("ok"));
         assertEquals("OPERATION_ID_CONFLICT", ((Map<String, Object>) conflict.get("error")).get("code"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void offloadsEvaluatedWarpReadProjectionAndPaginationOffUiThreadAndRejectsInvalidRequestsBeforeEdt() {
+        final AtomicReference<Thread> uiThread = new AtomicReference<>();
+        final AtomicInteger uiDispatches = new AtomicInteger();
+        final ExecutorService uiExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            final Thread thread = new Thread(runnable, "test-evaluated-warp-ui");
+            thread.setDaemon(true);
+            uiThread.set(thread);
+            return thread;
+        });
+        final UiScheduler ui = new UiScheduler() {
+            @Override
+            public Registration runOnUiThread(final Runnable work) {
+                uiDispatches.incrementAndGet();
+                final var future = uiExecutor.submit(work);
+                return () -> future.cancel(false);
+            }
+
+            @Override
+            public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                throw new UnsupportedOperationException("Delayed UI scheduling is not used");
+            }
+        };
+        try {
+            final AtomicBoolean storeClockOnUi = new AtomicBoolean(false);
+            final AtomicBoolean hostReadOffUi = new AtomicBoolean(false);
+            final AtomicInteger nativeReads = new AtomicInteger();
+            final Runnable assertUi = () -> {
+                if (Thread.currentThread() != uiThread.get()) hostReadOffUi.set(true);
+            };
+            final WarpEvaluationSnapshot snapshot = new WarpEvaluationSnapshot(
+                    new DeformerId(WARP_ID),
+                    "guid-warp-1",
+                    1,
+                    1,
+                    true,
+                    List.of(
+                            new Point2(100f, 200f),
+                            new Point2(300f, 200f),
+                            new Point2(100f, 400f),
+                            new Point2(300f, 400f)),
+                    List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(0f, 1f), new Point2(1f, 1f)),
+                    Optional.of("form-guid-default"),
+                    true,
+                    true,
+                    false,
+                    false);
+            final WarpDeformer warp = (WarpDeformer) Proxy.newProxyInstance(
+                    WarpDeformer.class.getClassLoader(), new Class<?>[] {WarpDeformer.class}, (proxy, method, args) -> {
+                        assertUi.run();
+                        return switch (method.getName()) {
+                            case "parentPartId" -> Optional.of(new PartId("PartHead"));
+                            case "parentDeformerId" -> Optional.of(new DeformerId("D_PARENT"));
+                            case "evaluationSnapshot" -> {
+                                nativeReads.incrementAndGet();
+                                yield snapshot;
+                            }
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        };
+                    });
+            final Canvas canvas = (Canvas) Proxy.newProxyInstance(
+                    Canvas.class.getClassLoader(), new Class<?>[] {Canvas.class}, (proxy, method, args) -> {
+                        assertUi.run();
+                        return switch (method.getName()) {
+                            case "widthPixels" -> 2048f;
+                            case "heightPixels" -> 2048f;
+                            case "originXPixels" -> 1024f;
+                            case "originYPixels" -> 1024f;
+                            case "pixelsPerUnit" -> 1024f;
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        };
+                    });
+            final Deformers deformers = (Deformers) Proxy.newProxyInstance(
+                    Deformers.class.getClassLoader(), new Class<?>[] {Deformers.class}, (proxy, method, args) -> {
+                        assertUi.run();
+                        if ("find".equals(method.getName())) return warp;
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            final CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                        assertUi.run();
+                        return switch (method.getName()) {
+                            case "deformers" -> deformers;
+                            case "canvas" -> canvas;
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        };
+                    });
+            final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
+                    CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            final Map<String, Object> binding = Map.of(
+                    "documentId",
+                    DOC_ID,
+                    "modelId",
+                    MODEL_ID,
+                    "historyGeneration",
+                    1,
+                    "historyRevision",
+                    1,
+                    "historyDocumentBinding",
+                    "doc-bind",
+                    "historyManagerBinding",
+                    "mgr-bind");
+            final var store = new McpAuthoringSnapshotStore(() -> {
+                if (Thread.currentThread() == uiThread.get()) storeClockOnUi.set(true);
+                return 1_000L;
+            });
+            final McpToolCatalog catalog = new McpEvaluatedWarpDomain(facade, store, new McpExecutionBridge(ui), () -> {
+                        assertUi.run();
+                        return new McpStoredAuthoringDomain.Context(model, binding);
+                    })
+                    .tools();
+
+            final McpRegisteredTool readTool = catalog.registration(McpEvaluatedWarpDomain.READ);
+            assertEquals(McpExecutionAffinity.UI_THREAD, readTool.affinity());
+            assertTrue(readTool.transactionEligible());
+
+            // Pre-EDT invalid arguments and missing snapshotId fail with zero UI dispatches.
+            final var badOffset = McpRequestRegistry.inSession("test-session", () -> (Map<String, Object>) catalog.call(
+                            McpEvaluatedWarpDomain.READ,
+                            Map.of("documentId", DOC_ID, "modelId", MODEL_ID, "objectId", WARP_ID, "offset", 1))
+                    .get("structuredContent"));
+            assertFalse((Boolean) badOffset.get("ok"));
+            assertEquals("INVALID_ARGUMENT", ((Map<String, Object>) badOffset.get("error")).get("code"));
+
+            final var missingSnapshot =
+                    McpRequestRegistry.inSession("test-session", () -> (Map<String, Object>) catalog.call(
+                                    McpEvaluatedWarpDomain.READ,
+                                    Map.of(
+                                            "documentId",
+                                            DOC_ID,
+                                            "modelId",
+                                            MODEL_ID,
+                                            "objectId",
+                                            WARP_ID,
+                                            "snapshotId",
+                                            "missing-warp-snap"))
+                            .get("structuredContent"));
+            assertFalse((Boolean) missingSnapshot.get("ok"));
+            assertEquals("NOT_FOUND", ((Map<String, Object>) missingSnapshot.get("error")).get("code"));
+            assertEquals(0, uiDispatches.get(), "Pre-EDT validation errors must not dispatch onto the UI thread");
+
+            // Page-0 read captures on UI thread and projects/stores/encodes off UI thread.
+            final var first = McpRequestRegistry.inSession("test-session", () -> (Map<String, Object>) catalog.call(
+                            McpEvaluatedWarpDomain.READ,
+                            Map.of("documentId", DOC_ID, "modelId", MODEL_ID, "objectId", WARP_ID, "limit", 1))
+                    .get("structuredContent"));
+            assertEquals(Boolean.TRUE, first.get("ok"), first.toString());
+            assertEquals(1, uiDispatches.get());
+            assertEquals(1, nativeReads.get());
+            assertFalse(hostReadOffUi.get(), "Host reads must run on the UI thread");
+            assertFalse(storeClockOnUi.get(), "Snapshot store put must run off the UI thread");
+
+            // Cached pagination verifies binding on UI thread and encodes page off UI thread.
+            uiDispatches.set(0);
+            storeClockOnUi.set(false);
+            hostReadOffUi.set(false);
+            final var page2 = McpRequestRegistry.inSession("test-session", () -> (Map<String, Object>) catalog.call(
+                            McpEvaluatedWarpDomain.READ,
+                            Map.of(
+                                    "documentId",
+                                    DOC_ID,
+                                    "modelId",
+                                    MODEL_ID,
+                                    "objectId",
+                                    WARP_ID,
+                                    "snapshotId",
+                                    first.get("snapshotId"),
+                                    "offset",
+                                    1,
+                                    "limit",
+                                    1))
+                    .get("structuredContent"));
+            assertEquals(Boolean.TRUE, page2.get("ok"), page2.toString());
+            assertEquals(1, uiDispatches.get());
+            assertEquals(1, nativeReads.get(), "Cached pagination must not re-read warp.evaluationSnapshot()");
+            assertFalse(hostReadOffUi.get(), "Context binding check must run on the UI thread");
+            assertFalse(storeClockOnUi.get(), "Snapshot store get must run off the UI thread");
+        } finally {
+            uiExecutor.shutdownNow();
+            try {
+                uiExecutor.awaitTermination(5, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 }

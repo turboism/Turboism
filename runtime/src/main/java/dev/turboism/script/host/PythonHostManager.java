@@ -341,7 +341,14 @@ public final class PythonHostManager implements AutoCloseable {
             final String requiresPython)
             throws Exception {
         return initPlugin(
-                pluginId, entryPath, entrySymbol, permissions, pluginContext, pluginScope, vendorDir, requiresPython,
+                pluginId,
+                entryPath,
+                entrySymbol,
+                permissions,
+                pluginContext,
+                pluginScope,
+                vendorDir,
+                requiresPython,
                 null);
     }
 
@@ -374,7 +381,14 @@ public final class PythonHostManager implements AutoCloseable {
             final PluginDescriptor descriptor)
             throws Exception {
         return pluginCoordinator.initPlugin(
-                pluginId, entryPath, entrySymbol, permissions, pluginContext, pluginScope, vendorDir, requiresPython,
+                pluginId,
+                entryPath,
+                entrySymbol,
+                permissions,
+                pluginContext,
+                pluginScope,
+                vendorDir,
+                requiresPython,
                 descriptor);
     }
 
@@ -407,7 +421,14 @@ public final class PythonHostManager implements AutoCloseable {
             final PluginDescriptor descriptor)
             throws Exception {
         return pluginCoordinator.loadPlugin(
-                pluginId, entryPath, entrySymbol, permissions, pluginContext, pluginScope, vendorDir, requiresPython,
+                pluginId,
+                entryPath,
+                entrySymbol,
+                permissions,
+                pluginContext,
+                pluginScope,
+                vendorDir,
+                requiresPython,
                 descriptor);
     }
 
@@ -478,30 +499,6 @@ public final class PythonHostManager implements AutoCloseable {
 
     PythonScriptExecutionCoordinator scriptCoordinator() {
         return scriptCoordinator;
-    }
-
-    WorkerSession newWorkerSession(
-            final long generationId,
-            final Process process,
-            final SocketChannel channel,
-            final InputStream in,
-            final OutputStream out,
-            final SharedMemoryArena sharedMemory,
-            final Path workerDir,
-            final Path unixSocketFile,
-            final Path unixSocketDir,
-            final Path seatbeltProfile,
-            final WindowsWorkerJobHost.Session windowsJob,
-            final StderrTailBuffer stderrTail,
-            final Thread stderrReader,
-            final boolean osConfined,
-            final String osSandboxBackend,
-            final int[] methodIdRemap,
-            final String[] remappedMemberKeys) {
-        return new WorkerSession(
-                generationId, process, channel, in, out, sharedMemory, workerDir, unixSocketFile, unixSocketDir,
-                seatbeltProfile, windowsJob, stderrTail, stderrReader, osConfined, osSandboxBackend, methodIdRemap,
-                remappedMemberKeys);
     }
 
     static Map<String, Object> buildHelloAckFrame(final HelloHandshakeResult handshake) {
@@ -974,9 +971,28 @@ public final class PythonHostManager implements AutoCloseable {
                 final int[] methodIdRemap,
                 final String[] remappedMemberKeys) {
             super(
-                    generationId, process, channel, in, out, sharedMemory, workerDir, unixSocketFile, unixSocketDir,
-                    seatbeltProfile, windowsJob, stderrTail, stderrReader, osConfined, osSandboxBackend, methodIdRemap,
-                    remappedMemberKeys, writerLane, closed, diagnostics, callbackReqCounter, pendingCallbacks,
+                    generationId,
+                    process,
+                    channel,
+                    in,
+                    out,
+                    sharedMemory,
+                    workerDir,
+                    unixSocketFile,
+                    unixSocketDir,
+                    seatbeltProfile,
+                    windowsJob,
+                    stderrTail,
+                    stderrReader,
+                    osConfined,
+                    osSandboxBackend,
+                    methodIdRemap,
+                    remappedMemberKeys,
+                    writerLane,
+                    closed,
+                    diagnostics,
+                    callbackReqCounter,
+                    pendingCallbacks,
                     PLUGIN_LIFECYCLE_TIMEOUT);
         }
     }

@@ -3,13 +3,23 @@ package dev.turboism.plugin.mcp.domain;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.geometry.McpGeometryQualityTest;
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class McpEvaluatedMeshDomainTest {
@@ -182,7 +192,70 @@ class McpEvaluatedMeshDomainTest {
     void midReadSampleChangeCannotProduceStableObservation() {
         var f = new Fixture();
         f.changeOnRead = 2;
-        error(f.read(Map.of()), "STALE_STATE");
+        var first = f.read(Map.of("limit", 1));
+        assertEquals(true, first.get("ok"), first.toString());
+        assertEquals(1, f.reads, "Page-0 read must sample evaluationSnapshot exactly once");
+        assertEquals(1, f.authoringReads, "Page-0 read must verify authoringSnapshot exactly once");
+        error(f.read(Map.of("snapshotId", first.get("snapshotId"), "offset", 1)), "STALE_STATE");
+        assertEquals(2, f.reads);
+    }
+
+    @Test
+    void offloadsComputeOffUiThreadDeduplicatesEvaluationAndVerifyAndRejectsInvalidRequestsBeforeEdt() {
+        final var ui = new ThreadCheckingUiScheduler();
+        try {
+            final var storeClockOnUi = new AtomicBoolean(false);
+            final var hostReadOffUi = new AtomicBoolean(false);
+            final var f = new Fixture(ui, storeClockOnUi, hostReadOffUi);
+            final var registration = f.tools.registration(McpEvaluatedMeshDomain.READ);
+            assertEquals(McpExecutionAffinity.UI_THREAD, registration.affinity());
+            assertTrue(registration.transactionEligible());
+
+            // Invalid arguments and unknown snapshot tokens fail in prepare with zero UI dispatches.
+            ui.reset();
+            error(f.read(Map.of("offset", 1)), "INVALID_ARGUMENT");
+            error(f.read(Map.of("authoringSnapshotId", "missing")), "NOT_FOUND");
+            error(f.read(Map.of("snapshotId", "missing")), "NOT_FOUND");
+            error(f.read(Map.of("snapshotId", f.authoringId)), "STALE_STATE");
+            assertEquals(0, ui.dispatches(), "Pre-EDT validation errors must not dispatch onto the UI thread");
+
+            // Page-0 read runs 1x evaluationSnapshot() + 1x authoringSnapshot() on UI thread, compute off UI thread.
+            ui.reset();
+            storeClockOnUi.set(false);
+            hostReadOffUi.set(false);
+            final var first = f.read(Map.of("limit", 2));
+            assertEquals(true, first.get("ok"), first.toString());
+            assertEquals(1, ui.dispatches(), "Page-0 read should dispatch onto UI thread exactly once");
+            assertEquals(1, f.reads, "Page-0 read must call evaluationSnapshot() exactly once");
+            assertEquals(1, f.authoringReads, "Page-0 read must call authoringSnapshot() (verify) exactly once");
+            assertFalse(hostReadOffUi.get(), "Host reads must run on the UI thread");
+            assertFalse(storeClockOnUi.get(), "Snapshot store get/put must run off the UI thread");
+
+            // Cached pagination verifies live sample on UI thread and encodes page off UI thread.
+            ui.reset();
+            storeClockOnUi.set(false);
+            hostReadOffUi.set(false);
+            final var page2 = f.read(Map.of("snapshotId", first.get("snapshotId"), "offset", 2, "limit", 2));
+            assertEquals(true, page2.get("ok"), page2.toString());
+            assertEquals(1, ui.dispatches());
+            assertEquals(2, f.reads);
+            assertEquals(2, f.authoringReads);
+            assertFalse(hostReadOffUi.get(), "Host reads must run on the UI thread");
+            assertFalse(storeClockOnUi.get(), "Snapshot store lookup must run off the UI thread");
+
+            // Native pose change rejects subsequent pagination with STALE_STATE.
+            var b = f.sample;
+            f.sample = new ArtMeshEvaluationSnapshot(
+                    b.artMeshId(),
+                    b.sourceGuid(),
+                    b.calculatedForm(),
+                    new ArtMeshEvaluationSnapshot.ParameterState(12, List.of(param("x", .75F), param("y", 1))),
+                    b.consumedParameters(),
+                    b.passEntryTimeMillis());
+            error(f.read(Map.of("snapshotId", first.get("snapshotId"), "offset", 4, "limit", 2)), "STALE_STATE");
+        } finally {
+            ui.close();
+        }
     }
 
     @Test
@@ -293,10 +366,56 @@ class McpEvaluatedMeshDomainTest {
         assertFalse(result.containsKey("rows"));
     }
 
+    private static final class ThreadCheckingUiScheduler implements UiScheduler, AutoCloseable {
+        private final AtomicReference<Thread> uiThread = new AtomicReference<>();
+        private final AtomicInteger dispatches = new AtomicInteger();
+        private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
+            final Thread thread = new Thread(runnable, "test-evaluated-mesh-ui");
+            thread.setDaemon(true);
+            uiThread.set(thread);
+            return thread;
+        });
+
+        boolean isOnUiThread() {
+            return Thread.currentThread() == uiThread.get();
+        }
+
+        int dispatches() {
+            return dispatches.get();
+        }
+
+        void reset() {
+            dispatches.set(0);
+        }
+
+        @Override
+        public Registration runOnUiThread(final Runnable work) {
+            dispatches.incrementAndGet();
+            final var future = executor.submit(work);
+            return () -> future.cancel(false);
+        }
+
+        @Override
+        public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+            throw new AssertionError("Delayed UI scheduling is not used");
+        }
+
+        @Override
+        public void close() {
+            executor.shutdownNow();
+            try {
+                executor.awaitTermination(5, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     private static final class Fixture {
+        Runnable onHostAccess = () -> {};
         long now, revision = 1;
         String document = "doc";
-        int reads, changeOnRead = -1;
+        int reads, authoringReads, changeOnRead = -1;
         RuntimeException failure;
         Optional<DeformerId> parent = Optional.empty();
         ArtMeshAuthoringSnapshot stored = McpGeometryQualityTest.mesh(
@@ -312,28 +431,35 @@ class McpEvaluatedMeshDomainTest {
                 new ArtMeshEvaluationSnapshot.ParameterState(Integer.MIN_VALUE, List.of(param("x", 0), param("y", 1))),
                 new ArtMeshEvaluationSnapshot.ParameterState(91, List.of(param("y", 1), param("x", 0))),
                 12);
-        final Drawable drawable = proxy(Drawable.class, (name, a) -> switch (name) {
-            case "authoringSnapshot" -> stored;
-            case "parentPartId" -> Optional.empty();
-            case "parentDeformerId" -> parent;
-            case "evaluationSnapshot" -> {
-                reads++;
-                if (failure != null) throw failure;
-                if (reads == changeOnRead) {
-                    var b = sample;
-                    sample = new ArtMeshEvaluationSnapshot(
-                            b.artMeshId(),
-                            b.sourceGuid(),
-                            b.calculatedForm(),
-                            b.liveParameters(),
-                            b.consumedParameters(),
-                            13);
+        final Drawable drawable = proxy(Drawable.class, (name, a) -> {
+            onHostAccess.run();
+            return switch (name) {
+                case "authoringSnapshot" -> {
+                    authoringReads++;
+                    yield stored;
                 }
-                yield sample;
-            }
-            default -> throw new AssertionError("Unexpected SDK mutation or fallback: " + name);
+                case "parentPartId" -> Optional.empty();
+                case "parentDeformerId" -> parent;
+                case "evaluationSnapshot" -> {
+                    reads++;
+                    if (failure != null) throw failure;
+                    if (reads == changeOnRead) {
+                        var b = sample;
+                        sample = new ArtMeshEvaluationSnapshot(
+                                b.artMeshId(),
+                                b.sourceGuid(),
+                                b.calculatedForm(),
+                                b.liveParameters(),
+                                b.consumedParameters(),
+                                13);
+                    }
+                    yield sample;
+                }
+                default -> throw new AssertionError("Unexpected SDK mutation or fallback: " + name);
+            };
         });
         final CubismModel model = proxy(CubismModel.class, (name, a) -> {
+            onHostAccess.run();
             if (name.equals("drawables"))
                 return proxy(Drawables.class, (n, v) -> {
                     if (n.equals("find")) return drawable;
@@ -341,20 +467,44 @@ class McpEvaluatedMeshDomainTest {
                 });
             throw new AssertionError(name);
         });
-        final McpAuthoringSnapshotStore store = new McpAuthoringSnapshotStore(() -> now);
-        final McpExecutionBridge execution =
-                new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
-        final McpToolCatalog tools = new McpEvaluatedMeshDomain(
-                        store, execution, () -> new McpStoredAuthoringDomain.Context(model, binding()))
-                .tools();
+        final McpAuthoringSnapshotStore store;
+        final McpExecutionBridge execution;
+        final McpToolCatalog tools;
         final String authoringId;
 
         Fixture() {
+            this.onHostAccess = () -> {};
+            this.store = new McpAuthoringSnapshotStore(() -> now);
+            this.execution = new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
+            this.tools = new McpEvaluatedMeshDomain(
+                            store, execution, () -> new McpStoredAuthoringDomain.Context(model, binding()))
+                    .tools();
+            this.authoringId = seedAuthoring();
+        }
+
+        Fixture(ThreadCheckingUiScheduler ui, AtomicBoolean storeClockOnUi, AtomicBoolean hostReadOffUi) {
+            this.onHostAccess = () -> {
+                if (!ui.isOnUiThread()) hostReadOffUi.set(true);
+            };
+            this.store = new McpAuthoringSnapshotStore(() -> {
+                if (ui.isOnUiThread()) storeClockOnUi.set(true);
+                return now;
+            });
+            this.execution = new McpExecutionBridge(ui);
+            this.tools = new McpEvaluatedMeshDomain(store, execution, () -> {
+                        onHostAccess.run();
+                        return new McpStoredAuthoringDomain.Context(model, binding());
+                    })
+                    .tools();
+            this.authoringId = seedAuthoring();
+        }
+
+        private String seedAuthoring() {
             var row = new LinkedHashMap<String, Object>();
             row.put("kind", "parent_space");
             row.put("parentPartId", null);
             row.put("parentDeformerId", null);
-            authoringId = store.put(
+            return store.put(
                             McpRequestRegistry.currentSessionId(),
                             binding(),
                             "art_mesh",

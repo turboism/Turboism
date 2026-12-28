@@ -1,13 +1,18 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.Reader;
 import java.io.StringReader;
 import java.lang.reflect.Array;
+import java.lang.reflect.Modifier;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -32,6 +37,11 @@ import java.util.concurrent.CompletionStage;
  * {@link PythonSdkGatewaySession}.
  */
 final class GatewayWireCodec {
+
+    private static final int SIGNED_LONG_BIT_LENGTH = 63;
+    private static final long MAX_LONG_DECIMAL_DIGITS = 19L;
+    private static final ReflectCaches.PerClassCache<Boolean> ENUM_SERIALIZE_AS_HANDLE =
+            ReflectCaches.perClass(GatewayWireCodec::computeSerializeEnumAsHandle);
 
     private final PythonSdkGatewaySession session;
     private final String ownerId;
@@ -196,7 +206,8 @@ final class GatewayWireCodec {
             if (wireValue instanceof Boolean b) {
                 return (T) b;
             }
-            throw new IllegalArgumentException("Expected boolean, got " + wireValue.getClass().getSimpleName());
+            throw new IllegalArgumentException(
+                    "Expected boolean, got " + wireValue.getClass().getSimpleName());
         }
         if (targetType == Integer.class || targetType == int.class) {
             return (T) Integer.valueOf(((Number) wireValue).intValue());
@@ -312,6 +323,20 @@ final class GatewayWireCodec {
             }
             if (wireValue instanceof Map<?, ?> m && m.get("$h") instanceof Number hid) {
                 return targetType.cast(handles.resolve(ownerId, hid.longValue()));
+            }
+        }
+        if (targetType == OutputStream.class) {
+            if (wireValue instanceof OutputStream existing) {
+                return (T) existing;
+            }
+            if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$h") instanceof Number hid) {
+                    return targetType.cast(handles.resolve(ownerId, hid.longValue()));
+                }
+                if (m.get("$cbm") instanceof Map<?, ?> rawMethodMap) {
+                    return (T) callbackLifecycle.createCallbackOutputStream(
+                            GatewayCallbackLifecycle.parseCallbackMethodMap(rawMethodMap));
+                }
             }
         }
         if (targetType.isArray()) {
@@ -519,6 +544,12 @@ final class GatewayWireCodec {
                 || javaValue instanceof String) {
             return javaValue;
         }
+        if (javaValue instanceof BigInteger bigInt) {
+            return encodeBigInteger(bigInt);
+        }
+        if (javaValue instanceof BigDecimal bigDec) {
+            return encodeBigDecimal(bigDec);
+        }
         if (javaValue instanceof Character ch) {
             return ch.toString();
         }
@@ -549,7 +580,7 @@ final class GatewayWireCodec {
         if (javaValue instanceof Class<?> cls) {
             return Map.of("$cls", cls.getName());
         }
-        if (javaValue instanceof Enum<?> e && !PythonSdkGatewaySession.isUnavailableSentinel(javaValue)) {
+        if (javaValue instanceof Enum<?> e && !shouldSerializeEnumAsHandle(e)) {
             return Map.of("$e", e.getDeclaringClass().getName(), "v", e.name());
         }
         if (javaValue instanceof byte[] bytes) {
@@ -790,6 +821,27 @@ final class GatewayWireCodec {
                 return 7;
             }
         }
+        if (OutputStream.class.isAssignableFrom(targetType)) {
+            if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$h") instanceof Number hid) {
+                    try {
+                        final Object obj = handles.resolve(ownerId, hid.longValue());
+                        return targetType.isInstance(obj) ? 10 : -1;
+                    } catch (RuntimeException invalid) {
+                        return -1;
+                    }
+                }
+                if (targetType == OutputStream.class
+                        && m.get("$cbm") instanceof Map<?, ?> rawMethodMap
+                        && rawMethodMap.get("write") instanceof Number) {
+                    return 8;
+                }
+            }
+            if (targetType.isInstance(wireValue)) {
+                return 10;
+            }
+            return -1;
+        }
         if (Throwable.class.isAssignableFrom(targetType)) {
             if (targetType.isInstance(wireValue)) {
                 return 10;
@@ -877,5 +929,67 @@ final class GatewayWireCodec {
             return 1;
         }
         return -1;
+    }
+
+    static boolean isUnavailableSentinel(final Object service) {
+        if (!(service instanceof Enum<?> e)) {
+            return false;
+        }
+        final Class<?> declaringClass = e.getDeclaringClass();
+        final String simpleName = declaringClass.getSimpleName();
+        if ("Unavailable".equals(simpleName)) {
+            return true;
+        }
+        return simpleName.startsWith("Unavailable")
+                && !GatewayPermissionPolicy.collectPublicSdkTypes(declaringClass)
+                        .isEmpty();
+    }
+
+    static boolean shouldSerializeEnumAsHandle(final Enum<?> e) {
+        if (e == null) {
+            return false;
+        }
+        return isUnavailableSentinel(e) || ENUM_SERIALIZE_AS_HANDLE.get(e.getDeclaringClass());
+    }
+
+    private static boolean computeSerializeEnumAsHandle(final Class<?> declaringClass) {
+        if (GatewayPermissionPolicy.collectPublicSdkTypes(declaringClass).isEmpty()) {
+            return false;
+        }
+        return !Modifier.isPublic(declaringClass.getModifiers())
+                || !declaringClass.getName().startsWith("dev.turboism.sdk.");
+    }
+
+    private static Number encodeBigInteger(final BigInteger value) {
+        if (value.bitLength() <= SIGNED_LONG_BIT_LENGTH) {
+            return value.longValueExact();
+        }
+        final double asDouble = value.doubleValue();
+        if (!Double.isFinite(asDouble)) {
+            throw new IllegalArgumentException(
+                    "BigInteger value exceeds finite IEEE-754 double range and cannot be encoded on the wire");
+        }
+        return asDouble;
+    }
+
+    private static Number encodeBigDecimal(final BigDecimal value) {
+        if (value.signum() == 0) {
+            if (value.scale() <= 0) {
+                return 0L;
+            }
+            return 0.0d;
+        }
+        if (value.scale() <= 0 && (long) value.precision() - (long) value.scale() <= MAX_LONG_DECIMAL_DIGITS) {
+            final BigInteger exactInt = value.toBigIntegerExact();
+            if (exactInt.bitLength() <= SIGNED_LONG_BIT_LENGTH) {
+                return exactInt.longValueExact();
+            }
+        }
+        final double asDouble = value.doubleValue();
+        if (!Double.isFinite(asDouble)) {
+            throw new IllegalArgumentException(
+                    "BigDecimal value exceeds finite IEEE-754 double range and cannot be encoded on the wire");
+        }
+        return asDouble;
     }
 }

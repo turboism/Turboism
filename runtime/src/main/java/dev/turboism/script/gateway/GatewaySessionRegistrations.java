@@ -1,23 +1,31 @@
 package dev.turboism.script.gateway;
 
-import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
-import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
-import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
-import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
-import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.core.OwnedModel;
+import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.cubism.mesh.MeshBrush;
+import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
+import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.modeling.ModelingBrush;
+import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
+import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
-import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
-import dev.turboism.sdk.ui.HostViewPanelHandle;
-import dev.turboism.sdk.ui.window.TurboismProgressDialog;
-import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.hostread.AsyncHostReadHandle;
+import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.script.ScriptRunHandle;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.ui.CanvasHintHandle;
+import dev.turboism.sdk.ui.HostViewPanelHandle;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.window.TurboismProgressDialog;
+import dev.turboism.ui.host.EdtDispatch;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -34,6 +42,7 @@ final class GatewaySessionRegistrations {
 
     static final String CLOSE_MEMBER_NAME = "close";
     static final String UNREGISTER_MEMBER_NAME = "unregister";
+    static final String DISMISS_MEMBER_NAME = "dismiss";
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
@@ -42,8 +51,7 @@ final class GatewaySessionRegistrations {
     private final PythonSdkGatewaySession.CallbackSender callbackSender;
     private final Duration uiTimeout;
 
-    GatewaySessionRegistrations(
-            final PythonSdkGatewaySession.CallbackSender callbackSender, final Duration uiTimeout) {
+    GatewaySessionRegistrations(final PythonSdkGatewaySession.CallbackSender callbackSender, final Duration uiTimeout) {
         this.callbackSender = Objects.requireNonNull(callbackSender, "callbackSender");
         this.uiTimeout = Objects.requireNonNull(uiTimeout, "uiTimeout");
     }
@@ -113,37 +121,59 @@ final class GatewaySessionRegistrations {
         }
     }
 
+    static boolean isExplicitlyExcludedCloseableType(final Class<?> type) {
+        if (type == null || !AutoCloseable.class.isAssignableFrom(type)) {
+            return false;
+        }
+        // Explicitly exclude shared host/plugin containers, registries, and runtime-owned tool
+        // activation brushes so plugin disable or session teardown can never close shared or
+        // runtime-owned infrastructure.
+        return DisposableScope.class.isAssignableFrom(type)
+                || MeshToolRegistry.class.isAssignableFrom(type)
+                || ModelingToolRegistry.class.isAssignableFrom(type)
+                || AutoMeshAlgorithmRegistry.class.isAssignableFrom(type)
+                || TemporaryDeformToolRegistry.class.isAssignableFrom(type)
+                || MeshBrush.class.isAssignableFrom(type)
+                || ModelingBrush.class.isAssignableFrom(type);
+    }
+
+    static boolean isSessionOwnedCloseableType(final Class<?> type) {
+        if (type == null || !AutoCloseable.class.isAssignableFrom(type)) {
+            return false;
+        }
+        if (isExplicitlyExcludedCloseableType(type)) {
+            return false;
+        }
+        return Registration.class.isAssignableFrom(type)
+                || OwPreviewService.CameraScaleSubscription.class.isAssignableFrom(type)
+                || FileChooserHistoryService.Registration.class.isAssignableFrom(type)
+                || OwnedModel.class.isAssignableFrom(type)
+                || OwnedMoc.class.isAssignableFrom(type)
+                || PreviewFrameSource.class.isAssignableFrom(type)
+                || MeshCanvasSession.class.isAssignableFrom(type)
+                || HostViewPanelHandle.class.isAssignableFrom(type)
+                || CubismModel.ReadScope.class.isAssignableFrom(type)
+                || UserFileHandle.class.isAssignableFrom(type)
+                || TurboismProgressDialog.class.isAssignableFrom(type)
+                || TaskHandle.class.isAssignableFrom(type)
+                || AsyncHostReadHandle.class.isAssignableFrom(type)
+                || ScriptRunHandle.class.isAssignableFrom(type)
+                || BoundedLineReader.class.isAssignableFrom(type);
+    }
+
     static boolean isSessionOwnedCloseable(final Object value) {
-        if (!(value instanceof AutoCloseable)) {
-            return false;
-        }
-        // Explicitly exclude shared host/plugin containers and registries so plugin disable or
-        // session teardown can never close shared infrastructure.
-        if (value instanceof DisposableScope
-                || value instanceof MeshToolRegistry
-                || value instanceof ModelingToolRegistry
-                || value instanceof AutoMeshAlgorithmRegistry
-                || value instanceof TemporaryDeformToolRegistry) {
-            return false;
-        }
-        return value instanceof Registration
-                || value instanceof OwPreviewService.CameraScaleSubscription
-                || value instanceof FileChooserHistoryService.Registration
-                || value instanceof OwnedModel
-                || value instanceof OwnedMoc
-                || value instanceof PreviewFrameSource
-                || value instanceof MeshCanvasSession
-                || value instanceof HostViewPanelHandle
-                || value instanceof CubismModel.ReadScope
-                || value instanceof UserFileHandle
-                || value instanceof TurboismProgressDialog;
+        return value instanceof AutoCloseable && isSessionOwnedCloseableType(value.getClass());
     }
 
     static boolean isExplicitCloseMember(final Object receiver, final String member) {
         if (CLOSE_MEMBER_NAME.equals(member)) {
             return true;
         }
-        return UNREGISTER_MEMBER_NAME.equals(member) && receiver instanceof FileChooserHistoryService.Registration;
+        if (UNREGISTER_MEMBER_NAME.equals(member)) {
+            return receiver instanceof FileChooserHistoryService.Registration;
+        }
+        return DISMISS_MEMBER_NAME.equals(member)
+                && (receiver instanceof ProgressDialogHandle || receiver instanceof CanvasHintHandle);
     }
 
     void untrackIfExplicitClose(final Object receiver, final String member) {
@@ -170,13 +200,19 @@ final class GatewaySessionRegistrations {
                 || receiver instanceof CubismModel.ReadScope
                 || receiver instanceof PreviewFrameSource
                 || receiver instanceof FileChooserHistoryService.Registration
-                || receiver instanceof UserFileHandle) {
+                || receiver instanceof UserFileHandle
+                || receiver instanceof TaskHandle
+                || receiver instanceof AsyncHostReadHandle
+                || receiver instanceof ScriptRunHandle
+                || receiver instanceof BoundedLineReader) {
             return false;
         }
         if (receiver instanceof HostViewPanelHandle
                 || receiver instanceof MeshCanvasSession
                 || receiver instanceof OwPreviewService.CameraScaleSubscription
                 || receiver instanceof TurboismProgressDialog
+                || receiver instanceof ProgressDialogHandle
+                || receiver instanceof CanvasHintHandle
                 || receiver instanceof dev.turboism.sdk.cubism.CubismFacade
                 || receiver instanceof dev.turboism.sdk.menu.MenuRegistry) {
             return true;
