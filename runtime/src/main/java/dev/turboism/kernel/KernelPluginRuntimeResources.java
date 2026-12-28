@@ -316,6 +316,7 @@ record KernelPluginRuntimeResources(
                 crashFaults,
                 sessionSafeMode);
         pluginManagement.bindHotReloadCoordinator(coordinator.hotReloadCoordinator());
+        pluginManagement.bindSessionSafeMode(sessionSafeMode);
         pluginManagement.bindCubismVersion(hostAccess::cubismEditorVersion);
         pluginManagement.bindStartupSummary(() -> coordinator
                 .lastStartupSummary()
