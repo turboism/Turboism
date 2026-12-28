@@ -6,47 +6,8 @@ import java.util.*;
 
 final class McpWarpRigSchemas {
     static Map<String, Object> definition() {
-        var fields = new LinkedHashMap<String, Object>();
-        for (String field : List.of("documentId", "modelId", "objectId")) fields.put(field, text(4096));
-        for (String field : List.of("snapshotId", "operationId")) fields.put(field, text(128));
-        var anchor = object(Map.of(
-                "controlPointIndex",
-                Map.of("type", "integer", "minimum", 0, "maximum", 4095),
-                "dx",
-                Map.of("type", "number"),
-                "dy",
-                Map.of("type", "number")));
-        var anchors = Map.of("type", "array", "minItems", 1, "maxItems", 16, "items", anchor);
-        var axisItem = new LinkedHashMap<>(
-                object(Map.of("parameterGuid", text(4096), "negativeAnchors", anchors, "positiveAnchors", anchors)));
-        axisItem.put("required", List.of("parameterGuid"));
-        fields.put(
-                "axes",
-                Map.of("type", "array", "minItems", 1, "maxItems", 3, "items", Collections.unmodifiableMap(axisItem)));
-        fields.put("policy", Map.of("const", "REPLACE_CONTROLS_FROM_DEFAULT"));
-        var direction =
-                object(Map.of("parameterGuid", text(4096), "side", Map.of("enum", List.of("NEGATIVE", "POSITIVE"))));
-        fields.put(
-                "cornerCorrections",
-                Map.of(
-                        "type",
-                        "array",
-                        "minItems",
-                        0,
-                        "maxItems",
-                        20,
-                        "items",
-                        object(Map.of(
-                                "directions",
-                                Map.of("type", "array", "minItems", 2, "maxItems", 3, "items", direction),
-                                "anchors",
-                                anchors))));
-        var input = new LinkedHashMap<>(object(fields));
-        input.put(
-                "required",
-                fields.keySet().stream()
-                        .filter(k -> !k.equals("cornerCorrections"))
-                        .toList());
+        var fields = McpRigSupport.landmarkInputFields("controlPointIndex", "REPLACE_CONTROLS_FROM_DEFAULT");
+        var input = McpRigSupport.landmarkInputSchema(fields);
 
         var volumeFields = new LinkedHashMap<String, Object>();
         for (String field : List.of("documentId", "modelId", "objectId", "snapshotId", "operationId"))
@@ -94,23 +55,6 @@ final class McpWarpRigSchemas {
                 "required",
                 List.of("documentId", "modelId", "objectId", "snapshotId", "operationId", "axes", "policy"));
         combinedInput.put("oneOf", List.of(input, volume));
-        var success = object(Map.of(
-                "ok",
-                Map.of("const", true),
-                "applied",
-                Map.of("const", false),
-                "policy",
-                Map.of("enum", List.of("REPLACE_CONTROLS_FROM_DEFAULT", McpWarpHeadVolumePlan.POLICY)),
-                "cornerCorrectionCount",
-                Map.of("type", "integer", "minimum", 0, "maximum", 20),
-                "writeTool",
-                Map.of("const", McpKeyformWriteDomain.WRITE),
-                "writeRequest",
-                McpKeyformWriteSchemas.input(),
-                "limitations",
-                Map.of("type", "array", "items", text(256), "maxItems", 8)));
-        var error = object(Map.of(
-                "ok", Map.of("const", false), "error", object(Map.of("code", text(128), "message", text(1024)))));
         return Map.of(
                 "name",
                 McpWarpRigDomain.PLAN,
@@ -121,7 +65,8 @@ final class McpWarpRigSchemas {
                 "inputSchema",
                 combinedInput,
                 "outputSchema",
-                Map.of("oneOf", List.of(success, error)),
+                McpRigSupport.rigOutputSchema(
+                        Map.of("enum", List.of("REPLACE_CONTROLS_FROM_DEFAULT", McpWarpHeadVolumePlan.POLICY))),
                 "annotations",
                 Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
     }

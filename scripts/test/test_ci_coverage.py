@@ -954,10 +954,27 @@ def check_host_table_jar_verification_gate(
     assert "workflow_call" in reusable_on, (
         "host-table-jar-verification.yml must be a workflow_call reusable workflow"
     )
+    assert "workflow_dispatch" in reusable_on, (
+        "host-table-jar-verification.yml must expose an event-driven manual workflow_dispatch dry-run trigger"
+    )
+    assert "schedule" not in reusable_on, (
+        "host-table-jar-verification.yml must remain strictly event-driven with no schedule/cron polling"
+    )
+    assert reusable_workflow.get("permissions") == {"contents": "read"}, (
+        "host-table-jar-verification.yml must keep minimal contents: read permissions"
+    )
     reusable_inputs = (reusable_on["workflow_call"] or {}).get("inputs") or {}
     require_token_input = reusable_inputs.get("require_token") or {}
     assert require_token_input.get("default") is True, (
         "host-table-jar-verification.yml must default require_token to true (fail-closed)"
+    )
+    dispatch_inputs = (reusable_on["workflow_dispatch"] or {}).get("inputs") or {}
+    dispatch_require_token = dispatch_inputs.get("require_token") or {}
+    assert dispatch_require_token.get("default") is True, (
+        "host-table-jar-verification.yml workflow_dispatch must default require_token to true"
+    )
+    assert "source_sha" not in dispatch_inputs, (
+        "host-table-jar-verification.yml workflow_dispatch must bind source_sha to github.sha without arbitrary override"
     )
     reusable_job = reusable_workflow["jobs"].get("verify-host-tables")
     assert reusable_job is not None, (
@@ -970,6 +987,12 @@ def check_host_table_jar_verification_gate(
     assert "inputs.source_sha == github.sha" in reusable_if, (
         "host-table-jar-verification.yml must bind inputs.source_sha to github.sha"
     )
+    assert "github.event_name == 'workflow_dispatch'" in reusable_if, (
+        "host-table-jar-verification.yml must gate manual workflow_dispatch runs explicitly"
+    )
+    assert "github.ref == 'refs/heads/main'" in reusable_if, (
+        "host-table-jar-verification.yml workflow_dispatch must be restricted to refs/heads/main"
+    )
     reusable_runs = job_runs(reusable_job)
     for marker in (
         "verifyReviewedCubismArtifacts",
@@ -979,6 +1002,22 @@ def check_host_table_jar_verification_gate(
         assert marker in reusable_runs, f"host-table-jar-verification.yml lost {marker}"
     assert "exit 1" in reusable_runs and "REQUIRE_TOKEN" in reusable_runs, (
         "host-table-jar-verification.yml must fail closed when require_token is true and token is missing"
+    )
+    for summary_marker in (
+        "GITHUB_STEP_SUMMARY",
+        "CUBISM_HOST_ARTIFACTS_TOKEN",
+        "turboism/cubism-host-artifacts",
+        "contents: read",
+        "gh workflow run host-table-jar-verification.yml --repo turboism/Turboism --ref main",
+    ):
+        assert summary_marker in reusable_runs, (
+            f"host-table-jar-verification.yml step summary guidance lost {summary_marker}"
+        )
+    assert 'test "$SOURCE_SHA" = "$GITHUB_SHA"' in reusable_runs, (
+        "host-table-jar-verification.yml must verify SOURCE_SHA matches GITHUB_SHA"
+    )
+    assert 'test "$(git rev-parse HEAD)" = "$SOURCE_SHA"' in reusable_runs, (
+        "host-table-jar-verification.yml must verify checked-out HEAD matches SOURCE_SHA"
     )
     assert any(
         step.get("uses", "").startswith("actions/checkout@")
@@ -2541,6 +2580,97 @@ def self_test_affected_selector() -> None:
         check_workflows.audit_workflow_text(good_release_yaml, ".github/workflows/release.yml")
         == []
     )
+
+    # Audit rule check: scripts/check-workflows.py must enforce single-writer setup-gradle cache governance.
+    setup_gradle_sha = "e8fca55a592a1b6a1217db26eec54c8faaf5aceb"
+    bad_non_allowlisted_writable_yaml = (
+        "jobs:\n"
+        "  release-gates:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+    )
+    non_allowlisted_violations = check_workflows.audit_workflow_text(
+        bad_non_allowlisted_writable_yaml, ".github/workflows/unified-channel-checks.yml"
+    )
+    assert any("cache-read-only: true" in v for v in non_allowlisted_violations), (
+        non_allowlisted_violations
+    )
+    good_non_allowlisted_readonly_yaml = bad_non_allowlisted_writable_yaml.replace(
+        "${{ github.ref != 'refs/heads/main' }}", "true"
+    )
+    assert (
+        check_workflows.audit_workflow_text(
+            good_non_allowlisted_readonly_yaml, ".github/workflows/unified-channel-checks.yml"
+        )
+        == []
+    )
+
+    bad_ci_other_job_yaml = (
+        "jobs:\n"
+        "  extra-job:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        f"      - uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+        "          cache-cleanup: on-success\n"
+    )
+    ci_other_job_violations = check_workflows.audit_workflow_text(
+        bad_ci_other_job_yaml, ".github/workflows/ci.yml"
+    )
+    assert any("cache-read-only: true" in v for v in ci_other_job_violations), (
+        ci_other_job_violations
+    )
+
+    bad_writer_missing_cleanup_yaml = (
+        "jobs:\n"
+        "  dev-check:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+    )
+    missing_cleanup_violations = check_workflows.audit_workflow_text(
+        bad_writer_missing_cleanup_yaml, ".github/workflows/ci.yml"
+    )
+    assert any("cache-cleanup" in v for v in missing_cleanup_violations), missing_cleanup_violations
+
+    bad_writer_unrestricted_write_yaml = (
+        "jobs:\n"
+        "  dev-check:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: false\n"
+        "          cache-cleanup: on-success\n"
+    )
+    unrestricted_write_violations = check_workflows.audit_workflow_text(
+        bad_writer_unrestricted_write_yaml, ".github/workflows/ci.yml"
+    )
+    assert any("refs/heads/main" in v for v in unrestricted_write_violations), (
+        unrestricted_write_violations
+    )
+
+    good_writer_yaml = (
+        "jobs:\n"
+        "  dev-check:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+        "          cache-cleanup: on-success\n"
+    )
+    assert check_workflows.audit_workflow_text(good_writer_yaml, ".github/workflows/ci.yml") == []
 
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
     runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))

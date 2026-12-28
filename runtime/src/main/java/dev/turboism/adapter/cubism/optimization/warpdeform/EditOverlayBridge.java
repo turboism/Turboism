@@ -12,10 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Properties;
-import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 
@@ -117,9 +113,8 @@ public final class EditOverlayBridge implements AutoCloseable {
             ThreadLocal.withInitial(() -> new float[CORNER_POSITION_FLOATS]);
     private static final ThreadLocal<float[]> WEIGHT_SCRATCH = new ThreadLocal<>();
 
-    private static final AtomicLong PREF_EPOCH = new AtomicLong();
-    private static final CopyOnWriteArraySet<EditOverlayBridge> LIVE_BRIDGES = new CopyOnWriteArraySet<>();
-    private static volatile boolean configuredDefault = true;
+    private static final WarpDeformBridgePreference PREFERENCE =
+            new WarpDeformBridgePreference(ENABLE_PROPERTY, WarpDeformEditTarget.ENABLE_PROPERTY);
 
     private final ClassLoader hostLoader;
     private final DrawHandles dh;
@@ -134,11 +129,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     private volatile MethodHandle meshRendererSetSortingLayer;
     private volatile MethodHandle meshRendererSetOrderInLayer;
 
-    private volatile boolean preferenceEnabled;
-    private volatile long lastObservedPrefEpoch = -1L;
-    private final AtomicBoolean active = new AtomicBoolean();
-    private final Map<String, Object> publishedSlots;
-    private Properties installedProperties;
+    private final WarpDeformBridgeLifecycle lifecycle;
 
     private final LongAdder cornerTriangleCalls = new LongAdder();
     private final LongAdder majorLinesCalls = new LongAdder();
@@ -150,24 +141,12 @@ public final class EditOverlayBridge implements AutoCloseable {
 
     /** Updates the default enable state used when explicit system properties are unset. */
     public static void setConfiguredDefault(final boolean enabled) {
-        configuredDefault = enabled;
-        PREF_EPOCH.incrementAndGet();
-        for (final EditOverlayBridge bridge : LIVE_BRIDGES) {
-            bridge.isOperational();
-        }
+        PREFERENCE.setConfiguredDefault(enabled);
     }
 
     /** Returns whether overlay elision is enabled by explicit property or configured default. */
     public static boolean enabledByPreference() {
-        final String own = System.getProperty(ENABLE_PROPERTY);
-        if (own != null) {
-            return Boolean.parseBoolean(own);
-        }
-        final String umbrella = System.getProperty(WarpDeformEditTarget.ENABLE_PROPERTY);
-        if (umbrella != null) {
-            return Boolean.parseBoolean(umbrella);
-        }
-        return configuredDefault;
+        return PREFERENCE.isEnabled();
     }
 
     /**
@@ -194,8 +173,8 @@ public final class EditOverlayBridge implements AutoCloseable {
         this.overlayOps = compiledOverlay != null ? compiledOverlay : new FallbackOverlayOps(dh);
         this.editOverlayCoordinator =
                 new EditOverlayElisionCoordinator(sharedHandles, latestCacheSupplier, fullArrayHashRecorder);
-        refreshPreferenceEnabled();
-        this.publishedSlots = buildSlotMap();
+        this.lifecycle =
+                new WarpDeformBridgeLifecycle(PREFERENCE, SLOT_PREFIX, ALREADY_INSTALLED_MESSAGE, buildSlotMap());
     }
 
     EditOverlayBridge(
@@ -207,34 +186,32 @@ public final class EditOverlayBridge implements AutoCloseable {
         this.dh = Objects.requireNonNull(drawHandles, "drawHandles");
         this.overlayOps = Objects.requireNonNull(overlayOps, "overlayOps");
         this.editOverlayCoordinator = overlayCoordinator;
-        refreshPreferenceEnabled();
-        this.publishedSlots = buildSlotMap();
+        this.lifecycle =
+                new WarpDeformBridgeLifecycle(PREFERENCE, SLOT_PREFIX, ALREADY_INSTALLED_MESSAGE, buildSlotMap());
     }
 
     EditOverlayBridge(final EditOverlayElisionCoordinator overlayCoordinator) throws ReflectiveOperationException {
+        this(overlayCoordinator, null);
+    }
+
+    EditOverlayBridge(final EditOverlayElisionCoordinator overlayCoordinator, final Runnable beforeActivate)
+            throws ReflectiveOperationException {
         this.hostLoader = null;
         this.dh = null;
         this.overlayOps = null;
         this.editOverlayCoordinator = overlayCoordinator;
-        refreshPreferenceEnabled();
-        this.publishedSlots = buildSlotMap();
+        this.lifecycle = new WarpDeformBridgeLifecycle(
+                PREFERENCE, SLOT_PREFIX, ALREADY_INSTALLED_MESSAGE, buildSlotMap(), beforeActivate, null);
     }
 
     /** Atomically publishes overlay callback slots into {@link System#getProperties()}. */
     public synchronized void install() {
-        if (active.get()) {
-            throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
-        }
-        installedProperties = WarpDeformSlotPublication.publish(publishedSlots, SLOT_PREFIX);
-        activate();
+        lifecycle.install();
     }
 
     @Override
     public synchronized void close() {
-        deactivate();
-        WarpDeformSlotPublication.withdraw(installedProperties, publishedSlots);
-        installedProperties = null;
-        clearCaches();
+        lifecycle.close(this::clearCaches);
     }
 
     /** Returns immutable telemetry counters for overlay elision and draw upload caching. */
@@ -289,18 +266,15 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     Map<String, Object> slots() {
-        return publishedSlots;
+        return lifecycle.slots();
     }
 
     void activate() {
-        refreshPreferenceEnabled();
-        active.set(true);
-        LIVE_BRIDGES.add(this);
+        lifecycle.activate();
     }
 
     void deactivate() {
-        LIVE_BRIDGES.remove(this);
-        active.set(false);
+        lifecycle.deactivate();
     }
 
     void clearCaches() {
@@ -316,15 +290,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     boolean isOperational() {
-        if (lastObservedPrefEpoch != PREF_EPOCH.get()) {
-            refreshPreferenceEnabled();
-        }
-        return active.get() && preferenceEnabled;
-    }
-
-    private void refreshPreferenceEnabled() {
-        lastObservedPrefEpoch = PREF_EPOCH.get();
-        preferenceEnabled = enabledByPreference();
+        return lifecycle.isOperational();
     }
 
     private Map<String, Object> buildSlotMap() throws ReflectiveOperationException {
@@ -472,7 +438,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     private boolean tryElideLegacyDeformerOverlay(final Object viewOverlay) {
-        refreshPreferenceEnabled();
+        lifecycle.refreshPreferenceEnabled();
         if (!isOperational() || editOverlayCoordinator == null) {
             return false;
         }
@@ -487,7 +453,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     private boolean tryElideSelectionDraw(final Object viewHolder) {
-        refreshPreferenceEnabled();
+        lifecycle.refreshPreferenceEnabled();
         if (!isOperational() || editOverlayCoordinator == null) {
             return false;
         }

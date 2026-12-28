@@ -1081,13 +1081,15 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final PanelMaterial panel,
             final dev.turboism.ui.action.EditorUiActionRouter actionRouter,
             final java.util.function.Supplier<java.util.Locale> locale,
+            final dev.turboism.ui.toolbar.ProjectFileCompletionSource projectFileLifecycle,
             final RuntimeHostAdapters adapters) {
         if (panel == null || actionRouter == null) {
             return adapters;
         }
         return RuntimeHostAdapters.withRecentProjectBoard(
                 adapters,
-                new dev.turboism.ui.panel.RecentProjectBoardHostOperations(panel.resolver(), actionRouter, locale));
+                new dev.turboism.ui.panel.RecentProjectBoardHostOperations(
+                        panel.resolver(), actionRouter, locale, projectFileLifecycle));
     }
 
     private HostAdapterConnection connection(
@@ -1164,7 +1166,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 panelOperations.bindViewStateAdapterFactory(paletteFilterHost::createViewStateAdapter);
             }
             final RuntimeHostAdapters adaptersWithBoard =
-                    boardHost(panel, editorUiActionRouter, effectiveLocale, installedAdapters);
+                    boardHost(panel, editorUiActionRouter, effectiveLocale, projectFileLifecycle, installedAdapters);
             final RuntimeHostAdapters adaptersWithFlyout = panelOperations == null
                     ? adaptersWithBoard
                     : RuntimeHostAdapters.withPaletteFlyout(adaptersWithBoard, panelOperations);

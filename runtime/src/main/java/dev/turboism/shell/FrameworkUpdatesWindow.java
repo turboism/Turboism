@@ -619,7 +619,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 window.setContentPane(content);
                 // Interior panels shrink before the window does, so the footer buttons stay reachable
                 // on displays whose usable height is smaller than the content's preferred height.
-                final java.awt.Rectangle usable = CoreDialogs.usableBounds();
+                final java.awt.Rectangle usable = CoreDialogs.usableBounds(window);
                 window.setMinimumSize(new Dimension(Math.min(900, usable.width), Math.min(420, usable.height)));
             }
         }
