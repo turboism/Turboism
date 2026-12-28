@@ -34,6 +34,7 @@
       "sortingInfoOwner": "com/live2d/graphics3d/component/a/b",
       "shaderDefaultMethod": "a",
       "getSortingInfoDescriptor": "(Lcom/live2d/graphics3d/GCamera;)Lcom/live2d/graphics3d/component/a/b;",
+      "getSortingLayerDescriptor": "()Lcom/live2d/graphics3d/component/a/c;",
       "fieldDebugFlagD": "d",
       "fieldRenderersH": "h",
       "rootEntityGetterMethod": "a",

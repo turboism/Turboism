@@ -8,24 +8,51 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.bootstrap.contributor.AtlasCacheReuseHookContributor;
 import dev.turboism.bootstrap.contributor.AtlasTileBboxHookContributor;
+import dev.turboism.bootstrap.contributor.AutoMeshGuardHookContributor;
+import dev.turboism.bootstrap.contributor.BoundingBoxOverlayHookContributor;
+import dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor;
 import dev.turboism.bootstrap.contributor.DeformerColorHookContributor;
 import dev.turboism.bootstrap.contributor.DeformerTreeCustomObjectHookContributor;
+import dev.turboism.bootstrap.contributor.DockTabPopupHookContributor;
 import dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor;
+import dev.turboism.bootstrap.contributor.ExportSettingsHookContributor;
+import dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor;
+import dev.turboism.bootstrap.contributor.FileChooserHistoryHookContributor;
+import dev.turboism.bootstrap.contributor.FloatingFrameDisposeHookContributor;
+import dev.turboism.bootstrap.contributor.FloatingTabCloseHookContributor;
+import dev.turboism.bootstrap.contributor.FpsHookContributor;
+import dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor;
 import dev.turboism.bootstrap.contributor.MeshEditAccelerationHookContributor;
+import dev.turboism.bootstrap.contributor.MeshInterpolationHookContributor;
+import dev.turboism.bootstrap.contributor.MeshMirrorHookContributor;
+import dev.turboism.bootstrap.contributor.MeshToolSessionHookContributor;
 import dev.turboism.bootstrap.contributor.MeshTriangulationHashHookContributor;
 import dev.turboism.bootstrap.contributor.MirrorSyncHookContributor;
 import dev.turboism.bootstrap.contributor.ModelOpenAccelerationHookContributor;
+import dev.turboism.bootstrap.contributor.ModelingGuideHookContributor;
+import dev.turboism.bootstrap.contributor.ModelingToolHookContributor;
 import dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor;
 import dev.turboism.bootstrap.contributor.NativeUndoManagerHookContributor;
+import dev.turboism.bootstrap.contributor.ObjectContextMenuHookContributor;
+import dev.turboism.bootstrap.contributor.OwPreviewCallbackHookContributor;
+import dev.turboism.bootstrap.contributor.ParameterHookContributor;
 import dev.turboism.bootstrap.contributor.PartsTreeCustomObjectHookContributor;
+import dev.turboism.bootstrap.contributor.PerformanceProbeHookContributor;
+import dev.turboism.bootstrap.contributor.PhysicsEditorHookContributor;
+import dev.turboism.bootstrap.contributor.PhysicsOpenHookContributor;
+import dev.turboism.bootstrap.contributor.ProjectLifecycleHookContributor;
 import dev.turboism.bootstrap.contributor.RuntimeExportAccelerationHookContributor;
+import dev.turboism.bootstrap.contributor.ShaderUniformHookContributor;
 import dev.turboism.bootstrap.contributor.SlidableIntDragHookContributor;
 import dev.turboism.bootstrap.contributor.SwingUndoHookContributor;
+import dev.turboism.bootstrap.contributor.TemporaryDeformHookContributor;
 import dev.turboism.bootstrap.contributor.TextureAtlasAutoLayoutHookContributor;
 import dev.turboism.bootstrap.contributor.TextureAtlasDataModelHookContributor;
 import dev.turboism.bootstrap.contributor.TextureAtlasLoadingHookContributor;
 import dev.turboism.bootstrap.contributor.TriangulationEdgeIndexHookContributor;
 import dev.turboism.bootstrap.contributor.TriangulationSpatialIndexHookContributor;
+import dev.turboism.bootstrap.contributor.WarpAltMirrorHookContributor;
+import dev.turboism.bootstrap.installer.VerifiedModelUpdateSkipInstaller;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -323,7 +350,7 @@ final class HookManifestTest {
 
     @Test
     void duplicateEntryFailsClosed() {
-        final String entry = "dev.turboism.bootstrap.FpsHookContributor";
+        final String entry = "dev.turboism.bootstrap.contributor.FpsHookContributor";
         final HookManifest.HookManifestException failure = assertThrows(
                 HookManifest.HookManifestException.class, () -> HookManifest.load(manifest(entry + "\n" + entry)));
         assertTrue(failure.getMessage().contains("duplicate entry"), failure.getMessage());

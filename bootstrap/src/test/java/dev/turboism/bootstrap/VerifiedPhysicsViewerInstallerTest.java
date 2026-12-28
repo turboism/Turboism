@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge;
 import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerTarget;
+import dev.turboism.bootstrap.installer.VerifiedPhysicsViewerInstaller;
+import dev.turboism.bootstrap.installer.VerifiedWarpDeformEditAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;

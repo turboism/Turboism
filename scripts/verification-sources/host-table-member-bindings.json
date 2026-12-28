@@ -4133,10 +4133,20 @@
         "memberKind": "field",
         "descriptor": "Z"
       },
+      "timelineFrameMethod": {
+        "owner": "@cubism.doc.animation.movie.core.b",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
       "trackContextEnabledMethod": {
         "owner": "@cubism.doc.animation.movie.track.context",
         "memberKind": "method",
         "descriptor": "()Z"
+      },
+      "utilsSceneMethod": {
+        "owner": "@cubism.view.palette.timeline.utils",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;"
       }
     },
     "animation-baking.json": {
@@ -7684,6 +7694,9 @@
       }
     },
     "model-update-skip.json": {
+      "hasConflictHints": {
+        "kind": "literal"
+      },
       "hasExternalApp": {
         "kind": "literal"
       }
@@ -15090,8 +15103,28 @@
       "expectedSites": {
         "kind": "literal"
       },
+      "hasAliasRelativeDrawOrder": {
+        "kind": "literal"
+      },
+      "hasIgnoreGroupRenderer": {
+        "kind": "literal"
+      },
+      "hasPartRelativeDrawOrder": {
+        "kind": "literal"
+      },
       "hasRecursiveTraverseMethod": {
         "kind": "literal"
+      },
+      "matrixValuesDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "matrixValuesMethod": {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "memberKind": "method",
+        "descriptor": "@value:matrixValuesDescriptor"
+      },
+      "sortingLayerType": {
+        "kind": "non_host_descriptor"
       }
     },
     "scene-table.json": {
@@ -15399,6 +15432,45 @@
       }
     },
     "warp-deform-edit-acceleration.json": {
+      "actionLegacyHelperFieldName": {
+        "owner": "@cubism.view.context.action.z.c",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/view/context/action/z$c;",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "owner": "@cubism.view.context.action.y.d",
+            "descriptor": "Lcom/live2d/cubism/view/context/action/y$d;"
+          }
+        }
+      },
+      "actionLegacyHelperMethodName": {
+        "owner": "@cubism.view.context.action.z.c",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
+        "overrides": {
+          "5.0.00..5.2.03": {
+            "owner": "@cubism.view.context.action.y.d"
+          }
+        }
+      },
+      "actionLegacySampleMethodName": {
+        "owner": "@cubism.view.context.action.actionLegacyTransformFloats",
+        "memberKind": "method",
+        "descriptor": "(IFLcom/live2d/cubism/view/context/actionManager/aG;)F"
+      },
+      "actionOffsetFieldName": {
+        "owner": "@cubism.view.context.action.a",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/view/context/action/a$a;"
+      },
+      "actionOffsetGetterDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "actionOffsetGetterName": {
+        "owner": "@cubism.view.context.action.a.a",
+        "memberKind": "method",
+        "descriptor": "()[F"
+      },
       "legacyOverlayModel": {
         "kind": "literal"
       },

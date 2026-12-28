@@ -533,15 +533,8 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                 }
                 if (isRepaintSuppressionMethod(owner, name, descriptor)) {
                     sites[0]++;
-                    if (AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER.equals(owner)) {
-                        return new RepaintSuppressionVisitor(
-                                delegate,
-                                classVersion,
-                                owner,
-                                AnimationBakingTarget.VIEWPORT_CANVAS_FIELD,
-                                AnimationBakingTarget.VIEWPORT_CANVAS_FIELD_DESCRIPTOR);
-                    }
-                    return new RepaintSuppressionVisitor(delegate, classVersion);
+                    return new RepaintSuppressionVisitor(
+                            delegate, classVersion, AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER.equals(owner));
                 }
                 if (isFormAnimationMethod(owner, name)) {
                     sites[0]++;
@@ -811,25 +804,12 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
     /** Prepends a repaint suppression early-return guard to a void UI paint/display method. */
     private static final class RepaintSuppressionVisitor extends MethodVisitor {
         private final int classVersion;
-        private final String fieldOwner;
-        private final String fieldName;
-        private final String fieldDescriptor;
+        private final boolean readViewportCanvas;
 
-        RepaintSuppressionVisitor(final MethodVisitor mv, final int classVersion) {
-            this(mv, classVersion, null, null, null);
-        }
-
-        RepaintSuppressionVisitor(
-                final MethodVisitor mv,
-                final int classVersion,
-                final String fieldOwner,
-                final String fieldName,
-                final String fieldDescriptor) {
+        RepaintSuppressionVisitor(final MethodVisitor mv, final int classVersion, final boolean readViewportCanvas) {
             super(Opcodes.ASM9, mv);
             this.classVersion = classVersion;
-            this.fieldOwner = fieldOwner;
-            this.fieldName = fieldName;
-            this.fieldDescriptor = fieldDescriptor;
+            this.readViewportCanvas = readViewportCanvas;
         }
 
         @Override
@@ -840,8 +820,12 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             SlotBridgeEmitter.emitPredicateConsult(
                     mv, classVersion, AnimationBakingBridge.SLOT_SUPPRESS_REPAINT, fallback);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
-            if (fieldOwner != null) {
-                mv.visitFieldInsn(Opcodes.GETFIELD, fieldOwner, fieldName, fieldDescriptor);
+            if (readViewportCanvas) {
+                mv.visitFieldInsn(
+                        Opcodes.GETFIELD,
+                        AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER,
+                        AnimationBakingTarget.VIEWPORT_CANVAS_FIELD,
+                        AnimationBakingTarget.VIEWPORT_CANVAS_FIELD_DESCRIPTOR);
             }
             SlotBridgeEmitter.emitTest(mv);
             mv.visitJumpInsn(Opcodes.IFEQ, proceed);

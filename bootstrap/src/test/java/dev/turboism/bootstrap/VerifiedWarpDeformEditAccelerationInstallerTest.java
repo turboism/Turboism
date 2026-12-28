@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBridge;
+import dev.turboism.bootstrap.installer.VerifiedWarpDeformEditAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;
