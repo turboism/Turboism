@@ -25,9 +25,7 @@ public final class AcpSlashCommands {
     private static final String PREFIX = "/";
     private static final String CAPTION = "composer.command-completion";
     private static final String SPACE = " ";
-    private static final Pattern NAME = Pattern.compile("/?[\\p{L}\\p{N}_.:-][\\p{L}\\p{N}_.:/-]{0,127}");
     private static final Pattern ARGUMENT = Pattern.compile("(?U)\\s");
-    private static final int MAX_COMMANDS = 512;
     private static final int FIRST = 0;
     private static final int STEP = 1;
     private static final int MAX_ROWS = 7;

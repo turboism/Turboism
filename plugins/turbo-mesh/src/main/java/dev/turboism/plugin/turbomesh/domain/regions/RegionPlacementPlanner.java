@@ -196,7 +196,7 @@ public final class RegionPlacementPlanner {
         }
         checkCancelled(cancelled);
         final SiteGraph graph = new SiteGraph();
-        for (final BoundaryPath path : PolylineNoder.node(borders)) {
+        for (final BoundaryPath path : PolylineNoder.node(borders, cancelled)) {
             graph.addPath(path.line(), path.role());
         }
         graph.sealBoundary();

@@ -189,14 +189,7 @@ final class EditorAuthoringScope {
 
     void runAfterCommit() {
         for (final EditorUndoContribution contribution : List.copyOf(contributions)) {
-            try {
-                contribution.afterCommit().run();
-            } catch (RuntimeException failure) {
-                dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                        "authoring-transaction",
-                        "Post-commit callback failed safely for " + contribution.operationId(),
-                        failure);
-            }
+            contribution.runAfterCommitSafely();
         }
     }
 }
