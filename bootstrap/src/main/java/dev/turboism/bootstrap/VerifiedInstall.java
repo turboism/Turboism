@@ -350,13 +350,13 @@ final class VerifiedInstall<T> implements AutoCloseable {
         }
         // A target may declare no class of its own: a guard transformer observes the classes it is
         // asked about, so it is registered without joining the retransformation set.
-        final List<Class<?>> targets = new ArrayList<>();
+        final Set<Class<?>> distinctTargets = new LinkedHashSet<>();
         for (final WeaveTarget target : registered) {
             if (target.type() != null) {
-                targets.add(target.type());
+                distinctTargets.add(target.type());
             }
         }
-        return targets;
+        return new ArrayList<>(distinctTargets);
     }
 
     /** Verifies every target's weave proof and confirms post-weave effects after retransformation. */

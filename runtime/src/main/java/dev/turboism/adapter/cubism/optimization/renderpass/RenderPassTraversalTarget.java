@@ -33,6 +33,11 @@ public record RenderPassTraversalTarget(
         String renderImplDescriptor,
         String shaderHelperOwner,
         boolean hasRecursiveTraverseMethod,
+        boolean hasIgnoreGroupRenderer,
+        boolean hasPartRelativeDrawOrder,
+        String matrixValuesMethod,
+        String matrixValuesDescriptor,
+        String sortingLayerType,
         int expectedSites) {
 
     /** Target-class table resource base name under {@code target-classes/}. */
@@ -53,6 +58,21 @@ public record RenderPassTraversalTarget(
     /** Table flag id stating whether traversal recurses through its own method. */
     private static final String HAS_RECURSIVE_TRAVERSE_METHOD_FLAG = "hasRecursiveTraverseMethod";
 
+    /** Table flag id stating whether {@code GEntity.setIgnoreGroupRenderer} exists. */
+    private static final String HAS_IGNORE_GROUP_RENDERER_FLAG = "hasIgnoreGroupRenderer";
+
+    /** Table flag id stating whether {@code CPart.setRelativeDrawOrder} exists. */
+    private static final String HAS_PART_RELATIVE_DRAW_ORDER_FLAG = "hasPartRelativeDrawOrder";
+
+    /** Table value id naming {@code GMatrix44}'s float-array getter method. */
+    private static final String MATRIX_VALUES_METHOD_VALUE = "matrixValuesMethod";
+
+    /** Table value id naming {@code GMatrix44}'s float-array getter descriptor. */
+    private static final String MATRIX_VALUES_DESCRIPTOR_VALUE = "matrixValuesDescriptor";
+
+    /** Table value id naming {@code AGRenderer.setSortingLayer}'s parameter type descriptor. */
+    private static final String SORTING_LAYER_TYPE_VALUE = "sortingLayerType";
+
     /** Table value id naming the proven rewrite-site count. */
     private static final String EXPECTED_SITES_VALUE = "expectedSites";
 
@@ -72,11 +92,26 @@ public record RenderPassTraversalTarget(
     /** Child collection owner exposing the backing {@code java.util.List}. */
     public static final String ENTITIES_OWNER = "com/live2d/graphics3d/entity/Entities";
 
+    /** Base component owner exposing {@code setEnabled(Z)V}. */
+    public static final String COMPONENT_OWNER = "com/live2d/graphics3d/component/GComponent";
+
     /** Base renderer component owner. */
     public static final String RENDERER_OWNER = "com/live2d/graphics3d/component/AGRenderer";
 
     /** Group renderer component owner. */
     public static final String GROUP_RENDERER_OWNER = "com/live2d/graphics3d/component/GGroupRenderer";
+
+    /** Drawable model component owner exposing {@code setRelativeDrawOrder(I)V}. */
+    public static final String DRAWABLE_OWNER = "com/live2d/cubism/doc/model/drawable/ACDrawable";
+
+    /** Part model component owner exposing {@code setRelativeDrawOrder(I)V} on Cubism 5.3.x. */
+    public static final String PART_OWNER = "com/live2d/cubism/doc/model/parts/CPart";
+
+    /** Camera owner exposing projection and world-to-camera matrices. */
+    public static final String CAMERA_OWNER = "com/live2d/graphics3d/GCamera";
+
+    /** 4x4 matrix owner exposing its backing {@code float[]}. */
+    public static final String MATRIX_OWNER = "com/live2d/graphics3d/type/GMatrix44";
 
     /** Concrete {@code ArrayList} subclass used for the render list field. */
     public static final String CARRAY_LIST_OWNER = "com/live2d/type/CArrayList";
@@ -124,6 +159,9 @@ public record RenderPassTraversalTarget(
     private static final String GET_LIST_DESCRIPTOR = "()Ljava/util/List;";
     private static final String GET_SORTING_INFO_METHOD = "getSortingInfo";
     private static final String GET_SORTING_INFO_DESCRIPTOR = OptimizationRenderHostNames.GET_SORTING_INFO_DESCRIPTOR;
+    private static final String GET_PROJECTION_MATRIX_METHOD = "getProjectionMatrix";
+    private static final String GET_WORLD_TO_CAMERA_MATRIX_METHOD = "getWorldToCameraMatrix";
+    private static final String MATRIX_GETTER_DESCRIPTOR = "()Lcom/live2d/graphics3d/type/GMatrix44;";
 
     /** Validates non-null metadata fields. */
     public RenderPassTraversalTarget {
@@ -132,6 +170,9 @@ public record RenderPassTraversalTarget(
         Objects.requireNonNull(renderSystemOwner, "renderSystemOwner");
         Objects.requireNonNull(renderImplDescriptor, "renderImplDescriptor");
         Objects.requireNonNull(shaderHelperOwner, "shaderHelperOwner");
+        Objects.requireNonNull(matrixValuesMethod, "matrixValuesMethod");
+        Objects.requireNonNull(matrixValuesDescriptor, "matrixValuesDescriptor");
+        Objects.requireNonNull(sortingLayerType, "sortingLayerType");
         if (expectedSites <= 0) {
             throw new IllegalArgumentException("expectedSites must be positive: " + expectedSites);
         }
@@ -192,6 +233,9 @@ public record RenderPassTraversalTarget(
         deps.add(new Dep(ENTITIES_OWNER, GET_LIST_METHOD, GET_LIST_DESCRIPTOR));
         deps.add(new Dep(RENDERER_OWNER, GET_ENABLED_METHOD, BOOLEAN_GETTER_DESCRIPTOR));
         deps.add(new Dep(RENDERER_OWNER, GET_SORTING_INFO_METHOD, GET_SORTING_INFO_DESCRIPTOR));
+        deps.add(new Dep(CAMERA_OWNER, GET_PROJECTION_MATRIX_METHOD, MATRIX_GETTER_DESCRIPTOR));
+        deps.add(new Dep(CAMERA_OWNER, GET_WORLD_TO_CAMERA_MATRIX_METHOD, MATRIX_GETTER_DESCRIPTOR));
+        deps.add(new Dep(MATRIX_OWNER, matrixValuesMethod, matrixValuesDescriptor));
         if (hasRecursiveTraverseMethod) {
             deps.add(new Dep(ENTITY_OWNER, GET_IGNORE_GROUP_METHOD, BOOLEAN_GETTER_DESCRIPTOR));
         }
@@ -209,6 +253,14 @@ public record RenderPassTraversalTarget(
         final String renderSystemOwner = TargetClassTable.value(TARGET_TABLE, version, RENDER_SYSTEM_OWNER_VALUE);
         final String renderImplDescriptor = TargetClassTable.value(TARGET_TABLE, version, RENDER_IMPL_DESCRIPTOR_VALUE);
         final String shaderHelperOwner = TargetClassTable.value(TARGET_TABLE, version, SHADER_HELPER_OWNER_VALUE);
+        final boolean hasIgnoreGroupRenderer =
+                TargetClassTable.flag(TARGET_TABLE, version, HAS_IGNORE_GROUP_RENDERER_FLAG);
+        final boolean hasPartRelativeDrawOrder =
+                TargetClassTable.flag(TARGET_TABLE, version, HAS_PART_RELATIVE_DRAW_ORDER_FLAG);
+        final String matrixValuesMethod = TargetClassTable.value(TARGET_TABLE, version, MATRIX_VALUES_METHOD_VALUE);
+        final String matrixValuesDescriptor =
+                TargetClassTable.value(TARGET_TABLE, version, MATRIX_VALUES_DESCRIPTOR_VALUE);
+        final String sortingLayerType = TargetClassTable.value(TARGET_TABLE, version, SORTING_LAYER_TYPE_VALUE);
         final int expectedSites = Integer.parseInt(TargetClassTable.value(TARGET_TABLE, version, EXPECTED_SITES_VALUE));
         if (!TargetClassTable.classes(TARGET_TABLE, version).contains(renderSystemOwner)) {
             throw new IllegalStateException("target class table '" + TARGET_TABLE + "' scopes no render system '"
@@ -229,6 +281,11 @@ public record RenderPassTraversalTarget(
                 renderImplDescriptor,
                 shaderHelperOwner,
                 TargetClassTable.flag(TARGET_TABLE, version, HAS_RECURSIVE_TRAVERSE_METHOD_FLAG),
+                hasIgnoreGroupRenderer,
+                hasPartRelativeDrawOrder,
+                matrixValuesMethod,
+                matrixValuesDescriptor,
+                sortingLayerType,
                 expectedSites);
     }
 
