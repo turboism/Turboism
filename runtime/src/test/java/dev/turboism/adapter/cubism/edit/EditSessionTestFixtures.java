@@ -892,6 +892,7 @@ final class EditSessionTestFixtures {
             on(
                     "cubism.editor-model.art-path-source.line-alignment",
                     (t, a) -> dev.turboism.sdk.cubism.model.ArtPathLineAlignment.CENTER);
+            on("cubism.editor-model.art-path-source.div-num", (t, a) -> 20);
             on("cubism.editor-model.art-path-source.color-composition", (t, a) -> ((HostSource) t).colorBlend);
             on("cubism.editor-model.art-path-source.user-data", (t, a) -> ((ArtPathSource) t).userData);
             on("cubism.editor-model.art-path-source.default-key-form", (t, a) -> ((ArtPathSource) t).form);

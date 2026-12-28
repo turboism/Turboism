@@ -562,6 +562,7 @@ public final class McpArtPathDomain {
                 "brushGuid",
                 "curveType",
                 "lineAlignment",
+                "divNum",
                 "parent",
                 "expectedState");
         final Context beforeContext = context();
@@ -574,9 +575,10 @@ public final class McpArtPathDomain {
         final Optional<String> brushGuid = McpToolArgParsers.optionalBoundedString(arguments, "brushGuid", 1, 256);
         final Optional<String> curveType = McpToolArgParsers.optionalBoundedString(arguments, "curveType", 1, 64);
         final Optional<ArtPathLineAlignment> lineAlignment = parseOptionalLineAlignment(arguments);
+        final Optional<Integer> divNum = parseOptionalDivNum(arguments);
         final Optional<ModelObjectReference> parent = parseOptionalParentReference(arguments.get("parent"));
         final ArtPathGeometry geometry =
-                new ArtPathGeometry(controlPoints, closed, brushGuid, curveType, lineAlignment);
+                new ArtPathGeometry(controlPoints, closed, brushGuid, curveType, lineAlignment, divNum);
         final ArtPath created = beforeContext.artPaths().create(name, parent, geometry);
         final Context afterContext = context();
         final Map<String, Object> after = artPath(afterContext.artPaths().find(created.id()));
@@ -593,6 +595,7 @@ public final class McpArtPathDomain {
                 "closed",
                 "curveType",
                 "lineAlignment",
+                "divNum",
                 "clippingMaskIds",
                 "invertClippingMask",
                 "expectedState");
@@ -605,6 +608,7 @@ public final class McpArtPathDomain {
                 : null;
         final ArtPathLineAlignment lineAlignment =
                 arguments.containsKey("lineAlignment") ? parseLineAlignment(arguments.get("lineAlignment")) : null;
+        final Integer divNum = parseOptionalDivNum(arguments).orElse(null);
         final List<ArtMeshId> clippingMaskIds = arguments.containsKey("clippingMaskIds")
                 ? parseClippingMaskIds(arguments.get("clippingMaskIds"))
                 : null;
@@ -615,10 +619,11 @@ public final class McpArtPathDomain {
                 && closed == null
                 && curveType == null
                 && lineAlignment == null
+                && divNum == null
                 && clippingMaskIds == null
                 && invertClippingMask == null) {
             throw new IllegalArgumentException(
-                    "set_geometry requires at least one of controlPoints, closed, curveType, lineAlignment, "
+                    "set_geometry requires at least one of controlPoints, closed, curveType, lineAlignment, divNum, "
                             + "clippingMaskIds, or invertClippingMask");
         }
         return mutate(arguments, "set_geometry", requiredString(arguments, "id"), (model, value) -> {
@@ -626,6 +631,7 @@ public final class McpArtPathDomain {
             if (closed != null) value.setClosed(closed);
             if (curveType != null) value.setCurveType(curveType);
             if (lineAlignment != null) value.setLineAlignment(lineAlignment);
+            if (divNum != null) value.setDivNum(divNum);
             if (clippingMaskIds != null) value.setClippingMaskIds(clippingMaskIds);
             if (invertClippingMask != null) value.setInvertClippingMask(invertClippingMask);
         });
@@ -704,6 +710,7 @@ public final class McpArtPathDomain {
                 "screenColor",
                 "userData",
                 "lineAlignment",
+                "divNum",
                 "expectedState");
         final Float opacity = arguments.containsKey("opacity")
                 ? McpToolArgParsers.requiredFloat(arguments, "opacity", 0.0F, 1.0F)
@@ -730,6 +737,7 @@ public final class McpArtPathDomain {
         final String userData = hasUserData ? parseNullableUserData(arguments.get("userData")) : null;
         final ArtPathLineAlignment lineAlignment =
                 arguments.containsKey("lineAlignment") ? parseLineAlignment(arguments.get("lineAlignment")) : null;
+        final Integer divNum = parseOptionalDivNum(arguments).orElse(null);
         if (opacity == null
                 && drawOrder == null
                 && visible == null
@@ -739,10 +747,11 @@ public final class McpArtPathDomain {
                 && multiplyColor == null
                 && screenColor == null
                 && !hasUserData
-                && lineAlignment == null) {
+                && lineAlignment == null
+                && divNum == null) {
             throw new IllegalArgumentException(
                     "edit requires at least one of opacity, drawOrder, visible, locked, parent, "
-                            + "colorComposition, multiplyColor, screenColor, userData, or lineAlignment");
+                            + "colorComposition, multiplyColor, screenColor, userData, lineAlignment, or divNum");
         }
         final String parentKind =
                 parent == null ? null : requiredString(parent, "kind").toLowerCase(Locale.ROOT);
@@ -767,6 +776,7 @@ public final class McpArtPathDomain {
             if (screenColor != null) value.setScreenColor(screenColor);
             if (hasUserData) value.setUserData(userData);
             if (lineAlignment != null) value.setLineAlignment(lineAlignment);
+            if (divNum != null) value.setDivNum(divNum);
             if (parentKind != null) {
                 if ("part".equals(parentKind)) {
                     final Part targetPart = model.parts().find(new PartId(parentId));
@@ -1032,6 +1042,13 @@ public final class McpArtPathDomain {
                 density, List.copyOf(atlasSizeInfo), List.copyOf(atlasUvInfo), useTextureMagnification);
     }
 
+    static Optional<Integer> parseOptionalDivNum(final Map<String, Object> arguments) {
+        if (!arguments.containsKey("divNum")) {
+            return Optional.empty();
+        }
+        return Optional.of(McpToolArgParsers.requiredInt(arguments, "divNum", 1, 200));
+    }
+
     private static Optional<ArtPathLineAlignment> parseOptionalLineAlignment(final Map<String, Object> arguments) {
         if (!arguments.containsKey("lineAlignment") || arguments.get("lineAlignment") == null) {
             return Optional.empty();
@@ -1230,7 +1247,8 @@ public final class McpArtPathDomain {
                 optionalAttribute(checked::multiplyColor),
                 optionalAttribute(checked::screenColor),
                 optionalAttribute(checked::userData),
-                optionalAttribute(() -> checked.lineAlignment().orElse(null)));
+                optionalAttribute(() -> checked.lineAlignment().orElse(null)),
+                optionalAttribute(checked::divNum));
     }
 
     private static <T> Optional<T> optionalAttribute(final java.util.function.Supplier<T> supplier) {
@@ -1278,6 +1296,7 @@ public final class McpArtPathDomain {
                 entry("brushGuid", data.brushGuid().orElse(null)),
                 entry("curveType", data.curveType().orElse(null)),
                 entry("lineAlignment", data.lineAlignment().map(Enum::name).orElse(null)),
+                entry("divNum", data.divNum().orElse(null)),
                 entry("controlPointCount", data.controlPointCount()),
                 entry("controlPoints", controlPoints),
                 entry("closed", checked.closed()),
@@ -1544,6 +1563,15 @@ public final class McpArtPathDomain {
                                                 enumSchema(
                                                         "ArtPath line alignment (create, set_geometry, or edit).",
                                                         LINE_ALIGNMENT_NAMES)),
+                                        entry(
+                                                "divNum",
+                                                linked(
+                                                        entry("type", "integer"),
+                                                        entry("minimum", 1),
+                                                        entry("maximum", 200),
+                                                        entry(
+                                                                "description",
+                                                                "ArtPath curve subdivision density in [1, 200] (create, set_geometry, or edit)."))),
                                         entry(
                                                 "widthCoefficient",
                                                 linked(
@@ -1854,6 +1882,7 @@ public final class McpArtPathDomain {
                         entry("brushGuid", nullableString()),
                         entry("curveType", nullableString()),
                         entry("lineAlignment", nullable(enumSchema(LINE_ALIGNMENT_NAMES))),
+                        entry("divNum", nullable(integerSchema())),
                         entry("controlPointCount", nonNegativeInteger()),
                         entry("controlPoints", array(controlPointSchema())),
                         entry("closed", booleanSchema()),
@@ -1880,6 +1909,7 @@ public final class McpArtPathDomain {
                         "brushGuid",
                         "curveType",
                         "lineAlignment",
+                        "divNum",
                         "controlPointCount",
                         "controlPoints",
                         "closed",

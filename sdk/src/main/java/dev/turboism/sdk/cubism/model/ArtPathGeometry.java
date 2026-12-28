@@ -13,6 +13,7 @@ import java.util.Optional;
  * @param brushGuid optional brush GUID to assign
  * @param curveType optional curve algorithm name
  * @param lineAlignment optional stroke alignment relative to the curve
+ * @param divNum optional curve subdivision density in {@code [1, 200]}
  */
 @CubismEditor(from = "5.0.00")
 public record ArtPathGeometry(
@@ -20,7 +21,8 @@ public record ArtPathGeometry(
         boolean closed,
         Optional<String> brushGuid,
         Optional<String> curveType,
-        Optional<ArtPathLineAlignment> lineAlignment) {
+        Optional<ArtPathLineAlignment> lineAlignment,
+        Optional<Integer> divNum) {
 
     /**
      * Validates and defensively copies the ArtPath geometry fields.
@@ -30,6 +32,7 @@ public record ArtPathGeometry(
      * @param brushGuid optional brush GUID to assign
      * @param curveType optional curve algorithm name
      * @param lineAlignment optional stroke alignment relative to the curve
+     * @param divNum optional curve subdivision density in {@code [1, 200]}
      */
     public ArtPathGeometry {
         controlPoints = copyPoints(controlPoints);
@@ -39,10 +42,35 @@ public record ArtPathGeometry(
         brushGuid = normalizeOptional(brushGuid, "brushGuid");
         curveType = normalizeOptional(curveType, "curveType");
         Objects.requireNonNull(lineAlignment, "lineAlignment");
+        Objects.requireNonNull(divNum, "divNum");
+        if (divNum.isPresent()) {
+            final int value = divNum.orElseThrow();
+            if (value < 1 || value > 200) {
+                throw new IllegalArgumentException("divNum must be in [1, 200], got: " + value);
+            }
+        }
     }
 
     /**
-     * Compatibility constructor without an explicit line alignment.
+     * Compatibility constructor without an explicit subdivision density.
+     *
+     * @param controlPoints non-empty ordered list of control points
+     * @param closed whether the curve is closed
+     * @param brushGuid optional brush GUID to assign
+     * @param curveType optional curve algorithm name
+     * @param lineAlignment optional stroke alignment relative to the curve
+     */
+    public ArtPathGeometry(
+            final List<ArtPathPoint> controlPoints,
+            final boolean closed,
+            final Optional<String> brushGuid,
+            final Optional<String> curveType,
+            final Optional<ArtPathLineAlignment> lineAlignment) {
+        this(controlPoints, closed, brushGuid, curveType, lineAlignment, Optional.empty());
+    }
+
+    /**
+     * Compatibility constructor without an explicit line alignment or subdivision density.
      *
      * @param controlPoints non-empty ordered list of control points
      * @param closed whether the curve is closed
@@ -54,7 +82,7 @@ public record ArtPathGeometry(
             final boolean closed,
             final Optional<String> brushGuid,
             final Optional<String> curveType) {
-        this(controlPoints, closed, brushGuid, curveType, Optional.empty());
+        this(controlPoints, closed, brushGuid, curveType, Optional.empty(), Optional.empty());
     }
 
     /**

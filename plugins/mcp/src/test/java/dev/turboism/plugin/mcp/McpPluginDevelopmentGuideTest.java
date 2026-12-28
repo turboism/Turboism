@@ -43,6 +43,7 @@ final class McpPluginDevelopmentGuideTest {
             "ParameterStructureLifecycleEvent.BeforeVeto",
             "ShapeCopyPasteLifecycleEvent.BeforeVeto",
             "AnimationParameterBookmarkLifecycleEvent.BeforeVeto",
+            "MirrorRelationLifecycleEvent.BeforeVeto",
             "ActionInvocationEvent.BeforeVeto");
 
     @Test
