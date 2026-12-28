@@ -7,11 +7,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Typed lifecycle states of one native physics-settings replacement operation.
+ * Typed lifecycle states of one native physics-settings write operation.
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
- * before the native {@code CPhysicsSettingsSourceSet} is replaced, so a subscriber holding
+ * before the native {@code CPhysicsSettingsSourceSet} is mutated, so a subscriber holding
  * {@code turboism.cubism.physics-settings.intercept} may call {@link BeforeVeto#cancel(String)} to
  * reject the update. {@link Before} is published synchronously once admitted, while {@link On} and
  * {@link After} are asynchronous observations. Only {@code BeforeVeto} can veto.</p>
@@ -54,7 +54,17 @@ public sealed interface PhysicsSettingsLifecycleEvent extends TurboismEvent
     /** The physics-settings operation identity. */
     enum Operation {
         /** Replacing the model's native physics settings document. */
-        REPLACE
+        REPLACE,
+        /** Applying an input and/or pendulum preset to a physics group. */
+        APPLY_PRESET,
+        /** Calibrating or resetting physics output scale factors. */
+        ADJUST_OUTPUT_SCALE,
+        /** Importing a {@code .physics3.json} document into the active model. */
+        IMPORT_JSON,
+        /** Resetting the active model's physics calculation FPS to default. */
+        RESET_CALCULATION_FPS,
+        /** Removing physics bindings referencing missing model parameters. */
+        CLEAN_INVALID_PARAMETERS
     }
 
     /**

@@ -29,13 +29,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
@@ -147,6 +150,14 @@ class TextureAtlasLoadingOptimizationTest {
             final Object colorType = colorTypeClass.getConstructor().newInstance();
 
             final ThreadPoolExecutor sharedPool = TextureAtlasPreviewImages.sharedPool(loader);
+            final int expectedWorkers = Math.min(
+                    TextureAtlasPreviewImages.MAX_WORKERS_CAP,
+                    Math.max(2, Runtime.getRuntime().availableProcessors() - 1));
+            assertEquals(
+                    expectedWorkers,
+                    sharedPool.getMaximumPoolSize(),
+                    "Preview pool must scale elastically up to MAX_WORKERS_CAP");
+
             final var runPreview = MethodHandles.lookup()
                     .findStatic(
                             TextureAtlasLoadingOptimizationTest.class,
@@ -157,7 +168,10 @@ class TextureAtlasLoadingOptimizationTest {
                 final Object srcImage = imgResClass.getConstructor().newInstance();
                 final Object layer1 = layerClass.getConstructor().newInstance();
                 final Object layer2 = layerClass.getConstructor().newInstance();
-                final PreviewSessionState state = new PreviewSessionState(srcImage, colorType, layer1, layer2);
+                final CountDownLatch assignedLatch = new CountDownLatch(2);
+                layerClass.getMethod("setAssignedLatch", CountDownLatch.class).invoke(layer1, assignedLatch);
+                layerClass.getMethod("setAssignedLatch", CountDownLatch.class).invoke(layer2, assignedLatch);
+                final PreviewSessionState state = new PreviewSessionState(srcImage, colorType, layer1, layer2, null);
                 EventQueue.invokeAndWait(() -> {
                     try {
                         TextureAtlasLoading.run(state, runPreview);
@@ -165,8 +179,17 @@ class TextureAtlasLoadingOptimizationTest {
                         throw new RuntimeException(failure);
                     }
                 });
+                assertTrue(
+                        assignedLatch.await(5, TimeUnit.SECONDS),
+                        "Async preview callbacks must populate both layers on EDT");
                 assertNotNull(layerClass.getMethod("getPreview").invoke(layer1), "layer1 preview must be assigned");
                 assertNotNull(layerClass.getMethod("getPreview").invoke(layer2), "layer2 preview must be assigned");
+                assertTrue(
+                        (boolean) layerClass.getMethod("wasAssignedOnEdt").invoke(layer1),
+                        "layer1 preview must be assigned on EDT");
+                assertTrue(
+                        (boolean) layerClass.getMethod("wasAssignedOnEdt").invoke(layer2),
+                        "layer2 preview must be assigned on EDT");
                 assertEquals(
                         1,
                         imgResClass.getMethod("getDecodeCount").invoke(srcImage),
@@ -184,18 +207,392 @@ class TextureAtlasLoadingOptimizationTest {
                     "Consecutive sessions must keep reusing the same shared preview pool");
             assertTrue(
                     sharedPool.getTaskCount() >= 2L, "Shared preview pool must have accepted tasks from both sessions");
+        } finally {
+            TextureAtlasPreviewImages.cancelActiveAsyncSession();
         }
     }
 
-    private record PreviewSessionState(Object srcImage, Object colorType, Object layer1, Object layer2) {}
+    @Test
+    void asyncPreviewDoesNotBlockRunAndTriggersRepaintOnEdt(@TempDir final Path tempDir) throws Exception {
+        final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+        try (URLClassLoader loader = compileSyntheticPreviewHost(tempDir)) {
+            final Class<?> imgResClass = loader.loadClass("com.live2d.graphics.CImageResource");
+            final Class<?> colorTypeClass =
+                    loader.loadClass("com.live2d.graphics." + OptimizationAtlasHostNames.COLOR_TYPE_CLASS);
+            final Class<?> layerClass = loader.loadClass("com.live2d.test.SyntheticPreviewLayer");
+            final Object colorType = colorTypeClass.getConstructor().newInstance();
+
+            final CountDownLatch decodeStarted = new CountDownLatch(1);
+            final CountDownLatch releaseDecode = new CountDownLatch(1);
+            final CountDownLatch assignedLatch = new CountDownLatch(2);
+            final AtomicInteger repaintCalls = new AtomicInteger();
+            final AtomicInteger listRefreshCalls = new AtomicInteger();
+
+            final Object srcImage = imgResClass.getConstructor().newInstance();
+            imgResClass
+                    .getMethod("setGate", CountDownLatch.class, CountDownLatch.class)
+                    .invoke(srcImage, decodeStarted, releaseDecode);
+            final Object layer1 = layerClass.getConstructor().newInstance();
+            final Object layer2 = layerClass.getConstructor().newInstance();
+            layerClass.getMethod("setAssignedLatch", CountDownLatch.class).invoke(layer1, assignedLatch);
+            layerClass.getMethod("setAssignedLatch", CountDownLatch.class).invoke(layer2, assignedLatch);
+
+            final var runPreview = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasLoadingOptimizationTest.class,
+                            "scheduleSyntheticPreviews",
+                            MethodType.methodType(void.class, Object.class));
+
+            EventQueue.invokeAndWait(() -> {
+                final JDialog dialog = new JDialog();
+                final JPanel panel = new JPanel() {
+                    @Override
+                    public void repaint() {
+                        repaintCalls.incrementAndGet();
+                        super.repaint();
+                    }
+                };
+                dialog.setContentPane(panel);
+                dialog.setSize(120, 80);
+                dialog.setVisible(true);
+                dialogRef.set(dialog);
+                final PreviewSessionState state = new PreviewSessionState(
+                        srcImage, colorType, layer1, layer2, panel, listRefreshCalls::incrementAndGet);
+                try {
+                    TextureAtlasLoading.run(state, runPreview);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+                assertFalse(TextureAtlasLoading.isInitializing());
+            });
+
+            // run() returned immediately while the worker is still gated on releaseDecode.
+            assertTrue(decodeStarted.await(5, TimeUnit.SECONDS), "Worker should have started decoding");
+            assertNull(layerClass.getMethod("getPreview").invoke(layer1), "layer1 must still be null before release");
+            assertNotNull(TextureAtlasPreviewImages.activeAsyncSessionForTest());
+
+            final int repaintsBefore = repaintCalls.get();
+            releaseDecode.countDown();
+
+            assertTrue(assignedLatch.await(5, TimeUnit.SECONDS), "Previews must backfill after worker completes");
+            assertTrue(
+                    TextureAtlasPreviewImages.awaitActiveAsyncSessionForTest(5, TimeUnit.SECONDS),
+                    "Async session must complete and clean up");
+            EventQueue.invokeAndWait(() -> {});
+            assertNotNull(layerClass.getMethod("getPreview").invoke(layer1));
+            assertNotNull(layerClass.getMethod("getPreview").invoke(layer2));
+            assertTrue(repaintCalls.get() > repaintsBefore, "Backfill must trigger incremental repaint on panel");
+            assertEquals(
+                    1,
+                    listRefreshCalls.get(),
+                    "Completed async backfill must refresh the host model-image list once on EDT");
+            assertNull(
+                    TextureAtlasPreviewImages.activeAsyncSessionForTest(),
+                    "Completed async preview session must clear active reference");
+        } finally {
+            TextureAtlasPreviewImages.cancelActiveAsyncSession();
+            final JDialog dialog = dialogRef.get();
+            if (dialog != null) {
+                EventQueue.invokeAndWait(dialog::dispose);
+            }
+        }
+    }
+
+    @Test
+    void asyncPreviewCancelsOnSameModelSupersedeInterruptsWorkersAndIsolatesConcurrentWindows(
+            @TempDir final Path tempDir) throws Exception {
+        final AtomicReference<JDialog> dialogARef = new AtomicReference<>();
+        final AtomicReference<JDialog> dialogBRef = new AtomicReference<>();
+        try (URLClassLoader loader = compileSyntheticPreviewHost(tempDir)) {
+            final Class<?> imgResClass = loader.loadClass("com.live2d.graphics.CImageResource");
+            final Class<?> colorTypeClass =
+                    loader.loadClass("com.live2d.graphics." + OptimizationAtlasHostNames.COLOR_TYPE_CLASS);
+            final Class<?> layerClass = loader.loadClass("com.live2d.test.SyntheticPreviewLayer");
+            final Object colorType = colorTypeClass.getConstructor().newInstance();
+
+            final var runPreview = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasLoadingOptimizationTest.class,
+                            "scheduleSyntheticPreviews",
+                            MethodType.methodType(void.class, Object.class));
+
+            // Case 1: Reopening the SAME model/window cancels & interrupts the prior worker.
+            final CountDownLatch firstStarted = new CountDownLatch(1);
+            final CountDownLatch firstInterrupted = new CountDownLatch(1);
+            final CountDownLatch releaseFirst = new CountDownLatch(1);
+            final Object firstSrc = imgResClass.getConstructor().newInstance();
+            imgResClass
+                    .getMethod("setGate", CountDownLatch.class, CountDownLatch.class, CountDownLatch.class)
+                    .invoke(firstSrc, firstStarted, releaseFirst, firstInterrupted);
+            final Object firstLayer1 = layerClass.getConstructor().newInstance();
+            final Object firstLayer2 = layerClass.getConstructor().newInstance();
+
+            final Object secondSrc = imgResClass.getConstructor().newInstance();
+            final Object secondLayer1 = layerClass.getConstructor().newInstance();
+            final Object secondLayer2 = layerClass.getConstructor().newInstance();
+            final CountDownLatch secondAssigned = new CountDownLatch(2);
+            layerClass.getMethod("setAssignedLatch", CountDownLatch.class).invoke(secondLayer1, secondAssigned);
+            layerClass.getMethod("setAssignedLatch", CountDownLatch.class).invoke(secondLayer2, secondAssigned);
+
+            final PreviewSessionState sharedModel =
+                    new PreviewSessionState(firstSrc, colorType, firstLayer1, firstLayer2, null);
+            EventQueue.invokeAndWait(() -> {
+                try {
+                    TextureAtlasLoading.run(sharedModel, runPreview);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS));
+
+            // Re-running on the same model instance supersedes and interrupts the prior session without releasing gate.
+            sharedModel.update(secondSrc, secondLayer1, secondLayer2);
+            EventQueue.invokeAndWait(() -> {
+                try {
+                    TextureAtlasLoading.run(sharedModel, runPreview);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+            assertTrue(
+                    firstInterrupted.await(5, TimeUnit.SECONDS),
+                    "Superseding the same model must interrupt the previous running worker thread");
+            assertTrue(secondAssigned.await(5, TimeUnit.SECONDS), "Second session previews must complete");
+            EventQueue.invokeAndWait(() -> {});
+            assertNull(
+                    layerClass.getMethod("getPreview").invoke(firstLayer1),
+                    "Superseded session must not backfill stale layer1");
+            assertNull(
+                    layerClass.getMethod("getPreview").invoke(firstLayer2),
+                    "Superseded session must not backfill stale layer2");
+            assertNotNull(layerClass.getMethod("getPreview").invoke(secondLayer1));
+            assertNotNull(layerClass.getMethod("getPreview").invoke(secondLayer2));
+
+            // Case 2: Two independent atlas windows stay isolated; closing window A interrupts only window A.
+            final CountDownLatch startedA = new CountDownLatch(1);
+            final CountDownLatch interruptedA = new CountDownLatch(1);
+            final CountDownLatch releaseA = new CountDownLatch(1);
+            final Object srcA = imgResClass.getConstructor().newInstance();
+            imgResClass
+                    .getMethod("setGate", CountDownLatch.class, CountDownLatch.class, CountDownLatch.class)
+                    .invoke(srcA, startedA, releaseA, interruptedA);
+            final Object layerA1 = layerClass.getConstructor().newInstance();
+            final Object layerA2 = layerClass.getConstructor().newInstance();
+
+            final CountDownLatch startedB = new CountDownLatch(1);
+            final CountDownLatch releaseB = new CountDownLatch(1);
+            final CountDownLatch assignedB = new CountDownLatch(2);
+            final Object srcB = imgResClass.getConstructor().newInstance();
+            imgResClass
+                    .getMethod("setGate", CountDownLatch.class, CountDownLatch.class)
+                    .invoke(srcB, startedB, releaseB);
+            final Object layerB1 = layerClass.getConstructor().newInstance();
+            final Object layerB2 = layerClass.getConstructor().newInstance();
+            layerClass.getMethod("setAssignedLatch", CountDownLatch.class).invoke(layerB1, assignedB);
+            layerClass.getMethod("setAssignedLatch", CountDownLatch.class).invoke(layerB2, assignedB);
+
+            final AtomicReference<PreviewSessionState> stateARef = new AtomicReference<>();
+            final AtomicReference<PreviewSessionState> stateBRef = new AtomicReference<>();
+
+            EventQueue.invokeAndWait(() -> {
+                final JDialog dialogA = new JDialog();
+                final JPanel panelA = new JPanel();
+                dialogA.setContentPane(panelA);
+                dialogA.setSize(120, 80);
+                dialogA.setVisible(true);
+                dialogARef.set(dialogA);
+                final PreviewSessionState stateA = new PreviewSessionState(srcA, colorType, layerA1, layerA2, panelA);
+                stateARef.set(stateA);
+
+                final JDialog dialogB = new JDialog();
+                final JPanel panelB = new JPanel();
+                dialogB.setContentPane(panelB);
+                dialogB.setSize(120, 80);
+                dialogB.setVisible(true);
+                dialogBRef.set(dialogB);
+                final PreviewSessionState stateB = new PreviewSessionState(srcB, colorType, layerB1, layerB2, panelB);
+                stateBRef.set(stateB);
+
+                try {
+                    TextureAtlasLoading.run(stateA, runPreview);
+                    TextureAtlasLoading.run(stateB, runPreview);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+            assertTrue(startedA.await(5, TimeUnit.SECONDS), "Window A worker should start");
+            assertTrue(startedB.await(5, TimeUnit.SECONDS), "Window B worker should start");
+            assertEquals(
+                    2,
+                    TextureAtlasPreviewImages.activeAsyncSessionCountForTest(),
+                    "Opening window B must not cancel window A's active async preview session");
+            assertNotNull(TextureAtlasPreviewImages.activeAsyncSessionForTest(stateARef.get()));
+            assertNotNull(TextureAtlasPreviewImages.activeAsyncSessionForTest(stateBRef.get()));
+
+            // Closing window A must cancel and interrupt ONLY window A's worker.
+            EventQueue.invokeAndWait(() -> dialogARef.get().dispose());
+            assertTrue(
+                    interruptedA.await(5, TimeUnit.SECONDS),
+                    "Closing window A must interrupt its running preview worker thread");
+            EventQueue.invokeAndWait(() -> {});
+            assertNull(
+                    TextureAtlasPreviewImages.activeAsyncSessionForTest(stateARef.get()),
+                    "Window A session must be cleared on window close");
+            assertNotNull(
+                    TextureAtlasPreviewImages.activeAsyncSessionForTest(stateBRef.get()),
+                    "Window B session must stay active after window A closes");
+
+            // Release window B and confirm its previews complete cleanly.
+            releaseB.countDown();
+            assertTrue(assignedB.await(5, TimeUnit.SECONDS), "Window B previews must still backfill");
+            assertTrue(TextureAtlasPreviewImages.awaitActiveAsyncSessionForTest(5, TimeUnit.SECONDS));
+            EventQueue.invokeAndWait(() -> {});
+            assertNull(
+                    layerClass.getMethod("getPreview").invoke(layerA1), "Closed window A must skip preview backfill");
+            assertNotNull(
+                    layerClass.getMethod("getPreview").invoke(layerB1), "Independent window B must backfill layerB1");
+            assertNotNull(
+                    layerClass.getMethod("getPreview").invoke(layerB2), "Independent window B must backfill layerB2");
+            assertEquals(0, TextureAtlasPreviewImages.activeAsyncSessionCountForTest());
+        } finally {
+            TextureAtlasPreviewImages.cancelActiveAsyncSession();
+            for (final JDialog dialog : List.of(dialogARef.get(), dialogBRef.get())) {
+                if (dialog != null && dialog.isDisplayable()) {
+                    EventQueue.invokeAndWait(dialog::dispose);
+                }
+            }
+        }
+    }
+
+    @Test
+    void previewAndLoadingBytecodeUseExactHandlesAndNoTimersOrPaintImmediately() throws Exception {
+        for (final String classResource : List.of(
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$Host.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$UiAccessor.class")) {
+            try (InputStream in =
+                    TextureAtlasPreviewImages.class.getClassLoader().getResourceAsStream(classResource)) {
+                assertNotNull(in, "Missing class resource: " + classResource);
+                final List<String> calls = methodCalls(in.readAllBytes());
+                assertFalse(
+                        calls.stream().anyMatch(call -> call.startsWith("java/lang/invoke/MethodHandle.invoke(")),
+                        "Must not use non-exact MethodHandle.invoke in " + classResource);
+                assertFalse(
+                        calls.stream().anyMatch(call -> call.contains("javax/swing/Timer")),
+                        "Must not use javax.swing.Timer in " + classResource);
+                assertFalse(
+                        calls.stream().anyMatch(call -> call.contains("java/util/Timer")),
+                        "Must not use java.util.Timer in " + classResource);
+                assertFalse(
+                        calls.stream().anyMatch(call -> call.contains("ScheduledExecutorService")),
+                        "Must not use ScheduledExecutorService in " + classResource);
+            }
+        }
+    }
+
+    @Test
+    void smallMeshesArePackedIntoCoarseParallelBatches() {
+        final var rev = new TextureAtlasParallelMeshes.Revision(1, 1);
+
+        // Fewer than SMALL_BATCH_MIN_MESHES with no large meshes -> skipped.
+        final List<TextureAtlasParallelMeshes.Candidate> tiny = List.of(
+                new TextureAtlasParallelMeshes.Candidate(new Object(), 12, rev),
+                new TextureAtlasParallelMeshes.Candidate(new Object(), 10, rev),
+                new TextureAtlasParallelMeshes.Candidate(new Object(), 8, rev));
+        assertTrue(TextureAtlasParallelMeshes.packSmallBatches(tiny, true).isEmpty());
+        // With large meshes present, even 3 small meshes pack into 1 batch.
+        assertEquals(1, TextureAtlasParallelMeshes.packSmallBatches(tiny, false).size());
+
+        // Small-only with 6 meshes of 12 points (72 points) splits across >= 2 batches for parallelism.
+        final List<TextureAtlasParallelMeshes.Candidate> sixSmall = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            sixSmall.add(new TextureAtlasParallelMeshes.Candidate(new Object(), 12, rev));
+        }
+        final List<List<TextureAtlasParallelMeshes.Candidate>> splitBatches =
+                TextureAtlasParallelMeshes.packSmallBatches(sixSmall, true);
+        assertEquals(2, splitBatches.size(), "Small-only models must split into at least 2 parallel batches");
+        assertEquals(
+                6,
+                splitBatches.stream().mapToInt(List::size).sum(),
+                "All small meshes must be preserved across batches");
+
+        // 40 small meshes of 20 points each -> capped by SMALL_BATCH_TARGET_POINTS (256) and SMALL_BATCH_MAX_MESHES
+        // (16).
+        final List<TextureAtlasParallelMeshes.Candidate> fortySmall = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            fortySmall.add(new TextureAtlasParallelMeshes.Candidate(new Object(), 20, rev));
+        }
+        final List<List<TextureAtlasParallelMeshes.Candidate>> coarseBatches =
+                TextureAtlasParallelMeshes.packSmallBatches(fortySmall, true);
+        assertTrue(
+                coarseBatches.size() >= 3 && coarseBatches.size() <= 5,
+                "Unexpected batch count: " + coarseBatches.size());
+        assertEquals(40, coarseBatches.stream().mapToInt(List::size).sum());
+        for (final List<TextureAtlasParallelMeshes.Candidate> batch : coarseBatches) {
+            assertTrue(batch.size() <= TextureAtlasParallelMeshes.SMALL_BATCH_MAX_MESHES);
+            final int batchPoints = batch.stream()
+                    .mapToInt(TextureAtlasParallelMeshes.Candidate::pointCount)
+                    .sum();
+            assertTrue(batchPoints <= TextureAtlasParallelMeshes.SMALL_BATCH_TARGET_POINTS);
+        }
+    }
+
+    public static final class PreviewSessionState implements TextureAtlasPreviewImages.UiHost {
+        private Object srcImage;
+        private final Object colorType;
+        private Object layer1;
+        private Object layer2;
+        private final JPanel panel;
+        private final Runnable onRefresh;
+
+        PreviewSessionState(
+                final Object srcImage,
+                final Object colorType,
+                final Object layer1,
+                final Object layer2,
+                final JPanel panel) {
+            this(srcImage, colorType, layer1, layer2, panel, null);
+        }
+
+        PreviewSessionState(
+                final Object srcImage,
+                final Object colorType,
+                final Object layer1,
+                final Object layer2,
+                final JPanel panel,
+                final Runnable onRefresh) {
+            this.srcImage = srcImage;
+            this.colorType = colorType;
+            this.layer1 = layer1;
+            this.layer2 = layer2;
+            this.panel = panel;
+            this.onRefresh = onRefresh;
+        }
+
+        void update(final Object nextSrcImage, final Object nextLayer1, final Object nextLayer2) {
+            this.srcImage = nextSrcImage;
+            this.layer1 = nextLayer1;
+            this.layer2 = nextLayer2;
+        }
+
+        @Override
+        public Component atlasPanel() {
+            return panel;
+        }
+
+        @Override
+        public void refreshModelImageList() {
+            if (onRefresh != null) {
+                onRefresh.run();
+            }
+        }
+    }
 
     @SuppressWarnings("unused")
     private static void scheduleSyntheticPreviews(final Object rawState) throws Throwable {
         final PreviewSessionState state = (PreviewSessionState) rawState;
-        assertNull(TextureAtlasPreviewImages.acquireOrSchedule(
-                state.layer1(), state.srcImage(), 16, 16, state.colorType()));
-        assertNull(TextureAtlasPreviewImages.acquireOrSchedule(
-                state.layer2(), state.srcImage(), 16, 16, state.colorType()));
+        assertNull(TextureAtlasPreviewImages.acquireOrSchedule(state.layer1, state.srcImage, 16, 16, state.colorType));
+        assertNull(TextureAtlasPreviewImages.acquireOrSchedule(state.layer2, state.srcImage, 16, 16, state.colorType));
     }
 
     private static URLClassLoader compileSyntheticPreviewHost(final Path root) throws Exception {
@@ -232,13 +629,42 @@ class TextureAtlasLoadingOptimizationTest {
         Files.writeString(resourceFile, """
                 package com.live2d.graphics;
                 import java.awt.image.BufferedImage;
+                import java.util.concurrent.CountDownLatch;
+                import java.util.concurrent.TimeUnit;
                 import java.util.concurrent.atomic.AtomicInteger;
                 public final class CImageResource {
                     private final AtomicInteger decodeCount = new AtomicInteger();
                     private volatile String lastDecodeThread;
+                    private volatile CountDownLatch startedLatch;
+                    private volatile CountDownLatch releaseLatch;
+                    private volatile CountDownLatch interruptedLatch;
+                    public void setGate(CountDownLatch started, CountDownLatch release) {
+                        setGate(started, release, null);
+                    }
+                    public void setGate(CountDownLatch started, CountDownLatch release, CountDownLatch interrupted) {
+                        this.startedLatch = started;
+                        this.releaseLatch = release;
+                        this.interruptedLatch = interrupted;
+                    }
                     public CWritableImage getImage() {
                         decodeCount.incrementAndGet();
                         lastDecodeThread = Thread.currentThread().getName();
+                        CountDownLatch started = this.startedLatch;
+                        if (started != null) {
+                            started.countDown();
+                        }
+                        CountDownLatch release = this.releaseLatch;
+                        if (release != null) {
+                            try {
+                                release.await(5, TimeUnit.SECONDS);
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                CountDownLatch interruptedSignal = this.interruptedLatch;
+                                if (interruptedSignal != null) {
+                                    interruptedSignal.countDown();
+                                }
+                            }
+                        }
                         return new CWritableImage(new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB));
                     }
                     public int getDecodeCount() { return decodeCount.get(); }
@@ -248,10 +674,23 @@ class TextureAtlasLoadingOptimizationTest {
         Files.writeString(layerFile, """
                 package com.live2d.test;
                 import com.live2d.graphics.CWritableImage;
+                import java.awt.EventQueue;
+                import java.util.concurrent.CountDownLatch;
                 public final class SyntheticPreviewLayer {
-                    private CWritableImage preview;
-                    public void setPreviewImg$cubism(CWritableImage preview) { this.preview = preview; }
+                    private volatile CWritableImage preview;
+                    private volatile boolean assignedOnEdt;
+                    private volatile CountDownLatch assignedLatch;
+                    public void setAssignedLatch(CountDownLatch latch) { this.assignedLatch = latch; }
+                    public void setPreviewImg$cubism(CWritableImage preview) {
+                        this.preview = preview;
+                        this.assignedOnEdt = EventQueue.isDispatchThread();
+                        CountDownLatch latch = this.assignedLatch;
+                        if (latch != null) {
+                            latch.countDown();
+                        }
+                    }
                     public CWritableImage getPreview() { return preview; }
+                    public boolean wasAssignedOnEdt() { return assignedOnEdt; }
                 }
                 """);
 
@@ -318,6 +757,9 @@ class TextureAtlasLoadingOptimizationTest {
                     assertNotNull(in, "Missing class resource: " + classResource);
                     final List<String> calls = methodCalls(in.readAllBytes());
                     assertFalse(
+                            calls.stream().anyMatch(call -> call.contains("paintImmediately(")),
+                            "Must not call paintImmediately() in " + classResource);
+                    assertFalse(
                             calls.stream().anyMatch(call -> call.contains("java/awt/Toolkit.sync(")),
                             "Must not call Toolkit.sync() in " + classResource);
                     assertFalse(
@@ -382,17 +824,39 @@ class TextureAtlasLoadingOptimizationTest {
         assertTrue(dialog.isVisible());
         final JLabel label = findFirstLabel(dialog.getContentPane());
         assertNotNull(label);
+        assertTrue(dialog.isShowing(), "Progress dialog must be showing during synchronous EDT initialization");
         assertTrue(label.getText().contains("3"), "Initial label must reflect completed count 3: " + label.getText());
+        final int paintsAfterShow = TextureAtlasLoading.activeProgressPaintCountForTest();
+        assertTrue(
+                paintsAfterShow >= 1,
+                "Progress dialog must flush an observable paint synchronously on initial show: " + paintsAfterShow);
 
-        // Layer 4 within REPAINT_INTERVAL: throttled, label stays at 3.
+        // Layer 4 within REPAINT_INTERVAL: throttled, label stays at 3 and no extra paint is flushed.
         state.clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(50));
         TextureAtlasLoading.layerReady();
         assertTrue(label.getText().contains("3"), "Throttled update must keep count 3: " + label.getText());
+        assertEquals(
+                paintsAfterShow,
+                TextureAtlasLoading.activeProgressPaintCountForTest(),
+                "Throttled layer update must not flush redundant dialog paints");
 
-        // Layer 5 past REPAINT_INTERVAL: updates to 5.
+        // Layer 5 past REPAINT_INTERVAL: updates to 5 and flushes paint synchronously during init.
         state.clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(60));
         TextureAtlasLoading.layerReady();
         assertTrue(label.getText().contains("5"), "Unthrottled update must reflect count 5: " + label.getText());
+        final int paintsAfterInterval = TextureAtlasLoading.activeProgressPaintCountForTest();
+        assertTrue(
+                paintsAfterInterval > paintsAfterShow,
+                "Interval update must flush an observable paint during synchronous EDT init");
+
+        // Step threshold: 16 rapid layers without clock advance update to 21 and flush paint.
+        for (int i = 0; i < TextureAtlasLoading.PROGRESS_UPDATE_STEP; i++) {
+            TextureAtlasLoading.layerReady();
+        }
+        assertTrue(label.getText().contains("21"), "Step-threshold update must reflect count 21: " + label.getText());
+        assertTrue(
+                TextureAtlasLoading.activeProgressPaintCountForTest() > paintsAfterInterval,
+                "Step-threshold update must flush an observable paint during synchronous EDT init");
     }
 
     private static List<JDialog> ownedDialogs(final Window owner) {
