@@ -824,9 +824,8 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         final boolean repeat = core.flag(
                 core.handles().invoke("cubism.editor-model.track-source.repeat", trackSource),
                 "Editor animation track repeat");
-        final boolean guide = core.flag(
-                core.handles().invoke("cubism.editor-model.track-source.guide", trackSource),
-                "Editor animation track guide");
+        final boolean guide =
+                core.flag(core.handles().trackSourceGuide().invoke(trackSource), "Editor animation track guide");
         final List<Integer> keyframeFrames = core.intArray(
                 core.handles().invoke("cubism.editor-model.track-source.key-frames", trackSource),
                 "Editor animation track keyframes");
@@ -1303,7 +1302,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 outHandle = EditorTimelineProjections.bezierHandle(
                         core, core.handles().invoke("cubism.editor-model.bezier-point.next", point));
                 forceFixSmoothHandle = Optional.of(core.flag(
-                        core.handles().invoke("cubism.editor-model.bezier-point.force-fix-smooth-handle", point),
+                        core.handles().bezierPointForceFixSmoothHandle().invoke(point),
                         "Editor animation bezier force-fix smooth handle"));
             }
         } else {
