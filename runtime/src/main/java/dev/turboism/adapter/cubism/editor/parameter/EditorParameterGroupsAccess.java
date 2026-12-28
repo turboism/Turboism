@@ -10,9 +10,11 @@ import dev.turboism.sdk.cubism.model.ParameterGroups;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -69,27 +71,33 @@ public final class EditorParameterGroupsAccess {
         return root;
     }
 
-    private void addGroups(
-            final String identity,
-            final Object source,
-            final Object model,
-            final Object group,
-            final List<ParameterGroup> groups,
-            final Set<Object> identities,
-            final Set<ParameterGroupId> ids) {
-        if (!identities.add(group)) {
-            throw unavailable("Editor parameter group hierarchy contains a cycle.");
-        }
-        final ParameterGroupId id = groupId(group);
-        if (!ids.add(id)) {
-            throw unavailable("Editor parameter group identifiers are not unique.");
-        }
-        groups.add(new EditorParameterGroup(identity, source, model, group));
-        for (Object child : children(group)) {
-            if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
-                addGroups(identity, source, model, child, groups, identities, ids);
+    private record GroupTreeIndex(List<Object> orderedGroups, Map<ParameterGroupId, Object> groupsById) {}
+
+    private GroupTreeIndex scanTree(final Object source) {
+        final List<Object> orderedGroups = new ArrayList<>();
+        final Map<ParameterGroupId, Object> groupsById = new HashMap<>();
+        final Set<Object> identities = Collections.newSetFromMap(new IdentityHashMap<>());
+        final ArrayDeque<Object> stack = new ArrayDeque<>();
+        stack.push(rootGroup(source));
+        while (!stack.isEmpty()) {
+            final Object candidate = stack.pop();
+            if (!identities.add(candidate)) {
+                throw unavailable("Editor parameter group hierarchy contains a cycle.");
+            }
+            final ParameterGroupId candidateId = groupId(candidate);
+            if (groupsById.putIfAbsent(candidateId, candidate) != null) {
+                throw unavailable("Editor parameter group identifiers are not unique.");
+            }
+            orderedGroups.add(candidate);
+            final List<Object> kids = children(candidate);
+            for (int i = kids.size() - 1; i >= 0; i--) {
+                final Object child = kids.get(i);
+                if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                    stack.push(child);
+                }
             }
         }
+        return new GroupTreeIndex(List.copyOf(orderedGroups), Collections.unmodifiableMap(groupsById));
     }
 
     private boolean treeContains(final Object source, final Object expected) {
@@ -133,6 +141,7 @@ public final class EditorParameterGroupsAccess {
         private final String identity;
         private final Object source;
         private final Object model;
+        private volatile GroupTreeIndex cachedIndex;
 
         private EditorParameterGroups(final String identity, final Object source, final Object model) {
             this.identity = identity;
@@ -144,18 +153,27 @@ public final class EditorParameterGroupsAccess {
             modelGuard.accept(identity, model);
         }
 
+        private GroupTreeIndex index() {
+            GroupTreeIndex index = cachedIndex;
+            if (index == null) {
+                index = scanTree(source);
+                cachedIndex = index;
+            }
+            return index;
+        }
+
+        private void invalidateIndex() {
+            cachedIndex = null;
+        }
+
         @Override
         public List<ParameterGroup> all() {
             current();
-            final List<ParameterGroup> groups = new ArrayList<>();
-            addGroups(
-                    identity,
-                    source,
-                    model,
-                    rootGroup(source),
-                    groups,
-                    Collections.newSetFromMap(new IdentityHashMap<>()),
-                    new HashSet<>());
+            final List<Object> ordered = index().orderedGroups();
+            final List<ParameterGroup> groups = new ArrayList<>(ordered.size());
+            for (final Object rawGroup : ordered) {
+                groups.add(new EditorParameterGroup(identity, source, model, rawGroup));
+            }
             return List.copyOf(groups);
         }
 
@@ -169,29 +187,7 @@ public final class EditorParameterGroupsAccess {
         public ParameterGroup find(final ParameterGroupId id) {
             Objects.requireNonNull(id, "id");
             current();
-            final Set<Object> identities = Collections.newSetFromMap(new IdentityHashMap<>());
-            final Set<ParameterGroupId> ids = new HashSet<>();
-            final ArrayDeque<Object> pending = new ArrayDeque<>();
-            Object match = null;
-            pending.add(rootGroup(source));
-            while (!pending.isEmpty()) {
-                final Object candidate = pending.removeFirst();
-                if (!identities.add(candidate)) {
-                    throw unavailable("Editor parameter group hierarchy contains a cycle.");
-                }
-                final ParameterGroupId candidateId = groupId(candidate);
-                if (!ids.add(candidateId)) {
-                    throw unavailable("Editor parameter group identifiers are not unique.");
-                }
-                if (candidateId.equals(id)) {
-                    match = candidate;
-                }
-                for (Object child : children(candidate)) {
-                    if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
-                        pending.addLast(child);
-                    }
-                }
-            }
+            final Object match = index().groupsById().get(id);
             if (match == null) {
                 throw new NoSuchElementException("Cubism parameter group is absent: " + id.value());
             }
@@ -216,28 +212,46 @@ public final class EditorParameterGroupsAccess {
         public ParameterGroup addGroup(final String name) {
             return EditorHostThread.dispatch("Cubism parameter groups", () -> {
                 current();
-                final ParameterGroupId created = structureAccess.addGroup(identity, source, model, name);
-                return new EditorParameterGroup(identity, source, model, requireGroupById(created));
+                try {
+                    final ParameterGroupId created = structureAccess.addGroup(identity, source, model, name);
+                    invalidateIndex();
+                    return new EditorParameterGroup(identity, source, model, requireGroupById(created));
+                } catch (RuntimeException failure) {
+                    invalidateIndex();
+                    throw failure;
+                }
             });
         }
 
         @Override
         public void removeGroup(final ParameterGroupId id) {
             current();
-            structureAccess.removeGroup(identity, source, model, id);
+            try {
+                structureAccess.removeGroup(identity, source, model, id);
+            } finally {
+                invalidateIndex();
+            }
         }
 
         @Override
         public void moveParameter(final ParameterId parameterId, final ParameterGroupId targetGroupId) {
             current();
-            structureAccess.moveParameter(identity, source, model, parameterId, targetGroupId);
+            try {
+                structureAccess.moveParameter(identity, source, model, parameterId, targetGroupId);
+            } finally {
+                invalidateIndex();
+            }
         }
 
         @Override
         public void moveParameter(
                 final ParameterId parameterId, final ParameterGroupId targetGroupId, final int insertIndex) {
             current();
-            structureAccess.moveParameter(identity, source, model, parameterId, targetGroupId, insertIndex);
+            try {
+                structureAccess.moveParameter(identity, source, model, parameterId, targetGroupId, insertIndex);
+            } finally {
+                invalidateIndex();
+            }
         }
 
         private Object requireGroupById(final ParameterGroupId id) {

@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: parameter, lock, palette, safety
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -42,7 +42,7 @@ Cubism 매개변수 값의 의도치 않은 수정을 방지하고, 세션 간 �
 
 ## 요구 사항 및 호환성
 
-- **SDK API 범위:** `[0.67.0,)`.
+- **SDK API 범위:** `[0.70.4,)`.
 - **Cubism:** Cubism이 필요합니다. Turboism은 현재 아래 호환성 블록에 나열된 검토 완료 에디터 아티팩트를 엄격하게 허용합니다.
 - **인터페이스 모드:** `embedded`.
 - **플러그인 종속성:** 선언되지 않음.
@@ -80,6 +80,7 @@ Cubism 매개변수 값의 의도치 않은 수정을 방지하고, 세션 간 �
 | 권한 | 범위 | 요청 이유 |
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | 매개변수 및 매개변수 그룹 팔레트 행 전치 액션을 재정의하여 네이티브 잠금 아이콘을 표시합니다. |
+| `turboism.cubism.project.read` | `application` | 모델 전환 및 저장 시 매개변수 잠금을 동기화하기 위해 활성 문서 라이프사이클 이벤트를 관찰합니다. |
 | `turboism.cubism.model.read` | `application` | 활성 모델 매개변수 ID 및 네이티브 모델 GUID를 읽어 잠금을 수행합니다. |
 | `turboism.cubism.model.observe` | `application` | 잠금의 지속성을 관리하기 위해 모델 열기/생성/닫기 라이프사이클 이벤트를 관찰합니다. |
 | `turboism.cubism.model.intercept` | `application` | 잠긴 매개변수의 수정을 방지하기 위해 호스트에 전달되기 전에 매개변수 값 쓰기를 가로챕니다. |

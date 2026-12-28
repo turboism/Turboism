@@ -23,6 +23,7 @@ ignores:
   - runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java
   - runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java
   - runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java
+  - sdk/src/main/java/dev/turboism/sdk/ui/ConditionalCanvasHint.java
 rule:
   any:
     - pattern: $RECEIVER.schedule($DELAY, this::$CALLBACK)
@@ -79,3 +80,50 @@ rule:
                 - pattern: this.$TIMER.restart()
               stopBy: end
             stopBy: end
+    - kind: method_declaration
+      all:
+        - has:
+            field: name
+            pattern: $METHOD
+        - has:
+            any:
+              - pattern: $RECEIVER.runOnUiThreadLater($CALLBACK, $DELAY)
+              - pattern: runOnUiThreadLater($CALLBACK, $DELAY)
+            has:
+              any:
+                - pattern: $METHOD($$$)
+                - pattern: this.$METHOD($$$)
+                - pattern: this::$METHOD
+              stopBy: end
+            stopBy: end
+    - kind: class_body
+      all:
+        - has:
+            kind: method_declaration
+            all:
+              - has:
+                  field: name
+                  pattern: $SCHED
+              - has:
+                  any:
+                    - pattern: $RECEIVER.runOnUiThreadLater($CALLBACK, $DELAY)
+                    - pattern: runOnUiThreadLater($CALLBACK, $DELAY)
+                  has:
+                    any:
+                      - pattern: $TICK($$$)
+                      - pattern: this.$TICK($$$)
+                      - pattern: this::$TICK
+                    stopBy: end
+                  stopBy: end
+        - has:
+            kind: method_declaration
+            all:
+              - has:
+                  field: name
+                  pattern: $TICK
+              - has:
+                  any:
+                    - pattern: $SCHED($$$)
+                    - pattern: this.$SCHED($$$)
+                    - pattern: this::$SCHED
+                  stopBy: end

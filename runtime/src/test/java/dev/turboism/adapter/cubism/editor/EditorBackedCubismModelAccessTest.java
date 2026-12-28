@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.desc;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -250,6 +251,48 @@ class EditorBackedCubismModelAccessTest {
 
         assertEquals(5, ParameterGroup.idReads());
         assertEquals(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupEye"), found.id());
+    }
+
+    @Test
+    void repeatedFindAndAllReuseSingleScanIndexPerParameterGroupsView() {
+        final Fixture host = new Fixture("model-a", 12.0F);
+        final ParameterGroup jaw = new ParameterGroup("GroupJaw", "Jaw", host.source.rootGroup);
+        final ParameterGroup brow = new ParameterGroup("GroupBrow", "Brow", host.source.rootGroup);
+        final ParameterGroup eye = new ParameterGroup("GroupEye", "Eye", host.source.rootGroup);
+        host.source.rootGroup.children.addAll(List.of(jaw, brow, eye));
+        Host.install(host);
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(), "session-a");
+        final var groups = access.active().parameterGroups();
+        ParameterGroup.resetIdReads();
+
+        assertEquals(5, groups.all().size());
+        assertEquals(5, ParameterGroup.idReads());
+
+        // Subsequent find() and all() calls on the same ParameterGroups view must not re-scan the tree.
+        assertNotNull(groups.find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupFace")));
+        assertNotNull(groups.find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupJaw")));
+        assertNotNull(groups.find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupBrow")));
+        assertNotNull(groups.find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupEye")));
+        assertEquals(5, groups.all().size());
+        assertEquals(5, ParameterGroup.idReads());
+    }
+
+    @Test
+    void duplicateParameterGroupIdsFailClosed() {
+        final Fixture host = new Fixture("model-a", 12.0F);
+        final ParameterGroup duplicate = new ParameterGroup("GroupFace", "DuplicateFace", host.source.rootGroup);
+        host.source.rootGroup.children.add(duplicate);
+        Host.install(host);
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(), "session-a");
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> access.active()
+                        .parameterGroups()
+                        .find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupFace")));
+        assertThrows(
+                IllegalStateException.class,
+                () -> access.active().parameterGroups().all());
     }
 
     @Test

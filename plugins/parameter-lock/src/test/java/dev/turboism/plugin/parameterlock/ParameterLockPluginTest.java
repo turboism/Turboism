@@ -13,7 +13,10 @@ import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
@@ -28,6 +31,7 @@ import dev.turboism.sdk.cubism.model.ParameterGroup;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -118,6 +122,7 @@ class ParameterLockPluginTest {
         }
         final List<String> requiredPermissions = List.of(
                 "turboism.ui.appearance.modify",
+                "turboism.cubism.project.read",
                 "turboism.cubism.model.read",
                 "turboism.cubism.model.observe",
                 "turboism.cubism.model.intercept",
@@ -874,21 +879,183 @@ class ParameterLockPluginTest {
     }
 
     @Test
-    void disableProtectsAgainstQueuedScheduledPollTasks() {
-        // Plugin is enabled, poll is scheduled
-        assertFalse(context.scheduledWork.isEmpty());
+    void enablingNeverSchedulesPeriodicPollingAndDisableDropsQueuedUiWork() {
+        // Event-driven activation must never schedule delayed/periodic runOnUiThreadLater polling.
+        assertTrue(context.scheduledWork.isEmpty());
 
-        // Disable plugin
+        final List<Runnable> queuedUiTasks = new ArrayList<>();
+        context.uiScheduler = new UiScheduler() {
+            @Override
+            public Registration runOnUiThread(final Runnable work) {
+                queuedUiTasks.add(work);
+                return () -> queuedUiTasks.remove(work);
+            }
+
+            @Override
+            public Registration runOnUiThreadLater(final Runnable work, final java.time.Duration delay) {
+                context.scheduledWork.add(work);
+                return () -> context.scheduledWork.remove(work);
+            }
+        };
+
+        // Queue an event-driven refresh, then disable before the UI thread drains it.
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true);
+        assertEquals(1, queuedUiTasks.size());
+        assertTrue(context.scheduledWork.isEmpty());
+
         plugin.disable();
         assertTrue(plugin.activeRowRegistrations().isEmpty());
 
-        // Run any previously queued runnable that was sitting in the scheduler
-        for (final Runnable r : new ArrayList<>(context.scheduledWork)) {
-            r.run();
+        for (final Runnable task : new ArrayList<>(queuedUiTasks)) {
+            task.run();
         }
 
-        // Epoch check prevented running: no row decorations were registered and no new work queued
+        // Epoch/enabled check prevented running: no row decorations were registered and no polling scheduled.
         assertTrue(plugin.activeRowRegistrations().isEmpty());
+        assertTrue(context.scheduledWork.isEmpty());
+    }
+
+    @Test
+    void documentLifecycleEventsDriveTabSwitchSaveAndCloseWithoutPolling() throws Exception {
+        assertTrue(plugin.isFullyDecorated());
+        assertTrue(context.scheduledWork.isEmpty());
+        assertNotNull(modelA.findParam("PARAM_ANGLE_X").paletteEntry.currentAction);
+
+        // SWITCH_ACTIVE to Model B
+        context.activeModel = modelB;
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true);
+        Await.condition(() -> modelB.findParam("PARAM_BODY_ANGLE_Z").paletteEntry.currentAction != null
+                && modelA.findParam("PARAM_ANGLE_X").paletteEntry.currentAction == null);
+        assertTrue(context.scheduledWork.isEmpty());
+
+        // CLOSE active document -> clears row decorations
+        context.activeModel = null;
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.CLOSE, true);
+        assertTrue(plugin.activeRowRegistrations().isEmpty());
+        assertNull(plugin.currentActivationKey());
+        assertFalse(plugin.isFullyDecorated());
+        assertTrue(context.scheduledWork.isEmpty());
+
+        // OPEN Model A again -> restores decorations
+        context.activeModel = modelA;
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.OPEN, true);
+        Await.condition(() -> modelA.findParam("PARAM_ANGLE_X").paletteEntry.currentAction != null);
+        assertTrue(plugin.isFullyDecorated());
+        assertTrue(context.scheduledWork.isEmpty());
+    }
+
+    @Test
+    void parameterStructureAndRollbackEventsRefreshDecorationsWithoutKeyChange() {
+        final String guid = "guid-structure-model";
+        final FakeParameterGroup group = new FakeParameterGroup("group_main", List.of("PARAM_1"), List.of());
+        final FakeModel model = new FakeModel(guid, List.of("PARAM_1"), List.of(group));
+
+        context.activeModel = model;
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.OPEN, true);
+        Await.condition(plugin::isFullyDecorated);
+
+        // Add a new parameter to the model and group, then emit ParameterStructureLifecycleEvent.After.
+        final FakeParameter added = model.addParam("PARAM_2");
+        group.parameterIds.add(new ParameterId("PARAM_2"));
+        assertNull(added.paletteEntry.currentAction);
+
+        context.eventBus.publish(new ParameterStructureLifecycleEvent.After(
+                ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                guid,
+                List.of(new ParameterId("PARAM_2")),
+                Optional.of(new ParameterGroupId("group_main")),
+                Optional.empty(),
+                true));
+
+        assertNotNull(added.paletteEntry.currentAction);
+        assertEquals(PaletteRowAction.State.UNLOCKED, added.paletteEntry.currentAction.state());
+
+        // Simulate rollback removing PARAM_2, then emit AuthoringTransactionLifecycleEvent.After (ROLLED_BACK).
+        model.removeParam("PARAM_2");
+        group.parameterIds.remove(new ParameterId("PARAM_2"));
+        context.eventBus.publish(new AuthoringTransactionLifecycleEvent.After(
+                AuthoringTransactionLifecycleEvent.Kind.EXECUTE,
+                "dev.turboism.test",
+                "create-param",
+                "tx-1",
+                AuthoringTransactionOutcome.ROLLED_BACK,
+                false));
+
+        assertFalse(plugin.activeRowRegistrations().containsKey("param:PARAM_2"));
+        assertTrue(added.paletteEntry.closed);
+        assertTrue(context.scheduledWork.isEmpty());
+    }
+
+    @Test
+    void lifecycleEventBurstCoalescesIntoSingleUiDispatch() {
+        final List<Runnable> queuedUiTasks = new ArrayList<>();
+        context.uiScheduler = new UiScheduler() {
+            @Override
+            public Registration runOnUiThread(final Runnable work) {
+                queuedUiTasks.add(work);
+                return () -> queuedUiTasks.remove(work);
+            }
+
+            @Override
+            public Registration runOnUiThreadLater(final Runnable work, final java.time.Duration delay) {
+                context.scheduledWork.add(work);
+                return () -> context.scheduledWork.remove(work);
+            }
+        };
+
+        final FakeParameter added = modelA.addParam("PARAM_BURST");
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true);
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.SAVE, true);
+        publishModelFileEvent(context, ProjectFileOperationType.OPEN);
+        context.eventBus.publish(new ParameterStructureLifecycleEvent.After(
+                ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                modelA.id().value(),
+                List.of(new ParameterId("PARAM_BURST")),
+                Optional.empty(),
+                Optional.empty(),
+                true));
+
+        // All four events must coalesce into a single UI dispatch.
+        assertEquals(1, queuedUiTasks.size());
+        assertTrue(context.scheduledWork.isEmpty());
+
+        queuedUiTasks.remove(0).run();
+        assertNotNull(added.paletteEntry.currentAction);
+        assertTrue(queuedUiTasks.isEmpty());
+    }
+
+    @Test
+    void refreshDecorationsAndGroupClickBuildGroupIndexInSinglePassWithoutFindCalls() {
+        final String guid = "guid-nested-perf";
+        final FakeParameterGroup leaf1 = new FakeParameterGroup("g_leaf1", List.of("P1", "P2"), List.of());
+        final FakeParameterGroup leaf2 = new FakeParameterGroup("g_leaf2", List.of("P3"), List.of());
+        final FakeParameterGroup mid = new FakeParameterGroup("g_mid", List.of("P4"), List.of("g_leaf1", "g_leaf2"));
+        final FakeParameterGroup root = new FakeParameterGroup("g_root", List.of("P0"), List.of("g_mid"));
+        final FakeModel nestedModel =
+                new FakeModel(guid, List.of("P0", "P1", "P2", "P3", "P4"), List.of(root, mid, leaf1, leaf2));
+
+        context.activeModel = nestedModel;
+        nestedModel.resetGroupCounters();
+        plugin.refreshDecorations(nestedModel);
+
+        // Single groups.all() scan, zero recursive find() calls.
+        assertEquals(1, nestedModel.groupAllCalls);
+        assertEquals(0, nestedModel.groupFindCalls);
+
+        // Clicking root group locks all 5 descendants using single-pass index without find().
+        nestedModel.resetGroupCounters();
+        root.paletteEntry.currentAction.onClick().run();
+
+        assertEquals(0, nestedModel.groupFindCalls);
+        // 1 call in handleGroupClick + 1 call in follow-up refreshDecorations = 2 (constant O(1), independent of G).
+        assertEquals(2, nestedModel.groupAllCalls);
+        for (final String p : List.of("P0", "P1", "P2", "P3", "P4")) {
+            assertTrue(plugin.isParameterLocked(guid, p), "Expected descendant parameter locked: " + p);
+        }
+        assertEquals(PaletteRowAction.State.LOCKED, root.paletteEntry.currentAction.state());
+        assertEquals(PaletteRowAction.State.LOCKED, mid.paletteEntry.currentAction.state());
+        assertEquals(PaletteRowAction.State.LOCKED, leaf1.paletteEntry.currentAction.state());
+        assertEquals(PaletteRowAction.State.LOCKED, leaf2.paletteEntry.currentAction.state());
     }
 
     @Test
@@ -1017,6 +1184,14 @@ class ParameterLockPluginTest {
                 new ProjectFileOperation(
                         ProjectContentKind.MODEL, operation, Optional.of("model-1"), "Model", Optional.empty()),
                 new ProjectContentSnapshot("model-1", "Model", ProjectContentKind.MODEL, Optional.empty(), List.of())));
+    }
+
+    private static void publishDocumentAfterEvent(
+            final FakePluginContext ctx,
+            final ProjectDocumentLifecycleEvent.Operation operation,
+            final boolean succeeded) {
+        ctx.eventBus.publish(new ProjectDocumentLifecycleEvent.After(
+                operation, succeeded, Optional.of("doc-1"), Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
     }
 
     private static void awaitCondition(final java.util.function.BooleanSupplier condition) {
@@ -1270,6 +1445,8 @@ class ParameterLockPluginTest {
         private final String guid;
         private final Map<String, FakeParameter> params = new LinkedHashMap<>();
         private final Map<String, FakeParameterGroup> groups = new LinkedHashMap<>();
+        int groupAllCalls = 0;
+        int groupFindCalls = 0;
 
         FakeModel(final String guid, final List<String> parameterIds) {
             this(guid, parameterIds, List.of());
@@ -1285,6 +1462,21 @@ class ParameterLockPluginTest {
                     groups.put(g.id().value(), g);
                 }
             }
+        }
+
+        void resetGroupCounters() {
+            groupAllCalls = 0;
+            groupFindCalls = 0;
+        }
+
+        FakeParameter addParam(final String id) {
+            final FakeParameter param = new FakeParameter(id);
+            params.put(id, param);
+            return param;
+        }
+
+        void removeParam(final String id) {
+            params.remove(id);
         }
 
         FakeParameter findParam(final String id) {
@@ -1322,6 +1514,7 @@ class ParameterLockPluginTest {
             return new ParameterGroups() {
                 @Override
                 public List<ParameterGroup> all() {
+                    groupAllCalls++;
                     return new ArrayList<>(groups.values());
                 }
 
@@ -1332,6 +1525,7 @@ class ParameterLockPluginTest {
 
                 @Override
                 public ParameterGroup find(final ParameterGroupId id) {
+                    groupFindCalls++;
                     final FakeParameterGroup g = groups.get(id.value());
                     if (g == null) throw new NoSuchElementException(id.value());
                     return g;
