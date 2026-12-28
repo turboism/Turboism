@@ -75,9 +75,14 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     static final String STATUS_NOTIFICATION_ID = "webdav-backup.sync-error";
     static final String RESTORED_SUBDIR = "restored";
 
-    /** Immutable target-rebuild retry delays, in attempt order.
+    /**
+     * Immutable target-rebuild retry delays, in attempt order.
+     *
      * @param delays positive retry delays
+     * @deprecated Target initialization is now event-driven via the config binding completion
+     *     callback and {@link PluginConfigChangedEvent}; retry policies are no longer used.
      */
+    @Deprecated
     public record RetryPolicy(List<Duration> delays) {
         public RetryPolicy {
             delays = List.copyOf(delays);
@@ -87,16 +92,19 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
         }
     }
 
-    private final RetryPolicy retryPolicy;
+    /** Creates the plugin. */
+    public BackupPlugin() {}
 
-    /** Creates the plugin with the standard five bounded retries. */
-    public BackupPlugin() {
-        this(DEFAULT_RETRY_POLICY);
-    }
-
-    /** Creates the plugin with an explicit target-rebuild retry policy. */
+    /**
+     * Creates the plugin; the supplied retry policy is validated for non-null and ignored because
+     * target initialization is now event-driven.
+     *
+     * @param retryPolicy deprecated retry policy (ignored)
+     * @deprecated Use {@link #BackupPlugin()} instead.
+     */
+    @Deprecated
     public BackupPlugin(final RetryPolicy retryPolicy) {
-        this.retryPolicy = Objects.requireNonNull(retryPolicy, "retryPolicy");
+        Objects.requireNonNull(retryPolicy, "retryPolicy");
     }
 
     private final WebDavSettingsBinding binding = new WebDavSettingsBinding();
@@ -117,16 +125,16 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     private WebDavBackupWindow backupWindow;
 
     /**
-     * Plugin-scoped worker lifecycle: every reader, retry and scanner thread
-     * the plugin ever spawns lives on one of these two executors, created in
+     * Plugin-scoped worker lifecycle: every reader and scanner thread
+     * the plugin ever spawns lives on one of these executors, created in
      * {@link #enable()} and shut down (with a bounded wait) in
      * {@link #disable()}. No thread survives a plugin disable, so a reload can
      * never leave the old plugin classloader pinned behind live workers.
      */
     private final Object workersLock = new Object();
 
-    /** Delays and one-shot background work: target retries and auto-backup reconciliation. */
-    private java.util.concurrent.ScheduledExecutorService scheduler;
+    /** Serial background queue for event- and WatchService-triggered auto-backup scans. */
+    private java.util.concurrent.ExecutorService scanExecutor;
 
     /** Blocking upload work: publisher drains and HTTP client dependent tasks. */
     private java.util.concurrent.ExecutorService uploadWorkers;
@@ -145,7 +153,6 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     private java.nio.file.WatchService backupWatchService;
     private Thread backupWatchThread;
     private Path watchedBackupDir;
-    private volatile java.util.concurrent.ScheduledFuture<?> retryFuture;
     private final AtomicLong workerSequence = new AtomicLong();
 
     /** Bound on concurrent artifact uploads per batch. */
@@ -184,9 +191,9 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
         try {
             startWorkers();
             binding.enable();
+            enabled = true;
             refreshTarget();
             registerSettingsAndAction();
-            enabled = true;
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: DisposableScope.close cleans up and rethrows fatal failure with priority
             try (DisposableScope rollback = new DisposableScope()) {
@@ -205,10 +212,11 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     public void disable() {
         enabled = false;
         binding.disable();
-        target = null;
-        lastSavedConfig = null;
+        synchronized (this) {
+            target = null;
+            lastSavedConfig = null;
+        }
         stopScanner();
-        cancelTargetRetry();
         cleanupPendingTempArtifacts();
         syncHistory.clearRetryHandles();
         try (DisposableScope cleanup = new DisposableScope()) {
@@ -236,37 +244,48 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     /**
      * Rebuilds the sync target from the bound config (fail closed when
      * unavailable). A null config means the binding is not initialized yet
-     * (async registerSchema) or broken: schedule a bounded retry with backoff
-     * so the init/enable race cannot leave the plugin without a target. A
-     * Plugin Settings save reaches this path through the runtime's
-     * config-changed event, so the persisted endpoint becomes the live target.
+     * (async registerSchema) or broken: target initialization is event-driven
+     * via the {@link WebDavSettingsBinding#init} completion callback,
+     * {@link #onPluginConfigChanged(PluginConfigChangedEvent)}, and window
+     * settings save callbacks.
      */
     void refreshTarget() {
         final PluginContext current = currentContext();
-        if (current == null) {
+        if (current == null || !enabled) {
             return;
         }
         final PluginLogger logger = current.logger();
         final CompletionStage<WebDavConfig> read = binding.read();
         read.whenComplete((config, failure) -> {
+            if (!enabled || currentContext() != current) {
+                return;
+            }
             if (config == null) {
-                target = null;
+                synchronized (this) {
+                    target = null;
+                }
                 if (failure != null) {
                     logger.warn("WEBDAV_TARGET_UNAVAILABLE reason="
                             + failure.getClass().getSimpleName());
-                    return;
                 }
-                scheduleTargetRetry(logger);
                 return;
             }
-            // Cancel any pending retry timer so it does not later reset the active scanner dedup state.
-            cancelTargetRetry();
-            final WebDavConfig previousConfig = lastSavedConfig;
-            target = buildTarget(config);
-            if (target == null) {
-                return; // the plugin workers are stopped — nothing can upload
+            final WebDavConfig previousConfig;
+            synchronized (this) {
+                if (!enabled || currentContext() != current) {
+                    return;
+                }
+                if (target != null && Objects.equals(lastSavedConfig, config)) {
+                    return;
+                }
+                final WebDavSyncTarget built = buildTarget(config);
+                if (built == null) {
+                    return; // the plugin workers are stopped — nothing can upload
+                }
+                previousConfig = lastSavedConfig;
+                target = built;
+                lastSavedConfig = config;
             }
-            lastSavedConfig = config;
             logger.info("WEBDAV_TARGET_READY url=" + sanitizedUrl(config)
                     + " remotePath=" + config.remotePath()
                     + " enabled=" + config.enabled());
@@ -346,8 +365,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     private void startWorkers() {
         synchronized (workersLock) {
             workersShutdown = false;
-            if (scheduler == null || scheduler.isShutdown()) {
-                scheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+            if (scanExecutor == null || scanExecutor.isShutdown()) {
+                scanExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(
                         runnable -> workerThread(runnable, "turboism-webdav-tasks-"));
             }
             if (uploadWorkers == null || uploadWorkers.isShutdown()) {
@@ -367,20 +386,20 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
      * because the interrupted {@code client.send} cancels the subscription.
      */
     private void shutdownWorkers() {
-        final java.util.concurrent.ScheduledExecutorService sched;
+        final java.util.concurrent.ExecutorService scanner;
         final java.util.concurrent.ExecutorService dispatch;
         final java.util.concurrent.ExecutorService workers;
         synchronized (workersLock) {
             workersShutdown = true;
-            sched = scheduler;
-            scheduler = null;
+            scanner = scanExecutor;
+            scanExecutor = null;
             dispatch = batchUploadWorkers;
             batchUploadWorkers = null;
             workers = uploadWorkers;
             uploadWorkers = null;
         }
-        if (sched != null) {
-            sched.shutdownNow();
+        if (scanner != null) {
+            scanner.shutdownNow();
         }
         if (dispatch != null) {
             for (Runnable dropped : dispatch.shutdownNow()) {
@@ -394,7 +413,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
         }
         final long deadlineNanos =
                 System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(WORKER_SHUTDOWN_BOUND_MILLIS);
-        awaitTerminationBounded(sched, deadlineNanos);
+        awaitTerminationBounded(scanner, deadlineNanos);
         awaitTerminationBounded(dispatch, deadlineNanos);
         awaitTerminationBounded(workers, deadlineNanos);
     }
@@ -415,63 +434,6 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
-    }
-
-    /** Bounded target-rebuild retry backoff; five attempts, ~15.5s total. */
-    private static final RetryPolicy DEFAULT_RETRY_POLICY =
-            new RetryPolicy(List.of(500L, 1_000L, 2_000L, 4_000L, 8_000L).stream()
-                    .map(Duration::ofMillis)
-                    .toList());
-
-    private volatile int targetRetryAttempts;
-    private final java.util.concurrent.atomic.AtomicBoolean targetRetryPending =
-            new java.util.concurrent.atomic.AtomicBoolean();
-
-    private void scheduleTargetRetry(final PluginLogger logger) {
-        if (!targetRetryPending.compareAndSet(false, true)) {
-            return; // a retry chain is already scheduled
-        }
-        final int attempt = targetRetryAttempts;
-        if (attempt >= retryPolicy.delays().size()) {
-            targetRetryPending.set(false);
-            logger.warn("WEBDAV_TARGET_UNAVAILABLE reason=unavailable");
-            return;
-        }
-        targetRetryAttempts = attempt + 1;
-        logger.info("WEBDAV_TARGET_RETRY attempt=" + (attempt + 1) + " backoffMs="
-                + retryPolicy.delays().get(attempt).toMillis());
-        final java.util.concurrent.ScheduledExecutorService sched;
-        synchronized (workersLock) {
-            sched = workersShutdown ? null : scheduler;
-        }
-        if (sched == null) {
-            targetRetryPending.set(false);
-            return;
-        }
-        try {
-            retryFuture = sched.schedule(
-                    () -> {
-                        targetRetryPending.set(false);
-                        if (!enabled || currentContext() == null) {
-                            return; // cancelled by disable()/shutdown()
-                        }
-                        refreshTarget();
-                    },
-                    retryPolicy.delays().get(attempt).toMillis(),
-                    java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.RejectedExecutionException stopped) {
-            targetRetryPending.set(false);
-        }
-    }
-
-    private void cancelTargetRetry() {
-        final java.util.concurrent.ScheduledFuture<?> pending = retryFuture;
-        retryFuture = null;
-        if (pending != null) {
-            pending.cancel(false);
-        }
-        targetRetryAttempts = 0;
-        targetRetryPending.set(false);
     }
 
     /** URL without credentials: scheme + host + port + path only (never userinfo). */
@@ -1485,15 +1447,15 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     }
 
     private void submitAutoBackupScan() {
-        final java.util.concurrent.ScheduledExecutorService sched;
+        final java.util.concurrent.ExecutorService executor;
         synchronized (workersLock) {
-            sched = workersShutdown ? null : scheduler;
+            executor = workersShutdown ? null : scanExecutor;
         }
-        if (sched == null) {
+        if (executor == null) {
             return;
         }
         try {
-            sched.execute(this::scanPeriod);
+            executor.execute(this::scanPeriod);
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
             // Plugin is shutting down; ignore late event-triggered scan.
         }
@@ -1713,7 +1675,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
         }
     }
 
-    /** One scanner period; runs on the plugin's scheduled worker thread. */
+    /** One scanner pass; runs on the plugin's scan worker thread. */
     private void scanPeriod() {
         try {
             scanOnce();

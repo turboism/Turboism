@@ -36,11 +36,6 @@
       "max_matches": 4,
       "rationale": "Scroll debounce and thumbnail repaint coalescing in PSD clip-mask import plugin."
     },
-    "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
-      "category": "plugin-legacy",
-      "max_matches": 2,
-      "rationale": "Backup plugin single-shot upload/reconciliation executor references; auto-backup discovery is event- and WatchService-driven."
-    },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/webdav/WebDavSyncTarget.java": {
       "category": "host-boundary",
       "max_matches": 1,
