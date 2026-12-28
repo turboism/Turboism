@@ -11,9 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Properties;
-import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BooleanSupplier;
@@ -128,9 +125,8 @@ public final class EditSubtreeBridge implements AutoCloseable {
     private static final ThreadLocal<float[][]> ROT_SCRATCH =
             ThreadLocal.withInitial(() -> new float[ROT_SCRATCH_SLOTS][ROT_SCRATCH_COMPONENTS]);
 
-    private static final AtomicLong PREF_EPOCH = new AtomicLong();
-    private static final CopyOnWriteArraySet<EditSubtreeBridge> LIVE_BRIDGES = new CopyOnWriteArraySet<>();
-    private static volatile boolean configuredDefault = true;
+    private static final WarpDeformBridgePreference PREFERENCE =
+            new WarpDeformBridgePreference(ENABLE_PROPERTY, WarpDeformEditTarget.ENABLE_PROPERTY);
 
     private final Class<?> warpDeformerClass;
     private final EditSubtreeHandles subtreeHandles;
@@ -149,11 +145,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
     private volatile BooleanSupplier deformerEpochGatingReady = () -> false;
     private volatile BooleanSupplier glueEpochGatingReady = () -> false;
 
-    private volatile boolean preferenceEnabled;
-    private volatile long lastObservedPrefEpoch = -1L;
-    private final AtomicBoolean active = new AtomicBoolean();
-    private final Map<String, Object> publishedSlots;
-    private Properties installedProperties;
+    private final WarpDeformBridgeLifecycle lifecycle;
     private boolean mutationVersionAcquired;
 
     private final LongAdder warpReinitPosReused = new LongAdder();
@@ -164,24 +156,12 @@ public final class EditSubtreeBridge implements AutoCloseable {
 
     /** Updates the default enable state used when explicit system properties are unset. */
     public static void setConfiguredDefault(final boolean enabled) {
-        configuredDefault = enabled;
-        PREF_EPOCH.incrementAndGet();
-        for (final EditSubtreeBridge bridge : LIVE_BRIDGES) {
-            bridge.isOperational();
-        }
+        PREFERENCE.setConfiguredDefault(enabled);
     }
 
     /** Returns whether subtree acceleration is enabled by explicit property or configured default. */
     public static boolean enabledByPreference() {
-        final String own = System.getProperty(ENABLE_PROPERTY);
-        if (own != null) {
-            return Boolean.parseBoolean(own);
-        }
-        final String umbrella = System.getProperty(WarpDeformEditTarget.ENABLE_PROPERTY);
-        if (umbrella != null) {
-            return Boolean.parseBoolean(umbrella);
-        }
-        return configuredDefault;
+        return PREFERENCE.isEnabled();
     }
 
     /**
@@ -251,8 +231,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
                     this::isTopologyEpochGatingReady,
                     this::isDeformerEpochGatingReady,
                     this::isGlueEpochGatingReady);
-            refreshPreferenceEnabled();
-            this.publishedSlots = buildSlotMap();
+            this.lifecycle = createLifecycle();
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             executor.close();
@@ -289,8 +268,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
                         this::isTopologyEpochGatingReady,
                         this::isDeformerEpochGatingReady,
                         this::isGlueEpochGatingReady);
-        refreshPreferenceEnabled();
-        this.publishedSlots = buildSlotMap();
+        this.lifecycle = createLifecycle();
     }
 
     EditSubtreeBridge(final EditSubtreeCoordinator coordinator) throws ReflectiveOperationException {
@@ -299,34 +277,17 @@ public final class EditSubtreeBridge implements AutoCloseable {
         this.keyformOps = null;
         this.parallelExecutor = null;
         this.editSubtreeCoordinator = coordinator;
-        refreshPreferenceEnabled();
-        this.publishedSlots = buildSlotMap();
+        this.lifecycle = createLifecycle();
     }
 
     /** Atomically publishes subtree callback slots into {@link System#getProperties()}. */
     public synchronized void install() {
-        if (active.get()) {
-            throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
-        }
-        installedProperties = WarpDeformSlotPublication.publish(publishedSlots, SLOT_PREFIX);
-        boolean activated = false;
-        try {
-            activate();
-            activated = true;
-        } finally {
-            if (!activated) {
-                WarpDeformSlotPublication.withdraw(installedProperties, publishedSlots);
-                installedProperties = null;
-            }
-        }
+        lifecycle.install();
     }
 
     @Override
     public synchronized void close() {
-        deactivate();
-        WarpDeformSlotPublication.withdraw(installedProperties, publishedSlots);
-        installedProperties = null;
-        clearCaches();
+        lifecycle.close(this::clearCaches);
         if (parallelExecutor != null) {
             parallelExecutor.close();
         }
@@ -451,22 +412,35 @@ public final class EditSubtreeBridge implements AutoCloseable {
     }
 
     Map<String, Object> slots() {
-        return publishedSlots;
+        return lifecycle.slots();
     }
 
     synchronized void activate() {
+        lifecycle.activate();
+    }
+
+    synchronized void deactivate() {
+        lifecycle.deactivate();
+    }
+
+    private WarpDeformBridgeLifecycle createLifecycle() throws ReflectiveOperationException {
+        return new WarpDeformBridgeLifecycle(
+                PREFERENCE,
+                SLOT_PREFIX,
+                ALREADY_INSTALLED_MESSAGE,
+                buildSlotMap(),
+                this::acquireMutationVersion,
+                this::releaseMutationVersion);
+    }
+
+    private void acquireMutationVersion() {
         if (!mutationVersionAcquired) {
             ExternalMutationVersion.acquire();
             mutationVersionAcquired = true;
         }
-        refreshPreferenceEnabled();
-        active.set(true);
-        LIVE_BRIDGES.add(this);
     }
 
-    synchronized void deactivate() {
-        LIVE_BRIDGES.remove(this);
-        active.set(false);
+    private void releaseMutationVersion() {
         if (mutationVersionAcquired) {
             mutationVersionAcquired = false;
             ExternalMutationVersion.release();
@@ -498,15 +472,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
     }
 
     boolean isOperational() {
-        if (lastObservedPrefEpoch != PREF_EPOCH.get()) {
-            refreshPreferenceEnabled();
-        }
-        return active.get() && preferenceEnabled;
-    }
-
-    private void refreshPreferenceEnabled() {
-        lastObservedPrefEpoch = PREF_EPOCH.get();
-        preferenceEnabled = enabledByPreference();
+        return lifecycle.isOperational();
     }
 
     private Map<String, Object> buildSlotMap() throws ReflectiveOperationException {
@@ -584,7 +550,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
             final Object updCtx,
             final Object viewCtx,
             final Object ctx5) {
-        refreshPreferenceEnabled();
+        lifecycle.refreshPreferenceEnabled();
         if (!isOperational() || editSubtreeCoordinator == null) {
             return false;
         }

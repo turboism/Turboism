@@ -336,7 +336,7 @@ verdicts.
 
 ## First-party consumers and polling
 
-Three first-party plugins react to these events instead of polling the host:
+Four first-party plugins react to these events instead of polling the host:
 
 - `plugins/history-panel` refreshes the pane from `HistoryLifecycleEvent` and
   `SelectionChangedEvent`, so the one-second poll is gone.
@@ -483,6 +483,9 @@ when the operation confirms state change:
   `MANAGE_PARAMETER_GROUPS` (`PermissionCheckedModel.parameterGroups()` add/remove/move),
   `RENAME_PARAMETER_GROUP` (`PermissionCheckedParameterGroup.rename`), and
   `SET_PARAMETER_INTERPOLATION` (`PermissionCheckedModel.parameterBindings(...).setInterpolation` and `parameterBindingBatch().setInterpolations`).
+- **Parameter controllers**:
+  `MANAGE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` point/controller/line/import/calculation-order writes and `PermissionCheckedAnimationScene.setParameterControllerCalculationOrder`), and
+  `BAKE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers.previewBake` and `PermissionCheckedAnimationScene.previewBakeParameterControllers`).
 - **Parts, drawables, deformers, glues, and art paths**:
   `MANAGE_PARTS` (`PermissionCheckedModel.parts()` create/remove),
   `UPDATE_PART_PROPERTIES` (`PermissionCheckedPart` visibility/lock/shortName/editColor/sketch/defaultOrder/id),

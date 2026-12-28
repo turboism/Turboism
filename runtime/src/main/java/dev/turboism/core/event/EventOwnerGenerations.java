@@ -16,8 +16,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
+import javax.swing.SwingUtilities;
 
 /**
  * Owns the admitted plugin generations of one broker session: their lifecycle state, bounded
@@ -40,10 +43,12 @@ final class EventOwnerGenerations {
     private final RuntimeScheduler scheduler;
     private final int mailboxCapacity;
     private final EventDeliveryDiagnostics diagnostics;
-    private final AtomicLong generationCounter = new AtomicLong();
     private final ConcurrentMap<String, AtomicLong> generations = new ConcurrentHashMap<>();
     private final ConcurrentMap<PluginEventOwnerKey, OwnerMailbox> owners = new ConcurrentHashMap<>();
     private final ConcurrentMap<PluginEventOwnerKey, PluginExecutorSet> executorClaims = new ConcurrentHashMap<>();
+    private final Object deliveryStateMonitor = new Object();
+    private final ThreadLocal<Boolean> cooperativeEdtDraining = new ThreadLocal<>();
+    private long stateVersion;
 
     EventOwnerGenerations(final RuntimeScheduler scheduler, final int mailboxCapacity) {
         this(scheduler, mailboxCapacity, null);
@@ -67,8 +72,12 @@ final class EventOwnerGenerations {
 
     /** Registers an admitted generation; a duplicate key is a programming error, not a retry. */
     OwnerMailbox register(final PluginEventOwnerKey key) {
-        final OwnerMailbox mailbox =
-                new OwnerMailbox(key, mailboxCapacity, RuntimeEventBroker.OwnerLifecycle.ADMITTED, diagnostics);
+        final OwnerMailbox mailbox = new OwnerMailbox(
+                key,
+                mailboxCapacity,
+                RuntimeEventBroker.OwnerLifecycle.ADMITTED,
+                diagnostics,
+                this::signalStateChanged);
         if (owners.putIfAbsent(key, mailbox) != null) {
             throw new IllegalStateException("Plugin event owner generation already exists: " + key);
         }
@@ -79,8 +88,12 @@ final class EventOwnerGenerations {
     OwnerMailbox registerActive(final PluginEventOwnerKey key) {
         return owners.computeIfAbsent(
                 key,
-                ignored ->
-                        new OwnerMailbox(key, mailboxCapacity, RuntimeEventBroker.OwnerLifecycle.ACTIVE, diagnostics));
+                ignored -> new OwnerMailbox(
+                        key,
+                        mailboxCapacity,
+                        RuntimeEventBroker.OwnerLifecycle.ACTIVE,
+                        diagnostics,
+                        this::signalStateChanged));
     }
 
     /** Removes one generation registration; a stale mailbox never displaces its successor. */
@@ -203,6 +216,7 @@ final class EventOwnerGenerations {
             mailbox.cancelPending();
             listeners = mailbox.takeQuiesceListenersIfReady();
         }
+        signalStateChanged();
         mailbox.runQuiesceListeners(listeners);
         return true;
     }
@@ -234,7 +248,21 @@ final class EventOwnerGenerations {
     }
 
     /**
-     * Waits until the generation has no scheduled drain and no running delivery.
+     * Registers one {@link dev.turboism.sdk.event.EventThreadAffinity#UI} delivery that has been
+     * handed off to the Swing EDT, updating the owner mailbox's pending EDT queue and waking any
+     * thread waiting for quiescence or cooperative EDT drain progress.
+     */
+    PendingEdtDelivery registerEdtDelivery(final OwnerMailbox mailbox, final Runnable deliveryAction) {
+        final PendingEdtDelivery pending = new PendingEdtDelivery(
+                Objects.requireNonNull(mailbox, "mailbox"), Objects.requireNonNull(deliveryAction, "deliveryAction"));
+        mailbox.scheduleEdtDelivery(pending);
+        return pending;
+    }
+
+    /**
+     * Waits until the generation has no scheduled drain and no running delivery. When called on
+     * the Swing EDT, cooperatively executes any pending EDT deliveries for {@code owner} inline so
+     * plugin unload or deactivation on the EDT cannot self-deadlock.
      *
      * @return {@code false} when the timeout elapsed first; the caller keeps ownership of the
      *     interrupted flag so a timed-out wait never loses an interrupt
@@ -249,7 +277,7 @@ final class EventOwnerGenerations {
             return true;
         }
         final long deadline = System.nanoTime() + timeout.toNanos();
-        final List<Runnable> listeners;
+        final List<Runnable> fastListeners;
         synchronized (mailbox.monitor()) {
             final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
             if (current != RuntimeEventBroker.OwnerLifecycle.CLOSING
@@ -257,41 +285,71 @@ final class EventOwnerGenerations {
                     && current != RuntimeEventBroker.OwnerLifecycle.CLOSED) {
                 throw new IllegalStateException("Plugin event owner must begin closing before quiescence: " + owner);
             }
-            if (!awaitMailboxQuiescent(mailbox, deadline)) {
+            if (mailbox.quiescent()) {
+                fastListeners = completeQuiescenceLocked(mailbox);
+            } else {
+                fastListeners = null;
+            }
+        }
+        if (fastListeners != null) {
+            mailbox.runQuiesceListeners(fastListeners);
+            return true;
+        }
+        if (!awaitUntil(
+                deadline, () -> isMailboxQuiescent(mailbox), limit -> drainPendingEdtDeliveries(mailbox, limit))) {
+            return false;
+        }
+        final List<Runnable> listeners;
+        synchronized (mailbox.monitor()) {
+            if (!mailbox.quiescent()) {
                 return false;
             }
-            if (mailbox.lifecycle() == RuntimeEventBroker.OwnerLifecycle.CLOSING) {
-                mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.QUIESCED);
-            }
-            listeners = mailbox.takeQuiesceListenersIfReady();
+            listeners = completeQuiescenceLocked(mailbox);
         }
         mailbox.runQuiesceListeners(listeners);
         return true;
     }
 
+    private static List<Runnable> completeQuiescenceLocked(final OwnerMailbox mailbox) {
+        if (mailbox.lifecycle() == RuntimeEventBroker.OwnerLifecycle.CLOSING) {
+            mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.QUIESCED);
+        }
+        return mailbox.takeQuiesceListenersIfReady();
+    }
+
     /**
      * Waits up to {@code timeout} for all currently registered owner mailboxes to become quiescent
-     * (no queued async deliveries and no active drain). Used before synchronous exit dispatch so
-     * earlier async startup deliveries finish before exit callbacks run.
+     * (no queued async deliveries, no active drain, and no pending EDT hand-offs). When called on
+     * the Swing EDT, cooperatively drains ready {@link dev.turboism.sdk.event.EventThreadAffinity#UI}
+     * deliveries inline across all mailboxes in fair round-robin order while event-driven waiting
+     * for background worker drains to complete or hand off additional UI deliveries.
      */
     void awaitPendingDeliveries(final Duration timeout) {
         final long timeoutNanos = Objects.requireNonNull(timeout, "timeout").toNanos();
         if (timeoutNanos <= 0L) {
             return;
         }
-        final long deadline = System.nanoTime() + timeoutNanos;
-        for (final OwnerMailbox mailbox : owners.values()) {
-            synchronized (mailbox.monitor()) {
-                if (!awaitMailboxQuiescent(mailbox, deadline)) {
-                    return;
-                }
-            }
+        if (SwingUtilities.isEventDispatchThread() && isCooperativeEdtDraining()) {
+            return;
         }
+        final long deadline = System.nanoTime() + timeoutNanos;
+        awaitUntil(deadline, this::allMailboxesQuiescent, this::drainPendingEdtDeliveries);
     }
 
-    private static boolean awaitMailboxQuiescent(final OwnerMailbox mailbox, final long deadline) {
+    private boolean awaitUntil(
+            final long deadline, final BooleanSupplier condition, final LongConsumer cooperativeEdtDrain) {
         boolean interrupted = false;
-        while (!mailbox.quiescent()) {
+        while (true) {
+            final long observedVersion = currentStateVersion();
+            if (cooperativeEdtDrain != null && SwingUtilities.isEventDispatchThread() && !isCooperativeEdtDraining()) {
+                cooperativeEdtDrain.accept(deadline);
+            }
+            if (condition.getAsBoolean()) {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return true;
+            }
             final long remaining = deadline - System.nanoTime();
             if (remaining <= 0L) {
                 if (interrupted) {
@@ -299,17 +357,93 @@ final class EventOwnerGenerations {
                 }
                 return false;
             }
-            try {
-                // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded quiescence wait)
-                mailbox.monitor().wait(remaining / NANOS_PER_MILLI, (int) (remaining % NANOS_PER_MILLI));
-            } catch (InterruptedException ignored) {
-                interrupted = true;
+            synchronized (deliveryStateMonitor) {
+                if (stateVersion != observedVersion) {
+                    continue;
+                }
+                try {
+                    // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded quiescence wait)
+                    deliveryStateMonitor.wait(remaining / NANOS_PER_MILLI, (int) (remaining % NANOS_PER_MILLI));
+                } catch (InterruptedException ignored) {
+                    interrupted = true;
+                }
             }
         }
-        if (interrupted) {
-            Thread.currentThread().interrupt();
+    }
+
+    private boolean isCooperativeEdtDraining() {
+        return Boolean.TRUE.equals(cooperativeEdtDraining.get());
+    }
+
+    private void drainPendingEdtDeliveries(final long deadline) {
+        if (deadline - System.nanoTime() <= 0L) {
+            return;
+        }
+        cooperativeEdtDraining.set(Boolean.TRUE);
+        try {
+            boolean progress;
+            do {
+                progress = false;
+                for (final OwnerMailbox mailbox : owners.values()) {
+                    if (deadline - System.nanoTime() <= 0L) {
+                        return;
+                    }
+                    final PendingEdtDelivery pending = mailbox.pollPendingEdtDelivery();
+                    if (pending != null) {
+                        progress = true;
+                        pending.runClaimed();
+                    }
+                }
+            } while (progress);
+        } finally {
+            cooperativeEdtDraining.remove();
+        }
+    }
+
+    private void drainPendingEdtDeliveries(final OwnerMailbox mailbox, final long deadline) {
+        if (deadline - System.nanoTime() <= 0L) {
+            return;
+        }
+        cooperativeEdtDraining.set(Boolean.TRUE);
+        try {
+            while (deadline - System.nanoTime() > 0L) {
+                final PendingEdtDelivery pending = mailbox.pollPendingEdtDelivery();
+                if (pending == null) {
+                    return;
+                }
+                pending.runClaimed();
+            }
+        } finally {
+            cooperativeEdtDraining.remove();
+        }
+    }
+
+    private boolean allMailboxesQuiescent() {
+        for (final OwnerMailbox mailbox : owners.values()) {
+            if (!isMailboxQuiescent(mailbox)) {
+                return false;
+            }
         }
         return true;
+    }
+
+    private static boolean isMailboxQuiescent(final OwnerMailbox mailbox) {
+        synchronized (mailbox.monitor()) {
+            return mailbox.quiescent();
+        }
+    }
+
+    private long currentStateVersion() {
+        synchronized (deliveryStateMonitor) {
+            return stateVersion;
+        }
+    }
+
+    private void signalStateChanged() {
+        synchronized (deliveryStateMonitor) {
+            stateVersion++;
+            deliveryStateMonitor.notifyAll();
+        }
     }
 
     /**
@@ -407,6 +541,53 @@ final class EventOwnerGenerations {
     }
 
     /**
+     * Idempotent handle for a single {@link dev.turboism.sdk.event.EventThreadAffinity#UI}
+     * delivery handed off to the Swing EDT. Ensures the delivery runs at most once regardless of
+     * whether {@link SwingUtilities#invokeLater} or a cooperative EDT drain claims it first.
+     */
+    static final class PendingEdtDelivery {
+
+        private final OwnerMailbox owner;
+        private final Runnable deliveryAction;
+        private final AtomicBoolean claimed = new AtomicBoolean(false);
+
+        private PendingEdtDelivery(final OwnerMailbox owner, final Runnable deliveryAction) {
+            this.owner = owner;
+            this.deliveryAction = deliveryAction;
+        }
+
+        private boolean markClaimed() {
+            return claimed.compareAndSet(false, true);
+        }
+
+        /** Executes the delivery if it has not already been claimed by a cooperative EDT drain. */
+        void runIfUnclaimed() {
+            if (!markClaimed()) {
+                return;
+            }
+            owner.removePendingEdtDelivery(this);
+            deliveryAction.run();
+        }
+
+        /**
+         * Cancels this handle if it has not yet been claimed (used when
+         * {@link SwingUtilities#invokeLater} fails to accept the hand-off).
+         */
+        boolean cancelIfUnclaimed() {
+            if (!markClaimed()) {
+                return false;
+            }
+            owner.removePendingEdtDelivery(this);
+            return true;
+        }
+
+        /** Runs the delivery after the caller has already claimed this handle. */
+        void runClaimed() {
+            deliveryAction.run();
+        }
+    }
+
+    /**
      * One generation's bounded mailbox and lifecycle state. All fields are guarded by
      * {@link #monitor}; the accessors that skip the lock are only called while the caller already
      * holds it.
@@ -422,10 +603,12 @@ final class EventOwnerGenerations {
         private final int mailboxCapacity;
         private final int criticalCapacity;
         private final EventDeliveryDiagnostics diagnostics;
+        private final Runnable stateChangeNotifier;
         private final Object monitor = new Object();
         private final ArrayDeque<EventDelivery> criticalMailbox = new ArrayDeque<>();
         private final LinkedHashMap<CoalesceKey, EventDelivery> coalescedMailbox = new LinkedHashMap<>();
         private final ArrayDeque<EventDelivery> normalMailbox = new ArrayDeque<>();
+        private final ArrayDeque<PendingEdtDelivery> pendingEdtDeliveries = new ArrayDeque<>();
         private final List<Runnable> quiesceListeners = new ArrayList<>();
         private volatile RuntimeEventBroker.OwnerLifecycle lifecycle;
         private RuntimeCancellationToken drainToken = new RuntimeCancellationToken();
@@ -437,7 +620,8 @@ final class EventOwnerGenerations {
                 final PluginEventOwnerKey key,
                 final int mailboxCapacity,
                 final RuntimeEventBroker.OwnerLifecycle lifecycle,
-                final EventDeliveryDiagnostics diagnostics) {
+                final EventDeliveryDiagnostics diagnostics,
+                final Runnable stateChangeNotifier) {
             this.key = key;
             this.drainTask = new PluginTask(
                     EVENT_TASK_TYPE,
@@ -447,6 +631,7 @@ final class EventOwnerGenerations {
             this.mailboxCapacity = mailboxCapacity;
             this.criticalCapacity = Math.max(DEFAULT_CRITICAL_CAPACITY, mailboxCapacity);
             this.diagnostics = diagnostics;
+            this.stateChangeNotifier = stateChangeNotifier;
             this.lifecycle = lifecycle;
         }
 
@@ -675,6 +860,34 @@ final class EventOwnerGenerations {
             coalescedMailbox.clear();
         }
 
+        void scheduleEdtDelivery(final PendingEdtDelivery pending) {
+            synchronized (monitor) {
+                pendingEdtDeliveries.addLast(pending);
+                monitor.notifyAll();
+            }
+            stateChangeNotifier.run();
+        }
+
+        void removePendingEdtDelivery(final PendingEdtDelivery pending) {
+            synchronized (monitor) {
+                pendingEdtDeliveries.remove(pending);
+                monitor.notifyAll();
+            }
+            stateChangeNotifier.run();
+        }
+
+        PendingEdtDelivery pollPendingEdtDelivery() {
+            synchronized (monitor) {
+                while (!pendingEdtDeliveries.isEmpty()) {
+                    final PendingEdtDelivery next = pendingEdtDeliveries.pollFirst();
+                    if (next.markClaimed()) {
+                        return next;
+                    }
+                }
+                return null;
+            }
+        }
+
         void deliveryFinished() {
             final List<Runnable> listeners;
             synchronized (monitor) {
@@ -682,6 +895,7 @@ final class EventOwnerGenerations {
                 monitor.notifyAll();
                 listeners = takeQuiesceListenersIfReady();
             }
+            stateChangeNotifier.run();
             runQuiesceListeners(listeners);
         }
 
@@ -701,6 +915,7 @@ final class EventOwnerGenerations {
                 monitor.notifyAll();
                 listeners = takeQuiesceListenersIfReady();
             }
+            stateChangeNotifier.run();
             runQuiesceListeners(listeners);
             return false;
         }
@@ -714,6 +929,7 @@ final class EventOwnerGenerations {
                 monitor.notifyAll();
                 listeners = takeQuiesceListenersIfReady();
             }
+            stateChangeNotifier.run();
             runQuiesceListeners(listeners);
         }
 
@@ -724,7 +940,7 @@ final class EventOwnerGenerations {
         }
 
         boolean quiescent() {
-            return !drainScheduled && runningDeliveries == 0;
+            return !drainScheduled && runningDeliveries == 0 && pendingEdtDeliveries.isEmpty();
         }
 
         boolean isQuiescedOrClosed() {
