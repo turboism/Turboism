@@ -27,6 +27,7 @@ import java.util.Set;
  * @param includeUserData whether userdata3 checks are enabled
  * @param includeHitAreas whether model3 hit-area checks are enabled
  * @param includeDisplayInfo whether cdi3 display-info checks are enabled
+ * @param checkLoopContinuity whether to enforce loop seam value and tangent continuity checks even when {@link dev.turboism.sdk.cubism.model.AnimationScene#loopMotion()} is {@code false}
  */
 @CubismEditor
 public record RuntimeExportPreflightOptions(
@@ -44,7 +45,8 @@ public record RuntimeExportPreflightOptions(
         boolean includePose,
         boolean includeUserData,
         boolean includeHitAreas,
-        boolean includeDisplayInfo) {
+        boolean includeDisplayInfo,
+        boolean checkLoopContinuity) {
 
     /** Default issue retention cap matching bounded MCP diagnostics. */
     public static final int DEFAULT_MAX_FINDINGS = 100;
@@ -73,6 +75,7 @@ public record RuntimeExportPreflightOptions(
      * @param includeUserData whether userdata3 checks are enabled
      * @param includeHitAreas whether model3 hit-area checks are enabled
      * @param includeDisplayInfo whether cdi3 display-info checks are enabled
+     * @param checkLoopContinuity whether to force loop seam continuity checks on all inspected scenes
      */
     public RuntimeExportPreflightOptions {
         targetFormat = targetFormat == null ? Optional.empty() : targetFormat;
@@ -92,6 +95,61 @@ public record RuntimeExportPreflightOptions(
         sceneGuid = sceneGuid == null || sceneGuid.map(String::isBlank).orElse(true)
                 ? Optional.empty()
                 : sceneGuid.map(String::trim);
+    }
+
+    /**
+     * Backward-compatible constructor defaulting {@code checkLoopContinuity} to {@code false}
+     * (loop seam checks still run automatically for scenes with {@code loopMotion() == true}).
+     *
+     * @param targetFormat optional target MOC3 format override
+     * @param stages explicit subset of stages to run
+     * @param maxFindings maximum number of issues retained
+     * @param maxTotalTexturePixels maximum total pixel budget across all texture atlas pages
+     * @param maxTextureDimension maximum permitted width or height per texture atlas page
+     * @param runInMemoryMocTrial whether to execute an optional in-memory MOC trial
+     * @param mocExportSettings optional explicit MOC export settings
+     * @param animationSettings optional explicit runtime animation settings
+     * @param sceneGuid optional specific animation scene GUID
+     * @param includePhysics whether physics3 checks are enabled
+     * @param includeExpressions whether exp3 checks are enabled
+     * @param includePose whether pose3 checks are enabled
+     * @param includeUserData whether userdata3 checks are enabled
+     * @param includeHitAreas whether model3 hit-area checks are enabled
+     * @param includeDisplayInfo whether cdi3 display-info checks are enabled
+     */
+    public RuntimeExportPreflightOptions(
+            final Optional<CubismMocFormat> targetFormat,
+            final Set<RuntimeExportPreflightStage> stages,
+            final int maxFindings,
+            final long maxTotalTexturePixels,
+            final int maxTextureDimension,
+            final boolean runInMemoryMocTrial,
+            final Optional<CubismMocExportSettings> mocExportSettings,
+            final Optional<RuntimeAnimationExportSettings> animationSettings,
+            final Optional<String> sceneGuid,
+            final boolean includePhysics,
+            final boolean includeExpressions,
+            final boolean includePose,
+            final boolean includeUserData,
+            final boolean includeHitAreas,
+            final boolean includeDisplayInfo) {
+        this(
+                targetFormat,
+                stages,
+                maxFindings,
+                maxTotalTexturePixels,
+                maxTextureDimension,
+                runInMemoryMocTrial,
+                mocExportSettings,
+                animationSettings,
+                sceneGuid,
+                includePhysics,
+                includeExpressions,
+                includePose,
+                includeUserData,
+                includeHitAreas,
+                includeDisplayInfo,
+                false);
     }
 
     /**
@@ -116,7 +174,8 @@ public record RuntimeExportPreflightOptions(
                 true,
                 true,
                 true,
-                true);
+                true,
+                false);
     }
 
     /**
@@ -141,7 +200,8 @@ public record RuntimeExportPreflightOptions(
                 includePose,
                 includeUserData,
                 includeHitAreas,
-                includeDisplayInfo);
+                includeDisplayInfo,
+                checkLoopContinuity);
     }
 
     /**
@@ -166,7 +226,8 @@ public record RuntimeExportPreflightOptions(
                 includePose,
                 includeUserData,
                 includeHitAreas,
-                includeDisplayInfo);
+                includeDisplayInfo,
+                checkLoopContinuity);
     }
 
     /**
@@ -191,7 +252,8 @@ public record RuntimeExportPreflightOptions(
                 includePose,
                 includeUserData,
                 includeHitAreas,
-                includeDisplayInfo);
+                includeDisplayInfo,
+                checkLoopContinuity);
     }
 
     /**
@@ -216,7 +278,34 @@ public record RuntimeExportPreflightOptions(
                 includePose,
                 includeUserData,
                 includeHitAreas,
-                includeDisplayInfo);
+                includeDisplayInfo,
+                checkLoopContinuity);
+    }
+
+    /**
+     * Returns a copy of these options with an explicit loop seam continuity check override.
+     *
+     * @param checkLoop {@code true} to run loop seam value and tangent continuity checks even on scenes with {@code loopMotion() == false}
+     * @return updated options
+     */
+    public RuntimeExportPreflightOptions withCheckLoopContinuity(final boolean checkLoop) {
+        return new RuntimeExportPreflightOptions(
+                targetFormat,
+                stages,
+                maxFindings,
+                maxTotalTexturePixels,
+                maxTextureDimension,
+                runInMemoryMocTrial,
+                mocExportSettings,
+                animationSettings,
+                sceneGuid,
+                includePhysics,
+                includeExpressions,
+                includePose,
+                includeUserData,
+                includeHitAreas,
+                includeDisplayInfo,
+                checkLoop);
     }
 
     /**

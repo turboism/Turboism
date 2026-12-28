@@ -883,7 +883,7 @@ def jar_content_digest(jar_bytes: bytes) -> str:
         raise MarketError(f"JAR is missing {DESCRIPTOR_ENTRY}")
     outer = hashlib.sha256()
     for name in sorted(entries):
-        outer.update(f"{name}\0{entries[name]}\n".encode("utf-8"))
+        outer.update(f"{name}\0{entries[name]}\n".encode())
     return outer.hexdigest()
 
 

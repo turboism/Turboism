@@ -7,6 +7,8 @@ for preview host validation.
 from __future__ import annotations
 
 from .common import (  # noqa: E402
+    _READ_LOCK_MESSAGES,
+    _READ_LOCK_RESULT_CODES,
     ACTIVE,
     ADMINISTRATIVE,
     ADMINISTRATIVE_STATE,
@@ -21,8 +23,6 @@ from .common import (  # noqa: E402
     TERMINAL,
     X11_SOCKET_DIR,
     XVFB_DISPLAYS,
-    _READ_LOCK_MESSAGES,
-    _READ_LOCK_RESULT_CODES,
     FileLock,
     NoHostSideEffects,
     QueueBusy,
@@ -33,9 +33,9 @@ from .common import (  # noqa: E402
     digest_json,
     identity_alive,
     interrupt_signals,
-    shell,
     private_directory,
     process_identity,
+    shell,
     storage_lock,
 )
 from .display import (  # noqa: E402

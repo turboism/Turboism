@@ -3,10 +3,10 @@
 import copy
 import json
 import os
-from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = runpy.run_path(str(ROOT / "validation/model-import-3d-host-probe/verify-cube-geometry.py"))

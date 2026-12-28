@@ -22,12 +22,13 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import os
-from pathlib import Path
 import re
 import shutil
 import stat
 import sys
-from typing import Any, Iterable
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
@@ -180,7 +181,7 @@ class SafetyContext:
         try:
             resolved = path.resolve()
         except OSError as e:
-            raise SecurityError(f"Cannot resolve path {path}: {e}")
+            raise SecurityError(f"Cannot resolve path {path}: {e}") from e
 
         # Forbidden exact roots
         forbidden_roots = {
@@ -260,7 +261,7 @@ def compute_path_size(path: Path) -> int:
 
     total = 0
     try:
-        for root, dirs, files in os.walk(str(path), followlinks=False):
+        for root, _dirs, files in os.walk(str(path), followlinks=False):
             for f in files:
                 p = Path(root) / f
                 try:

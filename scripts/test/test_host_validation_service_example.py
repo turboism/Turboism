@@ -5,13 +5,12 @@ Requires a running systemd user manager. Never starts the queue or Cubism,
 installs a unit, reads the private project .env, or changes an existing service.
 """
 
-from pathlib import Path
 import json
 import shlex
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VARIABLE = "TURBOISM_HOST_VALIDATION_CHECKOUT"

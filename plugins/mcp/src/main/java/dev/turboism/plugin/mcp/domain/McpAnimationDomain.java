@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandlePair;
 import dev.turboism.sdk.cubism.model.AnimationCurveTools;
@@ -891,21 +892,40 @@ public final class McpAnimationDomain {
         return idempotentWrite(KEYFRAME_BATCH_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
             final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
-            final List<AnimationKeyframeBatchOperation> operations = parseBatchOperations(args.get("operations"));
-            final AnimationKeyframeBatchResult result = scene.applyKeyframeBatch(operations);
+            final ParsedBatch parsedBatch = parseBatchOperations(scene, args.get("operations"));
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
             out.put("operationId", requireText(args.get("operationId"), "operationId"));
             out.put("action", "batchWrite");
+            if (parsedBatch.operations().isEmpty() && parsedBatch.hasCloseLoop()) {
+                out.put("affectedCount", 0);
+                out.put("appliedOperations", 0);
+                out.put("affectedAttributes", 0);
+                out.put("materializedKeyframes", 0);
+                out.put("closedAttributes", parsedBatch.closedAttributes());
+                out.put("skippedAttributes", parsedBatch.skippedAttributes());
+                return McpWriteResults.envelope(out);
+            }
+            final AnimationKeyframeBatchResult result = scene.applyKeyframeBatch(parsedBatch.operations());
             out.put("affectedCount", result.appliedOperations());
             out.put("appliedOperations", result.appliedOperations());
             out.put("affectedAttributes", result.affectedAttributes());
             out.put("materializedKeyframes", result.materializedKeyframes());
+            if (parsedBatch.hasCloseLoop()) {
+                out.put("closedAttributes", parsedBatch.closedAttributes());
+                out.put("skippedAttributes", parsedBatch.skippedAttributes());
+            }
             return McpWriteResults.envelope(out);
         });
     }
 
-    private static List<AnimationKeyframeBatchOperation> parseBatchOperations(final Object raw) {
+    private record ParsedBatch(
+            List<AnimationKeyframeBatchOperation> operations,
+            List<String> closedAttributes,
+            List<Map<String, Object>> skippedAttributes,
+            boolean hasCloseLoop) {}
+
+    private static ParsedBatch parseBatchOperations(final AnimationScene scene, final Object raw) {
         if (!(raw instanceof List<?> list)) {
             throw new IllegalArgumentException("operations must be an array");
         }
@@ -914,6 +934,9 @@ public final class McpAnimationDomain {
                     + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
         }
         final List<AnimationKeyframeBatchOperation> parsed = new ArrayList<>(list.size());
+        final List<String> closedAttributes = new ArrayList<>();
+        final List<Map<String, Object>> skippedAttributes = new ArrayList<>();
+        boolean hasCloseLoop = false;
         int materializedBudget = 0;
         for (int i = 0; i < list.size(); i++) {
             final Object entry = list.get(i);
@@ -982,14 +1005,112 @@ public final class McpAnimationDomain {
                     parsed.add(new AnimationKeyframeBatchOperation.ApplyFrameStep(
                             attributeGuid, startFrame, endFrame, stepFrames));
                 }
+                case "closeLoop" -> {
+                    hasCloseLoop = true;
+                    final int startFrame = map.get("startFrame") == null
+                            ? scene.startFrame()
+                            : requireInt(map.get("startFrame"), "operations[" + i + "].startFrame");
+                    final int endFrame = map.get("endFrame") == null
+                            ? scene.startFrame() + scene.durationFrames()
+                            : requireInt(map.get("endFrame"), "operations[" + i + "].endFrame");
+                    if (endFrame <= startFrame) {
+                        throw new IllegalArgumentException(
+                                "endFrame (" + endFrame + ") must be greater than startFrame (" + startFrame + ")");
+                    }
+                    final AnimationCurveTools.LoopAnchor anchor = map.get("anchor") == null
+                            ? AnimationCurveTools.LoopAnchor.MATCH_START
+                            : parseLoopAnchor(map.get("anchor"));
+                    final boolean alignTangents = map.get("alignTangents") == null
+                            || requireBool(map.get("alignTangents"), "operations[" + i + "].alignTangents");
+                    if ("*".equals(attributeGuid)) {
+                        materializedBudget += expandWildcardCloseLoop(
+                                scene.tracks(),
+                                startFrame,
+                                endFrame,
+                                anchor,
+                                alignTangents,
+                                parsed,
+                                closedAttributes,
+                                skippedAttributes);
+                    } else {
+                        materializedBudget += 2;
+                        parsed.add(new AnimationKeyframeBatchOperation.CloseLoop(
+                                attributeGuid, startFrame, endFrame, anchor, alignTangents));
+                        closedAttributes.add(attributeGuid);
+                    }
+                }
                 default -> throw new IllegalArgumentException("Unsupported batch keyframe action: " + action);
+            }
+            if (parsed.size() > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
+                throw new IllegalArgumentException("expanded operations size (" + parsed.size()
+                        + ") exceeds maximum of " + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
             }
             if (materializedBudget > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
                 throw new IllegalArgumentException("materialized keyframe budget (" + materializedBudget
                         + ") exceeds maximum of " + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
             }
         }
-        return List.copyOf(parsed);
+        return new ParsedBatch(
+                List.copyOf(parsed), List.copyOf(closedAttributes), List.copyOf(skippedAttributes), hasCloseLoop);
+    }
+
+    private static int expandWildcardCloseLoop(
+            final List<AnimationTrack> tracks,
+            final int sceneStartFrame,
+            final int sceneEndFrame,
+            final AnimationCurveTools.LoopAnchor anchor,
+            final boolean alignTangents,
+            final List<AnimationKeyframeBatchOperation> parsed,
+            final List<String> closedAttributes,
+            final List<Map<String, Object>> skippedAttributes) {
+        int addedBudget = 0;
+        for (final AnimationTrack track : tracks) {
+            if (track.kind() == AnimationTrackKind.SOUND) {
+                for (final AnimationAttribute attr : track.attributes()) {
+                    skippedAttributes.add(Map.of("attributeGuid", attr.guid(), "reason", "SOUND_TRACK"));
+                }
+            } else {
+                final int localStart = sceneStartFrame - track.startFrame();
+                final int localEnd = sceneEndFrame - track.startFrame();
+                for (final AnimationAttribute attr : track.attributes()) {
+                    if (!attr.editable()) {
+                        skippedAttributes.add(Map.of("attributeGuid", attr.guid(), "reason", "NOT_EDITABLE"));
+                        continue;
+                    }
+                    if (attr.kind() == AnimationAttributeKind.OTHER) {
+                        skippedAttributes.add(Map.of("attributeGuid", attr.guid(), "reason", "UNSUPPORTED_KIND"));
+                        continue;
+                    }
+                    if (attr.keyframes().isEmpty()) {
+                        skippedAttributes.add(Map.of("attributeGuid", attr.guid(), "reason", "NO_KEYFRAMES"));
+                        continue;
+                    }
+                    parsed.add(new AnimationKeyframeBatchOperation.CloseLoop(
+                            attr.guid(), localStart, localEnd, anchor, alignTangents));
+                    closedAttributes.add(attr.guid());
+                    addedBudget += 2;
+                }
+            }
+            addedBudget += expandWildcardCloseLoop(
+                    track.children(),
+                    sceneStartFrame,
+                    sceneEndFrame,
+                    anchor,
+                    alignTangents,
+                    parsed,
+                    closedAttributes,
+                    skippedAttributes);
+        }
+        return addedBudget;
+    }
+
+    private static AnimationCurveTools.LoopAnchor parseLoopAnchor(final Object raw) {
+        final String name = requireText(raw, "anchor");
+        try {
+            return AnimationCurveTools.LoopAnchor.valueOf(name);
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Invalid loop anchor: " + name, failure);
+        }
     }
 
     private static AnimationEasingPreset parseEasingPreset(final Object raw) {

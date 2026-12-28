@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Regenerate badged first-party plugin icons from checked-in, unbadged artwork (Pillow)."""
 
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 from PIL import Image
-
 from plugin_icon_badge import export_badge_assets, with_plugin_badge
-
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = {

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "sdk-api"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import sdk_api_compat_python  # noqa: E402
 from sdk_api_baseline import canonical_dump  # noqa: E402
 from sdk_api_compat_bridge import (  # noqa: E402
     PYTHON_BRIDGE_CONTRACT_REL,
@@ -58,7 +59,6 @@ from sdk_api_compat_java import (  # noqa: E402
     validate_compat_policy,
     validate_retirement_manifest,
 )
-import sdk_api_compat_python  # noqa: E402
 from sdk_api_compat_python import (  # noqa: E402
     check_python_compatibility,
     extract_python_module_from_source,

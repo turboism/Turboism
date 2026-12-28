@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 import copy
 import unittest
-from host_resource_counters import cpu_interval, cpu_snapshot, parse_drm, deduplicate, GpuIntervals
+
+from host_resource_counters import GpuIntervals, cpu_interval, cpu_snapshot, deduplicate, parse_drm
 
 TEXT = """drm-driver: i915
 drm-pdev: 0000:00:02.0
