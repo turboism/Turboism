@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.mesh.MeshEditor;
 import dev.turboism.sdk.cubism.mesh.SelectionMode;
@@ -31,7 +32,7 @@ final class SessionBoundMeshEditor implements MeshEditor {
                     final Drawable target = currentSession().drawable();
                     if (target == null) throw new IllegalStateException("active mesh drawable is unavailable");
                     try {
-                        return method.invoke(target, arguments);
+                        return HostHandleBinder.invokeMethod(method, target, arguments);
                     } catch (InvocationTargetException failure) {
                         throw failure.getCause();
                     }

@@ -24,7 +24,7 @@ final class TemporaryDeformReflectionGuardTest {
         assertTrue(Files.isDirectory(dir), "missing temporarydeform package dir: " + dir.toAbsolutePath());
         assertFalse(
                 Files.exists(dir.resolve("TemporaryDeformHandleCache.java")),
-                "TemporaryDeformHandleCache.java must remain removed in favor of core.reflect.ReflectHandles");
+                "TemporaryDeformHandleCache.java must remain removed in favor of core.reflect.HostHandleBinder");
         final List<Path> javaFiles;
         try (Stream<Path> files = Files.list(dir)) {
             javaFiles = files.filter(path -> path.toString().endsWith(".java"))

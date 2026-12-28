@@ -2,9 +2,10 @@ package dev.turboism.adapter.cubism.guide;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -93,7 +94,7 @@ final class NativeModelingGuideReflectionOps {
         }
         for (final Method method : MethodHandleCache.overloads(target.getClass(), name, arguments.length)) {
             try {
-                return method.invoke(target, arguments);
+                return HostHandleBinder.invokeMethod(method, target, arguments);
             } catch (IllegalArgumentException ignored) {
                 // Try the next overload with the same arity.
             }
@@ -143,34 +144,34 @@ final class NativeModelingGuideReflectionOps {
         final Constructor<?> constructor = POINT_CONSTRUCTORS
                 .computeIfAbsent(loader, key -> {
                     try {
-                        return Optional.of(ReflectAccess.publicConstructor(
-                                Class.forName(POINT_CLASS.replace('/', '.'), false, key), int.class, int.class));
+                        return Optional.of(HostHandleBinder.publicConstructor(
+                                HostClassCache.load(key, POINT_CLASS.replace('/', '.'), false), int.class, int.class));
                     } catch (ReflectiveOperationException | RuntimeException failure) {
                         return Optional.empty();
                     }
                 })
                 .orElseThrow(() -> new NoSuchMethodException(POINT_CLASS));
-        return constructor.newInstance(x, y);
+        return HostHandleBinder.newInstance(constructor, x, y);
     }
 
     static Object newVector(final Object template, final float x, final float y) throws ReflectiveOperationException {
         final Class<?> type = template == null
-                ? Class.forName(
-                        VECTOR_CLASS.replace('/', '.'), false, NativeModelingGuideReflectionOps.class.getClassLoader())
+                ? HostClassCache.load(
+                        NativeModelingGuideReflectionOps.class.getClassLoader(), VECTOR_CLASS.replace('/', '.'), false)
                 : template.getClass();
         final Constructor<?> constructor = VECTOR_CONSTRUCTORS
                 .computeIfAbsent(type, key -> {
                     try {
                         final Constructor<?> resolved =
-                                ReflectAccess.declaredConstructor(key, float.class, float.class);
-                        ReflectAccess.open(resolved);
+                                HostHandleBinder.declaredConstructorMember(key, float.class, float.class);
+                        HostHandleBinder.open(resolved);
                         return Optional.of(resolved);
                     } catch (ReflectiveOperationException | RuntimeException failure) {
                         return Optional.empty();
                     }
                 })
                 .orElseThrow(() -> new NoSuchMethodException(type.getName()));
-        return constructor.newInstance(x, y);
+        return HostHandleBinder.newInstance(constructor, x, y);
     }
 
     static Object newVector(final ClassLoader loader, final float x, final float y)
@@ -180,16 +181,16 @@ final class NativeModelingGuideReflectionOps {
         final Constructor<?> constructor = CLASS_LOADER_VECTORS
                 .computeIfAbsent(effectiveLoader, key -> {
                     try {
-                        final Constructor<?> resolved = ReflectAccess.declaredConstructor(
-                                Class.forName(VECTOR_CLASS, false, key), float.class, float.class);
-                        ReflectAccess.open(resolved);
+                        final Constructor<?> resolved = HostHandleBinder.declaredConstructorMember(
+                                HostClassCache.load(key, VECTOR_CLASS, false), float.class, float.class);
+                        HostHandleBinder.open(resolved);
                         return Optional.of(resolved);
                     } catch (ReflectiveOperationException | RuntimeException failure) {
                         return Optional.empty();
                     }
                 })
                 .orElseThrow(() -> new NoSuchMethodException(VECTOR_CLASS));
-        return constructor.newInstance(x, y);
+        return HostHandleBinder.newInstance(constructor, x, y);
     }
 
     static void drawLine(

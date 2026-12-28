@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectHandles;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -136,10 +136,10 @@ class NativeTemporaryDeformMultiTargetTest {
         assertEquals(new Point2(1.0F, 10.0F), adapter.origin());
         assertEquals(8.0F, adapter.angleDegrees(), 1e-5F);
         assertEquals(0.5F, adapter.scale(), 1e-5F);
-        assertTrue(ReflectHandles.optionalMethod(form.getClass(), "setOriginX", float.class)
+        assertTrue(HostHandleBinder.optionalMethod(form.getClass(), "setOriginX", float.class)
                 .isEmpty());
-        assertTrue(ReflectHandles.optionalMethod(model.getClass(), "update").isEmpty());
-        assertTrue(ReflectHandles.optionalMethod(source.getClass(), "setUpdatedFlag")
+        assertTrue(HostHandleBinder.optionalMethod(model.getClass(), "update").isEmpty());
+        assertTrue(HostHandleBinder.optionalMethod(source.getClass(), "setUpdatedFlag")
                 .isEmpty());
     }
 
@@ -148,9 +148,9 @@ class NativeTemporaryDeformMultiTargetTest {
         final CountingGVectorLoader loader = new CountingGVectorLoader();
         final Class<?> vecClass = loader.loadClass("com.live2d.graphics3d.type.GVector2");
         final Class<?> refClass = loader.loadClass("fixture.StubArtMeshPointRef");
-        final MethodHandle refCtor = ReflectHandles.constructor(refClass, float.class, float.class);
-        final Object ref0 = ReflectHandles.invokeFloat2(refCtor, 1.0F, 2.0F);
-        final Object ref1 = ReflectHandles.invokeFloat2(refCtor, 3.0F, 4.0F);
+        final MethodHandle refCtor = HostHandleBinder.constructor(refClass, float.class, float.class);
+        final Object ref0 = HostHandleBinder.invokeFloat2(refCtor, 1.0F, 2.0F);
+        final Object ref1 = HostHandleBinder.invokeFloat2(refCtor, 3.0F, 4.0F);
 
         final MinimalSource source = new MinimalSource("ArtMesh_Cached");
         final GenericArtMesh mesh = new GenericArtMesh(source, List.of(ref0, ref1));
@@ -168,8 +168,8 @@ class NativeTemporaryDeformMultiTargetTest {
         adapter.applyVertexDeltas(Map.of(0, new Point2(-1.0F, 3.0F)));
         assertEquals(List.of(new Point2(0.0F, 5.0F), new Point2(3.5F, 5.5F)), adapter.vertices());
         assertEquals(gvecLookupsAfterFirstFrame, loader.gvecFindCalls.get());
-        assertTrue(ReflectHandles.optionalMethod(model.getClass(), "update").isEmpty());
-        assertTrue(ReflectHandles.optionalMethod(source.getClass(), "setUpdatedFlag")
+        assertTrue(HostHandleBinder.optionalMethod(model.getClass(), "update").isEmpty());
+        assertTrue(HostHandleBinder.optionalMethod(source.getClass(), "setUpdatedFlag")
                 .isEmpty());
     }
 
@@ -178,18 +178,18 @@ class NativeTemporaryDeformMultiTargetTest {
         final CountingMissingClassLoader loader = new CountingMissingClassLoader();
         final TemporaryDeformCoordinator coordinator = new TemporaryDeformCoordinator();
         final MethodHandle setHostClasses =
-                ReflectHandles.declaredFieldSetter(TemporaryDeformCoordinator.class, "hostClasses");
-        ReflectHandles.invoke2(setHostClasses, coordinator, new HostClassCache(loader));
-        final MethodHandle repaintCanvas = ReflectHandles.declaredMethod(
+                HostHandleBinder.declaredFieldSetter(TemporaryDeformCoordinator.class, "hostClasses");
+        HostHandleBinder.invoke2(setHostClasses, coordinator, new HostClassCache(loader));
+        final MethodHandle repaintCanvas = HostHandleBinder.declaredMethod(
                 TemporaryDeformCoordinator.class, "repaintCanvas", Object.class, Object.class);
 
         final FakeCompletePack pack = new FakeCompletePack();
         final FakeModelingView view = new FakeModelingView(pack);
         final Object dummyContext = new Object();
 
-        ReflectHandles.invoke3(repaintCanvas, coordinator, view, dummyContext);
-        ReflectHandles.invoke3(repaintCanvas, coordinator, view, dummyContext);
-        ReflectHandles.invoke3(repaintCanvas, coordinator, view, dummyContext);
+        HostHandleBinder.invoke3(repaintCanvas, coordinator, view, dummyContext);
+        HostHandleBinder.invoke3(repaintCanvas, coordinator, view, dummyContext);
+        HostHandleBinder.invoke3(repaintCanvas, coordinator, view, dummyContext);
 
         assertEquals(3, pack.updateProjectCalls.get());
         assertEquals(1, loader.findCalls.get(), "Missing ACTION_BASE_CLASS must be negative-cached after first frame");

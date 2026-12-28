@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import java.lang.instrument.Instrumentation;
 import java.util.Objects;
 
@@ -28,7 +29,8 @@ public final class MeshMirrorHelperBootstrap {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         try {
-            final Class<?> visible = Class.forName(NativeMeshMirrorBridge.class.getName(), false, hostClassLoader);
+            final Class<?> visible =
+                    HostClassCache.load(hostClassLoader, NativeMeshMirrorBridge.class.getName(), false);
             if (visible != NativeMeshMirrorBridge.class) {
                 throw new IllegalStateException("mesh mirror bridge class identity mismatch");
             }

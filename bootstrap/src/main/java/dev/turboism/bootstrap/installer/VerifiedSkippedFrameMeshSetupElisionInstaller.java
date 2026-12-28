@@ -21,7 +21,7 @@ import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.nio.file.Path;
@@ -239,7 +239,7 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
                 SkippedFrameMeshSetupElisionTarget.NAME_DESCRIPTOR);
         for (final String getter : SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS) {
             final Class<?> returnType =
-                    ReflectAccess.publicMethod(entry, getter).getReturnType();
+                    HostHandleBinder.publicMethod(entry, getter).getReturnType();
             final String descriptor =
                     java.lang.invoke.MethodType.methodType(returnType).descriptorString();
             verifyMethod(source, observed, SkippedFrameMeshSetupElisionTarget.OWNER, getter, descriptor);

@@ -1,8 +1,11 @@
 package dev.turboism.adapter.cubism.performance;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
@@ -93,11 +96,11 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when a reviewed accessor is absent
      */
     public ClipMaskProbeBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        clippingType = Class.forName(ClipMaskProbeTargets.MASK_SET_OWNER.replace('/', '.'), false, loader);
-        clippingMasks = ReflectAccess.publicMethod(clippingType, "getClippingMasks");
-        final Class<?> texture = Class.forName(ClipMaskProbeTargets.BIND_OWNER.replace('/', '.'), false, loader);
-        textureWidth = ReflectAccess.publicMethod(texture, "getWidth");
-        textureHeight = ReflectAccess.publicMethod(texture, "getHeight");
+        clippingType = HostClassCache.load(loader, ClipMaskProbeTargets.MASK_SET_OWNER.replace('/', '.'), false);
+        clippingMasks = HostHandleBinder.publicMethod(clippingType, "getClippingMasks");
+        final Class<?> texture = HostClassCache.load(loader, ClipMaskProbeTargets.BIND_OWNER.replace('/', '.'), false);
+        textureWidth = HostHandleBinder.publicMethod(texture, hostSymbol("gTexture.getWidth"));
+        textureHeight = HostHandleBinder.publicMethod(texture, hostSymbol("gTexture.getHeight"));
     }
 
     /**
@@ -222,8 +225,8 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
         if (!active) return;
         try {
             counters.bind(
-                    ((Number) textureWidth.invoke(texture)).intValue(),
-                    ((Number) textureHeight.invoke(texture)).intValue());
+                    ((Number) HostHandleBinder.invokeMethod(textureWidth, texture)).intValue(),
+                    ((Number) HostHandleBinder.invokeMethod(textureHeight, texture)).intValue());
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             counters.fail();
@@ -254,7 +257,7 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
 
     private List<?> masksOf(final Object clipping) throws ReflectiveOperationException {
         if (!clippingType.isInstance(clipping)) return List.of();
-        final Object value = clippingMasks.invoke(clipping);
+        final Object value = HostHandleBinder.invokeMethod(clippingMasks, clipping);
         return value instanceof List<?> list ? list : List.of();
     }
 

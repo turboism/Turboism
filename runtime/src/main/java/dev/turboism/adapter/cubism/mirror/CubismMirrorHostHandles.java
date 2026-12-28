@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.cubism.CubismModelIdentity;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -504,18 +503,21 @@ final class CubismMirrorHostHandles {
                 MethodType.methodType(Object.class, Object.class, Object.class, Object.class, int.class));
         vectorGetX = binder.virtual("vectorGetX", FLOAT_1);
         vectorGetY = binder.virtual("vectorGetY", FLOAT_1);
-        vectorCtor = ReflectAccess.publicConstructor(gVector2, float.class, float.class);
+        vectorCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(gVector2, float.class, float.class);
 
         guidGetUuidString = binder.virtual("guidGetUuidString", STRING_1);
         idGetIdString = binder.virtual("idGetIdString", STRING_1);
-        drawableIdCtor = ReflectAccess.publicConstructor(drawableId, String.class);
-        deformerIdCtor = ReflectAccess.publicConstructor(deformerId, String.class);
-        paramIdCtor = ReflectAccess.publicConstructor(paramId, String.class);
-        paramGuidCtor = ReflectAccess.publicConstructor(paramGuid, UUID.class);
-        paramSourceCtor = ReflectAccess.publicConstructor(paramSource);
-        morphTargetCtor = ReflectAccess.publicConstructor(morphTarget, formBase, paramGuid, float.class);
-        copyParamCtor = ReflectAccess.publicConstructor(copyParam, copyMode, boolean.class);
-        duplicateCopyMode = ReflectAccess.publicField(copyMode, MirrorHostNames.COPY_MODE_DEFAULT_FIELD)
+        drawableIdCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(drawableId, String.class);
+        deformerIdCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(deformerId, String.class);
+        paramIdCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(paramId, String.class);
+        paramGuidCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(paramGuid, UUID.class);
+        paramSourceCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(paramSource);
+        morphTargetCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(
+                morphTarget, formBase, paramGuid, float.class);
+        copyParamCtor =
+                dev.turboism.core.reflect.HostHandleBinder.publicConstructor(copyParam, copyMode, boolean.class);
+        duplicateCopyMode = dev.turboism.core.reflect.HostHandleBinder.publicField(
+                        copyMode, MirrorHostNames.COPY_MODE_DEFAULT_FIELD)
                 .get(null);
         copyParamDoCopy = binder.virtual("copyParamDoCopy", REF_2);
     }
@@ -737,7 +739,8 @@ final class CubismMirrorHostHandles {
 
     private Object duplicate(final Object source, final MethodHandle copier) {
         try {
-            final Object copyParam = copyParamCtor.newInstance(duplicateCopyMode, Boolean.FALSE);
+            final Object copyParam = dev.turboism.core.reflect.HostHandleBinder.newInstance(
+                    copyParamCtor, duplicateCopyMode, Boolean.FALSE);
             final Object fn0 =
                     Proxy.newProxyInstance(hostLoader, new Class<?>[] {function0Class}, (proxy, method, args) -> {
                         if ("invoke".equals(method.getName())) {
@@ -996,7 +999,8 @@ final class CubismMirrorHostHandles {
         try {
             final float[] out = new float[localXy.length];
             for (int i = 0; i + 1 < localXy.length; i += 2) {
-                final Object inVec = vectorCtor.newInstance(localXy[i], localXy[i + 1]);
+                final Object inVec =
+                        dev.turboism.core.reflect.HostHandleBinder.newInstance(vectorCtor, localXy[i], localXy[i + 1]);
                 final Object res = transformLocalToCanvas.invokeExact(deformerTransform, inVec, (Object) null, 1);
                 out[i] = (float) vectorGetX.invokeExact(res);
                 out[i + 1] = (float) vectorGetY.invokeExact(res);
@@ -1016,7 +1020,8 @@ final class CubismMirrorHostHandles {
         try {
             final float[] out = new float[canvasXy.length];
             for (int i = 0; i + 1 < canvasXy.length; i += 2) {
-                final Object inVec = vectorCtor.newInstance(canvasXy[i], canvasXy[i + 1]);
+                final Object inVec = dev.turboism.core.reflect.HostHandleBinder.newInstance(
+                        vectorCtor, canvasXy[i], canvasXy[i + 1]);
                 final Object res = transformCanvasToLocal.invokeExact(deformerTransform, inVec, (Object) null, 1);
                 out[i] = (float) vectorGetX.invokeExact(res);
                 out[i + 1] = (float) vectorGetY.invokeExact(res);

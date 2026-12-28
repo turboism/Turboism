@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -29,7 +31,7 @@ final class AnimationParameterBookmarkHostReflection {
             return cached;
         }
         try {
-            final Class<?> loaded = Class.forName(internalName.replace('/', '.'), false, loader);
+            final Class<?> loaded = HostClassCache.load(loader, internalName.replace('/', '.'), false);
             classes.put(internalName, loaded);
             return loaded;
         } catch (ClassNotFoundException missing) {
@@ -71,7 +73,7 @@ final class AnimationParameterBookmarkHostReflection {
         for (final Constructor<?> candidate : candidates) {
             if (matches(candidate.getParameterTypes(), args)) {
                 try {
-                    return candidate.newInstance(args);
+                    return HostHandleBinder.newInstance(candidate, args);
                 } catch (InvocationTargetException failure) {
                     throw rethrow(failure.getTargetException());
                 } catch (ReflectiveOperationException failure) {
@@ -149,7 +151,8 @@ final class AnimationParameterBookmarkHostReflection {
 
     private static Object invoke(final Method method, final Object target, final Object[] args) {
         try {
-            return method.invoke(Modifier.isStatic(method.getModifiers()) ? null : target, args);
+            return HostHandleBinder.invokeMethod(
+                    method, Modifier.isStatic(method.getModifiers()) ? null : target, args);
         } catch (InvocationTargetException failure) {
             throw rethrow(failure.getTargetException());
         } catch (IllegalAccessException failure) {

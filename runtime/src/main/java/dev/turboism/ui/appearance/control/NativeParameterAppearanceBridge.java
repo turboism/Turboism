@@ -1,6 +1,6 @@
 package dev.turboism.ui.appearance.control;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
@@ -325,6 +325,6 @@ public final class NativeParameterAppearanceBridge {
 
     /** Null-tolerant field read; the caller's fail-closed boundary treats a miss as "no label". */
     private static Object field(final Object target, final String fieldName) {
-        return ReflectAccess.readField(target, fieldName);
+        return HostHandleBinder.readField(target, fieldName);
     }
 }
