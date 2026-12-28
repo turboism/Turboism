@@ -217,13 +217,21 @@ final class McpRasterValidation {
         return true;
     }
 
-    static boolean differs(int a, int b, int tolerance) {
+    static boolean alphaDiffers(int a, int b, int tolerance) {
         int aa = a >>> 24, ba = b >>> 24;
-        if (Math.abs(aa - ba) > tolerance) return true;
+        return Math.abs(aa - ba) > tolerance;
+    }
+
+    static boolean colorDiffers(int a, int b, int tolerance) {
+        int aa = a >>> 24, ba = b >>> 24;
         // Integer products preserve exact comparison of premultiplied byte differences.
         for (int shift = 16; shift >= 0; shift -= 8)
             if (Math.abs(((a >>> shift) & 255) * aa - ((b >>> shift) & 255) * ba) > tolerance * 255) return true;
         return false;
+    }
+
+    static boolean differs(int a, int b, int tolerance) {
+        return alphaDiffers(a, b, tolerance) || colorDiffers(a, b, tolerance);
     }
 
     private static BufferedImage decode(Map<String, Object> frame, Map<String, Object> image) {

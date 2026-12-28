@@ -4,7 +4,10 @@ import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -14,6 +17,7 @@ import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -25,9 +29,9 @@ import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconAvailability;
 import dev.turboism.sdk.ui.resource.UiIconRef;
 import dev.turboism.sdk.ui.resource.UiResourceService;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -60,9 +64,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * actions on the Parameter Tab remain supported as secondary entry points.</p>
  *
  * <p>Host model discovery and UI row action registrations are strictly dispatched on the
- * {@link UiScheduler} thread, while storage persistence runs on a background worker. Periodic
- * activation checks detect model tab switches and document generation changes cleanly using stable
- * document and model identities, without redundant per-tick override rebuilds.</p>
+ * {@link UiScheduler} thread, while storage persistence runs on a background worker. Activation
+ * checks and decoration refreshes are driven strictly by document, project-file, parameter
+ * structure, and authoring-transaction lifecycle events with coalesced UI dispatch, using stable
+ * document and model identities without redundant override rebuilds or background polling.</p>
  *
  * <p>Locks are workspace-local and persisted across editor sessions in {@code PluginStorage} under
  * {@code StorageRoot.STATE}, scoped by normalized document file identity with fallback to the
@@ -70,7 +75,6 @@ import java.util.concurrent.atomic.AtomicLong;
  * independent.</p>
  */
 public final class ParameterLockPlugin implements CubismPlugin {
-    private static final long POLL_INTERVAL_MS = 250L;
     private static final long PRELOAD_BOUNDED_WAIT_MS = 50L;
     private static final int WORKER_CORE_POOL_SIZE = 1;
     private static final int WORKER_MAX_POOL_SIZE = 1;
@@ -100,11 +104,12 @@ public final class ParameterLockPlugin implements CubismPlugin {
     private final Set<CompletableFuture<?>> pendingSaves = ConcurrentHashMap.newKeySet();
     private volatile CompletableFuture<Void> activationReady = CompletableFuture.completedFuture(null);
 
-    private Registration pollRegistration;
+    private final AtomicBoolean activationCheckScheduled = new AtomicBoolean(false);
+    private final AtomicBoolean refreshRequested = new AtomicBoolean(false);
     private volatile ActivationKey currentActivationKey;
     private volatile boolean fullyDecorated = false;
 
-    /** Tracks applied row state so poll ticks skip redundant UI override rebuilds. */
+    /** Tracks applied row state so refreshes skip redundant UI override rebuilds. */
     private record AppliedRowDecoration(
             Registration registration, PaletteRowAction.State state, String tooltip, boolean editingDisabled) {
         boolean matches(final PaletteRowAction.State targetState, final String targetTooltip, final boolean disabled) {
@@ -145,6 +150,7 @@ public final class ParameterLockPlugin implements CubismPlugin {
         this.lockState = new ParameterLockState();
         this.storage = new ParameterLockStorage(context.storage(), logger, asyncExecutor);
         context.disposableScope().register(this::clearRowDecorations);
+        context.disposableScope().register(this::closeRegistrations);
         logger.info("ParameterLockPlugin initialized");
     }
 
@@ -160,17 +166,13 @@ public final class ParameterLockPlugin implements CubismPlugin {
         activeLoads = new ConcurrentHashMap<>();
         currentActivationKey = null;
         fullyDecorated = false;
+        activationCheckScheduled.set(false);
+        refreshRequested.set(false);
 
         subscribeEvents();
 
-        // Dispatch initial activation and poll chain on UI thread to match host thread affinity.
-        dispatchToUi(() -> {
-            if (!enabled.get() || epoch.get() != currentEpoch) {
-                return;
-            }
-            checkActivationOnce(currentEpoch);
-            schedulePoll(currentEpoch, POLL_INTERVAL_MS);
-        });
+        // Dispatch initial activation check on UI thread to match host thread affinity.
+        scheduleActivationCheck(false);
         logger.info("ParameterLockPlugin enabled");
     }
 
@@ -180,13 +182,18 @@ public final class ParameterLockPlugin implements CubismPlugin {
             return;
         }
         epoch.incrementAndGet();
-
-        cancelScheduledPoll();
+        activationCheckScheduled.set(false);
+        refreshRequested.set(false);
 
         clearRowDecorations();
         currentActivationKey = null;
         fullyDecorated = false;
 
+        closeRegistrations();
+        logger.info("ParameterLockPlugin disabled: enforcement cleared, saved lock files preserved");
+    }
+
+    private void closeRegistrations() {
         synchronized (registrations) {
             for (final Registration registration : registrations) {
                 try {
@@ -196,7 +203,6 @@ public final class ParameterLockPlugin implements CubismPlugin {
             }
             registrations.clear();
         }
-        logger.info("ParameterLockPlugin disabled: enforcement cleared, saved lock files preserved");
     }
 
     @Override
@@ -220,14 +226,21 @@ public final class ParameterLockPlugin implements CubismPlugin {
     private void subscribeEvents() {
         final Registration paramSub =
                 context.eventBus().subscribe(ParameterValueEvent.Before.class, this::onBeforeSetParameterValue);
-        final Registration modelSub =
+        final Registration fileSub =
                 context.eventBus().subscribe(ProjectFileLifecycleEvent.On.class, this::onProjectFileLifecycle);
+        final Registration docSub = context.eventBus()
+                .subscribe(ProjectDocumentLifecycleEvent.After.class, this::onProjectDocumentLifecycle);
+        final Registration structureSub = context.eventBus()
+                .subscribe(ParameterStructureLifecycleEvent.After.class, this::onParameterStructureLifecycle);
+        final Registration txSub = context.eventBus()
+                .subscribe(AuthoringTransactionLifecycleEvent.After.class, this::onAuthoringTransactionLifecycle);
         synchronized (registrations) {
             registrations.add(paramSub);
-            registrations.add(modelSub);
+            registrations.add(fileSub);
+            registrations.add(docSub);
+            registrations.add(structureSub);
+            registrations.add(txSub);
         }
-        context.disposableScope().register(paramSub);
-        context.disposableScope().register(modelSub);
     }
 
     // ── Parameter Mutation Interception ──
@@ -256,29 +269,72 @@ public final class ParameterLockPlugin implements CubismPlugin {
     // ── Model Lifecycle Events ──
 
     private void onProjectFileLifecycle(final ProjectFileLifecycleEvent.On event) {
-        if (event.operation().kind() != ProjectContentKind.MODEL) {
+        if (event == null || event.operation().kind() != ProjectContentKind.MODEL) {
             return;
         }
         final ProjectFileOperationType operation = event.operation().operation();
         if (operation == ProjectFileOperationType.OPEN
                 || operation == ProjectFileOperationType.CREATE
+                || operation == ProjectFileOperationType.SAVE
                 || operation == ProjectFileOperationType.CLOSE) {
-            handleModelEvent();
+            scheduleActivationCheck(false);
         }
     }
 
-    private void handleModelEvent() {
+    private void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent.After event) {
+        if (!enabled.get() || event == null || !event.succeeded()) {
+            return;
+        }
+        switch (event.operation()) {
+            case CREATE, OPEN, SAVE, CLOSE, SWITCH_ACTIVE -> scheduleActivationCheck(false);
+        }
+    }
+
+    private void onParameterStructureLifecycle(final ParameterStructureLifecycleEvent.After event) {
+        if (!enabled.get() || event == null || !event.succeeded()) {
+            return;
+        }
+        scheduleActivationCheck(true);
+    }
+
+    private void onAuthoringTransactionLifecycle(final AuthoringTransactionLifecycleEvent.After event) {
+        if (!enabled.get() || event == null) {
+            return;
+        }
+        final AuthoringTransactionOutcome outcome = event.outcome();
+        if (outcome == AuthoringTransactionOutcome.ROLLED_BACK
+                || outcome == AuthoringTransactionOutcome.RECOVERY_FAILED
+                || !event.succeeded()) {
+            scheduleActivationCheck(true);
+        }
+    }
+
+    private void scheduleActivationCheck(final boolean forceRefresh) {
         if (!enabled.get()) {
             return;
         }
+        if (forceRefresh) {
+            refreshRequested.set(true);
+        }
+        if (!activationCheckScheduled.compareAndSet(false, true)) {
+            return;
+        }
         final long currentEpoch = epoch.get();
-        dispatchToUi(() -> {
-            if (!enabled.get() || epoch.get() != currentEpoch) {
-                return;
+        boolean dispatched = false;
+        try {
+            dispatched = dispatchToUi(() -> {
+                if (!enabled.get() || epoch.get() != currentEpoch) {
+                    return;
+                }
+                activationCheckScheduled.set(false);
+                final boolean needsRefresh = refreshRequested.getAndSet(false);
+                checkActivationOnce(currentEpoch, needsRefresh);
+            });
+        } finally {
+            if (!dispatched && epoch.get() == currentEpoch) {
+                activationCheckScheduled.set(false);
             }
-            checkActivationOnce(currentEpoch);
-            schedulePoll(currentEpoch, POLL_INTERVAL_MS);
-        });
+        }
     }
 
     // ── Internal Accessors for Tests & Integration ──
@@ -332,6 +388,10 @@ public final class ParameterLockPlugin implements CubismPlugin {
     }
 
     void checkActivationOnce(final long currentEpoch) {
+        checkActivationOnce(currentEpoch, false);
+    }
+
+    void checkActivationOnce(final long currentEpoch, final boolean forceRefresh) {
         if (!enabled.get() || epoch.get() != currentEpoch) {
             return;
         }
@@ -362,42 +422,9 @@ public final class ParameterLockPlugin implements CubismPlugin {
             currentActivationKey = key;
             fullyDecorated = false;
             loadAndDecorateActiveModel(model, key, currentEpoch);
-        } else if (!fullyDecorated) {
+        } else if (!fullyDecorated || forceRefresh) {
             loadAndDecorateActiveModel(model, key, currentEpoch);
         }
-    }
-
-    private synchronized void cancelScheduledPoll() {
-        if (pollRegistration != null) {
-            try {
-                pollRegistration.close();
-            } catch (RuntimeException ignored) {
-            }
-            pollRegistration = null;
-        }
-    }
-
-    private synchronized void schedulePoll(final long currentEpoch, final long delayMs) {
-        if (!enabled.get() || epoch.get() != currentEpoch) {
-            return;
-        }
-        cancelScheduledPoll();
-        final PluginContext currentContext = this.context;
-        if (currentContext == null) {
-            return;
-        }
-        final UiScheduler scheduler = currentContext.uiScheduler();
-        if (scheduler != null) {
-            pollRegistration = scheduler.runOnUiThreadLater(() -> onPollTick(currentEpoch), Duration.ofMillis(delayMs));
-        }
-    }
-
-    private void onPollTick(final long currentEpoch) {
-        if (!enabled.get() || epoch.get() != currentEpoch) {
-            return;
-        }
-        checkActivationOnce(currentEpoch);
-        schedulePoll(currentEpoch, POLL_INTERVAL_MS);
     }
 
     private void loadAndDecorateActiveModel(final CubismModel model, final ActivationKey key, final long currentEpoch) {
@@ -578,13 +605,16 @@ public final class ParameterLockPlugin implements CubismPlugin {
             logger.debug("Failed to query model parameters: " + failure.getMessage());
         }
 
-        // 2. Decorate parameter groups
+        // 2. Decorate parameter groups using a single-pass hierarchy index (O(P + G))
         try {
             final ParameterGroups groups = model.parameterGroups();
             if (groups != null) {
-                for (final ParameterGroup group : groups.all()) {
+                final List<ParameterGroup> allGroups = groups.all();
+                final GroupHierarchyIndex groupIndex = GroupHierarchyIndex.from(allGroups);
+                for (final ParameterGroup group : allGroups) {
                     rowsAttempted++;
-                    final String groupId = group.id().value();
+                    final ParameterGroupId groupIdObj = group.id();
+                    final String groupId = groupIdObj.value();
                     final String key = GROUP_ROW_KEY_PREFIX + groupId;
                     activeKeys.add(key);
 
@@ -601,7 +631,7 @@ public final class ParameterLockPlugin implements CubismPlugin {
                         continue;
                     }
                     final PaletteEntry entry = entryOpt.get();
-                    final Set<String> descendantIds = collectDescendantParameterIds(model, group.id());
+                    final Set<String> descendantIds = groupIndex.descendantsOf(groupIdObj);
                     final PaletteRowAction.State state;
                     final String tooltip;
                     final Runnable onClick;
@@ -620,15 +650,15 @@ public final class ParameterLockPlugin implements CubismPlugin {
                         if (lockedCount == 0) {
                             state = PaletteRowAction.State.UNLOCKED;
                             tooltip = i18n.text(I18N_LOCK_ALL);
-                            onClick = () -> handleGroupClick(model, group.id(), true);
+                            onClick = () -> handleGroupClick(model, groupIdObj, true);
                         } else if (lockedCount == descendantIds.size()) {
                             state = PaletteRowAction.State.LOCKED;
                             tooltip = i18n.text(I18N_UNLOCK_ALL);
-                            onClick = () -> handleGroupClick(model, group.id(), false);
+                            onClick = () -> handleGroupClick(model, groupIdObj, false);
                         } else {
                             state = PaletteRowAction.State.MIXED;
                             tooltip = i18n.text(I18N_LOCK_ALL);
-                            onClick = () -> handleGroupClick(model, group.id(), true);
+                            onClick = () -> handleGroupClick(model, groupIdObj, true);
                         }
                     }
 
@@ -729,52 +759,134 @@ public final class ParameterLockPlugin implements CubismPlugin {
         if (model == null || groupId == null) {
             return Set.of();
         }
-        final Set<String> result = new LinkedHashSet<>();
-        final Set<ParameterGroupId> visited = new HashSet<>();
-        collectGroupParametersRecursively(model, groupId, visited, result);
-        return Collections.unmodifiableSet(result);
+        final ParameterGroups groups;
+        try {
+            groups = model.parameterGroups();
+        } catch (RuntimeException unavailable) {
+            return Set.of();
+        }
+        if (groups == null) {
+            return Set.of();
+        }
+        final List<ParameterGroup> allGroups;
+        try {
+            allGroups = groups.all();
+        } catch (RuntimeException unavailable) {
+            return Set.of();
+        }
+        return GroupHierarchyIndex.from(allGroups).descendantsOf(groupId);
     }
 
-    private static void collectGroupParametersRecursively(
-            final CubismModel model,
-            final ParameterGroupId groupId,
-            final Set<ParameterGroupId> visited,
-            final Set<String> accumulator) {
-        if (groupId == null || !visited.add(groupId)) {
-            return;
+    /**
+     * Single-pass parameter-group adjacency index with cycle-safe memoized descendant lookup.
+     */
+    private static final class GroupHierarchyIndex {
+        private static final GroupHierarchyIndex EMPTY = new GroupHierarchyIndex(Map.of());
+
+        private record GroupNode(List<String> directParameterIds, List<ParameterGroupId> childGroupIds) {}
+
+        private final Map<ParameterGroupId, GroupNode> nodesById;
+        private final Map<ParameterGroupId, Set<String>> descendantsCache = new HashMap<>();
+
+        private GroupHierarchyIndex(final Map<ParameterGroupId, GroupNode> nodesById) {
+            this.nodesById = nodesById;
         }
-        final ParameterGroup group;
-        try {
-            group = model.parameterGroups().find(groupId);
-        } catch (RuntimeException notFound) {
-            return;
-        }
-        if (group == null) {
-            return;
-        }
-        try {
-            for (final ParameterId paramId : group.parameterIds()) {
-                if (!paramId.value().isBlank()) {
-                    accumulator.add(paramId.value());
+
+        static GroupHierarchyIndex from(final List<ParameterGroup> groups) {
+            if (groups == null || groups.isEmpty()) {
+                return EMPTY;
+            }
+            final Map<ParameterGroupId, GroupNode> nodes = new HashMap<>(groups.size());
+            for (final ParameterGroup group : groups) {
+                if (group == null) {
+                    continue;
                 }
+                final ParameterGroupId id;
+                try {
+                    id = group.id();
+                } catch (RuntimeException ignored) {
+                    continue;
+                }
+                if (id == null) {
+                    continue;
+                }
+                final List<String> directParams = new ArrayList<>();
+                try {
+                    for (final ParameterId paramId : group.parameterIds()) {
+                        if (paramId != null && !paramId.value().isBlank()) {
+                            directParams.add(paramId.value());
+                        }
+                    }
+                } catch (RuntimeException ignored) {
+                }
+                final List<ParameterGroupId> childIds = new ArrayList<>();
+                try {
+                    for (final ParameterGroupId childId : group.childGroupIds()) {
+                        if (childId != null) {
+                            childIds.add(childId);
+                        }
+                    }
+                } catch (RuntimeException ignored) {
+                }
+                nodes.put(id, new GroupNode(List.copyOf(directParams), List.copyOf(childIds)));
             }
-        } catch (RuntimeException ignored) {
+            return new GroupHierarchyIndex(nodes);
         }
-        try {
-            for (final ParameterGroupId childId : group.childGroupIds()) {
-                collectGroupParametersRecursively(model, childId, visited, accumulator);
+
+        Set<String> descendantsOf(final ParameterGroupId groupId) {
+            if (groupId == null || !nodesById.containsKey(groupId)) {
+                return Set.of();
             }
-        } catch (RuntimeException ignored) {
+            final Set<String> cached = descendantsCache.get(groupId);
+            if (cached != null) {
+                return cached;
+            }
+            final Set<String> result = new LinkedHashSet<>();
+            final Set<ParameterGroupId> visited = new HashSet<>();
+            final boolean[] hitCycle = new boolean[] {false};
+            collect(groupId, visited, result, hitCycle);
+            final Set<String> immutable = Collections.unmodifiableSet(result);
+            if (!hitCycle[0]) {
+                descendantsCache.put(groupId, immutable);
+            }
+            return immutable;
+        }
+
+        private void collect(
+                final ParameterGroupId groupId,
+                final Set<ParameterGroupId> visited,
+                final Set<String> accumulator,
+                final boolean[] hitCycle) {
+            if (groupId == null) {
+                return;
+            }
+            final Set<String> cached = descendantsCache.get(groupId);
+            if (cached != null) {
+                accumulator.addAll(cached);
+                return;
+            }
+            if (!visited.add(groupId)) {
+                hitCycle[0] = true;
+                return;
+            }
+            final GroupNode node = nodesById.get(groupId);
+            if (node == null) {
+                return;
+            }
+            accumulator.addAll(node.directParameterIds());
+            for (final ParameterGroupId childId : node.childGroupIds()) {
+                collect(childId, visited, accumulator, hitCycle);
+            }
         }
     }
 
-    private void dispatchToUi(final Runnable task) {
+    private boolean dispatchToUi(final Runnable task) {
         if (!enabled.get()) {
-            return;
+            return false;
         }
         final PluginContext currentContext = this.context;
         if (currentContext == null) {
-            return;
+            return false;
         }
         final UiScheduler scheduler = currentContext.uiScheduler();
         if (scheduler != null) {
@@ -786,6 +898,7 @@ public final class ParameterLockPlugin implements CubismPlugin {
         } else {
             task.run();
         }
+        return true;
     }
 
     // ── Internal Helpers ──

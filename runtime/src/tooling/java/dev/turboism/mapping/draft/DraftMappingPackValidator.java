@@ -44,6 +44,7 @@ public final class DraftMappingPackValidator extends AbstractJsonValidator {
             "verifiedAt",
             "confidence");
 
+    /** Creates a validator for top-level DRAFT mapping pack documents. */
     public DraftMappingPackValidator() {
         super("turboism.mapping.pack", "DRAFT_MAPPING_PACK", 1, TOP);
     }

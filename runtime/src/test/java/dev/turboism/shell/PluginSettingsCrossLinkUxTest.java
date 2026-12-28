@@ -121,15 +121,16 @@ class PluginSettingsCrossLinkUxTest {
                             (PluginManagementWindows.PluginTableModel) get(windows, "pluginTableModel");
                     final JButton settingsButton = (JButton) get(windows, "settingsButton");
 
-                    // 7 sized columns that fit within 900px.
-                    assertEquals(7, table.getColumnCount());
+                    // 8 sized columns (including compact Enabled checkbox) that fit within 960px.
+                    assertEquals(PluginManagementWindows.PluginTableModel.COLUMN_COUNT, table.getColumnCount());
                     final TableColumnModel cols = table.getColumnModel();
                     int totalPreferred = 0;
                     for (int i = 0; i < cols.getColumnCount(); i++) {
-                        assertTrue(cols.getColumn(i).getMinWidth() >= 65);
+                        final int expectedMin = i == PluginManagementWindows.PluginTableModel.COLUMN_ENABLED ? 50 : 65;
+                        assertTrue(cols.getColumn(i).getMinWidth() >= expectedMin);
                         totalPreferred += cols.getColumn(i).getPreferredWidth();
                     }
-                    assertTrue(totalPreferred <= 900, "column preferred widths must fit 900px dialog");
+                    assertTrue(totalPreferred <= 960, "column preferred widths must fit 960px dialog");
 
                     model.setPlugins(list);
                     assertFalse(settingsButton.isEnabled(), "no selection -> Settings disabled");

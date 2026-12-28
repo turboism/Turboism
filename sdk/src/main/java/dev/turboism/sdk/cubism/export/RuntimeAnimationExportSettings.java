@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.export;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.model.AnimationScene;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -157,6 +158,50 @@ public record RuntimeAnimationExportSettings(
     public static RuntimeAnimationExportSettings motionOnly(final String baseName) {
         return new RuntimeAnimationExportSettings(
                 baseName, Set.of(RuntimeAnimationAssetKind.MOTION3), 0.5, 0.5, List.of(), List.of(), List.of());
+    }
+
+    /**
+     * Convenience settings exporting only {@code .motion3.json} while inheriting fade timings
+     * ({@link AnimationScene#fadeInMillis()} / {@link AnimationScene#fadeOutMillis()} converted to
+     * seconds) and Bezier restriction ({@link AnimationScene#bezierRestricted()}) from {@code scene}.
+     *
+     * @param baseName safe filename stem used to name emitted assets
+     * @param scene non-null animation scene providing native fade and Bezier restriction defaults
+     * @return export settings for {@link RuntimeAnimationAssetKind#MOTION3} inheriting scene metadata
+     * @throws NullPointerException when {@code baseName} or {@code scene} is {@code null}
+     * @throws IllegalArgumentException when {@code baseName} is invalid or scene fade durations are negative
+     */
+    public static RuntimeAnimationExportSettings motionOnly(final String baseName, final AnimationScene scene) {
+        return fromScene(baseName, Set.of(RuntimeAnimationAssetKind.MOTION3), scene);
+    }
+
+    /**
+     * Creates export settings for the requested {@code kinds} while inheriting fade timings
+     * ({@link AnimationScene#fadeInMillis()} / {@link AnimationScene#fadeOutMillis()} converted to
+     * seconds) and Bezier restriction ({@link AnimationScene#bezierRestricted()}) from {@code scene}.
+     *
+     * @param baseName safe filename stem used to name emitted assets
+     * @param kinds non-empty set of runtime asset kinds to emit
+     * @param scene non-null animation scene providing native fade and Bezier restriction defaults
+     * @return export settings inheriting scene fade and Bezier restriction metadata
+     * @throws NullPointerException when {@code baseName}, {@code kinds}, or {@code scene} is {@code null}
+     * @throws IllegalArgumentException when {@code baseName}, {@code kinds}, or scene fade durations are invalid
+     */
+    public static RuntimeAnimationExportSettings fromScene(
+            final String baseName, final Set<RuntimeAnimationAssetKind> kinds, final AnimationScene scene) {
+        Objects.requireNonNull(scene, "scene");
+        return new RuntimeAnimationExportSettings(
+                baseName,
+                kinds,
+                scene.fadeInMillis() / 1000.0,
+                scene.fadeOutMillis() / 1000.0,
+                List.of(),
+                List.of(),
+                List.of(),
+                scene.bezierRestricted(),
+                Map.of(),
+                Map.of(),
+                List.of());
     }
 
     /**

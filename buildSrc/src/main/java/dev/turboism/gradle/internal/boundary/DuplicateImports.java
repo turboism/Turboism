@@ -26,9 +26,11 @@ public final class DuplicateImports {
     private DuplicateImports() {}
 
     /**
-     * The duplicate import declarations of one file.
+     * Returns the duplicate import declarations of one file.
      *
      * @param relativePath the path messages name, relative to the project directory
+     * @param lines source lines of the Java file in file order
+     * @return formatted diagnostic messages for each repeated import in source order
      */
     public static List<String> duplicates(String relativePath, List<String> lines) {
         List<String> duplicates = new ArrayList<>();

@@ -70,5 +70,10 @@
     "rule": "core-no-class-suppress-warnings",
     "count": 1,
     "rationale": "extends-clause deprecation cannot be narrowed"
+  }, {
+    "file": "sdk/src/main/java/dev/turboism/sdk/ui/ConditionalCanvasHint.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 1,
+    "rationale": "condition-bounded canvas hint renewal watch"
   } ]
 }

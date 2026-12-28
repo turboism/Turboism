@@ -31,6 +31,7 @@ import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterBookmarkSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterDetailedSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
@@ -467,6 +468,59 @@ final class VerifiedExtendedEditorCommandsTest {
                 "an unverified rollback must fail closed instead of claiming restoration");
         host.suppressUndo = false;
         host.failOnParameterNameWrite = false;
+    }
+
+    @Test
+    void parameterDetailedSettingUpdatesPrecisionAndDescriptionWithUndoAndRollback() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        final EditorCommandResult applied = execute(
+                executor,
+                new EditorParameterDetailedSettingRequest(
+                        "ParamAngleX", "Angle X Fine", -30.0f, 0.0f, 30.0f, true, 4, "Fine head yaw"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, applied.status());
+        assertEquals("Angle X Fine", host.parameters.get(1).name());
+        assertEquals(-30.0f, host.parameters.get(1).minValue());
+        assertEquals(0.0f, host.parameters.get(1).defaultValue());
+        assertEquals(30.0f, host.parameters.get(1).maxValue());
+        assertTrue(host.parameters.get(1).repeat());
+        assertEquals(4, host.parameters.get(1).decimalPlaces());
+        assertEquals("Fine head yaw", host.parameters.get(1).description());
+        assertEquals(1, host.lastModified);
+        assertFalse(host.editing);
+        assertTrue(host.lastAdmittedUndoTargets().contains(host.parameters.get(1)));
+
+        host.undo();
+        assertEquals("ParamAngleX", host.parameters.get(1).name());
+        assertEquals(1, host.parameters.get(1).decimalPlaces());
+        assertEquals("", host.parameters.get(1).description());
+
+        final EditorCommandResult cleared = execute(
+                executor,
+                new EditorParameterDetailedSettingRequest("ParamAngleX", "Angle X", -30.0f, 0.0f, 30.0f, false, 2, ""));
+        assertEquals(EditorCommandResult.Status.EXECUTED, cleared.status());
+        assertEquals(2, host.parameters.get(1).decimalPlaces());
+        assertEquals("", host.parameters.get(1).description());
+
+        final EditorCommandResult unknown = execute(
+                executor,
+                new EditorParameterDetailedSettingRequest(
+                        "ParamUnknown", "Angle Y", -10.0f, 0.0f, 10.0f, false, 2, "desc"));
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, unknown.status());
+
+        host.failOnParameterNameWrite = true;
+        assertThrows(
+                RuntimeException.class,
+                () -> execute(
+                        executor,
+                        new EditorParameterDetailedSettingRequest(
+                                "ParamAngleX", "Angle X Broken", -20.0f, 0.0f, 20.0f, true, 5, "Broken")));
+        host.failOnParameterNameWrite = false;
+        assertEquals("Angle X", host.parameters.get(1).name());
+        assertEquals(2, host.parameters.get(1).decimalPlaces());
+        assertEquals("", host.parameters.get(1).description());
+        assertFalse(host.editing);
     }
 
     @Test
@@ -1740,6 +1794,30 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.method(
                             Aliases.EXTENDED_PARAMETER_SET_REPEAT, parameter, "setRepeat", "(Z)V", PUBLIC),
                     StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES,
+                            parameter,
+                            "getDecimalPlaces",
+                            "()I",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_SET_DECIMAL_PLACES,
+                            parameter,
+                            "setDecimalPlaces",
+                            "(I)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION,
+                            parameter,
+                            "getDescription",
+                            "()Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_SET_DESCRIPTION,
+                            parameter,
+                            "setDescription",
+                            "(Ljava/lang/String;)V",
+                            PUBLIC),
+                    StaticSelector.method(
                             Aliases.EXTENDED_PARAMETER_GROUP_GET_NAME,
                             group,
                             "getName",
@@ -2403,9 +2481,12 @@ final class VerifiedExtendedEditorCommandsTest {
                 final float prevMax = parameter.maxValue();
                 final float prevDefault = parameter.defaultValue();
                 final boolean prevRepeat = parameter.repeat();
+                final int prevDecimalPlaces = parameter.decimalPlaces();
+                final String prevDescription = parameter.description();
                 this.restoreAction = () -> {
                     parameter.setId(prevId);
-                    parameter.restore(prevName, prevMin, prevMax, prevDefault, prevRepeat);
+                    parameter.restore(
+                            prevName, prevMin, prevMax, prevDefault, prevRepeat, prevDecimalPlaces, prevDescription);
                 };
             } else if (target instanceof FakeParameterGroup group) {
                 final FakeParameterGroupId prevId = group.getId();
@@ -3037,6 +3118,33 @@ final class VerifiedExtendedEditorCommandsTest {
             this.repeat = value;
         }
 
+        private int decimalPlaces = 1;
+        private String description = "";
+
+        public int getDecimalPlaces() {
+            return decimalPlaces;
+        }
+
+        public void setDecimalPlaces(final int value) {
+            this.decimalPlaces = value;
+        }
+
+        public String getDescription() {
+            return description;
+        }
+
+        public void setDescription(final String value) {
+            this.description = value;
+        }
+
+        int decimalPlaces() {
+            return decimalPlaces;
+        }
+
+        String description() {
+            return description;
+        }
+
         String name() {
             return name;
         }
@@ -3062,12 +3170,16 @@ final class VerifiedExtendedEditorCommandsTest {
                 final float restoredMin,
                 final float restoredMax,
                 final float restoredDefault,
-                final boolean restoredRepeat) {
+                final boolean restoredRepeat,
+                final int restoredDecimalPlaces,
+                final String restoredDescription) {
             this.name = restoredName;
             this.minValue = restoredMin;
             this.maxValue = restoredMax;
             this.defaultValue = restoredDefault;
             this.repeat = restoredRepeat;
+            this.decimalPlaces = restoredDecimalPlaces;
+            this.description = restoredDescription;
         }
     }
 

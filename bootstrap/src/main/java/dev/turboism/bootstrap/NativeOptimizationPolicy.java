@@ -10,6 +10,7 @@ import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -142,10 +143,9 @@ public final class NativeOptimizationPolicy {
      *     whether the deferred error check composes with it or runs standalone
      */
     static boolean uniformSeamPublished() {
-        final var properties = System.getProperties();
-        if (properties.containsKey(UniformLocationHookBridge.STATS_PROPERTY)) return true;
+        if (HostSlotRegistry.containsKey(UniformLocationHookBridge.STATS_PROPERTY)) return true;
         for (final String key : UNIFORM_SEAM.keySet()) {
-            if (properties.containsKey(key)) return true;
+            if (HostSlotRegistry.containsKey(key)) return true;
         }
         return false;
     }
@@ -156,13 +156,13 @@ public final class NativeOptimizationPolicy {
      */
     static String uniformSeamFailure() {
         for (final var slot : UNIFORM_SEAM.entrySet()) {
-            final Object published = System.getProperties().get(slot.getKey());
+            final Object published = HostSlotRegistry.get(slot.getKey());
             if (!(published instanceof MethodHandle handle) || !handle.type().equals(slot.getValue())) {
                 return SEAM_UNAVAILABLE;
             }
         }
         try {
-            final Object statistics = System.getProperties().get(UniformLocationHookBridge.STATS_PROPERTY);
+            final Object statistics = HostSlotRegistry.get(UniformLocationHookBridge.STATS_PROPERTY);
             if (statistics instanceof Supplier<?> supplier
                     && supplier.get() instanceof Map<?, ?> values
                     && Long.valueOf(DEFERRED_READY).equals(values.get("active"))
