@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -678,7 +679,7 @@ final class NativeWarpAltReflectionOps {
     private static MethodHandle unreflectStaticField(
             final ClassLoader loader, final String className, final String fieldName) {
         try {
-            final Class<?> type = Class.forName(className, false, loader);
+            final Class<?> type = HostClassCache.load(loader, className, false);
             final Field field = ReflectAccess.declaredField(type, fieldName);
             ReflectAccess.open(field);
             return LOOKUP.unreflectGetter(field).asType(STATIC_TO_OBJ);
@@ -806,7 +807,7 @@ final class NativeWarpAltReflectionOps {
         if (cached != null) {
             WARP_REF_CLASSES.invalidate(loader);
         }
-        final Class<?> resolved = Class.forName(expectedName, false, loader);
+        final Class<?> resolved = HostClassCache.load(loader, expectedName, false);
         WARP_REF_CLASSES.putIfAbsent(loader, new WarpRefClassBinding(expectedName, resolved));
         return resolved;
     }

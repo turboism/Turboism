@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
@@ -206,8 +207,7 @@ final class NativeMeshMirrorGeometryOps {
     static void disarmNativePointAddPreview(final ClassLoader loader) {
         if (loader == null) return;
         try {
-            final Class<?> toolModeClass = Class.forName(
-                    "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual", false, loader);
+            final Class<?> toolModeClass = HostClassCache.load(loader, "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual", false);
             java.lang.reflect.Field subToolField = null;
             try {
                 subToolField = ReflectAccess.declaredField(toolModeClass, "currentMeshEditSubTool");

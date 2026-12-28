@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
@@ -986,9 +987,9 @@ public final class FastPngExporter {
             this.getEnableExtendEdgeColor =
                     ReflectAccess.publicMethod(this.getSetting.getReturnType(), EXTEND_EDGE_METHOD);
 
-            final Class<?> resClass = Class.forName("com.live2d.graphics.CImageResource", false, loader);
+            final Class<?> resClass = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
             this.resGetImage = ReflectAccess.publicMethod(resClass, "getImage");
-            final Class<?> wiClass = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
+            final Class<?> wiClass = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
             this.wiGetBufferedImage = ReflectAccess.publicMethod(wiClass, PAGE_IMAGE_METHOD);
         }
     }

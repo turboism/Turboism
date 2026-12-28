@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -361,7 +362,7 @@ final class NativeOwWindowController {
             return existing;
         }
         try {
-            final Class<?> dropFrameType = Class.forName(profile.dropFrameClass(), false, hostLoader);
+            final Class<?> dropFrameType = HostClassCache.load(hostLoader, profile.dropFrameClass(), false);
             final Field companionField = ReflectAccess.publicField(dropFrameType, profile.dropFrameCompanionField());
             final Object companion = companionField.get(null);
             if (companion == null) {
@@ -409,7 +410,7 @@ final class NativeOwWindowController {
     private static Object readDropFrameSingleton(
             final OwExpressionPoseHostProfile profile, final ClassLoader hostLoader) {
         try {
-            final Class<?> dropFrameType = Class.forName(profile.dropFrameClass(), false, hostLoader);
+            final Class<?> dropFrameType = HostClassCache.load(hostLoader, profile.dropFrameClass(), false);
             final Method getter = ReflectAccess.publicMethod(dropFrameType, profile.dropFrameSingletonGetter());
             return getter.invoke(null);
         } catch (ReflectiveOperationException unavailable) {

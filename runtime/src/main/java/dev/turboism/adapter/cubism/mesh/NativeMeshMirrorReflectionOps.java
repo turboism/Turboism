@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -472,7 +473,7 @@ final class NativeMeshMirrorReflectionOps {
     private static HostValueOps resolveHostValueOps(final ClassLoader loader) {
         MethodHandle newGVector2 = null;
         try {
-            final Class<?> vectorClass = Class.forName("com.live2d.graphics3d.type.GVector2", false, loader);
+            final Class<?> vectorClass = HostClassCache.load(loader, "com.live2d.graphics3d.type.GVector2", false);
             final Constructor<?> ctor = ReflectAccess.publicConstructor(vectorClass, float.class, float.class);
             newGVector2 = LOOKUP.unreflectConstructor(ctor).asType(FLOAT_FLOAT_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -480,7 +481,7 @@ final class NativeMeshMirrorReflectionOps {
         }
         MethodHandle newCPoint = null;
         try {
-            final Class<?> pointClass = Class.forName("com.live2d.type.CPoint", false, loader);
+            final Class<?> pointClass = HostClassCache.load(loader, "com.live2d.type.CPoint", false);
             final Constructor<?> ctor = ReflectAccess.publicConstructor(pointClass, int.class, int.class);
             newCPoint = LOOKUP.unreflectConstructor(ctor).asType(INT_INT_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -489,7 +490,7 @@ final class NativeMeshMirrorReflectionOps {
         Object sortingLayer2 = null;
         try {
             final Field field =
-                    ReflectAccess.declaredField(Class.forName(HOST_SORTING_LAYER, false, loader), HOST_SORTING_LAYER2);
+                    ReflectAccess.declaredField(HostClassCache.load(loader, HOST_SORTING_LAYER, false), HOST_SORTING_LAYER2);
             sortingLayer2 = field.get(null);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             sortingLayer2 = null;
@@ -945,7 +946,7 @@ final class NativeMeshMirrorReflectionOps {
                 .computeIfAbsent(new FieldKey(loader, className, fieldName), key -> {
                     try {
                         final Field resolved = ReflectAccess.declaredField(
-                                Class.forName(key.className(), false, key.loader()), key.fieldName());
+                                HostClassCache.load(key.loader(), key.className(), false), key.fieldName());
                         ReflectAccess.open(resolved);
                         return Optional.of(resolved);
                     } catch (ReflectiveOperationException | RuntimeException failure) {

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorAccessors;
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.DeferredGlFrameState;
@@ -60,7 +61,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
                 DeferredGlErrorReporter.resolveFrameContext(loader),
                 DeferredGlErrorReporter.resolveContextHandle(loader),
                 requireDeferredAccessors(loader),
-                Class.forName(HOST_GL_IMPL, false, loader));
+                HostClassCache.load(loader, HOST_GL_IMPL, false));
     }
 
     /** Creates a bridge from pre-bound handles for deterministic unit tests. */

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -488,13 +489,13 @@ final class ArchivePrefetchSession {
             headerField.setAccessible(true);
             pathMapField.setAccessible(true);
 
-            final Class<?> randomAccessFileClass = Class.forName(RANDOM_ACCESS_FILE_IMPL, false, loader);
+            final Class<?> randomAccessFileClass = HostClassCache.load(loader, RANDOM_ACCESS_FILE_IMPL, false);
             final Field fileField = ReflectAccess.declaredField(randomAccessFileClass, FIELD_RANDOM_ACCESS_FILE);
             fileField.setAccessible(true);
 
-            final Class<?> entryClass = Class.forName(ARCHIVE_FORMAT_ENTRY, false, loader);
-            final Class<?> headerClass = Class.forName(ARCHIVE_FORMAT_HEADER, false, loader);
-            final Class<?> compressOptionClass = Class.forName(COMPRESS_OPTION_CLASS, false, loader);
+            final Class<?> entryClass = HostClassCache.load(loader, ARCHIVE_FORMAT_ENTRY, false);
+            final Class<?> headerClass = HostClassCache.load(loader, ARCHIVE_FORMAT_HEADER, false);
+            final Class<?> compressOptionClass = HostClassCache.load(loader, COMPRESS_OPTION_CLASS, false);
             final Object rawOption = ReflectAccess.publicField(compressOptionClass, COMPRESS_OPTION_RAW)
                     .get(null);
 

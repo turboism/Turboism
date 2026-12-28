@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.partstree;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -109,12 +110,12 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         instrumentation.addTransformer(transformer, true);
         installed = true;
         targetClasses.clear();
-        final Class<?> panelClass = Class.forName(profile.partsPanelOwner().replace('/', '.'), false, hostLoader);
+        final Class<?> panelClass = HostClassCache.load(hostLoader, profile.partsPanelOwner().replace('/', '.'), false);
         targetClasses.add(panelClass);
         if (profile.partsTableModelOwner() != null) {
             try {
                 final Class<?> tableModelClass =
-                        Class.forName(profile.partsTableModelOwner().replace('/', '.'), false, hostLoader);
+                        HostClassCache.load(hostLoader, profile.partsTableModelOwner().replace('/', '.'), false);
                 targetClasses.add(tableModelClass);
             } catch (final ClassNotFoundException ignored) {
                 // Optional on host builds without the separate Parts table-model class.
@@ -122,7 +123,7 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         }
         try {
             final Class<?> inspectorCtrlClass =
-                    Class.forName(profile.inspectorCtrlOwner().replace('/', '.'), false, hostLoader);
+                    HostClassCache.load(hostLoader, profile.inspectorCtrlOwner().replace('/', '.'), false);
             targetClasses.add(inspectorCtrlClass);
         } catch (final ClassNotFoundException ignored) {
             // Optional on host builds without the Inspector palette controller class.
@@ -185,7 +186,7 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         }
         try {
             final Class<?> candidate =
-                    Class.forName(profile.treeCellRendererClass().replace('/', '.'), false, hostLoader);
+                    HostClassCache.load(hostLoader, profile.treeCellRendererClass().replace('/', '.'), false);
             if (TreeCellRenderer.class.isAssignableFrom(candidate) && !targetClasses.contains(candidate)) {
                 targetClasses.add(candidate);
             }

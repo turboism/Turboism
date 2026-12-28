@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -739,7 +740,7 @@ public final class NativePhysicsSimulatorBridge {
 
     static Class<?> type(final ClassLoader loader, final String name) {
         try {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         } catch (ClassNotFoundException failure) {
             throw new UnsupportedOperationException("Cubism physics class unavailable: " + name, failure);
         }

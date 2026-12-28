@@ -1,5 +1,6 @@
 package dev.turboism.adapter.ui;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -214,7 +215,7 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
 
     private static Class<?> type(final String name, final ClassLoader loader, final Path artifact)
             throws ReflectiveOperationException, IOException {
-        final Class<?> result = Class.forName(name, false, loader);
+        final Class<?> result = HostClassCache.load(loader, name, false);
         try {
             if (result.getClassLoader() != loader
                     || result.getProtectionDomain().getCodeSource() == null

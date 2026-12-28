@@ -1,5 +1,6 @@
 package dev.turboism.ui.table;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.io.Sha256;
@@ -1284,7 +1285,7 @@ public final class SceneTableHostOperations
                 final Runnable onUndoRedo) {
             try {
                 final ClassLoader loader = editGroup.getClass().getClassLoader();
-                final Class<?> undoBase = Class.forName(CubismSceneTableProfile.UNDOABLE_CLASS, false, loader);
+                final Class<?> undoBase = HostClassCache.load(loader, CubismSceneTableProfile.UNDOABLE_CLASS, false);
                 final Object undoable = createReversibleUndo(
                         loader, content, liveSceneDocs, animationScenes, completePack, sceneDoc, bindings, onUndoRedo);
                 if (undoable == null) {
@@ -1312,7 +1313,7 @@ public final class SceneTableHostOperations
             // ListUndo preserves live element references without triggering SimpleUndo's CArrayList warning.
             if (animationScenes instanceof ArrayList<?>) {
                 try {
-                    final Class<?> listUndo = Class.forName(CubismSceneTableProfile.LIST_UNDO_CLASS, false, loader);
+                    final Class<?> listUndo = HostClassCache.load(loader, CubismSceneTableProfile.LIST_UNDO_CLASS, false);
                     final java.lang.reflect.Constructor<?> ctor =
                             ReflectAccess.publicConstructor(listUndo, String.class, ArrayList.class);
                     final Object undo = ctor.newInstance(UNDO_LABEL_REORDER_SCENES, animationScenes);
@@ -1327,8 +1328,8 @@ public final class SceneTableHostOperations
                 }
             }
             try {
-                final Class<?> simpleUndo = Class.forName(CubismSceneTableProfile.SIMPLE_UNDO_CLASS, false, loader);
-                final Class<?> copyable = Class.forName(CubismSceneTableProfile.COPYABLE_CLASS, false, loader);
+                final Class<?> simpleUndo = HostClassCache.load(loader, CubismSceneTableProfile.SIMPLE_UNDO_CLASS, false);
+                final Class<?> copyable = HostClassCache.load(loader, CubismSceneTableProfile.COPYABLE_CLASS, false);
                 final boolean isCArrayList = CubismSceneTableProfile.C_ARRAY_LIST_CLASS.equals(
                         liveSceneDocs.getClass().getName());
                 if (!isCArrayList && copyable.isInstance(liveSceneDocs)) {

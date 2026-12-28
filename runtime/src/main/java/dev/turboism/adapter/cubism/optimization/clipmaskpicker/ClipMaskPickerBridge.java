@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmaskpicker;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -444,7 +445,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
     }
 
     private static Class<?> load(final ClassLoader loader, final String internalName) throws ClassNotFoundException {
-        return Class.forName(internalName.replace('/', '.'), false, loader);
+        return HostClassCache.load(loader, internalName.replace('/', '.'), false);
     }
 
     private static MethodHandle unreflectMethod(

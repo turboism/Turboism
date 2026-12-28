@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionBridge;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTarget;
@@ -134,14 +135,10 @@ public final class VerifiedCanvasCompositeElisionInstaller implements AutoClosea
             fillReference = jar.getInputStream(jar.getJarEntry("com/formdev/flatlaf/ui/FlatPanelUI.class"))
                     .readAllBytes();
         }
-        final Class<?> paintClass = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.PAINT_OWNER), false, null);
+        final Class<?> paintClass = HostClassCache.load(null, VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.PAINT_OWNER), false);
         VerifiedHookInstallerSupport.attestJdkClass(
                 paintClass, "canvas composite elision JDK target attestation failed: " + paintClass.getName());
-        final Class<?> fillClass = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.FILL_OWNER),
-                false,
-                source.loader());
+        final Class<?> fillClass = HostClassCache.load(source.loader(), VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.FILL_OWNER), false);
         VerifiedHookInstallerSupport.attestClassSource(
                 fillClass,
                 source.loader(),
@@ -166,10 +163,7 @@ public final class VerifiedCanvasCompositeElisionInstaller implements AutoClosea
                 CanvasCompositeElisionTarget.PAINT_CALLER_OWNER,
                 CanvasCompositeElisionTarget.PAINT_CALLER_METHOD,
                 CanvasCompositeElisionTarget.PAINT_CALLER_DESCRIPTOR);
-        final Class<?> callerClass = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.PAINT_CALLER_OWNER),
-                false,
-                null);
+        final Class<?> callerClass = HostClassCache.load(null, VerifiedHookInstallerSupport.toBinaryName(CanvasCompositeElisionTarget.PAINT_CALLER_OWNER), false);
         VerifiedHookInstallerSupport.attestJdkClass(
                 callerClass, "canvas composite elision JDK target attestation failed: " + callerClass.getName());
         if (expected == null

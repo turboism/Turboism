@@ -1,5 +1,6 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
@@ -100,7 +101,7 @@ final class ProtectedExportHostExportSurfaceOps {
         final String callbackBinaryName = callbackInternalName.replace('/', '.');
         final ClassLoader hostLoader = resolver.hostClassLoader();
         try {
-            final Class<?> callbackInterface = Class.forName(callbackBinaryName, false, hostLoader);
+            final Class<?> callbackInterface = HostClassCache.load(hostLoader, callbackBinaryName, false);
             if (!callbackInterface.isInterface()) {
                 throw new IllegalStateException("host export callback is not an interface: " + callbackBinaryName);
             }

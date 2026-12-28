@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
@@ -365,7 +366,7 @@ final class PsdModelImporter {
 
     private static Class<?> loadOrNull(final ClassLoader loader, final String name) {
         try {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         } catch (ClassNotFoundException ignored) {
             return null;
         }

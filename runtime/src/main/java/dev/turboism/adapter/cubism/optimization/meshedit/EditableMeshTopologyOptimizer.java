@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -2000,7 +2001,7 @@ public final class EditableMeshTopologyOptimizer {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
                 final Class<?> mEdgeClass =
-                        Class.forName("com.live2d.graphics3d.editableMesh.MEdge", false, type.getClassLoader());
+                        HostClassCache.load(type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge", false);
                 return new MeshHandles(
                         lookup.findVirtual(type, "getPoints", MethodType.methodType(List.class))
                                 .asType(MethodType.methodType(List.class, Object.class)),
@@ -2044,8 +2045,7 @@ public final class EditableMeshTopologyOptimizer {
         static EdgeHandles resolve(final Class<?> type) {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> edgeTypeClass = Class.forName(
-                        "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false, type.getClassLoader());
+                final Class<?> edgeTypeClass = HostClassCache.load(type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
                 final Object autoVal = Enum.valueOf((Class<Enum>) edgeTypeClass.asSubclass(Enum.class), EDGE_TYPE_AUTO);
                 final Object userVal = Enum.valueOf((Class<Enum>) edgeTypeClass.asSubclass(Enum.class), EDGE_TYPE_USER);
                 return new EdgeHandles(
@@ -2141,10 +2141,10 @@ public final class EditableMeshTopologyOptimizer {
             }
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> gVec2 = Class.forName("com.live2d.graphics3d.type.GVector2", false, loader);
+                final Class<?> gVec2 = HostClassCache.load(loader, "com.live2d.graphics3d.type.GVector2", false);
                 final Class<?> triPoint =
-                        Class.forName("com.live2d.graphics3d.editableMesh.triangulation.TriPoint", false, loader);
-                final Class<?> triClass = Class.forName(OptimizationMeshHostNames.TRI_CLASS, false, loader);
+                        HostClassCache.load(loader, "com.live2d.graphics3d.editableMesh.triangulation.TriPoint", false);
+                final Class<?> triClass = HostClassCache.load(loader, OptimizationMeshHostNames.TRI_CLASS, false);
                 return new TriangleHandles(
                         true,
                         lookup.findConstructor(triPoint, MethodType.methodType(void.class, gVec2, int.class))

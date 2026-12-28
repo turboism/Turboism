@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.NO_PARAMS;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.call;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
@@ -420,7 +421,7 @@ public final class NativeArtMeshTopologyWrite {
 
     private static Object resolveCompletePack(final ClassLoader loader) {
         try {
-            final Class<?> appCtrlClass = Class.forName(APP_CONTROLLER_CLASS, false, loader);
+            final Class<?> appCtrlClass = HostClassCache.load(loader, APP_CONTROLLER_CLASS, false);
             final Object instance = ReflectAccess.publicMethod(appCtrlClass, APP_INSTANCE_GETTER)
                     .invoke(null);
             if (instance == null) {
@@ -446,7 +447,7 @@ public final class NativeArtMeshTopologyWrite {
     private static Object createCompletionCallback(
             final Class<?> functionInterface, final ClassLoader loader, final AtomicBoolean completed)
             throws ReflectiveOperationException {
-        final Class<?> unitClass = Class.forName(KOTLIN_UNIT_CLASS, false, loader);
+        final Class<?> unitClass = HostClassCache.load(loader, KOTLIN_UNIT_CLASS, false);
         final Object unitInstance =
                 ReflectAccess.publicField(unitClass, KOTLIN_UNIT_INSTANCE).get(null);
         return Proxy.newProxyInstance(loader, new Class<?>[] {functionInterface}, (proxy, method, args) -> {

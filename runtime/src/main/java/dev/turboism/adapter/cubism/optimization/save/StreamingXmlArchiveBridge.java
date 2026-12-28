@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
@@ -164,8 +165,7 @@ public final class StreamingXmlArchiveBridge {
             return entryPath;
         }
         try {
-            final Class<?> lambdaIface = Class.forName(
-                    FUNCTION2_CLASS, false, archiveWriter.getClass().getClassLoader());
+            final Class<?> lambdaIface = HostClassCache.load(archiveWriter.getClass().getClassLoader(), FUNCTION2_CLASS, false);
             final java.lang.reflect.Method method = ReflectAccess.publicMethod(
                     archiveWriter.getClass(),
                     ADD_FILE_ENTRY_METHOD,
@@ -189,7 +189,7 @@ public final class StreamingXmlArchiveBridge {
         try {
             final byte[] rawXml = serializeRawFallback(pending);
             final ClassLoader loader = archiveWriter.getClass().getClassLoader();
-            final Class<?> lambdaIface = Class.forName(FUNCTION2_CLASS, false, loader);
+            final Class<?> lambdaIface = HostClassCache.load(loader, FUNCTION2_CLASS, false);
             final java.lang.reflect.Method addEntry = ReflectAccess.publicMethod(
                     archiveWriter.getClass(),
                     ADD_FILE_ENTRY_METHOD,
@@ -253,9 +253,9 @@ public final class StreamingXmlArchiveBridge {
 
     private static JdomHandles buildJdomHandles(final ClassLoader loader) throws Throwable {
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
-        final Class<?> formatClass = Class.forName(JDOM_FORMAT_CLASS, false, loader);
-        final Class<?> outputterClass = Class.forName(JDOM_OUTPUTTER_CLASS, false, loader);
-        final Class<?> documentClass = Class.forName(JDOM_DOCUMENT_CLASS, false, loader);
+        final Class<?> formatClass = HostClassCache.load(loader, JDOM_FORMAT_CLASS, false);
+        final Class<?> outputterClass = HostClassCache.load(loader, JDOM_OUTPUTTER_CLASS, false);
+        final Class<?> documentClass = HostClassCache.load(loader, JDOM_DOCUMENT_CLASS, false);
         return new JdomHandles(
                 loader,
                 lookup.findStatic(formatClass, GET_PRETTY_FORMAT, MethodType.methodType(formatClass)),

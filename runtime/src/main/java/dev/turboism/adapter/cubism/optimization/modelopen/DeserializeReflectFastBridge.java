@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -261,7 +262,7 @@ public final class DeserializeReflectFastBridge {
 
     private static KotlinReflectMapping resolveKotlinMapping(final ClassLoader loader) {
         try {
-            final Class<?> mappingClass = Class.forName(REFLECT_JVM_MAPPING_CLASS, false, loader);
+            final Class<?> mappingClass = HostClassCache.load(loader, REFLECT_JVM_MAPPING_CLASS, false);
             Method getJavaSetter = null;
             Method getJavaField = null;
             for (final Method candidate : mappingClass.getMethods()) {

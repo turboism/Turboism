@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -224,7 +225,7 @@ final class NativeWarpPointGesture {
 
         InputHandles(Class<?> viewType) throws ReflectiveOperationException {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
-            Class<?> componentPoint = Class.forName(CPOINT_CLASS, false, viewType.getClassLoader());
+            Class<?> componentPoint = HostClassCache.load(viewType.getClassLoader(), CPOINT_CLASS, false);
             Constructor<?> cPointCtor = ReflectAccess.publicConstructor(componentPoint, int.class, int.class);
             ReflectAccess.open(cPointCtor);
             pointCtor = lookup.unreflectConstructor(cPointCtor)

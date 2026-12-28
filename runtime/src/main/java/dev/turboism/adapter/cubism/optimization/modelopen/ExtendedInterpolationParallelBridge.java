@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -391,7 +392,7 @@ public final class ExtendedInterpolationParallelBridge {
 
     private static Class<?> tryOptionalClass(final String name, final ClassLoader loader) {
         try {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         } catch (final ClassNotFoundException unavailable) {
             return null;
         }
@@ -429,7 +430,7 @@ public final class ExtendedInterpolationParallelBridge {
             this.setupFlag = openField(modelSourceClass, FIELD_SETUP_FLAG);
             this.drawableSourceSet = openField(modelSourceClass, FIELD_DRAWABLE_SET);
             this.deformerSourceSet = openField(modelSourceClass, FIELD_DEFORMER_SET);
-            this.controllableClass = Class.forName(CONTROLLABLE_CLASS, false, loader);
+            this.controllableClass = HostClassCache.load(loader, CONTROLLABLE_CLASS, false);
             this.getExtensions = lookup.unreflect(
                             ReflectAccess.publicMethod(this.controllableClass, METHOD_GET_EXTENSIONS))
                     .asType(MethodType.methodType(Object.class, Object.class));
@@ -441,7 +442,7 @@ public final class ExtendedInterpolationParallelBridge {
             this.warpFormClass = tryOptionalClass(WARP_DEFORMER_FORM_CLASS, loader);
             this.warpGetPositions = tryOptionalMethod(
                     this.warpFormClass, METHOD_GET_POSITIONS, MethodType.methodType(float[].class, Object.class));
-            this.extInterpClass = Class.forName(EXT_INTERP_CLASS, false, loader);
+            this.extInterpClass = HostClassCache.load(loader, EXT_INTERP_CLASS, false);
             this.setupFormStructure = lookup.unreflect(ReflectAccess.publicMethod(
                             this.extInterpClass, METHOD_SETUP_FORM_STRUCTURE, boolean.class, boolean.class))
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class, boolean.class));

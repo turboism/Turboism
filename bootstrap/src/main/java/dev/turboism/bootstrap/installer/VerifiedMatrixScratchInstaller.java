@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -138,24 +139,16 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             throw new IllegalStateException("matrix scratch requires JVM17+ retransformation");
         }
         target =
-                Class.forName(VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.OWNER), false, loader);
-        Class<?> matrix = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.MATRIX), false, loader);
-        Class<?> product = Class.forName(PRODUCT_CLASS, false, loader);
-        Class<?> meshRenderer = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_RENDERER_OWNER), false, loader);
-        Class<?> lineRenderer = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.LINE_RENDERER_OWNER), false, loader);
-        Class<?> meshContainer = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_CONTAINER_OWNER), false, loader);
-        Class<?> mesh = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_OWNER), false, loader);
-        Class<?> camera = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.CAMERA_OWNER), false, loader);
-        Class<?> material = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MATERIAL_OWNER), false, loader);
-        Class<?> shader = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.SHADER_OWNER), false, loader);
+                HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.OWNER), false);
+        Class<?> matrix = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.MATRIX), false);
+        Class<?> product = HostClassCache.load(loader, PRODUCT_CLASS, false);
+        Class<?> meshRenderer = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_RENDERER_OWNER), false);
+        Class<?> lineRenderer = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.LINE_RENDERER_OWNER), false);
+        Class<?> meshContainer = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_CONTAINER_OWNER), false);
+        Class<?> mesh = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_OWNER), false);
+        Class<?> camera = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.CAMERA_OWNER), false);
+        Class<?> material = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MATERIAL_OWNER), false);
+        Class<?> shader = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.SHADER_OWNER), false);
         if (!Modifier.isFinal(shader.getModifiers())) {
             throw new IllegalStateException("GShader must be final for non-escaping render scratch");
         }

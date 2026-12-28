@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.mesh.MirrorAxisColors;
@@ -1262,13 +1263,13 @@ public final class NativeArtMeshSymmetryBridge {
         static CounterpartHandles resolve(Class<?> refType) {
             ClassLoader loader = refType.getClassLoader();
             try {
-                Class<?> base = Class.forName(REF, false, loader);
+                Class<?> base = HostClassCache.load(loader, REF, false);
                 if (!base.isAssignableFrom(refType)) return UNAVAILABLE;
-                Class<?> form = Class.forName(ART_MESH_FORM_CLASS, false, loader);
-                Class<?> transformType = Class.forName(TRANSFORM_CLASS, false, loader);
-                Class<?> vectorType = Class.forName(GVECTOR2_CLASS, false, loader);
+                Class<?> form = HostClassCache.load(loader, ART_MESH_FORM_CLASS, false);
+                Class<?> transformType = HostClassCache.load(loader, TRANSFORM_CLASS, false);
+                Class<?> vectorType = HostClassCache.load(loader, GVECTOR2_CLASS, false);
                 Constructor<?> ex =
-                        ReflectAccess.publicConstructor(Class.forName(EX, false, loader), base, transformType, form);
+                        ReflectAccess.publicConstructor(HostClassCache.load(loader, EX, false), base, transformType, form);
                 return new CounterpartHandles(refType, base, form, vectorType, transformField(refType), ex);
             } catch (ReflectiveOperationException unavailable) {
                 return UNAVAILABLE;
@@ -1346,7 +1347,7 @@ public final class NativeArtMeshSymmetryBridge {
             ClassLoader loader = transformType.getClassLoader();
             Class<?> owner = transformType;
             try {
-                Class<?> iface = Class.forName(TRANSFORM_CLASS, false, loader);
+                Class<?> iface = HostClassCache.load(loader, TRANSFORM_CLASS, false);
                 if (iface.isAssignableFrom(transformType)) owner = iface;
             } catch (ClassNotFoundException ignored) {
                 // Fall back to the concrete runtime class.
@@ -1558,7 +1559,7 @@ public final class NativeArtMeshSymmetryBridge {
 
         DrawingResources(ClassLoader loader) throws ReflectiveOperationException {
             var color = ReflectAccess.publicConstructor(
-                    Class.forName(CCOLOR_CLASS, false, loader), int.class, int.class, int.class);
+                    HostClassCache.load(loader, CCOLOR_CLASS, false), int.class, int.class, int.class);
             dark = color.newInstance(
                     MirrorAxisColors.OUTLINE_DARK_RED,
                     MirrorAxisColors.OUTLINE_DARK_GREEN,
@@ -1575,7 +1576,7 @@ public final class NativeArtMeshSymmetryBridge {
                     MirrorAxisColors.MUTED_AXIS_RED,
                     MirrorAxisColors.MUTED_AXIS_GREEN,
                     MirrorAxisColors.MUTED_AXIS_BLUE);
-            font = ReflectAccess.publicConstructor(Class.forName(CFONT_CLASS, false, loader), int.class)
+            font = ReflectAccess.publicConstructor(HostClassCache.load(loader, CFONT_CLASS, false), int.class)
                     .newInstance(LABEL_FONT_CTOR_SIZE);
             awtFont = resolveAwtFont(font);
             layer = MirrorAxisImage.sortingLayer(loader);
@@ -1898,7 +1899,7 @@ public final class NativeArtMeshSymmetryBridge {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             getCurrentEditMode = ViewUiHandles.unreflect(lookup, viewType, "getCurrentEditMode", 0)
                     .asType(OBJECT_GETTER_TYPE);
-            editType = Class.forName(MAIN_EDIT_MODE_CLASS, false, loader);
+            editType = HostClassCache.load(loader, MAIN_EDIT_MODE_CLASS, false);
             getCurrentModel = ViewUiHandles.unreflect(lookup, editType, "getCurrentModel", 0)
                     .asType(OBJECT_GETTER_TYPE);
         }
@@ -2016,7 +2017,7 @@ public final class NativeArtMeshSymmetryBridge {
 
             repaintCanvas = unreflect(lookup, viewType, "repaintCanvas", 0).asType(VOID_OBJECT_TYPE);
 
-            Class<?> editType = Class.forName(MAIN_EDIT_MODE_CLASS, false, loader);
+            Class<?> editType = HostClassCache.load(loader, MAIN_EDIT_MODE_CLASS, false);
             MethodHandle rawModel = unreflect(lookup, editType, "getCurrentModel", 0);
             modelType = rawModel.type().returnType();
             getCurrentModel = rawModel.asType(OBJECT_GETTER_TYPE);
@@ -2040,8 +2041,8 @@ public final class NativeArtMeshSymmetryBridge {
 
             isSafeEditOnPlaneXY =
                     unreflect(lookup, cameraType, "isSafeEditOnPlaneXY", 0).asType(BOOLEAN_GETTER_TYPE);
-            Class<?> cpointType = Class.forName(CPOINT_CLASS, false, loader);
-            Class<?> vectorType = Class.forName(GVECTOR2_CLASS, false, loader);
+            Class<?> cpointType = HostClassCache.load(loader, CPOINT_CLASS, false);
+            Class<?> vectorType = HostClassCache.load(loader, GVECTOR2_CLASS, false);
             componentToDocument = unreflectExact(lookup, cameraType, "componentToDocument", cpointType)
                     .asType(OBJECT_ARG_OBJECT_TYPE);
             documentToComponent = unreflectExact(lookup, cameraType, "documentToComponent", vectorType)
@@ -2170,7 +2171,7 @@ public final class NativeArtMeshSymmetryBridge {
                 MethodHandles.Lookup lookup, Class<?> drawerType, ClassLoader loader)
                 throws ReflectiveOperationException {
             try {
-                Class<?> layerType = Class.forName(LAYER_BASE_CLASS, false, loader);
+                Class<?> layerType = HostClassCache.load(loader, LAYER_BASE_CLASS, false);
                 return unreflectExact(lookup, drawerType, HOST_DRAWER_TYPE, layerType);
             } catch (ClassNotFoundException | NoSuchMethodException ignored) {
                 return findDrawerSetter(lookup, drawerType, Object.class);
@@ -2180,7 +2181,7 @@ public final class NativeArtMeshSymmetryBridge {
         private static MethodHandle findDrawerLine(
                 MethodHandles.Lookup lookup, Class<?> drawerType, Class<?> vectorType, ClassLoader loader)
                 throws ReflectiveOperationException {
-            Class<?> colorType = Class.forName(CCOLOR_CLASS, false, loader);
+            Class<?> colorType = HostClassCache.load(loader, CCOLOR_CLASS, false);
             return unreflectExact(
                     lookup,
                     drawerType,
@@ -2194,8 +2195,8 @@ public final class NativeArtMeshSymmetryBridge {
 
         private static MethodHandle findDrawerText(MethodHandles.Lookup lookup, Class<?> drawerType, ClassLoader loader)
                 throws ReflectiveOperationException {
-            Class<?> fontType = Class.forName(CFONT_CLASS, false, loader);
-            Class<?> colorType = Class.forName(CCOLOR_CLASS, false, loader);
+            Class<?> fontType = HostClassCache.load(loader, CFONT_CLASS, false);
+            Class<?> colorType = HostClassCache.load(loader, CCOLOR_CLASS, false);
             return unreflectExact(
                     lookup,
                     drawerType,

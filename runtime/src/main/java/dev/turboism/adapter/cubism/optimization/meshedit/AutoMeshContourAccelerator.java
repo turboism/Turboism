@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -242,7 +243,7 @@ public final class AutoMeshContourAccelerator {
 
     private static PointBindings resolvePointBindings(final Class<?> hostClass) {
         try {
-            final Class<?> pointClass = Class.forName(INT_POINT_CLASS, false, hostClass.getClassLoader());
+            final Class<?> pointClass = HostClassCache.load(hostClass.getClassLoader(), INT_POINT_CLASS, false);
             final MethodHandle ctor = MethodHandles.publicLookup()
                     .findConstructor(pointClass, MethodType.methodType(void.class, int.class, int.class));
             return new PointBindings(ctor);

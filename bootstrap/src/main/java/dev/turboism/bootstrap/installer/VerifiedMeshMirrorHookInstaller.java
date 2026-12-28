@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorHostProfile;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorNativeMethodTransformer;
 import dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge;
@@ -305,7 +306,7 @@ public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
             try {
                 final List<String> missing = new ArrayList<>(List.of(targetClassNames));
                 for (String target : targetClassNames) {
-                    final Class<?> defined = Class.forName(target, false, loader);
+                    final Class<?> defined = HostClassCache.load(loader, target, false);
                     if (defined.getClassLoader() != loader) {
                         throw new IllegalStateException("mesh mirror lazy target loader mismatch: " + target);
                     }

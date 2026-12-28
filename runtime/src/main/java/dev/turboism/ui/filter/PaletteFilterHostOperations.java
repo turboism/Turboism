@@ -1,5 +1,6 @@
 package dev.turboism.ui.filter;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
@@ -2098,7 +2099,7 @@ public class PaletteFilterHostOperations
     private static boolean nodeSourceAccessorResolvable(
             final VerifiedMemberResolver appearance, final DeformerNodeSourceProfile profile) {
         try {
-            final Class<?> owner = Class.forName(profile.ownerBinaryName(), false, appearance.hostClassLoader());
+            final Class<?> owner = HostClassCache.load(appearance.hostClassLoader(), profile.ownerBinaryName(), false);
             final Method accessor = ReflectAccess.declaredMethod(owner, profile.accessorName());
             if (accessor.getParameterCount() != 0
                     || accessor.getReturnType() != Object.class

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.ReflectAccess;
@@ -301,10 +302,10 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             throws ReflectiveOperationException {
         final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
         final Class<?> barClass = stripInstance.getClass();
-        final Class<?> buttonClass = Class.forName(BUTTON_CLASS, false, hostLoader);
+        final Class<?> buttonClass = HostClassCache.load(hostLoader, BUTTON_CLASS, false);
 
         Method factory = null;
-        final Class<?> rectClass = Class.forName(GRECT_F_CLASS, false, hostLoader);
+        final Class<?> rectClass = HostClassCache.load(hostLoader, GRECT_F_CLASS, false);
         for (final Method method : barClass.getDeclaredMethods()) {
             if (!method.getName().equals(FACTORY_METHOD_NAME)
                     || method.getParameterCount() != FACTORY_PARAM_COUNT
@@ -367,13 +368,13 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      */
     private static Object iconSetFor(final BufferedImage glyph, final ClassLoader hostLoader)
             throws ReflectiveOperationException {
-        return iconSetFor(glyph, hostLoader, Class.forName(ICON_SET_CLASS, false, hostLoader));
+        return iconSetFor(glyph, hostLoader, HostClassCache.load(hostLoader, ICON_SET_CLASS, false));
     }
 
     private static Object iconSetFor(
             final BufferedImage glyph, final ClassLoader hostLoader, final Class<?> iconSetClass)
             throws ReflectiveOperationException {
-        final Class<?> resourceClass = Class.forName(RESOURCE_CLASS, false, hostLoader);
+        final Class<?> resourceClass = HostClassCache.load(hostLoader, RESOURCE_CLASS, false);
         final var resourceCtor = ReflectAccess.publicConstructor(resourceClass, BufferedImage.class, boolean.class);
         final Object normal = resourceCtor.newInstance(glyph, true);
         final Object selected = resourceCtor.newInstance(glyph, true);
@@ -412,7 +413,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             final Object button, final ViewContextMenuRegistry.StateButtonContribution contribution, final int state)
             throws ReflectiveOperationException {
         final ClassLoader hostLoader = button.getClass().getClassLoader();
-        final Class<?> function3 = Class.forName(FUNCTION3_CLASS, false, hostLoader);
+        final Class<?> function3 = HostClassCache.load(hostLoader, FUNCTION3_CLASS, false);
         final Object handler = Proxy.newProxyInstance(
                 function3.getClassLoader(), new Class<?>[] {function3}, (proxy, method, args) -> {
                     if (!method.getName().equals(INVOKE_METHOD)) return null;
@@ -462,7 +463,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             ReflectAccess.publicMethod(
                             buttonClass,
                             SET_SELECTED_METHOD,
-                            Class.forName(GENTITY_CLASS, false, buttonClass.getClassLoader()))
+                            HostClassCache.load(buttonClass.getClassLoader(), GENTITY_CLASS, false))
                     .invoke(button, entity);
         }
     }
@@ -601,7 +602,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static void reparentToStrip(final Object stripInstance, final Object button)
             throws ReflectiveOperationException {
         final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
-        final Class<?> gEntityClass = Class.forName(GENTITY_CLASS, false, hostLoader);
+        final Class<?> gEntityClass = HostClassCache.load(hostLoader, GENTITY_CLASS, false);
         final Object sceneGraph = sceneGraphOf(stripInstance);
         final Object objects = ReflectAccess.publicMethod(sceneGraph.getClass(), GET_OBJECTS_ON_COMPONENT_METHOD)
                 .invoke(sceneGraph);
@@ -629,7 +630,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      */
     static Object sceneGraphOf(final Object stripInstance) throws ReflectiveOperationException {
         final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
-        final Class<?> sceneGraphClass = Class.forName(GSCENE_GRAPH_CLASS, false, hostLoader);
+        final Class<?> sceneGraphClass = HostClassCache.load(hostLoader, GSCENE_GRAPH_CLASS, false);
         Method accessor = null;
         for (final Method method : stripInstance.getClass().getMethods()) {
             if (method.getParameterCount() == 0 && method.getReturnType() == sceneGraphClass) {
@@ -670,7 +671,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static Object newRect(final float x, final float y, final float w, final float h, final Object sibling)
             throws ReflectiveOperationException {
         final Class<?> rectClass =
-                Class.forName(GRECT_F_CLASS, false, sibling.getClass().getClassLoader());
+                HostClassCache.load(sibling.getClass().getClassLoader(), GRECT_F_CLASS, false);
         return ReflectAccess.publicConstructor(rectClass, float.class, float.class, float.class, float.class)
                 .newInstance(x, y, w, h);
     }

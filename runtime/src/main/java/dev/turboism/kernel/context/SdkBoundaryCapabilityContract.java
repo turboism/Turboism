@@ -1,5 +1,6 @@
 package dev.turboism.kernel.context;
 
+import dev.turboism.core.reflect.HostClassCache;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -244,7 +245,7 @@ final class SdkBoundaryCapabilityContract {
             case "char" -> char.class;
             default -> {
                 try {
-                    yield Class.forName(name, false, classLoader);
+                    yield HostClassCache.load(classLoader, name, false);
                 } catch (ClassNotFoundException missing) {
                     throw new IllegalStateException(
                             "SDK boundary capability contract references missing class: " + name, missing);

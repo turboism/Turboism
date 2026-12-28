@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -212,10 +213,10 @@ public final class NativeWarpBezierBridge {
 
     private static ResolvedBridge resolveUncached(final ClassLoader loader) {
         try {
-            final Class<?> bezierExtType = Class.forName(BEZIER_EXT_CLASS_NAME, false, loader);
-            final Class<?> warpSourceType = Class.forName(WARP_SOURCE_CLASS_NAME, false, loader);
-            final Class<?> controllableType = Class.forName(CONTROLLABLE_SOURCE_CLASS_NAME, false, loader);
-            final Class<?> extensionBaseType = Class.forName(EXTENSION_BASE_CLASS_NAME, false, loader);
+            final Class<?> bezierExtType = HostClassCache.load(loader, BEZIER_EXT_CLASS_NAME, false);
+            final Class<?> warpSourceType = HostClassCache.load(loader, WARP_SOURCE_CLASS_NAME, false);
+            final Class<?> controllableType = HostClassCache.load(loader, CONTROLLABLE_SOURCE_CLASS_NAME, false);
+            final Class<?> extensionBaseType = HostClassCache.load(loader, EXTENSION_BASE_CLASS_NAME, false);
             final Constructor<?> ctor = ReflectAccess.open(
                     ReflectAccess.declaredConstructor(bezierExtType, warpSourceType, int.class, int.class, int.class));
             final Method addExt = ReflectAccess.open(ReflectAccess.declaredMethod(

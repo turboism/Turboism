@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.service.log;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -161,11 +162,11 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
             return;
         }
         try {
-            final Class<?> logManager = Class.forName("org.apache.logging.log4j.LogManager", true, hostClassLoader);
+            final Class<?> logManager = HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.LogManager", true);
             final Object context = ReflectAccess.publicMethod(logManager, "getContext", boolean.class)
                     .invoke(null, false);
             final Class<?> loggerContextClass =
-                    Class.forName("org.apache.logging.log4j.core.LoggerContext", true, hostClassLoader);
+                    HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.core.LoggerContext", true);
             final Object configuration = ReflectAccess.publicMethod(loggerContextClass, "getConfiguration")
                     .invoke(context);
             final Class<?> configurationClass = configuration.getClass();
@@ -204,7 +205,7 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
             final ClassLoader hostClassLoader)
             throws ReflectiveOperationException {
         final Class<?> appenderInterface =
-                Class.forName("org.apache.logging.log4j.core.Appender", true, hostClassLoader);
+                HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.core.Appender", true);
         final Object delegate = original;
         final Object proxy =
                 Proxy.newProxyInstance(hostClassLoader, new Class<?>[] {appenderInterface}, (p, method, args) -> {
@@ -251,7 +252,7 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         addAppender.invoke(rootLoggerConfig, proxy, null, null);
         // Commit the configuration change; without this log4j2 keeps routing to the removed appender.
         final Class<?> loggerContextClass =
-                Class.forName("org.apache.logging.log4j.core.LoggerContext", true, hostClassLoader);
+                HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.core.LoggerContext", true);
         ReflectAccess.publicMethod(loggerContextClass, "updateLoggers").invoke(loggerContext);
         wrappedAppender = proxy;
         originalAppender = original;
@@ -616,11 +617,11 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         }
         if (wrappedAppender != null && originalAppender != null && hostClassLoader != null) {
             try {
-                final Class<?> logManager = Class.forName("org.apache.logging.log4j.LogManager", true, hostClassLoader);
+                final Class<?> logManager = HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.LogManager", true);
                 final Object context = ReflectAccess.publicMethod(logManager, "getContext", boolean.class)
                         .invoke(null, false);
                 final Class<?> loggerContextClass =
-                        Class.forName("org.apache.logging.log4j.core.LoggerContext", true, hostClassLoader);
+                        HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.core.LoggerContext", true);
                 final Object configuration = ReflectAccess.publicMethod(loggerContextClass, "getConfiguration")
                         .invoke(context);
                 final Object rootLoggerConfig = ReflectAccess.publicMethod(configuration.getClass(), "getRootLogger")
@@ -645,7 +646,7 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
     }
 
     private static Class<?> appenderInterface(final ClassLoader loader) throws ClassNotFoundException {
-        return Class.forName("org.apache.logging.log4j.core.Appender", true, loader);
+        return HostClassCache.load(loader, "org.apache.logging.log4j.core.Appender", true);
     }
 
     private static java.lang.reflect.Method findAddAppender(

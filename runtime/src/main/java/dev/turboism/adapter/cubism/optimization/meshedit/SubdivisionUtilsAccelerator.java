@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -995,12 +996,12 @@ public final class SubdivisionUtilsAccelerator {
         try {
             final ClassLoader loader = sourceClass.getClassLoader();
             final Class<?> formClass =
-                    Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm", false, loader);
-            final Class<?> glMeshClass = Class.forName(OptimizationMeshHostNames.GL_MESH_CLASS, false, loader);
-            final Class<?> floatBufClass = Class.forName(OptimizationMeshHostNames.FLOAT_BUF_CLASS, false, loader);
-            final Class<?> intBufClass = Class.forName(OptimizationMeshHostNames.INT_BUF_CLASS, false, loader);
-            final Class<?> deformerClass = Class.forName(SUBDIV_DEFORMER_CLASS, false, loader);
-            final Class<?> vecClass = Class.forName(GVECTOR2_CLASS, false, loader);
+                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm", false);
+            final Class<?> glMeshClass = HostClassCache.load(loader, OptimizationMeshHostNames.GL_MESH_CLASS, false);
+            final Class<?> floatBufClass = HostClassCache.load(loader, OptimizationMeshHostNames.FLOAT_BUF_CLASS, false);
+            final Class<?> intBufClass = HostClassCache.load(loader, OptimizationMeshHostNames.INT_BUF_CLASS, false);
+            final Class<?> deformerClass = HostClassCache.load(loader, SUBDIV_DEFORMER_CLASS, false);
+            final Class<?> vecClass = HostClassCache.load(loader, GVECTOR2_CLASS, false);
 
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final MethodType objToFloatArray = MethodType.methodType(float[].class, Object.class);

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.backup;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.AutoBackupAliases;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -480,7 +481,7 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
         final StaticSelector selector = resolver.verifiedSelector(alias);
         try {
             final Class<?> owner =
-                    Class.forName(selector.ownerInternalName().replace('/', '.'), false, resolver.hostClassLoader());
+                    HostClassCache.load(resolver.hostClassLoader(), selector.ownerInternalName().replace('/', '.'), false);
             return owner.isInstance(content);
         } catch (ClassNotFoundException | LinkageError failure) {
             throw new IllegalStateException("verified saveDocument owner cannot be loaded for alias " + alias, failure);
@@ -552,8 +553,7 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                 }
                 case CONSTRUCTOR, CLASS -> {
                     try {
-                        Class.forName(
-                                selector.ownerInternalName().replace('/', '.'), false, resolver.hostClassLoader());
+                        HostClassCache.load(resolver.hostClassLoader(), selector.ownerInternalName().replace('/', '.'), false);
                     } catch (ClassNotFoundException | LinkageError failure) {
                         throw new IllegalStateException(
                                 "verified host type cannot be loaded for alias " + alias, failure);

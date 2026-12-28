@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.performance.NativePerformanceProbeBridge;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeMethodTransformer;
@@ -217,7 +218,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         this.artifactSha256 = digest.sha256();
         this.targets = profile.targets();
         appendCarrier(Objects.requireNonNull(carrierJar, "carrierJar"));
-        final Class<?> visibleCarrier = Class.forName(PerformanceProbeCarrier.class.getName(), false, hostClassLoader);
+        final Class<?> visibleCarrier = HostClassCache.load(hostClassLoader, PerformanceProbeCarrier.class.getName(), false);
         if (visibleCarrier != PerformanceProbeCarrier.class
                 || visibleCarrier.getClassLoader() != ClassLoader.getSystemClassLoader()) {
             throw new IllegalStateException("performance probe carrier identity mismatch");

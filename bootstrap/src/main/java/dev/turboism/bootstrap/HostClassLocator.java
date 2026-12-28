@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -119,7 +120,7 @@ public final class HostClassLocator {
 
     private static Optional<LocatedHost> resolveFromLoader(final String hostClassName, final ClassLoader loader) {
         try {
-            final Class<?> hostClass = Class.forName(hostClassName, false, loader);
+            final Class<?> hostClass = HostClassCache.load(loader, hostClassName, false);
             return Optional.of(toLocatedHost(hostClass));
         } catch (ClassNotFoundException | LinkageError unavailable) {
             return Optional.empty();

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostSlotRegistry;
@@ -333,7 +334,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
             return null;
         }
         try {
-            final Class<?> pairClass = Class.forName(PAIR_DOT, false, hostLoader);
+            final Class<?> pairClass = HostClassCache.load(hostLoader, PAIR_DOT, false);
             if (!Modifier.isPublic(pairClass.getModifiers())) {
                 return null;
             }

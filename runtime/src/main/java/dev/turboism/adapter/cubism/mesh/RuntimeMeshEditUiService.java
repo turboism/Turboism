@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -185,8 +186,8 @@ public final class RuntimeMeshEditUiService {
             final MirrorAxisAngleControl active, final RuntimeMeshMirrorAxisService axis, final Object panel)
             throws ReflectiveOperationException {
         final ClassLoader loader = panel.getClass().getClassLoader();
-        final Class<?> function1 = Class.forName("kotlin.jvm.functions.Function1", false, loader);
-        final Object unitInstance = ReflectAccess.publicField(Class.forName("kotlin.Unit", false, loader), "INSTANCE")
+        final Class<?> function1 = HostClassCache.load(loader, "kotlin.jvm.functions.Function1", false);
+        final Object unitInstance = ReflectAccess.publicField(HostClassCache.load(loader, "kotlin.Unit", false), "INSTANCE")
                 .get(null);
 
         final Object label = instantiate(loader, "com.live2d.ui.control.CLabel", active.label());
@@ -372,7 +373,7 @@ public final class RuntimeMeshEditUiService {
     private static boolean finalizeFoldingBody(final Object foldingPane, final Object mount)
             throws ReflectiveOperationException {
         final Class<?> foldingType = foldingPane.getClass();
-        final Class<?> widgetType = Class.forName("com.live2d.ui.CWidget", false, foldingType.getClassLoader());
+        final Class<?> widgetType = HostClassCache.load(foldingType.getClassLoader(), "com.live2d.ui.CWidget", false);
         if (!widgetType.isInstance(mount)) return false;
         final Object companion =
                 ReflectAccess.publicField(foldingType, "Companion").get(null);
@@ -464,7 +465,7 @@ public final class RuntimeMeshEditUiService {
 
     private static Object instantiate(final ClassLoader loader, final String className, final Object... arguments)
             throws ReflectiveOperationException {
-        final Class<?> type = Class.forName(className, false, loader);
+        final Class<?> type = HostClassCache.load(loader, className, false);
         for (Constructor<?> constructor : type.getConstructors()) {
             if (constructor.getParameterCount() != arguments.length) continue;
             try {

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -630,7 +631,7 @@ public final class NativeMeshInterpolationBridge {
          */
         private static boolean isHostTypeVisibleToBridge(Class<?> hostType) {
             try {
-                return Class.forName(hostType.getName(), false, NativeMeshInterpolationBridge.class.getClassLoader())
+                return HostClassCache.load(NativeMeshInterpolationBridge.class.getClassLoader(), hostType.getName(), false)
                         == hostType;
             } catch (ClassNotFoundException | LinkageError unavailable) {
                 return false;
@@ -639,7 +640,7 @@ public final class NativeMeshInterpolationBridge {
 
         static Class<?> host(String name, ClassLoader loader, Path artifact)
                 throws ReflectiveOperationException, java.io.IOException, java.net.URISyntaxException {
-            Class<?> type = Class.forName(name, false, loader);
+            Class<?> type = HostClassCache.load(loader, name, false);
             if (type.getClassLoader() != loader
                     || !Path.of(type.getProtectionDomain()
                                     .getCodeSource()

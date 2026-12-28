@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.deformer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
@@ -1558,12 +1559,12 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     }
 
     private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        return Class.forName(name, false, loader);
+        return HostClassCache.load(loader, name, false);
     }
 
     private static Class<?> optionalType(final ClassLoader loader, final String name) {
         try {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         } catch (ClassNotFoundException missing) {
             return null;
         }

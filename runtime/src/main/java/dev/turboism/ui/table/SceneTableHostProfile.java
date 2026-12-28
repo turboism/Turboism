@@ -1,5 +1,6 @@
 package dev.turboism.ui.table;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -271,7 +272,7 @@ public final class SceneTableHostProfile {
         private void bind(final StaticSelector selector, final ClassLoader hostClassLoader) {
             try {
                 final Class<?> owner =
-                        Class.forName(selector.ownerInternalName().replace('/', '.'), false, hostClassLoader);
+                        HostClassCache.load(hostClassLoader, selector.ownerInternalName().replace('/', '.'), false);
                 if (owner.getClassLoader() != hostClassLoader) {
                     throw accessFailure();
                 }

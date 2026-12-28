@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -1587,27 +1588,27 @@ public final class StreamingXmlDeserializeBridge {
 
         static HostBinding resolve(final ClassLoader loader) {
             try {
-                final Class<?> xmlReaderClass = Class.forName(XML_READER_CLASS, false, loader);
-                final Class<?> xmlParamClass = Class.forName(XML_PARAM_CLASS, false, loader);
-                final Class<?> archiveReaderClass = Class.forName(ARCHIVE_READER_CLASS, false, loader);
-                final Class<?> serializeManagerClass = Class.forName(SERIALIZE_MANAGER_CLASS, false, loader);
-                final Class<?> classSerializerClass = Class.forName(CLASS_SERIALIZER_CLASS, false, loader);
+                final Class<?> xmlReaderClass = HostClassCache.load(loader, XML_READER_CLASS, false);
+                final Class<?> xmlParamClass = HostClassCache.load(loader, XML_PARAM_CLASS, false);
+                final Class<?> archiveReaderClass = HostClassCache.load(loader, ARCHIVE_READER_CLASS, false);
+                final Class<?> serializeManagerClass = HostClassCache.load(loader, SERIALIZE_MANAGER_CLASS, false);
+                final Class<?> classSerializerClass = HostClassCache.load(loader, CLASS_SERIALIZER_CLASS, false);
                 final Class<?> customClassSerializerClass = loadOptionalClass(CUSTOM_CLASS_SERIALIZER_CLASS, loader);
-                final Class<?> propertySetClass = Class.forName(PROPERTY_SET_CLASS, false, loader);
-                final Class<?> simpleSerializerClass = Class.forName(SIMPLE_SERIALIZER_IFACE, false, loader);
-                final Class<?> postProcessClass = Class.forName(POST_PROCESS_IFACE, false, loader);
-                final Class<?> cArrayListClass = Class.forName(CARRAY_LIST_CLASS, false, loader);
+                final Class<?> propertySetClass = HostClassCache.load(loader, PROPERTY_SET_CLASS, false);
+                final Class<?> simpleSerializerClass = HostClassCache.load(loader, SIMPLE_SERIALIZER_IFACE, false);
+                final Class<?> postProcessClass = HostClassCache.load(loader, POST_PROCESS_IFACE, false);
+                final Class<?> cArrayListClass = HostClassCache.load(loader, CARRAY_LIST_CLASS, false);
 
-                final Class<?> jdomFactoryClass = Class.forName(JDOM_FACTORY_CLASS, false, loader);
-                final Class<?> jdomElementClass = Class.forName(JDOM_ELEMENT_CLASS, false, loader);
-                final Class<?> jdomAttrClass = Class.forName(JDOM_ATTRIBUTE_CLASS, false, loader);
-                final Class<?> jdomPiClass = Class.forName(JDOM_PI_CLASS, false, loader);
-                final Class<?> jdomParentClass = Class.forName(JDOM_PARENT_CLASS, false, loader);
-                final Class<?> jdomContentClass = Class.forName(JDOM_CONTENT_CLASS, false, loader);
+                final Class<?> jdomFactoryClass = HostClassCache.load(loader, JDOM_FACTORY_CLASS, false);
+                final Class<?> jdomElementClass = HostClassCache.load(loader, JDOM_ELEMENT_CLASS, false);
+                final Class<?> jdomAttrClass = HostClassCache.load(loader, JDOM_ATTRIBUTE_CLASS, false);
+                final Class<?> jdomPiClass = HostClassCache.load(loader, JDOM_PI_CLASS, false);
+                final Class<?> jdomParentClass = HostClassCache.load(loader, JDOM_PARENT_CLASS, false);
+                final Class<?> jdomContentClass = HostClassCache.load(loader, JDOM_CONTENT_CLASS, false);
 
-                final Class<?> function0Class = Class.forName(KOTLIN_FUNCTION0_CLASS, false, loader);
-                final Class<?> kMutableProp1Class = Class.forName(KOTLIN_MUTABLE_PROP1_CLASS, false, loader);
-                final Class<?> kCallableClass = Class.forName(KOTLIN_CALLABLE_CLASS, false, loader);
+                final Class<?> function0Class = HostClassCache.load(loader, KOTLIN_FUNCTION0_CLASS, false);
+                final Class<?> kMutableProp1Class = HostClassCache.load(loader, KOTLIN_MUTABLE_PROP1_CLASS, false);
+                final Class<?> kCallableClass = HostClassCache.load(loader, KOTLIN_CALLABLE_CLASS, false);
 
                 final MethodHandles.Lookup lookup = MethodHandles.lookup();
 
@@ -1715,7 +1716,7 @@ public final class StreamingXmlDeserializeBridge {
                         MethodType.methodType(void.class, Object.class, Object[].class));
                 MethodHandle kCallableSetAccessible = null;
                 try {
-                    final Class<?> callablesJvmClass = Class.forName(KOTLIN_CALLABLES_JVM_CLASS, false, loader);
+                    final Class<?> callablesJvmClass = HostClassCache.load(loader, KOTLIN_CALLABLES_JVM_CLASS, false);
                     kCallableSetAccessible = unreflectMethod(
                             ReflectAccess.publicMethod(
                                     callablesJvmClass, "setAccessible", kCallableClass, boolean.class),
@@ -1874,7 +1875,7 @@ public final class StreamingXmlDeserializeBridge {
 
         private static Class<?> loadOptionalClass(final String className, final ClassLoader loader) {
             try {
-                return Class.forName(className, false, loader);
+                return HostClassCache.load(loader, className, false);
             } catch (final Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 return null;

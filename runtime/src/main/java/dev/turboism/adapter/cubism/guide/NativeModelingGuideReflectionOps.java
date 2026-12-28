@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.guide;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostHandles;
@@ -144,7 +145,7 @@ final class NativeModelingGuideReflectionOps {
                 .computeIfAbsent(loader, key -> {
                     try {
                         return Optional.of(ReflectAccess.publicConstructor(
-                                Class.forName(POINT_CLASS.replace('/', '.'), false, key), int.class, int.class));
+                                HostClassCache.load(key, POINT_CLASS.replace('/', '.'), false), int.class, int.class));
                     } catch (ReflectiveOperationException | RuntimeException failure) {
                         return Optional.empty();
                     }
@@ -155,8 +156,7 @@ final class NativeModelingGuideReflectionOps {
 
     static Object newVector(final Object template, final float x, final float y) throws ReflectiveOperationException {
         final Class<?> type = template == null
-                ? Class.forName(
-                        VECTOR_CLASS.replace('/', '.'), false, NativeModelingGuideReflectionOps.class.getClassLoader())
+                ? HostClassCache.load(NativeModelingGuideReflectionOps.class.getClassLoader(), VECTOR_CLASS.replace('/', '.'), false)
                 : template.getClass();
         final Constructor<?> constructor = VECTOR_CONSTRUCTORS
                 .computeIfAbsent(type, key -> {
@@ -181,7 +181,7 @@ final class NativeModelingGuideReflectionOps {
                 .computeIfAbsent(effectiveLoader, key -> {
                     try {
                         final Constructor<?> resolved = ReflectAccess.declaredConstructor(
-                                Class.forName(VECTOR_CLASS, false, key), float.class, float.class);
+                                HostClassCache.load(key, VECTOR_CLASS, false), float.class, float.class);
                         ReflectAccess.open(resolved);
                         return Optional.of(resolved);
                     } catch (ReflectiveOperationException | RuntimeException failure) {

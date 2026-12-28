@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -176,7 +177,7 @@ public final class NativeFormLookupBridge {
         final MethodHandle owner, forms, extended, guid;
 
         private static Class<?> host(String name, ClassLoader loader, Path artifact) throws Exception {
-            Class<?> type = Class.forName(name, false, loader);
+            Class<?> type = HostClassCache.load(loader, name, false);
             if (type.getClassLoader() != loader
                     || !Path.of(type.getProtectionDomain()
                                     .getCodeSource()

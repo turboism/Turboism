@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -1230,15 +1231,14 @@ public final class AtlasCacheReuseDelegate {
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final MethodType unaryObject = MethodType.methodType(Object.class, Object.class);
         try {
-            final Class<?> entry = Class.forName(
-                    "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry", false, loader);
-            final Class<?> guid = Class.forName("com.live2d.type.Guid", false, loader);
-            final Class<?> affine = Class.forName("com.live2d.type.CAffine", false, loader);
+            final Class<?> entry = HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry", false);
+            final Class<?> guid = HostClassCache.load(loader, "com.live2d.type.Guid", false);
+            final Class<?> affine = HostClassCache.load(loader, "com.live2d.type.CAffine", false);
             final Class<?> modelImage =
-                    Class.forName("com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false, loader);
-            final Class<?> resource = Class.forName("com.live2d.graphics.CImageResource", false, loader);
-            final Class<?> writable = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
-            final Class<?> colorType = Class.forName(OptimizationAtlasHostNames.COLOR_TYPE, false, loader);
+                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false);
+            final Class<?> resource = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
+            final Class<?> writable = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
+            final Class<?> colorType = HostClassCache.load(loader, OptimizationAtlasHostNames.COLOR_TYPE, false);
             final Field defaultColorTypeField = ReflectAccess.declaredField(resource, "DEFAULT_COLOR_TYPE");
             ReflectAccess.open(defaultColorTypeField);
             final MethodHandle defaultColorTypeGetter =

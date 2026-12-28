@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
@@ -191,7 +192,7 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
     }
 
     private static Class<?> load(final InstallContext context, final String internalName) throws Exception {
-        return Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
+        return HostClassCache.load(context.hostLoader(), VerifiedHookInstallerSupport.toBinaryName(internalName), false);
     }
 
     private static List<WeaveTarget> targets(
@@ -208,22 +209,10 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
         }
         final WarpPositionProjectionTransformer transformer = new WarpPositionProjectionTransformer(
                 source.loader(), source.artifact(), referenceBytes, composedShape);
-        final Class<?> form = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.FORM_OWNER),
-                false,
-                source.loader());
-        final Class<?> vector = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.VECTOR_OWNER),
-                false,
-                source.loader());
-        final Class<?> refs = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.REFS_OWNER),
-                false,
-                source.loader());
-        final Class<?> helper = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.HELPER_OWNER),
-                false,
-                source.loader());
+        final Class<?> form = HostClassCache.load(source.loader(), VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.FORM_OWNER), false);
+        final Class<?> vector = HostClassCache.load(source.loader(), VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.VECTOR_OWNER), false);
+        final Class<?> refs = HostClassCache.load(source.loader(), VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.REFS_OWNER), false);
+        final Class<?> helper = HostClassCache.load(source.loader(), VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.HELPER_OWNER), false);
         final Method[] methods = new Method[] {
             ReflectAccess.publicMethod(form, "getPositions"),
             ReflectAccess.publicMethod(form, "getSource"),

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
@@ -274,7 +275,7 @@ public final class NativeAutoFaceBridge {
         final String binaryName =
                 resolver.verifiedSelector(alias).ownerInternalName().replace('/', '.');
         try {
-            return Class.forName(binaryName, false, resolver.hostClassLoader());
+            return HostClassCache.load(resolver.hostClassLoader(), binaryName, false);
         } catch (final ClassNotFoundException e) {
             throw new IllegalStateException("Verified host class could not be loaded: " + binaryName, e);
         }

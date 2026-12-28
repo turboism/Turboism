@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -22,7 +23,7 @@ public final class NativeMeshEdgeLookup {
     private static final ReflectCaches.PerClassCache<Access> ACCESS = ReflectCaches.perClass(type -> {
         try {
             ClassLoader loader = type.getClassLoader();
-            Class<?> list = Class.forName(LIST, false, loader), edge = Class.forName(EDGE, false, loader);
+            Class<?> list = HostClassCache.load(loader, LIST, false), edge = HostClassCache.load(loader, EDGE, false);
             if (!MESH.equals(type.getName()) || list.getClassLoader() != loader || edge.getClassLoader() != loader)
                 throw new IllegalArgumentException("native loader identity");
             Field edges = ReflectAccess.declaredField(type, "_edges"),

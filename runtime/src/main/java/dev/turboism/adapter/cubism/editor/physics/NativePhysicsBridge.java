@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -811,7 +812,7 @@ public final class NativePhysicsBridge {
 
     private static Class<?> loadClass(final ClassLoader loader, final String name) {
         try {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         } catch (ClassNotFoundException failure) {
             throw new UnsupportedOperationException("Cubism physics class unavailable: " + name, failure);
         }

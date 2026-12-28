@@ -1,5 +1,6 @@
 package dev.turboism.ui.appearance;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import java.beans.PropertyChangeListener;
 import java.util.Objects;
@@ -138,7 +139,7 @@ public final class LafReadinessRepair {
 
     private void updateComponentUis() {
         try {
-            final Class<?> flatLaf = Class.forName(FLAT_LAF_CLASS, false, hostClassLoader);
+            final Class<?> flatLaf = HostClassCache.load(hostClassLoader, FLAT_LAF_CLASS, false);
             ReflectAccess.publicMethod(flatLaf, "updateUI").invoke(null);
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("FlatLaf updateUI is unavailable", exception);

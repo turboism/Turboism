@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
@@ -191,7 +192,7 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
         transformerRegistered = true;
         final String className = entry.ownerInternalName().replace('/', '.');
         try {
-            final Class<?> loaded = Class.forName(className, false, hostClassLoader);
+            final Class<?> loaded = HostClassCache.load(hostClassLoader, className, false);
             if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
                 throw new IllegalStateException("Edit dispatch target is not modifiable: " + className);
             }

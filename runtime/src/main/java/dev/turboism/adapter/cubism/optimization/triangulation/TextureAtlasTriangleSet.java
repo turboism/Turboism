@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
 import dev.turboism.core.reflect.CodeSources;
@@ -56,9 +57,9 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
                     || !ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(hostArtifact))) {
                 return Optional.empty();
             }
-            final Class<?> triangle = Class.forName(TRIANGLE, false, loader);
-            final Class<?> point = Class.forName(POINT, false, loader);
-            final Class<?> vector = Class.forName(VECTOR, false, loader);
+            final Class<?> triangle = HostClassCache.load(loader, TRIANGLE, false);
+            final Class<?> point = HostClassCache.load(loader, POINT, false);
+            final Class<?> vector = HostClassCache.load(loader, VECTOR, false);
             if (!sharesOrigin(loader, hostArtifact, triangle, point, vector)) return Optional.empty();
             return cornerHash(triangle, point, vector);
         } catch (ReflectiveOperationException | IOException | LinkageError | SecurityException unsupported) {

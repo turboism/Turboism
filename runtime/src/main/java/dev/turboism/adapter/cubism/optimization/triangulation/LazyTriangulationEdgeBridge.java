@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.core.reflect.ReflectCaches;
 import java.lang.ref.ReferenceQueue;
@@ -129,7 +130,7 @@ public final class LazyTriangulationEdgeBridge {
                 || owner.getClassLoader() == null
                 || TriangulationDefinitionLifecycle.inTransformerCallback()) return null;
         try {
-            return enter(Class.forName(HOST, false, owner.getClassLoader()));
+            return enter(HostClassCache.load(owner.getClassLoader(), HOST, false));
         } catch (ClassNotFoundException | RuntimeException | LinkageError unavailable) {
             return null;
         }
@@ -148,8 +149,8 @@ public final class LazyTriangulationEdgeBridge {
                 || TriangulationDefinitionLifecycle.inTransformerCallback()) return null;
         try {
             ClassLoader loader = owner.getClassLoader();
-            Class<?> host = Class.forName(HOST, false, loader);
-            if (host.getClassLoader() != loader || Class.forName(MESH, false, loader) != owner) return null;
+            Class<?> host = HostClassCache.load(loader, HOST, false);
+            if (host.getClassLoader() != loader || HostClassCache.load(loader, MESH, false) != owner) return null;
             Admission admission = GATES.get(host).admission(host);
             return admission == null
                             || !admission.meshIncluded()

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.deformer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.sdk.appearance.DeformerPart;
 import dev.turboism.ui.appearance.DeformerPalette;
@@ -48,7 +49,7 @@ public final class DeformerColors implements AutoCloseable {
                 final var classes = new Class<?>[DeformerColorTransformer.OWNERS.size()];
                 int index = 0;
                 for (final String owner : DeformerColorTransformer.OWNERS) {
-                    classes[index++] = Class.forName(owner.replace('/', '.'), false, loader);
+                    classes[index++] = HostClassCache.load(loader, owner.replace('/', '.'), false);
                 }
                 targets = classes;
             }

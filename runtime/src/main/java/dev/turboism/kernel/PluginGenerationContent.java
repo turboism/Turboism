@@ -1,5 +1,6 @@
 package dev.turboism.kernel;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectHookRegistry;
 import dev.turboism.adapter.cubism.lifecycle.ParameterHookRegistry;
 import dev.turboism.adapter.cubism.lifecycle.PartHookRegistry;
@@ -446,7 +447,7 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             throws Exception {
         final List<TurboismPlugin> instances = new ArrayList<>();
         for (String className : descriptor.entrypoints()) {
-            final Class<?> type = Class.forName(className, true, classLoader);
+            final Class<?> type = HostClassCache.load(classLoader, className, true);
             verifyEntrypoint(type, classLoader);
             instances.add(
                     (TurboismPlugin) ReflectAccess.declaredConstructor(type).newInstance());

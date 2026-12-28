@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.preview;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import java.awt.image.BufferedImage;
@@ -18,13 +19,13 @@ final class PreviewFramebufferCapture implements AutoCloseable {
         final Object wrapper = invoke(panel, "getViewPanel");
         drawable = invoke(wrapper, "getRaw_glJPanel");
         final ClassLoader loader = drawable.getClass().getClassLoader();
-        runnableType = Class.forName("com.jogamp.opengl.GLRunnable", false, loader);
-        drawableType = Class.forName("com.jogamp.opengl.GLAutoDrawable", false, loader);
-        glType = Class.forName("com.jogamp.opengl.GL", false, loader);
-        final Class<?> profileType = Class.forName("com.jogamp.opengl.GLProfile", false, loader);
+        runnableType = HostClassCache.load(loader, "com.jogamp.opengl.GLRunnable", false);
+        drawableType = HostClassCache.load(loader, "com.jogamp.opengl.GLAutoDrawable", false);
+        glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
+        final Class<?> profileType = HostClassCache.load(loader, "com.jogamp.opengl.GLProfile", false);
         final Object profile = invoke(wrapper, "getGlProfile");
         reader = ReflectAccess.publicConstructor(
-                        Class.forName("com.jogamp.opengl.util.awt.AWTGLReadBufferUtil", true, loader),
+                        HostClassCache.load(loader, "com.jogamp.opengl.util.awt.AWTGLReadBufferUtil", true),
                         profileType,
                         boolean.class)
                 .newInstance(profile, false);

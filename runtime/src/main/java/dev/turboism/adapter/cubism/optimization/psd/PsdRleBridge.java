@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -251,7 +252,7 @@ public final class PsdRleBridge {
                 final Field streamPos = ReflectAccess.declaredField(dataReaderClass, STREAM_POS_FIELD);
                 streamPos.setAccessible(true);
 
-                final Class<?> resultClass = Class.forName(RESULT_CLASS, false, loader);
+                final Class<?> resultClass = HostClassCache.load(loader, RESULT_CLASS, false);
                 final Constructor<?> resultCtor =
                         ReflectAccess.publicConstructor(resultClass, int[].class, int[].class);
                 final MethodHandle newResult = MethodHandles.publicLookup().unreflectConstructor(resultCtor);

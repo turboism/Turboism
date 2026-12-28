@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
@@ -489,7 +490,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         final ClassLoader loader = resolver.hostClassLoader();
         final Class<?> callbackType;
         try {
-            callbackType = Class.forName(callbackInternalName.replace('/', '.'), false, loader);
+            callbackType = HostClassCache.load(loader, callbackInternalName.replace('/', '.'), false);
         } catch (ClassNotFoundException | LinkageError failure) {
             throw new IllegalStateException(
                     "Failed to load updateMesh callback type: " + callbackInternalName, failure);

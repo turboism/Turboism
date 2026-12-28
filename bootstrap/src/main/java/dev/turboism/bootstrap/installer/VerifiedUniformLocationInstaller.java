@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTarget;
@@ -128,8 +129,7 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
             final JarFile cubism = cubismHandle.jar();
             final JarFile jogl = joglHandle.jar();
             verifyMutationInventory(jogl);
-            final Class<?> shader = Class.forName(
-                    VerifiedHookInstallerSupport.toBinaryName(UniformLocationCallSiteTransformer.OWNER), false, loader);
+            final Class<?> shader = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(UniformLocationCallSiteTransformer.OWNER), false);
             VerifiedHookInstallerSupport.attestClassSource(
                     shader, loader, artifact, "uniform dependency loader/source mismatch: " + shader.getName());
             final var roles = UniformLocationLifecycleTransformer.Role.values();
@@ -140,8 +140,7 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
             captureTargets.add(shader);
             for (int index = 0; index < roles.length; index++) {
                 final var role = roles[index];
-                final Class<?> type = Class.forName(
-                        VerifiedHookInstallerSupport.toBinaryName(role.ownerForVersion(editorVersion)), false, loader);
+                final Class<?> type = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(role.ownerForVersion(editorVersion)), false);
                 final Path source = role.programMutations() ? joglArtifact : artifact;
                 final ClassLoader ownerLoader = role.programMutations() ? type.getClassLoader() : loader;
                 VerifiedHookInstallerSupport.attestClassSource(
@@ -151,21 +150,21 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                 roleLoaders[index] = ownerLoader;
                 captureTargets.add(type);
             }
-            final Class<?> glOwner = Class.forName(UniformLocationTarget.GL_OWNER, false, loader);
+            final Class<?> glOwner = HostClassCache.load(loader, UniformLocationTarget.GL_OWNER, false);
             VerifiedHookInstallerSupport.attestClassSource(
                     glOwner,
                     glOwner.getClassLoader(),
                     artifact,
                     "uniform dependency loader/source mismatch: " + glOwner.getName());
             captureTargets.add(glOwner);
-            final Class<?> glImplOwner = Class.forName(UniformLocationTarget.GL_IMPL_OWNER, false, loader);
+            final Class<?> glImplOwner = HostClassCache.load(loader, UniformLocationTarget.GL_IMPL_OWNER, false);
             VerifiedHookInstallerSupport.attestClassSource(
                     glImplOwner,
                     glImplOwner.getClassLoader(),
                     joglArtifact,
                     "uniform dependency loader/source mismatch: " + glImplOwner.getName());
             captureTargets.add(glImplOwner);
-            final Class<?> contextOwner = Class.forName(UniformLocationTarget.CONTEXT_OWNER, false, loader);
+            final Class<?> contextOwner = HostClassCache.load(loader, UniformLocationTarget.CONTEXT_OWNER, false);
             VerifiedHookInstallerSupport.attestClassSource(
                     contextOwner,
                     contextOwner.getClassLoader(),
@@ -404,7 +403,7 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
             String descriptor,
             Map<Class<?>, byte[]> observed)
             throws Exception {
-        Class<?> type = Class.forName(name, false, lookupLoader);
+        Class<?> type = HostClassCache.load(lookupLoader, name, false);
         VerifiedHookInstallerSupport.attestClassSource(
                 type, type.getClassLoader(), source, "uniform dependency loader/source mismatch: " + type.getName());
         byte[] actual = observed.get(type);

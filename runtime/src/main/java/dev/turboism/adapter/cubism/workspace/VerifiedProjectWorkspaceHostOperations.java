@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.workspace;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectContentIdentity;
@@ -703,7 +704,7 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
 
     private static Optional<Class<?>> hostClass(final ClassLoader classLoader, final String className) {
         try {
-            return Optional.of(Class.forName(className, false, classLoader));
+            return Optional.of(HostClassCache.load(classLoader, className, false));
         } catch (ClassNotFoundException exception) {
             return Optional.empty();
         }

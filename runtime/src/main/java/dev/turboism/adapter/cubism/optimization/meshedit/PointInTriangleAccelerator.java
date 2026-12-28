@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -1678,7 +1679,7 @@ public final class PointInTriangleAccelerator {
             return null;
         }
         try {
-            final Class<?> target = Class.forName(className, false, loader);
+            final Class<?> target = HostClassCache.load(loader, className, false);
             return MethodHandles.publicLookup()
                     .findConstructor(target, signature)
                     .asType(signature.changeReturnType(Object.class));

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.reflect.HostHandleBinder;
@@ -1016,15 +1017,15 @@ public final class ImageDecodeBridge {
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final Class<?> managerClass = textureManager.getClass();
             final Class<?> atlasClass =
-                    Class.forName("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas", false, loader);
+                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas", false);
             final Class<?> modelImageClass =
-                    Class.forName("com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false, loader);
+                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.modelImage.CModelImage", false);
             final Class<?> texGroupClass =
-                    Class.forName("com.live2d.cubism.doc.model.texture.TextureImageGroup", false, loader);
+                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.TextureImageGroup", false);
             final Class<?> texImageClass =
-                    Class.forName("com.live2d.cubism.doc.model.texture.CTextureImage", false, loader);
-            final Class<?> imageResClass = Class.forName("com.live2d.graphics.CImageResource", false, loader);
-            final Class<?> arrayListClass = Class.forName("com.live2d.type.CArrayList", false, loader);
+                    HostClassCache.load(loader, "com.live2d.cubism.doc.model.texture.CTextureImage", false);
+            final Class<?> imageResClass = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
+            final Class<?> arrayListClass = HostClassCache.load(loader, "com.live2d.type.CArrayList", false);
             final ImageResourceHandles resourceHandles = resolveResourceHandles(imageResClass);
             if (resourceHandles == null) {
                 return null;
@@ -1113,7 +1114,7 @@ public final class ImageDecodeBridge {
             final MethodHandles.Lookup lookup, final Class<?> imageResClass, final ClassLoader loader)
             throws ReflectiveOperationException {
         try {
-            final Class<?> writableClass = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
+            final Class<?> writableClass = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
             return lookup.findVirtual(imageResClass, METHOD_GET_IMAGE_OR_NULL, MethodType.methodType(writableClass));
         } catch (final ClassNotFoundException | NoSuchMethodException ignored) {
             final Method method = ReflectAccess.publicMethod(imageResClass, METHOD_GET_IMAGE_OR_NULL);
@@ -1462,7 +1463,7 @@ public final class ImageDecodeBridge {
     private static MethodHandle resolveModelImageAccessor(final Class<?> inputDataClass) {
         final Class<?> modelImageClass;
         try {
-            modelImageClass = Class.forName(CLASS_MODEL_IMAGE, false, inputDataClass.getClassLoader());
+            modelImageClass = HostClassCache.load(inputDataClass.getClassLoader(), CLASS_MODEL_IMAGE, false);
         } catch (final ClassNotFoundException ignored) {
             return null;
         }

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -546,7 +547,7 @@ final class VerifiedCommandSupport {
                 }
                 case CONSTRUCTOR, CLASS -> {
                     try {
-                        Class.forName(selector.ownerInternalName().replace('/', '.'), false, owner.hostClassLoader());
+                        HostClassCache.load(owner.hostClassLoader(), selector.ownerInternalName().replace('/', '.'), false);
                     } catch (ClassNotFoundException | LinkageError failure) {
                         throw new IllegalStateException(
                                 "verified host type cannot be loaded for alias " + alias, failure);

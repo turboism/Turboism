@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.NO_PARAMS;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.call;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.declaredMethod;
@@ -191,7 +192,7 @@ final class NativeAutoMeshWrite {
         for (final String name : SOURCE_UPDATE_ACTIONS) {
             final Class<?> owner;
             try {
-                owner = Class.forName(name, false, sourceType.getClassLoader());
+                owner = HostClassCache.load(sourceType.getClassLoader(), name, false);
             } catch (ClassNotFoundException absent) {
                 continue;
             }
@@ -223,7 +224,7 @@ final class NativeAutoMeshWrite {
      */
     static void verifySource(final Object source, final boolean complete) throws ReflectiveOperationException {
         final ClassLoader loader = source.getClass().getClassLoader();
-        final Class<?> bridge = Class.forName(VERIFY_BRIDGE, false, loader);
+        final Class<?> bridge = HostClassCache.load(loader, VERIFY_BRIDGE, false);
         final Class<?> verifiable = loader.loadClass(VERIFIABLE);
         for (final Method candidate : MethodHandleCache.overloads(bridge, HOST_VERIFY_SOURCE_BRIDGE, 5)) {
             final Class<?>[] parameters = candidate.getParameterTypes();
@@ -362,7 +363,7 @@ final class NativeAutoMeshWrite {
 
     private static void copyInto(final Object target, final Object fresh) throws ReflectiveOperationException {
         final ClassLoader loader = target.getClass().getClassLoader();
-        final Class<?> bridge = Class.forName(COPY_BRIDGE, false, loader);
+        final Class<?> bridge = HostClassCache.load(loader, COPY_BRIDGE, false);
         final Class<?> copyable = loader.loadClass(COPYABLE);
         for (final Method candidate : MethodHandleCache.overloads(bridge, HOST_VERIFY_SOURCE_BRIDGE, 5)) {
             final Class<?>[] parameters = candidate.getParameterTypes();
@@ -384,7 +385,7 @@ final class NativeAutoMeshWrite {
         final Object extensions = call(source, "getExtensions", NO_PARAMS);
         if (!(extensions instanceof Iterable<?> values)) return null;
         final ClassLoader loader = source.getClass().getClassLoader();
-        final Class<?> observer = Class.forName(TOPOLOGY_OBSERVER, false, loader);
+        final Class<?> observer = HostClassCache.load(loader, TOPOLOGY_OBSERVER, false);
         for (final Object extension : values) {
             if (extension == null) continue;
             if (observer.isInstance(extension)) return extension;

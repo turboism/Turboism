@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -625,9 +626,9 @@ public final class PsdExportEncodeBridge {
                 return retry;
             }
             try {
-                final Class<?> layerClass = Class.forName(LAYER_CLASS, false, loader);
-                final Class<?> resultClass = Class.forName(RESULT_CLASS, false, loader);
-                final Class<?> writerClass = Class.forName(WRITER_CLASS, false, loader);
+                final Class<?> layerClass = HostClassCache.load(loader, LAYER_CLASS, false);
+                final Class<?> resultClass = HostClassCache.load(loader, RESULT_CLASS, false);
+                final Class<?> writerClass = HostClassCache.load(loader, WRITER_CLASS, false);
 
                 final Field layerChannels = ReflectAccess.declaredField(layerClass, LAYER_CHANNELS_FIELD);
                 final Field layerCompression = ReflectAccess.declaredField(layerClass, LAYER_COMPRESSION_FIELD);

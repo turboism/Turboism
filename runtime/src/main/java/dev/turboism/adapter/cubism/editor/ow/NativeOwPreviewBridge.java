@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -723,7 +724,7 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
     private Object resolveKotlinUnitOrNull(final ClassLoader loader) {
         try {
             final Class<?> unitClass =
-                    Class.forName(profile.kotlinUnitClass(), false, loader != null ? loader : hostLoader);
+                    HostClassCache.load(loader != null ? loader : hostLoader, profile.kotlinUnitClass(), false);
             final Field instanceField = ReflectAccess.publicField(unitClass, profile.kotlinUnitInstanceField());
             return instanceField.get(null);
         } catch (Throwable ignored) {

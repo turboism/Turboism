@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -122,16 +123,11 @@ public final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseab
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("retransform unavailable");
         }
-        source = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(ModelInstanceCoalesceTarget.SOURCE_OWNER), false, loader);
-        document = Class.forName(VerifiedHookInstallerSupport.toBinaryName(DOCUMENT), false, loader);
-        editMode = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(ModelInstanceCoalesceTarget.EDIT_MODE_OWNER), false, loader);
-        undoManager = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(ModelInstanceCoalesceTarget.UNDO_MANAGER_OWNER),
-                false,
-                loader);
-        undoGroup = Class.forName(VerifiedHookInstallerSupport.toBinaryName(UNDO_GROUP), false, loader);
+        source = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(ModelInstanceCoalesceTarget.SOURCE_OWNER), false);
+        document = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(DOCUMENT), false);
+        editMode = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(ModelInstanceCoalesceTarget.EDIT_MODE_OWNER), false);
+        undoManager = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(ModelInstanceCoalesceTarget.UNDO_MANAGER_OWNER), false);
+        undoGroup = HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(UNDO_GROUP), false);
 
         final List<Class<?>> verificationTypes = List.of(source, document, editMode, undoManager, undoGroup);
         for (final Class<?> type : verificationTypes) {

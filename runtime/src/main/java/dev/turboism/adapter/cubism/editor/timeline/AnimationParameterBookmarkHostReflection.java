@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -29,7 +30,7 @@ final class AnimationParameterBookmarkHostReflection {
             return cached;
         }
         try {
-            final Class<?> loaded = Class.forName(internalName.replace('/', '.'), false, loader);
+            final Class<?> loaded = HostClassCache.load(loader, internalName.replace('/', '.'), false);
             classes.put(internalName, loaded);
             return loaded;
         } catch (ClassNotFoundException missing) {

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.workspace;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -634,9 +635,9 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
             final Object drawable, final int width, final int height, final Consumer<BufferedImage> onResult) {
         try {
             final ClassLoader loader = drawable.getClass().getClassLoader();
-            final Class<?> drawableType = Class.forName("com.jogamp.opengl.GLAutoDrawable", false, loader);
-            final Class<?> runnableType = Class.forName("com.jogamp.opengl.GLRunnable", false, loader);
-            final Class<?> listenerType = Class.forName("com.jogamp.opengl.GLEventListener", false, loader);
+            final Class<?> drawableType = HostClassCache.load(loader, "com.jogamp.opengl.GLAutoDrawable", false);
+            final Class<?> runnableType = HostClassCache.load(loader, "com.jogamp.opengl.GLRunnable", false);
+            final Class<?> listenerType = HostClassCache.load(loader, "com.jogamp.opengl.GLEventListener", false);
             if (!drawableType.isInstance(drawable)) {
                 diagnose("captureDrawable:not-auto-drawable class=" + className(drawable));
                 onResult.accept(null);
@@ -830,7 +831,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
     private static void drainGlErrors(final Object drawable) {
         try {
             final ClassLoader loader = drawable.getClass().getClassLoader();
-            final Class<?> glType = Class.forName("com.jogamp.opengl.GL", false, loader);
+            final Class<?> glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
             final Object gl =
                     MethodHandleCache.method(drawable.getClass(), "getGL").invoke(drawable);
             if (gl != null) drainGlErrors(gl, glType);
@@ -858,7 +859,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                 return null;
             }
             final ClassLoader loader = drawable.getClass().getClassLoader();
-            final Class<?> glType = Class.forName("com.jogamp.opengl.GL", false, loader);
+            final Class<?> glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
             final Object gl =
                     MethodHandleCache.method(drawable.getClass(), "getGL").invoke(drawable);
             if (gl == null) {
@@ -929,7 +930,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                 final Method glFramebufferTexture2D = MethodHandleCache.method(
                         glType, "glFramebufferTexture2D", int.class, int.class, int.class, int.class, int.class);
                 final Method glBlitFramebuffer = MethodHandleCache.method(
-                        Class.forName("com.jogamp.opengl.GL2ES3", false, loader),
+                        HostClassCache.load(loader, "com.jogamp.opengl.GL2ES3", false),
                         "glBlitFramebuffer",
                         int.class,
                         int.class,
@@ -1003,7 +1004,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
     private static Method readBufferMethod(final Class<?> glType, final ClassLoader loader) throws Exception {
         for (String name : new String[] {"com.jogamp.opengl.GL2ES3", "com.jogamp.opengl.GL2", "com.jogamp.opengl.GL"}) {
             try {
-                final Class<?> type = Class.forName(name, false, loader);
+                final Class<?> type = HostClassCache.load(loader, name, false);
                 return MethodHandleCache.method(type, "glReadBuffer", int.class);
             } catch (ClassNotFoundException | NoSuchMethodException ignored) {
                 // try next interface

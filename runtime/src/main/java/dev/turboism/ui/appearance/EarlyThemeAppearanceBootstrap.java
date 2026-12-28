@@ -1,5 +1,6 @@
 package dev.turboism.ui.appearance;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.archive.ArchivePathPolicy;
 import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;
@@ -422,7 +423,7 @@ public final class EarlyThemeAppearanceBootstrap {
                     UIManager.put(entry.getKey(), value);
                 }
                 registerCustomDefaultsSource();
-                final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
+                final Class<?> flatLaf = HostClassCache.load(hostClassLoader, "com.formdev.flatlaf.FlatLaf", false);
                 ReflectAccess.publicMethod(flatLaf, "updateUI").invoke(null);
             } catch (Exception exception) {
                 throw new IllegalStateException("Early theme injection failed", exception);
@@ -438,7 +439,7 @@ public final class EarlyThemeAppearanceBootstrap {
         // Register the shared runtime properties file so the appearance provider
         // can delete it (restoreNative) and FlatLaf skips it on the next
         // updateUI, restoring the native look exactly like the legacy agent.
-        final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
+        final Class<?> flatLaf = HostClassCache.load(hostClassLoader, "com.formdev.flatlaf.FlatLaf", false);
         ReflectAccess.publicMethod(flatLaf, "registerCustomDefaultsSource", java.io.File.class)
                 .invoke(null, ThemeRuntimeProperties.path().toFile());
     }

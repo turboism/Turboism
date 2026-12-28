@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.HostConflictPolygonsVerificationManifest;
@@ -524,7 +525,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
         }
         final String binaryName = ownerInternal.replace('/', '.');
         try {
-            return Class.forName(binaryName, false, resolver.hostClassLoader());
+            return HostClassCache.load(resolver.hostClassLoader(), binaryName, false);
         } catch (ClassNotFoundException missing) {
             throw new IllegalStateException(
                     "Host conflict-polygon class (" + ownerKey + ") could not be loaded for Cubism " + version + ".",

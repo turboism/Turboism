@@ -1,5 +1,6 @@
 package dev.turboism.kernel;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -34,14 +35,14 @@ final class CubismLoggerBridge {
 
     static CubismLoggerBridge connect(final ClassLoader hostClassLoader) throws ReflectiveOperationException {
         final ClassLoader loader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
-        final Class<?> loggerApi = Class.forName("org.apache.logging.log4j.Logger", true, loader);
-        final Class<?> logManager = Class.forName("org.apache.logging.log4j.LogManager", true, loader);
+        final Class<?> loggerApi = HostClassCache.load(loader, "org.apache.logging.log4j.Logger", true);
+        final Class<?> logManager = HostClassCache.load(loader, "org.apache.logging.log4j.LogManager", true);
         final Object logger = ReflectAccess.publicMethod(logManager, "getLogger", String.class)
                 .invoke(null, LOGGER_NAME);
         final Handles handles = resolve(loggerApi);
 
-        final Class<?> levelType = Class.forName("org.apache.logging.log4j.Level", true, loader);
-        final Class<?> configurator = Class.forName("org.apache.logging.log4j.core.config.Configurator", true, loader);
+        final Class<?> levelType = HostClassCache.load(loader, "org.apache.logging.log4j.Level", true);
+        final Class<?> configurator = HostClassCache.load(loader, "org.apache.logging.log4j.core.config.Configurator", true);
         final Method setLevel = ReflectAccess.publicMethod(configurator, "setLevel", String.class, levelType);
         final Object previousLevel =
                 ReflectAccess.publicMethod(loggerApi, "getLevel").invoke(logger);

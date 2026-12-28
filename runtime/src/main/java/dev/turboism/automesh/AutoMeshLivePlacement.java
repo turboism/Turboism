@@ -1,5 +1,6 @@
 package dev.turboism.automesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismAutoMeshUiProfile;
@@ -159,7 +160,7 @@ final class AutoMeshLivePlacement {
 
     private static Object eventOf(final ClassLoader loader) throws ReflectiveOperationException {
         final Field field = ReflectAccess.publicField(
-                Class.forName(CubismAutoMeshUiProfile.EVENT_TYPE, false, loader),
+                HostClassCache.load(loader, CubismAutoMeshUiProfile.EVENT_TYPE, false),
                 CubismAutoMeshUiProfile.EVENT_DIRECT_UPDATE_FIELD);
         return field.get(null);
     }

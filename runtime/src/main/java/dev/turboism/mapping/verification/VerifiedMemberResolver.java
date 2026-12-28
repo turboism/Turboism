@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -816,7 +817,7 @@ public final class VerifiedMemberResolver {
             throw resolutionFailure(alias, "Verified host classloader attestation no longer matches.");
         }
         try {
-            if (Class.forName(type.getName(), false, hostClassLoader) != type) {
+            if (HostClassCache.load(hostClassLoader, type.getName(), false) != type) {
                 throw resolutionFailure(alias, "Verified host classloader attestation no longer matches.");
             }
         } catch (ClassNotFoundException failure) {
@@ -1298,7 +1299,7 @@ public final class VerifiedMemberResolver {
             return cached;
         }
         try {
-            final Class<?> owner = Class.forName(ownerBinaryName(selector), false, hostClassLoader);
+            final Class<?> owner = HostClassCache.load(hostClassLoader, ownerBinaryName(selector), false);
             final ClassLoader ownerLoader = owner.getClassLoader();
             if (ownerLoader == hostClassLoader) {
                 ownerClasses.putIfAbsent(ownerInternalName, owner);
@@ -1326,7 +1327,7 @@ public final class VerifiedMemberResolver {
 
     private Class<?> resolveOwnerClassUncached(final StaticSelector selector) {
         try {
-            final Class<?> owner = Class.forName(ownerBinaryName(selector), false, hostClassLoader);
+            final Class<?> owner = HostClassCache.load(hostClassLoader, ownerBinaryName(selector), false);
             if (owner.getClassLoader() != hostClassLoader) {
                 throw resolutionFailure(selector.alias(), "Verified host classloader attestation no longer matches.");
             }

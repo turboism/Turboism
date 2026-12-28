@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.model;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
@@ -572,7 +573,7 @@ public final class NativeModelTemplateResolver {
     }
 
     private static Class<?> load(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        return Class.forName(name, false, loader);
+        return HostClassCache.load(loader, name, false);
     }
 
     private static Class<?> loadInternal(final ClassLoader loader, final String internalName)

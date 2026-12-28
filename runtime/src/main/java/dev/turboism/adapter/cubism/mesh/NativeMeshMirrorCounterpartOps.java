@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
@@ -50,7 +51,7 @@ final class NativeMeshMirrorCounterpartOps {
         if (override != null) return override;
         try {
             return ReflectAccess.publicField(
-                            Class.forName(MIRROR_OWNER, false, pack.getClass().getClassLoader()),
+                            HostClassCache.load(pack.getClass().getClassLoader(), MIRROR_OWNER, false),
                             HOST_MIRROR_SINGLETON_FIELD)
                     .get(null);
         } catch (Throwable ignored) {

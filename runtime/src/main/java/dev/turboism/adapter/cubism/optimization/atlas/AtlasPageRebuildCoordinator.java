@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReusePatcher;
@@ -344,8 +345,8 @@ public final class AtlasPageRebuildCoordinator {
         static ConfirmTaskHandles resolve(final Class<?> taskClass) {
             try {
                 final ClassLoader loader = taskClass.getClassLoader();
-                final Class<?> atlasClass = Class.forName(CLASS_TEXTURE_ATLAS, false, loader);
-                final Class<?> taeClass = Class.forName(CLASS_TAE_DATA_MODEL, false, loader);
+                final Class<?> atlasClass = HostClassCache.load(loader, CLASS_TEXTURE_ATLAS, false);
+                final Class<?> taeClass = HostClassCache.load(loader, CLASS_TAE_DATA_MODEL, false);
                 Field foundAtlas = null;
                 Field foundModel = null;
                 for (final Field field : taskClass.getDeclaredFields()) {
@@ -421,10 +422,10 @@ public final class AtlasPageRebuildCoordinator {
             try {
                 final ClassLoader loader = callerClass.getClassLoader();
                 final MethodHandles.Lookup lookup = MethodHandles.lookup();
-                final Class<?> atlasClass = Class.forName(CLASS_TEXTURE_ATLAS, false, loader);
-                final Class<?> progressClass = Class.forName(CLASS_PROGRESS, false, loader);
-                final Class<?> function1Class = Class.forName(CLASS_FUNCTION1, false, loader);
-                final Class<?> unitClass = Class.forName(CLASS_UNIT, false, loader);
+                final Class<?> atlasClass = HostClassCache.load(loader, CLASS_TEXTURE_ATLAS, false);
+                final Class<?> progressClass = HostClassCache.load(loader, CLASS_PROGRESS, false);
+                final Class<?> function1Class = HostClassCache.load(loader, CLASS_FUNCTION1, false);
+                final Class<?> unitClass = HostClassCache.load(loader, CLASS_UNIT, false);
                 final Object unitInstance =
                         ReflectAccess.publicField(unitClass, "INSTANCE").get(null);
 

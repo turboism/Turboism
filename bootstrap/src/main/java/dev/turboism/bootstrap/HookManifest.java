@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.BufferedReader;
@@ -143,7 +144,7 @@ final class HookManifest {
             throws HookManifestException {
         final Class<?> type;
         try {
-            type = Class.forName(className, false, loader);
+            type = HostClassCache.load(loader, className, false);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new HookManifestException("hook contributor class is unavailable: " + className, failure);

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -326,14 +327,14 @@ public final class ExportDeepCopySupport {
 
         private static Class<?> optionalClass(final String internalName, final ClassLoader loader) {
             try {
-                return Class.forName(internalName, true, loader);
+                return HostClassCache.load(loader, internalName, true);
             } catch (ClassNotFoundException absent) {
                 return null;
             }
         }
 
         private static Class<?> load(final String name, final ClassLoader loader) throws ClassNotFoundException {
-            return Class.forName(name, true, loader);
+            return HostClassCache.load(loader, name, true);
         }
     }
 }

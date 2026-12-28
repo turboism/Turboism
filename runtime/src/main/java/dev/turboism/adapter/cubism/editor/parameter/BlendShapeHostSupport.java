@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.parameter;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.*;
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -507,7 +508,7 @@ abstract class BlendShapeHostSupport {
     static Object createPair(Object baseMap, Object first, Float second) {
         try {
             Class<?> pairClass =
-                    Class.forName("kotlin.Pair", false, baseMap.getClass().getClassLoader());
+                    HostClassCache.load(baseMap.getClass().getClassLoader(), "kotlin.Pair", false);
             return ReflectAccess.publicConstructor(pairClass, Object.class, Object.class)
                     .newInstance(first, second);
         } catch (ClassNotFoundException ignored) {

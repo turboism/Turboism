@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.model;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
@@ -1269,7 +1270,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     }
 
     private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        return Class.forName(name, false, loader);
+        return HostClassCache.load(loader, name, false);
     }
 
     private static Object call(final Object receiver, final String name) throws ReflectiveOperationException {

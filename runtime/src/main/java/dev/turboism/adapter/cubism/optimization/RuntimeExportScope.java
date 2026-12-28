@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -939,7 +940,7 @@ public final class RuntimeExportScope {
                 throws NoSuchMethodException, NoSuchFieldException, ClassNotFoundException {
             this.owner = owner;
             this.getJBufferedImage = ReflectAccess.publicMethod(owner, "getJBufferedImage");
-            final Class<?> baseClass = Class.forName(CIMAGE_CLASS, false, owner.getClassLoader());
+            final Class<?> baseClass = HostClassCache.load(owner.getClassLoader(), CIMAGE_CLASS, false);
             this.jImageField = findJImageField(baseClass);
             this.preloadedBytes = openField(owner, "preloadedBytes");
             this.preloadedType = openField(owner, "preloadedType");
@@ -995,7 +996,7 @@ public final class RuntimeExportScope {
             this.lockCachedAtlasImage = openField(owner, "lockCachedAtlasImage");
             this.isDirty = openField(owner, "isDirty_cachedAtlasImage");
             this.guid = openField(owner, "guid");
-            final Class<?> guidClass = Class.forName("com.live2d.type.Guid", false, owner.getClassLoader());
+            final Class<?> guidClass = HostClassCache.load(owner.getClassLoader(), "com.live2d.type.Guid", false);
             this.getUuidString = ReflectAccess.publicMethod(guidClass, "getUuidString");
         }
     }
@@ -1013,8 +1014,7 @@ public final class RuntimeExportScope {
             this.getTextureAtlases =
                     ReflectAccess.publicMethod(this.getTextureManager.getReturnType(), "getTextureAtlases");
             this.getAllObjects = ReflectAccess.publicMethod(owner, "getAllObjects");
-            final Class<?> controllableClass = Class.forName(
-                    "com.live2d.cubism.doc.model.ACParameterControllableSource", false, owner.getClassLoader());
+            final Class<?> controllableClass = HostClassCache.load(owner.getClassLoader(), "com.live2d.cubism.doc.model.ACParameterControllableSource", false);
             this.getExtensions = ReflectAccess.publicMethod(controllableClass, "getExtensions");
         }
     }

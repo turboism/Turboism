@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import java.io.File;
@@ -670,7 +671,7 @@ public final class NativeExpressionPoseBridge {
     private static Object instantiateHostClass(final String className, final ClassLoader fallbackLoader) {
         final ClassLoader loader = fallbackLoader != null ? fallbackLoader : HOST_CLASS_LOADER.get();
         try {
-            return OwViewerSessionKernel.newInstanceZeroArg(Class.forName(className, false, loader));
+            return OwViewerSessionKernel.newInstanceZeroArg(HostClassCache.load(loader, className, false));
         } catch (ClassNotFoundException missing) {
             throw new IllegalStateException("Failed to instantiate host class: " + className, missing);
         }
@@ -680,7 +681,7 @@ public final class NativeExpressionPoseBridge {
             final OwExpressionPoseHostProfile profile, final ClassLoader fallbackLoader) {
         try {
             final ClassLoader loader = fallbackLoader != null ? fallbackLoader : HOST_CLASS_LOADER.get();
-            final Class<?> providerType = Class.forName(profile.assetIoProviderClass(), false, loader);
+            final Class<?> providerType = HostClassCache.load(loader, profile.assetIoProviderClass(), false);
             final Field providerField = ReflectAccess.publicField(providerType, profile.assetIoProviderField());
             final Object provider = providerField.get(null);
             if (provider == null) {
@@ -1001,8 +1002,7 @@ public final class NativeExpressionPoseBridge {
             return enumConstant(enumParameterType.get(), hostBlendName(mode));
         }
         try {
-            final Class<?> enumType = Class.forName(
-                    profile.blendEnumClass(), false, target.getClass().getClassLoader());
+            final Class<?> enumType = HostClassCache.load(target.getClass().getClassLoader(), profile.blendEnumClass(), false);
             return enumConstant(enumType, hostBlendName(mode));
         } catch (ClassNotFoundException missing) {
             throw new IllegalStateException("Blend enum class not found: " + profile.blendEnumClass(), missing);

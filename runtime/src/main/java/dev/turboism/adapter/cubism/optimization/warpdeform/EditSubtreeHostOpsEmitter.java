@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.EditSubtreeCompiledAccessors.*;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
@@ -76,7 +77,7 @@ final class EditSubtreeHostOpsEmitter {
     private static boolean hasAllRequiredHostClasses(final ClassLoader loader) {
         for (final String[] check : REQUIRED_HOST_CLASSES) {
             try {
-                final Class<?> type = Class.forName(check[0].replace('/', '.'), false, loader);
+                final Class<?> type = HostClassCache.load(loader, check[0].replace('/', '.'), false);
                 boolean found = false;
                 for (final Method method : type.getMethods()) {
                     if (method.getName().equals(check[1])) {

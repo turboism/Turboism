@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.sdk.event.EventBus;
@@ -624,7 +625,7 @@ final class PublicEventRouteCatalog {
         final ClassLoader sdkLoader = EventBus.class.getClassLoader();
         final Class<?> type;
         try {
-            type = Class.forName(eventType, false, sdkLoader);
+            type = HostClassCache.load(sdkLoader, eventType, false);
         } catch (ClassNotFoundException failure) {
             throw new IllegalArgumentException(
                     "Public event payload type is not available from the shared SDK: " + eventType, failure);

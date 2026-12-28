@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
@@ -818,10 +819,10 @@ public final class MatrixScratchBridge implements AutoCloseable {
             final Class<?> matrixType,
             final MethodHandle entityGetTransform) {
         try {
-            final Class<?> meshRendererType = Class.forName(RenderMatrixTransformer.MESH_RENDERER_DOT, false, loader);
-            final Class<?> containerType = Class.forName(MESH_CONTAINER_OWNER.replace('/', '.'), false, loader);
-            final Class<?> meshType = Class.forName(MESH_OWNER.replace('/', '.'), false, loader);
-            final Class<?> cameraType = Class.forName(CAMERA_OWNER.replace('/', '.'), false, loader);
+            final Class<?> meshRendererType = HostClassCache.load(loader, RenderMatrixTransformer.MESH_RENDERER_DOT, false);
+            final Class<?> containerType = HostClassCache.load(loader, MESH_CONTAINER_OWNER.replace('/', '.'), false);
+            final Class<?> meshType = HostClassCache.load(loader, MESH_OWNER.replace('/', '.'), false);
+            final Class<?> cameraType = HostClassCache.load(loader, CAMERA_OWNER.replace('/', '.'), false);
             final Class<?> componentsType = tryLoadOptionalClass(loader, COMPONENTS_OWNER.replace('/', '.'));
 
             final Object compiled = compileRenderAccessor(
@@ -872,7 +873,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static Class<?> tryLoadOptionalClass(final ClassLoader loader, final String binaryName) {
         try {
-            return Class.forName(binaryName, false, loader);
+            return HostClassCache.load(loader, binaryName, false);
         } catch (final ClassNotFoundException missing) {
             return null;
         }

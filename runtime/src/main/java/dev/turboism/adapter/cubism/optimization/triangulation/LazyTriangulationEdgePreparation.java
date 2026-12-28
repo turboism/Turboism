@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
@@ -70,15 +71,15 @@ final class LazyTriangulationEdgePreparation {
                 "owned lifecycle unavailable");
         require(loader != null, "bootstrap host rejected");
         require(
-                Class.forName(LazyTriangulationEdgeBridge.class.getName(), false, loader)
+                HostClassCache.load(loader, LazyTriangulationEdgeBridge.class.getName(), false)
                         == LazyTriangulationEdgeBridge.class,
                 "bridge identity rejected");
         require(
-                Class.forName(TriangulationBuilderEdges.class.getName(), false, loader)
+                HostClassCache.load(loader, TriangulationBuilderEdges.class.getName(), false)
                         == TriangulationBuilderEdges.class,
                 "builder helper identity rejected");
         require(
-                Class.forName(TriangulationAngleGuard.class.getName(), false, loader) == TriangulationAngleGuard.class,
+                HostClassCache.load(loader, TriangulationAngleGuard.class.getName(), false) == TriangulationAngleGuard.class,
                 "angle helper identity rejected");
         URI hostOrigin = origin(domain);
         require(hostOrigin != null && hostOrigin.getScheme().equalsIgnoreCase("file"), "host origin rejected");
@@ -210,7 +211,7 @@ final class LazyTriangulationEdgePreparation {
         for (String name : dependencyNames(mathName)) {
             Class<?> type;
             try {
-                type = name.equals(H) ? owner : Class.forName(name, false, loader);
+                type = name.equals(H) ? owner : HostClassCache.load(loader, name, false);
             } catch (ClassNotFoundException absent) {
                 throw new IllegalArgumentException("missing dependency: " + name, absent);
             }

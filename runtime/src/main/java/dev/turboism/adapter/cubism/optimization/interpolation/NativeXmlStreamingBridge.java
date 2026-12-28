@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import java.io.*;
@@ -85,10 +86,10 @@ public final class NativeXmlStreamingBridge {
                     .toRealPath();
             NativeMeshInterpolationBridge.requireAdmittedHostArtifact(artifact);
             ClassLoader loader = writer.getClassLoader();
-            function = Class.forName("kotlin.jvm.functions.Function2", false, loader);
-            documentType = Class.forName("org.jdom.Document", false, loader);
-            compressionType = Class.forName("com.live2d.serialize.CompressOption", false, loader);
-            Class<?> archive = Class.forName("com.live2d.serialize.archiver.ArchiveWriter", false, loader);
+            function = HostClassCache.load(loader, "kotlin.jvm.functions.Function2", false);
+            documentType = HostClassCache.load(loader, "org.jdom.Document", false);
+            compressionType = HostClassCache.load(loader, "com.live2d.serialize.CompressOption", false);
+            Class<?> archive = HostClassCache.load(loader, "com.live2d.serialize.archiver.ArchiveWriter", false);
             if (archive.getClassLoader() != loader
                     || !Path.of(archive.getProtectionDomain()
                                     .getCodeSource()
@@ -99,17 +100,17 @@ public final class NativeXmlStreamingBridge {
             fileWriter = ReflectAccess.publicMethod(writer, "getFileWriter");
             addEntry = ReflectAccess.publicMethod(
                     archive, "addFileEntry", String.class, String.class, compressionType, function);
-            Class<?> format = Class.forName("org.jdom.output.Format", false, loader);
-            Class<?> xml = Class.forName("org.jdom.output.XMLOutputter", false, loader);
+            Class<?> format = HostClassCache.load(loader, "org.jdom.output.Format", false);
+            Class<?> xml = HostClassCache.load(loader, "org.jdom.output.XMLOutputter", false);
             outputter = ReflectAccess.publicConstructor(xml);
             pretty = ReflectAccess.publicMethod(format, "getPrettyFormat");
             indent = ReflectAccess.publicMethod(format, "setIndent", String.class);
             setFormat = ReflectAccess.publicMethod(xml, "setFormat", format);
             output = ReflectAccess.publicMethod(xml, "output", documentType, OutputStream.class);
-            Class<?> archiveFormat = Class.forName("com.live2d.serialize.archiver.ArchiveFormat", false, loader);
+            Class<?> archiveFormat = HostClassCache.load(loader, "com.live2d.serialize.archiver.ArchiveFormat", false);
             mainTag = (String) ReflectAccess.publicMethod(archiveFormat, "getTAG_MAIN_XML")
                     .invoke(ReflectAccess.publicField(archiveFormat, "INSTANCE").get(null));
-            unit = ReflectAccess.publicField(Class.forName("kotlin.Unit", false, loader), "INSTANCE")
+            unit = ReflectAccess.publicField(HostClassCache.load(loader, "kotlin.Unit", false), "INSTANCE")
                     .get(null);
         }
 

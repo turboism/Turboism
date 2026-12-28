@@ -1,5 +1,6 @@
 package dev.turboism.automesh;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -334,7 +335,7 @@ public final class AutoMeshSelectorRow {
             return null;
         }
         final Class<?> containerType =
-                Class.forName(CONTAINER_TYPE, false, container.getClass().getClassLoader());
+                HostClassCache.load(container.getClass().getClassLoader(), CONTAINER_TYPE, false);
         return containerType.isInstance(center) ? center : null;
     }
 
@@ -345,7 +346,7 @@ public final class AutoMeshSelectorRow {
      * framework does not know, and it keeps the single appended row.</p>
      */
     private static boolean carriesNativeLayout(final Object mount) throws ReflectiveOperationException {
-        final Class<?> vbox = Class.forName(VBOX_TYPE, false, mount.getClass().getClassLoader());
+        final Class<?> vbox = HostClassCache.load(mount.getClass().getClassLoader(), VBOX_TYPE, false);
         return vbox.isInstance(mount) && childrenOf(mount).size() >= NATIVE_LAYOUT_MINIMUM_CHILDREN;
     }
 
@@ -1093,7 +1094,7 @@ public final class AutoMeshSelectorRow {
         }
 
         private Class<?> type(final String name) throws ClassNotFoundException {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         }
     }
 
@@ -1166,8 +1167,8 @@ public final class AutoMeshSelectorRow {
         }
         final ClassLoader loader = root.getClass().getClassLoader();
         try {
-            final Class<?> type = Class.forName(typeName, false, loader);
-            final Class<?> excluded = excludedTypeName == null ? null : Class.forName(excludedTypeName, false, loader);
+            final Class<?> type = HostClassCache.load(loader, typeName, false);
+            final Class<?> excluded = excludedTypeName == null ? null : HostClassCache.load(loader, excludedTypeName, false);
             collectWidgets(root, type, excluded, found, 0);
         } catch (ClassNotFoundException | LinkageError absent) {
             return List.of();
@@ -1209,10 +1210,10 @@ public final class AutoMeshSelectorRow {
      */
     private Object build(final Object container) throws ReflectiveOperationException {
         final ClassLoader loader = container.getClass().getClassLoader();
-        final Object unit = ReflectAccess.publicField(Class.forName(UNIT_TYPE, false, loader), UNIT_INSTANCE_FIELD)
+        final Object unit = ReflectAccess.publicField(HostClassCache.load(loader, UNIT_TYPE, false), UNIT_INSTANCE_FIELD)
                 .get(null);
-        final Class<?> function1 = Class.forName(FUNCTION1_TYPE, false, loader);
-        final Class<?> widgetType = Class.forName(WIDGET_TYPE, false, loader);
+        final Class<?> function1 = HostClassCache.load(loader, FUNCTION1_TYPE, false);
+        final Class<?> widgetType = HostClassCache.load(loader, WIDGET_TYPE, false);
         final Class<?>[] widgetParameter = {widgetType};
         final Class<?>[] callbackParameter = {function1};
 
@@ -1427,7 +1428,7 @@ public final class AutoMeshSelectorRow {
             final Class<?>[] parameterTypes,
             final Object... arguments)
             throws ReflectiveOperationException {
-        return instantiate(Class.forName(className, false, loader), parameterTypes, arguments);
+        return instantiate(HostClassCache.load(loader, className, false), parameterTypes, arguments);
     }
 
     /**
@@ -1441,7 +1442,7 @@ public final class AutoMeshSelectorRow {
         final ClassLoader loader = container.getClass().getClassLoader();
         final Class<?>[] types = new Class<?>[typeNames.length];
         for (int index = 0; index < typeNames.length; index++) {
-            types[index] = Class.forName(typeNames[index], false, loader);
+            types[index] = HostClassCache.load(loader, typeNames[index], false);
         }
         return types;
     }

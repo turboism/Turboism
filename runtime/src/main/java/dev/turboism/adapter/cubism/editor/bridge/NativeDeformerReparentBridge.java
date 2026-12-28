@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
+import dev.turboism.core.reflect.HostClassCache;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.ReflectAccess;
@@ -90,11 +91,11 @@ public final class NativeDeformerReparentBridge {
 
     private static ResolvedBridge resolveUncached(final ClassLoader loader) {
         try {
-            final Class<?> helperClass = Class.forName(HELPER_CLASS_NAME, true, loader);
-            final Class<?> modelType = Class.forName(MODEL_CLASS_NAME, false, loader);
-            final Class<?> controllableType = Class.forName(CONTROLLABLE_SOURCE_CLASS_NAME, false, loader);
-            final Class<?> guidType = Class.forName(DEFORMER_GUID_CLASS_NAME, false, loader);
-            final Class<?> groupUndoType = Class.forName(GROUP_UNDO_CLASS_NAME, false, loader);
+            final Class<?> helperClass = HostClassCache.load(loader, HELPER_CLASS_NAME, true);
+            final Class<?> modelType = HostClassCache.load(loader, MODEL_CLASS_NAME, false);
+            final Class<?> controllableType = HostClassCache.load(loader, CONTROLLABLE_SOURCE_CLASS_NAME, false);
+            final Class<?> guidType = HostClassCache.load(loader, DEFORMER_GUID_CLASS_NAME, false);
+            final Class<?> groupUndoType = HostClassCache.load(loader, GROUP_UNDO_CLASS_NAME, false);
             final Field singletonField =
                     ReflectAccess.open(ReflectAccess.declaredField(helperClass, SINGLETON_FIELD_NAME));
             final Object singleton = singletonField.get(null);

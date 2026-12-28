@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -809,7 +810,7 @@ public final class AtlasTilePageCompositor {
 
     private static MethodHandle resolveBicubicHintHandle(final ClassLoader loader) {
         try {
-            final Class<?> hintsClass = Class.forName(CLASS_GRAPHICS_HINTS, false, loader);
+            final Class<?> hintsClass = HostClassCache.load(loader, CLASS_GRAPHICS_HINTS, false);
             final Method m =
                     ReflectAccess.publicMethod(hintsClass, OptimizationAtlasHostNames.HINTS_METHOD_A, Graphics.class);
             return MethodHandles.lookup().unreflect(m).asType(MethodType.methodType(void.class, Graphics.class));
@@ -947,8 +948,8 @@ public final class AtlasTilePageCompositor {
             try {
                 final ClassLoader loader = atlasClass.getClassLoader();
                 final MethodHandles.Lookup lookup = MethodHandles.lookup();
-                final Class<?> writableClass = Class.forName(CLASS_WRITABLE_IMAGE, false, loader);
-                final Class<?> colorTypeClass = Class.forName(CLASS_COLOR_TYPE, false, loader);
+                final Class<?> writableClass = HostClassCache.load(loader, CLASS_WRITABLE_IMAGE, false);
+                final Class<?> colorTypeClass = HostClassCache.load(loader, CLASS_COLOR_TYPE, false);
                 final Field argbField = ReflectAccess.publicField(colorTypeClass, FIELD_ARGB_TYPE);
                 final Object argbType = argbField.get(null);
                 final Constructor<?> wiCtor =
@@ -960,7 +961,7 @@ public final class AtlasTilePageCompositor {
                 final Method getTexMgrM = ReflectAccess.publicMethod(modelSourceClass, "getTextureManager");
                 final Class<?> texMgrClass = getTexMgrM.getReturnType();
 
-                final Class<?> entryClass = Class.forName(atlasClass.getName() + "$ModelImageEntry", false, loader);
+                final Class<?> entryClass = HostClassCache.load(loader, atlasClass.getName() + "$ModelImageEntry", false);
                 final Method getEntryGuidM = ReflectAccess.publicMethod(entryClass, "getModelImageGuid");
                 final Method calcTransformM =
                         ReflectAccess.publicMethod(entryClass, "calcModelImageLocalToAtlasTransform");
@@ -975,7 +976,7 @@ public final class AtlasTilePageCompositor {
                 final Class<?> uiGClass = getGraphicsM.getReturnType();
                 final Class<?> cImageClass = writableClass.getSuperclass();
 
-                final Class<?> progressClass = Class.forName(CLASS_PROGRESS, false, loader);
+                final Class<?> progressClass = HostClassCache.load(loader, CLASS_PROGRESS, false);
                 final Object progressCompanion = ReflectAccess.publicField(
                                 progressClass, OptimizationAtlasHostNames.PROGRESS_COMPANION)
                         .get(null);
@@ -986,7 +987,7 @@ public final class AtlasTilePageCompositor {
                 ReflectiveOperationException lastEdgeHelperError = null;
                 for (final String candidate : OptimizationAtlasHostNames.classEdgeHelperValues()) {
                     try {
-                        final Class<?> resolved = Class.forName(candidate, false, loader);
+                        final Class<?> resolved = HostClassCache.load(loader, candidate, false);
                         ReflectAccess.publicMethod(
                                 resolved,
                                 OptimizationAtlasHostNames.EDGE_HELPER_METHOD_A,
@@ -1028,7 +1029,7 @@ public final class AtlasTilePageCompositor {
                         OptimizationAtlasHostNames.recursiveActionHostClass2Default(),
                         OptimizationAtlasHostNames.recursiveActionHostClass3Default())) {
                     try {
-                        final Class<?> c = Class.forName(candidate, false, loader);
+                        final Class<?> c = HostClassCache.load(loader, candidate, false);
                         ReflectAccess.publicMethod(
                                 c,
                                 OptimizationAtlasHostNames.C_METHOD_A,
