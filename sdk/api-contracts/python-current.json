@@ -18612,6 +18612,12 @@
               "order": 6,
               "value": null
             },
+            "div_num": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 14,
+              "value": null
+            },
             "draw_order": {
               "annotation": "int",
               "has_default": true,
@@ -24331,6 +24337,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "SET_ART_PATH_DEFAULT_BRUSH_SETTING"
+              ]
+            },
+            "SET_ART_PATH_DIV_NUM": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 154,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "SET_ART_PATH_DIV_NUM"
               ]
             },
             "SET_ART_PATH_DRAW_ORDER": {
@@ -57840,6 +57855,14 @@
                 "return_annotation": "str | None"
               }
             ],
+            "div_num": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
             "draw_order": [
               {
                 "is_async": false,
@@ -58107,6 +58130,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "curve_type"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_div_num": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "div_num"
                   }
                 ],
                 "return_annotation": "None"
@@ -59057,6 +59095,12 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 3,
+              "value": null
+            },
+            "div_num": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 5,
               "value": null
             },
             "line_alignment": {

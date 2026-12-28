@@ -843,6 +843,9 @@ final class SessionPartObjectOps implements PartObjectOps {
                 rawLineAlignment instanceof Enum<?> align
                         ? Optional.of(dev.turboism.sdk.cubism.model.ArtPathLineAlignment.valueOf(align.name()))
                         : Optional.empty();
+        final Object rawDivNum = access.invoke("cubism.editor-model.art-path-source.div-num", source);
+        final Optional<Integer> divNum =
+                rawDivNum instanceof Number value ? Optional.of(value.intValue()) : Optional.empty();
         final Object rawUserData = access.invoke("cubism.editor-model.art-path-source.user-data", source);
         final Optional<String> userData = rawUserData instanceof String text ? Optional.of(text) : Optional.of("");
         return new EditArtPathData(
@@ -861,7 +864,8 @@ final class SessionPartObjectOps implements PartObjectOps {
                 multiplyColor,
                 screenColor,
                 userData,
-                lineAlignment);
+                lineAlignment,
+                divNum);
     }
 
     private Optional<dev.turboism.sdk.cubism.model.Color> optionalFloatColor(

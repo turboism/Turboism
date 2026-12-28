@@ -133,6 +133,10 @@ public final class NativeHistoryDomainCatalog {
             case "TEXTURE_RESOURCES" -> EditorHistorySemanticSelectorContract.TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES;
             case "PARAMETER_SET" -> EditorHistorySemanticSelectorContract.PARAMETER_SET_DOMAIN_REQUIRED_ALIASES;
             case "TEMPORARY_HANDLER" -> EditorHistorySemanticSelectorContract.TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES;
+            case "WARP_BEZIER_EXTENSION" ->
+                EditorHistorySemanticSelectorContract.WARP_BEZIER_EXTENSION_DOMAIN_REQUIRED_ALIASES;
+            case "MESH_GENERATE_SETTING" ->
+                EditorHistorySemanticSelectorContract.MESH_GENERATE_SETTING_DOMAIN_REQUIRED_ALIASES;
             default -> Set.of();
         };
     }
