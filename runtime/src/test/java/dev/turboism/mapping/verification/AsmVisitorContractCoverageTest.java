@@ -80,7 +80,10 @@ final class AsmVisitorContractCoverageTest {
             "optimization/physicsviewer/PhysicsViewerEmitters.java", Set.of("physics-viewer"),
             "optimization/renderpass/RenderPassTraversalBridge.java", Set.of("render-pass-traversal"),
             "optimization/scenehandler/SceneHandlerCacheBridge.java", Set.of("scene-handler-cache"),
-            "optimization/warpdeform/EditSubtreeCompiledAccessors.java", Set.of("warp-deform-edit-acceleration"));
+            "optimization/warpdeform/EditSubtreeCompiledAccessors.java", Set.of("warp-deform-edit-acceleration"),
+            "optimization/warpdeform/EditSubtreeHostOpsEmitter.java", Set.of("warp-deform-edit-acceleration"),
+            "optimization/warpdeform/EditSubtreeOverlayAndKeyformEmitter.java",
+                    Set.of("warp-deform-edit-acceleration"));
 
     @TempDir
     Path tempDir;

@@ -455,6 +455,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "editor/physics",
                 "editor/transaction",
                 "optimization/baking",
+                "permission",
             ),
         "editor/transaction" to setOf("editor/host"),
         "editor/warp" to

@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.permission;
 
-import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ParameterGroups;

@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism;
+package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.nio.file.Path;

@@ -694,6 +694,11 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         return workspaceAndAtlasDelegate.runtimeWithVersion();
     }
 
+    /**
+     * Returns the original audit-capable gate for capability-aware read services.
+     *
+     * @return the audit-capable read permission gate
+     */
     public CubismReadPermissionGate readPermissionGate() {
         return workspaceAndAtlasDelegate.readPermissionGate();
     }
