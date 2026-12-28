@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.bytecode.externalapp.ExternalAppCallbackMethodTransformer;
 import dev.turboism.adapter.cubism.externalapp.ExternalAppCallbackBridge;
 import dev.turboism.adapter.cubism.externalapp.ExternalAppCallbackHookTarget;
+import dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor;
+import dev.turboism.bootstrap.installer.VerifiedExternalAppCallbackHookInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;

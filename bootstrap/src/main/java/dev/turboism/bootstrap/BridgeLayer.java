@@ -6,7 +6,7 @@ package dev.turboism.bootstrap;
  * <p>Installed before any transformer is registered and closed after the restoration proof, so a woven
  * site can never call an unpublished slot and a restored class never keeps calling a removed one.</p>
  */
-interface BridgeLayer extends AutoCloseable {
+public interface BridgeLayer extends AutoCloseable {
 
     /** A hook whose woven bytes call no published slot. */
     BridgeLayer NONE = new BridgeLayer() {};
@@ -19,7 +19,7 @@ interface BridgeLayer extends AutoCloseable {
      * @param bridge the bridge those slots belong to
      * @return the layer the routine installs before any transformer and closes after the proof
      */
-    static BridgeLayer of(final SlotPublisher publisher, final AutoCloseable bridge) {
+    public static BridgeLayer of(final SlotPublisher publisher, final AutoCloseable bridge) {
         return new BridgeLayer() {
             @Override
             public void install() throws Exception {
@@ -33,19 +33,22 @@ interface BridgeLayer extends AutoCloseable {
         };
     }
 
-    /** Publishes every slot the hook's woven bytes call. */
-    default void install() throws Exception {}
+    /**
+     * Publishes every slot the hook's woven bytes call.
+     * @throws Exception if the operation fails
+     */
+    public default void install() throws Exception {}
 
     @Override
-    default void close() throws Exception {}
+    public default void close() throws Exception {}
 
     /** Publishes a hook bridge's slots. */
     @FunctionalInterface
-    interface SlotPublisher {
+    public interface SlotPublisher {
 
         /**
          * @throws Exception when a slot is already occupied and the weave must not proceed
          */
-        void publish() throws Exception;
+        public void publish() throws Exception;
     }
 }

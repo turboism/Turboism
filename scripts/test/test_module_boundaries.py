@@ -35,7 +35,8 @@ def write_buildsrc(root: Path) -> None:
     boundary = internal / "boundary"
     boundary.mkdir(parents=True)
     shutil.copy2(
-        BUILDSRC_INTERNAL / "VerificationStamps.java", internal / "VerificationStamps.java"
+        BUILDSRC_INTERNAL / "VerificationStamps.java",
+        internal / "VerificationStamps.java",
     )
     for source in sorted((BUILDSRC_INTERNAL / "boundary").glob("*.java")):
         shutil.copy2(source, boundary / source.name)
@@ -233,7 +234,10 @@ def main() -> None:
             "runtime-unclassified-top-package",
             "class Fixture {}\n",
             runtime_sources=(
-                ("rogue/Fixture.java", "package dev.turboism.rogue;\n\nclass Fixture {}\n"),
+                (
+                    "rogue/Fixture.java",
+                    "package dev.turboism.rogue;\n\nclass Fixture {}\n",
+                ),
             ),
             expected="Unclassified :runtime top-level package dev.turboism.rogue",
         ),
@@ -752,6 +756,69 @@ def main() -> None:
                 ),
             ),
         ),
+        lambda: run_gradle(
+            "bootstrap-installer-to-contributor-rejected",
+            "class Fixture {}\n",
+            bootstrap_sources=(
+                (
+                    "installer/FixtureInstaller.java",
+                    "package dev.turboism.bootstrap.installer;\n\n"
+                    "import dev.turboism.bootstrap.contributor.SecretContributor;\n\n"
+                    "final class FixtureInstaller {}\n",
+                ),
+            ),
+            expected="bootstrap/src/main/java/dev/turboism/bootstrap/installer/FixtureInstaller.java:3: :bootstrap installer sub-package must not reference dev.turboism.bootstrap.contributor.SecretContributor",
+        ),
+        lambda: run_gradle(
+            "bootstrap-carrier-to-installer-rejected",
+            "class Fixture {}\n",
+            bootstrap_sources=(
+                (
+                    "carrier/FixtureCarrier.java",
+                    "package dev.turboism.bootstrap.carrier;\n\n"
+                    "import dev.turboism.bootstrap.installer.VerifiedFooInstaller;\n\n"
+                    "final class FixtureCarrier {}\n",
+                ),
+            ),
+            expected="bootstrap/src/main/java/dev/turboism/bootstrap/carrier/FixtureCarrier.java:3: :bootstrap carrier sub-package is a pure leaf and must not reference dev.turboism.bootstrap.installer.VerifiedFooInstaller",
+        ),
+        lambda: run_gradle(
+            "bootstrap-startup-to-installer-rejected",
+            "class Fixture {}\n",
+            bootstrap_sources=(
+                (
+                    "startup/FixtureStartup.java",
+                    "package dev.turboism.bootstrap.startup;\n\n"
+                    "import dev.turboism.bootstrap.installer.VerifiedFooInstaller;\n\n"
+                    "final class FixtureStartup {}\n",
+                ),
+            ),
+            expected="bootstrap/src/main/java/dev/turboism/bootstrap/startup/FixtureStartup.java:3: :bootstrap startup sub-package is a pure leaf and must not reference dev.turboism.bootstrap.installer.VerifiedFooInstaller",
+        ),
+        lambda: run_gradle(
+            "bootstrap-root-file-count-ratchet-rejected",
+            "class Fixture {}\n",
+            bootstrap_sources=tuple(
+                (
+                    f"RootFile{i:02d}.java",
+                    f"package dev.turboism.bootstrap;\n\nfinal class RootFile{i:02d} {{}}\n",
+                )
+                for i in range(49)
+            ),
+            expected="Bootstrap root package file-count ratchet exceeded: bootstrap/src/main/java/dev/turboism/bootstrap contains 49 direct .java files (limit: 48)",
+        ),
+        lambda: run_gradle(
+            "bootstrap-root-line-count-ratchet-rejected",
+            "class Fixture {}\n",
+            bootstrap_sources=(
+                (
+                    "OversizedRootAssembler.java",
+                    "package dev.turboism.bootstrap;\n\n"
+                    "final class OversizedRootAssembler {\n" + ("    // line\n" * 985) + "}\n",
+                ),
+            ),
+            expected="Bootstrap root package line-count ratchet exceeded: bootstrap/src/main/java/dev/turboism/bootstrap/OversizedRootAssembler.java has 989 lines (limit: 985)",
+        ),
         # Positive cases: excluded source prefixes, allowed target prefixes, and shared root
         # optimization imports must all pass cleanly with zero waivers.
         lambda: run_gradle(
@@ -804,6 +871,18 @@ def main() -> None:
                     "adapter/cubism/editor/object/SubPackageLongFileOk.java",
                     "package dev.turboism.adapter.cubism.editor.object;\n\n"
                     "final class SubPackageLongFileOk {\n" + ("    // line\n" * 1005) + "}\n",
+                ),
+                (
+                    "adapter/cubism/CubismRootFacadeOk.java",
+                    "package dev.turboism.adapter.cubism;\n\nfinal class CubismRootFacadeOk {}\n",
+                ),
+                (
+                    "adapter/cubism/permission/PermissionFixtureOk.java",
+                    "package dev.turboism.adapter.cubism.permission;\n\nfinal class PermissionFixtureOk {}\n",
+                ),
+                (
+                    "adapter/cubism/workspace/WorkspaceFixtureOk.java",
+                    "package dev.turboism.adapter.cubism.workspace;\n\nfinal class WorkspaceFixtureOk {}\n",
                 ),
                 (
                     "script/gateway/GatewayUsesShmOk.java",
@@ -921,6 +1000,44 @@ def main() -> None:
                 ),
             ),
             expected="Editor root package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/editor/OversizedRootFacade.java has 1004 lines (limit: 1000)",
+        ),
+        lambda: run_gradle(
+            "cubism-root-file-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=tuple(
+                (
+                    f"adapter/cubism/CubismRootFile{i:02d}.java",
+                    f"package dev.turboism.adapter.cubism;\n\nfinal class CubismRootFile{i:02d} {{}}\n",
+                )
+                for i in range(21)
+            ),
+            expected="Cubism root package file-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism contains 21 direct .java files (limit: 20)",
+        ),
+        lambda: run_gradle(
+            "cubism-root-line-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/OversizedCubismRootFacade.java",
+                    "package dev.turboism.adapter.cubism;\n\n"
+                    "final class OversizedCubismRootFacade {\n" + ("    // line\n" * 1000) + "}\n",
+                ),
+            ),
+            expected="Cubism root package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/OversizedCubismRootFacade.java has 1004 lines (limit: 1000)",
+        ),
+        lambda: run_gradle(
+            "cubism-sub-package-line-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/command/OversizedSubPackageMonolith.java",
+                    "package dev.turboism.adapter.cubism.command;\n\n"
+                    "final class OversizedSubPackageMonolith {\n"
+                    + ("    // line\n" * 2950)
+                    + "}\n",
+                ),
+            ),
+            expected="Cubism sub-package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/command/OversizedSubPackageMonolith.java has 2954 lines (limit: 2950)",
         ),
     ]
     with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as executor:

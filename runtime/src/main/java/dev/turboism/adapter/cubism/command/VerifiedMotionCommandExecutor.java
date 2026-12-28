@@ -1,0 +1,469 @@
+package dev.turboism.adapter.cubism.command;
+
+import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
+
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
+import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
+import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
+import dev.turboism.sdk.cubism.command.MtnMotionNormalizer;
+import dev.turboism.ui.host.EdtDispatch;
+import java.io.File;
+import java.io.IOException;
+import java.io.Reader;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+
+/**
+ * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
+ * entries. Every entry enforces {@link EditorFileUsePointGuard}, matches {@code UserFileMode},
+ * validates active document state, and resolves verified native selectors before mutating or writing.
+ * import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
+ *
+ * /** Package-private executor for Cubism motion export and import commands. */
+final class VerifiedMotionCommandExecutor {
+
+    private final VerifiedEditorFileCommandOperations ops;
+
+    VerifiedMotionCommandExecutor(final VerifiedEditorFileCommandOperations ops) {
+        this.ops = ops;
+    }
+
+    EditorCommandResult exportMotion(final ResolvedEditorFileCommand command) {
+        if (!ops.admit(command)) return rejected(command);
+        if (!ops.sceneContext.hasSceneAnimationAliases()
+                || !ops.hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        SCENE_ALL_TRACKS,
+                        TRACK_MOTION_EXPORTABLE,
+                        MOTION_EXPORTER_CREATE,
+                        MOTION_EXPORT_JSON)) {
+            return unavailable(command);
+        }
+        final Object sceneDoc = ops.activeSceneDocument();
+        if (sceneDoc == null) return invalidState(command);
+        final EditorMotionExportOptions motionOptions =
+                command.options().orElse(null) instanceof EditorMotionExportOptions explicit
+                        ? explicit
+                        : EditorMotionExportOptions.defaults();
+        final Object modelTrack = ops.resolveMotionExportableTrack(motionOptions.targetTrack());
+        if (modelTrack == null) return invalidState(command);
+        final Object exporter = ops.resolver.construct(MOTION_EXPORTER_CREATE);
+        final Object rawResult = ops.resolver.invoke(
+                MOTION_EXPORT_JSON,
+                exporter,
+                sceneDoc,
+                modelTrack,
+                motionOptions.bakeAnimation(),
+                motionOptions.startFrame(),
+                motionOptions.endFrame(),
+                motionOptions.fps(),
+                motionOptions.valueDecimalPlaces(),
+                motionOptions.timeDecimalPlaces(),
+                motionOptions.useBezier(),
+                motionOptions.loop(),
+                motionOptions.exportUserData());
+        final String json;
+        if (rawResult instanceof String text) {
+            json = text;
+        } else if (rawResult != null
+                && ops.hasAll(MOTION_RESULT_SUCCESS, MOTION_RESULT_JSON)
+                && ops.resolver.isInstance(MOTION_RESULT_SUCCESS, rawResult)) {
+            final Object unwrapped = ops.resolver.invoke(MOTION_RESULT_JSON, rawResult);
+            json = unwrapped instanceof String text ? text : null;
+        } else {
+            json = null;
+        }
+        if (json == null || json.isBlank()) return failed(command);
+        return VerifiedSnapshotCommandExecutor.writeUtf8(command, json);
+    }
+
+    EditorCommandResult importMotion(final ResolvedEditorFileCommand command) {
+        if (!ops.admit(command)) return rejected(command);
+        final boolean hasCallbackImporter =
+                ops.hasAll(MOTION_IMPORT_CALLBACK, MOTION_IMPORT_CALLBACK_VERSION, MOTION_IMPORT_CALLBACK_ERROR);
+        if (!ops.sceneContext.hasSceneAnimationAliases()
+                || !ops.hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        SCENE_ALL_TRACKS,
+                        TRACK_MOTION_EXPORTABLE,
+                        MOTION_IMPORTER_INSTANCE,
+                        MOTION_IMPORT_JSON,
+                        MOTION_IMPORT_RESULT_DURATION,
+                        MOTION_IMPORT_RESULT_BEZIER_RESTRICTED)) {
+            return unavailable(command);
+        }
+        final Path sourcePath = command.file();
+        if (sourcePath == null || !Files.isRegularFile(sourcePath)) {
+            return rejected(command);
+        }
+        final Path fileName = sourcePath.getFileName();
+        final String lowerFileName = fileName == null ? "" : fileName.toString().toLowerCase(Locale.ROOT);
+        final boolean isMtn = lowerFileName.endsWith(".mtn");
+        final boolean isJson = lowerFileName.endsWith(".json");
+        if (!isMtn && !isJson) {
+            return rejected(command);
+        }
+        final long fileSize;
+        try {
+            fileSize = Files.size(sourcePath);
+        } catch (IOException failure) {
+            return failed(command);
+        }
+        if (fileSize <= 0L || fileSize > MAX_MOTION_IMPORT_BYTES) {
+            return rejected(command);
+        }
+
+        final EditorMotionImportOptions importOptions =
+                command.options().orElse(null) instanceof EditorMotionImportOptions explicit
+                        ? explicit
+                        : EditorMotionImportOptions.defaults();
+        final EditorModelTrackTarget targetTrack = importOptions.targetTrack();
+
+        // Phase 1 (short EDT): refuse before a worker thread spends up to MAX_MOTION_IMPORT_BYTES
+        // reading, normalizing, and preflighting a source that has nowhere to land.
+        if (!EdtDispatch.call(
+                MOTION_IMPORT_SCENE_CHECK_LABEL,
+                () -> ops.activeSceneDocument() != null && ops.resolveMotionExportableTrack(targetTrack) != null)) {
+            return invalidState(command);
+        }
+
+        Path temporaryMotionFile = null;
+        try {
+            // Phase 2 (calling worker thread): one forward read of the source feeds either the
+            // .mtn normalization into a temporary .motion3.json or the single-pass .json preflight.
+            final File hostInputFile;
+            if (isMtn) {
+                final String mtnText = readMotionSource(sourcePath, fileSize);
+                final MtnMotionNormalizer.NormalizedMotion normalized =
+                        MtnMotionNormalizer.normalize(mtnText, importOptions.mtnSimplificationThreshold());
+                temporaryMotionFile = ops.motionImportIo.writeTemporaryMotion(normalized.motion3Json());
+                hostInputFile = temporaryMotionFile.toFile();
+            } else {
+                final MotionJsonPreflight preflight;
+                try (Reader source = ops.motionImportIo.openSource(sourcePath)) {
+                    preflight = preflightMotionJson(source);
+                }
+                if (!preflight.validSyntax()) {
+                    return failed(command);
+                }
+                if (!hasCallbackImporter
+                        && importOptions.versionMismatchPolicy()
+                                == EditorMotionImportOptions.VersionMismatchPolicy.REJECT
+                        && (!preflight.hasIntegerVersion() || preflight.version() != SUPPORTED_MOTION3_VERSION)) {
+                    return failed(command);
+                }
+                hostInputFile = sourcePath.toFile();
+            }
+
+            // Phase 3 (short EDT): re-verify the scene and target track that the user may have
+            // switched or closed while the worker prepared, then run the native import.
+            return EdtDispatch.call(
+                    MOTION_IMPORT_HOST_LABEL,
+                    () -> importPreparedMotionOnEdt(
+                            command, hostInputFile, importOptions, hasCallbackImporter, targetTrack));
+        } catch (IllegalArgumentException | IOException failure) {
+            return failed(command);
+        } finally {
+            if (temporaryMotionFile != null) {
+                ops.motionImportIo.discardTemporaryMotion(temporaryMotionFile);
+            }
+        }
+    }
+
+    /**
+     * Runs the native {@code MOTION_IMPORT_JSON} call for an already prepared source on the EDT,
+     * re-validating the active scene document and target track that the worker-side preparation
+     * may have outlived.
+     */
+    private EditorCommandResult importPreparedMotionOnEdt(
+            final ResolvedEditorFileCommand command,
+            final File hostInputFile,
+            final EditorMotionImportOptions importOptions,
+            final boolean hasCallbackImporter,
+            final EditorModelTrackTarget targetTrack) {
+        final Object modelTrack = ops.resolveMotionExportableTrack(targetTrack);
+        if (modelTrack == null) return invalidState(command);
+        final Object importer = ops.resolver.readStaticField(MOTION_IMPORTER_INSTANCE);
+        if (importer == null) {
+            return failed(command);
+        }
+        final Object rawResult;
+        if (hasCallbackImporter) {
+            final MotionImportCallbackState callbackState = new MotionImportCallbackState(
+                    importOptions.versionMismatchPolicy() == EditorMotionImportOptions.VersionMismatchPolicy.ALLOW);
+            final Object callbackProxy = createMotionImportCallbackProxy(callbackState);
+            rawResult = ops.resolver.invoke(
+                    MOTION_IMPORT_JSON,
+                    importer,
+                    modelTrack,
+                    hostInputFile,
+                    importOptions.overwriteExistingKeyframes(),
+                    callbackProxy);
+            if (callbackState.parseFailed || callbackState.versionRejected) {
+                return failed(command);
+            }
+        } else {
+            rawResult = ops.resolver.invoke(
+                    MOTION_IMPORT_JSON,
+                    importer,
+                    modelTrack,
+                    hostInputFile,
+                    importOptions.overwriteExistingKeyframes());
+        }
+        if (rawResult == null) {
+            return failed(command);
+        }
+        final Object rawDuration = ops.resolver.invoke(MOTION_IMPORT_RESULT_DURATION, rawResult);
+        if (!(rawDuration instanceof Number duration) || !Double.isFinite(duration.doubleValue())) {
+            return failed(command);
+        }
+        return executed(command);
+    }
+
+    /** Reads one motion source as UTF-8 text, sized from the already admitted file length. */
+    private String readMotionSource(final Path sourcePath, final long fileSize) throws IOException {
+        final StringBuilder text = new StringBuilder((int) Math.min(fileSize, MAX_MOTION_IMPORT_BYTES));
+        final char[] buffer = new char[MOTION_IMPORT_READ_CHUNK];
+        try (Reader source = ops.motionImportIo.openSource(sourcePath)) {
+            int read;
+            while ((read = source.read(buffer)) >= 0) {
+                text.append(buffer, 0, read);
+            }
+        }
+        return text.toString();
+    }
+
+    private Object createMotionImportCallbackProxy(final MotionImportCallbackState state) {
+        final StaticSelector callbackSelector = ops.resolver.verifiedSelector(MOTION_IMPORT_CALLBACK);
+        final StaticSelector versionSelector = ops.resolver.verifiedSelector(MOTION_IMPORT_CALLBACK_VERSION);
+        final StaticSelector errorSelector = ops.resolver.verifiedSelector(MOTION_IMPORT_CALLBACK_ERROR);
+        final ClassLoader hostLoader = ops.resolver.hostClassLoader();
+        final Class<?> callbackInterface;
+        try {
+            callbackInterface =
+                    hostLoader.loadClass(callbackSelector.ownerInternalName().replace('/', '.'));
+        } catch (ClassNotFoundException failure) {
+            throw new IllegalStateException("Verified motion import callback interface could not be loaded", failure);
+        }
+        final String versionMethodName = versionSelector.memberName();
+        final String errorMethodName = errorSelector.memberName();
+        return Proxy.newProxyInstance(hostLoader, new Class<?>[] {callbackInterface}, (proxy, method, args) -> {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "toString" -> "TurboismMotionImportCallbackProxy";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == (args == null || args.length == 0 ? null : args[0]);
+                    default -> null;
+                };
+            }
+            final int argCount = args == null ? 0 : args.length;
+            if (method.getName().equals(versionMethodName) && argCount == 3) {
+                state.versionMismatchObserved = true;
+                if (!state.allowVersionMismatch) {
+                    state.versionRejected = true;
+                    return Boolean.FALSE;
+                }
+                return Boolean.TRUE;
+            }
+            if (method.getName().equals(errorMethodName) && argCount == 1) {
+                state.parseFailed = true;
+                return null;
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Single forward pass over one {@code .motion3.json} source: validates the top-level object
+     * shape and nesting bound and extracts the top-level {@code Version} integer that the mismatch
+     * policy compares, so the source is read once instead of being materialized and scanned twice.
+     *
+     * @param source UTF-8 text stream of the candidate motion document; the caller closes it
+     * @return the preflight verdict, invalid as soon as the structure breaks
+     * @throws IOException when the stream cannot be decoded
+     */
+    static MotionJsonPreflight preflightMotionJson(final Reader source) throws IOException {
+        final MotionJsonScan scan = new MotionJsonScan();
+        final char[] buffer = new char[MOTION_IMPORT_READ_CHUNK];
+        int read;
+        while ((read = source.read(buffer)) >= 0) {
+            for (int index = 0; index < read; index++) {
+                if (!scan.accept(buffer[index])) {
+                    return MotionJsonPreflight.invalid();
+                }
+            }
+        }
+        return scan.result();
+    }
+
+    /**
+     * Fused validity and {@code Version} scan behind {@link #preflightMotionJson(Reader)}: one
+     * traversal keeps the former balance/depth rules and the former top-level field lookahead that
+     * used to run as a second pass over the same characters.
+     */
+    private static final class MotionJsonScan {
+        private static final int IDLE = 0;
+        private static final int AWAIT_COLON = 1;
+        private static final int AWAIT_VALUE = 2;
+        private static final String VERSION_FIELD = "Version";
+
+        private final StringBuilder field = new StringBuilder(32);
+        private final StringBuilder value = new StringBuilder(12);
+        private int depth;
+        private boolean inString;
+        private boolean escaped;
+        private boolean sawObjectStart;
+        private boolean validSyntax = true;
+        private boolean capturingField;
+        private int versionState = IDLE;
+        private boolean versionResolved;
+        private boolean hasIntegerVersion;
+        private int version;
+
+        /**
+         * Consumes one character of the source.
+         *
+         * @param c next character in the stream
+         * @return {@code false} once the top-level structure is known to be invalid
+         */
+        boolean accept(final char c) {
+            if (versionState != IDLE && !inString) {
+                advanceVersion(c);
+            }
+            if (inString) {
+                if (escaped) {
+                    if (capturingField) field.append(c);
+                    escaped = false;
+                } else if (c == '\\') {
+                    if (capturingField) field.append(c);
+                    escaped = true;
+                } else if (c == '"') {
+                    inString = false;
+                    closeField();
+                } else if (capturingField) {
+                    field.append(c);
+                }
+                return validSyntax;
+            }
+            switch (c) {
+                case '"' -> {
+                    inString = true;
+                    capturingField = depth == 1 && !versionResolved;
+                    if (capturingField) field.setLength(0);
+                }
+                case '{', '[' -> {
+                    if (depth == 0) {
+                        if (c != '{' || sawObjectStart) return invalidate();
+                        sawObjectStart = true;
+                    }
+                    depth++;
+                    if (depth > MAX_MOTION_JSON_DEPTH) return invalidate();
+                }
+                case '}', ']' -> {
+                    depth--;
+                    if (depth < 0) return invalidate();
+                }
+                default -> {
+                    if (depth == 0 && !Character.isWhitespace(c)) return invalidate();
+                }
+            }
+            return validSyntax;
+        }
+
+        /** @return the preflight verdict for everything consumed so far */
+        MotionJsonPreflight result() {
+            if (!validSyntax || inString || depth != 0 || !sawObjectStart) {
+                return MotionJsonPreflight.invalid();
+            }
+            return hasIntegerVersion
+                    ? new MotionJsonPreflight(true, true, version)
+                    : new MotionJsonPreflight(true, false, 0);
+        }
+
+        private boolean invalidate() {
+            validSyntax = false;
+            return false;
+        }
+
+        private void closeField() {
+            final boolean candidate = capturingField;
+            capturingField = false;
+            if (!candidate || versionResolved) return;
+            if (VERSION_FIELD.contentEquals(field)) {
+                versionState = AWAIT_COLON;
+            }
+        }
+
+        private void advanceVersion(final char c) {
+            switch (versionState) {
+                case AWAIT_COLON -> {
+                    if (c == ':') {
+                        versionState = AWAIT_VALUE;
+                    } else if (!Character.isWhitespace(c)) {
+                        // Not a key separator: the previous scan kept looking for a later
+                        // top-level "Version" string instead of giving up.
+                        versionState = IDLE;
+                    }
+                }
+                case AWAIT_VALUE -> {
+                    if (value.isEmpty()) {
+                        if (Character.isWhitespace(c)) return;
+                        if (c == '-' || c == '+' || Character.isDigit(c)) {
+                            value.append(c);
+                            return;
+                        }
+                        resolveVersion(false);
+                    } else if (Character.isDigit(c)) {
+                        value.append(c);
+                    } else if (c == ',' || c == '}' || Character.isWhitespace(c)) {
+                        resolveVersion(true);
+                    } else {
+                        resolveVersion(false);
+                    }
+                }
+                default -> {}
+            }
+        }
+
+        private void resolveVersion(final boolean parse) {
+            versionResolved = true;
+            versionState = IDLE;
+            if (!parse) return;
+            try {
+                version = Integer.parseInt(value.toString());
+                hasIntegerVersion = true;
+            } catch (NumberFormatException ignored) {
+                // A "Version" value that overflows an int is not an integer version.
+                hasIntegerVersion = false;
+            }
+        }
+    }
+
+    /**
+     * Worker-thread file I/O of one {@code IMPORT_MOTION} run: the source read, the normalized
+     * temporary {@code .motion3.json}, and its removal. Routing every file-system touch of the
+     * import through one port keeps them on the calling thread rather than the EDT, and lets a test
+     * hold the exact boundary: how often the source is read, and whether the EDT can still run
+     * work while that read is in flight.
+     */
+    private static final class MotionImportCallbackState {
+        final boolean allowVersionMismatch;
+        boolean versionMismatchObserved;
+        boolean versionRejected;
+        boolean parseFailed;
+
+        MotionImportCallbackState(final boolean allowVersionMismatch) {
+            this.allowVersionMismatch = allowVersionMismatch;
+        }
+    }
+
+    record MotionJsonPreflight(boolean validSyntax, boolean hasIntegerVersion, int version) {
+        static MotionJsonPreflight invalid() {
+            return new MotionJsonPreflight(false, false, 0);
+        }
+    }
+}

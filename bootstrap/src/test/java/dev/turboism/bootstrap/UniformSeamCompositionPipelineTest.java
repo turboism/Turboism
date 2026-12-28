@@ -12,6 +12,7 @@ import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTra
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationCallSiteTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationTarget;
+import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.Optimization;

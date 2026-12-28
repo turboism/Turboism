@@ -3,6 +3,9 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.bootstrap.installer.VerifiedFloatArrayParseCacheInstaller;
+import dev.turboism.bootstrap.installer.VerifiedImageArchiveReuseInstaller;
+import dev.turboism.bootstrap.installer.VerifiedTextureUploadPreparationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.nio.file.Files;
 import java.nio.file.Path;

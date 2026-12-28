@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "entries": [ {
-    "file": "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java",
+    "file": "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
     "rationale": "deadline-bounded probe target admission wait"
