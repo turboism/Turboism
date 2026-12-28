@@ -155,6 +155,80 @@ public interface CorePluginManagement extends AutoCloseable {
     }
 
     /**
+     * Returns the current non-destructive restricted mode (Safe Mode) status.
+     *
+     * @return the current restricted mode status, distinguishing persisted Safe Mode, session-only
+     *     Safe Mode overrides, paused third-party plugins, and plugins requiring a restart
+     */
+    default RestrictedModeStatus restrictedModeStatus() {
+        return RestrictedModeStatus.inactive();
+    }
+
+    /**
+     * Enables or disables non-destructive restricted mode without modifying {@code disabledPlugins}.
+     *
+     * <p>Entering restricted mode persists {@code safeMode=true} and hot-unloads active
+     * hot-reload-safe third-party plugins in reverse dependency order. Exiting restricted mode
+     * persists {@code safeMode=false} (leaving {@code config.json} untouched when only a
+     * session-only Safe Mode override is active) and hot-loads installed, configured-enabled
+     * hot-reload-safe third-party plugins in dependency order.</p>
+     *
+     * @param enabled {@code true} to enter restricted mode, {@code false} to exit restricted mode
+     *     and restore enabled third-party plugins
+     * @return the accepted/rejected outcome summarizing immediate hot-applied and restart-required
+     *     plugins
+     */
+    default OperationResult setRestrictedMode(final boolean enabled) {
+        return OperationResult.rejected("PLUGIN_OPERATION_UNAVAILABLE", "Restricted mode is unavailable.");
+    }
+
+    /**
+     * Snapshot of non-destructive restricted mode (Safe Mode) state for the plugin manager.
+     *
+     * @param persistedSafeMode whether {@code safeMode} is persisted as {@code true} in
+     *     {@code config.json}
+     * @param sessionSafeMode whether this session was launched with a session-only Safe Mode
+     *     override
+     * @param active whether restricted mode is currently isolating third-party plugins in this
+     *     session
+     * @param pausedCount number of installed, configured-enabled third-party plugins currently
+     *     paused by restricted mode
+     * @param restartRequiredCount number of installed third-party plugins whose isolation or
+     *     restoration still requires restarting Cubism
+     */
+    record RestrictedModeStatus(
+            boolean persistedSafeMode,
+            boolean sessionSafeMode,
+            boolean active,
+            int pausedCount,
+            int restartRequiredCount) {
+        /**
+         * Creates a new {@code RestrictedModeStatus} instance.
+         *
+         * @param persistedSafeMode whether {@code safeMode} is persisted as {@code true}
+         * @param sessionSafeMode whether a session-only Safe Mode override is active
+         * @param active whether restricted mode is currently isolating third-party plugins
+         * @param pausedCount number of paused enabled third-party plugins, non-negative
+         * @param restartRequiredCount number of plugins requiring restart, non-negative
+         */
+        public RestrictedModeStatus {
+            if (pausedCount < 0) throw new IllegalArgumentException("pausedCount must not be negative");
+            if (restartRequiredCount < 0) {
+                throw new IllegalArgumentException("restartRequiredCount must not be negative");
+            }
+        }
+
+        /**
+         * Returns an inactive restricted mode status with zero paused and restart-required plugins.
+         *
+         * @return inactive restricted mode status
+         */
+        public static RestrictedModeStatus inactive() {
+            return new RestrictedModeStatus(false, false, false, 0, 0);
+        }
+    }
+
+    /**
      * Resets quarantined event subscriber routes for a currently loaded plugin so normal delivery
      * can resume without restarting the host session.
      *
