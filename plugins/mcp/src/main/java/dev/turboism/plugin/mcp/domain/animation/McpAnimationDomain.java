@@ -801,6 +801,10 @@ public final class McpAnimationDomain {
                         track.setRepeat(requireBool(args.get("repeat"), "repeat"));
                         updated = true;
                     }
+                    if (args.get("guide") != null) {
+                        track.setGuide(requireBool(args.get("guide"), "guide"));
+                        updated = true;
+                    }
                     if (args.get("soloSwitch") != null) {
                         track.setSoloSwitch(requireBool(args.get("soloSwitch"), "soloSwitch"));
                         updated = true;
@@ -1000,6 +1004,13 @@ public final class McpAnimationDomain {
                     final AnimationBezierHandle outHandle = optionalHandle(map.get("outHandle"));
                     parsed.add(new AnimationKeyframeBatchOperation.SetBezierHandles(
                             attributeGuid, frame, Optional.ofNullable(inHandle), Optional.ofNullable(outHandle)));
+                }
+                case "setForceFixSmoothHandle" -> {
+                    final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
+                    final boolean forceFixSmoothHandle =
+                            requireBool(map.get("forceFixSmoothHandle"), "operations[" + i + "].forceFixSmoothHandle");
+                    parsed.add(new AnimationKeyframeBatchOperation.SetForceFixSmoothHandle(
+                            attributeGuid, frame, forceFixSmoothHandle));
                 }
                 case "applyEasingPreset" -> {
                     final int startFrame = requireInt(map.get("startFrame"), "operations[" + i + "].startFrame");
@@ -1215,6 +1226,12 @@ public final class McpAnimationDomain {
                 case "setOutHandle" -> {
                     attribute.setOutHandle(
                             requireInt(args.get("frame"), "frame"), requireHandle(args.get("outHandle"), "outHandle"));
+                    affected = 1;
+                }
+                case "setForceFixSmoothHandle" -> {
+                    attribute.setForceFixSmoothHandle(
+                            requireInt(args.get("frame"), "frame"),
+                            requireBool(args.get("forceFixSmoothHandle"), "forceFixSmoothHandle"));
                     affected = 1;
                 }
                 case "record" -> {
@@ -2028,6 +2045,7 @@ public final class McpAnimationDomain {
         out.put("editable", track.editable());
         out.put("muted", track.muted());
         out.put("repeat", track.repeat());
+        out.put("guide", track.guide());
         out.put("soloSwitch", track.soloSwitch());
         out.put("soloOrVisible", track.soloOrVisible());
         out.put("internalOffset", track.internalOffset());
@@ -2199,6 +2217,7 @@ public final class McpAnimationDomain {
         out.put(
                 "outHandle",
                 keyframe.outHandle().map(McpAnimationDomain::projectHandle).orElse(null));
+        out.put("forceFixSmoothHandle", keyframe.forceFixSmoothHandle().orElse(null));
         return out;
     }
 
@@ -2683,8 +2702,16 @@ public final class McpAnimationDomain {
                         final AnimationCurveType ct = parseCurveType(rawCt);
                         final AnimationBezierHandle inH = optionalHandle(kfMap.get("inHandle"));
                         final AnimationBezierHandle outH = optionalHandle(kfMap.get("outHandle"));
+                        final Boolean forceFixSmoothHandle = kfMap.get("forceFixSmoothHandle") == null
+                                ? null
+                                : requireBool(kfMap.get("forceFixSmoothHandle"), "keyframe.forceFixSmoothHandle");
                         keyframes.add(AnimationKeyframe.scalar(
-                                frame, val, ct, Optional.ofNullable(inH), Optional.ofNullable(outH)));
+                                frame,
+                                val,
+                                ct,
+                                Optional.ofNullable(inH),
+                                Optional.ofNullable(outH),
+                                Optional.ofNullable(forceFixSmoothHandle)));
                     }
                 }
             }
