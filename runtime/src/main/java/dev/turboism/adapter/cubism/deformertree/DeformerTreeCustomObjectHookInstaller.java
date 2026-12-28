@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.deformertree;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator;
 import java.lang.instrument.Instrumentation;
@@ -113,7 +114,8 @@ public final class DeformerTreeCustomObjectHookInstaller implements AutoCloseabl
         instrumentation.addTransformer(transformer, true);
         installed = true;
         targetClasses.clear();
-        final Class<?> panelClass = Class.forName(profile.deformerPanelOwner().replace('/', '.'), false, hostLoader);
+        final Class<?> panelClass =
+                HostClassCache.load(hostLoader, profile.deformerPanelOwner().replace('/', '.'), false);
         targetClasses.add(panelClass);
         collectTreeCellRendererTargets();
         return BatchRetransform.collectModifiable(instrumentation, targetClasses);
@@ -172,8 +174,8 @@ public final class DeformerTreeCustomObjectHookInstaller implements AutoCloseabl
             }
         }
         try {
-            final Class<?> candidate =
-                    Class.forName(profile.treeCellRendererClass().replace('/', '.'), false, hostLoader);
+            final Class<?> candidate = HostClassCache.load(
+                    hostLoader, profile.treeCellRendererClass().replace('/', '.'), false);
             if (TreeCellRenderer.class.isAssignableFrom(candidate) && !targetClasses.contains(candidate)) {
                 targetClasses.add(candidate);
             }
