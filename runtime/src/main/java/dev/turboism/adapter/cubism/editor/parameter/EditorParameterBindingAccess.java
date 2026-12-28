@@ -100,6 +100,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     private static final float EPSILON = 0.000001F;
 
     private final VerifiedMemberResolver resolver;
+    private final EditorParameterCallSites callSites;
     private final String identity;
     private final Object modelSource;
     private final Object model;
@@ -142,6 +143,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter writer) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = EditorParameterCallSites.open(this.resolver);
         this.identity = Objects.requireNonNull(identity, "identity");
         this.modelSource = Objects.requireNonNull(modelSource, "modelSource");
         this.model = Objects.requireNonNull(model, "model");
@@ -252,7 +254,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         mutate(target, "Bind Parameter", desired, grid -> {
             final Object guid = parameterGuid();
             for (float value : desired) {
-                resolver.invoke("cubism.editor-model.keyform-grid.add-key", grid, Float.valueOf(value), guid);
+                callSites.invoke("cubism.editor-model.keyform-grid.add-key", grid, Float.valueOf(value), guid);
             }
         });
     }
@@ -269,7 +271,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                 target,
                 "Create Parameter Binding Point",
                 desired,
-                grid -> resolver.invoke(
+                grid -> callSites.invoke(
                         "cubism.editor-model.keyform-grid.add-key",
                         grid,
                         Float.valueOf(point.value()),
@@ -296,7 +298,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                 target,
                 "Move Parameter Binding Point",
                 after,
-                grid -> resolver.invoke(
+                grid -> callSites.invoke(
                         "cubism.editor-model.keyform-grid.rearrange-keys",
                         grid,
                         parameterGuid(),
@@ -318,7 +320,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                 target,
                 "Delete Parameter Binding Point",
                 desired,
-                grid -> resolver.invoke(
+                grid -> callSites.invoke(
                         "cubism.editor-model.keyform-grid.remove-key", grid, Float.valueOf(value), parameterGuid()));
     }
 
@@ -329,10 +331,10 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                 target,
                 "Unbind Parameter",
                 List.of(),
-                grid -> resolver.invoke(
+                grid -> callSites.invoke(
                         "cubism.editor-model.keyform-grid.remove-all-key",
                         grid,
-                        resolver.invoke("cubism.editor-model.model.parameter-set", model),
+                        callSites.invoke("cubism.editor-model.model.parameter-set", model),
                         parameterGuid()));
     }
 
@@ -356,7 +358,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         requireAuthorized(target.type());
         currentGuard.requireCurrent(identity, model);
         final Object objectSource = targetLookup.find(identity, modelSource, model, target);
-        final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", objectSource);
+        final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", objectSource);
         final String family, capability;
         switch (target.type()) {
             case ART_MESH -> {
@@ -405,19 +407,19 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         final var before = reader.get();
         final String operationId = "cubism." + family + ".parameter-binding";
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
         final Object[] undo = new Object[1];
         writer.apply(EditorAuthoringWrite.of(operationId, "Turboism: " + action)
                 .subject(binding.modelIdentity() + ":" + family + ":" + target.id())
                 .admit((edit, label) -> {
                     final Object handler =
-                            resolver.invoke("cubism.editor-model.parameter-controllable-source.handler", objectSource);
-                    undo[0] = resolver.invoke(
+                            callSites.invoke("cubism.editor-model.parameter-controllable-source.handler", objectSource);
+                    undo[0] = callSites.invoke(
                             "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
                             handler,
                             label);
                     if (!Boolean.TRUE.equals(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, undo[0], Boolean.TRUE))) {
+                            callSites.invoke("cubism.editor-model.undo.add", edit, undo[0], Boolean.TRUE))) {
                         throw new IllegalStateException("Cubism rejected the parameter-binding Undo entry.");
                     }
                     // Native GroupUndo fires its root event after every child has restored
@@ -431,7 +433,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                                     return null;
                                 });
                         final Object accepted =
-                                resolver.invoke("cubism.editor-model.undo.add-listener", edit, listener);
+                                callSites.invoke("cubism.editor-model.undo.add-listener", edit, listener);
                         if (Boolean.FALSE.equals(accepted)) {
                             throw new IllegalStateException(
                                     "Cubism rejected the parameter-binding root Undo listener.");
@@ -448,7 +450,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                     coordinator.evaluateStoredSource(
                             binding,
                             modelSource,
-                            () -> resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource));
+                            () -> callSites.invoke("cubism.editor-model.model-source.update-instances", modelSource));
                 })
                 .verifyApplied(() -> {
                     final var after = reader.get();
@@ -470,8 +472,8 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                     currentGuard.requireCurrent(identity, model);
                     if (targetLookup.find(identity, modelSource, model, target) != objectSource)
                         throw new IllegalStateException("Binding recovery source identity changed.");
-                    if (undo[0] != null) resolver.invoke("cubism.editor-model.undo.execute-undo", undo[0]);
-                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                    if (undo[0] != null) callSites.invoke("cubism.editor-model.undo.execute-undo", undo[0]);
+                    callSites.invoke("cubism.editor-model.model-source.update-instances", modelSource);
                 })
                 .restored(() -> coordinator.isCreatedTargetRestored(binding, objectSource)
                         || bindingSnapshotRestored(target, objectSource, before))
@@ -597,48 +599,49 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     }
 
     private void refresh(final Object app, final ParameterBindingTargetType type) {
-        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
-        final Object pack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        resolver.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);
+        callSites.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+        final Object pack = callSites.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        callSites.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);
         if (type == ParameterBindingTargetType.ART_MESH
                 || type == ParameterBindingTargetType.ART_PATH
                 || type == ParameterBindingTargetType.GLUE
                 || type == ParameterBindingTargetType.PART
                 || type == ParameterBindingTargetType.ALIAS) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
+            callSites.invoke("cubism.editor-model.complete-pack.update-part-palette", pack, Boolean.TRUE);
         } else {
-            resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
+            callSites.invoke("cubism.editor-model.complete-pack.update-deformer-palette", pack, Boolean.TRUE);
         }
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", pack, Boolean.TRUE);
+        callSites.invoke("cubism.editor-model.complete-pack.repaint-canvas", pack, Boolean.TRUE);
     }
 
     private BindingSnapshot artPathBindingSnapshot(final Object source) {
-        final String sourceGuid = String.valueOf(resolver.invoke(
-                "cubism.editor-model.guid.value", resolver.invoke("cubism.editor-model.art-mesh-source.guid", source)));
-        final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
-        final List<?> rawBindings = (List<?>) resolver.invoke("cubism.editor-model.keyform-grid.bindings", grid);
+        final String sourceGuid = String.valueOf(callSites.invoke(
+                "cubism.editor-model.guid.value",
+                callSites.invoke("cubism.editor-model.art-mesh-source.guid", source)));
+        final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
+        final List<?> rawBindings = (List<?>) callSites.invoke("cubism.editor-model.keyform-grid.bindings", grid);
         final java.util.ArrayList<BindingAxis> axes = new java.util.ArrayList<>();
         if (rawBindings != null) {
             for (Object binding : rawBindings) {
-                final Object paramIdObj = resolver.invoke("cubism.editor-model.keyform-binding.parameter-id", binding);
-                final String paramId = String.valueOf(resolver.invoke("cubism.editor-model.id.value", paramIdObj));
-                final List<?> rawKeys = (List<?>) resolver.invoke("cubism.editor-model.keyform-binding.keys", binding);
+                final Object paramIdObj = callSites.invoke("cubism.editor-model.keyform-binding.parameter-id", binding);
+                final String paramId = String.valueOf(callSites.invoke("cubism.editor-model.id.value", paramIdObj));
+                final List<?> rawKeys = (List<?>) callSites.invoke("cubism.editor-model.keyform-binding.keys", binding);
                 final List<Float> keys = rawKeys == null
                         ? List.of()
                         : rawKeys.stream().map(v -> ((Number) v).floatValue()).toList();
                 axes.add(new BindingAxis(new ParameterId(paramId), keys, List.of(paramId, keys)));
             }
         }
-        final List<?> forms = (List<?>) resolver.invoke("cubism.editor-model.art-path-source.keyforms", source);
+        final List<?> forms = (List<?>) callSites.invoke("cubism.editor-model.art-path-source.keyforms", source);
         final List<List<Object>> formSummary = forms == null
                 ? List.of()
                 : forms.stream()
                         .map(form -> List.<Object>of(
-                                String.valueOf(resolver.invoke(
+                                String.valueOf(callSites.invoke(
                                         "cubism.editor-model.guid.value",
-                                        resolver.invoke("cubism.editor-history.semantic.form.guid", form))),
-                                resolver.invoke("cubism.editor-model.drawable-form.draw-order", form),
-                                resolver.invoke("cubism.editor-model.drawable-form.opacity", form)))
+                                        callSites.invoke("cubism.editor-history.semantic.form.guid", form))),
+                                callSites.invoke("cubism.editor-model.drawable-form.draw-order", form),
+                                callSites.invoke("cubism.editor-model.drawable-form.opacity", form)))
                         .toList();
         return new BindingSnapshot(
                 List.of(sourceGuid, List.copyOf(axes), formSummary), List.of(sourceGuid), List.copyOf(axes));
@@ -680,7 +683,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     }
 
     private Object parameterGuid() {
-        return resolver.invoke(
+        return callSites.invoke(
                 "cubism.editor-model.parameter-source.guid", parameterSourceLookup.find(model, parameterId));
     }
 

@@ -21,6 +21,7 @@ tasks.register<Exec>("checkArchitectureRules") {
     inputs.file("scripts/turboism_dev/plugin_sources.py")
     inputs.file(astGrepConfig)
     inputs.file("tooling/ast-grep/ignore-allowlist.json")
+    inputs.file("tooling/ast-grep/runtime-string-alias-dispatch-ratchet.json")
     inputs.files(fileTree("tooling/ast-grep/rules") { include("**/*.yml") })
     inputs.files(fileTree("tooling/ast-grep/tests") { include("**/*.yml") })
     inputs.files(fileTree("plugins") { include("**/src/main/java/**/*.java") })

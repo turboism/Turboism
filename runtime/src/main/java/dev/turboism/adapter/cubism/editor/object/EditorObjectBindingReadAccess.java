@@ -29,6 +29,7 @@ import java.util.Objects;
 public final class EditorObjectBindingReadAccess {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
     private final MorphTargetOwnerLookup morphTargetAccess;
     private final EditorObjectReadCore core;
 
@@ -44,6 +45,7 @@ public final class EditorObjectBindingReadAccess {
             final MorphTargetOwnerLookup morphTargetAccess,
             final EditorObjectReadCore core) {
         this.resolver = resolver;
+        this.callSites = EditorObjectCallSites.open(this.resolver);
         this.morphTargetAccess = morphTargetAccess;
         this.core = core;
     }
@@ -440,14 +442,14 @@ public final class EditorObjectBindingReadAccess {
 
     private List<NamedSource> enumeratePartSources(final Object source) {
         final List<?> raw =
-                list(resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources");
+                list(callSites.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources");
         final ArrayList<NamedSource> parts = new ArrayList<>(raw.size());
         for (Object partSource : raw) {
-            if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) continue;
+            if (!callSites.isInstance("cubism.editor-model.part-source.class", partSource)) continue;
             final String partId = text(
-                    resolver.invoke(
+                    callSites.invoke(
                             "cubism.editor-model.id.value",
-                            resolver.invoke("cubism.editor-model.part-source.id", partSource)),
+                            callSites.invoke("cubism.editor-model.part-source.id", partSource)),
                     "Editor Part ID");
             parts.add(new NamedSource(partId, partSource));
         }
@@ -456,14 +458,14 @@ public final class EditorObjectBindingReadAccess {
 
     private List<NamedSource> enumerateAliasSources(final Object source) {
         final List<?> raw =
-                list(resolver.invoke("cubism.editor-model.model-source.all-aliases", source), "Editor Alias sources");
+                list(callSites.invoke("cubism.editor-model.model-source.all-aliases", source), "Editor Alias sources");
         final ArrayList<NamedSource> aliases = new ArrayList<>(raw.size());
         for (Object aliasSource : raw) {
-            if (!resolver.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
+            if (!callSites.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
             final String aliasId = text(
-                    resolver.invoke(
+                    callSites.invoke(
                             "cubism.editor-model.id.value",
-                            resolver.invoke("cubism.editor-model.parameter-controllable-source.id", aliasSource)),
+                            callSites.invoke("cubism.editor-model.parameter-controllable-source.id", aliasSource)),
                     "Editor Alias ID");
             aliases.add(new NamedSource(aliasId, aliasSource));
         }
@@ -507,7 +509,7 @@ public final class EditorObjectBindingReadAccess {
         for (Object hostBinding : hostBindings(objectSource)) {
             final ParameterId parameterId = bindingParameterId(hostBinding);
             final List<?> hostKeys = list(
-                    resolver.invoke("cubism.editor-model.keyform-binding.keys", hostBinding), "Editor binding keys");
+                    callSites.invoke("cubism.editor-model.keyform-binding.keys", hostBinding), "Editor binding keys");
             final ArrayList<ParameterBindingPoint> points = new ArrayList<>(hostKeys.size());
             for (int index = 0; index < hostKeys.size(); index++) {
                 final float value = number(hostKeys.get(index), "Editor binding key");
@@ -570,24 +572,24 @@ public final class EditorObjectBindingReadAccess {
      */
     public boolean parameterCombined(final Object model, final ParameterId parameterId) {
         try {
-            final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", model);
+            final Object parameterSet = callSites.invoke("cubism.editor-model.model.parameter-set", model);
             final List<?> parameters = list(
-                    resolver.invoke("cubism.editor-model.parameter-set.parameters", parameterSet),
+                    callSites.invoke("cubism.editor-model.parameter-set.parameters", parameterSet),
                     "Editor parameter collection");
             for (Object parameter : parameters) {
-                if (!resolver.isInstance("cubism.editor-model.parameter.class", parameter)) {
+                if (!callSites.isInstance("cubism.editor-model.parameter.class", parameter)) {
                     continue;
                 }
                 final String id = text(
-                        resolver.invoke(
+                        callSites.invoke(
                                 "cubism.editor-model.id.value",
-                                resolver.invoke("cubism.editor-model.parameter.id", parameter)),
+                                callSites.invoke("cubism.editor-model.parameter.id", parameter)),
                         "Editor parameter ID");
                 if (!parameterId.value().equals(id)) {
                     continue;
                 }
-                final Object source = resolver.invoke("cubism.editor-model.parameter.source", parameter);
-                final Object raw = resolver.invoke("cubism.editor-model.parameter-source.combined", source);
+                final Object source = callSites.invoke("cubism.editor-model.parameter.source", parameter);
+                final Object raw = callSites.invoke("cubism.editor-model.parameter-source.combined", source);
                 return raw instanceof Boolean combined && combined;
             }
         } catch (RuntimeException unavailable) {
@@ -615,14 +617,14 @@ public final class EditorObjectBindingReadAccess {
 
     private List<?> hostBindings(final Object objectSource) {
         requireBindingReadAuthorized();
-        final Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", objectSource);
-        if (!resolver.isInstance("cubism.editor-model.keyform-grid.class", grid)) {
+        final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", objectSource);
+        if (!callSites.isInstance("cubism.editor-model.keyform-grid.class", grid)) {
             throw unavailable("Editor keyform grid is unavailable.");
         }
         final List<?> bindings =
-                list(resolver.invoke("cubism.editor-model.keyform-grid.bindings", grid), "Editor keyform bindings");
+                list(callSites.invoke("cubism.editor-model.keyform-grid.bindings", grid), "Editor keyform bindings");
         for (Object binding : bindings) {
-            if (!resolver.isInstance("cubism.editor-model.keyform-binding.class", binding)) {
+            if (!callSites.isInstance("cubism.editor-model.keyform-binding.class", binding)) {
                 throw unavailable("Editor keyform binding is invalid.");
             }
         }
@@ -630,8 +632,8 @@ public final class EditorObjectBindingReadAccess {
     }
 
     private ParameterId bindingParameterId(final Object hostBinding) {
-        final Object hostId = resolver.invoke("cubism.editor-model.keyform-binding.parameter-id", hostBinding);
+        final Object hostId = callSites.invoke("cubism.editor-model.keyform-binding.parameter-id", hostBinding);
         return new ParameterId(
-                text(resolver.invoke("cubism.editor-model.id.value", hostId), "Editor binding parameter ID"));
+                text(callSites.invoke("cubism.editor-model.id.value", hostId), "Editor binding parameter ID"));
     }
 }

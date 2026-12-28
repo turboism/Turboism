@@ -16,6 +16,7 @@ import java.util.Objects;
 public final class EditorObjectClipMaskAccess {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
     private final EditorCurrentGuard currentGuard;
     private final EditorObjectReadCore core;
     private final EditorObjectWriteAccess writes;
@@ -34,6 +35,7 @@ public final class EditorObjectClipMaskAccess {
             final EditorObjectReadCore core,
             final EditorObjectWriteAccess writes) {
         this.resolver = resolver;
+        this.callSites = EditorObjectCallSites.open(this.resolver);
         this.currentGuard = currentGuard;
         this.core = core;
         this.writes = writes;
@@ -110,11 +112,11 @@ public final class EditorObjectClipMaskAccess {
                 if (mask == null) {
                     throw unavailable("Clip-mask source ArtMesh is outside the active model.");
                 }
-                replacementGuids.add(resolver.invoke("cubism.editor-model.art-mesh-source.guid", mask.source()));
+                replacementGuids.add(callSites.invoke("cubism.editor-model.art-mesh-source.guid", mask.source()));
             }
             final Object replacementClipGuidList = newClipGuidList(replacementGuids);
             final List<?> originalGuids = iterable(
-                    resolver.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", target.source()),
+                    callSites.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", target.source()),
                     "Editor ArtMesh clipping masks");
             final Object originalClipGuidList = newClipGuidList(originalGuids);
             changed |= !actualMasks.equals(replacement.replacementMaskArtMeshIds())
@@ -147,11 +149,11 @@ public final class EditorObjectClipMaskAccess {
                     try {
                         for (ClipMaskPlan plan : plans) {
                             applied.add(plan);
-                            resolver.invoke(
+                            callSites.invoke(
                                     "cubism.editor-model.art-mesh-source.set-clip-guid-list",
                                     plan.target().source(),
                                     plan.replacementClipGuidList());
-                            resolver.invoke(
+                            callSites.invoke(
                                     "cubism.editor-model.art-mesh-source.set-inverted-mask",
                                     plan.target().source(),
                                     Boolean.valueOf(plan.replacementInverted()));
@@ -191,8 +193,8 @@ public final class EditorObjectClipMaskAccess {
     }
 
     private Object newClipGuidList(final List<?> values) {
-        final Object result = resolver.construct("cubism.editor-model.c-array-list.create", values);
-        if (!resolver.isInstance("cubism.editor-model.c-array-list.class", result)) {
+        final Object result = callSites.construct("cubism.editor-model.c-array-list.create", values);
+        if (!callSites.isInstance("cubism.editor-model.c-array-list.class", result)) {
             throw unavailable("Editor clip-mask list type is invalid.");
         }
         return result;
@@ -204,7 +206,7 @@ public final class EditorObjectClipMaskAccess {
         for (int index = applied.size() - 1; index >= 0; index--) {
             final ClipMaskPlan plan = applied.get(index);
             try {
-                resolver.invoke(
+                callSites.invoke(
                         "cubism.editor-model.art-mesh-source.set-clip-guid-list",
                         plan.target().source(),
                         plan.originalClipGuidList());
@@ -212,7 +214,7 @@ public final class EditorObjectClipMaskAccess {
                 failure = appendFailure(failure, exception);
             }
             try {
-                resolver.invoke(
+                callSites.invoke(
                         "cubism.editor-model.art-mesh-source.set-inverted-mask",
                         plan.target().source(),
                         Boolean.valueOf(plan.originalInverted()));

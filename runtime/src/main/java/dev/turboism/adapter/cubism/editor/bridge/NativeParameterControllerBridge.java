@@ -604,7 +604,7 @@ public final class NativeParameterControllerBridge extends ParameterControllerRe
                             if (isArtMesh) {
                                 if (position.drawableId() != null) {
                                     final Object drawableIdObj =
-                                            resolver.construct(ALIAS_DRAWABLE_ID_CREATE, position.drawableId());
+                                            handles().construct(ALIAS_DRAWABLE_ID_CREATE, position.drawableId());
                                     handles()
                                             .artMeshParamCtrlPointSetOwnerArtMeshId()
                                             .invoke(existing, drawableIdObj);
@@ -1066,21 +1066,23 @@ public final class NativeParameterControllerBridge extends ParameterControllerRe
                                     final Object trackGuid =
                                             handles().trackSourceGuid().invoke(track);
                                     marker = spec.kind() == ParameterControllerKind.DIRECTION
-                                            ? resolver.construct(
-                                                    ALIAS_PC_LINE_CREATE_WITH_POINTS,
-                                                    trackGuid,
-                                                    boundPoints.get(0),
-                                                    boundPoints.get(1),
-                                                    spec.name())
-                                            : resolver.construct(
-                                                    ALIAS_PC_SINGLE_CREATE_WITH_POINT,
-                                                    trackGuid,
-                                                    boundPoints.get(0),
-                                                    spec.name());
+                                            ? handles()
+                                                    .construct(
+                                                            ALIAS_PC_LINE_CREATE_WITH_POINTS,
+                                                            trackGuid,
+                                                            boundPoints.get(0),
+                                                            boundPoints.get(1),
+                                                            spec.name())
+                                            : handles()
+                                                    .construct(
+                                                            ALIAS_PC_SINGLE_CREATE_WITH_POINT,
+                                                            trackGuid,
+                                                            boundPoints.get(0),
+                                                            spec.name());
                                 } else {
                                     marker = spec.kind() == ParameterControllerKind.DIRECTION
-                                            ? resolver.construct(ALIAS_PC_LINE_CREATE)
-                                            : resolver.construct(ALIAS_PC_SINGLE_CREATE);
+                                            ? handles().construct(ALIAS_PC_LINE_CREATE)
+                                            : handles().construct(ALIAS_PC_SINGLE_CREATE);
                                 }
                                 addMarkerAndAttrs(resolver, edit, track, groupSet, marker, transactionLabel);
                             }
@@ -1653,8 +1655,8 @@ public final class NativeParameterControllerBridge extends ParameterControllerRe
                         .subject(subjectId)
                         .refusalLabel(CONVERT_LINE_REFUSAL_LABEL)
                         .admit((edit, transactionLabel) -> {
-                            final Object lineMarker = resolver.construct(
-                                    ALIAS_PC_LINE_CREATE_WITH_POINTS, trackGuid, startPoint, endPoint, name);
+                            final Object lineMarker = handles()
+                                    .construct(ALIAS_PC_LINE_CREATE_WITH_POINTS, trackGuid, startPoint, endPoint, name);
                             removeMarkerAndAttrs(resolver, edit, track, groupSet, startMarker, transactionLabel);
                             removeMarkerAndAttrs(resolver, edit, track, groupSet, endMarker, transactionLabel);
                             addMarkerAndAttrs(resolver, edit, track, groupSet, lineMarker, transactionLabel);
@@ -1855,10 +1857,10 @@ public final class NativeParameterControllerBridge extends ParameterControllerRe
                         .subject(subjectId)
                         .refusalLabel(SPLIT_LINE_REFUSAL_LABEL)
                         .admit((edit, transactionLabel) -> {
-                            final Object startSingle = resolver.construct(
-                                    ALIAS_PC_SINGLE_CREATE_WITH_POINT, trackGuid, startPoint, baseName);
-                            final Object endSingle = resolver.construct(
-                                    ALIAS_PC_SINGLE_CREATE_WITH_POINT, trackGuid, endPoint, baseName);
+                            final Object startSingle = handles()
+                                    .construct(ALIAS_PC_SINGLE_CREATE_WITH_POINT, trackGuid, startPoint, baseName);
+                            final Object endSingle = handles()
+                                    .construct(ALIAS_PC_SINGLE_CREATE_WITH_POINT, trackGuid, endPoint, baseName);
                             removeMarkerAndAttrs(resolver, edit, track, groupSet, lineMarker, transactionLabel);
                             addMarkerAndAttrs(resolver, edit, track, groupSet, startSingle, transactionLabel);
                             addMarkerAndAttrs(resolver, edit, track, groupSet, endSingle, transactionLabel);
@@ -2069,8 +2071,8 @@ public final class NativeParameterControllerBridge extends ParameterControllerRe
                         .subject(subjectId)
                         .refusalLabel(REVERSE_LINE_REFUSAL_LABEL)
                         .admit((edit, transactionLabel) -> {
-                            final Object reversed = resolver.construct(
-                                    ALIAS_PC_LINE_CREATE_WITH_POINTS, trackGuid, endPoint, startPoint, name);
+                            final Object reversed = handles()
+                                    .construct(ALIAS_PC_LINE_CREATE_WITH_POINTS, trackGuid, endPoint, startPoint, name);
                             removeMarkerAndAttrs(resolver, edit, track, groupSet, lineMarker, transactionLabel);
                             addMarkerAndAttrs(resolver, edit, track, groupSet, reversed, transactionLabel);
                             admitUndoIfPresent(
@@ -2327,7 +2329,7 @@ public final class NativeParameterControllerBridge extends ParameterControllerRe
                                         .invoke(info, Boolean.valueOf(update.enabled()));
                             }
                             final Object nativeList =
-                                    resolver.construct(ALIAS_C_ARRAY_LIST_CREATE, prepared.reordered());
+                                    handles().construct(ALIAS_C_ARRAY_LIST_CREATE, prepared.reordered());
                             handles().paramCtrlCalcOrderSetSetList().invoke(calcOrderSet, nativeList);
                         })
                         .mutate(() -> {})

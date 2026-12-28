@@ -14,6 +14,7 @@ final class NativeHistoryDecodeContext {
     static final int MAX_STRING_LENGTH = 256;
 
     private final VerifiedMemberResolver resolver;
+    private HistoryDecoderCallSites handles;
     private final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
     private final boolean livePostStateAllowed;
     private final Set<Object> livePostStateWithheld = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -21,7 +22,7 @@ final class NativeHistoryDecodeContext {
 
     /** Creates a context that refuses every live-target read, which is the safe default. */
     NativeHistoryDecodeContext(final VerifiedMemberResolver resolver) {
-        this(resolver, false);
+        this(resolver, false, null);
     }
 
     /**
@@ -31,12 +32,27 @@ final class NativeHistoryDecodeContext {
      *     undo manager's current tip, so no later edit has overwritten it
      */
     NativeHistoryDecodeContext(final VerifiedMemberResolver resolver, final boolean livePostStateAllowed) {
+        this(resolver, livePostStateAllowed, null);
+    }
+
+    NativeHistoryDecodeContext(
+            final VerifiedMemberResolver resolver,
+            final boolean livePostStateAllowed,
+            final HistoryDecoderCallSites handles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.livePostStateAllowed = livePostStateAllowed;
+        this.handles = handles;
     }
 
     VerifiedMemberResolver resolver() {
         return resolver;
+    }
+
+    HistoryDecoderCallSites handles() {
+        if (handles == null) {
+            handles = HistoryDecoderCallSites.currentOrOpen(resolver);
+        }
+        return handles;
     }
 
     /**

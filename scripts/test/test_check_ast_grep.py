@@ -390,5 +390,82 @@ class AstGrepIgnoreRatchetTest(unittest.TestCase):
         )
 
 
+class RuntimeStringAliasDispatchRatchetTest(unittest.TestCase):
+    def setUp(self):
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import check_ast_grep
+
+        self.mod = check_ast_grep
+        self.tempdir = Path(tempfile.mkdtemp(prefix="ast-grep-dispatch-ratchet-"))
+        self.addCleanup(self._cleanup)
+
+    def _cleanup(self):
+        import shutil
+
+        shutil.rmtree(self.tempdir, ignore_errors=True)
+
+    def _write(self, rel: str, content: str) -> None:
+        target = self.tempdir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def _write_manifest(self, packages: dict[str, int]) -> None:
+        self._write(
+            self.mod.STRING_ALIAS_DISPATCH_RATCHET_PATH,
+            json.dumps({"schemaVersion": 1, "packages": packages}, indent=2) + "\n",
+        )
+
+    def test_exact_match_and_comments_literals_ignored(self):
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/Sample.java",
+            "package dev.turboism.demo;\n"
+            "class Sample {\n"
+            '    String s = "resolver.invoke(\\"a\\", b)";\n'
+            "    // resolver.construct(\"a\")\n"
+            "    void run() {\n"
+            '        resolver.invoke("a", this);\n'
+            '        core.resolver.construct("b");\n'
+            "    }\n"
+            "}\n",
+        )
+        self._write_manifest({"dev.turboism.demo": 2})
+        self.assertEqual(self.mod.check_string_alias_dispatch_ratchet(self.tempdir), [])
+
+    def test_unregistered_package_fails(self):
+        self._write(
+            "runtime/src/main/java/dev/turboism/migrated/Leak.java",
+            "package dev.turboism.migrated;\n"
+            'class Leak { void f() { resolver.construct("x"); } }\n',
+        )
+        self._write_manifest({})
+        errors = self.mod.check_string_alias_dispatch_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("unregistered string-alias", errors[0])
+        self.assertIn("dev.turboism.migrated", errors[0])
+
+    def test_exceeded_count_fails(self):
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/Grow.java",
+            "package dev.turboism.demo;\n"
+            'class Grow { void f() { resolver.invoke("a", this); resolver.newInstance("b"); } }\n',
+        )
+        self._write_manifest({"dev.turboism.demo": 1})
+        errors = self.mod.check_string_alias_dispatch_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("observed=2, allowed=1", errors[0])
+
+    def test_dropped_below_ratchet_requires_tightening(self):
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/Clean.java",
+            "package dev.turboism.demo;\n"
+            "class Clean {}\n",
+        )
+        self._write_manifest({"dev.turboism.demo": 3})
+        errors = self.mod.check_string_alias_dispatch_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("dropped below ratchet", errors[0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -3,14 +3,20 @@ package dev.turboism.adapter.cubism.editor.bridge;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import java.lang.ref.WeakReference;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Prebound host call sites, field handles, and class checks for {@link NativeParameterControllerBridge}. */
 final class NativeParameterControllerCallSites implements AutoCloseable {
 
     private final VerifiedCallSiteBundle bundle;
+    private final WeakReference<VerifiedMemberResolver> resolverRef;
+    private final ConcurrentHashMap<String, VerifiedConstructorCallSite> constructors = new ConcurrentHashMap<>();
     final VerifiedMethodCallSite paramCtrlTrackSourceGroupSet;
     final VerifiedClassCheck paramCtrlGroupSetClass;
     final VerifiedMethodCallSite paramCtrlGroupSetMarkers;
@@ -134,8 +140,10 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     final VerifiedClassCheck paramCtrlTrackProviderClass;
     final VerifiedMethodCallSite paramCtrlTrackProviderAllTracks;
 
-    private NativeParameterControllerCallSites(final VerifiedCallSiteBundle bundle) {
+    private NativeParameterControllerCallSites(
+            final VerifiedCallSiteBundle bundle, final VerifiedMemberResolver resolver) {
         this.bundle = bundle;
+        this.resolverRef = new WeakReference<>(Objects.requireNonNull(resolver, "resolver"));
         this.paramCtrlTrackSourceGroupSet =
                 bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.group-set");
         this.paramCtrlGroupSetClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-group-set.class");
@@ -318,7 +326,8 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     static NativeParameterControllerCallSites bind(final VerifiedMemberResolver resolver) {
-        return VerifiedCallSiteBundle.build(resolver, NativeParameterControllerCallSites::new);
+        return VerifiedCallSiteBundle.build(
+                resolver, bundle -> new NativeParameterControllerCallSites(bundle, resolver));
     }
 
     VerifiedMethodCallSite paramCtrlTrackSourceGroupSet() {
@@ -847,9 +856,58 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
         return require(paramCtrlTrackProviderAllTracks, "cubism.editor-model.param-ctrl-track-provider.all-tracks");
     }
 
+    Object construct(final String alias) {
+        return requireConstructor(alias).construct();
+    }
+
+    Object construct(final String alias, final Object arg0) {
+        return requireConstructor(alias).construct(arg0);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1) {
+        return requireConstructor(alias).construct(arg0, arg1);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
+        return requireConstructor(alias).construct(arg0, arg1, arg2);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
+        return requireConstructor(alias).construct(arg0, arg1, arg2, arg3);
+    }
+
+    Object construct(final String alias, final Object... arguments) {
+        return requireConstructor(alias).construct(arguments);
+    }
+
+    private VerifiedConstructorCallSite requireConstructor(final String alias) {
+        final VerifiedConstructorCallSite existing = constructors.get(alias);
+        if (existing != null) {
+            return existing;
+        }
+        if (bundle.isClosed()) {
+            throw new VerifiedAccessException(
+                    alias,
+                    VerifiedAccessException.FailureKind.RESOLUTION,
+                    "NativeParameterControllerCallSites has been closed.",
+                    null);
+        }
+        final VerifiedMemberResolver resolver = resolverRef.get();
+        if (resolver == null) {
+            throw new VerifiedAccessException(
+                    alias,
+                    VerifiedAccessException.FailureKind.RESOLUTION,
+                    "Verified host selector is unavailable in the access plan.",
+                    null);
+        }
+        return constructors.computeIfAbsent(alias, key -> bundle.register(resolver.bindConstructor(key)));
+    }
+
     @Override
     public void close() {
         bundle.close();
+        resolverRef.clear();
+        constructors.clear();
     }
 
     private static <T> T require(final T handle, final String alias) {

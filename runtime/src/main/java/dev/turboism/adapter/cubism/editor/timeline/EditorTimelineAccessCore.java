@@ -461,7 +461,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                                 redoAction.run();
                                 return null;
                             });
-                    return resolver.construct(LAMBDA_UNDO_CREATE, label, targetData, undoFn, redoFn, null);
+                    return handles().construct(LAMBDA_UNDO_CREATE, label, targetData, undoFn, redoFn, null);
                 },
                 mutation,
                 verifyApplied);
@@ -485,7 +485,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 label,
                 () -> handles()
                         .sceneHandlerBasicUndo()
-                        .invoke(resolver.construct("cubism.editor-model.scene-handler.create", sceneSource), label),
+                        .invoke(handles().construct("cubism.editor-model.scene-handler.create", sceneSource), label),
                 mutation,
                 verifyApplied);
     }
@@ -499,7 +499,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         write(
                 sceneDocument,
                 label,
-                () -> resolver.construct("cubism.editor-model.simple-undo.create", label, undoTarget, null),
+                () -> handles().construct("cubism.editor-model.simple-undo.create", label, undoTarget, null),
                 mutation,
                 verifyApplied);
     }
@@ -599,7 +599,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             for (final Object undoTarget : undoTargets) {
                 Objects.requireNonNull(undoTarget, "undoTarget");
                 final Object undo =
-                        resolver.construct("cubism.editor-model.simple-undo.create", label, undoTarget, null);
+                        handles().construct("cubism.editor-model.simple-undo.create", label, undoTarget, null);
                 final Object accepted = handles().undoAdd().invoke(edit, undo, Boolean.TRUE);
                 if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
@@ -761,7 +761,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     Object vector2(final Point2 point) {
         Objects.requireNonNull(point, "point");
-        return resolver.construct("cubism.editor-model.vector2.create", point.x(), point.y());
+        return handles().construct("cubism.editor-model.vector2.create", point.x(), point.y());
     }
 
     float[] pointValueOf(final Object attribute, final int frame) {

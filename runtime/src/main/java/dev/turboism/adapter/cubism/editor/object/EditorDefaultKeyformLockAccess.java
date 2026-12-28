@@ -18,6 +18,7 @@ public final class EditorDefaultKeyformLockAccess {
     private static final String ACTION_NAME = "Turboism: Set Default Keyform Lock";
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
 
@@ -33,6 +34,7 @@ public final class EditorDefaultKeyformLockAccess {
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = EditorObjectCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
@@ -68,8 +70,8 @@ public final class EditorDefaultKeyformLockAccess {
             return true;
         }
         try {
-            final Object value =
-                    resolver.invoke("cubism.editor-model.model-source.default-keyform-locked", modelSource);
+            final Object value = EditorObjectCallSites.withHandles(
+                    resolver, h -> h.invoke("cubism.editor-model.model-source.default-keyform-locked", modelSource));
             return !(value instanceof Boolean locked) || locked;
         } catch (final RuntimeException ignored) {
             return true;
@@ -113,7 +115,7 @@ public final class EditorDefaultKeyformLockAccess {
             return;
         }
 
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
         final boolean before = locked(source);
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
                 .subject(expectedIdentity + ":model:default-keyform-locked")
@@ -135,7 +137,7 @@ public final class EditorDefaultKeyformLockAccess {
     }
 
     private boolean locked(final Object source) {
-        final Object value = resolver.invoke("cubism.editor-model.model-source.default-keyform-locked", source);
+        final Object value = callSites.invoke("cubism.editor-model.model-source.default-keyform-locked", source);
         if (!(value instanceof Boolean locked)) {
             throw unavailable("Editor default-keyform lock state is unavailable.");
         }
@@ -157,33 +159,34 @@ public final class EditorDefaultKeyformLockAccess {
             refreshUi(app);
             return null;
         });
-        final Object factory = resolver.readStaticField("cubism.editor-model.undo.local-simple-factory-instance");
+        final Object factory = callSites.readStaticField("cubism.editor-model.undo.local-simple-factory-instance");
         final Object valueUndo =
-                resolver.invoke(factoryAlias, factory, ACTION_NAME, Boolean.FALSE, redo, undo, updated);
-        final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, valueUndo, Boolean.TRUE);
+                callSites.invoke(factoryAlias, factory, ACTION_NAME, Boolean.FALSE, redo, undo, updated);
+        final Object accepted = callSites.invoke("cubism.editor-model.undo.add", edit, valueUndo, Boolean.TRUE);
         if (!(accepted instanceof Boolean value) || !value) {
             throw new IllegalStateException("Cubism rejected the default-keyform lock Undo entry.");
         }
     }
 
     private void setLocked(final Object source, final boolean locked) {
-        resolver.invoke("cubism.editor-model.model-source.set-default-keyform-locked", source, Boolean.valueOf(locked));
+        callSites.invoke(
+                "cubism.editor-model.model-source.set-default-keyform-locked", source, Boolean.valueOf(locked));
     }
 
     /** Undo/redo notification: the envelope updated the parameter palette and repainted the canvas. */
     private void refreshUi(final Object app) {
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        resolver.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        final Object completePack = callSites.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        callSites.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.TRUE);
+        callSites.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
         refreshPaletteOperation(app);
     }
 
     private void refreshPaletteOperation(final Object app) {
-        final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-        final Object palette = resolver.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-        final Object paletteView = resolver.invoke("cubism.editor-model.parameter-palette.view", palette);
-        final Object operation = resolver.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
-        resolver.invoke("cubism.editor-model.parameter-operation.refresh", operation, Boolean.TRUE);
+        final Object mainFrame = callSites.invoke("cubism.editor-model.app-controller.main-frame", app);
+        final Object palette = callSites.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
+        final Object paletteView = callSites.invoke("cubism.editor-model.parameter-palette.view", palette);
+        final Object operation = callSites.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
+        callSites.invoke("cubism.editor-model.parameter-operation.refresh", operation, Boolean.TRUE);
     }
 
     private void requireReadAuthorization() {

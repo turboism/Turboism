@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /** Verified exact-class and polymorphic-fallback native history decoder registry. */
-public final class NativeHistoryDecoderRegistry {
+public final class NativeHistoryDecoderRegistry implements AutoCloseable {
 
     @FunctionalInterface
     interface ExactRouteRegistrar {
@@ -18,6 +18,8 @@ public final class NativeHistoryDecoderRegistry {
     }
 
     private record ExactRoute(String classAlias, Set<String> requiredAliases, NativeHistoryDecoder handler) {}
+
+    private record ResolverBinding(Map<String, ExactRoute> routes, HistoryDecoderCallSites handles) {}
 
     private final GroupUndoDecoder group = new GroupUndoDecoder();
     private final SelectionUndoDecoder selection = new SelectionUndoDecoder();
@@ -34,7 +36,7 @@ public final class NativeHistoryDecoderRegistry {
     private final DeformerToolUndoDecoder deformerTool = new DeformerToolUndoDecoder();
     private final BrushAndExtensionUndoDecoder brushAndExtension = new BrushAndExtensionUndoDecoder();
     private final GenericUndoableDecoder genericUndoable = new GenericUndoableDecoder();
-    private final Map<VerifiedMemberResolver, Map<String, ExactRoute>> exactDispatchCache = new WeakHashMap<>();
+    private final Map<VerifiedMemberResolver, ResolverBinding> exactDispatchCache = new WeakHashMap<>();
 
     /** Decodes one exact native history entry through independently authorized families. */
     public NativeHistoryDecodeResult decode(
@@ -54,11 +56,35 @@ public final class NativeHistoryDecoderRegistry {
             final Object entry,
             final String label,
             final boolean livePostStateAllowed) {
-        return decode(
-                Objects.requireNonNull(entry, "entry"),
-                Objects.requireNonNull(label, "label"),
-                new NativeHistoryDecodeContext(Objects.requireNonNull(resolver, "resolver"), livePostStateAllowed),
-                0);
+        final VerifiedMemberResolver verifiedResolver = Objects.requireNonNull(resolver, "resolver");
+        final Object verifiedEntry = Objects.requireNonNull(entry, "entry");
+        final String verifiedLabel = Objects.requireNonNull(label, "label");
+        final ResolverBinding binding = resolverBinding(verifiedResolver);
+        return HistoryDecoderCallSites.runWithScope(
+                verifiedResolver,
+                binding.handles(),
+                handles -> decode(
+                        verifiedEntry,
+                        verifiedLabel,
+                        new NativeHistoryDecodeContext(verifiedResolver, livePostStateAllowed, handles),
+                        0));
+    }
+
+    @Override
+    public void close() {
+        final java.util.List<HistoryDecoderCallSites> toClose;
+        synchronized (exactDispatchCache) {
+            toClose = new java.util.ArrayList<>(exactDispatchCache.size());
+            for (final ResolverBinding binding : exactDispatchCache.values()) {
+                if (binding != null && binding.handles() != null) {
+                    toClose.add(binding.handles());
+                }
+            }
+            exactDispatchCache.clear();
+        }
+        for (final HistoryDecoderCallSites handles : toClose) {
+            handles.close();
+        }
     }
 
     NativeHistoryDecodeResult decode(
@@ -91,16 +117,23 @@ public final class NativeHistoryDecoderRegistry {
     }
 
     Map<String, ExactRoute> exactDispatchTable(final VerifiedMemberResolver resolver) {
+        return resolverBinding(resolver).routes();
+    }
+
+    private ResolverBinding resolverBinding(final VerifiedMemberResolver resolver) {
         synchronized (exactDispatchCache) {
-            final Map<String, ExactRoute> cached = exactDispatchCache.get(resolver);
-            if (cached != null) {
+            final ResolverBinding cached = exactDispatchCache.get(resolver);
+            if (cached != null && !cached.handles().isClosed()) {
                 return cached;
             }
         }
-        final Map<String, ExactRoute> built = buildExactDispatchTable(resolver);
+        final Map<String, ExactRoute> builtRoutes = buildExactDispatchTable(resolver);
+        final HistoryDecoderCallSites builtHandles = HistoryDecoderCallSites.open(resolver);
+        final ResolverBinding built = new ResolverBinding(builtRoutes, builtHandles);
         synchronized (exactDispatchCache) {
-            final Map<String, ExactRoute> existing = exactDispatchCache.get(resolver);
-            if (existing != null) {
+            final ResolverBinding existing = exactDispatchCache.get(resolver);
+            if (existing != null && !existing.handles().isClosed()) {
+                builtHandles.close();
                 return existing;
             }
             exactDispatchCache.put(resolver, built);

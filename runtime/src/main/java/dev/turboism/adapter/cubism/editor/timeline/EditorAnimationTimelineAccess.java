@@ -324,26 +324,32 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             final Object hostSceneDoc = core.anySceneDocument(fileContent);
-            final Object newScene = core.resolver.construct("cubism.editor-model.scene-source.create", animation, name);
+            final Object newScene =
+                    core.handles().construct("cubism.editor-model.scene-source.create", animation, name);
             core.writeWithLambdaUndo(
                     hostSceneDoc,
                     fileContent,
                     "Turboism: Create Animation Scene",
                     () -> {
                         final Object createdDoc = core.sceneDocument(fileContent, newScene);
-                        core.resolver.invoke(
-                                "cubism.editor-model.animation-file-content.delete-scene", fileContent, createdDoc);
+                        core.handles()
+                                .invoke(
+                                        "cubism.editor-model.animation-file-content.delete-scene",
+                                        fileContent,
+                                        createdDoc);
                     },
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.animation-file-content.add-scene",
-                            fileContent,
-                            newScene,
-                            Boolean.FALSE),
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.animation-file-content.add-scene",
-                            fileContent,
-                            newScene,
-                            Boolean.FALSE),
+                    () -> core.handles()
+                            .invoke(
+                                    "cubism.editor-model.animation-file-content.add-scene",
+                                    fileContent,
+                                    newScene,
+                                    Boolean.FALSE),
+                    () -> core.handles()
+                            .invoke(
+                                    "cubism.editor-model.animation-file-content.add-scene",
+                                    fileContent,
+                                    newScene,
+                                    Boolean.FALSE),
                     () -> hasSceneDocument(fileContent, newScene));
             return scene(newScene, fileContent);
         });
@@ -371,24 +377,35 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             core.requireCurrent();
             final Object sourceScene = findSceneByGuid(animation, sceneGuid);
             final Object hostSceneDoc = core.sceneDocument(fileContent, sourceScene);
-            final Object copy = core.resolver.invoke(
-                    "cubism.editor-model.scene-source.deep-copy", sourceScene, new Object[] {null});
-            final Object freshGuid = core.resolver.construct("cubism.editor-model.scene-guid.create");
-            core.resolver.invoke("cubism.editor-model.scene-source.set-guid", copy, freshGuid);
-            core.resolver.invoke("cubism.editor-model.scene-source.set-scene-name", copy, newName);
+            final Object copy = core.handles()
+                    .invoke("cubism.editor-model.scene-source.deep-copy", sourceScene, new Object[] {null});
+            final Object freshGuid = core.handles().construct("cubism.editor-model.scene-guid.create");
+            core.handles().invoke("cubism.editor-model.scene-source.set-guid", copy, freshGuid);
+            core.handles().invoke("cubism.editor-model.scene-source.set-scene-name", copy, newName);
             core.writeWithLambdaUndo(
                     hostSceneDoc,
                     fileContent,
                     "Turboism: Duplicate Animation Scene",
                     () -> {
                         final Object createdDoc = core.sceneDocument(fileContent, copy);
-                        core.resolver.invoke(
-                                "cubism.editor-model.animation-file-content.delete-scene", fileContent, createdDoc);
+                        core.handles()
+                                .invoke(
+                                        "cubism.editor-model.animation-file-content.delete-scene",
+                                        fileContent,
+                                        createdDoc);
                     },
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.animation-file-content.add-scene", fileContent, copy, Boolean.FALSE),
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.animation-file-content.add-scene", fileContent, copy, Boolean.FALSE),
+                    () -> core.handles()
+                            .invoke(
+                                    "cubism.editor-model.animation-file-content.add-scene",
+                                    fileContent,
+                                    copy,
+                                    Boolean.FALSE),
+                    () -> core.handles()
+                            .invoke(
+                                    "cubism.editor-model.animation-file-content.add-scene",
+                                    fileContent,
+                                    copy,
+                                    Boolean.FALSE),
                     () -> hasSceneDocument(fileContent, copy));
             return scene(copy, fileContent);
         });
@@ -416,10 +433,10 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final Object sourceScene = findSceneByGuid(animation, sceneGuid);
             final Object sceneDoc = core.sceneDocument(fileContent, sourceScene);
             final List<Object> rawScenes = rawMutableList(
-                    core.resolver.invoke("cubism.editor-model.animation.raw-scenes", animation),
+                    core.handles().invoke("cubism.editor-model.animation.raw-scenes", animation),
                     "Editor animation raw scenes");
             final List<Object> sceneDocs = rawMutableList(
-                    core.resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                    core.handles().invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
                     "Editor animation scene documents");
             final int oldIndex = rawScenes.indexOf(sourceScene);
             if (oldIndex < 0) {
@@ -465,13 +482,15 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                         sceneDocs.addAll(afterDocs);
                     },
                     () -> core.list(
-                                            core.resolver.invoke("cubism.editor-model.animation.raw-scenes", animation),
+                                            core.handles()
+                                                    .invoke("cubism.editor-model.animation.raw-scenes", animation),
                                             "Editor animation raw scenes")
                                     .equals(afterScenes)
                             && core.list(
-                                            core.resolver.invoke(
-                                                    "cubism.editor-model.animation-file-content.scene-docs",
-                                                    fileContent),
+                                            core.handles()
+                                                    .invoke(
+                                                            "cubism.editor-model.animation-file-content.scene-docs",
+                                                            fileContent),
                                             "Editor animation scene documents")
                                     .equals(afterDocs));
             return null;
@@ -495,7 +514,8 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final Object sourceScene = findSceneByGuid(animation, sceneGuid);
             final Object sceneDoc = core.sceneDocument(fileContent, sourceScene);
             final List<?> currentScenes = core.list(
-                    core.resolver.invoke("cubism.editor-model.animation.scenes", animation), "Editor animation scenes");
+                    core.handles().invoke("cubism.editor-model.animation.scenes", animation),
+                    "Editor animation scenes");
             if (currentScenes.size() <= 1) {
                 throw new IllegalStateException("Cannot delete the last remaining animation scene.");
             }
@@ -504,18 +524,22 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                     hostEditDoc,
                     fileContent,
                     "Turboism: Delete Animation Scene",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.animation-file-content.add-scene",
-                            fileContent,
-                            sourceScene,
-                            Boolean.FALSE),
+                    () -> core.handles()
+                            .invoke(
+                                    "cubism.editor-model.animation-file-content.add-scene",
+                                    fileContent,
+                                    sourceScene,
+                                    Boolean.FALSE),
                     () -> {
                         final Object docToRemove = core.sceneDocument(fileContent, sourceScene);
-                        core.resolver.invoke(
-                                "cubism.editor-model.animation-file-content.delete-scene", fileContent, docToRemove);
+                        core.handles()
+                                .invoke(
+                                        "cubism.editor-model.animation-file-content.delete-scene",
+                                        fileContent,
+                                        docToRemove);
                     },
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.animation-file-content.delete-scene", fileContent, sceneDoc),
+                    () -> core.handles()
+                            .invoke("cubism.editor-model.animation-file-content.delete-scene", fileContent, sceneDoc),
                     () -> !hasSceneDocument(fileContent, sourceScene));
             return null;
         });
@@ -523,10 +547,10 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
 
     private boolean hasSceneDocument(final Object fileContent, final Object sceneSource) {
         for (Object candidate : core.list(
-                core.resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                core.handles().invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
                 "Editor animation scene documents")) {
-            if (core.resolver.isInstance("cubism.editor-model.scene-document.class", candidate)
-                    && core.resolver.invoke("cubism.editor-model.scene-document.scene-source", candidate)
+            if (core.handles().isInstance("cubism.editor-model.scene-document.class", candidate)
+                    && core.handles().invoke("cubism.editor-model.scene-document.scene-source", candidate)
                             == sceneSource) {
                 return true;
             }
@@ -536,9 +560,9 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
 
     private Object findSceneByGuid(final Object animation, final String sceneGuid) {
         for (Object candidate : core.list(
-                core.resolver.invoke("cubism.editor-model.animation.scenes", animation), "Editor animation scenes")) {
+                core.handles().invoke("cubism.editor-model.animation.scenes", animation), "Editor animation scenes")) {
             final String candidateGuid = core.guidValue(
-                    core.resolver.invoke("cubism.editor-model.scene-source.guid", candidate),
+                    core.handles().invoke("cubism.editor-model.scene-source.guid", candidate),
                     "Editor animation scene guid");
             if (sceneGuid.equals(candidateGuid)) {
                 return candidate;
@@ -549,10 +573,10 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
 
     private Object pickSurvivingSceneDocument(final Object fileContent, final Object deletedSceneDoc) {
         for (Object candidate : core.list(
-                core.resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                core.handles().invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
                 "Editor animation scene documents")) {
             if (candidate != deletedSceneDoc
-                    && core.resolver.isInstance("cubism.editor-model.scene-document.class", candidate)) {
+                    && core.handles().isInstance("cubism.editor-model.scene-document.class", candidate)) {
                 return candidate;
             }
         }
@@ -580,45 +604,45 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         core.requireInstance(
                 "cubism.editor-model.scene-source.class", sceneSource, "Editor animation scene is invalid.");
         final String name = core.text(
-                core.resolver.invoke("cubism.editor-model.scene-source.scene-name", sceneSource),
+                core.handles().invoke("cubism.editor-model.scene-source.scene-name", sceneSource),
                 "Editor animation scene name");
         final String guid = core.guidValue(
-                core.resolver.invoke("cubism.editor-model.scene-source.guid", sceneSource),
+                core.handles().invoke("cubism.editor-model.scene-source.guid", sceneSource),
                 "Editor animation scene guid");
-        final Object rawTag = core.resolver.invoke("cubism.editor-model.scene-source.tag", sceneSource);
+        final Object rawTag = core.handles().invoke("cubism.editor-model.scene-source.tag", sceneSource);
         if (rawTag != null && !(rawTag instanceof String)) {
             throw core.unavailable("Editor animation scene tag is invalid.");
         }
         final Optional<String> tag =
                 rawTag instanceof String text && !text.isBlank() ? Optional.of(text) : Optional.empty();
-        final Object rawMarkers = core.resolver.invoke("cubism.editor-model.scene-source.marker", sceneSource);
-        final Object movieInfo = core.resolver.invoke("cubism.editor-model.scene-source.movie-info", sceneSource);
+        final Object rawMarkers = core.handles().invoke("cubism.editor-model.scene-source.marker", sceneSource);
+        final Object movieInfo = core.handles().invoke("cubism.editor-model.scene-source.movie-info", sceneSource);
         core.requireInstance(
                 "cubism.editor-model.movie-info.class", movieInfo, "Editor animation scene movie info is invalid.");
         final int startFrame = core.intValue(
-                core.resolver.invoke("cubism.editor-model.movie-info.start-frame", movieInfo),
+                core.handles().invoke("cubism.editor-model.movie-info.start-frame", movieInfo),
                 "Editor animation scene start frame");
         final int durationFrames = core.intValue(
-                core.resolver.invoke("cubism.editor-model.movie-info.duration", movieInfo),
+                core.handles().invoke("cubism.editor-model.movie-info.duration", movieInfo),
                 "Editor animation scene duration");
         final double framesPerSecond = core.doubleValue(
-                core.resolver.invoke("cubism.editor-model.movie-info.fps", movieInfo), "Editor animation scene fps");
+                core.handles().invoke("cubism.editor-model.movie-info.fps", movieInfo), "Editor animation scene fps");
         final int width = core.intValue(
-                core.resolver.invoke("cubism.editor-model.movie-info.width", movieInfo),
+                core.handles().invoke("cubism.editor-model.movie-info.width", movieInfo),
                 "Editor animation scene width");
         final int height = core.intValue(
-                core.resolver.invoke("cubism.editor-model.movie-info.height", movieInfo),
+                core.handles().invoke("cubism.editor-model.movie-info.height", movieInfo),
                 "Editor animation scene height");
         final boolean loopMotion = core.flag(
-                core.resolver.invoke("cubism.editor-model.movie-info.loop-motion", movieInfo),
+                core.handles().invoke("cubism.editor-model.movie-info.loop-motion", movieInfo),
                 "Editor animation scene loop flag");
         final int workspaceStart = core.intValue(
-                core.resolver.invoke("cubism.editor-model.movie-info.workspace-start", movieInfo),
+                core.handles().invoke("cubism.editor-model.movie-info.workspace-start", movieInfo),
                 "Editor animation scene work-area start");
         final int workspaceEnd = core.intValue(
-                core.resolver.invoke("cubism.editor-model.movie-info.workspace-end", movieInfo),
+                core.handles().invoke("cubism.editor-model.movie-info.workspace-end", movieInfo),
                 "Editor animation scene work-area end");
-        final Object rootTrack = core.resolver.invoke("cubism.editor-model.scene-source.root-track", sceneSource);
+        final Object rootTrack = core.handles().invoke("cubism.editor-model.scene-source.root-track", sceneSource);
         final Map<Integer, String> markers = markers(rawMarkers);
         final List<AnimationTrack> tracks = tracks(rootTrack, sceneSource, fileContent);
         return new ProjectedScene(
@@ -667,7 +691,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 "cubism.editor-model.track-group.class", rootTrack, "Editor animation root track is invalid.");
         final List<AnimationTrack> tracks = new ArrayList<>();
         for (Object child : core.list(
-                core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
+                core.handles().invoke("cubism.editor-model.track-group.children", rootTrack),
                 "Editor animation root track children")) {
             tracks.add(track(child, sceneSource, fileContent, 1));
         }
@@ -682,40 +706,40 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         core.requireInstance(
                 "cubism.editor-model.track-source.class", trackSource, "Editor animation track is invalid.");
         final String guid = core.guidValue(
-                core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.guid", trackSource),
                 "Editor animation track guid");
         final String name = core.text(
-                core.resolver.invoke("cubism.editor-model.track-source.name", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.name", trackSource),
                 "Editor animation track name");
         final int startFrame = core.intValue(
-                core.resolver.invoke("cubism.editor-model.track-source.start", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.start", trackSource),
                 "Editor animation track start");
         final int durationFrames = core.intValue(
-                core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.duration", trackSource),
                 "Editor animation track duration");
         final boolean visible = core.flag(
-                core.resolver.invoke("cubism.editor-model.track-source.visible", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.visible", trackSource),
                 "Editor animation track visibility");
         final boolean editable = core.flag(
-                core.resolver.invoke("cubism.editor-model.track-source.editable", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.editable", trackSource),
                 "Editor animation track editability");
         final boolean muted = core.flag(
-                core.resolver.invoke("cubism.editor-model.track-source.mute", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.mute", trackSource),
                 "Editor animation track mute");
         final boolean repeat = core.flag(
-                core.resolver.invoke("cubism.editor-model.track-source.repeat", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.repeat", trackSource),
                 "Editor animation track repeat");
         final List<Integer> keyframeFrames = core.intArray(
-                core.resolver.invoke("cubism.editor-model.track-source.key-frames", trackSource),
+                core.handles().invoke("cubism.editor-model.track-source.key-frames", trackSource),
                 "Editor animation track keyframes");
         final Map<Integer, String> userDataEvents =
-                markers(core.resolver.invoke("cubism.editor-model.track-source.user-data", trackSource));
+                markers(core.handles().invoke("cubism.editor-model.track-source.user-data", trackSource));
         final AnimationTrackKind kind = trackKind(trackSource);
         final List<AnimationTrack> children;
         if (kind == AnimationTrackKind.GROUP) {
             final List<AnimationTrack> nested = new ArrayList<>();
             for (Object child : core.list(
-                    core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
+                    core.handles().invoke("cubism.editor-model.track-group.children", trackSource),
                     "Editor animation track children")) {
                 nested.add(track(child, sceneSource, fileContent, depth + 1));
             }
@@ -769,39 +793,40 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
      * that attribute so callers can address it without hardcoding a host attribute id.</p>
      */
     Optional<AnimationSceneTrackSettings> sceneTrackSettings(final Object trackSource) {
-        if (!core.resolver.isInstance("cubism.editor-model.track-scene.class", trackSource)) {
+        if (!core.handles().isInstance("cubism.editor-model.track-scene.class", trackSource)) {
             return Optional.empty();
         }
         final boolean workAreaReferenced = core.flag(
-                core.resolver.invoke("cubism.editor-model.track-scene.work-area-referenced", trackSource),
+                core.handles().invoke("cubism.editor-model.track-scene.work-area-referenced", trackSource),
                 "Editor animation scene track work-area reference flag");
         final boolean timeRemapped = core.flag(
-                core.resolver.invoke("cubism.editor-model.track-scene.time-remapped", trackSource),
+                core.handles().invoke("cubism.editor-model.track-scene.time-remapped", trackSource),
                 "Editor animation scene track time remapping flag");
         final int resourceSceneStartFrame = core.intValue(
-                core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-start-frame", trackSource),
+                core.handles().invoke("cubism.editor-model.track-scene.resource-scene-start-frame", trackSource),
                 "Editor animation scene track resource scene start frame");
         final int resourceSceneEndFrame = core.intValue(
-                core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-end-frame", trackSource),
+                core.handles().invoke("cubism.editor-model.track-scene.resource-scene-end-frame", trackSource),
                 "Editor animation scene track resource scene end frame");
         final int resourceSceneDuration = core.intValue(
-                core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-duration", trackSource),
+                core.handles().invoke("cubism.editor-model.track-scene.resource-scene-duration", trackSource),
                 "Editor animation scene track resource scene duration");
         final double timeRemapRangeMin = core.doubleValue(
-                core.resolver.invoke("cubism.editor-model.track-scene.time-remap-range-min", trackSource),
+                core.handles().invoke("cubism.editor-model.track-scene.time-remap-range-min", trackSource),
                 "Editor animation scene track time remapping range minimum");
         final double timeRemapRangeMax = core.doubleValue(
-                core.resolver.invoke("cubism.editor-model.track-scene.time-remap-range-max", trackSource),
+                core.handles().invoke("cubism.editor-model.track-scene.time-remap-range-max", trackSource),
                 "Editor animation scene track time remapping range maximum");
-        final Object rawSize = core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-size", trackSource);
+        final Object rawSize =
+                core.handles().invoke("cubism.editor-model.track-scene.resource-scene-size", trackSource);
         final AnimationSceneTrackSettings.SceneSize resourceSceneSize = rawSize == null
                 ? new AnimationSceneTrackSettings.SceneSize(0, 0)
                 : new AnimationSceneTrackSettings.SceneSize(
                         core.intValue(
-                                core.resolver.invoke("cubism.editor-model.csize.width", rawSize),
+                                core.handles().invoke("cubism.editor-model.csize.width", rawSize),
                                 "Editor animation scene track resource scene width"),
                         core.intValue(
-                                core.resolver.invoke("cubism.editor-model.csize.height", rawSize),
+                                core.handles().invoke("cubism.editor-model.csize.height", rawSize),
                                 "Editor animation scene track resource scene height"));
         return Optional.of(new AnimationSceneTrackSettings(
                 workAreaReferenced,
@@ -816,7 +841,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     }
 
     private Optional<String> timeRemapAttributeId(final Object trackSource) {
-        final Object effect = core.resolver.invoke("cubism.editor-model.track-scene.scene-track-effect", trackSource);
+        final Object effect = core.handles().invoke("cubism.editor-model.track-scene.scene-track-effect", trackSource);
         if (effect == null) {
             return Optional.empty();
         }
@@ -824,33 +849,35 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 "cubism.editor-model.effect-scene-track.class",
                 effect,
                 "Editor animation scene track time remapping effect is invalid.");
-        final Object attribute = core.resolver.invoke("cubism.editor-model.effect-scene-track.attr-frame-no", effect);
+        final Object attribute = core.handles().invoke("cubism.editor-model.effect-scene-track.attr-frame-no", effect);
         if (attribute == null) {
             return Optional.empty();
         }
         return Optional.of(core.text(
-                core.resolver.invoke(
-                        "cubism.editor-model.id.value", core.resolver.invoke("cubism.editor-model.attr.id", attribute)),
+                core.handles()
+                        .invoke(
+                                "cubism.editor-model.id.value",
+                                core.handles().invoke("cubism.editor-model.attr.id", attribute)),
                 "Editor animation scene track time remapping attribute id"));
     }
 
     private Optional<String> textContent(final Object trackSource) {
-        if (!core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)) {
+        if (!core.handles().isInstance("cubism.editor-model.track-text.class", trackSource)) {
             return Optional.empty();
         }
-        final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+        final Object textLayer = core.handles().invoke("cubism.editor-model.track-text.text-layer", trackSource);
         if (textLayer == null) {
             return Optional.empty();
         }
-        final Object rawText = core.resolver.invoke("cubism.editor-model.text-layer.text", textLayer);
+        final Object rawText = core.handles().invoke("cubism.editor-model.text-layer.text", textLayer);
         return rawText instanceof String text ? Optional.of(text) : Optional.empty();
     }
 
     Optional<AnimationTextStyle> textStyle(final Object trackSource) {
-        if (!core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)) {
+        if (!core.handles().isInstance("cubism.editor-model.track-text.class", trackSource)) {
             return Optional.empty();
         }
-        final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+        final Object textLayer = core.handles().invoke("cubism.editor-model.track-text.text-layer", trackSource);
         if (textLayer == null) {
             return Optional.empty();
         }
@@ -858,7 +885,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     }
 
     static AnimationTextStyle readTextStyle(final EditorTimelineAccessCore core, final Object textLayer) {
-        final Object rawFont = core.resolver.invoke("cubism.editor-model.text-layer.font", textLayer);
+        final Object rawFont = core.handles().invoke("cubism.editor-model.text-layer.font", textLayer);
         if (!(rawFont instanceof Font font)) {
             throw core.unavailable("Editor animation text layer font is invalid.");
         }
@@ -867,37 +894,37 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 : (font.getFamily() != null && !font.getFamily().isBlank() ? font.getFamily() : Font.SANS_SERIF);
         final int fontStyle = font.getStyle();
         final float fontSize = core.floatValue(
-                core.resolver.invoke("cubism.editor-model.text-layer.font-size", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.font-size", textLayer),
                 "Editor animation text layer font size");
         final Color fillColor = readLdColor(
                 core,
-                core.resolver.invoke("cubism.editor-model.text-layer.fill-color", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.fill-color", textLayer),
                 "Editor animation text layer fill color");
         final Color strokeColor = readLdColor(
                 core,
-                core.resolver.invoke("cubism.editor-model.text-layer.draw-color", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.draw-color", textLayer),
                 "Editor animation text layer stroke color");
         final float strokeWidth = core.floatValue(
-                core.resolver.invoke("cubism.editor-model.text-layer.stroke-width", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.stroke-width", textLayer),
                 "Editor animation text layer stroke width");
         final float lineFeed = core.floatValue(
-                core.resolver.invoke("cubism.editor-model.text-layer.line-feed", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.line-feed", textLayer),
                 "Editor animation text layer line feed");
         final boolean verticalLine = core.flag(
-                core.resolver.invoke("cubism.editor-model.text-layer.vertical-line", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.vertical-line", textLayer),
                 "Editor animation text layer vertical line");
         final int alignCode = core.intValue(
-                core.resolver.invoke("cubism.editor-model.text-layer.text-align", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.text-align", textLayer),
                 "Editor animation text layer text align");
         final AnimationTextStyle.TextAlignment textAlign = AnimationTextStyle.TextAlignment.fromHostCode(alignCode);
         final int cap = core.intValue(
-                core.resolver.invoke("cubism.editor-model.text-layer.cap", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.cap", textLayer),
                 "Editor animation text layer stroke cap");
         final int join = core.intValue(
-                core.resolver.invoke("cubism.editor-model.text-layer.join", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.join", textLayer),
                 "Editor animation text layer stroke join");
         final float miterLimit = core.floatValue(
-                core.resolver.invoke("cubism.editor-model.text-layer.miter-limit", textLayer),
+                core.handles().invoke("cubism.editor-model.text-layer.miter-limit", textLayer),
                 "Editor animation text layer miter limit");
         return new AnimationTextStyle(
                 fontName,
@@ -917,13 +944,13 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     private static Color readLdColor(final EditorTimelineAccessCore core, final Object rawColor, final String label) {
         core.requireInstance("cubism.editor-model.ld-color.class", rawColor, label + " is invalid.");
         final float r = clampUnit(
-                core.floatValue(core.resolver.invoke("cubism.editor-model.ld-color.red01", rawColor), label + " red"));
+                core.floatValue(core.handles().invoke("cubism.editor-model.ld-color.red01", rawColor), label + " red"));
         final float g = clampUnit(core.floatValue(
-                core.resolver.invoke("cubism.editor-model.ld-color.green01", rawColor), label + " green"));
+                core.handles().invoke("cubism.editor-model.ld-color.green01", rawColor), label + " green"));
         final float b = clampUnit(core.floatValue(
-                core.resolver.invoke("cubism.editor-model.ld-color.blue01", rawColor), label + " blue"));
+                core.handles().invoke("cubism.editor-model.ld-color.blue01", rawColor), label + " blue"));
         final float a = clampUnit(core.floatValue(
-                core.resolver.invoke("cubism.editor-model.ld-color.alpha01", rawColor), label + " alpha"));
+                core.handles().invoke("cubism.editor-model.ld-color.alpha01", rawColor), label + " alpha"));
         return new Color(r, g, b, a);
     }
 
@@ -935,28 +962,28 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     }
 
     private AnimationTrackKind trackKind(final Object trackSource) {
-        if (core.resolver.isInstance("cubism.editor-model.track-group.class", trackSource)) {
+        if (core.handles().isInstance("cubism.editor-model.track-group.class", trackSource)) {
             return AnimationTrackKind.GROUP;
         }
-        if (core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource)) {
+        if (core.handles().isInstance("cubism.editor-model.track-model.class", trackSource)) {
             return AnimationTrackKind.LIVE2D_MODEL;
         }
-        if (core.resolver.isInstance("cubism.editor-model.track-scene.class", trackSource)) {
+        if (core.handles().isInstance("cubism.editor-model.track-scene.class", trackSource)) {
             return AnimationTrackKind.SCENE;
         }
-        if (core.resolver.isInstance("cubism.editor-model.track-image.class", trackSource)) {
+        if (core.handles().isInstance("cubism.editor-model.track-image.class", trackSource)) {
             return AnimationTrackKind.IMAGE;
         }
-        if (core.resolver.isInstance("cubism.editor-model.track-guide-image.class", trackSource)) {
+        if (core.handles().isInstance("cubism.editor-model.track-guide-image.class", trackSource)) {
             return AnimationTrackKind.GUIDE_IMAGE;
         }
-        if (core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)) {
+        if (core.handles().isInstance("cubism.editor-model.track-text.class", trackSource)) {
             return AnimationTrackKind.TEXT;
         }
-        if (core.resolver.isInstance("cubism.editor-model.track-moc3.class", trackSource)) {
+        if (core.handles().isInstance("cubism.editor-model.track-moc3.class", trackSource)) {
             return AnimationTrackKind.MOC3;
         }
-        if (core.resolver.isInstance("cubism.editor-model.track-sound.class", trackSource)) {
+        if (core.handles().isInstance("cubism.editor-model.track-sound.class", trackSource)) {
             return AnimationTrackKind.SOUND;
         }
         return AnimationTrackKind.OTHER;
@@ -968,14 +995,14 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final String linkAlias,
             final String linkedGuidAlias,
             final String label) {
-        if (!core.resolver.isInstance(trackClassAlias, trackSource)) {
+        if (!core.handles().isInstance(trackClassAlias, trackSource)) {
             return Optional.empty();
         }
-        final Object linked = core.resolver.invoke(linkAlias, trackSource);
+        final Object linked = core.handles().invoke(linkAlias, trackSource);
         if (linked == null) {
             return Optional.empty();
         }
-        final Object rawGuid = linkedGuidAlias == null ? linked : core.resolver.invoke(linkedGuidAlias, linked);
+        final Object rawGuid = linkedGuidAlias == null ? linked : core.handles().invoke(linkedGuidAlias, linked);
         return Optional.of(core.guidValue(rawGuid, label));
     }
 
@@ -986,7 +1013,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     private List<AnimationAttribute> attributes(
             final Object trackSource, final Object sceneSource, final Object fileContent) {
         final Object effectManager =
-                core.resolver.invoke("cubism.editor-model.track-source.effect-manager", trackSource);
+                core.handles().invoke("cubism.editor-model.track-source.effect-manager", trackSource);
         if (effectManager == null) {
             return List.of();
         }
@@ -996,20 +1023,21 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 "Editor animation effect manager is invalid.");
         final List<AnimationAttribute> attributes = new ArrayList<>();
         for (Object effect : core.objectArray(
-                core.resolver.invoke("cubism.editor-model.effect-manager.effects", effectManager),
+                core.handles().invoke("cubism.editor-model.effect-manager.effects", effectManager),
                 "Editor animation effects")) {
             core.requireInstance("cubism.editor-model.effect.class", effect, "Editor animation effect is invalid.");
             final boolean parameterEffect =
-                    core.resolver.isInstance("cubism.editor-model.effect-parameter.class", effect);
+                    core.handles().isInstance("cubism.editor-model.effect-parameter.class", effect);
             final boolean partOpacityEffect =
-                    core.resolver.isInstance("cubism.editor-model.effect-parts-visible.class", effect);
+                    core.handles().isInstance("cubism.editor-model.effect-parts-visible.class", effect);
             final String effectId = core.text(
-                    core.resolver.invoke(
-                            "cubism.editor-model.id.value",
-                            core.resolver.invoke("cubism.editor-model.effect.id", effect)),
+                    core.handles()
+                            .invoke(
+                                    "cubism.editor-model.id.value",
+                                    core.handles().invoke("cubism.editor-model.effect.id", effect)),
                     "Editor animation effect id");
             for (Object attribute : core.objectArray(
-                    core.resolver.invoke("cubism.editor-model.effect.attrs", effect),
+                    core.handles().invoke("cubism.editor-model.effect.attrs", effect),
                     "Editor animation effect attributes")) {
                 attributes.add(attribute(
                         attribute,
@@ -1056,18 +1084,20 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final boolean invalidateFormAnimationOnMutation) {
         core.requireInstance("cubism.editor-model.attr.class", attribute, "Editor animation attribute is invalid.");
         final String id = core.text(
-                core.resolver.invoke(
-                        "cubism.editor-model.id.value", core.resolver.invoke("cubism.editor-model.attr.id", attribute)),
+                core.handles()
+                        .invoke(
+                                "cubism.editor-model.id.value",
+                                core.handles().invoke("cubism.editor-model.attr.id", attribute)),
                 "Editor animation attribute id");
         final String name = core.text(
-                core.resolver.invoke("cubism.editor-model.attr.name", attribute), "Editor animation attribute name");
+                core.handles().invoke("cubism.editor-model.attr.name", attribute), "Editor animation attribute name");
         final String guid = core.guidValue(
-                core.resolver.invoke("cubism.editor-model.attr.guid", attribute), "Editor animation attribute guid");
+                core.handles().invoke("cubism.editor-model.attr.guid", attribute), "Editor animation attribute guid");
         final boolean active = core.flag(
-                core.resolver.invoke("cubism.editor-model.attr.active", attribute),
+                core.handles().invoke("cubism.editor-model.attr.active", attribute),
                 "Editor animation attribute active flag");
         final boolean editable = core.flag(
-                core.resolver.invoke("cubism.editor-model.attr.editable", attribute),
+                core.handles().invoke("cubism.editor-model.attr.editable", attribute),
                 "Editor animation attribute editability");
         final AnimationAttributeKind kind = attributeKind(core, attribute);
         final Optional<ParameterId> parameterId = parameterEffect
@@ -1103,13 +1133,13 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     private static List<AnimationKeyframe> keyframes(
             final EditorTimelineAccessCore core, final Object attribute, final AnimationAttributeKind kind) {
         final int[] keyFrames = core.rawIntArray(
-                core.resolver.invoke("cubism.editor-model.attr.key-frames", attribute),
+                core.handles().invoke("cubism.editor-model.attr.key-frames", attribute),
                 "Editor animation attribute keyframes");
         final Object sequence = kind == AnimationAttributeKind.FLOAT
-                ? core.resolver.invoke("cubism.editor-model.attr-f.value-data", attribute)
+                ? core.handles().invoke("cubism.editor-model.attr-f.value-data", attribute)
                 : null;
         final boolean mutableSequence =
-                sequence != null && core.resolver.isInstance("cubism.editor-model.mutable-sequence.class", sequence);
+                sequence != null && core.handles().isInstance("cubism.editor-model.mutable-sequence.class", sequence);
         final List<AnimationKeyframe> keyframes = new ArrayList<>(keyFrames.length);
         for (int frame : keyFrames) {
             keyframes.add(keyframe(core, attribute, sequence, mutableSequence, kind, frame));
@@ -1118,13 +1148,13 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     }
 
     private static AnimationAttributeKind attributeKind(final EditorTimelineAccessCore core, final Object attribute) {
-        if (core.resolver.isInstance("cubism.editor-model.attr-f.class", attribute)) {
+        if (core.handles().isInstance("cubism.editor-model.attr-f.class", attribute)) {
             return AnimationAttributeKind.FLOAT;
         }
-        if (core.resolver.isInstance("cubism.editor-model.attr-i.class", attribute)) {
+        if (core.handles().isInstance("cubism.editor-model.attr-i.class", attribute)) {
             return AnimationAttributeKind.INTEGER;
         }
-        if (core.resolver.isInstance("cubism.editor-model.attr-pt.class", attribute)) {
+        if (core.handles().isInstance("cubism.editor-model.attr-pt.class", attribute)) {
             return AnimationAttributeKind.POINT;
         }
         return AnimationAttributeKind.OTHER;
@@ -1137,16 +1167,16 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final boolean mutableSequence,
             final AnimationAttributeKind kind,
             final int frame) {
-        final Object rawValue = core.resolver.invoke("cubism.editor-model.attr.value", attribute, frame);
+        final Object rawValue = core.handles().invoke("cubism.editor-model.attr.value", attribute, frame);
         final OptionalDouble value;
         final Optional<Point2> pointValue;
         if (kind == AnimationAttributeKind.POINT
-                && core.resolver.isInstance("cubism.editor-model.vector2.class", rawValue)) {
+                && core.handles().isInstance("cubism.editor-model.vector2.class", rawValue)) {
             value = OptionalDouble.empty();
             pointValue = Optional.of(new Point2(
-                    core.floatValue(core.resolver.invoke("cubism.editor-model.vector2.x", rawValue), "Editor point X"),
+                    core.floatValue(core.handles().invoke("cubism.editor-model.vector2.x", rawValue), "Editor point X"),
                     core.floatValue(
-                            core.resolver.invoke("cubism.editor-model.vector2.y", rawValue), "Editor point Y")));
+                            core.handles().invoke("cubism.editor-model.vector2.y", rawValue), "Editor point Y")));
         } else if (rawValue instanceof Number number) {
             value = OptionalDouble.of(number.doubleValue());
             pointValue = Optional.empty();
@@ -1159,8 +1189,8 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         final Optional<AnimationBezierHandle> outHandle;
         if (mutableSequence) {
             curveType = Optional.of(core.curveType(
-                    core.resolver.invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame)));
-            final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+                    core.handles().invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame)));
+            final Object point = core.handles().invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
             if (point == null) {
                 inHandle = Optional.empty();
                 outHandle = Optional.empty();
@@ -1168,9 +1198,9 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 core.requireInstance(
                         "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
                 inHandle = EditorTimelineProjections.bezierHandle(
-                        core, core.resolver.invoke("cubism.editor-model.bezier-point.prev", point));
+                        core, core.handles().invoke("cubism.editor-model.bezier-point.prev", point));
                 outHandle = EditorTimelineProjections.bezierHandle(
-                        core, core.resolver.invoke("cubism.editor-model.bezier-point.next", point));
+                        core, core.handles().invoke("cubism.editor-model.bezier-point.next", point));
             }
         } else {
             curveType = Optional.empty();

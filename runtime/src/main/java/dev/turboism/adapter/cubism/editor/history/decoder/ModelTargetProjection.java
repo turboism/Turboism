@@ -50,37 +50,44 @@ public final class ModelTargetProjection {
         if (source == null) {
             return Optional.empty();
         }
-        if (resolver.isExactInstance(PART_CLASS, source)) {
-            return buildTarget(resolver, source, TYPE_PART, PART_ID, PART_ID_VALUE, CONTROLLABLE_NAME);
-        }
-        final String targetType = exactNonPartType(resolver, source);
-        if (targetType != null) {
-            return buildTarget(resolver, source, targetType, CONTROLLABLE_ID, ID_VALUE, CONTROLLABLE_NAME);
-        }
-        if (isExactInstanceIfPresent(resolver, ART_PATH_BRUSH_CLASS, source)) {
-            return resolveArtPathBrush(resolver, source);
-        }
-        if (isExactInstanceIfPresent(resolver, SCENE_CLASS, source)) {
-            return resolveScene(resolver, source);
-        }
-        if (isInstanceIfPresent(resolver, TRACK_CLASS, source)) {
-            return resolveTrack(resolver, source);
-        }
-        return resolveDomain(resolver, source);
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+            if (handles.isExactInstance(PART_CLASS, source)) {
+                return buildTarget(handles, source, TYPE_PART, PART_ID, PART_ID_VALUE, CONTROLLABLE_NAME);
+            }
+            final String targetType = exactNonPartType(handles, source);
+            if (targetType != null) {
+                return buildTarget(handles, source, targetType, CONTROLLABLE_ID, ID_VALUE, CONTROLLABLE_NAME);
+            }
+            if (isExactInstanceIfPresent(handles, ART_PATH_BRUSH_CLASS, source)) {
+                return resolveArtPathBrush(handles, source);
+            }
+            if (isExactInstanceIfPresent(handles, SCENE_CLASS, source)) {
+                return resolveScene(handles, source);
+            }
+            if (isInstanceIfPresent(handles, TRACK_CLASS, source)) {
+                return resolveTrack(handles, source);
+            }
+            return resolveDomain(resolver, source);
+        });
     }
 
     /** Resolves an ArtPath brush source into an {@code ART_PATH_BRUSH} target. */
     static Optional<HistoryTarget> resolveArtPathBrush(final VerifiedMemberResolver resolver, final Object source) {
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> resolveArtPathBrush(handles, source));
+    }
+
+    private static Optional<HistoryTarget> resolveArtPathBrush(
+            final HistoryDecoderCallSites handles, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
-        final Object rawId = resolver.invoke(BRUSH_ID, source);
-        String id = rawId == null ? "" : semanticString(resolver.invoke(ID_VALUE, rawId));
+        final Object rawId = handles.invoke(BRUSH_ID, source);
+        String id = rawId == null ? "" : semanticString(handles.invoke(ID_VALUE, rawId));
         if (id.isEmpty()) {
-            final Object rawGuid = resolver.invoke(BRUSH_GUID, source);
-            id = rawGuid == null ? "" : semanticString(resolver.invoke(GUID_VALUE, rawGuid));
+            final Object rawGuid = handles.invoke(BRUSH_GUID, source);
+            id = rawGuid == null ? "" : semanticString(handles.invoke(GUID_VALUE, rawGuid));
         }
-        final String name = semanticString(resolver.invoke(BRUSH_NAME, source));
+        final String name = semanticString(handles.invoke(BRUSH_NAME, source));
         if (id.isEmpty() && name.isEmpty()) {
             return Optional.empty();
         }
@@ -92,18 +99,26 @@ public final class ModelTargetProjection {
 
     /** Resolves a scene source into a {@code SCENE} target. */
     static Optional<HistoryTarget> resolveScene(final VerifiedMemberResolver resolver, final Object source) {
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> resolveScene(handles, source));
+    }
+
+    private static Optional<HistoryTarget> resolveScene(final HistoryDecoderCallSites handles, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
-        return buildTarget(resolver, source, TYPE_SCENE, SCENE_GUID, GUID_VALUE, SCENE_NAME);
+        return buildTarget(handles, source, TYPE_SCENE, SCENE_GUID, GUID_VALUE, SCENE_NAME);
     }
 
     /** Resolves a track source into a {@code TRACK} target. */
     static Optional<HistoryTarget> resolveTrack(final VerifiedMemberResolver resolver, final Object source) {
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> resolveTrack(handles, source));
+    }
+
+    private static Optional<HistoryTarget> resolveTrack(final HistoryDecoderCallSites handles, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
-        return buildTarget(resolver, source, TYPE_TRACK, TRACK_GUID, GUID_VALUE, TRACK_NAME);
+        return buildTarget(handles, source, TYPE_TRACK, TRACK_GUID, GUID_VALUE, TRACK_NAME);
     }
 
     /** Projected domain target paired with the default property declared by its matching rule. */
@@ -149,78 +164,85 @@ public final class ModelTargetProjection {
             final VerifiedMemberResolver resolver,
             final Object source,
             final NativeHistoryDomainCatalog.TargetRule rule) {
-        String id = "";
-        String name = "";
-        if (rule.idStrategy() != NativeHistoryDomainCatalog.IdStrategy.DELEGATE_GUID_VALUE
-                && rule.nameAlias().isPresent()
-                && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
-            name = semanticString(resolver.invoke(rule.nameAlias().orElseThrow(), source));
-        }
-        switch (rule.idStrategy()) {
-            case ID_VALUE, GUID_VALUE -> {
-                if (rule.idAlias().isPresent() && rule.idValueAlias().isPresent()) {
-                    final Object rawId = resolver.invoke(rule.idAlias().orElseThrow(), source);
-                    if (rawId != null) {
-                        id = semanticString(resolver.invoke(rule.idValueAlias().orElseThrow(), rawId));
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+            String id = "";
+            String name = "";
+            if (rule.idStrategy() != NativeHistoryDomainCatalog.IdStrategy.DELEGATE_GUID_VALUE
+                    && rule.nameAlias().isPresent()
+                    && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
+                name = semanticString(handles.invoke(rule.nameAlias().orElseThrow(), source));
+            }
+            switch (rule.idStrategy()) {
+                case ID_VALUE, GUID_VALUE -> {
+                    if (rule.idAlias().isPresent() && rule.idValueAlias().isPresent()) {
+                        final Object rawId = handles.invoke(rule.idAlias().orElseThrow(), source);
+                        if (rawId != null) {
+                            id = semanticString(
+                                    handles.invoke(rule.idValueAlias().orElseThrow(), rawId));
+                        }
                     }
                 }
-            }
-            case DELEGATE_GUID_VALUE -> {
-                if (rule.ownerAlias().isPresent()) {
-                    final Object delegate = resolver.invoke(rule.ownerAlias().orElseThrow(), source);
-                    if (delegate != null) {
-                        if (rule.idAlias().isPresent() && rule.idValueAlias().isPresent()) {
-                            final Object rawId = resolver.invoke(rule.idAlias().orElseThrow(), delegate);
-                            if (rawId != null) {
-                                id = semanticString(
-                                        resolver.invoke(rule.idValueAlias().orElseThrow(), rawId));
+                case DELEGATE_GUID_VALUE -> {
+                    if (rule.ownerAlias().isPresent()) {
+                        final Object delegate = handles.invoke(rule.ownerAlias().orElseThrow(), source);
+                        if (delegate != null) {
+                            if (rule.idAlias().isPresent()
+                                    && rule.idValueAlias().isPresent()) {
+                                final Object rawId =
+                                        handles.invoke(rule.idAlias().orElseThrow(), delegate);
+                                if (rawId != null) {
+                                    id = semanticString(
+                                            handles.invoke(rule.idValueAlias().orElseThrow(), rawId));
+                                }
+                            }
+                            if (rule.nameAlias().isPresent()
+                                    && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
+                                name = semanticString(
+                                        handles.invoke(rule.nameAlias().orElseThrow(), delegate));
                             }
                         }
-                        if (rule.nameAlias().isPresent()
-                                && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
-                            name = semanticString(
-                                    resolver.invoke(rule.nameAlias().orElseThrow(), delegate));
+                    }
+                }
+                case OWNER_CONTROLLABLE -> {
+                    if (rule.ownerAlias().isPresent()) {
+                        final Object owner = handles.invoke(rule.ownerAlias().orElseThrow(), source);
+                        if (owner != null && resolver.hasAlias(CONTROLLABLE_ID) && resolver.hasAlias(ID_VALUE)) {
+                            final Object rawId = handles.invoke(CONTROLLABLE_ID, owner);
+                            if (rawId != null) {
+                                id = semanticString(handles.invoke(ID_VALUE, rawId));
+                            }
+                            if (name.isEmpty() && resolver.hasAlias(CONTROLLABLE_NAME)) {
+                                name = semanticString(handles.invoke(CONTROLLABLE_NAME, owner));
+                            }
                         }
                     }
                 }
+                case NAME_OR_FALLBACK -> id = name;
+                case SINGLETON -> id = rule.fallbackId();
             }
-            case OWNER_CONTROLLABLE -> {
-                if (rule.ownerAlias().isPresent()) {
-                    final Object owner = resolver.invoke(rule.ownerAlias().orElseThrow(), source);
-                    if (owner != null && resolver.hasAlias(CONTROLLABLE_ID) && resolver.hasAlias(ID_VALUE)) {
-                        final Object rawId = resolver.invoke(CONTROLLABLE_ID, owner);
-                        if (rawId != null) {
-                            id = semanticString(resolver.invoke(ID_VALUE, rawId));
-                        }
-                        if (name.isEmpty() && resolver.hasAlias(CONTROLLABLE_NAME)) {
-                            name = semanticString(resolver.invoke(CONTROLLABLE_NAME, owner));
-                        }
-                    }
-                }
+            if (id.isEmpty()) {
+                id = !name.isEmpty() ? name : rule.fallbackId();
             }
-            case NAME_OR_FALLBACK -> id = name;
-            case SINGLETON -> id = rule.fallbackId();
-        }
-        if (id.isEmpty()) {
-            id = !name.isEmpty() ? name : rule.fallbackId();
-        }
-        return new HistoryTarget(
-                rule.targetType(), Optional.of(id), name.isEmpty() ? Optional.empty() : Optional.of(name));
+            return new HistoryTarget(
+                    rule.targetType(), Optional.of(id), name.isEmpty() ? Optional.empty() : Optional.of(name));
+        });
     }
 
     /** Resolves a known parameter-controllable source using an explicit target type. */
     static HistoryTarget resolveTyped(
             final VerifiedMemberResolver resolver, final Object source, final String targetType) {
-        final boolean part = TYPE_PART.equals(targetType);
-        final Object rawId = resolver.invoke(part ? PART_ID : CONTROLLABLE_ID, source);
-        final Object idValue = rawId == null ? null : resolver.invoke(part ? PART_ID_VALUE : ID_VALUE, rawId);
-        final Object nameValue = resolver.invoke(CONTROLLABLE_NAME, source);
-        final String targetId = semanticString(idValue);
-        final String targetName = semanticString(nameValue);
-        return new HistoryTarget(
-                targetType,
-                targetId.isEmpty() ? Optional.empty() : Optional.of(targetId),
-                targetName.isEmpty() ? Optional.empty() : Optional.of(targetName));
+        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+            final boolean part = TYPE_PART.equals(targetType);
+            final Object rawId = handles.invoke(part ? PART_ID : CONTROLLABLE_ID, source);
+            final Object idValue = rawId == null ? null : handles.invoke(part ? PART_ID_VALUE : ID_VALUE, rawId);
+            final Object nameValue = handles.invoke(CONTROLLABLE_NAME, source);
+            final String targetId = semanticString(idValue);
+            final String targetName = semanticString(nameValue);
+            return new HistoryTarget(
+                    targetType,
+                    targetId.isEmpty() ? Optional.empty() : Optional.of(targetId),
+                    targetName.isEmpty() ? Optional.empty() : Optional.of(targetName));
+        });
     }
 
     /** Strips control characters and caps length for projected strings. */
@@ -239,56 +261,56 @@ public final class ModelTargetProjection {
                 .toString();
     }
 
-    private static String exactNonPartType(final VerifiedMemberResolver resolver, final Object source) {
-        if (resolver.isExactInstance(ART_MESH_CLASS, source)) {
+    private static String exactNonPartType(final HistoryDecoderCallSites handles, final Object source) {
+        if (handles.isExactInstance(ART_MESH_CLASS, source)) {
             return TYPE_ART_MESH;
         }
-        if (isExactInstanceIfPresent(resolver, ART_PATH_CLASS, source)) {
+        if (isExactInstanceIfPresent(handles, ART_PATH_CLASS, source)) {
             return TYPE_ART_PATH;
         }
-        if (isExactInstanceIfPresent(resolver, ALIAS_CLASS, source)) {
+        if (isExactInstanceIfPresent(handles, ALIAS_CLASS, source)) {
             return TYPE_ALIAS;
         }
-        if (resolver.isExactInstance(WARP_CLASS, source)) {
+        if (handles.isExactInstance(WARP_CLASS, source)) {
             return TYPE_WARP_DEFORMER;
         }
-        if (resolver.isExactInstance(ROTATION_CLASS, source)) {
+        if (handles.isExactInstance(ROTATION_CLASS, source)) {
             return TYPE_ROTATION_DEFORMER;
         }
-        if (resolver.isExactInstance(GLUE_CLASS, source)) {
+        if (handles.isExactInstance(GLUE_CLASS, source)) {
             return TYPE_GLUE;
         }
         return null;
     }
 
     private static boolean isExactInstanceIfPresent(
-            final VerifiedMemberResolver resolver, final String alias, final Object source) {
+            final HistoryDecoderCallSites handles, final String alias, final Object source) {
         try {
-            return resolver.isExactInstance(alias, source);
+            return handles.isExactInstance(alias, source);
         } catch (RuntimeException unavailable) {
             return false;
         }
     }
 
     private static boolean isInstanceIfPresent(
-            final VerifiedMemberResolver resolver, final String alias, final Object source) {
+            final HistoryDecoderCallSites handles, final String alias, final Object source) {
         try {
-            return resolver.isInstance(alias, source);
+            return handles.isInstance(alias, source);
         } catch (RuntimeException unavailable) {
             return false;
         }
     }
 
     private static Optional<HistoryTarget> buildTarget(
-            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
             final Object source,
             final String targetType,
             final String idAlias,
             final String idValueAlias,
             final String nameAlias) {
-        final Object rawId = resolver.invoke(idAlias, source);
-        final Object idValue = rawId == null ? null : resolver.invoke(idValueAlias, rawId);
-        final Object nameValue = resolver.invoke(nameAlias, source);
+        final Object rawId = handles.invoke(idAlias, source);
+        final Object idValue = rawId == null ? null : handles.invoke(idValueAlias, rawId);
+        final Object nameValue = handles.invoke(nameAlias, source);
         final String id = semanticString(idValue);
         final String name = semanticString(nameValue);
         if (id.isEmpty() && name.isEmpty()) {

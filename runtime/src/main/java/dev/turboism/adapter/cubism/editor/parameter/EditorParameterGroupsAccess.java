@@ -23,6 +23,7 @@ import java.util.function.BiConsumer;
 public final class EditorParameterGroupsAccess {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorParameterCallSites callSites;
     private final BiConsumer<String, Object> modelGuard;
     private final EditorParameterStructureAccess structureAccess;
 
@@ -38,6 +39,7 @@ public final class EditorParameterGroupsAccess {
             final BiConsumer<String, Object> modelGuard,
             final EditorParameterStructureAccess structureAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = EditorParameterCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.structureAccess = Objects.requireNonNull(structureAccess, "structureAccess");
     }
@@ -62,8 +64,8 @@ public final class EditorParameterGroupsAccess {
             throw new UnsupportedOperationException(
                     "Parameter-group access is unavailable without exact verified host evidence.");
         }
-        final Object root = resolver.invoke("cubism.editor-model.model-source.root-parameter-group", source);
-        if (!resolver.isInstance("cubism.editor-model.parameter-group.class", root)) {
+        final Object root = callSites.invoke("cubism.editor-model.model-source.root-parameter-group", source);
+        if (!callSites.isInstance("cubism.editor-model.parameter-group.class", root)) {
             throw unavailable("Editor root parameter group is unavailable.");
         }
         return root;
@@ -86,7 +88,7 @@ public final class EditorParameterGroupsAccess {
         }
         groups.add(new EditorParameterGroup(identity, source, model, group));
         for (Object child : children(group)) {
-            if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
+            if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
                 addGroups(identity, source, model, child, groups, identities, ids);
             }
         }
@@ -108,7 +110,7 @@ public final class EditorParameterGroupsAccess {
             }
             found |= candidate == expected;
             for (Object child : children(candidate)) {
-                if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
                     pending.addLast(child);
                 }
             }
@@ -117,7 +119,7 @@ public final class EditorParameterGroupsAccess {
     }
 
     private List<Object> children(final Object group) {
-        final Object raw = resolver.invoke("cubism.editor-model.parameter-group.children", group);
+        final Object raw = callSites.invoke("cubism.editor-model.parameter-group.children", group);
         if (!(raw instanceof List<?> children)) {
             throw unavailable("Editor parameter group children are unavailable.");
         }
@@ -125,8 +127,8 @@ public final class EditorParameterGroupsAccess {
     }
 
     private ParameterGroupId groupId(final Object group) {
-        final Object rawId = resolver.invoke("cubism.editor-model.parameter-group.id", group);
-        return new ParameterGroupId(text(resolver.invoke("cubism.editor-model.id.value", rawId)));
+        final Object rawId = callSites.invoke("cubism.editor-model.parameter-group.id", group);
+        return new ParameterGroupId(text(callSites.invoke("cubism.editor-model.id.value", rawId)));
     }
 
     private final class EditorParameterGroups implements ParameterGroups {
@@ -187,7 +189,7 @@ public final class EditorParameterGroupsAccess {
                     match = candidate;
                 }
                 for (Object child : children(candidate)) {
-                    if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                    if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
                         pending.addLast(child);
                     }
                 }
@@ -247,7 +249,7 @@ public final class EditorParameterGroupsAccess {
                 final Object candidate = pending.removeFirst();
                 if (groupId(candidate).equals(id)) return candidate;
                 for (Object child : children(candidate)) {
-                    if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                    if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
                         pending.addLast(child);
                     }
                 }
@@ -272,7 +274,7 @@ public final class EditorParameterGroupsAccess {
 
         private void current() {
             modelGuard.accept(identity, model);
-            if (!resolver.isInstance("cubism.editor-model.parameter-group.class", group)
+            if (!callSites.isInstance("cubism.editor-model.parameter-group.class", group)
                     || !treeContains(source, group)) {
                 throw unavailable("Editor parameter group is unavailable.");
             }
@@ -287,7 +289,7 @@ public final class EditorParameterGroupsAccess {
         @Override
         public Optional<String> name() {
             current();
-            final Object value = resolver.invoke("cubism.editor-model.parameter-group.name", group);
+            final Object value = callSites.invoke("cubism.editor-model.parameter-group.name", group);
             if (value == null) {
                 return Optional.empty();
             }
@@ -300,11 +302,11 @@ public final class EditorParameterGroupsAccess {
         @Override
         public Optional<ParameterGroupId> parentId() {
             current();
-            final Object parent = resolver.invoke("cubism.editor-model.parameter-group.parent", group);
+            final Object parent = callSites.invoke("cubism.editor-model.parameter-group.parent", group);
             if (parent == null) {
                 return Optional.empty();
             }
-            if (!resolver.isInstance("cubism.editor-model.parameter-group.class", parent)) {
+            if (!callSites.isInstance("cubism.editor-model.parameter-group.class", parent)) {
                 throw unavailable("Editor parent parameter group is invalid.");
             }
             return Optional.of(groupId(parent));
@@ -314,7 +316,7 @@ public final class EditorParameterGroupsAccess {
         public List<ParameterGroupId> childGroupIds() {
             current();
             return children(group).stream()
-                    .filter(child -> resolver.isInstance("cubism.editor-model.parameter-group.class", child))
+                    .filter(child -> callSites.isInstance("cubism.editor-model.parameter-group.class", child))
                     .map(EditorParameterGroupsAccess.this::groupId)
                     .toList();
         }
@@ -323,10 +325,10 @@ public final class EditorParameterGroupsAccess {
         public List<ParameterId> parameterIds() {
             current();
             return children(group).stream()
-                    .filter(child -> resolver.isInstance("cubism.editor-model.parameter-source.class", child))
-                    .map(child -> new ParameterId(text(resolver.invoke(
+                    .filter(child -> callSites.isInstance("cubism.editor-model.parameter-source.class", child))
+                    .map(child -> new ParameterId(text(callSites.invoke(
                             "cubism.editor-model.id.value",
-                            resolver.invoke("cubism.editor-model.parameter-source.id", child)))))
+                            callSites.invoke("cubism.editor-model.parameter-source.id", child)))))
                     .toList();
         }
 
@@ -335,14 +337,14 @@ public final class EditorParameterGroupsAccess {
             current();
             return children(group).stream()
                     .map(child -> {
-                        if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                        if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
                             return dev.turboism.sdk.cubism.model.ParameterGroupChild.group(groupId(child));
                         }
-                        if (resolver.isInstance("cubism.editor-model.parameter-source.class", child)) {
+                        if (callSites.isInstance("cubism.editor-model.parameter-source.class", child)) {
                             return dev.turboism.sdk.cubism.model.ParameterGroupChild.parameter(
-                                    new ParameterId(text(resolver.invoke(
+                                    new ParameterId(text(callSites.invoke(
                                             "cubism.editor-model.id.value",
-                                            resolver.invoke("cubism.editor-model.parameter-source.id", child)))));
+                                            callSites.invoke("cubism.editor-model.parameter-source.id", child)))));
                         }
                         throw unavailable("Editor parameter folder contains an unknown entry type.");
                     })

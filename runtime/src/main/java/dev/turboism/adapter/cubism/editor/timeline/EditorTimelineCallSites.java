@@ -14,6 +14,7 @@ import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 public final class EditorTimelineCallSites implements AutoCloseable {
 
     private final VerifiedCallSiteBundle bundle;
+    private final EditorTimelineDynamicCallSites dynamic;
     final VerifiedMethodCallSite attrFSetValueCurve;
     final VerifiedMethodCallSite attrSetValueAuto;
     final VerifiedMethodCallSite mutableSequenceSetCurveType;
@@ -368,8 +369,9 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite tempMotionSyncMapResetSourceListAndUpdateTargetId;
     final VerifiedMethodCallSite tempMotionSyncMapRemoveAllTemporarySources;
 
-    private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle) {
+    private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle, final VerifiedMemberResolver resolver) {
         this.bundle = bundle;
+        this.dynamic = bundle.register(EditorTimelineDynamicCallSites.bind(resolver));
         this.attrFSetValueCurve = bundle.bindOptional("cubism.editor-model.attr-f.set-value-curve");
         this.attrSetValueAuto = bundle.bindOptional("cubism.editor-model.attr.set-value-auto");
         this.mutableSequenceSetCurveType = bundle.bindOptional("cubism.editor-model.mutable-sequence.set-curve-type");
@@ -780,7 +782,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
      * @return newly bound timeline call-site bundle
      */
     public static EditorTimelineCallSites bind(final VerifiedMemberResolver resolver) {
-        return VerifiedCallSiteBundle.build(resolver, EditorTimelineCallSites::new);
+        return VerifiedCallSiteBundle.build(resolver, bundle -> new EditorTimelineCallSites(bundle, resolver));
     }
 
     VerifiedMethodCallSite attrFSetValueCurve() {
@@ -2282,6 +2284,105 @@ public final class EditorTimelineCallSites implements AutoCloseable {
                         "Unsupported fade option key alias: " + alias,
                         null);
         };
+    }
+
+    Object invoke(final String alias, final Object target) {
+        return dynamic.invoke(alias, target);
+    }
+
+    Object invoke(final String alias, final Object target, final Object arg0) {
+        return dynamic.invoke(alias, target, arg0);
+    }
+
+    Object invoke(final String alias, final Object target, final Object arg0, final Object arg1) {
+        return dynamic.invoke(alias, target, arg0, arg1);
+    }
+
+    Object invoke(final String alias, final Object target, final Object arg0, final Object arg1, final Object arg2) {
+        return dynamic.invoke(alias, target, arg0, arg1, arg2);
+    }
+
+    Object invoke(
+            final String alias,
+            final Object target,
+            final Object arg0,
+            final Object arg1,
+            final Object arg2,
+            final Object arg3) {
+        return dynamic.invoke(alias, target, arg0, arg1, arg2, arg3);
+    }
+
+    Object invoke(final String alias, final Object target, final Object... args) {
+        return dynamic.invoke(alias, target, args);
+    }
+
+    Object invokeStatic(final String alias) {
+        return dynamic.invokeStatic(alias);
+    }
+
+    Object invokeStatic(final String alias, final Object arg0) {
+        return dynamic.invokeStatic(alias, arg0);
+    }
+
+    Object invokeStatic(final String alias, final Object arg0, final Object arg1) {
+        return dynamic.invokeStatic(alias, arg0, arg1);
+    }
+
+    Object invokeStatic(final String alias, final Object arg0, final Object arg1, final Object arg2) {
+        return dynamic.invokeStatic(alias, arg0, arg1, arg2);
+    }
+
+    Object invokeStatic(
+            final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
+        return dynamic.invokeStatic(alias, arg0, arg1, arg2, arg3);
+    }
+
+    Object invokeStatic(final String alias, final Object... args) {
+        return dynamic.invokeStatic(alias, args);
+    }
+
+    Object readField(final String alias, final Object target) {
+        return dynamic.readField(alias, target);
+    }
+
+    Object readStaticField(final String alias) {
+        return dynamic.readStaticField(alias);
+    }
+
+    void writeField(final String alias, final Object target, final Object value) {
+        dynamic.writeField(alias, target, value);
+    }
+
+    boolean isInstance(final String alias, final Object value) {
+        return dynamic.isInstance(alias, value);
+    }
+
+    boolean isExactInstance(final String alias, final Object value) {
+        return dynamic.isExactInstance(alias, value);
+    }
+
+    Object construct(final String alias) {
+        return dynamic.construct(alias);
+    }
+
+    Object construct(final String alias, final Object arg0) {
+        return dynamic.construct(alias, arg0);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1) {
+        return dynamic.construct(alias, arg0, arg1);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
+        return dynamic.construct(alias, arg0, arg1, arg2);
+    }
+
+    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
+        return dynamic.construct(alias, arg0, arg1, arg2, arg3);
+    }
+
+    Object construct(final String alias, final Object... args) {
+        return dynamic.construct(alias, args);
     }
 
     @Override

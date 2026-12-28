@@ -49,7 +49,7 @@ import java.util.function.Supplier;
  * envelope: {@code beginEdit} → {@code GroupUndo.addEdit} → side effects →
  * {@code endEdit} with rollback through the native Undo path on failure.</p>
  */
-public final class EditorTextureAccess {
+public final class EditorTextureAccess implements AutoCloseable {
 
     /** Internal adapter constant for append atlas required aliases. */
     public static final Set<String> APPEND_ATLAS_REQUIRED_ALIASES =
@@ -491,5 +491,18 @@ public final class EditorTextureAccess {
         public RawImagesFromAtlasResult generateRawImagesFromTextureAtlas(final List<ArtMeshId> targets) {
             return modeAndRestoreAccess.generateRawImagesFromTextureAtlas(identity, source, model, targets);
         }
+    }
+
+    /**
+     * Releases all prebound texture call-site handles owned by this access facade.
+     */
+    @Override
+    public void close() {
+        relationAccess.closeCallSites();
+        psdCoordinator.closeCallSites();
+        atlasAppendAccess.closeCallSites();
+        registrationBindingAccess.closeCallSites();
+        libraryAccess.closeCallSites();
+        modeAndRestoreAccess.closeCallSites();
     }
 }

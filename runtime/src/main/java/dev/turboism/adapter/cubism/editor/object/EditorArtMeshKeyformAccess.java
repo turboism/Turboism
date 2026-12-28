@@ -45,6 +45,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             Optional<Color> screenColor) {}
 
     private final VerifiedMemberResolver resolver;
+    private final EditorObjectCallSites callSites;
     private final ArtMeshId id;
     private final Supplier<Object> currentSource;
     private final Object modelSource;
@@ -624,6 +625,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final Runnable requireTransaction,
             final EditorKeyformWriter writer) {
         this.resolver = Objects.requireNonNull(resolver);
+        this.callSites = EditorObjectCallSites.open(this.resolver);
         this.id = Objects.requireNonNull(id);
         this.currentSource = Objects.requireNonNull(currentSource);
         this.modelSource = modelSource;
@@ -650,6 +652,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final Runnable requireTransaction,
             final EditorKeyformWriter writer) {
         this.resolver = Objects.requireNonNull(resolver);
+        this.callSites = EditorObjectCallSites.open(this.resolver);
         this.id = Objects.requireNonNull(id);
         this.currentSource = Objects.requireNonNull(currentSource);
         this.modelSource = modelSource;
@@ -993,7 +996,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             values[i * 2] = positions.get(i).x();
             values[i * 2 + 1] = positions.get(i).y();
         }
-        resolver.invoke("cubism.editor-model.art-mesh-form.set-positions", target, values);
+        callSites.invoke("cubism.editor-model.art-mesh-form.set-positions", target, values);
     }
 
     private Form target(final ArtMeshAuthoringSnapshot snapshot) {

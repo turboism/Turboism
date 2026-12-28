@@ -118,6 +118,7 @@ final class EditorTextureRelationsAccess {
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private final VerifiedMemberResolver resolver;
+    private final EditorTextureCallSites callSites;
     private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
     /** Local observation sequence; it is not a native Cubism revision. */
@@ -128,6 +129,7 @@ final class EditorTextureRelationsAccess {
             final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
     }
@@ -154,12 +156,12 @@ final class EditorTextureRelationsAccess {
             final List<TextureSourcesSnapshot.ModelImageSource> images = new ArrayList<>();
             final List<RawTexture> raws = new ArrayList<>();
             if (!query.artMeshes().isEmpty() || !query.modelImages().isEmpty()) {
-                final Object manager = requireObject(resolver.invoke(TEXTURE_MANAGER, source), "texture manager");
+                final Object manager = requireObject(callSites.invoke(TEXTURE_MANAGER, source), "texture manager");
                 final Map<ModelImageId, Object> imageIndex = new LinkedHashMap<>();
-                for (final Object image : list(resolver.invoke(ALL_MODEL_IMAGES, manager), "model images")) {
+                for (final Object image : list(callSites.invoke(ALL_MODEL_IMAGES, manager), "model images")) {
                     requireInstance(MODEL_IMAGE_CLASS, image, "model image");
                     final ModelImageId id =
-                            new ModelImageId(guidValue(resolver.invoke(MODEL_IMAGE_GUID, image), "model image"));
+                            new ModelImageId(guidValue(callSites.invoke(MODEL_IMAGE_GUID, image), "model image"));
                     if (imageIndex.put(id, image) != null) throw unavailable("Duplicate model image identity.");
                 }
                 final Set<ModelImageId> requested = new LinkedHashSet<>(query.modelImages());
@@ -182,7 +184,7 @@ final class EditorTextureRelationsAccess {
                 for (final ModelImageId id : requested) {
                     final Object image = imageIndex.get(id);
                     if (image == null) continue;
-                    final Object env = resolver.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, image);
+                    final Object env = callSites.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, image);
                     if (env != null) requireInstance(FILTER_ENV_CLASS, env, "model image filter environment");
                     final Optional<RawImageId> raw = env == null ? Optional.empty() : readCurrentRawImage(env);
                     images.add(new TextureSourcesSnapshot.ModelImageSource(id, raw));
@@ -190,11 +192,11 @@ final class EditorTextureRelationsAccess {
                 }
                 if (!rawIds.isEmpty()) {
                     final Set<RawImageId> seen = new HashSet<>();
-                    for (final Object wrapper : list(resolver.invoke(RAW_IMAGES, manager), "raw images")) {
-                        final Object raw = requireObject(resolver.invoke(WRAPPER_IMAGE, wrapper), "raw image");
+                    for (final Object wrapper : list(callSites.invoke(RAW_IMAGES, manager), "raw images")) {
+                        final Object raw = requireObject(callSites.invoke(WRAPPER_IMAGE, wrapper), "raw image");
                         requireInstance(LAYERED_IMAGE_CLASS, raw, "raw image");
                         final RawImageId id =
-                                new RawImageId(guidValue(resolver.invoke(LAYERED_IMAGE_GUID, raw), "raw image"));
+                                new RawImageId(guidValue(callSites.invoke(LAYERED_IMAGE_GUID, raw), "raw image"));
                         if (!rawIds.contains(id)) continue;
                         if (!seen.add(id)) throw unavailable("Duplicate requested raw image identity.");
                         raws.add(immutableRawTexture(id, raw));
@@ -219,9 +221,9 @@ final class EditorTextureRelationsAccess {
         final List<ArtMeshRead> selected = new ArrayList<>();
         final Set<ArtMeshId> ids = new HashSet<>();
         final Set<Object> selectedSources = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-        for (final Object candidate : list(resolver.invoke(ALL_ART_MESH_SOURCES, source), "ArtMesh sources")) {
-            final ArtMeshId id = new ArtMeshId(
-                    stringValue(resolver.invoke(OBJECT_ID_VALUE, resolver.invoke(OBJECT_ID, candidate)), "ArtMesh ID"));
+        for (final Object candidate : list(callSites.invoke(ALL_ART_MESH_SOURCES, source), "ArtMesh sources")) {
+            final ArtMeshId id = new ArtMeshId(stringValue(
+                    callSites.invoke(OBJECT_ID_VALUE, callSites.invoke(OBJECT_ID, candidate)), "ArtMesh ID"));
             if (!requested.contains(id)) continue;
             requireInstance(ART_MESH_SOURCE_CLASS, candidate, "ArtMesh source");
             if (!ids.add(id) || !selectedSources.add(candidate)) throw unavailable("Duplicate selected ArtMesh.");
@@ -229,8 +231,8 @@ final class EditorTextureRelationsAccess {
         }
         if (selected.isEmpty()) return List.of();
         final Set<Object> matched = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-        for (final Object instance : list(resolver.invoke(ALL_ART_MESHES, model), "ArtMesh instances")) {
-            final Object candidate = resolver.invoke(ART_MESH_SOURCE, instance);
+        for (final Object instance : list(callSites.invoke(ALL_ART_MESHES, model), "ArtMesh instances")) {
+            final Object candidate = callSites.invoke(ART_MESH_SOURCE, instance);
             if (!selectedSources.contains(candidate)) continue;
             requireInstance(ART_MESH_CLASS, instance, "ArtMesh instance");
             if (!matched.add(candidate)) throw unavailable("Duplicate selected ArtMesh instance.");
@@ -244,7 +246,8 @@ final class EditorTextureRelationsAccess {
             final String identity, final Object source, final Object model) {
         modelGuard.requireCurrent(identity, model);
 
-        final Object textureManager = requireObject(resolver.invoke(TEXTURE_MANAGER, source), "Editor texture manager");
+        final Object textureManager =
+                requireObject(callSites.invoke(TEXTURE_MANAGER, source), "Editor texture manager");
         final RawRead rawRead = readRawImages(textureManager);
         final ModelImageRead modelImageRead = readModelImages(textureManager);
         final Set<String> atlasIds = readAtlasIds(textureManager);
@@ -291,26 +294,26 @@ final class EditorTextureRelationsAccess {
     private RawRead readRawImages(final Object textureManager) {
         final List<RawImageDetails> values = new ArrayList<>();
         final Map<RawImageId, RawImageDetails> byId = new LinkedHashMap<>();
-        for (final Object wrapper : list(resolver.invoke(RAW_IMAGES, textureManager), "raw image")) {
-            final Object image = requireObject(resolver.invoke(WRAPPER_IMAGE, wrapper), "raw layered image");
+        for (final Object wrapper : list(callSites.invoke(RAW_IMAGES, textureManager), "raw image")) {
+            final Object image = requireObject(callSites.invoke(WRAPPER_IMAGE, wrapper), "raw layered image");
             requireInstance(LAYERED_IMAGE_CLASS, image, "raw layered image");
-            final RawImageId id = new RawImageId(guidValue(resolver.invoke(LAYERED_IMAGE_GUID, image), "raw image"));
+            final RawImageId id = new RawImageId(guidValue(callSites.invoke(LAYERED_IMAGE_GUID, image), "raw image"));
             final RawTexture rawTexture = immutableRawTexture(id, image);
             final List<RawLayerDetails> layers =
-                    readLayers(resolver.invoke(LAYERED_IMAGE_CHILDREN, image), id, new HashSet<>());
+                    readLayers(callSites.invoke(LAYERED_IMAGE_CHILDREN, image), id, new HashSet<>());
             // CLayeredImage.psdFile is shared by the ordinary CImageResource constructor and the
             // CPsdDocument constructor. Only a non-null, typed getPsdDoc result is positive PSD
             // evidence; a reopened document with a missing psdDoc remains UNKNOWN.
-            final Object psdDocument = resolver.invoke(LAYERED_IMAGE_PSD_DOC, image);
+            final Object psdDocument = callSites.invoke(LAYERED_IMAGE_PSD_DOC, image);
             final RawImageDetails.SourceKind sourceKind =
                     psdDocument != null ? RawImageDetails.SourceKind.PSD : RawImageDetails.SourceKind.UNKNOWN;
             final RawImageDetails details = new RawImageDetails(
                     rawTexture,
                     sourceKind,
                     layers,
-                    booleanValue(resolver.invoke(WRAPPER_REPLACED, wrapper), "raw image replaced"),
-                    optionalString(resolver.invoke(WRAPPER_IMPORT_TIME, wrapper), "raw image import time"),
-                    optionalString(resolver.invoke(WRAPPER_MODIFIED_TIME, wrapper), "raw image modified time"),
+                    booleanValue(callSites.invoke(WRAPPER_REPLACED, wrapper), "raw image replaced"),
+                    optionalString(callSites.invoke(WRAPPER_IMPORT_TIME, wrapper), "raw image import time"),
+                    optionalString(callSites.invoke(WRAPPER_MODIFIED_TIME, wrapper), "raw image modified time"),
                     Optional.empty());
             if (byId.put(id, details) != null) {
                 throw unavailable("Editor raw image identifiers are not unique.");
@@ -321,9 +324,9 @@ final class EditorTextureRelationsAccess {
     }
 
     private RawTexture immutableRawTexture(final RawImageId id, final Object image) {
-        final String name = stringValue(resolver.invoke(LAYERED_IMAGE_NAME, image), "raw image name");
-        final int width = dimension(resolver.invoke(LAYERED_IMAGE_WIDTH, image), "raw image width");
-        final int height = dimension(resolver.invoke(LAYERED_IMAGE_HEIGHT, image), "raw image height");
+        final String name = stringValue(callSites.invoke(LAYERED_IMAGE_NAME, image), "raw image name");
+        final int width = dimension(callSites.invoke(LAYERED_IMAGE_WIDTH, image), "raw image width");
+        final int height = dimension(callSites.invoke(LAYERED_IMAGE_HEIGHT, image), "raw image height");
         return new RawTexture() {
             @Override
             public RawImageId id() {
@@ -352,15 +355,15 @@ final class EditorTextureRelationsAccess {
         final List<RawLayerDetails> values = new ArrayList<>();
         for (final Object entry : list(rawEntries, "raw layer")) {
             requireInstance(LAYER_ENTRY_CLASS, entry, "raw layer entry");
-            final String idValue = guidValue(resolver.invoke(LAYER_ENTRY_GUID, entry), "raw layer");
+            final String idValue = guidValue(callSites.invoke(LAYER_ENTRY_GUID, entry), "raw layer");
             if (!seenIds.add(idValue)) {
                 throw unavailable("Editor raw layer identifiers are not unique within a raw image.");
             }
             final RawLayerDetails.EntryKind kind;
             final List<RawLayerDetails> children;
-            if (resolver.isInstance(LAYER_GROUP_CLASS, entry)) {
+            if (callSites.isInstance(LAYER_GROUP_CLASS, entry)) {
                 kind = RawLayerDetails.EntryKind.GROUP;
-                children = readLayers(resolver.invoke(LAYER_GROUP_CHILDREN, entry), ownerRawImageId, seenIds);
+                children = readLayers(callSites.invoke(LAYER_GROUP_CHILDREN, entry), ownerRawImageId, seenIds);
             } else {
                 kind = RawLayerDetails.EntryKind.PIXEL;
                 children = List.of();
@@ -369,7 +372,7 @@ final class EditorTextureRelationsAccess {
                     new RawLayerId(idValue),
                     ownerRawImageId,
                     kind,
-                    stringValue(resolver.invoke(LAYER_ENTRY_NAME, entry), "raw layer name"),
+                    stringValue(callSites.invoke(LAYER_ENTRY_NAME, entry), "raw layer name"),
                     Optional.empty(),
                     children));
         }
@@ -380,10 +383,10 @@ final class EditorTextureRelationsAccess {
         final List<ModelImageData> values = new ArrayList<>();
         final Map<ModelImageId, ModelImageData> byId = new LinkedHashMap<>();
         final IdentityHashMap<Object, ModelImageData> byHost = new IdentityHashMap<>();
-        for (final Object image : list(resolver.invoke(ALL_MODEL_IMAGES, textureManager), "model image")) {
+        for (final Object image : list(callSites.invoke(ALL_MODEL_IMAGES, textureManager), "model image")) {
             requireInstance(MODEL_IMAGE_CLASS, image, "model image");
             final ModelImageId id =
-                    new ModelImageId(guidValue(resolver.invoke(MODEL_IMAGE_GUID, image), "model image"));
+                    new ModelImageId(guidValue(callSites.invoke(MODEL_IMAGE_GUID, image), "model image"));
             final ModelImageEntry entry = immutableModelImageEntry(id, image);
             final ModelImageData data = new ModelImageData(image, id, entry);
             if (byId.put(id, data) != null || byHost.put(image, data) != null) {
@@ -395,9 +398,9 @@ final class EditorTextureRelationsAccess {
     }
 
     private ModelImageEntry immutableModelImageEntry(final ModelImageId id, final Object image) {
-        final String name = stringValue(resolver.invoke(MODEL_IMAGE_NAME, image), "model image name");
-        final int width = dimension(resolver.invoke(MODEL_IMAGE_WIDTH, image), "model image width");
-        final int height = dimension(resolver.invoke(MODEL_IMAGE_HEIGHT, image), "model image height");
+        final String name = stringValue(callSites.invoke(MODEL_IMAGE_NAME, image), "model image name");
+        final int width = dimension(callSites.invoke(MODEL_IMAGE_WIDTH, image), "model image width");
+        final int height = dimension(callSites.invoke(MODEL_IMAGE_HEIGHT, image), "model image height");
         return new ModelImageEntry() {
             @Override
             public ModelImageId id() {
@@ -423,9 +426,9 @@ final class EditorTextureRelationsAccess {
 
     private Set<String> readAtlasIds(final Object textureManager) {
         final Set<String> ids = new LinkedHashSet<>();
-        for (final Object atlas : list(resolver.invoke(TEXTURE_ATLASES, textureManager), "texture atlas")) {
+        for (final Object atlas : list(callSites.invoke(TEXTURE_ATLASES, textureManager), "texture atlas")) {
             requireInstance(ATLAS_CLASS, atlas, "texture atlas");
-            final String id = guidValue(resolver.invoke(ATLAS_GUID, atlas), "texture atlas");
+            final String id = guidValue(callSites.invoke(ATLAS_GUID, atlas), "texture atlas");
             if (!ids.add(id)) {
                 throw unavailable("Editor texture atlas identifiers are not unique.");
             }
@@ -436,20 +439,20 @@ final class EditorTextureRelationsAccess {
     private List<ModelImageGroupRelation> readGroups(final Object textureManager, final ModelImageRead modelImages) {
         final Set<Object> usableGroups = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         for (final Object group :
-                list(resolver.invoke(ART_MESH_USABLE_GROUPS, textureManager), "art-mesh-usable model image group")) {
+                list(callSites.invoke(ART_MESH_USABLE_GROUPS, textureManager), "art-mesh-usable model image group")) {
             requireInstance(GROUP_CLASS, group, "art-mesh-usable model image group");
             usableGroups.add(group);
         }
 
         final List<ModelImageGroupRelation> values = new ArrayList<>();
-        for (final Object group : list(resolver.invoke(MODEL_IMAGE_GROUPS, textureManager), "model image group")) {
+        for (final Object group : list(callSites.invoke(MODEL_IMAGE_GROUPS, textureManager), "model image group")) {
             requireInstance(GROUP_CLASS, group, "model image group");
-            final String groupName = stringValue(resolver.invoke(GROUP_NAME, group), "model image group name");
-            final Object rawMemo = resolver.invoke(GROUP_MEMO, group);
+            final String groupName = stringValue(callSites.invoke(GROUP_NAME, group), "model image group name");
+            final Object rawMemo = callSites.invoke(GROUP_MEMO, group);
             final String memo = rawMemo == null ? "" : stringValue(rawMemo, "model image group memo");
             final List<ModelImageEntry> entries = new ArrayList<>();
             final List<ModelImageId> modelImageIds = new ArrayList<>();
-            for (final Object image : list(resolver.invoke(GROUP_IMAGES, group), "model image group images")) {
+            for (final Object image : list(callSites.invoke(GROUP_IMAGES, group), "model image group images")) {
                 final ModelImageData data = modelImageData(image, modelImages);
                 entries.add(data.entry);
                 modelImageIds.add(data.id);
@@ -473,19 +476,19 @@ final class EditorTextureRelationsAccess {
             values.add(new ModelImageGroupRelation(
                     groupValue,
                     modelImageIds,
-                    rawImageIds(resolver.invoke(GROUP_LINKED_RAW, group), "model image group linked raw images"),
+                    rawImageIds(callSites.invoke(GROUP_LINKED_RAW, group), "model image group linked raw images"),
                     Optional.of(usableGroups.contains(group))));
         }
         return List.copyOf(values);
     }
 
     private List<ArtMeshRead> readArtMeshes(final Object source, final Object model) {
-        final List<?> sources = list(resolver.invoke(ALL_ART_MESH_SOURCES, source), "ArtMesh source");
-        final List<?> instances = list(resolver.invoke(ALL_ART_MESHES, model), "ArtMesh instance");
+        final List<?> sources = list(callSites.invoke(ALL_ART_MESH_SOURCES, source), "ArtMesh source");
+        final List<?> instances = list(callSites.invoke(ALL_ART_MESHES, model), "ArtMesh instance");
         final IdentityHashMap<Object, Object> instanceBySource = new IdentityHashMap<>();
         for (final Object instance : instances) {
             requireInstance(ART_MESH_CLASS, instance, "ArtMesh instance");
-            final Object objectSource = resolver.invoke(ART_MESH_SOURCE, instance);
+            final Object objectSource = callSites.invoke(ART_MESH_SOURCE, instance);
             requireInstance(ART_MESH_SOURCE_CLASS, objectSource, "ArtMesh source");
             if (!containsIdentity(sources, objectSource) || instanceBySource.put(objectSource, instance) != null) {
                 throw unavailable("Editor ArtMesh source/instance binding is invalid.");
@@ -500,7 +503,7 @@ final class EditorTextureRelationsAccess {
                 throw unavailable("Editor ArtMesh source has no active instance.");
             }
             final String id = stringValue(
-                    resolver.invoke(OBJECT_ID_VALUE, resolver.invoke(OBJECT_ID, objectSource)), "ArtMesh ID");
+                    callSites.invoke(OBJECT_ID_VALUE, callSites.invoke(OBJECT_ID, objectSource)), "ArtMesh ID");
             if (!ids.add(id)) {
                 throw unavailable("Editor ArtMesh identifiers are not unique.");
             }
@@ -518,12 +521,12 @@ final class EditorTextureRelationsAccess {
             final Set<String> atlasIds,
             final Map<ModelImageId, LinkedHashSet<ArtMeshId>> users) {
         final Object extension =
-                resolver.invoke("cubism.editor-model.art-mesh-source.texture-input-extension", mesh.source);
+                callSites.invoke("cubism.editor-model.art-mesh-source.texture-input-extension", mesh.source);
         if (extension == null) {
             return new ArtMeshTextureInputs(mesh.id, List.of(), OptionalInt.empty());
         }
         requireInstance(EXTENSION_CLASS, extension, "ArtMesh texture-input extension");
-        final List<?> inputs = list(resolver.invoke(EXTENSION_INPUTS, extension), "ArtMesh texture input");
+        final List<?> inputs = list(callSites.invoke(EXTENSION_INPUTS, extension), "ArtMesh texture input");
         final List<TextureInputBinding> values = new ArrayList<>(inputs.size());
         final IdentityHashMap<Object, Integer> indices = new IdentityHashMap<>();
         for (int index = 0; index < inputs.size(); index++) {
@@ -537,7 +540,7 @@ final class EditorTextureRelationsAccess {
                 }
             });
         }
-        final Object current = resolver.invoke(EXTENSION_CURRENT, extension);
+        final Object current = callSites.invoke(EXTENSION_CURRENT, extension);
         final OptionalInt currentIndex;
         if (current == null) {
             currentIndex = OptionalInt.empty();
@@ -553,8 +556,8 @@ final class EditorTextureRelationsAccess {
 
     private TextureInputBinding textureInput(
             final Object input, final Set<ModelImageId> modelImages, final Set<String> atlasIds) {
-        if (resolver.isInstance(MODEL_INPUT_CLASS, input)) {
-            final Object guid = resolver.invoke(MODEL_INPUT_GUID, input);
+        if (callSites.isInstance(MODEL_INPUT_CLASS, input)) {
+            final Object guid = callSites.invoke(MODEL_INPUT_GUID, input);
             if (guid == null) {
                 return TextureInputBinding.modelImage(null, TextureInputBinding.ResolutionState.UNAVAILABLE);
             }
@@ -565,8 +568,8 @@ final class EditorTextureRelationsAccess {
                             ? TextureInputBinding.ResolutionState.RESOLVED
                             : TextureInputBinding.ResolutionState.UNAVAILABLE);
         }
-        if (resolver.isInstance(ATLAS_INPUT_CLASS, input)) {
-            final Object guid = resolver.invoke(ATLAS_INPUT_GUID, input);
+        if (callSites.isInstance(ATLAS_INPUT_CLASS, input)) {
+            final Object guid = callSites.invoke(ATLAS_INPUT_GUID, input);
             if (guid == null) {
                 return TextureInputBinding.atlas(null, TextureInputBinding.ResolutionState.UNAVAILABLE);
             }
@@ -583,8 +586,8 @@ final class EditorTextureRelationsAccess {
     private ModelImageRelation readModelImageRelation(
             final ModelImageData image, final Set<ArtMeshId> usingArtMeshIds) {
         final List<RawImageId> linkedRawImageIds =
-                rawImageIds(resolver.invoke(MODEL_IMAGE_LINKED_RAW, image.host), "model image linked raw images");
-        final Object filterEnv = resolver.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, image.host);
+                rawImageIds(callSites.invoke(MODEL_IMAGE_LINKED_RAW, image.host), "model image linked raw images");
+        final Object filterEnv = callSites.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, image.host);
         final Optional<RawImageId> currentRawImageId;
         final Map<RawImageId, List<RawLayerBinding>> inputsByRawImage;
         if (filterEnv == null) {
@@ -606,11 +609,11 @@ final class EditorTextureRelationsAccess {
 
     private Optional<RawImageId> readCurrentRawImage(final Object filterEnv) {
         final boolean hasCurrent =
-                booleanValue(resolver.invoke(FILTER_ENV_HAS_CURRENT, filterEnv), "model image current raw-image flag");
+                booleanValue(callSites.invoke(FILTER_ENV_HAS_CURRENT, filterEnv), "model image current raw-image flag");
         if (!hasCurrent) {
             return Optional.empty();
         }
-        final Object guid = resolver.invoke(FILTER_ENV_CURRENT, filterEnv);
+        final Object guid = callSites.invoke(FILTER_ENV_CURRENT, filterEnv);
         return guid == null
                 ? Optional.empty()
                 : Optional.of(new RawImageId(guidValue(guid, "model image current raw image")));
@@ -618,13 +621,13 @@ final class EditorTextureRelationsAccess {
 
     private Map<RawImageId, List<RawLayerBinding>> readLayerInputs(final Object filterEnv) {
         final boolean hasLayerInputData =
-                booleanValue(resolver.invoke(FILTER_ENV_HAS_LAYER_INPUT, filterEnv), "model image layer-input flag");
+                booleanValue(callSites.invoke(FILTER_ENV_HAS_LAYER_INPUT, filterEnv), "model image layer-input flag");
         if (!hasLayerInputData) {
             return Map.of();
         }
-        final Object selectorMap = resolver.invoke(FILTER_ENV_LAYER_INPUT, filterEnv);
+        final Object selectorMap = callSites.invoke(FILTER_ENV_LAYER_INPUT, filterEnv);
         requireInstance(SELECTOR_MAP_CLASS, selectorMap, "model image layer selector map");
-        final Object rawMap = resolver.invoke(SELECTOR_MAP_IMAGE_INPUTS, selectorMap);
+        final Object rawMap = callSites.invoke(SELECTOR_MAP_IMAGE_INPUTS, selectorMap);
         if (!(rawMap instanceof Map<?, ?> map)) {
             throw unavailable("Model image layer selector map is not a map.");
         }
@@ -636,16 +639,16 @@ final class EditorTextureRelationsAccess {
             for (int inputOrder = 0; inputOrder < layerInputs.size(); inputOrder++) {
                 final Object layerInput = layerInputs.get(inputOrder);
                 requireInstance(LAYER_INPUT_CLASS, layerInput, "model image layer input");
-                final Object layer = resolver.invoke(LAYER_INPUT_LAYER, layerInput);
+                final Object layer = callSites.invoke(LAYER_INPUT_LAYER, layerInput);
                 requireInstance(LAYER_ENTRY_CLASS, layer, "model image layer entry");
                 final RawLayerId rawLayerId =
-                        new RawLayerId(guidValue(resolver.invoke(LAYER_ENTRY_GUID, layer), "model image raw layer"));
+                        new RawLayerId(guidValue(callSites.invoke(LAYER_ENTRY_GUID, layer), "model image raw layer"));
                 bindings.add(new RawLayerBinding(
                         rawImageId,
                         rawLayerId,
                         inputOrder,
-                        detailAvailability(resolver.invoke(LAYER_INPUT_AFFINE, layerInput)),
-                        detailAvailability(resolver.invoke(LAYER_INPUT_CLIPPING, layerInput))));
+                        detailAvailability(callSites.invoke(LAYER_INPUT_AFFINE, layerInput)),
+                        detailAvailability(callSites.invoke(LAYER_INPUT_CLIPPING, layerInput))));
             }
             if (values.put(rawImageId, List.copyOf(bindings)) != null) {
                 throw unavailable("Model image layer selector map repeats a raw image identifier.");
@@ -667,7 +670,7 @@ final class EditorTextureRelationsAccess {
         }
         requireInstance(MODEL_IMAGE_CLASS, image, "model image group member");
         final ModelImageId id =
-                new ModelImageId(guidValue(resolver.invoke(MODEL_IMAGE_GUID, image), "model image group member"));
+                new ModelImageId(guidValue(callSites.invoke(MODEL_IMAGE_GUID, image), "model image group member"));
         final ModelImageData byId = modelImages.byId.get(id);
         if (byId == null) {
             throw unavailable("Model image group references an unenumerated model image.");
@@ -684,7 +687,7 @@ final class EditorTextureRelationsAccess {
     }
 
     private void requireInstance(final String alias, final Object value, final String label) {
-        if (!resolver.isInstance(alias, value)) {
+        if (!callSites.isInstance(alias, value)) {
             throw unavailable("" + label + " has an invalid verified host type.");
         }
     }
@@ -698,7 +701,7 @@ final class EditorTextureRelationsAccess {
 
     private String guidValue(final Object guid, final String label) {
         final Object value = requireObject(guid, label + " GUID");
-        final Object raw = resolver.invoke(GUID_VALUE, value);
+        final Object raw = callSites.invoke(GUID_VALUE, value);
         if (!(raw instanceof String text) || text.isBlank()) {
             throw unavailable(label + " GUID is invalid.");
         }
@@ -760,4 +763,8 @@ final class EditorTextureRelationsAccess {
     private record ModelImageData(Object host, ModelImageId id, ModelImageEntry entry) {}
 
     private record ArtMeshRead(Object source, ArtMeshId id) {}
+
+    void closeCallSites() {
+        callSites.close();
+    }
 }
