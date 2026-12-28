@@ -117,6 +117,14 @@ class PythonConstantExceptionEntry:
 
 
 @dataclass(frozen=True)
+class PythonNarrowingExceptionEntry:
+    """One audited Python SDK surface narrowing exception (e.g. moving misplaced base methods)."""
+
+    symbol: str
+    rationale: str
+
+
+@dataclass(frozen=True)
 class CompatPolicy:
     """Parsed versioned SDK compatibility governance policy (``sdk/api-contracts/compat-policy.json``)."""
 
@@ -126,6 +134,7 @@ class CompatPolicy:
     cubism_narrowing_exceptions: tuple[CubismNarrowingExceptionEntry, ...] = ()
     python_stub_exceptions: tuple[PythonStubExceptionEntry, ...] = ()
     python_constant_exceptions: tuple[PythonConstantExceptionEntry, ...] = ()
+    python_narrowing_exceptions: tuple[PythonNarrowingExceptionEntry, ...] = ()
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.extensible_sealed_types)
@@ -146,6 +155,9 @@ class CompatPolicy:
 
     def is_python_constant_exception(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.python_constant_exceptions)
+
+    def is_python_narrowing_exception(self, symbol: str) -> bool:
+        return any(entry.symbol == symbol for entry in self.python_narrowing_exceptions)
 
 
 def _is_well_formed_cubism_version(version: str) -> bool:
@@ -224,6 +236,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         "cubism_narrowing_exceptions",
         "python_stub_exceptions",
         "python_constant_exceptions",
+        "python_narrowing_exceptions",
     }
     unknown_root = sorted(set(data.keys()) - allowed_root_keys)
     if unknown_root:
@@ -425,6 +438,15 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
             PythonConstantExceptionEntry(symbol=symbol, rationale=rationale.strip())
         )
 
+    raw_py_narrowing_pairs, _ = _parse_sealed_policy_entries(
+        data.get("python_narrowing_exceptions", []),
+        field_name="python_narrowing_exceptions",
+    )
+    py_narrowing_entries = [
+        PythonNarrowingExceptionEntry(symbol=symbol, rationale=rationale)
+        for symbol, rationale in raw_py_narrowing_pairs
+    ]
+
     return CompatPolicy(
         schema_version=schema_version,
         extensible_sealed_types=tuple(sealed_entries),
@@ -432,6 +454,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         cubism_narrowing_exceptions=tuple(narrowing_entries),
         python_stub_exceptions=tuple(py_stub_entries),
         python_constant_exceptions=tuple(py_const_entries),
+        python_narrowing_exceptions=tuple(py_narrowing_entries),
     )
 
 

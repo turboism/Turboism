@@ -4060,6 +4060,158 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
             self.assertNotEqual(rc, 0)
             self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", err.getvalue())
 
+    def test_python_transitive_base_class_and_narrowing_exceptions(self) -> None:
+        baseline = {
+            "format": "turboism.python-sdk-api-surface",
+            "schemaVersion": 3,
+            "modules": {
+                "turboism._runtime": {
+                    "exports": ["SdkObject"],
+                    "classes": {
+                        "SdkObject": {
+                            "bases": [],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {
+                                "close": [
+                                    {
+                                        "is_async": False,
+                                        "kind": "method",
+                                        "params": [],
+                                        "return_annotation": "None",
+                                    }
+                                ],
+                                "__enter__": [
+                                    {
+                                        "is_async": False,
+                                        "kind": "method",
+                                        "params": [],
+                                        "return_annotation": "Any",
+                                    }
+                                ],
+                            },
+                        }
+                    },
+                    "functions": {},
+                    "constants": {},
+                },
+                "turboism.plugin": {
+                    "exports": ["Registration"],
+                    "classes": {
+                        "Registration": {
+                            "bases": ["SdkObject"],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {},
+                        }
+                    },
+                    "functions": {},
+                    "constants": {},
+                },
+            },
+            "stub_divergences": [],
+        }
+        current = {
+            "format": "turboism.python-sdk-api-surface",
+            "schemaVersion": 3,
+            "modules": {
+                "turboism._runtime": {
+                    "exports": ["ClosableSdkObject", "SdkObject"],
+                    "classes": {
+                        "SdkObject": {
+                            "bases": [],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {},
+                        },
+                        "ClosableSdkObject": {
+                            "bases": ["SdkObject"],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {
+                                "close": [
+                                    {
+                                        "is_async": False,
+                                        "kind": "method",
+                                        "params": [],
+                                        "return_annotation": "None",
+                                    }
+                                ],
+                                "__enter__": [
+                                    {
+                                        "is_async": False,
+                                        "kind": "method",
+                                        "params": [],
+                                        "return_annotation": "_TClosable",
+                                    }
+                                ],
+                            },
+                        },
+                    },
+                    "functions": {},
+                    "constants": {},
+                },
+                "turboism.plugin": {
+                    "exports": ["Registration"],
+                    "classes": {
+                        "Registration": {
+                            "bases": ["ClosableSdkObject"],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {},
+                        }
+                    },
+                    "functions": {},
+                    "constants": {},
+                },
+            },
+            "stub_divergences": [],
+        }
+
+        # Without policy: transitive base ClosableSdkObject(SdkObject) passes, only removed methods fail.
+        violations_no_policy = check_python_compatibility(baseline, current)
+        self.assertEqual(
+            sorted((v.code, v.symbol) for v in violations_no_policy),
+            [
+                ("PY_METHOD_REMOVED", "turboism._runtime.SdkObject.__enter__"),
+                ("PY_METHOD_REMOVED", "turboism._runtime.SdkObject.close"),
+            ],
+        )
+
+        # With audited python_narrowing_exceptions: check passes and policy validation passes.
+        policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_narrowing_exceptions": [
+                    {
+                        "symbol": "turboism._runtime.SdkObject.close",
+                        "rationale": "Moved to ClosableSdkObject.",
+                    },
+                    {
+                        "symbol": "turboism._runtime.SdkObject.__enter__",
+                        "rationale": "Moved to ClosableSdkObject.",
+                    },
+                ],
+            }
+        )
+        self.assertEqual(
+            check_python_compatibility(baseline, current, compat_policy=policy),
+            [],
+        )
+        self.assertEqual(validate_python_compat_policy(policy, current), [])
+
+        # Stale narrowing exception (method still exists on target class) is rejected.
+        stale_violations = validate_python_compat_policy(policy, baseline)
+        self.assertEqual(
+            sorted((v.code, v.symbol) for v in stale_violations),
+            [
+                ("PY_COMPAT_POLICY_INVALID", "turboism._runtime.SdkObject.__enter__"),
+                ("PY_COMPAT_POLICY_INVALID", "turboism._runtime.SdkObject.close"),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
