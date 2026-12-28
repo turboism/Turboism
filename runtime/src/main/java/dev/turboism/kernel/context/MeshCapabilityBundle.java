@@ -117,7 +117,9 @@ record MeshCapabilityBundle(
                         hostAccess.mirrorRelations(),
                         scope,
                         dependencies.eventBroker(),
-                        mirrorEventOwner);
+                        mirrorEventOwner,
+                        hostAccess.editorObjectLifecycle().semantic(),
+                        hostAccess.mirrorRelationLifecycleEvents());
         final ModelingGuideService modelingGuideService = gate(
                 ModelingGuideService.class,
                 new RuntimeModelingGuideService(),
