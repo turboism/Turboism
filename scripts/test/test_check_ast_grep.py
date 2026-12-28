@@ -422,7 +422,7 @@ class RuntimeStringAliasDispatchRatchetTest(unittest.TestCase):
             "package dev.turboism.demo;\n"
             "class Sample {\n"
             '    String s = "resolver.invoke(\\"a\\", b)";\n'
-            "    // resolver.construct(\"a\")\n"
+            '    // resolver.construct("a")\n'
             "    void run() {\n"
             '        resolver.invoke("a", this);\n'
             '        core.resolver.construct("b");\n'
@@ -458,8 +458,7 @@ class RuntimeStringAliasDispatchRatchetTest(unittest.TestCase):
     def test_dropped_below_ratchet_requires_tightening(self):
         self._write(
             "runtime/src/main/java/dev/turboism/demo/Clean.java",
-            "package dev.turboism.demo;\n"
-            "class Clean {}\n",
+            "package dev.turboism.demo;\nclass Clean {}\n",
         )
         self._write_manifest({"dev.turboism.demo": 3})
         errors = self.mod.check_string_alias_dispatch_ratchet(self.tempdir)
