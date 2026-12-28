@@ -62,6 +62,7 @@ import java.lang.ref.Cleaner;
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -184,6 +185,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final Set<String> RESERVED_WIRE_TAGS = Set.of(
             "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream",
             "$p");
+    private static final ClassValue<Boolean> ENUM_SERIALIZE_AS_HANDLE = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(final Class<?> declaringClass) {
+            return computeSerializeEnumAsHandle(declaringClass);
+        }
+    };
 
     private final String ownerId;
     private final PluginContext effectiveContext;
@@ -3038,7 +3045,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (javaValue instanceof Class<?> cls) {
             return Map.of("$cls", cls.getName());
         }
-        if (javaValue instanceof Enum<?> e && !isUnavailableSentinel(javaValue)) {
+        if (javaValue instanceof Enum<?> e && !shouldSerializeEnumAsHandle(e)) {
             return Map.of("$e", e.getDeclaringClass().getName(), "v", e.name());
         }
         if (javaValue instanceof byte[] bytes) {
@@ -4264,9 +4271,33 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return GatewayPermissionPolicy.primarySdkTypeName(concreteClass);
     }
 
-    private static boolean isUnavailableSentinel(final Object service) {
-        return service instanceof Enum<?> e
-                && "Unavailable".equals(e.getDeclaringClass().getSimpleName());
+    static boolean isUnavailableSentinel(final Object service) {
+        if (!(service instanceof Enum<?> e)) {
+            return false;
+        }
+        final Class<?> declaringClass = e.getDeclaringClass();
+        final String simpleName = declaringClass.getSimpleName();
+        if ("Unavailable".equals(simpleName)) {
+            return true;
+        }
+        return simpleName.startsWith("Unavailable")
+                && !collectPublicSdkTypes(declaringClass).isEmpty();
+    }
+
+    static boolean shouldSerializeEnumAsHandle(final Enum<?> e) {
+        if (e == null) {
+            return false;
+        }
+        return isUnavailableSentinel(e) || ENUM_SERIALIZE_AS_HANDLE.get(e.getDeclaringClass());
+    }
+
+    private static boolean computeSerializeEnumAsHandle(final Class<?> declaringClass) {
+        final List<Class<?>> publicSdkTypes = collectPublicSdkTypes(declaringClass);
+        if (publicSdkTypes.isEmpty()) {
+            return false;
+        }
+        return !Modifier.isPublic(declaringClass.getModifiers())
+                || !declaringClass.getName().startsWith("dev.turboism.sdk.");
     }
 
     private Map<String, Object> issueHostPathEnvelope(final Path path) {
