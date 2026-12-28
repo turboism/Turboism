@@ -13441,6 +13441,24 @@
         "template": 2
       }
     ],
+    "cubism.editor-history.manager.create-group-undo-for-all-history": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-history.manager.current-pos-field": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-history.manager.enabled-field": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
     "cubism.editor-history.manager.redo": [
       {
         "versions": "5.0.00-5.3.05",
@@ -16109,6 +16127,24 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 2
+      }
+    ],
+    "cubism.editor-model.parameter-operation.clear-selection": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-operation.select-row": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-row.main-widget": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
       }
     ]
   },

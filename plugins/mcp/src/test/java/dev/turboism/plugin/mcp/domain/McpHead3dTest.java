@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
 import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;

@@ -36,6 +36,37 @@ final class HistorySwingManagerTracker {
         }
     }
 
+    /**
+     * Records a lightweight observed {@code (entryCount, position, tip)} tuple for {@code manager}
+     * and returns whether the observed state differs from the previously observed or projected
+     * state (or whether this is the first observation for {@code manager}).
+     *
+     * @param manager tracked undo manager instance
+     * @param entryCount current entry count
+     * @param position current cursor position
+     * @param tip entry at {@code position - 1}, or {@code null} when {@code position == 0}
+     * @return {@code true} when the state changed or no prior state was recorded
+     */
+    boolean recordObservationIfChanged(
+            final Object manager, final int entryCount, final int position, final Object tip) {
+        synchronized (lock) {
+            pruneCollectedLocked();
+            final TrackedSwingManager tracked = findOrAddLocked(manager);
+            if (tracked.hasObservedState
+                    && tracked.lastObservedSize == entryCount
+                    && tracked.lastObservedPosition == position
+                    && tracked.lastObservedTip.get() == tip) {
+                return false;
+            }
+            tracked.dirty = true;
+            tracked.hasObservedState = true;
+            tracked.lastObservedSize = entryCount;
+            tracked.lastObservedPosition = position;
+            tracked.lastObservedTip = new WeakReference<>(tip);
+            return true;
+        }
+    }
+
     List<Object> liveManagers() {
         synchronized (lock) {
             pruneCollectedLocked();
@@ -121,6 +152,10 @@ final class HistorySwingManagerTracker {
                 tracked.dirty = false;
                 tracked.lastResolver = new WeakReference<>(currentResolver);
                 tracked.lastTip = new WeakReference<>(tip);
+                tracked.hasObservedState = true;
+                tracked.lastObservedSize = entries.size();
+                tracked.lastObservedPosition = position;
+                tracked.lastObservedTip = new WeakReference<>(tip);
                 return previous;
             }
             tracked.lastSnapshot = new HistorySnapshot(
@@ -136,6 +171,10 @@ final class HistorySwingManagerTracker {
             tracked.dirty = false;
             tracked.lastResolver = new WeakReference<>(currentResolver);
             tracked.lastTip = new WeakReference<>(tip);
+            tracked.hasObservedState = true;
+            tracked.lastObservedSize = entries.size();
+            tracked.lastObservedPosition = position;
+            tracked.lastObservedTip = new WeakReference<>(tip);
             return tracked.lastSnapshot;
         }
     }
@@ -367,6 +406,10 @@ final class HistorySwingManagerTracker {
         private boolean dirty = true;
         private WeakReference<VerifiedMemberResolver> lastResolver = new WeakReference<>(null);
         private WeakReference<Object> lastTip = new WeakReference<>(null);
+        private boolean hasObservedState;
+        private int lastObservedSize;
+        private int lastObservedPosition;
+        private WeakReference<Object> lastObservedTip = new WeakReference<>(null);
         private SwingUndoShadowStack shadowStack;
         private HistoryDecodedDetailMemo decodedDetails;
 

@@ -1648,6 +1648,7 @@ class EditorHistorySnapshotProviderTest {
 
     public static final class Manager {
         private final List<Entry> entries = new ArrayList<>();
+        private final List<NativeUndoIngressObserverTest.Listener> listeners = new ArrayList<>();
         private int position;
         private int moveCalls;
         private Runnable afterCanUndo = () -> {};
@@ -1658,6 +1659,14 @@ class EditorHistorySnapshotProviderTest {
 
         public int position() {
             return position;
+        }
+
+        public void addUndoStateChangeListener(final NativeUndoIngressObserverTest.Listener listener) {
+            listeners.add(listener);
+        }
+
+        public void removeUndoStateChangeListener(final NativeUndoIngressObserverTest.Listener listener) {
+            listeners.remove(listener);
         }
 
         public boolean canUndo() {
@@ -1674,6 +1683,19 @@ class EditorHistorySnapshotProviderTest {
         public void moveTo(final int target) {
             moveCalls++;
             position = target;
+            fire();
+        }
+
+        public void clearHistory() {
+            entries.clear();
+            position = 0;
+            fire();
+        }
+
+        private void fire() {
+            for (final NativeUndoIngressObserverTest.Listener listener : List.copyOf(listeners)) {
+                listener.onStateChanged(new Object());
+            }
         }
 
         public void setCurrentPos(final int target) {
@@ -2256,6 +2278,177 @@ class EditorHistorySnapshotProviderTest {
             }
         } finally {
             restoreVerificationDirForSwingTest(prevDir);
+        }
+    }
+
+    @Test
+    void sdkMoveToSuppressesDuplicateNativeIngressLifecycleEventsWhileNativeUndoStillPublishes() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final Manager manager = new Manager();
+            manager.entries.add(new Entry("First", true));
+            manager.entries.add(new Entry("Second", true));
+            manager.entries.add(new Entry("Third", true));
+            manager.position = 3;
+            Host.document = new Document(manager);
+
+            final VerifiedMemberResolver ingressResolver = historyResolver(
+                    Set.of("cubism.editor-model.read", "cubism.editor-history.read", "cubism.editor-history.move"),
+                    List.of(
+                            StaticSelector.classSelector(
+                                    NativeUndoIngressObserver.LISTENER_CLASS_ALIAS,
+                                    internal(NativeUndoIngressObserverTest.Listener.class)),
+                            method(
+                                    NativeUndoIngressObserver.LISTENER_ADD_ALIAS,
+                                    Manager.class,
+                                    "addUndoStateChangeListener",
+                                    "(L" + internal(NativeUndoIngressObserverTest.Listener.class) + ";)V"),
+                            method(
+                                    NativeUndoIngressObserver.LISTENER_REMOVE_ALIAS,
+                                    Manager.class,
+                                    "removeUndoStateChangeListener",
+                                    "(L" + internal(NativeUndoIngressObserverTest.Listener.class) + ";)V")));
+
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("dedup-observer");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class,
+                    event -> phases.add("before:" + event.kind()));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> phases.add("on:" + event.kind() + ":" + event.position() + "/" + event.entryCount()));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class,
+                    event -> phases.add("after:" + event.kind() + ":" + event.succeeded()));
+            observer.activate();
+
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(() -> Optional.of(ingressResolver), () -> 41L);
+            provider.attachEventBroker(broker);
+
+            final HistoryLifecycleEvents sharedIngressEvents = new HistoryLifecycleEvents();
+            sharedIngressEvents.attachEventBroker(broker);
+            final List<Runnable> deferredDrains = new ArrayList<>();
+            final NativeEditIngress ingress = new NativeEditIngress(
+                    ingressResolver,
+                    manager,
+                    (o, r, s, l) -> {},
+                    () -> deferredDrains.add(() -> {}),
+                    sharedIngressEvents);
+            ingress.attach();
+
+            try {
+                // 1. SDK undo(1) with deferred native drain: must emit exactly 1 Before + 1 On + 1 After (no
+                // duplicates)
+                final HistoryMoveResult result = provider.undo(1);
+                assertEquals(HistoryMoveResult.Outcome.MOVED, result.outcome());
+                assertEquals(1, ingress.drain(), "native observer still drains the state change");
+
+                final long deadline1 = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+                while (phases.size() < 3 && System.nanoTime() < deadline1) {
+                    Thread.sleep(10L);
+                }
+                Thread.sleep(50L);
+                assertEquals(
+                        List.of("before:UNDO", "on:UNDO:2/3", "after:UNDO:true"),
+                        phases,
+                        "SDK undo must not emit duplicate HistoryLifecycleEvent via NativeEditIngress");
+
+                // 2. Subsequent native undo (e.g. Ctrl+Z) must still emit paired On(UNDO) + After(UNDO)
+                phases.clear();
+                manager.moveTo(1);
+                assertEquals(1, ingress.drain());
+                final long deadline2 = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+                while (phases.size() < 2 && System.nanoTime() < deadline2) {
+                    Thread.sleep(10L);
+                }
+                assertEquals(
+                        List.of("on:UNDO:1/3", "after:UNDO:true"),
+                        phases,
+                        "native undo after SDK move must still publish paired On/After lifecycle events");
+            } finally {
+                ingress.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void observeStandaloneNativeSuppressesNoOpAndInvalidatesCacheAfterGroupClear() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final Manager primary = new Manager();
+            Host.document = new Document(primary);
+
+            final Manager standalone = new Manager();
+            standalone.entries.add(new Entry("Mesh Vertex Edit 1", true));
+            standalone.entries.add(new Entry("Mesh Vertex Edit 2", true));
+            standalone.position = 2;
+
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("standalone-observer");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> phases.add("on:" + event.kind() + ":" + event.position() + "/" + event.entryCount()));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class,
+                    event -> phases.add("after:" + event.kind() + ":" + event.succeeded()));
+            observer.activate();
+
+            final VerifiedMemberResolver res = resolver();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(() -> Optional.of(res), () -> 42L);
+            provider.attachEventBroker(broker);
+
+            // First observation records (2, 2) and publishes lifecycle events
+            provider.observeStandaloneNative(
+                    standalone, res, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+            final long deadline1 = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+            while (phases.size() < 2 && System.nanoTime() < deadline1) {
+                Thread.sleep(10L);
+            }
+            assertEquals(List.of("on:RECORD:2/2", "after:RECORD:true"), phases);
+            final List<HistorySnapshot> beforeClear = provider.subEditorSnapshots();
+            assertEquals(1, beforeClear.size());
+            assertEquals(2, beforeClear.get(0).entries().size());
+            assertEquals(2, beforeClear.get(0).position());
+
+            // Unchanged no-op observation must be suppressed (no duplicate lifecycle events, no cache invalidation)
+            phases.clear();
+            final long observationsBeforeNoOp = provider.standaloneNativeObservationCount();
+            provider.observeStandaloneNative(
+                    standalone, res, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO);
+            Thread.sleep(50L);
+            assertTrue(
+                    phases.isEmpty(), "unchanged standalone manager state must not publish phantom lifecycle events");
+            assertEquals(observationsBeforeNoOp, provider.standaloneNativeObservationCount());
+
+            // Simulate createGroupUndoForAllHistory clearing the standalone manager -> (0, 0)
+            standalone.clearHistory();
+            provider.observeStandaloneNative(
+                    standalone, res, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.MOVE_TO);
+            final long deadline2 = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+            while (phases.size() < 2 && System.nanoTime() < deadline2) {
+                Thread.sleep(10L);
+            }
+            assertEquals(List.of("on:MOVE_TO:0/0", "after:MOVE_TO:true"), phases);
+
+            final List<HistorySnapshot> afterClear = provider.subEditorSnapshots();
+            assertEquals(1, afterClear.size());
+            assertEquals(0, afterClear.get(0).entries().size(), "stale standalone snapshot must be invalidated");
+            assertEquals(0, afterClear.get(0).position());
+        } finally {
+            scheduler.shutdown();
         }
     }
 

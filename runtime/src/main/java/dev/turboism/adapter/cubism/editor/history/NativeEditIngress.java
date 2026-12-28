@@ -9,7 +9,12 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import java.lang.ref.Reference;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.LongAdder;
@@ -76,6 +81,10 @@ public final class NativeEditIngress implements AutoCloseable {
 
     /** How many confirmed edits one session describes in the log before it stops. */
     private static final long MAX_DIAGNOSED_COMMITS = 40L;
+
+    private static final Object SDK_MOVE_LOCK = new Object();
+    private static final ReferenceQueue<Object> SDK_MOVE_COLLECTED = new ReferenceQueue<>();
+    private static final Map<ManagerIdentityKey, SdkMoveSuppression> SDK_MOVE_SUPPRESSIONS = new HashMap<>();
 
     private final LongAdder diagnosed = new LongAdder();
     private final LongAdder suppressedOwnCommits = new LongAdder();
@@ -261,20 +270,164 @@ public final class NativeEditIngress implements AutoCloseable {
             final boolean publishEvents = eventPublicationDemand;
             switch (event.kind()) {
                 case COMMITTED -> observeRecordedEntry(event, publishEvents);
-                case UNDO -> {
-                    if (publishEvents) {
-                        publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, event.label());
-                    }
-                }
-                case REDO -> {
-                    if (publishEvents) {
-                        publish(CubismOperation.REDO, CubismOperationOrigin.REDO, event.label());
-                    }
-                }
+                case UNDO ->
+                    observeNonCommitMove(
+                            CubismOperation.UNDO,
+                            CubismOperationOrigin.UNDO,
+                            HistoryLifecycleEvent.Kind.UNDO,
+                            event.label(),
+                            publishEvents);
+                case REDO ->
+                    observeNonCommitMove(
+                            CubismOperation.REDO,
+                            CubismOperationOrigin.REDO,
+                            HistoryLifecycleEvent.Kind.REDO,
+                            event.label(),
+                            publishEvents);
+                case REVERTED, CLEARED ->
+                    observeNonCommitMove(
+                            CubismOperation.UPDATE_EDITOR_UI_STATE,
+                            CubismOperationOrigin.HOST_UI,
+                            HistoryLifecycleEvent.Kind.MOVE_TO,
+                            Optional.empty(),
+                            publishEvents);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             failures.increment();
+        }
+    }
+
+    private void observeNonCommitMove(
+            final CubismOperation operation,
+            final CubismOperationOrigin origin,
+            final HistoryLifecycleEvent.Kind lifecycleKind,
+            final Optional<String> label,
+            final boolean publishEvents) {
+        final int entryCount = observer.entryCount();
+        final int position = observer.position();
+        final boolean suppressLifecycle = consumeSdkMoveSuppression(manager, entryCount, position);
+        if (!publishEvents) {
+            return;
+        }
+        try {
+            publish(operation, origin, label);
+        } finally {
+            if (!suppressLifecycle) {
+                historyEvents.on(lifecycleKind, entryCount, position);
+                historyEvents.after(lifecycleKind, true, entryCount, position);
+            }
+        }
+    }
+
+    /**
+     * Marks that Turboism's own {@link EditorHistorySnapshotProvider} is executing a move on
+     * {@code manager} so synchronous or asynchronous primary-listener drains do not duplicate
+     * {@link HistoryLifecycleEvent}s already published by {@code observedMove}.
+     *
+     * @param manager native {@code CUndoManager} instance being moved by the SDK
+     */
+    static void beginSdkMove(final Object manager) {
+        if (manager == null) {
+            return;
+        }
+        synchronized (SDK_MOVE_LOCK) {
+            pruneSdkMovesLocked();
+            final ManagerIdentityKey key = new ManagerIdentityKey(manager, SDK_MOVE_COLLECTED);
+            final SdkMoveSuppression state =
+                    SDK_MOVE_SUPPRESSIONS.computeIfAbsent(key, ignored -> new SdkMoveSuppression());
+            state.activeDepth++;
+            state.hasSettled = false;
+        }
+    }
+
+    /**
+     * Ends an SDK-initiated move on {@code manager} and records the settled {@code (entryCount,
+     * position)} so a deferred EDT drain of the host listener suppresses duplicate lifecycle
+     * publication.
+     *
+     * @param manager native {@code CUndoManager} instance moved by the SDK
+     * @param entryCount post-move entry count, or negative when unavailable
+     * @param position post-move cursor position, or negative when unavailable
+     */
+    static void endSdkMove(final Object manager, final int entryCount, final int position) {
+        if (manager == null) {
+            return;
+        }
+        synchronized (SDK_MOVE_LOCK) {
+            pruneSdkMovesLocked();
+            final ManagerIdentityKey lookup = new ManagerIdentityKey(manager, null);
+            final SdkMoveSuppression state = SDK_MOVE_SUPPRESSIONS.get(lookup);
+            if (state == null) {
+                return;
+            }
+            if (state.activeDepth > 0) {
+                state.activeDepth--;
+            }
+            if (state.activeDepth == 0) {
+                if (entryCount >= 0 && position >= 0) {
+                    state.hasSettled = true;
+                    state.settledEntryCount = entryCount;
+                    state.settledPosition = position;
+                } else {
+                    SDK_MOVE_SUPPRESSIONS.remove(lookup);
+                }
+            }
+        }
+    }
+
+    private static boolean consumeSdkMoveSuppression(final Object manager, final int entryCount, final int position) {
+        synchronized (SDK_MOVE_LOCK) {
+            pruneSdkMovesLocked();
+            final ManagerIdentityKey lookup = new ManagerIdentityKey(manager, null);
+            final SdkMoveSuppression state = SDK_MOVE_SUPPRESSIONS.get(lookup);
+            if (state == null) {
+                return false;
+            }
+            if (state.activeDepth > 0) {
+                return true;
+            }
+            SDK_MOVE_SUPPRESSIONS.remove(lookup);
+            return state.hasSettled && state.settledEntryCount == entryCount && state.settledPosition == position;
+        }
+    }
+
+    private static void pruneSdkMovesLocked() {
+        for (Reference<?> ref; (ref = SDK_MOVE_COLLECTED.poll()) != null; ) {
+            SDK_MOVE_SUPPRESSIONS.remove(ref);
+        }
+    }
+
+    private static final class SdkMoveSuppression {
+        private int activeDepth;
+        private boolean hasSettled;
+        private int settledEntryCount;
+        private int settledPosition;
+    }
+
+    private static final class ManagerIdentityKey extends WeakReference<Object> {
+        private final int hash;
+
+        private ManagerIdentityKey(final Object manager, final ReferenceQueue<Object> queue) {
+            super(manager, queue);
+            this.hash = System.identityHashCode(manager);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof ManagerIdentityKey candidate)) {
+                return false;
+            }
+            final Object referent = get();
+            return referent != null && referent == candidate.get();
         }
     }
 

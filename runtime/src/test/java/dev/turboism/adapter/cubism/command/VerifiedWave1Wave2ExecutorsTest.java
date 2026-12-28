@@ -376,20 +376,28 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(1, host.autoBlendCalls);
         assertEquals(FakeTargetType.SELECTED_OBJECT, host.lastAutoBlendTargetType);
+        assertEquals(FakeBaseType.USE_DEFAULT_VALUE_OF_PARAM, host.lastAutoBlendBaseType);
+        assertFalse(host.lastAutoBlendIgnoreLocked);
+        assertFalse(host.lastAutoBlendIgnoreInvisible);
 
+        // Single-type legacy requests MUST stay in SELECTED_OBJECT scope and filter types in-place.
+        host.selector.setItems(List.of(host.selectable, host.rotationDeformerSource));
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorAutoBlend4CornerRequest(true, false, false, false))
                         .status());
-        assertEquals(FakeTargetType.ALL_DRAWABLE, host.lastAutoBlendTargetType);
+        assertEquals(FakeTargetType.SELECTED_OBJECT, host.lastAutoBlendTargetType);
+        assertEquals(List.of(host.selectable), host.lastAutoBlendTargets);
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorAutoBlend4CornerRequest(false, true, false, false))
                         .status());
-        assertEquals(FakeTargetType.ALL_DEFORMER, host.lastAutoBlendTargetType);
+        assertEquals(FakeTargetType.SELECTED_OBJECT, host.lastAutoBlendTargetType);
+        assertEquals(List.of(host.rotationDeformerSource), host.lastAutoBlendTargets);
+        host.selector.setItems(List.of(host.selectable));
 
         // Null editData from setupEditData fails closed with INVALID_STATE and rolls back.
         host.returnNullAutoBlendEditData = true;
@@ -824,6 +832,197 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorAutoBlend4CornerRequest(
                                 true, true, false, false, "ParamMissing", "ParamAngleY", true, true, true, true))
                         .status());
+    }
+
+    @Test
+    void autoBlend4CornerSupportsAllScopesBaseTypesFiltersKeyformUndoAndConsistentTargets() {
+        FakeModelingHost host = new FakeModelingHost();
+        host.configure2DCornerGrid();
+        // Configure unselectedMesh with its own 2D grid to verify zero mutation on SELECTED_OBJECT
+        // and consistent geometry + property mutation on model-wide scopes.
+        host.configure2DCornerGridFor(host.unselectedMesh, host.paramAngleX, host.paramAngleY, 0f, 0f);
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // 1. Default 4-arg request with blendMesh=true, blendDeformer=false on mixed selection:
+        //    - TargetType is SELECTED_OBJECT (no promotion to ALL_DRAWABLE)
+        //    - Only selected mesh is blended; selected deformer and unselected mesh are untouched.
+        host.selector.setItems(List.of(host.selectable, host.rotationDeformerSource));
+        int unselectedGenBefore = host.unselectedMesh.geometryBlendGeneration;
+        int deformerGenBefore = host.rotationDeformerSource.geometryBlendGeneration;
+        int selectedGenBefore = host.selectable.geometryBlendGeneration;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(true, false, true, false))
+                        .status());
+        assertEquals(FakeTargetType.SELECTED_OBJECT, host.lastAutoBlendTargetType);
+        assertEquals(List.of(host.selectable), host.lastAutoBlendTargets);
+        assertEquals(selectedGenBefore + 1, host.selectable.geometryBlendGeneration);
+        assertEquals(deformerGenBefore, host.rotationDeformerSource.geometryBlendGeneration);
+        assertEquals(unselectedGenBefore, host.unselectedMesh.geometryBlendGeneration);
+        assertEquals(1.0f, host.unselectedMesh.keyformsByGuid.get("30.0,30.0").opacity, 1e-4f);
+        assertTrue(
+                host.lastKeyformUndoRegisteredBeforeApply,
+                "createUndo_forKeyformEdit must be registered in GroupUndo before applyAutoBlend4Corner");
+        assertTrue(host.lastAdmittedUndoTargets().contains(host.selectable));
+
+        // Single native Undo restores both geometry and drawable property state.
+        host.undoManager.undo();
+        assertEquals(selectedGenBefore, host.selectable.geometryBlendGeneration);
+        assertEquals(1.0f, host.cornerForm(30f, 30f).opacity, 1e-4f);
+
+        // 2. Empty selection fails closed for SELECTED_OBJECT, but succeeds for ALL_OBJECT / ALL_DRAWABLE /
+        // ALL_DEFORMER.
+        host.selector.setItems(List.of());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(true, true, false, false))
+                        .status());
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true,
+                                true,
+                                true,
+                                false,
+                                "ParamAngleX",
+                                "ParamAngleY",
+                                true,
+                                true,
+                                true,
+                                true,
+                                EditorAutoBlend4CornerRequest.TargetType.ALL_OBJECT,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                                false,
+                                false))
+                        .status());
+        assertEquals(FakeTargetType.ALL_OBJECT, host.lastAutoBlendTargetType);
+        assertEquals(
+                List.of(host.selectable, host.unselectedMesh, host.rotationDeformerSource), host.lastAutoBlendTargets);
+        // Both selectable and unselectedMesh received consistent opacity synthesis.
+        assertEquals(1.0f, host.cornerForm(30f, 30f).opacity, 1e-4f);
+        assertEquals(0.2f, host.cornerForm(-30f, -30f).opacity, 1e-4f);
+        assertEquals(0.2f, host.unselectedMesh.keyformsByGuid.get("-30.0,-30.0").opacity, 1e-4f);
+        host.undoManager.undo();
+        assertEquals(1.0f, host.unselectedMesh.keyformsByGuid.get("-30.0,-30.0").opacity, 1e-4f);
+
+        // 3. ALL_DRAWABLE with ignoreLocked=true and ignoreInvisible=true filters both geometry and properties.
+        host.selectable.locked = true;
+        host.unselectedMesh.visible = true;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true,
+                                false,
+                                true,
+                                false,
+                                "ParamAngleX",
+                                "ParamAngleY",
+                                true,
+                                true,
+                                true,
+                                true,
+                                EditorAutoBlend4CornerRequest.TargetType.ALL_DRAWABLE,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                                true,
+                                true))
+                        .status());
+        assertEquals(FakeTargetType.ALL_DRAWABLE, host.lastAutoBlendTargetType);
+        assertTrue(host.lastAutoBlendIgnoreLocked);
+        assertTrue(host.lastAutoBlendIgnoreInvisible);
+        assertEquals(List.of(host.unselectedMesh), host.lastAutoBlendTargets);
+        // Locked selectable was skipped by both geometry and opacity synthesis.
+        assertEquals(1.0f, host.cornerForm(-30f, -30f).opacity, 1e-4f);
+        assertEquals(0.2f, host.unselectedMesh.keyformsByGuid.get("-30.0,-30.0").opacity, 1e-4f);
+        host.undoManager.undo();
+        host.selectable.locked = false;
+
+        // 4. ALL_DEFORMER with empty selection targets only deformers.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                false,
+                                true,
+                                false,
+                                false,
+                                "ParamAngleX",
+                                "ParamAngleY",
+                                true,
+                                true,
+                                true,
+                                true,
+                                EditorAutoBlend4CornerRequest.TargetType.ALL_DEFORMER,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                                false,
+                                false))
+                        .status());
+        assertEquals(FakeTargetType.ALL_DEFORMER, host.lastAutoBlendTargetType);
+        assertEquals(List.of(host.rotationDeformerSource), host.lastAutoBlendTargets);
+        host.undoManager.undo();
+
+        // 5. USE_CENTER_OF_PARAM uses midpoint (min + max) / 2 rather than defaultValue on asymmetric parameters.
+        FakeParameter asymParam1 = new FakeParameter("ParamAsym1", new FakeParameterGuid("asym-1"), 0f, 100f, 20f);
+        FakeParameter asymParam2 = new FakeParameter("ParamAsym2", new FakeParameterGuid("asym-2"), -10f, 30f, 0f);
+        host.document.parameters.add(asymParam1);
+        host.document.parameters.add(asymParam2);
+        // Midpoint is (50, 10), distinct from default (20, 0).
+        host.configure2DCornerGridFor(host.selectable, asymParam1, asymParam2, 50f, 10f);
+        host.selector.setItems(List.of(host.selectable));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true,
+                                false,
+                                true,
+                                true,
+                                "ParamAsym1",
+                                "ParamAsym2",
+                                true,
+                                false,
+                                false,
+                                false,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM,
+                                false,
+                                false))
+                        .status());
+        assertEquals(FakeBaseType.USE_CENTER_OF_PARAM, host.lastAutoBlendBaseType);
+        // topLeft = (min1=0, max2=30): edge1=(0,10)=0.3/480, edge2=(50,30)=0.7/520, center=(50,10)=0.5/500
+        // => opacity = 0.5, drawOrder = 500
+        FakeForm asymTopLeft = host.selectable.keyformsByGuid.get("0.0,30.0");
+        assertEquals(0.5f, asymTopLeft.opacity, 1e-4f);
+        assertEquals(500, asymTopLeft.drawOrder);
+
+        // 6. Mid-execution failure rolls back partial geometry mutations via pre-registered keyform undo.
+        host.failOnAutoBlend = true;
+        int genBeforeFailure = host.selectable.geometryBlendGeneration;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true,
+                                false,
+                                false,
+                                false,
+                                "ParamAsym1",
+                                "ParamAsym2",
+                                true,
+                                true,
+                                true,
+                                true,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM,
+                                false,
+                                false))
+                        .status());
+        assertEquals(genBeforeFailure, host.selectable.geometryBlendGeneration, "failed apply must roll back geometry");
+        host.failOnAutoBlend = false;
     }
 
     @Test
@@ -1334,6 +1533,11 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakeUiEvent lastMeshUpdateEvent;
         int autoBlendCalls;
         FakeTargetType lastAutoBlendTargetType;
+        FakeBaseType lastAutoBlendBaseType;
+        boolean lastAutoBlendIgnoreLocked;
+        boolean lastAutoBlendIgnoreInvisible;
+        List<Object> lastAutoBlendTargets = List.of();
+        boolean lastKeyformUndoRegisteredBeforeApply;
         FakeParameter lastAutoBlendParam1;
         FakeParameter lastAutoBlendParam2;
         boolean lastAutoBlendTopLeft;
@@ -1415,42 +1619,54 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         void configure2DCornerGrid() {
-            grid.boundParameters.add(paramAngleY.guid);
-            grid.keyformsOnGrid.clear();
-            selectable.keyformsByGuid.clear();
+            configure2DCornerGridFor(selectable, paramAngleX, paramAngleY, 0f, 0f);
             cornerForms.clear();
-            float[] xs = {-30f, 0f, 30f};
-            float[] ys = {-30f, 0f, 30f};
+            cornerForms.putAll(selectable.keyformsByGuid.entrySet().stream()
+                    .collect(java.util.stream.Collectors.toMap(e -> e.getKey().toString(), Map.Entry::getValue)));
+        }
+
+        void configure2DCornerGridFor(
+                final FakeArtMeshSource mesh,
+                final FakeParameter p1,
+                final FakeParameter p2,
+                final float base1,
+                final float base2) {
+            FakeGrid targetGrid =
+                    (mesh == selectable) ? grid : (mesh.customGrid = new FakeGrid(new java.util.HashSet<>()));
+            targetGrid.boundParameters.add(p1.guid);
+            targetGrid.boundParameters.add(p2.guid);
+            targetGrid.keyformsOnGrid.clear();
+            mesh.keyformsByGuid.clear();
+            float[] xs = {p1.minValue, base1, p1.maxValue};
+            float[] ys = {p2.minValue, base2, p2.maxValue};
             for (float x : xs) {
                 for (float y : ys) {
                     String key = cornerKey(x, y);
                     FakeForm cornerForm = new FakeForm();
-                    if (x == 0f && y == 0f) {
+                    if (x == base1 && y == base2) {
                         cornerForm.opacity = 0.5f;
                         cornerForm.drawOrder = 500;
-                    } else if (x == -30f && y == 0f) {
+                    } else if (x == p1.minValue && y == base2) {
                         cornerForm.opacity = 0.3f;
                         cornerForm.drawOrder = 480;
-                    } else if (x == 30f && y == 0f) {
+                    } else if (x == p1.maxValue && y == base2) {
                         cornerForm.opacity = 0.8f;
                         cornerForm.drawOrder = 540;
-                    } else if (x == 0f && y == -30f) {
+                    } else if (x == base1 && y == p2.minValue) {
                         cornerForm.opacity = 0.4f;
                         cornerForm.drawOrder = 490;
-                    } else if (x == 0f && y == 30f) {
+                    } else if (x == base1 && y == p2.maxValue) {
                         cornerForm.opacity = 0.7f;
                         cornerForm.drawOrder = 520;
                     } else {
                         cornerForm.opacity = 1.0f;
                         cornerForm.drawOrder = 500;
                     }
-                    cornerForms.put(key, cornerForm);
-                    selectable.keyformsByGuid.put(key, cornerForm);
-                    grid.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                    mesh.keyformsByGuid.put(key, cornerForm);
+                    targetGrid.keyformsOnGrid.add(new FakeKeyformOnGrid(
                             key,
-                            new FakeKeyformGridAccessKey(List.of(
-                                    new FakeKeyOnParameter(paramAngleX.guid, x),
-                                    new FakeKeyOnParameter(paramAngleY.guid, y)))));
+                            new FakeKeyformGridAccessKey(
+                                    List.of(new FakeKeyOnParameter(p1.guid, x), new FakeKeyOnParameter(p2.guid, y)))));
                 }
             }
         }
@@ -1587,8 +1803,12 @@ class VerifiedWave1Wave2ExecutorsTest {
             String abPsC = internalName(FakeAutoBlendParamSelection.class);
             String abOgC = internalName(FakeAutoBlendOptionGroup.class);
             String abTtC = internalName(FakeTargetType.class);
+            String abBgC = internalName(FakeAutoBlendBaseGroup.class);
+            String abBtC = internalName(FakeBaseType.class);
             String abTkgC = internalName(FakeAutoBlendTargetKeyGroup.class);
             String abEdC = internalName(FakeAutoBlendEditData.class);
+            String ctrlHandlerC = internalName(FakeControllableHandler.class);
+            String simpleUndoC = internalName(FakeSimpleUndo.class);
             String eiC = internalName(FakeExtendedInterp.class);
             String puC = internalName(FakeParamUtils.class);
             String pC = internalName(FakeParameter.class);
@@ -1826,6 +2046,24 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "setTargetType",
                             "(L" + abTtC + ";)V",
                             PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_LOCKED,
+                            abOgC,
+                            "setIgnoreLocked",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_INVISIBLE,
+                            abOgC,
+                            "setIgnoreInvisible",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_OBJECT,
+                            abTtC,
+                            "ALL_OBJECT",
+                            "L" + abTtC + ";",
+                            PUB_STATIC),
                     StaticSelector.field(
                             Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE,
                             abTtC,
@@ -1844,6 +2082,49 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "SELECTED_OBJECT",
                             "L" + abTtC + ";",
                             PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_SETTING_BASE_GROUP,
+                            abSetC,
+                            "getBaseGroup",
+                            "()L" + abBgC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_BASE_GROUP_SET_BASE_SELECTION,
+                            abBgC,
+                            "setBaseSelection",
+                            "(L" + abBtC + ";)V",
+                            PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_DEFAULT_VALUE,
+                            abBtC,
+                            "USE_DEFAULT_VALUE_OF_PARAM",
+                            "L" + abBtC + ";",
+                            PUB_STATIC),
+                    StaticSelector.field(
+                            Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_CENTER,
+                            abBtC,
+                            "USE_CENTER_OF_PARAM",
+                            "L" + abBtC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_EDIT_DATA_TARGET_OBJECTS,
+                            abEdC,
+                            "getTargetObjects",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
+                            ctrlC,
+                            "getHandler",
+                            "()L" + ctrlHandlerC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT,
+                            ctrlHandlerC,
+                            "createUndo_forKeyformEdit",
+                            "(Ljava/lang/String;)L" + simpleUndoC + ";",
+                            PUB),
+                    StaticSelector.classSelector(Aliases.MODELING_DEFORMER_SOURCE_CLASS, deformerC),
                     StaticSelector.method(
                             Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP,
                             abSetC,
@@ -2189,11 +2470,13 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final float[] undoPositions;
         private final List<Object> undoExtensions;
         private final List<int[]> undoExtensionSettings;
+        private final int undoGeometryBlendGeneration;
         private int redoDrawOrder;
         private float redoOpacity;
         private float[] redoPositions;
         private List<Object> redoExtensions;
         private List<int[]> redoExtensionSettings;
+        private int redoGeometryBlendGeneration;
 
         public FakeSimpleUndo(final String label, final Object target, final Object unused) {
             this.label = Objects.requireNonNull(label, "label");
@@ -2204,18 +2487,28 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoPositions = form.positions.clone();
                 this.undoExtensions = null;
                 this.undoExtensionSettings = null;
+                this.undoGeometryBlendGeneration = 0;
             } else if (target instanceof FakeArtMeshSource mesh) {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
                 this.undoPositions = null;
                 this.undoExtensions = new ArrayList<>(mesh.extensions);
                 this.undoExtensionSettings = snapshotExtensionSettings(mesh.extensions);
+                this.undoGeometryBlendGeneration = mesh.geometryBlendGeneration;
+            } else if (target instanceof FakeControllable controllable) {
+                this.undoDrawOrder = 0;
+                this.undoOpacity = 0f;
+                this.undoPositions = null;
+                this.undoExtensions = null;
+                this.undoExtensionSettings = null;
+                this.undoGeometryBlendGeneration = controllable.geometryBlendGeneration;
             } else {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
                 this.undoPositions = null;
                 this.undoExtensions = null;
                 this.undoExtensionSettings = null;
+                this.undoGeometryBlendGeneration = 0;
             }
         }
 
@@ -2253,9 +2546,14 @@ class VerifiedWave1Wave2ExecutorsTest {
             } else if (target instanceof FakeArtMeshSource mesh) {
                 this.redoExtensions = new ArrayList<>(mesh.extensions);
                 this.redoExtensionSettings = snapshotExtensionSettings(mesh.extensions);
+                this.redoGeometryBlendGeneration = mesh.geometryBlendGeneration;
                 mesh.extensions.clear();
                 mesh.extensions.addAll(undoExtensions);
                 restoreExtensionSettings(mesh.extensions, undoExtensionSettings);
+                mesh.geometryBlendGeneration = undoGeometryBlendGeneration;
+            } else if (target instanceof FakeControllable controllable) {
+                this.redoGeometryBlendGeneration = controllable.geometryBlendGeneration;
+                controllable.geometryBlendGeneration = undoGeometryBlendGeneration;
             }
         }
 
@@ -2268,6 +2566,9 @@ class VerifiedWave1Wave2ExecutorsTest {
                 mesh.extensions.clear();
                 mesh.extensions.addAll(redoExtensions);
                 restoreExtensionSettings(mesh.extensions, redoExtensionSettings);
+                mesh.geometryBlendGeneration = redoGeometryBlendGeneration;
+            } else if (target instanceof FakeControllable controllable) {
+                controllable.geometryBlendGeneration = redoGeometryBlendGeneration;
             }
         }
     }
@@ -2660,13 +2961,28 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeControllableHandler {
+        private final FakeControllable owner;
+
+        FakeControllableHandler(final FakeControllable owner) {
+            this.owner = owner;
+        }
+
+        public FakeSimpleUndo createUndo_forKeyformEdit(final String label) {
+            return new FakeSimpleUndo(label, owner, null);
+        }
+    }
+
     public abstract static class FakeControllable {
         final String guid;
         final FakeId id;
         final Map<Object, FakeForm> keyformsByGuid = new LinkedHashMap<>();
         final List<Object> extensions = new ArrayList<>();
+        final FakeControllableHandler handler = new FakeControllableHandler(this);
         String localName = "";
         boolean visible = true;
+        boolean locked = false;
+        int geometryBlendGeneration = 0;
         String targetDeformerGuid;
 
         FakeControllable(final String guid) {
@@ -2676,6 +2992,10 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakeControllable(final String guid, final String id) {
             this.guid = guid;
             this.id = new FakeId(id);
+        }
+
+        public FakeControllableHandler getHandler() {
+            return handler;
         }
 
         public String getGuid() {
@@ -2814,6 +3134,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final FakeModelingHost host;
         private final FakeForm form;
         List<FakeForm> customForms;
+        FakeGrid customGrid;
 
         FakeArtMeshSource(final FakeModelingHost host, final String guid, final FakeForm form) {
             this(host, guid, guid, form);
@@ -2831,7 +3152,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public FakeGrid keyformGrid() {
-            return host.grid;
+            return customGrid != null ? customGrid : host.grid;
         }
     }
 
@@ -2874,9 +3195,23 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public enum FakeTargetType {
+        ALL_OBJECT,
         ALL_DRAWABLE,
         ALL_DEFORMER,
         SELECTED_OBJECT
+    }
+
+    public enum FakeBaseType {
+        USE_DEFAULT_VALUE_OF_PARAM,
+        USE_CENTER_OF_PARAM
+    }
+
+    public static final class FakeAutoBlendBaseGroup {
+        FakeBaseType baseSelection = FakeBaseType.USE_DEFAULT_VALUE_OF_PARAM;
+
+        public void setBaseSelection(final FakeBaseType baseType) {
+            this.baseSelection = Objects.requireNonNull(baseType, "baseType");
+        }
     }
 
     public static final class FakeAutoBlendParamSelection {
@@ -2902,9 +3237,19 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeAutoBlendOptionGroup {
         FakeTargetType targetType;
+        boolean ignoreLocked;
+        boolean ignoreInvisible;
 
         public void setTargetType(final FakeTargetType type) {
             this.targetType = Objects.requireNonNull(type, "targetType");
+        }
+
+        public void setIgnoreLocked(final boolean ignoreLocked) {
+            this.ignoreLocked = ignoreLocked;
+        }
+
+        public void setIgnoreInvisible(final boolean ignoreInvisible) {
+            this.ignoreInvisible = ignoreInvisible;
         }
     }
 
@@ -2933,6 +3278,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeAutoBlendSetting {
         final FakeAutoBlendParamGroup paramGroup = new FakeAutoBlendParamGroup();
+        final FakeAutoBlendBaseGroup baseGroup = new FakeAutoBlendBaseGroup();
         final FakeAutoBlendOptionGroup optionGroup = new FakeAutoBlendOptionGroup();
         final FakeAutoBlendTargetKeyGroup targetKeyGroup = new FakeAutoBlendTargetKeyGroup();
 
@@ -2945,6 +3291,10 @@ class VerifiedWave1Wave2ExecutorsTest {
             return paramGroup;
         }
 
+        public FakeAutoBlendBaseGroup getBaseGroup() {
+            return baseGroup;
+        }
+
         public FakeAutoBlendOptionGroup getOptionGroup() {
             return optionGroup;
         }
@@ -2954,7 +3304,17 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeAutoBlendEditData {}
+    public static final class FakeAutoBlendEditData {
+        final List<Object> targetObjects;
+
+        FakeAutoBlendEditData(final List<Object> targetObjects) {
+            this.targetObjects = targetObjects;
+        }
+
+        public List<Object> getTargetObjects() {
+            return targetObjects;
+        }
+    }
 
     public static final class FakeAutoBlend {
         public FakeAutoBlendEditData setupEditData(
@@ -2964,10 +3324,36 @@ class VerifiedWave1Wave2ExecutorsTest {
             if (setting.paramGroup.param1.selected == null || setting.paramGroup.param2.selected == null) {
                 return null;
             }
-            if (FakeModelingHost.CURRENT.returnNullAutoBlendEditData) {
+            FakeModelingHost host = FakeModelingHost.CURRENT;
+            if (host.returnNullAutoBlendEditData) {
                 return null;
             }
-            return new FakeAutoBlendEditData();
+            List<Object> candidates = new ArrayList<>();
+            FakeTargetType targetType = setting.optionGroup.targetType != null
+                    ? setting.optionGroup.targetType
+                    : FakeTargetType.SELECTED_OBJECT;
+            switch (targetType) {
+                case SELECTED_OBJECT -> candidates.addAll(host.selector.items);
+                case ALL_OBJECT -> {
+                    candidates.addAll(host.document.artMeshes);
+                    candidates.add(host.rotationDeformerSource);
+                }
+                case ALL_DRAWABLE -> candidates.addAll(host.document.artMeshes);
+                case ALL_DEFORMER -> candidates.add(host.rotationDeformerSource);
+            }
+            List<Object> filtered = new ArrayList<>();
+            for (Object candidate : candidates) {
+                if (candidate instanceof FakeControllable ctrl) {
+                    if (setting.optionGroup.ignoreLocked && ctrl.locked) {
+                        continue;
+                    }
+                    if (setting.optionGroup.ignoreInvisible && !ctrl.visible) {
+                        continue;
+                    }
+                    filtered.add(ctrl);
+                }
+            }
+            return new FakeAutoBlendEditData(filtered);
         }
 
         public void apply4Corner(
@@ -2979,17 +3365,32 @@ class VerifiedWave1Wave2ExecutorsTest {
             Objects.requireNonNull(editMode, "editMode must not be null");
             Objects.requireNonNull(editData, "editData must not be null");
             Objects.requireNonNull(groupUndo, "groupUndo must not be null");
-            if (FakeModelingHost.CURRENT.failOnAutoBlend) {
+            FakeModelingHost host = FakeModelingHost.CURRENT;
+            FakeGroupUndo group = (FakeGroupUndo) groupUndo;
+            Set<Object> registeredTargets =
+                    group.items.stream().map(u -> u.target).collect(java.util.stream.Collectors.toSet());
+            host.lastKeyformUndoRegisteredBeforeApply =
+                    !editData.targetObjects.isEmpty() && registeredTargets.containsAll(editData.targetObjects);
+            for (Object target : editData.targetObjects) {
+                if (target instanceof FakeControllable ctrl) {
+                    ctrl.geometryBlendGeneration++;
+                }
+            }
+            if (host.failOnAutoBlend) {
                 throw new IllegalStateException("simulated auto-blend failure");
             }
-            FakeModelingHost.CURRENT.lastAutoBlendTargetType = setting.optionGroup.targetType;
-            FakeModelingHost.CURRENT.lastAutoBlendParam1 = setting.paramGroup.param1.selected;
-            FakeModelingHost.CURRENT.lastAutoBlendParam2 = setting.paramGroup.param2.selected;
-            FakeModelingHost.CURRENT.lastAutoBlendTopLeft = setting.targetKeyGroup.topLeft;
-            FakeModelingHost.CURRENT.lastAutoBlendTopRight = setting.targetKeyGroup.topRight;
-            FakeModelingHost.CURRENT.lastAutoBlendBottomLeft = setting.targetKeyGroup.bottomLeft;
-            FakeModelingHost.CURRENT.lastAutoBlendBottomRight = setting.targetKeyGroup.bottomRight;
-            FakeModelingHost.CURRENT.autoBlendCalls++;
+            host.lastAutoBlendTargetType = setting.optionGroup.targetType;
+            host.lastAutoBlendBaseType = setting.baseGroup.baseSelection;
+            host.lastAutoBlendIgnoreLocked = setting.optionGroup.ignoreLocked;
+            host.lastAutoBlendIgnoreInvisible = setting.optionGroup.ignoreInvisible;
+            host.lastAutoBlendTargets = List.copyOf(editData.targetObjects);
+            host.lastAutoBlendParam1 = setting.paramGroup.param1.selected;
+            host.lastAutoBlendParam2 = setting.paramGroup.param2.selected;
+            host.lastAutoBlendTopLeft = setting.targetKeyGroup.topLeft;
+            host.lastAutoBlendTopRight = setting.targetKeyGroup.topRight;
+            host.lastAutoBlendBottomLeft = setting.targetKeyGroup.bottomLeft;
+            host.lastAutoBlendBottomRight = setting.targetKeyGroup.bottomRight;
+            host.autoBlendCalls++;
         }
     }
 

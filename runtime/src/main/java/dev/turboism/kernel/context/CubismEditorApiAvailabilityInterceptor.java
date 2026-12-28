@@ -59,6 +59,8 @@ final class CubismEditorApiAvailabilityInterceptor {
                 boundaryProxy.wrap(
                         services.modelObjectService(), dev.turboism.sdk.cubism.model.ModelObjectService.class),
                 boundaryProxy.wrap(
+                        services.modelSelectionService(), dev.turboism.sdk.cubism.model.ModelSelectionService.class),
+                boundaryProxy.wrap(
                         services.physicsEditorService(), dev.turboism.sdk.cubism.physics.PhysicsEditorService.class),
                 boundaryProxy.wrap(
                         services.hostTableSurfaceService(), dev.turboism.sdk.ui.table.HostTableSurfaceService.class),

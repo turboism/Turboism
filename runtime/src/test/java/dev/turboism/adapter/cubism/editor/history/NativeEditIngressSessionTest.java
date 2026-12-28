@@ -364,13 +364,13 @@ public class NativeEditIngressSessionTest {
             assertTrue(fixture.session.bind(1L, fixture.resolver));
             assertTrue(NativeUndoManagerBridge.isPrimaryManager(fixture.manager));
 
-            NativeUndoManagerBridge.ingress().test(fixture.manager, NativeUndoManagerBridge.OP_UNDO);
+            NativeUndoManagerBridge.observeIngress().accept(fixture.manager, NativeUndoManagerBridge.OP_UNDO);
             assertEquals(0, fixture.posted.size(), "primary CUndoManager bridge event must be skipped before EDT");
             assertEquals(0, NativeUndoManagerBridge.pendingCount());
             assertEquals(1L, NativeUndoManagerBridge.primarySkippedCount());
 
             final Object standalone = new Object();
-            NativeUndoManagerBridge.ingress().test(standalone, NativeUndoManagerBridge.OP_UNDO);
+            NativeUndoManagerBridge.observeIngress().accept(standalone, NativeUndoManagerBridge.OP_UNDO);
             assertEquals(1, fixture.posted.size(), "standalone CUndoManager must still schedule drain");
             fixture.runPosted();
 
@@ -404,7 +404,7 @@ public class NativeEditIngressSessionTest {
                 // With no subscribers, beginEdit and primary CUndoManager bridge are skipped before EDT,
                 // while primary commits still capture commit-time metadata without publishing events.
                 NativeEditBeginBridge.ingress().accept("Skipped Edit");
-                NativeUndoManagerBridge.ingress().test(fixture.manager, NativeUndoManagerBridge.OP_ADD_EDIT);
+                NativeUndoManagerBridge.observeIngress().accept(fixture.manager, NativeUndoManagerBridge.OP_ADD_EDIT);
                 assertTrue(fixture.posted.isEmpty(), "Before bridge and primary bridge must not post EDT work");
 
                 final PartMembershipEntry capturedOnly = new PartMembershipEntry("BodyMesh", true);
@@ -828,7 +828,7 @@ public class NativeEditIngressSessionTest {
             new App(managerB);
             final PartMembershipEntry entryOnB = new PartMembershipEntry("DocBMesh", true);
             managerB.commit(entryOnB);
-            NativeUndoManagerBridge.ingress().test(managerB, entryOnB);
+            NativeUndoManagerBridge.observeIngress().accept(managerB, entryOnB);
 
             assertEquals(1, fixture.posted.size());
             fixture.runPosted();
@@ -864,7 +864,7 @@ public class NativeEditIngressSessionTest {
             assertEquals(1, fixture.session.attachFailureCount());
 
             final Object standalone = new Object();
-            NativeUndoManagerBridge.ingress().test(standalone, NativeUndoManagerBridge.OP_UNDO);
+            NativeUndoManagerBridge.observeIngress().accept(standalone, NativeUndoManagerBridge.OP_UNDO);
 
             assertEquals(
                     0L,
@@ -890,8 +890,8 @@ public class NativeEditIngressSessionTest {
         final PartMembershipEntry decodedEntry = new PartMembershipEntry("BodyMesh", true);
         final NativeUndoIngressObserverTest.Entry unmatchedEntry = new NativeUndoIngressObserverTest.Entry("Custom UI");
 
-        NativeUndoManagerBridge.ingress().test(standalone, decodedEntry);
-        NativeUndoManagerBridge.ingress().test(standalone, unmatchedEntry);
+        NativeUndoManagerBridge.observeIngress().accept(standalone, decodedEntry);
+        NativeUndoManagerBridge.observeIngress().accept(standalone, unmatchedEntry);
         assertEquals(1, fixture.posted.size(), "standalone events coalesce into one host-thread drain");
 
         fixture.runPosted();

@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.domain.session.McpDiagnosticsDomain;
+import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
+import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
 import dev.turboism.plugin.mcp.transport.McpAccessToken;
 import dev.turboism.plugin.mcp.transport.McpEventBroker;
 import dev.turboism.plugin.mcp.transport.McpHttpServer;
