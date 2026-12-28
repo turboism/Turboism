@@ -319,6 +319,9 @@ public final class ArtifactJarSession implements AutoCloseable {
          */
         public byte[] readClassBytes(final String entryName) throws IOException {
             Objects.requireNonNull(entryName, "entryName");
+            if (closed) {
+                throw new IOException("JarHandle is closed");
+            }
             if (cachedArchive != null) {
                 return cachedArchive.readClassBytes(entryName);
             }
@@ -385,22 +388,34 @@ public final class ArtifactJarSession implements AutoCloseable {
 
         private CachedArchive acquire(final Path artifact) throws IOException {
             final Path normalized = artifact.toAbsolutePath().normalize();
-            Path realPath = realPathByNormalized.get(normalized);
+            final boolean symlink = Files.isSymbolicLink(normalized);
+            Path realPath = symlink ? null : realPathByNormalized.get(normalized);
             final ArchiveStamp stamp;
             if (realPath == null) {
                 realPath = artifact.toRealPath();
-                realPathByNormalized.putIfAbsent(normalized, realPath);
+                if (!symlink) {
+                    realPathByNormalized.put(normalized, realPath);
+                } else {
+                    realPathByNormalized.remove(normalized);
+                }
                 stamp = ArchiveStamp.from(realPath);
             } else {
                 ArchiveStamp resolvedStamp;
                 try {
-                    resolvedStamp = ArchiveStamp.from(realPath);
+                    resolvedStamp = ArchiveStamp.from(normalized);
                 } catch (IOException stalePath) {
                     realPath = artifact.toRealPath();
                     realPathByNormalized.put(normalized, realPath);
                     resolvedStamp = ArchiveStamp.from(realPath);
                 }
-                stamp = resolvedStamp;
+                final CachedArchive fast = archives.get(realPath);
+                if (fast != null && fast.stamp.equals(resolvedStamp)) {
+                    return fast;
+                }
+                // Stamp changed or archive not yet open: re-resolve in case a parent directory symlink moved.
+                realPath = artifact.toRealPath();
+                realPathByNormalized.put(normalized, realPath);
+                stamp = ArchiveStamp.from(realPath);
             }
             final CachedArchive fast = archives.get(realPath);
             if (fast != null && fast.stamp.equals(stamp)) {
@@ -485,6 +500,7 @@ public final class ArtifactJarSession implements AutoCloseable {
         private final AtomicInteger streamReadCount = new AtomicInteger();
         private final Map<ClassLoader, Set<String>> attestedOwnersByLoader =
                 Collections.synchronizedMap(new IdentityHashMap<>());
+        private volatile boolean closed;
 
         private CachedArchive(final ArchiveStamp stamp, final JarFile jar) {
             this.stamp = stamp;
@@ -492,12 +508,18 @@ public final class ArtifactJarSession implements AutoCloseable {
         }
 
         private byte[] readClassBytes(final String entryName) throws IOException {
+            if (closed) {
+                throw new IOException("Cached artifact archive is closed");
+            }
             final byte[] cached = classBytesCache.get(entryName);
             if (cached != null) {
                 return cached.clone();
             }
             try {
                 final byte[] loaded = classBytesCache.computeIfAbsent(entryName, key -> {
+                    if (closed) {
+                        throw new UncheckedIOException(new IOException("Cached artifact archive is closed"));
+                    }
                     final JarEntry entry = jar.getJarEntry(key);
                     if (entry == null) {
                         return null;
@@ -524,6 +546,7 @@ public final class ArtifactJarSession implements AutoCloseable {
 
         @Override
         public void close() throws IOException {
+            closed = true;
             try {
                 jar.close();
             } finally {

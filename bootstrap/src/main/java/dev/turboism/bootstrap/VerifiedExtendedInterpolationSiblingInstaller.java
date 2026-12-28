@@ -50,7 +50,7 @@ final class VerifiedExtendedInterpolationSiblingInstaller implements VerifiedHoo
             ADMISSION,
             FEATURE_NAME,
             VerifiedExtendedInterpolationSiblingInstaller::resolve,
-            new WeavePlan<>(
+            WeavePlan.parallelPrepare(
                     VerifiedExtendedInterpolationSiblingInstaller::targets,
                     VerifiedExtendedInterpolationSiblingInstaller::sitesProven),
             BridgeFactory.none(),

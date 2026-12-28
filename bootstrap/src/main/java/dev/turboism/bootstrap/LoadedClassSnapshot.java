@@ -68,9 +68,10 @@ final class LoadedClassSnapshot {
     }
 
     /**
-     * Incrementally merges any class in {@code types} that the active snapshot does not yet answer
-     * for, avoiding a full {@link Instrumentation#getAllLoadedClasses()} re-enumeration while the
-     * phase remains active.
+     * Drops the active snapshot when any class in {@code types} is not yet present in it, so the
+     * next reader performs a full {@link Instrumentation#getAllLoadedClasses()} enumeration and
+     * observes all newly loaded target and dependency classes. When every class in {@code types} is
+     * already present, the existing snapshot is retained.
      *
      * @param types the classes the calling hook defined or loaded
      */
@@ -78,6 +79,11 @@ final class LoadedClassSnapshot {
         if (!active || captured == null || types == null) {
             return;
         }
-        captured.mergeMissing(types);
+        for (final Class<?> type : types) {
+            if (type != null && !captured.containsName(type.getName(), type.getClassLoader())) {
+                captured = null;
+                return;
+            }
+        }
     }
 }

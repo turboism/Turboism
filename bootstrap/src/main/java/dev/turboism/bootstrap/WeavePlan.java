@@ -17,26 +17,27 @@ import java.util.List;
 record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPrepare) {
 
     /**
-     * Builds a weave plan whose target factory is read-only and eligible for concurrent preparation.
+     * Builds a weave plan on the safe serial preparation path.
      *
      * @param targets target factory
      * @param postCheck post-retransformation proof check
      */
     WeavePlan(final Targets<T> targets, final PostCheck postCheck) {
-        this(targets, postCheck, true);
+        this(targets, postCheck, false);
     }
 
     /**
-     * Builds a weave plan whose target factory depends on earlier hooks' serial side effects and
-     * must therefore remain on the serial preparation path.
+     * Builds a weave plan whose target factory has been audited to be read-only with no cross-hook
+     * side-effect dependencies, opting it into concurrent target preparation before serial bridge
+     * publication and transformer registration.
      *
-     * @param targets target factory
+     * @param targets read-only target factory
      * @param postCheck post-retransformation proof check
      * @param <T> the target/profile type the hook installs with
-     * @return a weave plan pinned to serial target preparation
+     * @return a weave plan opted into concurrent target preparation
      */
-    static <T> WeavePlan<T> serialPrepare(final Targets<T> targets, final PostCheck postCheck) {
-        return new WeavePlan<>(targets, postCheck, false);
+    static <T> WeavePlan<T> parallelPrepare(final Targets<T> targets, final PostCheck postCheck) {
+        return new WeavePlan<>(targets, postCheck, true);
     }
 
     /**

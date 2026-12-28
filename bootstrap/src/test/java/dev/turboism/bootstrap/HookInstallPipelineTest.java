@@ -685,6 +685,130 @@ class HookInstallPipelineTest {
                 List.of("gateway", "prepare:a", "prepare:b", "rollback:b", "rollback:a", "weave:a", "weave:b"), events);
     }
 
+    @Test
+    void parallelReadOnlyPrepareTimeoutAbortsDeferredPhaseWithoutRunningSerialPrepare() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final List<String> warnings = java.util.Collections.synchronizedList(new ArrayList<>());
+        final java.util.concurrent.CountDownLatch stuckStarted = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseStuck = new java.util.concurrent.CountDownLatch(1);
+        final DeferredWeave stuck = new ParallelFakeWeave(events, "stuck", FirstTarget.class, () -> {
+            stuckStarted.countDown();
+            try {
+                releaseStuck.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        final DeferredWeave fast = new ParallelFakeWeave(events, "fast", SecondTarget.class, () -> {});
+        final HookContributor inline = FakeContributor.inline("inline", events);
+        final HookContributor first = FakeContributor.deferring("stuck", events, stuck);
+        final HookContributor second = FakeContributor.deferring("fast", events, fast);
+
+        final HookInstallPipeline shortTimeout = pipeline(retransform, warnings::add)
+                .withPrepareTimeouts(
+                        java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(100L),
+                        java.util.concurrent.TimeUnit.SECONDS.toNanos(2L));
+        try {
+            final List<HookContributor> installed =
+                    shortTimeout.installPhase(List.of(inline, first, second), PHASE, environment());
+
+            assertEquals(List.of(inline), installed, "timeout must abort deferred hooks while keeping inline hooks");
+            assertFalse(events.contains("prepare:stuck"), "timeout must NOT proceed to serial prepare");
+            assertFalse(events.contains("prepare:fast"), "timeout must NOT proceed to serial prepare");
+            assertFalse(events.contains("retransform"), "timeout must NOT run batched retransform");
+            assertTrue(
+                    warnings.stream().anyMatch(w -> w.contains("timed out") && w.contains("aborted safely")),
+                    "timeout must emit contained abort warning: " + warnings);
+            assertFalse(registry.contains(first.id()), "quiesced deferred hooks must be closed cleanly");
+            assertFalse(registry.contains(second.id()), "quiesced deferred hooks must be closed cleanly");
+        } finally {
+            releaseStuck.countDown();
+        }
+    }
+
+    @Test
+    void parallelReadOnlyPrepareFatalFailureCancelsSiblingsAndPropagatesPromptly() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final java.util.concurrent.CountDownLatch siblingStarted = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicBoolean siblingInterrupted =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        final DeferredWeave blockingSibling = new ParallelFakeWeave(events, "sibling", FirstTarget.class, () -> {
+            siblingStarted.countDown();
+            try {
+                new java.util.concurrent.CountDownLatch(1).await(30, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException ie) {
+                siblingInterrupted.set(true);
+                Thread.currentThread().interrupt();
+            }
+        });
+        final DeferredWeave fatalWeave = new ParallelFakeWeave(events, "fatal", SecondTarget.class, () -> {
+            siblingStarted.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            throw new OutOfMemoryError("injected fatal worker failure");
+        });
+        final HookContributor first = FakeContributor.deferring("sibling", events, blockingSibling);
+        final HookContributor second = FakeContributor.deferring("fatal", events, fatalWeave);
+
+        final long startedAt = System.nanoTime();
+        final OutOfMemoryError thrown = org.junit.jupiter.api.Assertions.assertThrows(
+                OutOfMemoryError.class,
+                () -> pipeline(retransform).installPhase(List.of(first, second), PHASE, environment()));
+        final long elapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+
+        assertEquals("injected fatal worker failure", thrown.getMessage());
+        assertTrue(siblingInterrupted.get(), "fatal worker failure must cancel running sibling workers");
+        assertTrue(elapsedMs < 5_000L, "fatal failure must propagate promptly after quiesce, took " + elapsedMs + "ms");
+    }
+
+    @Test
+    void parallelReadOnlyPrepareRestoresWorkerInterruptFlagAndIsolatesInDeclarationOrder() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final DeferredWeave interruptedFirst = new ParallelFakeWeave(events, "interrupted", FirstTarget.class, () -> {
+            throw new InterruptedException("injected worker interrupt");
+        });
+        final DeferredWeave healthySecond = new ParallelFakeWeave(events, "healthy", SecondTarget.class, () -> {});
+        final HookContributor first = FakeContributor.deferring("interrupted", events, interruptedFirst);
+        final HookContributor second = FakeContributor.deferring("healthy", events, healthySecond);
+
+        assertFalse(Thread.currentThread().isInterrupted());
+        final List<HookContributor> installed =
+                pipeline(retransform).installPhase(List.of(first, second), PHASE, environment());
+
+        assertEquals(List.of(second), installed, "interrupted hook must be isolated without blocking healthy sibling");
+        assertEquals(
+                List.of("gateway", "close:interrupted", "prepare:healthy", "retransform", "finish:healthy"), events);
+        // Clear interrupt flag on phase thread if prepareBoundHook re-threw InterruptedException through FatalErrors.
+        Thread.interrupted();
+    }
+
+    @Test
+    void parallelReadOnlyPrepareFoldsWorkerReferenceReadAndPrepareMetricsIntoPhaseCost() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final List<String> infoLogs = java.util.Collections.synchronizedList(new ArrayList<>());
+        final DeferredWeave parallelA = new ParallelFakeWeave(events, "a", FirstTarget.class, () -> {
+            HookInstallCostProbe.recordReferenceRead(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(2L));
+            HookInstallCostProbe.recordStep("prepareMs", java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(5L));
+        });
+        final DeferredWeave parallelB = new ParallelFakeWeave(events, "b", SecondTarget.class, () -> {
+            HookInstallCostProbe.recordReferenceRead(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(3L));
+            HookInstallCostProbe.recordStep("prepareMs", java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(7L));
+        });
+        final HookContributor first = FakeContributor.deferring("first", events, parallelA);
+        final HookContributor second = FakeContributor.deferring("second", events, parallelB);
+
+        final List<HookContributor> installed = pipeline(retransform, infoLogs::add, msg -> {})
+                .installPhase(List.of(first, second), PHASE, environment());
+
+        assertEquals(List.of(first, second), installed);
+        assertTrue(
+                infoLogs.stream()
+                        .anyMatch(line -> line.contains("hook phase HOST_RESOLVED completed:")
+                                && line.contains("referenceReads=2")
+                                && line.contains("referenceReadMs=5")
+                                && line.contains("prepareMs=12")),
+                "phase completion log must include folded worker referenceReads, referenceReadMs, and prepareMs: "
+                        + infoLogs);
+    }
+
     @FunctionalInterface
     private interface ThrowingAction {
         void run() throws Exception;
