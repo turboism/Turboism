@@ -883,11 +883,16 @@ public class PaletteFilterHostOperations
                 && op != ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE) {
             return;
         }
-        final int unbound = unboundRequestedKindsMask();
-        if (unbound != 0) {
-            recordDemand(unbound, unbound, 0);
-            requestReconcile();
-        }
+        onEdt(() -> {
+            if (!connected || closed) {
+                return;
+            }
+            final int unbound = unboundRequestedKindsMask();
+            if (unbound != 0) {
+                recordDemand(unbound, unbound, 0);
+                requestReconcile();
+            }
+        });
     }
 
     /**

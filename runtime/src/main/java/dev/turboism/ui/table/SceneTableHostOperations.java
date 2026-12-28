@@ -4,6 +4,7 @@ import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.mapping.profile.CubismSceneTableProfile;
+import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
@@ -206,6 +207,9 @@ public final class SceneTableHostOperations
         if (op != ProjectDocumentLifecycleEvent.Operation.OPEN
                 && op != ProjectDocumentLifecycleEvent.Operation.CREATE
                 && op != ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE) {
+            return;
+        }
+        if (event.kind().orElse(null) != DocumentKind.ANIMATION_SCENE) {
             return;
         }
         triggerWindowDiscovery();

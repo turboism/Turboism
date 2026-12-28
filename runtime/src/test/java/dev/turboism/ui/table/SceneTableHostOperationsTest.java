@@ -233,7 +233,7 @@ final class SceneTableHostOperationsTest {
             flushEdt();
             assertEquals(1, fallbackLookups.get());
 
-            // Non-relevant lifecycle event (SAVE/CLOSE or failed SWITCH_ACTIVE) must not scan.
+            // Non-relevant lifecycle events (failed SWITCH_ACTIVE, CLOSE, or non-Animation MODEL) must not scan.
             broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
                     false,
@@ -244,8 +244,16 @@ final class SceneTableHostOperationsTest {
                     true,
                     Optional.of("doc-close"),
                     Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+            broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    true,
+                    Optional.of("doc-model"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
             flushEdt();
-            assertEquals(1, fallbackLookups.get(), "failed or CLOSE document events must not trigger window scan");
+            assertEquals(
+                    1,
+                    fallbackLookups.get(),
+                    "failed, CLOSE, or non-Animation document events must not trigger window scan");
 
             // Successful SWITCH_ACTIVE triggers one fallback lookup and attaches.
             resolvedPalette.set(fixture.palette);
