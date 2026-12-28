@@ -111,6 +111,7 @@ public final class McpSoftwarePoseEvaluator {
     /** Immutable deformer node captured on the UI thread. */
     record DeformerNode(
             String id,
+            String name,
             String parentDeformerId,
             String parentPartId,
             boolean visibleInHierarchy,
@@ -197,9 +198,28 @@ public final class McpSoftwarePoseEvaluator {
             AliasAuthoringSnapshot authoringSnapshot,
             Map<String, ParameterInterpolation> axisInterpolations) {}
 
-    /** Evaluated scene ready for unified draw-order software rasterization. */
+    /**
+     * Evaluated scene ready for unified draw-order software rasterization and diagnostic overlays.
+     *
+     * @param meshes evaluated ArtMesh primitives
+     * @param artPaths evaluated ArtPath primitives
+     * @param deformers evaluated deformer overlay nodes in model space
+     */
     public record EvaluatedScene(
-            List<McpMeshRasterizer.RenderMesh> meshes, List<McpMeshRasterizer.RenderArtPath> artPaths) {}
+            List<McpMeshRasterizer.RenderMesh> meshes,
+            List<McpMeshRasterizer.RenderArtPath> artPaths,
+            List<McpMeshRasterizer.DeformerOverlayNode> deformers) {
+        /**
+         * Creates an evaluated scene without deformer overlay nodes.
+         *
+         * @param meshes evaluated ArtMesh primitives
+         * @param artPaths evaluated ArtPath primitives
+         */
+        public EvaluatedScene(
+                final List<McpMeshRasterizer.RenderMesh> meshes, final List<McpMeshRasterizer.RenderArtPath> artPaths) {
+            this(meshes, artPaths, List.of());
+        }
+    }
 
     /** Result of evaluating and software-rasterizing one pose with its exact reversible view transform. */
     public record RenderedPose(BufferedImage image, McpMeshRasterizer.ViewTransform transform, int[] cleanPixels) {}
@@ -295,26 +315,7 @@ public final class McpSoftwarePoseEvaluator {
                 }
                 resolvedTargets.add(meshId);
             }
-            final Set<String> deformerScope = new LinkedHashSet<>();
-            for (String deformerId : deformerIds) {
-                if (!deformersById.containsKey(deformerId)) {
-                    throw new java.util.NoSuchElementException("Deformer not found: " + deformerId);
-                }
-                deformerScope.add(deformerId);
-                if (includeChildDeformers) {
-                    boolean added = true;
-                    while (added) {
-                        added = false;
-                        for (DeformerNode node : deformersById.values()) {
-                            if (node.parentDeformerId() != null
-                                    && deformerScope.contains(node.parentDeformerId())
-                                    && deformerScope.add(node.id())) {
-                                added = true;
-                            }
-                        }
-                    }
-                }
-            }
+            final Set<String> deformerScope = resolveTargetDeformerScope(deformerIds, includeChildDeformers);
             final Set<String> partScope = new LinkedHashSet<>();
             for (String partId : partIds) {
                 if (!partsById.containsKey(partId)) {
@@ -344,6 +345,41 @@ public final class McpSoftwarePoseEvaluator {
                 }
             }
             return Collections.unmodifiableSet(resolvedTargets);
+        }
+
+        /**
+         * Resolves target deformer IDs, optionally expanding descendant deformers in the hierarchy.
+         *
+         * @param deformerIds requested Deformer IDs
+         * @param includeChildDeformers whether to include descendant deformers
+         * @return resolved set of target Deformer IDs
+         */
+        public Set<String> resolveTargetDeformerScope(
+                final List<String> deformerIds, final boolean includeChildDeformers) {
+            if (deformerIds == null || deformerIds.isEmpty()) {
+                return Set.of();
+            }
+            final Set<String> deformerScope = new LinkedHashSet<>();
+            for (String deformerId : deformerIds) {
+                if (!deformersById.containsKey(deformerId)) {
+                    throw new java.util.NoSuchElementException("Deformer not found: " + deformerId);
+                }
+                deformerScope.add(deformerId);
+                if (includeChildDeformers) {
+                    boolean added = true;
+                    while (added) {
+                        added = false;
+                        for (DeformerNode node : deformersById.values()) {
+                            if (node.parentDeformerId() != null
+                                    && deformerScope.contains(node.parentDeformerId())
+                                    && deformerScope.add(node.id())) {
+                                added = true;
+                            }
+                        }
+                    }
+                }
+            }
+            return Collections.unmodifiableSet(deformerScope);
         }
 
         /**
@@ -539,6 +575,7 @@ public final class McpSoftwarePoseEvaluator {
         final List<Deformer> allDeformers = safeCall(() -> model.deformers().all(), List.of());
         for (Deformer deformer : allDeformers) {
             final String id = deformer.id().value();
+            final String name = safeCall(deformer::name, id);
             final String parentId = safeCall(deformer::parentDeformerId, Optional.<DeformerId>empty())
                     .map(DeformerId::value)
                     .orElse(null);
@@ -585,6 +622,7 @@ public final class McpSoftwarePoseEvaluator {
                     id,
                     new DeformerNode(
                             id,
+                            name,
                             parentId,
                             parentPartId,
                             visible,
@@ -1257,7 +1295,84 @@ public final class McpSoftwarePoseEvaluator {
             artPaths.sort(Comparator.comparingInt(McpMeshRasterizer.RenderArtPath::drawOrder)
                     .thenComparingInt(McpMeshRasterizer.RenderArtPath::stableOrder));
         }
-        return new EvaluatedScene(List.copyOf(meshes), artPaths.isEmpty() ? List.of() : List.copyOf(artPaths));
+        final List<McpMeshRasterizer.DeformerOverlayNode> deformerOverlayNodes =
+                buildDeformerOverlayNodes(snapshot, evaluatedDeformers);
+        return new EvaluatedScene(
+                List.copyOf(meshes), artPaths.isEmpty() ? List.of() : List.copyOf(artPaths), deformerOverlayNodes);
+    }
+
+    private static List<McpMeshRasterizer.DeformerOverlayNode> buildDeformerOverlayNodes(
+            final ModelPoseSnapshot snapshot, final Map<String, EvaluatedDeformer> evaluatedDeformers) {
+        if (evaluatedDeformers.isEmpty()) {
+            return List.of();
+        }
+        final Map<String, String> parentById = new HashMap<>(evaluatedDeformers.size());
+        for (EvaluatedDeformer d : evaluatedDeformers.values()) {
+            if (d.parentDeformerId() != null) {
+                parentById.put(d.id(), d.parentDeformerId());
+            }
+        }
+        final List<McpMeshRasterizer.DeformerOverlayNode> nodes = new ArrayList<>(evaluatedDeformers.size());
+        for (String id : snapshot.deformersById().keySet()) {
+            final EvaluatedDeformer d = evaluatedDeformers.get(id);
+            if (d == null) {
+                continue;
+            }
+            final String chainRootId = findDeformerChainRoot(id, parentById);
+            if (d.warpControlPoints() != null && d.warpRows() > 0 && d.warpColumns() > 0) {
+                final float[] canvasPts = d.parentDeformerId() != null
+                        ? applyDeformerChain(d.warpControlPoints(), d.parentDeformerId(), evaluatedDeformers)
+                        : d.warpControlPoints().clone();
+                nodes.add(new McpMeshRasterizer.DeformerOverlayNode(
+                        d.id(),
+                        d.name(),
+                        "warp_deformer",
+                        d.parentDeformerId(),
+                        chainRootId,
+                        d.warpRows(),
+                        d.warpColumns(),
+                        canvasPts,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false));
+            } else if (d.rotationForm() != null) {
+                final RotationDeformerForm form = d.rotationForm();
+                final float[] origin = d.parentDeformerId() != null
+                        ? applyDeformerChain(
+                                new float[] {form.originX(), form.originY()}, d.parentDeformerId(), evaluatedDeformers)
+                        : new float[] {form.originX(), form.originY()};
+                nodes.add(new McpMeshRasterizer.DeformerOverlayNode(
+                        d.id(),
+                        d.name(),
+                        "rotation_deformer",
+                        d.parentDeformerId(),
+                        chainRootId,
+                        0,
+                        0,
+                        null,
+                        (double) origin[0],
+                        (double) origin[1],
+                        (double) form.angle(),
+                        (double) form.scale(),
+                        false));
+            }
+        }
+        return nodes.isEmpty() ? List.of() : List.copyOf(nodes);
+    }
+
+    private static String findDeformerChainRoot(final String id, final Map<String, String> parentById) {
+        String current = id;
+        int guard = 0;
+        while (parentById.containsKey(current) && guard++ < MAX_DEFORMER_DEPTH) {
+            final String parent = parentById.get(current);
+            if (parent == null || parent.equals(current)) {
+                break;
+            }
+            current = parent;
+        }
+        return current;
     }
 
     /**
@@ -1364,6 +1479,29 @@ public final class McpSoftwarePoseEvaluator {
             final int fullWidth,
             final int fullHeight,
             final McpRenderGeometry.Crop crop) {
+        return renderEvaluatedScene(scene, roi, fullWidth, fullHeight, crop, false);
+    }
+
+    /**
+     * Software-rasterizes an already evaluated scene into an explicit model-space {@code roi} and
+     * pixel {@code crop}, returning the image, reversible {@link McpMeshRasterizer.ViewTransform},
+     * and clean pre-overlay ARGB pixels.
+     *
+     * @param scene evaluated scene for one pose
+     * @param roi model-space framing ROI
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @param includeHidden whether meshes and ArtPaths with {@code visibleInHierarchy == false} should be rasterized
+     * @return rendered pose with transform and clean ARGB pixels
+     */
+    public static RenderedPose renderEvaluatedScene(
+            final EvaluatedScene scene,
+            final McpMeshRasterizer.ModelRoi roi,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop,
+            final boolean includeHidden) {
         final McpMeshRasterizer.ViewportRenderResult rendered = McpMeshRasterizer.rasterizeToViewportWithTransform(
                 scene.meshes(),
                 scene.artPaths(),
@@ -1373,7 +1511,8 @@ public final class McpSoftwarePoseEvaluator {
                 roi.minX(),
                 roi.minY(),
                 roi.width(),
-                roi.height());
+                roi.height(),
+                includeHidden);
         return new RenderedPose(rendered.image(), rendered.transform(), rendered.cleanPixels());
     }
 
@@ -1695,6 +1834,7 @@ public final class McpSoftwarePoseEvaluator {
 
     private record EvaluatedDeformer(
             String id,
+            String name,
             String parentDeformerId,
             String parentPartId,
             boolean visibleInHierarchy,
@@ -1726,6 +1866,7 @@ public final class McpSoftwarePoseEvaluator {
         }
         return new EvaluatedDeformer(
                 node.id(),
+                node.name(),
                 node.parentDeformerId(),
                 node.parentPartId(),
                 node.visibleInHierarchy(),
@@ -1873,6 +2014,7 @@ public final class McpSoftwarePoseEvaluator {
 
         return new EvaluatedDeformer(
                 node.id(),
+                node.name(),
                 node.parentDeformerId(),
                 node.parentPartId(),
                 node.visibleInHierarchy(),
@@ -2015,6 +2157,7 @@ public final class McpSoftwarePoseEvaluator {
 
         return new EvaluatedDeformer(
                 node.id(),
+                node.name(),
                 node.parentDeformerId(),
                 node.parentPartId(),
                 node.visibleInHierarchy(),

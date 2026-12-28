@@ -761,11 +761,11 @@ public final class McpPoseGridDomain {
                         framing,
                         targetArtMeshIds,
                         renderPlan);
-                retainCapturedFrameIfRequested(sessionId, computed.retainedFrame());
+                final boolean retained = retainCapturedFrameIfRequested(sessionId, computed.retainedFrame());
                 running.addFrame(
                         i,
                         pose,
-                        computed.frameMeta(),
+                        withCaptureRetained(computed.frameMeta(), retained),
                         computed.frameImage(),
                         computed.desired(),
                         targets,
@@ -811,11 +811,11 @@ public final class McpPoseGridDomain {
                 running.boundary(cancellation, clock.getAsLong() - start, timeMs);
                 running.currentPose = i;
                 final ComputedFrame computed = awaitFuture(futures.get(i), running, start, timeMs);
-                retainCapturedFrameIfRequested(sessionId, computed.retainedFrame());
+                final boolean retained = retainCapturedFrameIfRequested(sessionId, computed.retainedFrame());
                 running.addFrame(
                         i,
                         poses.get(i),
-                        computed.frameMeta(),
+                        withCaptureRetained(computed.frameMeta(), retained),
                         computed.frameImage(),
                         computed.desired(),
                         targets,
@@ -965,12 +965,14 @@ public final class McpPoseGridDomain {
                         overlays,
                         renderPlan.baselinePositionsByDrawableId(),
                         renderPlan.partIdByDrawableId(),
-                        targetArtMeshIds);
+                        targetArtMeshIds,
+                        renderPlan.targetDeformerScope(),
+                        framing.includeHidden());
                 poseImage = inspectResult.image();
                 cleanPixels = inspectResult.cleanPixels();
             } else {
                 final McpSoftwarePoseEvaluator.RenderedPose renderedPose =
-                        renderEvaluatedSceneSafely(scene, frameRoi, width, height, crop);
+                        renderEvaluatedSceneSafely(scene, frameRoi, width, height, crop, framing.includeHidden());
                 poseImage = renderedPose.image();
                 cleanPixels = renderedPose.cleanPixels();
                 transform = renderedPose.transform();
@@ -1035,11 +1037,19 @@ public final class McpPoseGridDomain {
         return new ComputedFrame(desired, frameMeta, frameImage, headRefMetrics, retainedFrame);
     }
 
-    private void retainCapturedFrameIfRequested(
+    private boolean retainCapturedFrameIfRequested(
             final String sessionId, final McpCaptureStore.StoredCapture retainedFrame) {
-        if (retainedFrame != null) {
-            captureStore.put(sessionId, retainedFrame);
+        return retainedFrame != null && captureStore.put(sessionId, retainedFrame);
+    }
+
+    private static Map<String, Object> withCaptureRetained(
+            final Map<String, Object> frameMeta, final boolean retained) {
+        if (Objects.equals(frameMeta.get("captureRetained"), retained)) {
+            return frameMeta;
         }
+        final Map<String, Object> copy = new LinkedHashMap<>(frameMeta);
+        copy.put("captureRetained", retained);
+        return Collections.unmodifiableMap(copy);
     }
 
     private static McpMeshRasterizer.ViewTransform computeViewportTransform(
@@ -1087,16 +1097,24 @@ public final class McpPoseGridDomain {
                         : Map.of();
         final Map<String, String> partIdByDrawable =
                 hasVisualOverlays(framing.overlays()) ? snapshot.partIdByDrawableId() : Map.of();
+        final Set<String> targetDeformerScope = !framing.deformerIds().isEmpty()
+                ? snapshot.resolveTargetDeformerScope(framing.deformerIds(), framing.includeChildDeformers())
+                : Set.of();
         if (FRAMING_ROI.equals(framing.framingMode())) {
             return new RenderPlan(
-                    padRoi(framing.roi(), framing.paddingModel()), List.of(), baselinePositions, partIdByDrawable);
+                    padRoi(framing.roi(), framing.paddingModel()),
+                    List.of(),
+                    baselinePositions,
+                    partIdByDrawable,
+                    targetDeformerScope);
         }
         if (FRAMING_FULL_MODEL.equals(framing.framingMode()) || referenceOnly || compiledSnapshot == null) {
             return new RenderPlan(
                     padRoi(snapshot.viewportRoi(), framing.paddingModel()),
                     List.of(),
                     baselinePositions,
-                    partIdByDrawable);
+                    partIdByDrawable,
+                    targetDeformerScope);
         }
         if (FRAMING_TARGETS_UNION.equals(framing.framingMode())) {
             final List<McpSoftwarePoseEvaluator.EvaluatedScene> evaluated = new ArrayList<>(poses.size());
@@ -1120,10 +1138,11 @@ public final class McpPoseGridDomain {
             final McpMeshRasterizer.ModelRoi unionRoi = Double.isFinite(minX)
                     ? padRoi(new McpMeshRasterizer.ModelRoi(minX, minY, maxX, maxY), framing.paddingModel())
                     : padRoi(snapshot.viewportRoi(), framing.paddingModel());
-            return new RenderPlan(unionRoi, List.copyOf(evaluated), baselinePositions, partIdByDrawable);
+            return new RenderPlan(
+                    unionRoi, List.copyOf(evaluated), baselinePositions, partIdByDrawable, targetDeformerScope);
         }
         // targets_follow computes ROI per pose
-        return new RenderPlan(null, List.of(), baselinePositions, partIdByDrawable);
+        return new RenderPlan(null, List.of(), baselinePositions, partIdByDrawable, targetDeformerScope);
     }
 
     private static McpMeshRasterizer.ModelRoi resolveFrameRoi(
@@ -1156,9 +1175,10 @@ public final class McpPoseGridDomain {
             final McpMeshRasterizer.ModelRoi roi,
             final int width,
             final int height,
-            final McpRenderGeometry.Crop crop) {
+            final McpRenderGeometry.Crop crop,
+            final boolean includeHidden) {
         try {
-            return McpSoftwarePoseEvaluator.renderEvaluatedScene(scene, roi, width, height, crop);
+            return McpSoftwarePoseEvaluator.renderEvaluatedScene(scene, roi, width, height, crop, includeHidden);
         } catch (RuntimeException failure) {
             throw new ScanFailed("RENDER_FAILED");
         }
@@ -1170,19 +1190,88 @@ public final class McpPoseGridDomain {
             final McpMeshRasterizer.InspectOverlays overlays,
             final Map<String, float[]> baselinePositionsByDrawableId,
             final Map<String, String> partIdByDrawableId,
-            final Set<String> targetArtMeshIds) {
+            final Set<String> targetArtMeshIds,
+            final Set<String> targetDeformerScope,
+            final boolean includeHidden) {
         try {
             final List<McpMeshRasterizer.InspectMesh> inspectMeshes =
                     new ArrayList<>(scene.meshes().size());
+            final Map<String, McpMeshRasterizer.RenderMesh> extraMaskMeshes = new LinkedHashMap<>();
             for (McpMeshRasterizer.RenderMesh mesh : scene.meshes()) {
+                if (!includeHidden && !mesh.visibleInHierarchy()) {
+                    extraMaskMeshes.putIfAbsent(mesh.id(), mesh);
+                    continue;
+                }
                 inspectMeshes.add(new McpMeshRasterizer.InspectMesh(
                         mesh,
                         partIdByDrawableId.get(mesh.id()),
                         baselinePositionsByDrawableId.get(mesh.id()),
                         targetArtMeshIds.contains(mesh.id())));
             }
+            final List<McpMeshRasterizer.RenderArtPath> inspectArtPaths;
+            if (includeHidden && !scene.artPaths().isEmpty()) {
+                final List<McpMeshRasterizer.RenderArtPath> adjusted =
+                        new ArrayList<>(scene.artPaths().size());
+                for (McpMeshRasterizer.RenderArtPath path : scene.artPaths()) {
+                    if (path.visibleInHierarchy()) {
+                        adjusted.add(path);
+                    } else {
+                        adjusted.add(new McpMeshRasterizer.RenderArtPath(
+                                path.id(),
+                                path.name(),
+                                path.parentDeformerId(),
+                                path.drawOrder(),
+                                path.stableOrder(),
+                                path.opacity(),
+                                true,
+                                path.closed(),
+                                path.curveType(),
+                                path.points(),
+                                path.blendMode(),
+                                path.multiplyColor(),
+                                path.screenColor(),
+                                path.maskIds(),
+                                path.invertedMask()));
+                    }
+                }
+                inspectArtPaths = adjusted;
+            } else {
+                inspectArtPaths = scene.artPaths();
+            }
+            final List<McpMeshRasterizer.DeformerOverlayNode> deformerNodes;
+            if (overlays.deformers() && !scene.deformers().isEmpty()) {
+                if (targetDeformerScope.isEmpty()) {
+                    deformerNodes = scene.deformers();
+                } else {
+                    final List<McpMeshRasterizer.DeformerOverlayNode> tagged =
+                            new ArrayList<>(scene.deformers().size());
+                    for (McpMeshRasterizer.DeformerOverlayNode node : scene.deformers()) {
+                        final boolean isTarget = targetDeformerScope.contains(node.id());
+                        tagged.add(
+                                isTarget == node.isTarget()
+                                        ? node
+                                        : new McpMeshRasterizer.DeformerOverlayNode(
+                                                node.id(),
+                                                node.name(),
+                                                node.kind(),
+                                                node.parentDeformerId(),
+                                                node.chainRootId(),
+                                                node.rows(),
+                                                node.columns(),
+                                                node.controlPoints(),
+                                                node.originX(),
+                                                node.originY(),
+                                                node.angle(),
+                                                node.scale(),
+                                                isTarget));
+                    }
+                    deformerNodes = tagged;
+                }
+            } else {
+                deformerNodes = List.of();
+            }
             return McpMeshRasterizer.rasterizeInspectWithTransform(
-                    inspectMeshes, scene.artPaths(), Map.of(), List.of(), transform, overlays, null);
+                    inspectMeshes, inspectArtPaths, extraMaskMeshes, deformerNodes, transform, overlays, null);
         } catch (RuntimeException failure) {
             throw new ScanFailed("RENDER_FAILED");
         }
@@ -1544,7 +1633,8 @@ public final class McpPoseGridDomain {
             McpMeshRasterizer.ModelRoi sharedRoi,
             List<McpSoftwarePoseEvaluator.EvaluatedScene> preEvaluatedScenes,
             Map<String, float[]> baselinePositionsByDrawableId,
-            Map<String, String> partIdByDrawableId) {
+            Map<String, String> partIdByDrawableId,
+            Set<String> targetDeformerScope) {
         McpSoftwarePoseEvaluator.EvaluatedScene preEvaluatedScene(final int index) {
             return index >= 0 && index < preEvaluatedScenes.size() ? preEvaluatedScenes.get(index) : null;
         }

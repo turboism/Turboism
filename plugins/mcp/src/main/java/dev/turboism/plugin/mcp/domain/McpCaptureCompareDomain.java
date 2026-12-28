@@ -80,6 +80,8 @@ public final class McpCaptureCompareDomain {
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 versions,
                                 "Read-only cross-capture registration validation and pixel-level diff analysis on retained clean software rasters.")));
+        // render.release_capture uses McpOperationEffect.READ because it only frees ephemeral
+        // session-scoped capture buffers and does not mutate Cubism model state or Undo history.
         final McpVersionSupport releaseSupport = McpVersionSupport.exact(
                 "cubism.editor-model.render.read",
                 versions,

@@ -1236,6 +1236,37 @@ public final class McpMeshRasterizer {
             final double minModelY,
             final double modelWidth,
             final double modelHeight) {
+        return rasterizeToViewportWithTransform(
+                meshes, artPaths, fullWidth, fullHeight, crop, minModelX, minModelY, modelWidth, modelHeight, false);
+    }
+
+    /**
+     * Composites evaluated ArtMeshes and ArtPaths into a fixed viewport and returns the rasterized
+     * image, exact reversible {@link ViewTransform}, and clean pre-overlay ARGB pixel buffer.
+     *
+     * @param meshes evaluated ArtMesh primitives
+     * @param artPaths evaluated ArtPath primitives
+     * @param fullWidth full viewport width in pixels before cropping
+     * @param fullHeight full viewport height in pixels before cropping
+     * @param crop pixel crop region inside the full viewport
+     * @param minModelX minimum model-space X of the framed bounds
+     * @param minModelY minimum model-space Y of the framed bounds
+     * @param modelWidth model-space width of the framed bounds
+     * @param modelHeight model-space height of the framed bounds
+     * @param includeHidden whether meshes and ArtPaths with {@code visibleInHierarchy == false} should be rasterized
+     * @return rasterized image, reversible transform, and clean ARGB pixels
+     */
+    public static ViewportRenderResult rasterizeToViewportWithTransform(
+            final List<RenderMesh> meshes,
+            final List<RenderArtPath> artPaths,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop,
+            final double minModelX,
+            final double minModelY,
+            final double modelWidth,
+            final double modelHeight,
+            final boolean includeHidden) {
         final ViewTransform transform =
                 computeViewportTransform(fullWidth, fullHeight, crop, minModelX, minModelY, modelWidth, modelHeight);
         final double scale = transform.scale();
@@ -1266,7 +1297,7 @@ public final class McpMeshRasterizer {
         for (DrawEntry entry : entries) {
             if (entry.mesh() != null) {
                 final RenderMesh mesh = entry.mesh();
-                if (!mesh.visibleInHierarchy() || mesh.pixels() == null || mesh.opacity() <= 0.0F) {
+                if ((!includeHidden && !mesh.visibleInHierarchy()) || mesh.pixels() == null || mesh.opacity() <= 0.0F) {
                     continue;
                 }
                 final float[] pos = mesh.positions();
@@ -1316,7 +1347,7 @@ public final class McpMeshRasterizer {
                 }
             } else if (entry.artPath() != null) {
                 final RenderArtPath path = entry.artPath();
-                if (!path.visibleInHierarchy()
+                if ((!includeHidden && !path.visibleInHierarchy())
                         || path.opacity() <= 0.0F
                         || path.points().size() < 2) {
                     continue;
@@ -1514,6 +1545,8 @@ public final class McpMeshRasterizer {
         final int outWidth = transform.imageWidth();
         final int outHeight = transform.imageHeight();
         final int[] canvas = new int[outWidth * outHeight];
+        final boolean rasterAlteredByOverlays = hasTargets && (overlays.isolate() || overlays.dimBackground());
+        final int[] cleanCanvas = rasterAlteredByOverlays ? new int[outWidth * outHeight] : canvas;
         final List<RenderedMeshInfo> renderedInfos = new ArrayList<>(meshes.size());
 
         final Map<String, RenderMesh> maskMeshesById = new HashMap<>(meshes.size() + extraMaskMeshes.size());
@@ -1550,12 +1583,29 @@ public final class McpMeshRasterizer {
         for (InspectDrawEntry entry : drawEntries) {
             if (entry.artPath() != null) {
                 final RenderArtPath path = entry.artPath();
-                if (overlays.isolate() && hasTargets) {
-                    continue;
-                }
                 if (!path.visibleInHierarchy()
                         || path.opacity() <= 0.0F
                         || path.points().size() < 2) {
+                    continue;
+                }
+                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(path.maskIds());
+                if (rasterAlteredByOverlays) {
+                    rasterizeArtPathToRegion(
+                            cleanCanvas,
+                            0,
+                            0,
+                            outWidth,
+                            outHeight,
+                            path,
+                            transform.scale(),
+                            transform.offsetX(),
+                            transform.offsetY(),
+                            transform.minModelX(),
+                            transform.minModelY(),
+                            maskLayer,
+                            path.invertedMask());
+                }
+                if (overlays.isolate() && hasTargets) {
                     continue;
                 }
                 final RenderArtPath effectivePath = (overlays.dimBackground() && hasTargets)
@@ -1576,7 +1626,6 @@ public final class McpMeshRasterizer {
                                 path.maskIds(),
                                 path.invertedMask())
                         : path;
-                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(effectivePath.maskIds());
                 final double[] pathAabb = rasterizeArtPathToRegion(
                         canvas,
                         0,
@@ -1617,9 +1666,7 @@ public final class McpMeshRasterizer {
             final InspectMesh inspectMesh = entry.inspectMesh();
             final RenderMesh mesh = inspectMesh.renderMesh();
             final boolean isBackground = hasTargets && !inspectMesh.isTarget();
-            if (overlays.isolate() && isBackground) {
-                continue;
-            }
+            final boolean skipInDisplay = overlays.isolate() && isBackground;
             final float effectiveOpacity = (overlays.dimBackground() && isBackground)
                     ? (float) clamp01(mesh.opacity() * overlays.backgroundDimOpacity())
                     : mesh.opacity();
@@ -1652,7 +1699,17 @@ public final class McpMeshRasterizer {
                     && meshMinX <= outWidth
                     && meshMaxY >= 0.0
                     && meshMinY <= outHeight;
-            if (intersectsView && mesh.pixels() != null && effectiveOpacity > 0.0F && indices.length >= 3) {
+            final boolean canRasterClean = rasterAlteredByOverlays
+                    && intersectsView
+                    && mesh.pixels() != null
+                    && mesh.opacity() > 0.0F
+                    && indices.length >= 3;
+            final boolean canRasterDisplay = !skipInDisplay
+                    && intersectsView
+                    && mesh.pixels() != null
+                    && effectiveOpacity > 0.0F
+                    && indices.length >= 3;
+            if (canRasterClean || canRasterDisplay) {
                 final int texturedVerts = Math.min(vertexCount, uvVertexCount);
                 final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(mesh.maskIds());
                 for (int t = 0; t + 2 < indices.length; t += 3) {
@@ -1667,31 +1724,58 @@ public final class McpMeshRasterizer {
                             || i2 >= texturedVerts) {
                         continue;
                     }
-                    rasterizeTriangle(
-                            canvas,
-                            outWidth,
-                            outHeight,
-                            sx[i0],
-                            sy[i0],
-                            uvs[i0 * 2],
-                            uvs[i0 * 2 + 1],
-                            sx[i1],
-                            sy[i1],
-                            uvs[i1 * 2],
-                            uvs[i1 * 2 + 1],
-                            sx[i2],
-                            sy[i2],
-                            uvs[i2 * 2],
-                            uvs[i2 * 2 + 1],
-                            mesh.pixels(),
-                            effectiveOpacity,
-                            mesh.blendMode(),
-                            mesh.multiplyColor(),
-                            mesh.screenColor(),
-                            maskLayer,
-                            mesh.invertedMask());
+                    if (canRasterClean) {
+                        rasterizeTriangle(
+                                cleanCanvas,
+                                outWidth,
+                                outHeight,
+                                sx[i0],
+                                sy[i0],
+                                uvs[i0 * 2],
+                                uvs[i0 * 2 + 1],
+                                sx[i1],
+                                sy[i1],
+                                uvs[i1 * 2],
+                                uvs[i1 * 2 + 1],
+                                sx[i2],
+                                sy[i2],
+                                uvs[i2 * 2],
+                                uvs[i2 * 2 + 1],
+                                mesh.pixels(),
+                                mesh.opacity(),
+                                mesh.blendMode(),
+                                mesh.multiplyColor(),
+                                mesh.screenColor(),
+                                maskLayer,
+                                mesh.invertedMask());
+                    }
+                    if (canRasterDisplay) {
+                        rasterizeTriangle(
+                                canvas,
+                                outWidth,
+                                outHeight,
+                                sx[i0],
+                                sy[i0],
+                                uvs[i0 * 2],
+                                uvs[i0 * 2 + 1],
+                                sx[i1],
+                                sy[i1],
+                                uvs[i1 * 2],
+                                uvs[i1 * 2 + 1],
+                                sx[i2],
+                                sy[i2],
+                                uvs[i2 * 2],
+                                uvs[i2 * 2 + 1],
+                                mesh.pixels(),
+                                effectiveOpacity,
+                                mesh.blendMode(),
+                                mesh.multiplyColor(),
+                                mesh.screenColor(),
+                                maskLayer,
+                                mesh.invertedMask());
+                    }
                 }
-                if (activeLayers != null) {
+                if (canRasterDisplay && activeLayers != null) {
                     activeLayers.add(new McpPixelDiagnostics.ActiveLayer(
                             mesh.id(),
                             mesh.name(),
@@ -1712,6 +1796,9 @@ public final class McpMeshRasterizer {
                             vertexCount,
                             null));
                 }
+            }
+            if (skipInDisplay) {
+                continue;
             }
             PixelBounds meshBounds = null;
             if (intersectsView) {
@@ -1764,7 +1851,7 @@ public final class McpMeshRasterizer {
                 strainSummary,
                 renderedDeformerCount,
                 pixelDiagnosticsReport,
-                canvas);
+                cleanCanvas);
     }
 
     /**

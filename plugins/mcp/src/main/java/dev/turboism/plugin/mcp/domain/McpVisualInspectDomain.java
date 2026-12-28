@@ -1109,6 +1109,7 @@ public final class McpVisualInspectDomain {
 
             final String captureId = UUID.randomUUID().toString();
             final String capturedAt = Instant.now().toString();
+            boolean captureRetained = false;
             if (request.retainCapture()) {
                 final McpMeshRasterizer.InspectOverlays ov = request.overlays();
                 final boolean hasVisualOverlays = ov.wireframe()
@@ -1118,7 +1119,7 @@ public final class McpVisualInspectDomain {
                         || ov.isolate()
                         || ov.dimBackground()
                         || ov.targetOnly();
-                captureStore.put(
+                captureRetained = captureStore.put(
                         request.sessionId(),
                         McpCaptureStore.ofCleanArgb(
                                 captureId,
@@ -1172,7 +1173,7 @@ public final class McpVisualInspectDomain {
             if (result.pixelDiagnostics() != null) {
                 output.put("pixelDiagnostics", result.pixelDiagnostics().toMap());
             }
-            output.put("captureRetained", request.retainCapture());
+            output.put("captureRetained", captureRetained);
             return envelope(output, Base64.getEncoder().encodeToString(png));
         } catch (IOException failure) {
             return error("ENCODING_FAILED", "Full-model inspect composite could not be encoded as PNG");

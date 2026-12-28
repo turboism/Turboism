@@ -123,6 +123,17 @@ public final class McpCaptureStore {
             if (byteLength <= 0) {
                 throw new IllegalArgumentException("byteLength must be positive");
             }
+            pixels = pixels.clone();
+        }
+
+        /**
+         * Returns a defensive copy of the clean pre-overlay ARGB pixel buffer.
+         *
+         * @return defensive copy of the dense ARGB pixel buffer
+         */
+        @Override
+        public int[] pixels() {
+            return pixels.clone();
         }
 
         long pixelCount() {

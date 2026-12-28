@@ -107,4 +107,37 @@ final class McpCaptureStoreTest {
         assertEquals(0, all.remainingCount());
         assertEquals(0, store.size("s1"));
     }
+
+    @Test
+    void storedCaptureDefensivelyCopiesPixelBuffer() {
+        final int[] input = new int[] {0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF};
+        final McpMeshRasterizer.ModelRoi roi = new McpMeshRasterizer.ModelRoi(0.0, 0.0, 100.0, 100.0);
+        final McpMeshRasterizer.ViewTransform transform =
+                new McpMeshRasterizer.ViewTransform(0.02, 0.0, 0.0, 0.0, 100.0, 0.0, 100.0, roi, 2, 2);
+        final McpCaptureStore.StoredCapture stored = new McpCaptureStore.StoredCapture(
+                "cap-defensive",
+                "2026-01-01T00:00:00Z",
+                McpVisualInspectDomain.INSPECT,
+                Map.of("documentId", "doc-1"),
+                2,
+                2,
+                "origin-top-left,x-right,y-down",
+                McpCaptureStore.ALPHA_MODE_STRAIGHT_ARGB,
+                transform,
+                "0".repeat(64),
+                16,
+                false,
+                input);
+
+        // Mutating the caller's input array must not affect the stored capture
+        input[0] = 0x00000000;
+        final int[] firstRead = stored.pixels();
+        assertEquals(0xFFFF0000, firstRead[0]);
+
+        // Mutating the returned array must not affect subsequent reads
+        firstRead[0] = 0x12345678;
+        final int[] secondRead = stored.pixels();
+        assertEquals(0xFFFF0000, secondRead[0]);
+        assertNotSame(firstRead, secondRead);
+    }
 }
