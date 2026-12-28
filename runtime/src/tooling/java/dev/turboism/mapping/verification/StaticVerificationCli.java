@@ -10,6 +10,7 @@ public final class StaticVerificationCli {
     private final StaticVerificationRecordLoader loader;
     private final StaticSelectorVerifier verifier;
 
+    /** Creates a CLI entrypoint with the default verification record loader and selector verifier. */
     public StaticVerificationCli() {
         this(new StaticVerificationRecordLoader(), new StaticSelectorVerifier());
     }

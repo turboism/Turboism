@@ -8,6 +8,10 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ## [Unreleased]
 
+### 变更
+
+- **破坏性变更（Python SDK）**：将 50 个 Python SDK 接口族中与 `@dataclass(frozen=True)` `SdkRecord` 字段同名的零参数实例访问器统一为只读 `@property` 属性（共涉及 113 个接口属性、32 个非记录代理类如 `BeforeVeto`/`Before`，以及 3 个记录非组件覆写），使接口、非记录代理与记录变体具备一致的多态属性访问方式，并彻底移除生成的 `# pyright: ignore[reportIncompatibleMethodOverride]` 抑制注释（例如 `event.kind()` -> `event.kind`）。完整受影响符号清单与迁移示例请参阅 [Python SDK 接口属性迁移指南](../python-sdk-property-migration.md)。
+
 ## [0.70.19] - 2026-12-25
 
 ### 新增

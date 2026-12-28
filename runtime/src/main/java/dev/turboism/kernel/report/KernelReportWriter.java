@@ -21,6 +21,12 @@ public final class KernelReportWriter {
     private final KernelReportSanitizer sanitizer = new KernelReportSanitizer();
     private final KernelReportTruncator truncator = new KernelReportTruncator();
 
+    /**
+     * Creates a writer targeting the given preview state directory.
+     *
+     * @param stateDirectory directory where preview report files are atomically published
+     * @param diagnosticSink sink receiving sanitized validation and persistence diagnostics
+     */
     public KernelReportWriter(final Path stateDirectory, final Consumer<Diagnostic> diagnosticSink) {
         this.stateDirectory = Objects.requireNonNull(stateDirectory, "stateDirectory")
                 .toAbsolutePath()
@@ -142,6 +148,13 @@ public final class KernelReportWriter {
      * @param message human-readable detail ending in the sanitized cause code
      */
     public record Diagnostic(String code, KernelReportType reportType, String message) {
+        /**
+         * Validates that all diagnostic fields are non-null.
+         *
+         * @param code diagnostic classification code
+         * @param reportType report type whose write failed or was rejected
+         * @param message sanitized human-readable diagnostic message
+         */
         public Diagnostic {
             code = Objects.requireNonNull(code, "code");
             reportType = Objects.requireNonNull(reportType, "reportType");

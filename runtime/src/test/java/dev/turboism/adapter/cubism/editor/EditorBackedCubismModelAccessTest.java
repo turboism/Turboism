@@ -253,6 +253,59 @@ class EditorBackedCubismModelAccessTest {
     }
 
     @Test
+    void retainedParameterGroupsViewReflectsExternalHierarchyAdditionsAndRemovalsImmediately() {
+        final Fixture host = new Fixture("model-a", 12.0F);
+        final ParameterGroup jaw = new ParameterGroup("GroupJaw", "Jaw", host.source.rootGroup);
+        host.source.rootGroup.children.add(jaw);
+        Host.install(host);
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(), "session-a");
+        final var retained = access.active().parameterGroups();
+
+        assertEquals(
+                List.of("GroupRoot", "GroupFace", "GroupJaw"),
+                retained.all().stream().map(group -> group.id().value()).toList());
+        assertEquals(
+                new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupJaw"),
+                retained.find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupJaw"))
+                        .id());
+
+        // Mutate the underlying host hierarchy outside this view (e.g., via another view, structure access, or native
+        // undo/redo).
+        host.source.rootGroup.children.remove(jaw);
+        final ParameterGroup eye = new ParameterGroup("GroupEye", "Eye", host.source.rootGroup);
+        host.source.rootGroup.children.add(eye);
+
+        assertEquals(
+                List.of("GroupRoot", "GroupFace", "GroupEye"),
+                retained.all().stream().map(group -> group.id().value()).toList());
+        assertEquals(
+                new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupEye"),
+                retained.find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupEye"))
+                        .id());
+        assertThrows(
+                NoSuchElementException.class,
+                () -> retained.find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupJaw")));
+    }
+
+    @Test
+    void duplicateParameterGroupIdsFailClosed() {
+        final Fixture host = new Fixture("model-a", 12.0F);
+        final ParameterGroup duplicate = new ParameterGroup("GroupFace", "DuplicateFace", host.source.rootGroup);
+        host.source.rootGroup.children.add(duplicate);
+        Host.install(host);
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(), "session-a");
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> access.active()
+                        .parameterGroups()
+                        .find(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupFace")));
+        assertThrows(
+                IllegalStateException.class,
+                () -> access.active().parameterGroups().all());
+    }
+
+    @Test
     void findContinuesValidationAfterItFindsTheRequestedParameterGroup() {
         final Fixture host = new Fixture("model-a", 12.0F);
         final ParameterGroup face = (ParameterGroup) host.source.rootGroup.children.get(0);

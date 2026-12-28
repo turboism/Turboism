@@ -35,6 +35,18 @@ public record PluginLifecyclePolicy(
         Duration closeTimeout,
         Duration eventQuiescenceTimeout,
         Duration retentionRetryInterval) {
+    /**
+     * Validates that worker counts and timeouts are within legal bounds.
+     *
+     * @param workerCount number of lifecycle worker threads
+     * @param queueCapacity maximum pending lifecycle task queue size
+     * @param loadTimeout maximum duration allowed for regular plugin load
+     * @param shellLoadTimeout maximum duration allowed for framework shell load
+     * @param cleanupTimeout maximum duration allowed for plugin cleanup
+     * @param closeTimeout maximum duration allowed for plugin close
+     * @param eventQuiescenceTimeout maximum wait for event quiescence before deferral
+     * @param retentionRetryInterval minimum delay between retained-generation cleanup retries
+     */
     public PluginLifecyclePolicy {
         if (workerCount < 1) {
             throw new IllegalArgumentException("workerCount must be positive");
@@ -68,7 +80,11 @@ public record PluginLifecyclePolicy(
         }
     }
 
-    /** Production bounds: a slow plugin is fenced rather than blocking startup or shutdown. */
+    /**
+     * Production bounds: a slow plugin is fenced rather than blocking startup or shutdown.
+     *
+     * @return the default production lifecycle policy
+     */
     public static PluginLifecyclePolicy production() {
         return new PluginLifecyclePolicy(
                 4,

@@ -1,6 +1,8 @@
 package dev.turboism.shell;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -23,6 +25,7 @@ class PluginTableModelTest {
         @Override
         public String text(final String key) {
             return switch (key) {
+                case "plugins.column.enabled" -> "Enabled";
                 case "plugins.column.name" -> "Name";
                 case "plugins.column.version" -> "Version";
                 case "plugins.column.status" -> "Status";
@@ -91,7 +94,7 @@ class PluginTableModelTest {
                 row("a.plugin", "Plugin A", "modeling", List.of(), false),
                 row("b.plugin", "Plugin B", "workflow", List.of(), false)));
         final TableRowSorter<PluginManagementWindows.PluginTableModel> sorter = new TableRowSorter<>(model);
-        sorter.setRowFilter(RowFilter.regexFilter("Plugin A", 0));
+        sorter.setRowFilter(RowFilter.regexFilter("Plugin A", PluginManagementWindows.PluginTableModel.COLUMN_NAME));
         assertEquals(1, sorter.getViewRowCount());
         assertEquals(2, model.installedPluginCount());
 
@@ -100,25 +103,28 @@ class PluginTableModelTest {
     }
 
     @Test
-    void tableShowsSevenStreamlinedColumnsInOrder() {
+    void tableShowsEightColumnsIncludingInlineEnabledCheckbox() {
         final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
         model.setPlugins(List.of(row("a.plugin", "Localized A", "modeling", List.of("parameter"), false)));
 
-        assertEquals(7, model.getColumnCount());
-        assertEquals("Name", model.getColumnName(0));
-        assertEquals("Version", model.getColumnName(1));
-        assertEquals("Status", model.getColumnName(2));
-        assertEquals("Category", model.getColumnName(3));
-        assertEquals("Runtime", model.getColumnName(4));
-        assertEquals("Author", model.getColumnName(5));
-        assertEquals("Startup", model.getColumnName(6));
-        assertEquals("Localized A", model.getValueAt(0, 0));
-        assertEquals("1.0.0", model.getValueAt(0, 1));
-        assertEquals("Enabled", model.getValueAt(0, 2));
-        assertEquals("Modeling", model.getValueAt(0, 3));
-        assertEquals("Java", model.getValueAt(0, 4));
-        assertEquals("First Author, Second Author", model.getValueAt(0, 5));
-        assertEquals("-", model.getValueAt(0, 6));
+        assertEquals(8, model.getColumnCount());
+        assertEquals("Enabled", model.getColumnName(0));
+        assertEquals("Name", model.getColumnName(1));
+        assertEquals("Version", model.getColumnName(2));
+        assertEquals("Status", model.getColumnName(3));
+        assertEquals("Category", model.getColumnName(4));
+        assertEquals("Runtime", model.getColumnName(5));
+        assertEquals("Author", model.getColumnName(6));
+        assertEquals("Startup", model.getColumnName(7));
+        assertEquals(Boolean.class, model.getColumnClass(0));
+        assertEquals(Boolean.TRUE, model.getValueAt(0, 0));
+        assertEquals("Localized A", model.getValueAt(0, 1));
+        assertEquals("1.0.0", model.getValueAt(0, 2));
+        assertEquals("Enabled", model.getValueAt(0, 3));
+        assertEquals("Modeling", model.getValueAt(0, 4));
+        assertEquals("Java", model.getValueAt(0, 5));
+        assertEquals("First Author, Second Author", model.getValueAt(0, 6));
+        assertEquals("-", model.getValueAt(0, 7));
     }
 
     @Test
@@ -190,20 +196,60 @@ class PluginTableModelTest {
         // Descending: slowest first (142 ms -> 25 ms -> 0 ms), missing rows pinned at bottom.
         sorter.setSortKeys(List.of(new javax.swing.RowSorter.SortKey(
                 PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME, javax.swing.SortOrder.DESCENDING)));
-        assertEquals("142 ms", model.getValueAt(sorter.convertRowIndexToModel(0), 6));
-        assertEquals("25 ms", model.getValueAt(sorter.convertRowIndexToModel(1), 6));
-        assertEquals("0 ms", model.getValueAt(sorter.convertRowIndexToModel(2), 6));
-        assertEquals("-", model.getValueAt(sorter.convertRowIndexToModel(3), 6));
-        assertEquals("-", model.getValueAt(sorter.convertRowIndexToModel(4), 6));
+        assertEquals(
+                "142 ms",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(0),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals(
+                "25 ms",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(1),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals(
+                "0 ms",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(2),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals(
+                "-",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(3),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals(
+                "-",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(4),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
 
         // Ascending: fastest first (0 ms -> 25 ms -> 142 ms), missing rows still pinned at bottom.
         sorter.setSortKeys(List.of(new javax.swing.RowSorter.SortKey(
                 PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME, javax.swing.SortOrder.ASCENDING)));
-        assertEquals("0 ms", model.getValueAt(sorter.convertRowIndexToModel(0), 6));
-        assertEquals("25 ms", model.getValueAt(sorter.convertRowIndexToModel(1), 6));
-        assertEquals("142 ms", model.getValueAt(sorter.convertRowIndexToModel(2), 6));
-        assertEquals("-", model.getValueAt(sorter.convertRowIndexToModel(3), 6));
-        assertEquals("-", model.getValueAt(sorter.convertRowIndexToModel(4), 6));
+        assertEquals(
+                "0 ms",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(0),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals(
+                "25 ms",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(1),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals(
+                "142 ms",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(2),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals(
+                "-",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(3),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals(
+                "-",
+                model.getValueAt(
+                        sorter.convertRowIndexToModel(4),
+                        PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
     }
 
     @Test
@@ -214,9 +260,9 @@ class PluginTableModelTest {
                 row("b.plugin", "B", "workflow", List.of("backup"), false),
                 row("c.plugin", "C", "other", List.of(), false)));
 
-        assertEquals("Modeling", model.getValueAt(0, 3));
-        assertEquals("Workflow", model.getValueAt(1, 3));
-        assertEquals("Other", model.getValueAt(2, 3));
+        assertEquals("Modeling", model.getValueAt(0, PluginManagementWindows.PluginTableModel.COLUMN_CATEGORY));
+        assertEquals("Workflow", model.getValueAt(1, PluginManagementWindows.PluginTableModel.COLUMN_CATEGORY));
+        assertEquals("Other", model.getValueAt(2, PluginManagementWindows.PluginTableModel.COLUMN_CATEGORY));
     }
 
     @Test
@@ -259,7 +305,117 @@ class PluginTableModelTest {
                 List.of("mcp"),
                 List.of(new CorePluginManagement.Author("Turboism", Optional.empty())))));
 
-        assertEquals("Enabled · Pending update (0.2.0)", model.getValueAt(0, 2));
+        assertEquals(
+                "Enabled · Pending update (0.2.0)",
+                model.getValueAt(0, PluginManagementWindows.PluginTableModel.COLUMN_STATUS));
+    }
+
+    @Test
+    void pluginRowFilterMatchesAllStatusFilterCategoriesAndFailureStates() {
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
+        model.setPlugins(List.of(
+                row("core", "Core", "system", List.of(), true),
+                new CorePluginManagement.PluginInfo(
+                        "disabled.plugin",
+                        "Disabled Plugin",
+                        "1.0.0",
+                        "",
+                        "DISABLED",
+                        "DISABLED",
+                        false,
+                        Optional.empty(),
+                        "modeling",
+                        List.of()),
+                new CorePluginManagement.PluginInfo(
+                        "failed.plugin",
+                        "Failed Plugin",
+                        "1.0.0",
+                        "",
+                        "DEPENDENCY_FAILED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "modeling",
+                        List.of()),
+                new CorePluginManagement.PluginInfo(
+                        "pending.plugin",
+                        "Pending Plugin",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "DISABLED",
+                        false,
+                        Optional.empty(),
+                        "workflow",
+                        List.of()),
+                new CorePluginManagement.PluginInfo(
+                        "update.plugin",
+                        "Update Plugin",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.of("UPDATE (2.0.0)"),
+                        "workflow",
+                        List.of())));
+        final TableRowSorter<PluginManagementWindows.PluginTableModel> sorter = new TableRowSorter<>(model);
+
+        sorter.setRowFilter(
+                PluginManagementWindows.createPluginRowFilter("", 0, PluginManagementWindows.STATUS_FILTER_ENABLED));
+        assertEquals(2, sorter.getViewRowCount());
+
+        sorter.setRowFilter(
+                PluginManagementWindows.createPluginRowFilter("", 0, PluginManagementWindows.STATUS_FILTER_DISABLED));
+        assertEquals(2, sorter.getViewRowCount());
+
+        sorter.setRowFilter(
+                PluginManagementWindows.createPluginRowFilter("", 0, PluginManagementWindows.STATUS_FILTER_FAILED));
+        assertEquals(1, sorter.getViewRowCount());
+        assertEquals(
+                "failed.plugin", model.plugin(sorter.convertRowIndexToModel(0)).id());
+
+        sorter.setRowFilter(
+                PluginManagementWindows.createPluginRowFilter("", 0, PluginManagementWindows.STATUS_FILTER_PENDING));
+        assertEquals(2, sorter.getViewRowCount());
+
+        for (final String failedState : List.of(
+                "LOAD_FAILED",
+                "ENABLE_FAILED",
+                "DISABLE_FAILED",
+                "DEPENDENCY_FAILED",
+                "PERMISSION_DENIED",
+                "INVALID_DESCRIPTOR",
+                "CLASSLOADER_FAILED",
+                "SHUTDOWN_FAILED")) {
+            assertTrue(PluginManagementWindows.isFailedState(failedState), failedState);
+        }
+        assertFalse(PluginManagementWindows.isFailedState("SHUTDOWN"));
+        assertFalse(PluginManagementWindows.isFailedState("ENABLED"));
+    }
+
+    @Test
+    void enabledCheckboxColumnIsEditableOnlyForNonCoreWhenNotBusy() {
+        final java.util.concurrent.atomic.AtomicBoolean busy = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final java.util.List<String> toggled = new java.util.ArrayList<>();
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(
+                I18N, busy::get, (plugin, enabled) -> toggled.add(plugin.id() + "=" + enabled));
+        model.setPlugins(List.of(
+                row("core", "Core", "system", List.of(), true),
+                row("a.plugin", "Plugin A", "modeling", List.of(), false)));
+
+        assertFalse(model.isCellEditable(0, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED));
+        assertTrue(model.isCellEditable(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED));
+        assertFalse(model.isCellEditable(1, PluginManagementWindows.PluginTableModel.COLUMN_NAME));
+
+        model.setValueAt(Boolean.FALSE, 0, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+        assertTrue(toggled.isEmpty(), "Core plugin must ignore inline toggle");
+
+        model.setValueAt(Boolean.FALSE, 1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+        assertEquals(List.of("a.plugin=false"), toggled);
+
+        busy.set(true);
+        assertFalse(model.isCellEditable(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED));
     }
 
     @Test
@@ -300,8 +456,14 @@ class PluginTableModelTest {
                         "other",
                         List.of())));
 
-        assertEquals("Enabled · After restart: Disabled · Pending uninstall", model.getValueAt(0, 2));
-        assertEquals("Not installed · After restart: Enabled · Pending install", model.getValueAt(1, 2));
-        assertEquals("CUSTOM_UNKNOWN_STATE · After restart: ANOTHER_UNKNOWN · CUSTOM_PENDING", model.getValueAt(2, 2));
+        assertEquals(
+                "Enabled · After restart: Disabled · Pending uninstall",
+                model.getValueAt(0, PluginManagementWindows.PluginTableModel.COLUMN_STATUS));
+        assertEquals(
+                "Not installed · After restart: Enabled · Pending install",
+                model.getValueAt(1, PluginManagementWindows.PluginTableModel.COLUMN_STATUS));
+        assertEquals(
+                "CUSTOM_UNKNOWN_STATE · After restart: ANOTHER_UNKNOWN · CUSTOM_PENDING",
+                model.getValueAt(2, PluginManagementWindows.PluginTableModel.COLUMN_STATUS));
     }
 }

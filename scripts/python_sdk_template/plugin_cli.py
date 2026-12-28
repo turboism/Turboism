@@ -43,7 +43,6 @@ CUBISM_SIDECAR_FORMAT = "turboism.plugin-cubism-versions/v1"
 MAX_SIDECAR_BYTES = 64 * 1024
 MAX_SIDECAR_VERSION_LENGTH = 32
 MAX_PROPERTIES_BYTES = 256 * 1024
-MAX_PERMISSIONS = 64
 MAX_TAGS = 12
 DETERMINISTIC_ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 POSIX_FILE_MODE = 0o100644 << 16
@@ -78,11 +77,16 @@ EXCLUDED_DIR_NAMES = frozenset(
     }
 )
 
+# Deprecated public constants retained solely for Python SDK API backward
+# compatibility; contract loading strictly requires every key from
+# _plugin_cli_data / publish-contract.json and never falls back to these.
 DEFAULT_MAX_SIDECAR_VERSIONS: int = 100
 DEFAULT_MAX_COMPRESSION_RATIO: float = 100.0
 DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH: str = "META-INF/turboism/cubism-versions.json"
 DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset({".pyc", ".pyo", ".whl", ".egg"})
 DEFAULT_NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = (".so", ".pyd", ".dll", ".dylib")
+
+_MISPLACED_JAVA_CUBISM_SIDECAR_PATH: str = "META-INF/turboism/cubism-versions.json"
 
 JAVA_MAX_INT = 2_147_483_647
 PLUGIN_CUSTOM_EVENT_TYPE = "dev.turboism.sdk.event.PluginCustomEvent"
@@ -93,6 +97,11 @@ _REQUIRED_PYTHON_CONTRACT_KEYS = (
     "maxCompressedBytes",
     "maxUncompressedBytes",
     "maxEntries",
+    "maxPermissions",
+    "maxCubismVersions",
+    "maxCompressionRatio",
+    "disallowedArchiveExtensions",
+    "nativeExtensionSuffixes",
     "admittedSchemaVersions",
     "allowedLanguages",
 )
@@ -552,26 +561,14 @@ try:
     ALLOWED_LANGUAGES: frozenset[str] = frozenset(
         str(lang).lower() for lang in _cli_data.ALLOWED_LANGUAGES
     )
-    MAX_SIDECAR_VERSIONS: int = int(
-        getattr(_cli_data, "MAX_SIDECAR_VERSIONS", DEFAULT_MAX_SIDECAR_VERSIONS)
-    )
-    MAX_COMPRESSION_RATIO: float = float(
-        getattr(_cli_data, "MAX_COMPRESSION_RATIO", DEFAULT_MAX_COMPRESSION_RATIO)
-    )
-    CUBISM_SIDECAR_FALLBACK_PATH: str = str(
-        getattr(_cli_data, "CUBISM_SIDECAR_FALLBACK_PATH", DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH)
-    )
+    _MAX_PERMISSIONS: int = int(_cli_data.MAX_PERMISSIONS)
+    MAX_SIDECAR_VERSIONS: int = int(_cli_data.MAX_SIDECAR_VERSIONS)
+    MAX_COMPRESSION_RATIO: float = float(_cli_data.MAX_COMPRESSION_RATIO)
     DISALLOWED_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset(
-        str(ext).lower()
-        for ext in getattr(
-            _cli_data, "DISALLOWED_ARCHIVE_EXTENSIONS", DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS
-        )
+        str(ext).lower() for ext in _cli_data.DISALLOWED_ARCHIVE_EXTENSIONS
     )
     NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = tuple(
-        str(ext).lower()
-        for ext in getattr(
-            _cli_data, "NATIVE_EXTENSION_SUFFIXES", DEFAULT_NATIVE_EXTENSION_SUFFIXES
-        )
+        str(ext).lower() for ext in _cli_data.NATIVE_EXTENSION_SUFFIXES
     )
     _RAW_AST_RULES = getattr(_cli_data, "PYTHON_AST_RULES", None)
     _PYTHON_AST_RULES: dict[str, Any] = (
@@ -591,23 +588,17 @@ except ImportError:
     MAX_ENTRIES = int(_contract["maxEntries"])
     ALLOWED_SCHEMA_VERSIONS = frozenset(int(ver) for ver in _contract["admittedSchemaVersions"])
     ALLOWED_LANGUAGES = frozenset(str(lang).lower() for lang in _contract["allowedLanguages"])
-    MAX_SIDECAR_VERSIONS = int(_contract.get("maxCubismVersions", DEFAULT_MAX_SIDECAR_VERSIONS))
-    MAX_COMPRESSION_RATIO = float(
-        _contract.get("maxCompressionRatio", DEFAULT_MAX_COMPRESSION_RATIO)
-    )
-    CUBISM_SIDECAR_FALLBACK_PATH = str(
-        _contract.get("cubismSidecarFallbackPath", DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH)
-    )
+    _MAX_PERMISSIONS = int(_contract["maxPermissions"])
+    MAX_SIDECAR_VERSIONS = int(_contract["maxCubismVersions"])
+    MAX_COMPRESSION_RATIO = float(_contract["maxCompressionRatio"])
     DISALLOWED_ARCHIVE_EXTENSIONS = frozenset(
-        str(ext).lower()
-        for ext in _contract.get(
-            "disallowedArchiveExtensions", DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS
-        )
+        str(ext).lower() for ext in _contract["disallowedArchiveExtensions"]
     )
     NATIVE_EXTENSION_SUFFIXES = tuple(
-        str(ext).lower()
-        for ext in _contract.get("nativeExtensionSuffixes", DEFAULT_NATIVE_EXTENSION_SUFFIXES)
+        str(ext).lower() for ext in _contract["nativeExtensionSuffixes"]
     )
+
+MAX_PERMISSIONS: int = _MAX_PERMISSIONS
 
 _AST_QUOTAS = _PYTHON_AST_RULES["quotas"]
 _AST_CAPABILITIES = _PYTHON_AST_RULES["capabilities"]
@@ -689,7 +680,6 @@ _SENSITIVE_WILDCARD_EXTRA_MODULES: frozenset[str] = frozenset(
 _MAX_ALIAS_PASSES: int = int(_AST_RULE_SETS["maxAliasPasses"])
 _MAX_ALIAS_HOPS: int = int(_AST_RULE_SETS["maxAliasHops"])
 _PYTHON_KEYWORDS: frozenset[str] = frozenset(keyword.kwlist) | frozenset({"match", "case"})
-
 EXCLUDED_FILE_SUFFIXES = DISALLOWED_ARCHIVE_EXTENSIONS
 
 RE_PLUGIN_ID = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$")
@@ -1250,6 +1240,7 @@ def _validate_manifest_dict(
                 )
             )
         else:
+            seen_permission_ids: set[str] = set()
             for idx, item in enumerate(permissions):
                 item_path = f"permissions[{idx}]"
                 if isinstance(item, str):
@@ -1271,6 +1262,16 @@ def _validate_manifest_dict(
                                     f"Unknown permission id '{perm_id}'",
                                 )
                             )
+                        elif perm_id in seen_permission_ids:
+                            issues.append(
+                                ValidationIssue(
+                                    "PLUGIN_META_DUPLICATE_PERMISSION",
+                                    item_path,
+                                    f"Duplicate permission id '{perm_id}'",
+                                )
+                            )
+                        else:
+                            seen_permission_ids.add(perm_id)
                 elif isinstance(item, dict):
                     perm_id = item.get("id")
                     if not isinstance(perm_id, str) or perm_id.strip() not in KNOWN_PERMISSION_IDS:
@@ -1281,6 +1282,18 @@ def _validate_manifest_dict(
                                 f"Unknown permission id {perm_id!r}",
                             )
                         )
+                    else:
+                        normalized_perm_id = perm_id.strip()
+                        if normalized_perm_id in seen_permission_ids:
+                            issues.append(
+                                ValidationIssue(
+                                    "PLUGIN_META_DUPLICATE_PERMISSION",
+                                    f"{item_path}.id",
+                                    f"Duplicate permission id '{normalized_perm_id}'",
+                                )
+                            )
+                        else:
+                            seen_permission_ids.add(normalized_perm_id)
                     scope = item.get("scope")
                     if scope is not None and (
                         not isinstance(scope, str) or scope not in ALLOWED_PERMISSION_SCOPES
@@ -2187,22 +2200,25 @@ def _validate_optional_cubism_sidecar(
         ]
     sidecar_bytes = relative_files.get(CUBISM_SIDECAR_FILE)
     if sidecar_bytes is None:
-        if CUBISM_SIDECAR_FALLBACK_PATH in relative_dirs:
+        if (
+            _MISPLACED_JAVA_CUBISM_SIDECAR_PATH in relative_files
+            or _MISPLACED_JAVA_CUBISM_SIDECAR_PATH in relative_dirs
+        ):
             return [
                 ValidationIssue(
-                    "CUBISM_SIDECAR_UNREADABLE",
-                    CUBISM_SIDECAR_FALLBACK_PATH,
-                    f"{CUBISM_SIDECAR_FALLBACK_PATH} must be a regular file",
+                    "CUBISM_SIDECAR_MISPLACED",
+                    _MISPLACED_JAVA_CUBISM_SIDECAR_PATH,
+                    f"Python plugins must place {CUBISM_SIDECAR_FILE} at the plugin root "
+                    f"({CUBISM_SIDECAR_FILE}), not {_MISPLACED_JAVA_CUBISM_SIDECAR_PATH}; "
+                    f"move {_MISPLACED_JAVA_CUBISM_SIDECAR_PATH} to {CUBISM_SIDECAR_FILE}",
                 )
             ]
-        sidecar_bytes = relative_files.get(CUBISM_SIDECAR_FALLBACK_PATH)
-    if sidecar_bytes is None:
         if requires_cubism:
             return [
                 ValidationIssue(
                     "CUBISM_SIDECAR_MISSING",
                     CUBISM_SIDECAR_FILE,
-                    f"Missing {CUBISM_SIDECAR_FILE} (or {CUBISM_SIDECAR_FALLBACK_PATH}) when environment.requiresCubism is true",
+                    f"Missing {CUBISM_SIDECAR_FILE} when environment.requiresCubism is true",
                 )
             ]
         return []

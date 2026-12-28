@@ -38,6 +38,7 @@ from sdk_api_compat_java import (  # noqa: E402
     ExtensibleSealedTypeEntry,
     JavaApiSurface,
     JavaClassRecord,
+    PythonPropertyPromotionExceptionEntry,
     PythonStubExceptionEntry,
     RetirementManifest,
     RetirementManifestError,
@@ -59,6 +60,7 @@ from sdk_api_compat_python import (  # noqa: E402
     check_python_compatibility,
     extract_python_module_from_source,
     extract_python_package_surface,
+    find_record_interface_method_collisions,
     serialize_python_surface,
     validate_python_compat_policy,
 )
@@ -2615,6 +2617,175 @@ Outer.Hidden = _Nested__Outer__Hidden
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.ZIP_TS"), codes)
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.FLAG_ENABLED"), codes)
         self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.OPTIONAL_MARKER"), codes)
+
+        # Audited python_constant_exceptions must pin the exact value transition (from -> to
+        # or from -> to_non_literal) so later un-audited changes (e.g. 100 -> 500) still fail.
+        const_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 2,
+                        "to": True,
+                        "rationale": "Audited constant update 2 -> True.",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(validate_python_compat_policy(const_policy, mutated), [])
+        policy_violations = check_python_compatibility(base, mutated, compat_policy=const_policy)
+        policy_codes = {(v.code, v.symbol) for v in policy_violations}
+        self.assertNotIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"), policy_codes
+        )
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.MANIFEST_FILE"), policy_codes)
+
+        # Negative test: changing the constant to an un-audited value (e.g. 500) must NOT be
+        # suppressed by the 2 -> True exception entry and must fail both compat and policy validation.
+        further_mutated_src = mutated_src.replace(
+            "PROTOCOL_VERSION = True", "PROTOCOL_VERSION = 500"
+        )
+        further_mutated = extract_python_module_from_source("turboism.demo", further_mutated_src)
+        further_policy_violations = validate_python_compat_policy(const_policy, further_mutated)
+        self.assertEqual(
+            {(v.code, v.symbol) for v in further_policy_violations},
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.PROTOCOL_VERSION")},
+        )
+        further_compat_violations = check_python_compatibility(
+            base, further_mutated, compat_policy=const_policy
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in further_compat_violations},
+        )
+
+        # Negative test: wrong baseline 'from' value must NOT suppress PY_CONSTANT_VALUE_CHANGED.
+        wrong_from_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 99,
+                        "to": True,
+                        "rationale": "Wrong baseline value.",
+                    }
+                ],
+            }
+        )
+        wrong_from_violations = check_python_compatibility(
+            base, mutated, compat_policy=wrong_from_policy
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in wrong_from_violations},
+        )
+
+        # Non-literal transition (e.g. hardcoded 64 -> contract-driven non-literal) passes only when
+        # current is non-literal and baseline matches 'from'; later change back to literal 500 fails.
+        non_literal_src = mutated_src.replace(
+            "PROTOCOL_VERSION = True", "_PROTO = 100\nPROTOCOL_VERSION: int = _PROTO"
+        )
+        non_literal_surface = extract_python_module_from_source("turboism.demo", non_literal_src)
+        non_literal_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.PROTOCOL_VERSION",
+                        "from": 2,
+                        "to_non_literal": True,
+                        "rationale": "Transition from hardcoded literal to contract-driven value.",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(validate_python_compat_policy(non_literal_policy, non_literal_surface), [])
+        non_literal_violations = check_python_compatibility(
+            base, non_literal_surface, compat_policy=non_literal_policy
+        )
+        self.assertNotIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {(v.code, v.symbol) for v in non_literal_violations},
+        )
+        # If constant later becomes literal 500, to_non_literal exception rejects it.
+        self.assertEqual(
+            {
+                (v.code, v.symbol)
+                for v in validate_python_compat_policy(non_literal_policy, further_mutated)
+            },
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.PROTOCOL_VERSION")},
+        )
+        self.assertIn(
+            ("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"),
+            {
+                (v.code, v.symbol)
+                for v in check_python_compatibility(
+                    base, further_mutated, compat_policy=non_literal_policy
+                )
+            },
+        )
+
+        # Schema validation rejects missing 'from', missing 'to'/'to_non_literal', both set, or no-op.
+        for bad_entry in (
+            {"symbol": "turboism.demo.PROTOCOL_VERSION", "to": 2, "rationale": "Missing from."},
+            {"symbol": "turboism.demo.PROTOCOL_VERSION", "from": 1, "rationale": "Missing target."},
+            {
+                "symbol": "turboism.demo.PROTOCOL_VERSION",
+                "from": 1,
+                "to": 2,
+                "to_non_literal": True,
+                "rationale": "Both to and to_non_literal.",
+            },
+            {
+                "symbol": "turboism.demo.PROTOCOL_VERSION",
+                "from": 1,
+                "to": 1,
+                "rationale": "No-op transition.",
+            },
+        ):
+            with self.assertRaises(CompatPolicyError):
+                parse_compat_policy(
+                    {
+                        "schema_version": 1,
+                        "extensible_sealed_types": [],
+                        "closed_sealed_types": [],
+                        "cubism_narrowing_exceptions": [],
+                        "python_constant_exceptions": [bad_entry],
+                    }
+                )
+
+        stale_const_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_constant_exceptions": [
+                    {
+                        "symbol": "turboism.demo.DOES_NOT_EXIST",
+                        "from": 1,
+                        "to": 2,
+                        "rationale": "Stale entry test.",
+                    }
+                ],
+            }
+        )
+        stale_violations = validate_python_compat_policy(stale_const_policy, mutated)
+        self.assertEqual(
+            {(v.code, v.symbol) for v in stale_violations},
+            {("PY_COMPAT_POLICY_INVALID", "turboism.demo.DOES_NOT_EXIST")},
+        )
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.RED"), codes)
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.GREEN"), codes)
         self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.AppearanceBase.NATIVE"), codes)
@@ -4019,6 +4190,126 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
             self.assertNotEqual(rc, 0)
             self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", err.getvalue())
 
+    def test_python_property_promotion_exceptions_and_collision_audit(self) -> None:
+        base_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    def kind(self) -> str: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        promoted_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    @property
+    def kind(self) -> str: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        broken_ret_src = """
+from dataclasses import dataclass
+
+class SdkObject:
+    pass
+
+class SdkRecord:
+    pass
+
+class Event:
+    @property
+    def kind(self) -> int: ...
+    def rename(self, new_name: str) -> str: ...
+
+@dataclass(frozen=True)
+class EventBefore(SdkRecord, Event):
+    kind: str = ...
+"""
+        base_surface = extract_python_module_from_source("turboism.demo", base_src)
+        promoted_surface = extract_python_module_from_source("turboism.demo", promoted_src)
+        broken_ret_surface = extract_python_module_from_source("turboism.demo", broken_ret_src)
+
+        # 1. Collision audit detects record-field vs interface-method collision before promotion,
+        #    and returns empty once promoted to @property.
+        self.assertEqual(
+            find_record_interface_method_collisions(base_surface),
+            [("turboism.demo.EventBefore", "turboism.demo.Event", "kind")],
+        )
+        self.assertEqual(find_record_interface_method_collisions(promoted_surface), [])
+
+        # 2. Unlisted method -> property promotion is rejected.
+        unlisted_violations = check_python_compatibility(base_surface, promoted_surface)
+        self.assertEqual([v.code for v in unlisted_violations], ["PY_METHOD_SIGNATURE_CHANGED"])
+
+        # 3. Audited zero-arg method -> property promotion is allowed, and validates cleanly.
+        policy = CompatPolicy(
+            python_property_promotion_exceptions=(
+                PythonPropertyPromotionExceptionEntry(
+                    symbol="turboism.demo.Event.kind",
+                    rationale="Unified zero-arg accessor with record field.",
+                ),
+            )
+        )
+        self.assertEqual(
+            check_python_compatibility(base_surface, promoted_surface, compat_policy=policy),
+            [],
+        )
+        self.assertEqual(validate_python_compat_policy(policy, promoted_surface), [])
+
+        # 4. Incompatible return type is still rejected even when listed.
+        broken_ret_violations = check_python_compatibility(
+            base_surface, broken_ret_surface, compat_policy=policy
+        )
+        self.assertEqual([v.code for v in broken_ret_violations], ["PY_METHOD_SIGNATURE_CHANGED"])
+
+        # 5. Stale policy entry (symbol is still a regular method) is rejected.
+        stale_violations = validate_python_compat_policy(policy, base_surface)
+        self.assertEqual([v.code for v in stale_violations], ["PY_COMPAT_POLICY_INVALID"])
+
+        # 6. Malformed policy JSON entries are rejected by parse_compat_policy.
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [],
+                    "python_property_promotion_exceptions": [
+                        {"symbol": "turboism.demo.Event.kind", "rationale": ""}
+                    ],
+                }
+            )
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [],
+                    "python_property_promotion_exceptions": [
+                        {"symbol": "turboism.demo.Event.kind", "rationale": "a"},
+                        {"symbol": "turboism.demo.Event.kind", "rationale": "b"},
+                    ],
+                }
+            )
+
     def test_bridge_contract_declares_all_runtime_frames_envelopes_and_exceptions(self) -> None:
         contract, _runtime_src, _host_src, _gateway_src = self._load_repo_bridge_inputs()
         self.assertEqual(contract["schema_version"], 2)
@@ -4141,6 +4432,23 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
             gateway_source=gateway_src,
         )
         self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+
+        # 6b. Drifting direct-write RES envelope key in Java MessagePackCodec.java
+        codec_src = (
+            ROOT / "runtime/src/main/java/dev/turboism/script/msgpack/MessagePackCodec.java"
+        ).read_text(encoding="utf-8")
+        mutated_codec = codec_src.replace(
+            'preencodeFixStr("relCbs")', 'preencodeFixStr("relCallbacks")'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+            codec_source=mutated_codec,
+        )
+        self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
 
         # 7. Drifting a snake_case exception field in Java PythonSdkGatewaySession.java
         mutated_java_exc = gateway_src.replace(

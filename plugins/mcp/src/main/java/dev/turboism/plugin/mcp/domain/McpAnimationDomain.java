@@ -24,6 +24,7 @@ import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationFormObjectSnapshot;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPatch;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
@@ -1183,14 +1184,14 @@ public final class McpAnimationDomain {
             final String objectGuidFilter = optionalText(args.get("objectGuid"));
             final Integer sampleFrame =
                     args.get("sampleFrame") != null ? requireInt(args.get("sampleFrame"), "sampleFrame") : null;
-            final List<Map<String, Object>> projectedTracks = new ArrayList<>();
-            final List<AnimationFormObjectTrack> sourceTracks =
-                    scopeFilter != null ? formAnim.tracks(scopeFilter) : formAnim.tracks();
-            for (AnimationFormObjectTrack objectTrack : sourceTracks) {
-                if (objectGuidFilter != null && !objectGuidFilter.equals(objectTrack.objectGuid())) {
-                    continue;
-                }
-                projectedTracks.add(projectFormObjectTrack(objectTrack, formAnim, sampleFrame));
+            final boolean includeLegacyPoints = McpDomainSupport.optionalBoolean(args, "includeLegacyPoints", false);
+            final List<AnimationFormObjectSnapshot> snapshots = formAnim.readObjectSnapshots(
+                    Optional.ofNullable(scopeFilter),
+                    Optional.ofNullable(objectGuidFilter),
+                    Optional.ofNullable(sampleFrame));
+            final List<Map<String, Object>> projectedTracks = new ArrayList<>(snapshots.size());
+            for (AnimationFormObjectSnapshot snapshot : snapshots) {
+                projectedTracks.add(projectFormObjectTrack(snapshot, sampleFrame != null, includeLegacyPoints));
             }
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
@@ -1331,7 +1332,10 @@ public final class McpAnimationDomain {
     }
 
     private static Map<String, Object> projectFormObjectTrack(
-            final AnimationFormObjectTrack track, final AnimationFormAnimation formAnim, final Integer sampleFrame) {
+            final AnimationFormObjectSnapshot snapshot,
+            final boolean includeSampledInterpolation,
+            final boolean includeLegacyPoints) {
+        final AnimationFormObjectTrack track = snapshot.track();
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("objectGuid", track.objectGuid());
         out.put("objectName", track.objectName());
@@ -1341,35 +1345,50 @@ public final class McpAnimationDomain {
         out.put(
                 "keyframes",
                 track.keyframes().stream()
-                        .map(McpAnimationDomain::projectFormKeyframe)
+                        .map(kf -> projectFormKeyframe(kf, includeLegacyPoints))
                         .toList());
         out.put(
                 "timeRemapping",
-                formAnim.timeRemappingAttribute(track.objectGuid(), track.scope())
+                snapshot.timeRemappingAttribute()
                         .map(attr -> projectAttribute(attr, true, false))
                         .orElse(null));
-        if (sampleFrame != null) {
-            out.put(
-                    "interpolatedForm",
-                    formAnim.interpolatedForm(track.objectGuid(), track.scope(), sampleFrame)
-                            .map(McpAnimationDomain::projectFormPoints)
-                            .orElse(null));
-            out.put(
-                    "interpolatedFormState",
-                    formAnim.interpolatedFormState(track.objectGuid(), track.scope(), sampleFrame)
-                            .map(McpAnimationDomain::projectFormState)
-                            .orElse(null));
+        if (includeSampledInterpolation) {
+            final Map<String, Object> projectedState = snapshot.interpolatedFormState()
+                    .map(McpAnimationDomain::projectFormState)
+                    .orElse(null);
+            if (includeLegacyPoints) {
+                out.put("interpolatedForm", projectedState != null ? projectedState.get("points") : null);
+            }
+            out.put("interpolatedFormState", projectedState);
         }
         return out;
     }
 
-    private static Map<String, Object> projectFormKeyframe(final AnimationFormKeyframe keyframe) {
+    private static Map<String, Object> projectFormKeyframe(
+            final AnimationFormKeyframe keyframe, final boolean includeLegacyPoints) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("frame", keyframe.frame());
-        out.put("points", projectFormPoints(keyframe.points()));
-        out.put("originalPoints", projectFormPoints(keyframe.originalPoints()));
-        keyframe.targetState().ifPresent(state -> out.put("targetState", projectFormState(state)));
-        keyframe.originalState().ifPresent(state -> out.put("originalState", projectFormState(state)));
+        final Map<String, Object> targetStateMap =
+                keyframe.targetState().map(McpAnimationDomain::projectFormState).orElse(null);
+        final Map<String, Object> originalStateMap = keyframe.originalState()
+                .map(McpAnimationDomain::projectFormState)
+                .orElse(null);
+        if (includeLegacyPoints) {
+            out.put(
+                    "points",
+                    targetStateMap != null ? targetStateMap.get("points") : projectFormPoints(keyframe.points()));
+            out.put(
+                    "originalPoints",
+                    originalStateMap != null
+                            ? originalStateMap.get("points")
+                            : projectFormPoints(keyframe.originalPoints()));
+        }
+        if (targetStateMap != null) {
+            out.put("targetState", targetStateMap);
+        }
+        if (originalStateMap != null) {
+            out.put("originalState", originalStateMap);
+        }
         return out;
     }
 
@@ -1918,9 +1937,12 @@ public final class McpAnimationDomain {
             out.put(
                     "formAnimation",
                     track.formAnimation()
-                            .map(formAnim -> formAnim.tracks().stream()
-                                    .map(objectTrack -> projectFormObjectTrack(objectTrack, formAnim, null))
-                                    .toList())
+                            .map(formAnim ->
+                                    formAnim
+                                            .readObjectSnapshots(Optional.empty(), Optional.empty(), Optional.empty())
+                                            .stream()
+                                            .map(snapshot -> projectFormObjectTrack(snapshot, false, false))
+                                            .toList())
                             .orElse(null));
         }
         out.put(

@@ -6,7 +6,7 @@
   "version": "0.68.7",
   "description": "Lock and protect Cubism parameter values from accidental editing, with cross-session persistence and native icon integration.",
   "entrypoints": [ "dev.turboism.plugin.parameterlock.ParameterLockPlugin" ],
-  "turboismApi": "[0.67.0,)",
+  "turboismApi": "[0.70.4,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],
@@ -22,6 +22,10 @@
     "id": "turboism.ui.appearance.modify",
     "scope": "application",
     "reason": "Override parameter and parameter group palette entry leading actions with native lock icons."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Observe active document lifecycle events to synchronize parameter locks when switching or saving models."
   }, {
     "id": "turboism.cubism.model.read",
     "scope": "application",
