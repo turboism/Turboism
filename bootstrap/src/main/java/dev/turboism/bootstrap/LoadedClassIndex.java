@@ -99,6 +99,17 @@ final class LoadedClassIndex {
         return delegate.named(binaryName);
     }
 
+    /**
+     * Incrementally merges any classes from {@code types} that are not yet indexed for their
+     * {@code (name, classLoader)} pair.
+     *
+     * @param types newly loaded classes to add to this snapshot
+     * @return {@code true} if at least one missing class was merged
+     */
+    boolean mergeMissing(final Iterable<Class<?>> types) {
+        return delegate.mergeMissing(types);
+    }
+
     /** @return the enumeration size this snapshot was built from */
     int size() {
         return delegate.size();

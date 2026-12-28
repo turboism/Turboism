@@ -226,6 +226,71 @@ class ArtifactJarSessionTest {
         }
     }
 
+    @Test
+    void readClassBytesCachesWithinSessionAcrossWorkersAndClearsOnClose() throws Exception {
+        final Path archive = writeJar("bytecode-cache.jar", "com/example/Host.class", "CAFEBABE-v1");
+        final JarFile borrowed;
+        try (ArtifactJarSession session = ArtifactJarSession.open();
+                ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(archive)) {
+            borrowed = handle.jar();
+            final byte[] first = handle.readClassBytes("com/example/Host.class");
+            assertTrue(first != null);
+            assertTrue("CAFEBABE-v1".equals(new String(first, StandardCharsets.UTF_8)));
+            // Mutate returned copy to verify defensive copying.
+            first[0] = 'X';
+
+            final byte[] second = ArtifactJarSession.readClassBytes(borrowed, "com/example/Host.class");
+            assertTrue(second != null);
+            assertTrue("CAFEBABE-v1".equals(new String(second, StandardCharsets.UTF_8)));
+
+            final byte[] third = ArtifactJarSession.readClassBytes(archive, "com/example/Host.class");
+            assertTrue(third != null);
+            assertTrue("CAFEBABE-v1".equals(new String(third, StandardCharsets.UTF_8)));
+
+            assertTrue(
+                    ArtifactJarSession.readClassBytes(borrowed, "com/example/Absent.class") == null,
+                    "missing entry must return null");
+
+            final ArtifactJarSession.Scope scope = ArtifactJarSession.capture();
+            final java.util.concurrent.atomic.AtomicReference<byte[]> workerBytes =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.atomic.AtomicReference<Throwable> workerError =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final Thread worker = new Thread(() -> {
+                try (ArtifactJarSession ignored = ArtifactJarSession.join(scope)) {
+                    workerBytes.set(ArtifactJarSession.readClassBytes(borrowed, "com/example/Host.class"));
+                } catch (Throwable failure) {
+                    workerError.set(failure);
+                }
+            });
+            worker.start();
+            worker.join(5_000L);
+            assertTrue(workerError.get() == null, "worker failed: " + workerError.get());
+            assertTrue("CAFEBABE-v1".equals(new String(workerBytes.get(), StandardCharsets.UTF_8)));
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    1,
+                    ArtifactJarSession.classByteStreamReads(archive),
+                    "multiple reads of the same class entry in one session must decompress from JAR only once");
+        }
+        assertThrows(IllegalStateException.class, () -> borrowed.getJarEntry("com/example/Host.class"));
+    }
+
+    @Test
+    void readClassBytesReloadsWhenArchiveChangesMidSession() throws Exception {
+        final Path archive = writeJar("bytecode-mutated.jar", "com/example/Host.class", "v1");
+        try (ArtifactJarSession session = ArtifactJarSession.open()) {
+            final byte[] before = ArtifactJarSession.readClassBytes(archive, "com/example/Host.class");
+            assertTrue("v1".equals(new String(before, StandardCharsets.UTF_8)));
+            org.junit.jupiter.api.Assertions.assertEquals(1, ArtifactJarSession.classByteStreamReads(archive));
+
+            writeJar("bytecode-mutated.jar", "com/example/Host.class", "v2-updated");
+            final byte[] after = ArtifactJarSession.readClassBytes(archive, "com/example/Host.class");
+            assertTrue("v2-updated".equals(new String(after, StandardCharsets.UTF_8)));
+            org.junit.jupiter.api.Assertions.assertEquals(1, ArtifactJarSession.classByteStreamReads(archive));
+        }
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {

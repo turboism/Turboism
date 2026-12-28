@@ -67,6 +67,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
     private final BridgeLayer bridge;
     private final List<WeaveTarget> registered = new ArrayList<>();
     private final Set<ClassFileTransformer> registrations = Collections.newSetFromMap(new IdentityHashMap<>());
+    private volatile List<WeaveTarget> prePreparedTargets;
     private boolean closed;
     private boolean restored;
 
@@ -261,6 +262,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
     /** Closes and resets handle state so a failed batched retransform can replay this hook alone. */
     synchronized void resetAfterBatchRollback() {
         close();
+        prePreparedTargets = null;
         registered.clear();
         registrations.clear();
         closed = false;
@@ -290,8 +292,34 @@ final class VerifiedInstall<T> implements AutoCloseable {
     }
 
     /**
-     * Prepares reviewed targets, publishes the bridge, and registers transformers without
-     * retransforming yet so a phase can combine retransformations into one safepoint.
+     * @return {@code true} when this hook's target factory is read-only and eligible for
+     *     concurrent preparation before serial bridge publication and transformer registration
+     */
+    boolean supportsParallelPrepare() {
+        return spec.plan().parallelPrepare();
+    }
+
+    /**
+     * Runs read-only target creation and modifiability verification without publishing any
+     * {@link HostSlotRegistry} slots, installing the bridge, or registering transformers.
+     *
+     * <p>The prepared targets are retained for the subsequent serial {@link #prepareAndRegister()}
+     * call on the phase thread.</p>
+     *
+     * @throws Exception when the host cannot be transformed or target preparation fails
+     */
+    void prepareReadOnly() throws Exception {
+        final Instrumentation instrumentation = context.instrumentation();
+        if (!instrumentation.isRetransformClassesSupported()) {
+            throw new IllegalStateException(spec.feature() + " host cannot be transformed");
+        }
+        prePreparedTargets = prepareTargets(instrumentation);
+    }
+
+    /**
+     * Prepares reviewed targets (reusing any targets already built by {@link #prepareReadOnly()}),
+     * updates the phase loaded-class snapshot, publishes the bridge, and registers transformers
+     * without retransforming yet so a phase can combine retransformations into one safepoint.
      *
      * @return distinct non-null target classes requiring retransformation
      */
@@ -304,23 +332,11 @@ final class VerifiedInstall<T> implements AutoCloseable {
         // publishes a single slot, so a refused weave never leaves a callback behind. Registration then
         // happens after the bridge, because a woven site calling an unpublished slot is the one ordering
         // that can fault inside the host.
-        try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
-            final WeaveSource source = new WeaveSource(spec.feature(), context, jarHandle.jar());
-            final long prepareStartedAt = System.nanoTime();
-            try {
-                for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
-                    if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
-                        throw new IllegalStateException(spec.feature() + " target unmodifiable: "
-                                + target.type().getName());
-                    }
-                    registered.add(target);
-                }
-            } finally {
-                HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
-            }
-        }
-        // Building the plan may have defined targets the phase snapshot cannot answer for; the
-        // registration below only needs the sample the phase already paid for otherwise.
+        final List<WeaveTarget> prepared = prePreparedTargets;
+        prePreparedTargets = null;
+        registered.addAll(prepared != null ? prepared : prepareTargets(instrumentation));
+        // Building the plan may have defined targets the phase snapshot cannot answer for; merge
+        // them incrementally so later hooks reuse the active snapshot without full re-enumeration.
         final long invalidateStartedAt = System.nanoTime();
         context.invalidateLoadedClassesUnlessContains(registered.stream()
                 .map(WeaveTarget::type)
@@ -357,6 +373,26 @@ final class VerifiedInstall<T> implements AutoCloseable {
             }
         }
         return targets;
+    }
+
+    private List<WeaveTarget> prepareTargets(final Instrumentation instrumentation) throws Exception {
+        final List<WeaveTarget> prepared = new ArrayList<>();
+        try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
+            final WeaveSource source = new WeaveSource(spec.feature(), context, jarHandle.jar());
+            final long prepareStartedAt = System.nanoTime();
+            try {
+                for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
+                    if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
+                        throw new IllegalStateException(spec.feature() + " target unmodifiable: "
+                                + target.type().getName());
+                    }
+                    prepared.add(target);
+                }
+            } finally {
+                HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
+            }
+        }
+        return List.copyOf(prepared);
     }
 
     /** Verifies every target's weave proof and confirms post-weave effects after retransformation. */

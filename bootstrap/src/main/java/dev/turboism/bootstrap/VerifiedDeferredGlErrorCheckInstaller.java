@@ -90,7 +90,8 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
                 ADMISSION,
                 "deferred error check",
                 VerifiedDeferredGlErrorCheckInstaller::resolve,
-                new WeavePlan<>((target, source) -> targets(target, source, standaloneMode), WeavePlan.PostCheck.NONE),
+                WeavePlan.serialPrepare(
+                        (target, source) -> targets(target, source, standaloneMode), WeavePlan.PostCheck.NONE),
                 bridges,
                 WeaveEffects.none());
     }

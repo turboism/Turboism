@@ -431,6 +431,65 @@ class VerifiedInstallTest {
         assertTrue(hook.restored());
     }
 
+    @Test
+    void prepareReadOnlyBuildsTargetsWithoutPublishingBridgeOrRegisteringTransformers() throws Exception {
+        final Fake fake = new Fake();
+        final Woven woven = fake.transformer("only", HostA.class);
+        final int[] factoryCalls = {0};
+        final var spec = new WeaveSpec<>(
+                ADMISSION,
+                "test hook",
+                artifact -> Optional.of(new Contract("bound")),
+                new WeavePlan<>(
+                        (contract, source) -> {
+                            factoryCalls[0]++;
+                            return List.of(target(woven, HostA.class));
+                        },
+                        WeavePlan.PostCheck.NONE),
+                (contract, ctx) -> new RecordingBridge(fake.events),
+                WeaveEffects.none());
+        final InstallContext ctx = context(fake, openPolicy());
+        final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                .hook();
+
+        assertTrue(bound.supportsParallelPrepare());
+        bound.prepareReadOnly();
+        assertEquals(1, factoryCalls[0], "prepareReadOnly must invoke target factory once");
+        assertTrue(fake.events.isEmpty(), "prepareReadOnly must not install bridge or register transformers");
+        assertTrue(fake.active.isEmpty());
+
+        final List<Class<?>> retransformTargets = bound.prepareAndRegister();
+        assertEquals(1, factoryCalls[0], "prepareAndRegister must reuse targets built by prepareReadOnly");
+        assertEquals(List.of(HostA.class), retransformTargets);
+        assertEquals(List.of("bridge-install", "add:only"), fake.events);
+
+        bound.resetAfterBatchRollback();
+        assertTrue(fake.active.isEmpty());
+        bound.weave();
+        assertEquals(2, factoryCalls[0], "replay after rollback must re-run target preparation cleanly");
+        bound.close();
+        assertTrue(bound.restored());
+    }
+
+    @Test
+    void serialPrepareWeavePlanOptsOutOfParallelPrepare() throws Exception {
+        final Fake fake = new Fake();
+        final Woven woven = fake.transformer("serial", HostA.class);
+        final var spec = new WeaveSpec<>(
+                ADMISSION,
+                "serial hook",
+                artifact -> Optional.of(new Contract("bound")),
+                WeavePlan.serialPrepare(
+                        (contract, source) -> List.of(target(woven, HostA.class)), WeavePlan.PostCheck.NONE),
+                BridgeFactory.none(),
+                WeaveEffects.none());
+        final var bound = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.bind(spec, context(fake, openPolicy())))
+                .hook();
+        assertFalse(bound.supportsParallelPrepare());
+    }
+
     private WeaveSpec<Contract> spec(final Fake fake) {
         return spec(fake, List.of(target(fake.transformer("only", HostA.class), HostA.class)));
     }

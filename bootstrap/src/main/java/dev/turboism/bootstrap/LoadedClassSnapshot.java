@@ -68,17 +68,16 @@ final class LoadedClassSnapshot {
     }
 
     /**
-     * Drops the sample only when it cannot answer for every class in {@code types}.
+     * Incrementally merges any class in {@code types} that the active snapshot does not yet answer
+     * for, avoiding a full {@link Instrumentation#getAllLoadedClasses()} re-enumeration while the
+     * phase remains active.
      *
      * @param types the classes the calling hook defined or loaded
      */
     synchronized void invalidateUnlessContains(final Iterable<Class<?>> types) {
-        if (captured == null) return;
-        for (final Class<?> type : types) {
-            if (type != null && !captured.containsName(type.getName(), type.getClassLoader())) {
-                captured = null;
-                return;
-            }
+        if (!active || captured == null || types == null) {
+            return;
         }
+        captured.mergeMissing(types);
     }
 }

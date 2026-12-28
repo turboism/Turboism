@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -43,6 +44,8 @@ final class HookInstallPipeline {
     private static final long PARALLEL_BIND_TIMEOUT_MINUTES = 5L;
     /** Thread-name prefix of the deferred binding lane. */
     private static final String BIND_THREAD_PREFIX = "turboism-hook-bind";
+    /** Thread-name prefix of the concurrent read-only target preparation lane. */
+    private static final String PREPARE_THREAD_PREFIX = "turboism-hook-prepare";
 
     private final Supplier<HookRegistry> registry;
     private final Consumer<String> info;
@@ -422,12 +425,22 @@ final class HookInstallPipeline {
             }
             return installed;
         }
+        final List<BoundHook> parallelPrepare = new ArrayList<>();
+        for (BoundHook pending : deferredOrder) {
+            if (isParallelPrepareEligible(pending)) {
+                parallelPrepare.add(pending);
+            }
+        }
+        final Map<BoundHook, Throwable> prepareFailures = new IdentityHashMap<>();
+        if (parallelPrepare.size() > 1) {
+            prepareConcurrently(parallelPrepare, prepareFailures, phaseCost);
+        }
         final List<BoundHook> preparedHooks = new ArrayList<>(deferredOrder.size());
         final Set<Class<?>> batchTargets = new LinkedHashSet<>();
         HookInstallCostProbe.begin();
         try (HookInstrumentation.BatchPrepareScope ignored = HookInstrumentation.beginBatchPrepare()) {
             for (BoundHook pending : deferredOrder) {
-                if (prepareBoundHook(pending, environment, batchTargets)) {
+                if (prepareBoundHook(pending, environment, batchTargets, prepareFailures.get(pending))) {
                     preparedHooks.add(pending);
                 }
             }
@@ -499,9 +512,82 @@ final class HookInstallPipeline {
         return weaves;
     }
 
-    private boolean prepareBoundHook(
-            final BoundHook pending, final HookEnvironment environment, final Set<Class<?>> batchTargets) {
+    private static boolean isParallelPrepareEligible(final BoundHook pending) {
+        if (!pending.contributor().defersWeave() || pending.deferred().isEmpty()) {
+            return false;
+        }
+        for (final DeferredWeave weave : pending.deferred()) {
+            if (!weave.supportsParallelPrepare()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void prepareConcurrently(
+            final List<BoundHook> hooks,
+            final Map<BoundHook, Throwable> prepareFailures,
+            final PhaseCostAccumulator phaseCost) {
+        final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
+        final AtomicReference<Throwable> fatalFailure = new AtomicReference<>();
+        final ExecutorService pool = RuntimeThreads.fixedLane(
+                Math.min(PARALLEL_BIND_THREADS, hooks.size()),
+                hooks.size(),
+                RuntimeThreads.daemonThreads(
+                        PREPARE_THREAD_PREFIX, RuntimeThreads.contextClassLoader(HookInstallPipeline.class)));
         try {
+            for (final BoundHook pending : hooks) {
+                pool.execute(() -> {
+                    HookInstallCostProbe.begin();
+                    try (ArtifactJarSession ignoredSession = ArtifactJarSession.join(parentScope)) {
+                        for (final DeferredWeave weave : pending.deferred()) {
+                            weave.prepareReadOnly();
+                        }
+                    } catch (Throwable failure) {
+                        if (FatalErrors.isFatal(failure)) {
+                            fatalFailure.compareAndSet(null, failure);
+                            FatalErrors.rethrowIfFatal(failure);
+                        }
+                        synchronized (prepareFailures) {
+                            prepareFailures.put(pending, failure);
+                        }
+                    } finally {
+                        phaseCost.recordProbeTotals();
+                    }
+                });
+            }
+        } finally {
+            pool.shutdown();
+            try {
+                if (!pool.awaitTermination(PARALLEL_BIND_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                    pool.shutdownNow();
+                }
+            } catch (InterruptedException interrupted) {
+                pool.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
+        final Throwable fatal = fatalFailure.get();
+        if (fatal != null) {
+            throw FatalErrors.propagate(fatal);
+        }
+    }
+
+    private boolean prepareBoundHook(
+            final BoundHook pending,
+            final HookEnvironment environment,
+            final Set<Class<?>> batchTargets,
+            final Throwable prePrepareFailure) {
+        try {
+            if (prePrepareFailure != null) {
+                if (prePrepareFailure instanceof Exception exception) {
+                    throw exception;
+                }
+                if (prePrepareFailure instanceof Error error) {
+                    throw error;
+                }
+                throw new IllegalStateException("Hook preparation failed", prePrepareFailure);
+            }
             for (DeferredWeave weave : pending.deferred()) {
                 batchTargets.addAll(weave.prepareAndRegister());
             }

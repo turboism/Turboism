@@ -41,7 +41,7 @@ class LoadedClassSnapshotTest {
     }
 
     @Test
-    void aHookThatDefinesAClassTheSampleCannotAnswerForDropsTheSample() {
+    void aHookThatDefinesAClassTheSampleCannotAnswerForMergesIncrementallyWithoutReEnumerating() {
         final AtomicInteger enumerations = new AtomicInteger();
         final Instrumentation instrumentation = countingInstrumentation(enumerations, new ArrayList<>());
         final LoadedClassSnapshot phase = new LoadedClassSnapshot(instrumentation);
@@ -49,17 +49,35 @@ class LoadedClassSnapshotTest {
         final LoadedClassIndex first = phase.current();
         assertSame(first, phase.current(), "a phase pass must reuse its sample");
         assertEquals(1, enumerations.get());
+        assertFalse(first.containsName(Other.class.getName(), Other.class.getClassLoader()));
 
-        // The sample already answers for Target, so a hook that only re-observed it keeps the sample.
+        // The sample already answers for Target, so re-observing it keeps the sample untouched.
         phase.invalidateUnlessContains(List.of(Target.class));
         assertSame(first, phase.current(), "a class the sample answers for must not drop it");
         assertEquals(1, enumerations.get());
+        assertEquals(1, first.size());
 
-        // A class the sample never saw must force the next reader to enumerate again.
+        // A newly loaded class is merged incrementally without re-enumerating getAllLoadedClasses().
         phase.invalidateUnlessContains(List.of(Other.class));
-        final LoadedClassIndex second = phase.current();
+        final LoadedClassIndex updated = phase.current();
 
-        assertNotSame(first, second, "an invalidated phase must sample again");
+        assertSame(first, updated, "incremental merge must retain the active snapshot instance");
+        assertEquals(1, enumerations.get(), "incremental merge must not trigger getAllLoadedClasses()");
+        assertTrue(updated.containsName(Other.class.getName()));
+        assertTrue(updated.containsName(Other.class.getName(), Other.class.getClassLoader()));
+        assertEquals(List.of(Other.class), updated.named(Other.class.getName()));
+        assertEquals(List.of(Other.class), updated.select(Set.of(Other.class.getName()), Other.class.getClassLoader()));
+        assertEquals(2, updated.size());
+        assertEquals(2, updated.all().length);
+
+        // Merging the same class again is idempotent.
+        phase.invalidateUnlessContains(List.of(Other.class));
+        assertEquals(2, updated.size());
+
+        // Ending the phase drops the retained snapshot so a subsequent read enumerates fresh.
+        phase.endPhase();
+        final LoadedClassIndex afterEnd = phase.current();
+        assertNotSame(first, afterEnd, "after endPhase(), a new sample must be captured");
         assertEquals(2, enumerations.get());
     }
 

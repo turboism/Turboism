@@ -593,6 +593,158 @@ class HookInstallPipelineTest {
         assertEquals(List.of(List.of(SecondTarget.class)), retransformCalls);
     }
 
+    @Test
+    void parallelReadOnlyPrepareRunsConcurrentlyWhileRegistrationPreservesDeclarationOrder() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final java.util.concurrent.CountDownLatch bothPreparing = new java.util.concurrent.CountDownLatch(2);
+        final java.util.concurrent.atomic.AtomicBoolean sawConcurrentOverlap =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        final List<String> prepareThreads = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        final DeferredWeave parallelA = new ParallelFakeWeave(events, "a", FirstTarget.class, () -> {
+            prepareThreads.add(Thread.currentThread().getName());
+            bothPreparing.countDown();
+            if (bothPreparing.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                sawConcurrentOverlap.set(true);
+            }
+        });
+        final DeferredWeave serialMid = new FakeWeave(events, "mid", false, SecondTarget.class);
+        final DeferredWeave parallelB = new ParallelFakeWeave(events, "b", SecondTarget.class, () -> {
+            prepareThreads.add(Thread.currentThread().getName());
+            bothPreparing.countDown();
+            if (bothPreparing.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                sawConcurrentOverlap.set(true);
+            }
+        });
+
+        final HookContributor first = FakeContributor.deferring("first", events, parallelA);
+        final HookContributor middle = FakeContributor.deferring("middle", events, serialMid);
+        final HookContributor third = FakeContributor.deferring("third", events, parallelB);
+
+        final List<HookContributor> installed =
+                pipeline(retransform).installPhase(List.of(first, middle, third), PHASE, environment());
+
+        assertEquals(List.of(first, middle, third), installed);
+        assertTrue(sawConcurrentOverlap.get(), "eligible weaves must run prepareReadOnly concurrently");
+        assertEquals(2, prepareThreads.size());
+        assertTrue(
+                prepareThreads.stream().allMatch(name -> name.startsWith("turboism-hook-prepare")),
+                "parallel read-only prepare must run on the bounded prepare lane: " + prepareThreads);
+        assertEquals(
+                List.of(
+                        "gateway",
+                        "prepare:a",
+                        "prepare:mid",
+                        "prepare:b",
+                        "retransform",
+                        "finish:a",
+                        "finish:mid",
+                        "finish:b"),
+                events,
+                "serial registration and finish must preserve exact manifest declaration order");
+    }
+
+    @Test
+    void parallelReadOnlyPrepareFailureIsIsolatedAndPreservesHealthySiblingsInOrder() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final DeferredWeave failingA = new ParallelFakeWeave(events, "bad", FirstTarget.class, () -> {
+            throw new IllegalStateException("injected parallel prepare failure");
+        });
+        final DeferredWeave healthyB = new ParallelFakeWeave(events, "good", SecondTarget.class, () -> {});
+
+        final HookContributor first = FakeContributor.deferring("failing", events, failingA);
+        final HookContributor second = FakeContributor.deferring("healthy", events, healthyB);
+
+        final List<HookContributor> installed =
+                pipeline(retransform).installPhase(List.of(first, second), PHASE, environment());
+
+        assertEquals(List.of(second), installed);
+        assertFalse(registry.contains(first.id()), "failing hook must be closed and removed from registry");
+        assertTrue(registry.contains(second.id()), "healthy sibling must remain installed");
+        assertEquals(
+                List.of("gateway", "close:failing", "prepare:good", "retransform", "finish:good"),
+                events,
+                "parallel prepare failure must be handled in declaration order without affecting siblings");
+    }
+
+    @Test
+    void parallelReadOnlyPrepareBatchFailureRollsBackAndReplaysInDeclarationOrder() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, true);
+        final List<String> warnings = new ArrayList<>();
+        final DeferredWeave parallelA = new ParallelFakeWeave(events, "a", FirstTarget.class, () -> {});
+        final DeferredWeave parallelB = new ParallelFakeWeave(events, "b", SecondTarget.class, () -> {});
+
+        final HookContributor first = FakeContributor.deferring("first", events, parallelA);
+        final HookContributor second = FakeContributor.deferring("second", events, parallelB);
+
+        final List<HookContributor> installed =
+                pipeline(retransform, warnings::add).installPhase(List.of(first, second), PHASE, environment());
+
+        assertEquals(List.of(first, second), installed);
+        assertEquals(
+                List.of("gateway", "prepare:a", "prepare:b", "rollback:b", "rollback:a", "weave:a", "weave:b"), events);
+    }
+
+    @FunctionalInterface
+    private interface ThrowingAction {
+        void run() throws Exception;
+    }
+
+    /** Scheduling unit opting into parallel read-only preparation. */
+    private static final class ParallelFakeWeave implements DeferredWeave {
+        private final List<String> events;
+        private final String id;
+        private final Class<?> target;
+        private final ThrowingAction onPrepareReadOnly;
+
+        private ParallelFakeWeave(
+                final List<String> events,
+                final String id,
+                final Class<?> target,
+                final ThrowingAction onPrepareReadOnly) {
+            this.events = events;
+            this.id = id;
+            this.target = target;
+            this.onPrepareReadOnly = onPrepareReadOnly;
+        }
+
+        @Override
+        public Instrumentation instrumentation() {
+            return null;
+        }
+
+        @Override
+        public boolean supportsParallelPrepare() {
+            return true;
+        }
+
+        @Override
+        public void prepareReadOnly() throws Exception {
+            onPrepareReadOnly.run();
+        }
+
+        @Override
+        public List<Class<?>> prepareAndRegister() {
+            events.add("prepare:" + id);
+            return List.of(target);
+        }
+
+        @Override
+        public void finishAfterRetransform() {
+            events.add("finish:" + id);
+        }
+
+        @Override
+        public void weave() {
+            events.add("weave:" + id);
+        }
+
+        @Override
+        public void resetAfterBatchRollback() {
+            events.add("rollback:" + id);
+        }
+    }
+
     private static Instrumentation capturingInstrumentation(
             final List<List<Class<?>>> retransformCalls, final Class<?> unmodifiable) {
         final List<ClassFileTransformer> transformers = new CopyOnWriteArrayList<>();

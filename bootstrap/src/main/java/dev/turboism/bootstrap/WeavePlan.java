@@ -10,9 +10,34 @@ import java.util.List;
  *     reference-byte source. Its order is the registration order and therefore load-bearing
  * @param postCheck the hook-specific assertion after retransformation, {@link PostCheck#NONE} when the
  *     per-target match count is the whole proof
+ * @param parallelPrepare whether {@code targets.create} is read-only and safe to run concurrently
+ *     before serial bridge publication and transformer registration
  * @param <T> the target/profile type the hook installs with
  */
-record WeavePlan<T>(Targets<T> targets, PostCheck postCheck) {
+record WeavePlan<T>(Targets<T> targets, PostCheck postCheck, boolean parallelPrepare) {
+
+    /**
+     * Builds a weave plan whose target factory is read-only and eligible for concurrent preparation.
+     *
+     * @param targets target factory
+     * @param postCheck post-retransformation proof check
+     */
+    WeavePlan(final Targets<T> targets, final PostCheck postCheck) {
+        this(targets, postCheck, true);
+    }
+
+    /**
+     * Builds a weave plan whose target factory depends on earlier hooks' serial side effects and
+     * must therefore remain on the serial preparation path.
+     *
+     * @param targets target factory
+     * @param postCheck post-retransformation proof check
+     * @param <T> the target/profile type the hook installs with
+     * @return a weave plan pinned to serial target preparation
+     */
+    static <T> WeavePlan<T> serialPrepare(final Targets<T> targets, final PostCheck postCheck) {
+        return new WeavePlan<>(targets, postCheck, false);
+    }
 
     /**
      * Builds the hook's targets, in registration order.

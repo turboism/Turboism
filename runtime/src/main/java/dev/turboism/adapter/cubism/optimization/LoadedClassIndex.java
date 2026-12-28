@@ -38,6 +38,7 @@ public final class LoadedClassIndex {
 
     private final Class<?>[] classes;
     private final Map<String, Object> byName;
+    private volatile ExtraEntries extra = ExtraEntries.EMPTY;
 
     private LoadedClassIndex(final Class<?>[] classes) {
         this.classes = classes;
@@ -98,6 +99,58 @@ public final class LoadedClassIndex {
     }
 
     /**
+     * Incrementally merges any classes from {@code types} that are not already present in this
+     * index for their {@code (name, classLoader)} pair, avoiding a full
+     * {@link Instrumentation#getAllLoadedClasses()} re-enumeration during an active install phase.
+     *
+     * @param types newly loaded or observed classes to merge into this snapshot
+     * @return {@code true} if at least one missing class was added
+     */
+    public synchronized boolean mergeMissing(final Iterable<Class<?>> types) {
+        if (types == null) {
+            return false;
+        }
+        List<Class<?>> missing = null;
+        for (final Class<?> type : types) {
+            if (type == null) {
+                continue;
+            }
+            final String name = type.getName();
+            final ClassLoader loader = type.getClassLoader();
+            if (containsName(name, loader)) {
+                continue;
+            }
+            if (missing == null) {
+                missing = new ArrayList<>();
+            } else if (containsInList(missing, name, loader)) {
+                continue;
+            }
+            missing.add(type);
+        }
+        if (missing == null || missing.isEmpty()) {
+            return false;
+        }
+        final ExtraEntries current = this.extra;
+        final int priorLength = current.classes.length;
+        final Class<?>[] combined = Arrays.copyOf(current.classes, priorLength + missing.size());
+        for (int i = 0; i < missing.size(); i++) {
+            combined[priorLength + i] = missing.get(i);
+        }
+        this.extra = new ExtraEntries(combined, index(combined));
+        return true;
+    }
+
+    private static boolean containsInList(
+            final List<Class<?>> list, final String binaryName, final ClassLoader loader) {
+        for (final Class<?> candidate : list) {
+            if (candidate.getClassLoader() == loader && candidate.getName().equals(binaryName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Returns the loaded classes that {@code filter} accepts under {@code loader}.
      *
      * @param loader the defining loader every accepted class must have
@@ -109,6 +162,14 @@ public final class LoadedClassIndex {
         for (final Class<?> loaded : classes) {
             if (loaded != null && loaded.getClassLoader() == loader && filter.test(loaded)) {
                 selected.add(loaded);
+            }
+        }
+        final ExtraEntries currentExtra = this.extra;
+        if (currentExtra.classes.length > 0) {
+            for (final Class<?> loaded : currentExtra.classes) {
+                if (loaded != null && loaded.getClassLoader() == loader && filter.test(loaded)) {
+                    selected.add(loaded);
+                }
             }
         }
         return selected;
@@ -124,21 +185,30 @@ public final class LoadedClassIndex {
      */
     public List<Class<?>> select(final Collection<String> binaryNames, final ClassLoader loader) {
         final List<Class<?>> selected = new ArrayList<>(binaryNames.size());
+        final ExtraEntries currentExtra = this.extra;
+        final boolean hasExtra = !currentExtra.byName.isEmpty();
         for (final String binaryName : binaryNames) {
-            final Object entry = byName.get(binaryName);
-            if (entry instanceof Class<?> single) {
-                if (single.getClassLoader() == loader) {
-                    selected.add(single);
-                }
-            } else if (entry instanceof Class<?>[] multiple) {
-                for (final Class<?> loaded : multiple) {
-                    if (loaded.getClassLoader() == loader) {
-                        selected.add(loaded);
-                    }
-                }
+            collectMatchingLoader(byName.get(binaryName), loader, selected);
+            if (hasExtra) {
+                collectMatchingLoader(currentExtra.byName.get(binaryName), loader, selected);
             }
         }
         return selected;
+    }
+
+    private static void collectMatchingLoader(
+            final Object entry, final ClassLoader loader, final List<Class<?>> selected) {
+        if (entry instanceof Class<?> single) {
+            if (single.getClassLoader() == loader) {
+                selected.add(single);
+            }
+        } else if (entry instanceof Class<?>[] multiple) {
+            for (final Class<?> loaded : multiple) {
+                if (loaded.getClassLoader() == loader) {
+                    selected.add(loaded);
+                }
+            }
+        }
     }
 
     /**
@@ -148,7 +218,11 @@ public final class LoadedClassIndex {
      * @return {@code true} when that name is already defined
      */
     public boolean containsName(final String binaryName) {
-        return byName.containsKey(binaryName);
+        if (byName.containsKey(binaryName)) {
+            return true;
+        }
+        final ExtraEntries currentExtra = this.extra;
+        return !currentExtra.byName.isEmpty() && currentExtra.byName.containsKey(binaryName);
     }
 
     /**
@@ -159,7 +233,14 @@ public final class LoadedClassIndex {
      * @return {@code true} when that loader already defined the name
      */
     public boolean containsName(final String binaryName, final ClassLoader loader) {
-        final Object entry = byName.get(binaryName);
+        if (matchesLoader(byName.get(binaryName), loader)) {
+            return true;
+        }
+        final ExtraEntries currentExtra = this.extra;
+        return !currentExtra.byName.isEmpty() && matchesLoader(currentExtra.byName.get(binaryName), loader);
+    }
+
+    private static boolean matchesLoader(final Object entry, final ClassLoader loader) {
         if (entry instanceof Class<?> single) {
             return single.getClassLoader() == loader;
         }
@@ -178,10 +259,24 @@ public final class LoadedClassIndex {
      * @return every loaded class with that name, in enumeration order
      */
     public List<Class<?>> named(final String binaryName) {
-        final Object entry = byName.get(binaryName);
-        if (entry == null) {
+        final Object baseEntry = byName.get(binaryName);
+        final ExtraEntries currentExtra = this.extra;
+        final Object extraEntry = currentExtra.byName.isEmpty() ? null : currentExtra.byName.get(binaryName);
+        if (baseEntry == null && extraEntry == null) {
             return List.of();
         }
+        if (extraEntry == null) {
+            return entryToList(baseEntry);
+        }
+        if (baseEntry == null) {
+            return entryToList(extraEntry);
+        }
+        final List<Class<?>> combined = new ArrayList<>(entryToList(baseEntry));
+        combined.addAll(entryToList(extraEntry));
+        return List.copyOf(combined);
+    }
+
+    private static List<Class<?>> entryToList(final Object entry) {
         if (entry instanceof Class<?> single) {
             return List.of(single);
         }
@@ -189,15 +284,26 @@ public final class LoadedClassIndex {
         return multiple.length == COLLISION_PAIR_SIZE ? List.of(multiple[0], multiple[1]) : List.of(multiple);
     }
 
-    /** @return the enumeration size this snapshot was built from */
+    /** @return the enumeration size this snapshot was built from, including incrementally merged classes */
     public int size() {
-        return classes.length;
+        return classes.length + extra.classes.length;
     }
 
     /**
      * @return every class of the enumeration, including {@code null} entries the JVM may report
+     *     and any incrementally merged classes
      */
     public Class<?>[] all() {
-        return classes.clone();
+        final ExtraEntries currentExtra = this.extra;
+        if (currentExtra.classes.length == 0) {
+            return classes.clone();
+        }
+        final Class<?>[] merged = Arrays.copyOf(classes, classes.length + currentExtra.classes.length);
+        System.arraycopy(currentExtra.classes, 0, merged, classes.length, currentExtra.classes.length);
+        return merged;
+    }
+
+    private record ExtraEntries(Class<?>[] classes, Map<String, Object> byName) {
+        private static final ExtraEntries EMPTY = new ExtraEntries(new Class<?>[0], Map.of());
     }
 }
