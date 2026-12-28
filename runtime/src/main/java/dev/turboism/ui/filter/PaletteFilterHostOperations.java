@@ -2106,8 +2106,7 @@ public class PaletteFilterHostOperations
                     || !accessor.getDeclaringClass().equals(owner)) {
                 return false;
             }
-            // HostHandleBinder.declaredMethod already opened reflective access; reaching here
-            // confirms the no-arg instance accessor is resolvable and accessible.
+            // HostHandleBinder.declaredMethodMember already verified access to the no-arg instance accessor.
             return true;
         } catch (ClassNotFoundException
                 | NoSuchMethodException
