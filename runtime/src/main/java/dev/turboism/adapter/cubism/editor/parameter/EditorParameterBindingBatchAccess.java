@@ -22,7 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /** Serial Editor transaction for atomic multi-target binding inversion and GUID transfer. */
-public final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOperations {
+public final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOperations, AutoCloseable {
 
     private static final float EPSILON = 0.000001F;
 
@@ -71,6 +71,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final String identity;
     private final Object modelSource;
     private final Object model;
@@ -139,8 +140,50 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             final EditorAuthoringWriter authoringWriter,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding) {
+        this(
+                resolver,
+                identity,
+                modelSource,
+                model,
+                currentGuard,
+                targetLookup,
+                parameterSourceLookup,
+                authoringWriter,
+                authoringCoordinator,
+                interpolationBinding,
+                null);
+    }
+
+    /**
+     * Creates a new editor parameter binding batch access instance sharing a session call-site table.
+     *
+     * @param resolver resolver
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param currentGuard current guard
+     * @param targetLookup target lookup
+     * @param parameterSourceLookup parameter source lookup
+     * @param authoringWriter authoring writer
+     * @param authoringCoordinator authoring coordinator
+     * @param interpolationBinding interpolation binding
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     */
+    public EditorParameterBindingBatchAccess(
+            final VerifiedMemberResolver resolver,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final CurrentGuard currentGuard,
+            final TargetLookup targetLookup,
+            final ParameterSourceLookup parameterSourceLookup,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding,
+            final EditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorParameterCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.identity = Objects.requireNonNull(identity, "identity");
         this.modelSource = Objects.requireNonNull(modelSource, "modelSource");
         this.model = Objects.requireNonNull(model, "model");
@@ -150,6 +193,13 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
         this.authoringCoordinator = authoringCoordinator;
         this.interpolationBinding = interpolationBinding;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     private final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding;
@@ -171,7 +221,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                         "cubism.editor-model.parameter-source.guid", parameterSourceLookup.find(model, entry.getKey()));
                 axes.put(guid, entry.getValue());
             }
-            new EditorParameterInterpolationAccess(resolver, authoringWriter)
+            new EditorParameterInterpolationAccess(resolver, authoringWriter, callSites)
                     .writeMany(
                             source,
                             modelSource,

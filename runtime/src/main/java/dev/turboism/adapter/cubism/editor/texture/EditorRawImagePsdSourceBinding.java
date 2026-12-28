@@ -21,16 +21,32 @@ import java.util.Set;
  * source PSD document is not required: a raw image with a valid native layer resource may be
  * exported, while the absence of that document does not classify the resource as PSD.</p>
  */
-final class EditorRawImagePsdSourceBinding {
+final class EditorRawImagePsdSourceBinding implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorRawImagePsdIntegrityAccess integrityAccess;
 
     EditorRawImagePsdSourceBinding(
             final VerifiedMemberResolver resolver, final EditorRawImagePsdIntegrityAccess integrityAccess) {
+        this(resolver, integrityAccess, null);
+    }
+
+    EditorRawImagePsdSourceBinding(
+            final VerifiedMemberResolver resolver,
+            final EditorRawImagePsdIntegrityAccess integrityAccess,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.integrityAccess = Objects.requireNonNull(integrityAccess, "integrityAccess");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

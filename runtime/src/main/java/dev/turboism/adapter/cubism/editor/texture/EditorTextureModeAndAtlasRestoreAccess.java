@@ -100,6 +100,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
     private volatile TextureAtlasLifecycleEvents lifecycleEvents;
@@ -108,8 +109,17 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, authoringWriter, null);
+    }
+
+    EditorTextureModeAndAtlasRestoreAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
     }
@@ -668,6 +678,8 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     void closeCallSites() {
-        callSites.close();
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

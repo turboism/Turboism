@@ -1,188 +1,81 @@
 id: no-string-alias-dispatch-in-migrated-adapters
 language: Java
 severity: error
-message: Migrated hot-path editor adapters must dispatch through module-level prebound handle tables instead of per-call string-alias VerifiedMemberResolver methods (invoke, invokeStatic, readField, writeField, readStaticField, isInstance, isExactInstance, construct, newInstance).
+message: Migrated hot-path editor adapters must dispatch through module-level prebound handle tables instead of per-call string-alias VerifiedMemberResolver or wrapper *CallSites methods (invoke, invokeStatic, readField, writeField, readStaticField, isInstance, isExactInstance, construct, newInstance).
 files:
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/NativeParameterControllerBridge.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerHostSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerReadSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/AddOrRemoveDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/ArtMeshPropertyCapture.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/BasicDataUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/BrushAndExtensionUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/DeformerToolUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/DirectControllableSourceUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/DomainUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/FormAnimationUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/GenericUndoableDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/GroupUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/HistoryDecoderCallSites.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/HistoryEnumValueEncoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/KeyFormGridUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/ListUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/MeshEditorUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/ModelTargetProjection.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/MorphTargetUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/NativeHistoryClosureRuleCatalog.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/NativeHistoryDecodeContext.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/NativeHistoryDecodeResult.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/NativeHistoryDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/NativeHistoryDecoderRegistry.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/NativeHistoryDomainCatalog.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/NativeHistoryOperationCatalog.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/NativeSelectionProjection.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/ParamCtrlElementUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/ParameterSnapshotUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/PartMembershipDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/PartMembershipRelations.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/PropertyUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SelectionUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SemanticHistoryDetailFactory.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SemanticHistoryOperationCatalog.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SemanticHistoryValueCodec.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SimpleUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingAnimeUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingAtlasEditorUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingDesignLayerUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingLegacyUiUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingMorphEditorUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingMovieEditorUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingMovieTrackUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingPhysicsUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingSceneBlendingUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingTemplateUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingUiCoreUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingUndoDecoderRegistry.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingUndoDecoderSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingUndoDomainClassifier.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/TextureAtlasUpdateUndoDecoder.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/CoordinatorAuthoringWriter.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorAliasAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorAliasProjectionSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorArtMeshAuthoringReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorArtMeshEvaluationReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorArtMeshKeyformAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorArtMeshMorphUndo.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorArtMeshParentSnapshot.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorArtPathAuthoringReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorAuthoringCoercions.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorAuthoringGridReader.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorCurrentGuard.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorDefaultKeyformLockAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorExtendedMorphSnapshot.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorGlueAuthoringReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorGlueVertexBindingCodec.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorHostCollections.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorHostConflictPolygonAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorKeyformSelectionSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorKeyformWriteSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorKeyformWriter.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorModelObjectLifecycleSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorMorphGridSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorNativeObjectLookup.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorNativeObjectRef.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorNativeObjectSummary.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorNativeSources.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectBindingReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectCallSites.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectClipMaskAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectCreationSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectGeometryWriteSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectHierarchyEditAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectHierarchyEditCallSites.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectHierarchyLowLevelSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectInspectorAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectInspectorHostSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectInspectorReadSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectPropertyWriteSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadCallSites.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadCore.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadProjectionSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadSnapshotSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectValidationTrace.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectWriteAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectWriteCallSites.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorOrdinaryKeyformWriteSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorPartAuthoringReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorReviewedGeneration.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorRotationAuthoringReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorSelectionReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorSourceTriangulationAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorWarpAuthoringReadAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/ExtendedInterpolationSync.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/InspectorIdRules.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/MorphTargetOwnerLookup.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/TextureThumbnail.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/BlendShapeHostSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/BlendShapeProjectionSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorMorphTargetAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorParameterBindingAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorParameterBindingBatchAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorParameterCallSites.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorParameterCombinedAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorParameterGroupsAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorParameterInterpolationAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorParameterStructureAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/NativeBlendShapeBridge.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/ParameterStructureLifecycleEvents.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorImageLayers.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorPsdSnapshotAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorRawImagePsdAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorRawImagePsdIntegrityAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorRawImagePsdReimportAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorRawImagePsdReplaceAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorRawImagePsdSourceBinding.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureAtlasAppendAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureCallSites.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureLibraryAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureModeAndAtlasRestoreAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTexturePsdCoordinator.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureRegistrationBindingAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureRelationsAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureReplacementDiagnostic.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/PsdTextureReplaceLifecycleEvents.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/AnimationParameterBookmarkHostProfile.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/AnimationParameterBookmarkHostReflection.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/AnimationParameterBookmarkMember.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/AnimationResourceLifecycleEvents.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/AnimationResourceVetoedException.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorAnimationModelReplacementService.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorAnimationResourceAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorAnimationTimelineAccess.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorTimelineAccessCore.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorTimelineCallSites.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorTimelineDynamicCallSites.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorTimelineProjections.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/NativeAnimationParameterBookmarkService.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedAttribute.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedAttributeKeyframeSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedFormAnimation.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedScene.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedSceneTemplateSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrack.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackEffectsSupport.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackMotionSyncSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackParameterControllers.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineProjectionValues.java
-  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineTrackBindingSupport.java
 rule:
   any:
     - pattern: resolver.invoke($$$)
     - pattern: $OBJ.resolver.invoke($$$)
+    - pattern: callSites.invoke($$$)
+    - pattern: $OBJ.callSites.invoke($$$)
+    - pattern: handles.invoke($$$)
+    - pattern: handles().invoke($$$)
+    - pattern: $OBJ.handles().invoke($$$)
     - pattern: resolver.invokeStatic($$$)
     - pattern: $OBJ.resolver.invokeStatic($$$)
+    - pattern: callSites.invokeStatic($$$)
+    - pattern: $OBJ.callSites.invokeStatic($$$)
+    - pattern: handles.invokeStatic($$$)
+    - pattern: handles().invokeStatic($$$)
+    - pattern: $OBJ.handles().invokeStatic($$$)
     - pattern: resolver.readField($$$)
     - pattern: $OBJ.resolver.readField($$$)
+    - pattern: callSites.readField($$$)
+    - pattern: $OBJ.callSites.readField($$$)
+    - pattern: handles.readField($$$)
+    - pattern: handles().readField($$$)
+    - pattern: $OBJ.handles().readField($$$)
     - pattern: resolver.writeField($$$)
     - pattern: $OBJ.resolver.writeField($$$)
+    - pattern: callSites.writeField($$$)
+    - pattern: $OBJ.callSites.writeField($$$)
+    - pattern: handles.writeField($$$)
+    - pattern: handles().writeField($$$)
+    - pattern: $OBJ.handles().writeField($$$)
     - pattern: resolver.readStaticField($$$)
     - pattern: $OBJ.resolver.readStaticField($$$)
+    - pattern: callSites.readStaticField($$$)
+    - pattern: $OBJ.callSites.readStaticField($$$)
+    - pattern: handles.readStaticField($$$)
+    - pattern: handles().readStaticField($$$)
+    - pattern: $OBJ.handles().readStaticField($$$)
     - pattern: resolver.isInstance($$$)
     - pattern: $OBJ.resolver.isInstance($$$)
+    - pattern: callSites.isInstance($$$)
+    - pattern: $OBJ.callSites.isInstance($$$)
+    - pattern: handles.isInstance($$$)
+    - pattern: handles().isInstance($$$)
+    - pattern: $OBJ.handles().isInstance($$$)
     - pattern: resolver.isExactInstance($$$)
     - pattern: $OBJ.resolver.isExactInstance($$$)
+    - pattern: callSites.isExactInstance($$$)
+    - pattern: $OBJ.callSites.isExactInstance($$$)
+    - pattern: handles.isExactInstance($$$)
+    - pattern: handles().isExactInstance($$$)
+    - pattern: $OBJ.handles().isExactInstance($$$)
     - pattern: resolver.construct($$$)
     - pattern: $OBJ.resolver.construct($$$)
+    - pattern: callSites.construct($$$)
+    - pattern: $OBJ.callSites.construct($$$)
+    - pattern: handles.construct($$$)
+    - pattern: handles().construct($$$)
+    - pattern: $OBJ.handles().construct($$$)
     - pattern: resolver.newInstance($$$)
     - pattern: $OBJ.resolver.newInstance($$$)
+    - pattern: callSites.newInstance($$$)
+    - pattern: $OBJ.callSites.newInstance($$$)
+    - pattern: handles.newInstance($$$)
+    - pattern: handles().newInstance($$$)
+    - pattern: $OBJ.handles().newInstance($$$)

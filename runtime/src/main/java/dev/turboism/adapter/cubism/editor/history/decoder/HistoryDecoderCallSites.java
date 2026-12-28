@@ -43,35 +43,35 @@ final class HistoryDecoderCallSites implements AutoCloseable {
     private final ListUndoDecoder.FormFamily[] authorizedFormFamilies;
     private final boolean floatColorAlphaAuthorized;
 
-    // Optional direct hot-path fields retained for compatibility with ListUndoDecoder fast paths.
-    final VerifiedMethodCallSite listUndo = null;
-    final VerifiedMethodCallSite listRedo = null;
-    final VerifiedMethodCallSite listTarget = null;
-    final VerifiedMethodCallSite formGuid = null;
-    final VerifiedMethodCallSite formGuidValue = null;
-    final VerifiedMethodCallSite partSourceId = null;
-    final VerifiedMethodCallSite partIdValue = null;
-    final VerifiedMethodCallSite controllableSourceId = null;
-    final VerifiedMethodCallSite idValue = null;
-    final VerifiedMethodCallSite controllableSourceLocalName = null;
-    final VerifiedMethodCallSite keyformGrid = null;
-    final VerifiedMethodCallSite keyformGridBindings = null;
-    final VerifiedMethodCallSite keyformGridFormsForGuid = null;
-    final VerifiedClassCheck keyformOnGridClass = null;
-    final VerifiedMethodCallSite keyformOnGridAccessKey = null;
-    final VerifiedClassCheck keyformAccessKeyClass = null;
-    final VerifiedMethodCallSite keyformAccessKeyCoordinates = null;
-    final VerifiedClassCheck keyOnParameterClass = null;
-    final VerifiedMethodCallSite keyOnParameterBinding = null;
-    final VerifiedClassCheck keyformBindingClass = null;
-    final VerifiedMethodCallSite keyformBindingParameter = null;
-    final VerifiedMethodCallSite parameterSourceId = null;
-    final VerifiedMethodCallSite parameterSourceName = null;
-    final VerifiedMethodCallSite keyOnParameterValue = null;
-    final VerifiedMethodCallSite floatColorRed = null;
-    final VerifiedMethodCallSite floatColorGreen = null;
-    final VerifiedMethodCallSite floatColorBlue = null;
-    final VerifiedMethodCallSite floatColorAlpha = null;
+    // Prebound ListUndoDecoder hot-path handles (bound once at open via bundle; closed on close()).
+    final VerifiedMethodCallSite listUndo;
+    final VerifiedMethodCallSite listRedo;
+    final VerifiedMethodCallSite listTarget;
+    final VerifiedMethodCallSite formGuid;
+    final VerifiedMethodCallSite formGuidValue;
+    final VerifiedMethodCallSite partSourceId;
+    final VerifiedMethodCallSite partIdValue;
+    final VerifiedMethodCallSite controllableSourceId;
+    final VerifiedMethodCallSite idValue;
+    final VerifiedMethodCallSite controllableSourceLocalName;
+    final VerifiedMethodCallSite keyformGrid;
+    final VerifiedMethodCallSite keyformGridBindings;
+    final VerifiedMethodCallSite keyformGridFormsForGuid;
+    final VerifiedClassCheck keyformOnGridClass;
+    final VerifiedMethodCallSite keyformOnGridAccessKey;
+    final VerifiedClassCheck keyformAccessKeyClass;
+    final VerifiedMethodCallSite keyformAccessKeyCoordinates;
+    final VerifiedClassCheck keyOnParameterClass;
+    final VerifiedMethodCallSite keyOnParameterBinding;
+    final VerifiedClassCheck keyformBindingClass;
+    final VerifiedMethodCallSite keyformBindingParameter;
+    final VerifiedMethodCallSite parameterSourceId;
+    final VerifiedMethodCallSite parameterSourceName;
+    final VerifiedMethodCallSite keyOnParameterValue;
+    final VerifiedMethodCallSite floatColorRed;
+    final VerifiedMethodCallSite floatColorGreen;
+    final VerifiedMethodCallSite floatColorBlue;
+    final VerifiedMethodCallSite floatColorAlpha;
 
     private HistoryDecoderCallSites(
             final VerifiedMemberResolver resolver,
@@ -80,6 +80,76 @@ final class HistoryDecoderCallSites implements AutoCloseable {
         this.resolverRef = new WeakReference<>(resolver);
         this.authorizedFormFamilies = authorizedFormFamilies;
         this.floatColorAlphaAuthorized = floatColorAlphaAuthorized;
+        try {
+            this.listUndo = bindOptional(bundle, resolver, "cubism.editor-history.semantic.list.undo");
+            this.listRedo = bindOptional(bundle, resolver, "cubism.editor-history.semantic.list.redo");
+            this.listTarget = bindOptional(bundle, resolver, "cubism.editor-history.semantic.list.target");
+            this.formGuid = bindOptional(bundle, resolver, "cubism.editor-history.semantic.form.guid");
+            this.formGuidValue = bindOptional(bundle, resolver, "cubism.editor-model.form-guid.value");
+            this.partSourceId = bindOptional(bundle, resolver, "cubism.editor-model.part-source.id");
+            this.partIdValue = bindOptional(bundle, resolver, "cubism.editor-model.part-id.value");
+            this.controllableSourceId =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-controllable-source.id");
+            this.idValue = bindOptional(bundle, resolver, "cubism.editor-model.id.value");
+            this.controllableSourceLocalName =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-controllable-source.local-name");
+            this.keyformGrid =
+                    bindOptional(bundle, resolver, "cubism.editor-model.parameter-controllable.keyform-grid");
+            this.keyformGridBindings = bindOptional(bundle, resolver, "cubism.editor-model.keyform-grid.bindings");
+            this.keyformGridFormsForGuid =
+                    bindOptional(bundle, resolver, "cubism.editor-history.semantic.keyform-grid.forms-for-guid");
+            this.keyformOnGridClass =
+                    bindClassOptional(bundle, resolver, "cubism.editor-history.semantic.keyform-on-grid.class");
+            this.keyformOnGridAccessKey =
+                    bindOptional(bundle, resolver, "cubism.editor-history.semantic.keyform-on-grid.access-key");
+            this.keyformAccessKeyClass =
+                    bindClassOptional(bundle, resolver, "cubism.editor-history.semantic.keyform-access-key.class");
+            this.keyformAccessKeyCoordinates =
+                    bindOptional(bundle, resolver, "cubism.editor-history.semantic.keyform-access-key.coordinates");
+            this.keyOnParameterClass =
+                    bindClassOptional(bundle, resolver, "cubism.editor-history.semantic.key-on-parameter.class");
+            this.keyOnParameterBinding =
+                    bindOptional(bundle, resolver, "cubism.editor-history.semantic.key-on-parameter.binding");
+            this.keyformBindingClass = bindClassOptional(bundle, resolver, "cubism.editor-model.keyform-binding.class");
+            this.keyformBindingParameter =
+                    bindOptional(bundle, resolver, "cubism.editor-history.semantic.keyform-binding.parameter");
+            this.parameterSourceId = bindOptional(bundle, resolver, "cubism.editor-model.parameter-source.id");
+            this.parameterSourceName = bindOptional(bundle, resolver, "cubism.editor-model.parameter-source.name");
+            this.keyOnParameterValue =
+                    bindOptional(bundle, resolver, "cubism.editor-history.semantic.key-on-parameter.value");
+            this.floatColorRed = bindOptional(bundle, resolver, "cubism.editor-model.float-color.red");
+            this.floatColorGreen = bindOptional(bundle, resolver, "cubism.editor-model.float-color.green");
+            this.floatColorBlue = bindOptional(bundle, resolver, "cubism.editor-model.float-color.blue");
+            this.floatColorAlpha = bindOptional(bundle, resolver, "cubism.editor-model.float-color.alpha");
+        } catch (final Throwable failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            bundle.closeOnFailure(failure);
+            throw failure;
+        }
+    }
+
+    private static VerifiedMethodCallSite bindOptional(
+            final VerifiedCallSiteBundle bundle, final VerifiedMemberResolver resolver, final String alias) {
+        if (!resolver.hasAlias(alias)) {
+            return null;
+        }
+        try {
+            return bundle.register(resolver.bind(alias));
+        } catch (final VerifiedAccessException unavailable) {
+            return null;
+        }
+    }
+
+    private static VerifiedClassCheck bindClassOptional(
+            final VerifiedCallSiteBundle bundle, final VerifiedMemberResolver resolver, final String alias) {
+        if (!resolver.hasAlias(alias)) {
+            return null;
+        }
+        try {
+            return bundle.register(resolver.bindClass(alias));
+        } catch (final VerifiedAccessException unavailable) {
+            return null;
+        }
     }
 
     static HistoryDecoderCallSites open(final VerifiedMemberResolver resolver) {
@@ -123,12 +193,17 @@ final class HistoryDecoderCallSites implements AutoCloseable {
         }
     }
 
-    static HistoryDecoderCallSites currentOrOpen(final VerifiedMemberResolver resolver) {
+    static HistoryDecoderCallSites current(final VerifiedMemberResolver resolver) {
         final ActiveScope active = ACTIVE_SCOPE.get();
         if (active != null && active.resolver() == resolver && !active.handles().isClosed()) {
             return active.handles();
         }
-        return open(resolver);
+        return null;
+    }
+
+    static HistoryDecoderCallSites currentOrOpen(final VerifiedMemberResolver resolver) {
+        final HistoryDecoderCallSites active = current(resolver);
+        return active != null ? active : open(resolver);
     }
 
     boolean isClosed() {

@@ -20,7 +20,7 @@ import java.util.function.Function;
  * {@link VerifiedCallSiteBundle} without holding a strong reference to the
  * {@link VerifiedMemberResolver}, releasing all bound handles when {@link #close()} is called.</p>
  */
-final class EditorTextureCallSites implements AutoCloseable {
+public final class EditorTextureCallSites implements AutoCloseable {
 
     private record ActiveScope(VerifiedMemberResolver resolver, EditorTextureCallSites handles) {}
 
@@ -40,7 +40,13 @@ final class EditorTextureCallSites implements AutoCloseable {
         this.resolverRef = new WeakReference<>(Objects.requireNonNull(resolver, "resolver"));
     }
 
-    static EditorTextureCallSites open(final VerifiedMemberResolver resolver) {
+    /**
+     * Opens a new texture call-site bundle for the supplied resolver.
+     *
+     * @param resolver verified member resolver
+     * @return new call-site bundle
+     */
+    public static EditorTextureCallSites open(final VerifiedMemberResolver resolver) {
         return new EditorTextureCallSites(resolver);
     }
 

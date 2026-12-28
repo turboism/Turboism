@@ -20,6 +20,7 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorCurrentGuard currentGuard;
 
     /**
@@ -29,8 +30,23 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
      * @param currentGuard current guard
      */
     public EditorPsdSnapshotAccess(final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
+        this(resolver, currentGuard, null);
+    }
+
+    /**
+     * Creates a new editor psd snapshot access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorPsdSnapshotAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
     }
 
@@ -222,6 +238,8 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
      */
     @Override
     public void close() {
-        callSites.close();
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

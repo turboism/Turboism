@@ -465,6 +465,30 @@ class RuntimeStringAliasDispatchRatchetTest(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("dropped below ratchet", errors[0])
 
+    def test_wrapper_call_sites_string_alias_dispatches_are_counted(self):
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/WrapperUser.java",
+            "package dev.turboism.demo;\n"
+            "class WrapperUser {\n"
+            "    void run() {\n"
+            '        callSites.invoke("cubism.foo", this);\n'
+            '        handles().construct("cubism.bar.create");\n'
+            '        paramHandles().readField("cubism.baz", this);\n'
+            "        ReflectHandles.invoke(method, this);\n"
+            "        handles().preboundMethod().invoke(this);\n"
+            "    }\n"
+            "}\n",
+        )
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/DemoCallSites.java",
+            "package dev.turboism.demo;\n"
+            "class DemoCallSites {\n"
+            "    Object construct(String alias) { return constructors.construct(alias); }\n"
+            "}\n",
+        )
+        self._write_manifest({"dev.turboism.demo": 3})
+        self.assertEqual(self.mod.check_string_alias_dispatch_ratchet(self.tempdir), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

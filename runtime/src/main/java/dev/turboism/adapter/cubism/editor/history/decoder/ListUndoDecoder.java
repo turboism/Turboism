@@ -1331,7 +1331,9 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (!handles.isFloatColorAlphaAuthorized()) {
             return rgb;
         }
-        final Object alpha = handles.invoke("cubism.editor-model.float-color.alpha", color);
+        final Object alpha = handles.floatColorAlpha != null
+                ? handles.floatColorAlpha.invoke(color)
+                : handles.invoke("cubism.editor-model.float-color.alpha", color);
         if (!(alpha instanceof Number a)) {
             return "";
         }

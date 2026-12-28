@@ -20,10 +20,11 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 
 /** Verified projection of the Editor parameter-group hierarchy. */
-public final class EditorParameterGroupsAccess {
+public final class EditorParameterGroupsAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final BiConsumer<String, Object> modelGuard;
     private final EditorParameterStructureAccess structureAccess;
 
@@ -38,10 +39,34 @@ public final class EditorParameterGroupsAccess {
             final VerifiedMemberResolver resolver,
             final BiConsumer<String, Object> modelGuard,
             final EditorParameterStructureAccess structureAccess) {
+        this(resolver, modelGuard, structureAccess, null);
+    }
+
+    /**
+     * Creates a new editor parameter groups access instance sharing a session call-site table.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param structureAccess structure access
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     */
+    public EditorParameterGroupsAccess(
+            final VerifiedMemberResolver resolver,
+            final BiConsumer<String, Object> modelGuard,
+            final EditorParameterStructureAccess structureAccess,
+            final EditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorParameterCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.structureAccess = Objects.requireNonNull(structureAccess, "structureAccess");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

@@ -97,6 +97,7 @@ final class EditorTextureAtlasAppendAccess {
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
     private final ArtMeshInputObserver inputObserver;
@@ -106,8 +107,18 @@ final class EditorTextureAtlasAppendAccess {
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter,
             final ArtMeshInputObserver inputObserver) {
+        this(resolver, modelGuard, authoringWriter, inputObserver, null);
+    }
+
+    EditorTextureAtlasAppendAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringWriter authoringWriter,
+            final ArtMeshInputObserver inputObserver,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
         this.inputObserver = Objects.requireNonNull(inputObserver, "inputObserver");
@@ -879,6 +890,8 @@ final class EditorTextureAtlasAppendAccess {
     }
 
     void closeCallSites() {
-        callSites.close();
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

@@ -53,6 +53,7 @@ abstract class EditorAliasProjectionSupport {
 
     VerifiedMemberResolver resolver;
     volatile EditorObjectCallSites callSites;
+    boolean ownsCallSites = true;
 
     EditorObjectCallSites handles() {
         EditorObjectCallSites current = callSites;
@@ -64,6 +65,7 @@ abstract class EditorAliasProjectionSupport {
             if (current == null || current.isClosed()) {
                 current = EditorObjectCallSites.open(resolver);
                 callSites = current;
+                ownsCallSites = true;
             }
             return current;
         }
@@ -72,7 +74,7 @@ abstract class EditorAliasProjectionSupport {
     void closeCallSites() {
         final EditorObjectCallSites current = callSites;
         callSites = null;
-        if (current != null) {
+        if (ownsCallSites && current != null) {
             current.close();
         }
     }

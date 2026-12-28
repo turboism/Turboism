@@ -1,0 +1,44 @@
+id: no-hot-path-resolver-bind
+language: Java
+severity: error
+message: Migrated hot-path adapters must bind handles inside module-level *CallSites tables instead of calling VerifiedMemberResolver.bind* on hot paths.
+files:
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/NativeParameterControllerBridge.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerHostSupport.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerReadSupport.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadSnapshotSupport.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorTimelineProjections.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedAttributeKeyframeSupport.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedScene.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrack.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackEffectsSupport.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackMotionSyncSupport.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/ProjectedTrackParameterControllers.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineProjectionValues.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineTrackBindingSupport.java
+rule:
+  any:
+    - pattern: resolver.bind($$$)
+    - pattern: $OBJ.resolver.bind($$$)
+    - pattern: resolver.bindOptional($$$)
+    - pattern: $OBJ.resolver.bindOptional($$$)
+    - pattern: resolver.bindStatic($$$)
+    - pattern: $OBJ.resolver.bindStatic($$$)
+    - pattern: resolver.bindStaticOptional($$$)
+    - pattern: $OBJ.resolver.bindStaticOptional($$$)
+    - pattern: resolver.bindConstructor($$$)
+    - pattern: $OBJ.resolver.bindConstructor($$$)
+    - pattern: resolver.bindConstructorOptional($$$)
+    - pattern: $OBJ.resolver.bindConstructorOptional($$$)
+    - pattern: resolver.bindField($$$)
+    - pattern: $OBJ.resolver.bindField($$$)
+    - pattern: resolver.bindFieldOptional($$$)
+    - pattern: $OBJ.resolver.bindFieldOptional($$$)
+    - pattern: resolver.bindStaticField($$$)
+    - pattern: $OBJ.resolver.bindStaticField($$$)
+    - pattern: resolver.bindStaticFieldOptional($$$)
+    - pattern: $OBJ.resolver.bindStaticFieldOptional($$$)
+    - pattern: resolver.bindClass($$$)
+    - pattern: $OBJ.resolver.bindClass($$$)
+    - pattern: resolver.bindClassOptional($$$)
+    - pattern: $OBJ.resolver.bindClassOptional($$$)

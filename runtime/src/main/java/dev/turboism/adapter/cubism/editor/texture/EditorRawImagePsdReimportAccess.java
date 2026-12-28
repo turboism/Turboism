@@ -356,7 +356,7 @@ public final class EditorRawImagePsdReimportAccess {
                 }
             };
             final EditorRawImagePsdSourceBinding sourceBinding = new EditorRawImagePsdSourceBinding(
-                    editorModelResolver, new EditorRawImagePsdIntegrityAccess(editorModelResolver));
+                    editorModelResolver, new EditorRawImagePsdIntegrityAccess(editorModelResolver, handles), handles);
 
             // Phase 1: short EDT pre-check for active document, editing state, and target RawImageIds.
             final PreCheck preCheck = EditorHostThread.dispatch(
@@ -404,7 +404,7 @@ public final class EditorRawImagePsdReimportAccess {
                 }
 
                 final EditorRawImagePsdAccess psdAccess =
-                        new EditorRawImagePsdAccess(editorModelResolver, currentGuard);
+                        new EditorRawImagePsdAccess(editorModelResolver, currentGuard, handles);
                 final Object incomingLayeredImage;
                 try {
                     incomingLayeredImage = psdAccess.parseStage(stagedFile, fileName);
@@ -519,7 +519,8 @@ public final class EditorRawImagePsdReimportAccess {
         }
 
         final RawImageId incomingRawId = readRawImageId(handles, incomingLayeredImage);
-        final EditorRawImagePsdReplaceAccess replaceAccess = new EditorRawImagePsdReplaceAccess(resolver, currentGuard);
+        final EditorRawImagePsdReplaceAccess replaceAccess =
+                new EditorRawImagePsdReplaceAccess(resolver, currentGuard, handles);
         final EditorRawImagePsdReplaceAccess.ReplaceResult replaceResult = replaceAccess.replacePsd(
                 "reimport-psd:" + commandId,
                 modelSource,

@@ -15,13 +15,14 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /** Verified Editor-native four-corner parameter pairing operations. */
-public final class EditorParameterCombinedAccess {
+public final class EditorParameterCombinedAccess implements AutoCloseable {
 
     private static final String OPERATION_ID = "cubism.parameter.combine-edit";
     private static final String ACTION_NAME = "Turboism: Edit Combined Parameters";
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final ParameterSourceLookup sourceLookup;
     private final EditorAuthoringWriter authoringWriter;
@@ -39,11 +40,37 @@ public final class EditorParameterCombinedAccess {
             final EditorModelGuard modelGuard,
             final ParameterSourceLookup sourceLookup,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, sourceLookup, authoringWriter, null);
+    }
+
+    /**
+     * Creates a new editor parameter combined access instance sharing a session call-site table.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param sourceLookup source lookup
+     * @param authoringWriter authoring writer
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     */
+    public EditorParameterCombinedAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final ParameterSourceLookup sourceLookup,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorParameterCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.sourceLookup = Objects.requireNonNull(sourceLookup, "sourceLookup");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

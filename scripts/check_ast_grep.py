@@ -21,10 +21,16 @@ AST_GREP_CONFIG = "tooling/ast-grep/sgconfig.yml"
 IGNORE_ALLOWLIST_PATH = "tooling/ast-grep/ignore-allowlist.json"
 STRING_ALIAS_DISPATCH_RATCHET_PATH = "tooling/ast-grep/runtime-string-alias-dispatch-ratchet.json"
 RUNTIME_MAIN_JAVA_ROOT = "runtime/src/main/java"
+_STRING_ALIAS_OPS = (
+    r"(?:invoke|invokeStatic|readField|writeField|readStaticField"
+    r"|isInstance|isExactInstance|construct|newInstance)"
+)
 STRING_ALIAS_DISPATCH_RE = re.compile(
-    r"\b[A-Za-z0-9_]*[Rr]esolver\."
-    r"(?:invoke|invokeStatic|readField|writeField|readStaticField|isInstance|isExactInstance|construct|newInstance)"
-    r"\s*\("
+    r"\b[A-Za-z0-9_]*[Rr]esolver\s*\.\s*" + _STRING_ALIAS_OPS + r"\s*\("
+)
+WRAPPER_STRING_ALIAS_DISPATCH_RE = re.compile(
+    r"\b(?:[a-z][A-Za-z0-9_]*(?:CallSites|Handles)|callSites|handles|dynamic|constructors)"
+    r"(?:\s*\(\s*\))?\s*\.\s*" + _STRING_ALIAS_OPS + r"\s*\("
 )
 VERSION_LINE = re.compile(r"^(?:ast-grep|sg)\s+\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", re.IGNORECASE)
 IGNORE_TOKEN_RE = re.compile(r"\bast-grep-ignore\b")
@@ -347,17 +353,17 @@ def _load_string_alias_dispatch_ratchet(root: Path) -> tuple[dict[str, int], lis
 
 
 def count_runtime_string_alias_dispatches(root: Path = ROOT) -> dict[str, int]:
-    """Count per-package string-alias VerifiedMemberResolver dispatches in runtime/src/main/java."""
+    """Count per-package string-alias dispatches (direct and wrapper *CallSites) in runtime."""
     runtime_root = root / RUNTIME_MAIN_JAVA_ROOT
     counts: Counter[str] = Counter()
     if not runtime_root.is_dir():
         return {}
     for java_file in sorted(runtime_root.rglob("*.java")):
         text = java_file.read_text(encoding="utf-8")
-        if "esolver." not in text:
-            continue
         stripped = _strip_java_comments_and_literals(text)
         hits = len(STRING_ALIAS_DISPATCH_RE.findall(stripped))
+        if not java_file.name.endswith("CallSites.java"):
+            hits += len(WRAPPER_STRING_ALIAS_DISPATCH_RE.findall(stripped))
         if hits:
             pkg = java_file.parent.relative_to(runtime_root).as_posix().replace("/", ".")
             counts[pkg] += hits

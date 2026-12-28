@@ -82,10 +82,32 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
             final EditorModelGuard modelGuard,
             final EditorObjectBindingReadAccess bindingReads,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, bindingReads, authoringWriter, null);
+    }
+
+    /**
+     * Creates a new editor alias access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param bindingReads binding reads
+     * @param authoringWriter authoring writer
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorAliasAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorObjectBindingReadAccess bindingReads,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.bindingReads = Objects.requireNonNull(bindingReads, "bindingReads");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+        if (sharedCallSites != null) {
+            this.callSites = sharedCallSites;
+            this.ownsCallSites = false;
+        }
     }
 
     /**
@@ -98,7 +120,9 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
      */
     public static AliasAuthoringSnapshot readSnapshot(
             final VerifiedMemberResolver resolver, final AliasId id, final Object aliasSource) {
-        return new EditorAliasAccess(resolver).readSnapshot(id, aliasSource);
+        try (EditorAliasAccess access = new EditorAliasAccess(resolver)) {
+            return access.readSnapshot(id, aliasSource);
+        }
     }
 
     /**

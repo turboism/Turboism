@@ -26,10 +26,11 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Exact-version parameter-binding reads behind {@code EditorObjectReadAccess}. */
-public final class EditorObjectBindingReadAccess {
+public final class EditorObjectBindingReadAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
     private final EditorObjectCallSites callSites;
+    private final boolean ownsCallSites;
     private final MorphTargetOwnerLookup morphTargetAccess;
     private final EditorObjectReadCore core;
 
@@ -44,10 +45,34 @@ public final class EditorObjectBindingReadAccess {
             final VerifiedMemberResolver resolver,
             final MorphTargetOwnerLookup morphTargetAccess,
             final EditorObjectReadCore core) {
+        this(resolver, morphTargetAccess, core, null);
+    }
+
+    /**
+     * Creates a new editor object binding read access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param morphTargetAccess morph target access
+     * @param core core
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorObjectBindingReadAccess(
+            final VerifiedMemberResolver resolver,
+            final MorphTargetOwnerLookup morphTargetAccess,
+            final EditorObjectReadCore core,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = resolver;
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.morphTargetAccess = morphTargetAccess;
         this.core = core;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

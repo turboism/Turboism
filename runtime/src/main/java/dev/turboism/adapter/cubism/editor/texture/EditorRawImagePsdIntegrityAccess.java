@@ -25,16 +25,30 @@ import java.util.Objects;
  * fidelity is neither observed nor compared here. External PSD matching remains a Cubism-native
  * concern. This class does not expose host objects or restrict edits made after export.</p>
  */
-final class EditorRawImagePsdIntegrityAccess {
+final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
     static final int MAX_LAYER_NODES = 16_384;
     static final int MAX_TREE_DEPTH = 256;
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
 
     EditorRawImagePsdIntegrityAccess(final VerifiedMemberResolver resolver) {
+        this(resolver, null);
+    }
+
+    EditorRawImagePsdIntegrityAccess(
+            final VerifiedMemberResolver resolver, final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /** Captures one typed layered-image observation on the host thread; source PSD metadata is optional. */

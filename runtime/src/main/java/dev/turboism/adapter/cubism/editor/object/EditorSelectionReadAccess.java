@@ -44,10 +44,11 @@ import java.util.Set;
  * {@link EditorHostThread}. An absent app controller or document yields an honest empty
  * selection, while a live-document read failure propagates instead of being masked.
  */
-public final class EditorSelectionReadAccess {
+public final class EditorSelectionReadAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
     private final EditorObjectCallSites callSites;
+    private final boolean ownsCallSites;
     private final java.util.function.Supplier<List<Object>> parameterPaletteSelection;
     private volatile ModelSelectionCache cache;
 
@@ -57,7 +58,24 @@ public final class EditorSelectionReadAccess {
      * @param resolver resolver
      */
     public EditorSelectionReadAccess(final VerifiedMemberResolver resolver) {
-        this(resolver, dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources);
+        this(
+                resolver,
+                dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources,
+                null);
+    }
+
+    /**
+     * Creates a new editor selection read access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorSelectionReadAccess(
+            final VerifiedMemberResolver resolver, final EditorObjectCallSites sharedCallSites) {
+        this(
+                resolver,
+                dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources,
+                sharedCallSites);
     }
 
     /**
@@ -69,9 +87,31 @@ public final class EditorSelectionReadAccess {
     public EditorSelectionReadAccess(
             final VerifiedMemberResolver resolver,
             final java.util.function.Supplier<List<Object>> parameterPaletteSelection) {
+        this(resolver, parameterPaletteSelection, null);
+    }
+
+    /**
+     * Creates a new editor selection read access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param parameterPaletteSelection parameter palette selection
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorSelectionReadAccess(
+            final VerifiedMemberResolver resolver,
+            final java.util.function.Supplier<List<Object>> parameterPaletteSelection,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.parameterPaletteSelection = Objects.requireNonNull(parameterPaletteSelection, "parameterPaletteSelection");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

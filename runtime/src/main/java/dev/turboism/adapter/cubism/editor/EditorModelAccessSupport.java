@@ -12,6 +12,7 @@ import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingBatchAccess;
+import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCallSites;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCombinedAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterGroupsAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
@@ -22,6 +23,7 @@ import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBakeBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
+import dev.turboism.adapter.cubism.editor.texture.EditorTextureCallSites;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
@@ -61,6 +63,9 @@ import java.util.Optional;
 abstract class EditorModelAccessSupport {
 
     VerifiedMemberResolver resolver;
+    EditorParameterCallSites parameterCallSites;
+    EditorObjectCallSites objectCallSites;
+    EditorTextureCallSites textureCallSites;
     EditorModelGeneration modelGeneration;
     EditorParameterCombinedAccess combinedAccess;
     EditorParameterGroupsAccess parameterGroupsAccess;
@@ -545,7 +550,8 @@ abstract class EditorModelAccessSupport {
                     EditorModelAccessSupport.this::source,
                     authoringCoordinator,
                     EditorModelAccessSupport.this::authoringParticipationBinding,
-                    authoringWriter);
+                    authoringWriter,
+                    parameterCallSites);
         }
 
         @Override
@@ -561,7 +567,8 @@ abstract class EditorModelAccessSupport {
                     EditorModelAccessSupport.this::source,
                     authoringWriter,
                     authoringCoordinator,
-                    EditorModelAccessSupport.this::authoringParticipationBinding);
+                    EditorModelAccessSupport.this::authoringParticipationBinding,
+                    parameterCallSites);
         }
 
         @Override

@@ -38,7 +38,7 @@ import java.util.Set;
  * where {@code supportsConflictPolygons} is {@code false}, every operation fails closed with
  * {@link UnsupportedOperationException}.</p>
  */
-public final class EditorHostConflictPolygonAccess {
+public final class EditorHostConflictPolygonAccess implements AutoCloseable {
 
     private static final String TABLE_NAME = "host-conflict-polygons";
     private static final String SUPPORTS_FLAG = "supportsConflictPolygons";
@@ -91,6 +91,7 @@ public final class EditorHostConflictPolygonAccess {
 
     private final VerifiedMemberResolver resolver;
     private final EditorObjectCallSites callSites;
+    private final boolean ownsCallSites;
     private final VerifiedMemberResolver conflictPolygonResolver;
     private final EditorObjectCallSites conflictPolygonCallSites;
     private final EditorCurrentGuard currentGuard;
@@ -103,7 +104,21 @@ public final class EditorHostConflictPolygonAccess {
      */
     public EditorHostConflictPolygonAccess(
             final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
-        this(resolver, null, currentGuard);
+        this(resolver, null, currentGuard, null);
+    }
+
+    /**
+     * Creates a new editor host conflict polygon access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorHostConflictPolygonAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorObjectCallSites sharedCallSites) {
+        this(resolver, null, currentGuard, sharedCallSites);
     }
 
     /**
@@ -117,12 +132,55 @@ public final class EditorHostConflictPolygonAccess {
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver conflictPolygonResolver,
             final EditorCurrentGuard currentGuard) {
+        this(resolver, conflictPolygonResolver, currentGuard, null);
+    }
+
+    /**
+     * Creates a new editor host conflict polygon access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param conflictPolygonResolver conflict polygon resolver
+     * @param currentGuard current guard
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorHostConflictPolygonAccess(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver conflictPolygonResolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.conflictPolygonResolver = conflictPolygonResolver;
         this.conflictPolygonCallSites =
                 this.conflictPolygonResolver == null ? null : EditorObjectCallSites.open(this.conflictPolygonResolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
+    }
+
+    @Override
+    public void close() {
+        RuntimeException first = null;
+        if (conflictPolygonCallSites != null) {
+            try {
+                conflictPolygonCallSites.close();
+            } catch (RuntimeException failure) {
+                first = failure;
+            }
+        }
+        if (ownsCallSites) {
+            try {
+                callSites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
     }
 
     /**

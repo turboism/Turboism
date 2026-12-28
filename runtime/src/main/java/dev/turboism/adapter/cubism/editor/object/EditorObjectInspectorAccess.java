@@ -58,6 +58,38 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter authoringWriter) {
+        this(
+                resolver,
+                currentGuard,
+                core,
+                hierarchyEditAccess,
+                authoringCoordinator,
+                authoringBinding,
+                authoringWriter,
+                null);
+    }
+
+    /**
+     * Creates a new editor object inspector access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     * @param authoringWriter authoring writer
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorObjectInspectorAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorObjectReadCore core,
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = resolver;
         this.currentGuard = currentGuard;
         this.core = core;
@@ -65,6 +97,10 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
         this.authoringWriter = authoringWriter;
+        if (sharedCallSites != null) {
+            this.callSites = sharedCallSites;
+            this.ownsCallSites = false;
+        }
     }
 
     // ===== Editor Inspector family writes: Deformer and Glue =====

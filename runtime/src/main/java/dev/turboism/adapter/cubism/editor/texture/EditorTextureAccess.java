@@ -56,6 +56,8 @@ public final class EditorTextureAccess implements AutoCloseable {
             EditorTextureAtlasAppendAccess.APPEND_ATLAS_REQUIRED_ALIASES;
 
     private final VerifiedMemberResolver resolver;
+    private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
     private final EditorTextureRelationsAccess relationAccess;
@@ -170,23 +172,80 @@ public final class EditorTextureAccess implements AutoCloseable {
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
             final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder) {
+        this(resolver, modelGuard, generationSupplier, authoringCoordinator, bindingSupplier, imageLayersBinder, null);
+    }
+
+    /**
+     * Creates a new editor texture access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param generationSupplier generation supplier
+     * @param authoringCoordinator authoring coordinator
+     * @param bindingSupplier binding supplier
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorTextureAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
+            final EditorTextureCallSites sharedCallSites) {
+        this(
+                resolver,
+                modelGuard,
+                generationSupplier,
+                authoringCoordinator,
+                bindingSupplier,
+                EditorImageLayers::bind,
+                sharedCallSites);
+    }
+
+    /**
+     * Creates a new editor texture access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param generationSupplier generation supplier
+     * @param authoringCoordinator authoring coordinator
+     * @param bindingSupplier binding supplier
+     * @param imageLayersBinder image layers binder
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorTextureAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
+            final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
-        this.relationAccess = new EditorTextureRelationsAccess(resolver, modelGuard, this.generationSupplier);
-        this.psdCoordinator =
-                new EditorTexturePsdCoordinator(resolver, modelGuard, this.generationSupplier, this.relationAccess);
+        this.relationAccess =
+                new EditorTextureRelationsAccess(resolver, modelGuard, this.generationSupplier, this.callSites);
+        this.psdCoordinator = new EditorTexturePsdCoordinator(
+                resolver, modelGuard, this.generationSupplier, this.relationAccess, this.callSites);
         this.registrationBindingAccess = new EditorTextureRegistrationBindingAccess(
-                resolver, modelGuard, authoringCoordinator, bindingSupplier, imageLayersBinder);
+                resolver, modelGuard, authoringCoordinator, bindingSupplier, imageLayersBinder, this.callSites);
         // The texture families write through the one authoring envelope; a read-only composition
         // (no coordinator or no binding) never writes.
         final EditorAuthoringWriter authoringWriter = authoringCoordinator == null || bindingSupplier == null
                 ? null
                 : new CoordinatorAuthoringWriter(authoringCoordinator, resolver, bindingSupplier);
         this.atlasAppendAccess = new EditorTextureAtlasAppendAccess(
-                resolver, modelGuard, authoringWriter, this.registrationBindingAccess::observeTextureInput);
-        this.libraryAccess = new EditorTextureLibraryAccess(resolver, modelGuard, authoringWriter);
-        this.modeAndRestoreAccess = new EditorTextureModeAndAtlasRestoreAccess(resolver, modelGuard, authoringWriter);
+                resolver,
+                modelGuard,
+                authoringWriter,
+                this.registrationBindingAccess::observeTextureInput,
+                this.callSites);
+        this.libraryAccess = new EditorTextureLibraryAccess(resolver, modelGuard, authoringWriter, this.callSites);
+        this.modeAndRestoreAccess =
+                new EditorTextureModeAndAtlasRestoreAccess(resolver, modelGuard, authoringWriter, this.callSites);
     }
 
     /**
@@ -504,5 +563,8 @@ public final class EditorTextureAccess implements AutoCloseable {
         registrationBindingAccess.closeCallSites();
         libraryAccess.closeCallSites();
         modeAndRestoreAccess.closeCallSites();
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

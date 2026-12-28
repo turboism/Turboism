@@ -12,13 +12,14 @@ import java.util.EnumSet;
 import java.util.Objects;
 
 /** Verified Editor-native default-keyform lock access. */
-public final class EditorDefaultKeyformLockAccess {
+public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
 
     private static final String OPERATION_ID = "cubism.model.set-default-keyform-locked";
     private static final String ACTION_NAME = "Turboism: Set Default Keyform Lock";
 
     private final VerifiedMemberResolver resolver;
     private final EditorObjectCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
 
@@ -33,10 +34,34 @@ public final class EditorDefaultKeyformLockAccess {
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, authoringWriter, null);
+    }
+
+    /**
+     * Creates a new editor default keyform lock access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringWriter authoring writer
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorDefaultKeyformLockAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

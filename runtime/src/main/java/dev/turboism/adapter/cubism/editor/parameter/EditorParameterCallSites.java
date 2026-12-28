@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link VerifiedCallSiteBundle} without holding a strong reference to the
  * {@link VerifiedMemberResolver}, releasing all bound handles when {@link #close()} is called.</p>
  */
-final class EditorParameterCallSites implements AutoCloseable {
+public final class EditorParameterCallSites implements AutoCloseable {
 
     private final WeakReference<VerifiedMemberResolver> resolverRef;
     private final VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle();
@@ -35,7 +35,13 @@ final class EditorParameterCallSites implements AutoCloseable {
         this.resolverRef = new WeakReference<>(Objects.requireNonNull(resolver, "resolver"));
     }
 
-    static EditorParameterCallSites open(final VerifiedMemberResolver resolver) {
+    /**
+     * Opens a new resolver-scoped parameter call-site table.
+     *
+     * @param resolver verified member resolver
+     * @return opened call-site table owned by the caller
+     */
+    public static EditorParameterCallSites open(final VerifiedMemberResolver resolver) {
         return new EditorParameterCallSites(resolver);
     }
 

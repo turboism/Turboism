@@ -36,7 +36,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /** Serial exact-version Editor authoring path for one parameter's object bindings. */
-public final class EditorParameterBindingAccess implements ParameterBindingOperations {
+public final class EditorParameterBindingAccess implements ParameterBindingOperations, AutoCloseable {
     private static final String BLEND_AUTHORING_LABEL = "Open blend authoring";
     private static final String STALE_BLEND_SOURCE = "Blend source identity changed.";
 
@@ -101,6 +101,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final String identity;
     private final Object modelSource;
     private final Object model;
@@ -142,8 +143,56 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
             final EditorAuthoringTransactionCoordinator coordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter writer) {
+        this(
+                resolver,
+                identity,
+                modelSource,
+                model,
+                parameterId,
+                currentGuard,
+                bindingReader,
+                targetLookup,
+                parameterSourceLookup,
+                coordinator,
+                authoringBinding,
+                writer,
+                null);
+    }
+
+    /**
+     * Creates a new editor parameter binding access instance sharing a session call-site table.
+     *
+     * @param resolver resolver
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param parameterId parameter id
+     * @param currentGuard current guard
+     * @param bindingReader binding reader
+     * @param targetLookup target lookup
+     * @param parameterSourceLookup parameter source lookup
+     * @param coordinator coordinator
+     * @param authoringBinding authoring binding
+     * @param writer writer
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     */
+    public EditorParameterBindingAccess(
+            final VerifiedMemberResolver resolver,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterId parameterId,
+            final CurrentGuard currentGuard,
+            final BindingReader bindingReader,
+            final TargetLookup targetLookup,
+            final ParameterSourceLookup parameterSourceLookup,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorAuthoringWriter writer,
+            final EditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorParameterCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.identity = Objects.requireNonNull(identity, "identity");
         this.modelSource = Objects.requireNonNull(modelSource, "modelSource");
         this.model = Objects.requireNonNull(model, "model");
@@ -158,12 +207,20 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     }
 
     @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation(final ParameterBindingTarget target) {
         Objects.requireNonNull(target, "target");
         return EditorHostThread.dispatch("Cubism parameter interpolation read", () -> {
             currentGuard.requireCurrent(identity, model);
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            return new EditorParameterInterpolationAccess(resolver, writer).read(target, source, parameterGuid());
+            return new EditorParameterInterpolationAccess(resolver, writer, callSites)
+                    .read(target, source, parameterGuid());
         });
     }
 
@@ -174,7 +231,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         return EditorHostThread.dispatch("Cubism parameter interpolation diagnostics read", () -> {
             currentGuard.requireCurrent(identity, model);
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            return new EditorParameterInterpolationAccess(resolver, writer)
+            return new EditorParameterInterpolationAccess(resolver, writer, callSites)
                     .readDiagnostics(target, source, parameterGuid());
         });
     }
@@ -188,7 +245,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
             currentGuard.requireCurrent(identity, model);
             requireAuthorized(target.type());
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            new EditorParameterInterpolationAccess(resolver, writer)
+            new EditorParameterInterpolationAccess(resolver, writer, callSites)
                     .write(
                             source,
                             modelSource,
@@ -231,7 +288,8 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                     current,
                     writer,
                     coordinator,
-                    authoringBinding);
+                    authoringBinding,
+                    callSites);
         });
     }
 

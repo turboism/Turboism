@@ -31,13 +31,14 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Exact, generation-bound Editor projection for Parameter collection structure writes. */
-public final class EditorParameterStructureAccess {
+public final class EditorParameterStructureAccess implements AutoCloseable {
 
     private static final String STRUCTURE_OPERATION_ID = "cubism.parameter.structure-edit";
     private static final String STRUCTURE_BATCH_OPERATION_ID = "cubism.parameter.structure-edit-batch";
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
@@ -59,8 +60,29 @@ public final class EditorParameterStructureAccess {
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, authoringCoordinator, authoringBinding, authoringWriter, null);
+    }
+
+    /**
+     * Creates a new editor parameter structure access instance sharing a session call-site table.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     * @param authoringWriter authoring writer
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     */
+    public EditorParameterStructureAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorParameterCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         if ((authoringCoordinator == null) != (authoringBinding == null)) {
             throw new IllegalArgumentException("authoringCoordinator and authoringBinding must be supplied together");
@@ -68,6 +90,13 @@ public final class EditorParameterStructureAccess {
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

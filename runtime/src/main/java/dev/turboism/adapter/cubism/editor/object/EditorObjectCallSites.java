@@ -20,7 +20,7 @@ import java.util.function.Function;
  * {@link VerifiedCallSiteBundle} without holding a strong reference to the
  * {@link VerifiedMemberResolver}, releasing all bound handles when {@link #close()} is called.</p>
  */
-final class EditorObjectCallSites implements AutoCloseable {
+public final class EditorObjectCallSites implements AutoCloseable {
 
     private record ActiveScope(VerifiedMemberResolver resolver, EditorObjectCallSites handles) {}
 
@@ -40,7 +40,13 @@ final class EditorObjectCallSites implements AutoCloseable {
         this.resolverRef = new WeakReference<>(Objects.requireNonNull(resolver, "resolver"));
     }
 
-    static EditorObjectCallSites open(final VerifiedMemberResolver resolver) {
+    /**
+     * Opens a new object call-site bundle for the supplied resolver.
+     *
+     * @param resolver verified member resolver
+     * @return new call-site bundle
+     */
+    public static EditorObjectCallSites open(final VerifiedMemberResolver resolver) {
         return new EditorObjectCallSites(resolver);
     }
 

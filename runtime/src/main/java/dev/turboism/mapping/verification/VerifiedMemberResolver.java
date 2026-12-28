@@ -1275,19 +1275,11 @@ public final class VerifiedMemberResolver {
                     || !matchesAccess(constructor.getModifiers(), selector)) {
                 throw resolutionFailure(selector.alias(), "Verified host constructor no longer matches.");
             }
-            if (!constructor.canAccess(null)) {
-                final int constructorModifiers = constructor.getModifiers();
-                final boolean packagePrivateConstructor = !Modifier.isPublic(constructorModifiers)
-                        && !Modifier.isProtected(constructorModifiers)
-                        && !Modifier.isPrivate(constructorModifiers);
-                if (!packagePrivateConstructor) {
-                    throw resolutionFailure(selector.alias(), "Verified host constructor is not accessible.");
-                }
-            }
-            if (Modifier.isAbstract(owner.getModifiers())) {
-                throw resolutionFailure(selector.alias(), "Verified host constructor resolution failed safely.");
-            }
-            return constructor;
+            return VerifiedConstructorCallSite.prepareAccessibleConstructor(
+                    selector.alias(),
+                    constructor,
+                    "Verified host constructor is not accessible.",
+                    "Verified host constructor resolution failed safely.");
         } catch (VerifiedAccessException exception) {
             throw exception;
         } catch (NoSuchMethodException | IllegalArgumentException | LinkageError | SecurityException exception) {

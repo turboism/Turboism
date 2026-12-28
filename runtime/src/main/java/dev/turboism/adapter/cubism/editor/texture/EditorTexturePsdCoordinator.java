@@ -39,6 +39,7 @@ final class EditorTexturePsdCoordinator {
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
     private final EditorTextureRelationsAccess relationAccess;
@@ -52,7 +53,7 @@ final class EditorTexturePsdCoordinator {
             final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier,
             final EditorTextureRelationsAccess relationAccess) {
-        this(resolver, modelGuard, generationSupplier, relationAccess, new PsdTextureReplaceLifecycleEvents());
+        this(resolver, modelGuard, generationSupplier, relationAccess, new PsdTextureReplaceLifecycleEvents(), null);
     }
 
     EditorTexturePsdCoordinator(
@@ -61,15 +62,42 @@ final class EditorTexturePsdCoordinator {
             final LongSupplier generationSupplier,
             final EditorTextureRelationsAccess relationAccess,
             final PsdTextureReplaceLifecycleEvents lifecycleEvents) {
+        this(resolver, modelGuard, generationSupplier, relationAccess, lifecycleEvents, null);
+    }
+
+    EditorTexturePsdCoordinator(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorTextureRelationsAccess relationAccess,
+            final EditorTextureCallSites sharedCallSites) {
+        this(
+                resolver,
+                modelGuard,
+                generationSupplier,
+                relationAccess,
+                new PsdTextureReplaceLifecycleEvents(),
+                sharedCallSites);
+    }
+
+    EditorTexturePsdCoordinator(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorTextureRelationsAccess relationAccess,
+            final PsdTextureReplaceLifecycleEvents lifecycleEvents,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
         this.relationAccess = Objects.requireNonNull(relationAccess, "relationAccess");
-        this.psdAccess = new EditorRawImagePsdAccess(resolver, modelGuard::requireCurrent);
-        this.psdSourceBinding =
-                new EditorRawImagePsdSourceBinding(resolver, new EditorRawImagePsdIntegrityAccess(resolver));
-        this.psdReplaceAccess = new EditorRawImagePsdReplaceAccess(resolver, modelGuard::requireCurrent);
+        this.psdAccess = new EditorRawImagePsdAccess(resolver, modelGuard::requireCurrent, this.callSites);
+        this.psdSourceBinding = new EditorRawImagePsdSourceBinding(
+                resolver, new EditorRawImagePsdIntegrityAccess(resolver, this.callSites), this.callSites);
+        this.psdReplaceAccess =
+                new EditorRawImagePsdReplaceAccess(resolver, modelGuard::requireCurrent, this.callSites);
         this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
     }
 
@@ -688,6 +716,8 @@ final class EditorTexturePsdCoordinator {
     }
 
     void closeCallSites() {
-        callSites.close();
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

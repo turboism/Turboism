@@ -119,6 +119,7 @@ final class EditorTextureRelationsAccess {
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
     /** Local observation sequence; it is not a native Cubism revision. */
@@ -128,8 +129,17 @@ final class EditorTextureRelationsAccess {
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier) {
+        this(resolver, modelGuard, generationSupplier, null);
+    }
+
+    EditorTextureRelationsAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final LongSupplier generationSupplier,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.generationSupplier = Objects.requireNonNull(generationSupplier, "generationSupplier");
     }
@@ -765,6 +775,8 @@ final class EditorTextureRelationsAccess {
     private record ArtMeshRead(Object source, ArtMeshId id) {}
 
     void closeCallSites() {
-        callSites.close();
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

@@ -18,7 +18,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Exact, generation-bound Editor projection for keyform Morph Target reads and binding writes. */
-public final class EditorMorphTargetAccess implements dev.turboism.adapter.cubism.editor.object.MorphTargetOwnerLookup {
+public final class EditorMorphTargetAccess
+        implements dev.turboism.adapter.cubism.editor.object.MorphTargetOwnerLookup, AutoCloseable {
 
     private static final String OPERATION_ID = "cubism.morph-target.set-parameter";
     private static final String ACTION_NAME = "Turboism: Set Morph Target";
@@ -26,6 +27,7 @@ public final class EditorMorphTargetAccess implements dev.turboism.adapter.cubis
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
 
@@ -36,7 +38,7 @@ public final class EditorMorphTargetAccess implements dev.turboism.adapter.cubis
      * @param modelGuard model guard
      */
     public EditorMorphTargetAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
-        this(resolver, modelGuard, null);
+        this(resolver, modelGuard, null, null);
     }
 
     /**
@@ -50,10 +52,34 @@ public final class EditorMorphTargetAccess implements dev.turboism.adapter.cubis
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, authoringWriter, null);
+    }
+
+    /**
+     * Creates a new editor morph target access instance sharing a session call-site table.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringWriter authoring writer
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     */
+    public EditorMorphTargetAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorParameterCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     @Override
@@ -218,7 +244,7 @@ public final class EditorMorphTargetAccess implements dev.turboism.adapter.cubis
             return EditorHostThread.dispatch("Cubism morph target interpolation diagnostics read", () -> {
                 modelGuard.requireCurrent(identity, model);
                 final Object paramGuid = parameterGuid(source, id);
-                return new EditorParameterInterpolationAccess(resolver, authoringWriter)
+                return new EditorParameterInterpolationAccess(resolver, authoringWriter, callSites)
                         .readBlendShapeDiagnostics(objectSource, paramGuid);
             });
         }

@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /** Per-top-level-entry decode budgets and identity-cycle protection. */
-final class NativeHistoryDecodeContext {
+final class NativeHistoryDecodeContext implements AutoCloseable {
 
     static final int MAX_DEPTH = 4;
     static final int MAX_NODES = 64;
@@ -15,6 +15,7 @@ final class NativeHistoryDecodeContext {
 
     private final VerifiedMemberResolver resolver;
     private HistoryDecoderCallSites handles;
+    private boolean ownsHandles;
     private final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
     private final boolean livePostStateAllowed;
     private final Set<Object> livePostStateWithheld = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -50,9 +51,24 @@ final class NativeHistoryDecodeContext {
 
     HistoryDecoderCallSites handles() {
         if (handles == null) {
-            handles = HistoryDecoderCallSites.currentOrOpen(resolver);
+            final HistoryDecoderCallSites active = HistoryDecoderCallSites.current(resolver);
+            if (active != null) {
+                handles = active;
+            } else {
+                handles = HistoryDecoderCallSites.open(resolver);
+                ownsHandles = true;
+            }
         }
         return handles;
+    }
+
+    @Override
+    public void close() {
+        if (ownsHandles && handles != null) {
+            handles.close();
+            handles = null;
+            ownsHandles = false;
+        }
     }
 
     /**

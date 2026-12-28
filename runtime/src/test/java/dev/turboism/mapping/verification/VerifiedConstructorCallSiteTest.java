@@ -83,6 +83,54 @@ class VerifiedConstructorCallSiteTest {
     }
 
     @Test
+    void rejectsInaccessibleProtectedAndModuleEncapsulatedPackagePrivateConstructorsAtBindTime() throws Exception {
+        final String crossPkg =
+                internalName(dev.turboism.mapping.verification.fixture.CrossPackageConstructorHost.class);
+        final VerifiedMemberResolver resolver = resolver(
+                StaticSelector.constructor("fixture.cross.protected", crossPkg, "()V", 0),
+                StaticSelector.constructor("fixture.cross.pkg", crossPkg, "(Ljava/lang/String;)V", 0),
+                StaticSelector.constructor("fixture.cross.private", crossPkg, "(I)V", 0));
+
+        // Cross-package protected and private constructors must fail closed eagerly at bind time.
+        final VerifiedAccessException protectedFailure =
+                assertThrows(VerifiedAccessException.class, () -> resolver.bindConstructor("fixture.cross.protected"));
+        assertEquals(VerifiedAccessException.FailureKind.RESOLUTION, protectedFailure.failureKind());
+        assertEquals("Verified host constructor is not accessible.", protectedFailure.getMessage());
+
+        final VerifiedAccessException privateFailure =
+                assertThrows(VerifiedAccessException.class, () -> resolver.bindConstructor("fixture.cross.private"));
+        assertEquals(VerifiedAccessException.FailureKind.RESOLUTION, privateFailure.failureKind());
+
+        // Cross-package package-private constructor succeeds when trySetAccessible() is permitted.
+        try (VerifiedConstructorCallSite pkg = resolver.bindConstructor("fixture.cross.pkg")) {
+            final dev.turboism.mapping.verification.fixture.CrossPackageConstructorHost instance = assertInstanceOf(
+                    dev.turboism.mapping.verification.fixture.CrossPackageConstructorHost.class, pkg.construct("ok"));
+            assertEquals("ok", instance.value);
+        }
+
+        // bindConstructorOptional must return null for inaccessible constructors rather than a broken site.
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+            assertEquals(null, bundle.bindConstructorOptional("fixture.cross.protected"));
+            assertEquals(null, bundle.bindConstructorOptional("fixture.cross.private"));
+            assertEquals(0, bundle.size());
+        }
+
+        // Module-encapsulated JDK package-private constructor must fail closed with VerifiedAccessException
+        // (never leaking raw InaccessibleObjectException or SecurityException).
+        final java.lang.reflect.Constructor<String> jdkPkgCtor =
+                String.class.getDeclaredConstructor(byte[].class, byte.class);
+        final VerifiedAccessException encapsulatedFailure = assertThrows(
+                VerifiedAccessException.class,
+                () -> VerifiedConstructorCallSite.prepareAccessibleConstructor(
+                        "fixture.jdk.pkg",
+                        jdkPkgCtor,
+                        "Verified host constructor is not accessible.",
+                        "Verified host constructor resolution failed safely."));
+        assertEquals(VerifiedAccessException.FailureKind.RESOLUTION, encapsulatedFailure.failureKind());
+        assertEquals("Verified host constructor is not accessible.", encapsulatedFailure.getMessage());
+    }
+
+    @Test
     void failsClosedAfterCloseAndOnArityOrTypeMismatch() {
         final String owner = internalName(ArityHost.class);
         final VerifiedMemberResolver resolver = resolver(StaticSelector.constructor(

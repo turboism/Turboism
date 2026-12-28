@@ -171,6 +171,7 @@ final class EditorTextureRegistrationBindingAccess {
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier;
@@ -181,7 +182,7 @@ final class EditorTextureRegistrationBindingAccess {
             final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier) {
-        this(resolver, modelGuard, authoringCoordinator, bindingSupplier, EditorImageLayers::bind);
+        this(resolver, modelGuard, authoringCoordinator, bindingSupplier, EditorImageLayers::bind, null);
     }
 
     EditorTextureRegistrationBindingAccess(
@@ -190,8 +191,19 @@ final class EditorTextureRegistrationBindingAccess {
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
             final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder) {
+        this(resolver, modelGuard, authoringCoordinator, bindingSupplier, imageLayersBinder, null);
+    }
+
+    EditorTextureRegistrationBindingAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
+            final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
         this.bindingSupplier = bindingSupplier;
@@ -1656,6 +1668,8 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     void closeCallSites() {
-        callSites.close();
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

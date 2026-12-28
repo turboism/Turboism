@@ -7,16 +7,11 @@ import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
-import java.lang.ref.WeakReference;
-import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Prebound host call sites, field handles, and class checks for {@link NativeParameterControllerBridge}. */
 final class NativeParameterControllerCallSites implements AutoCloseable {
 
     private final VerifiedCallSiteBundle bundle;
-    private final WeakReference<VerifiedMemberResolver> resolverRef;
-    private final ConcurrentHashMap<String, VerifiedConstructorCallSite> constructors = new ConcurrentHashMap<>();
     final VerifiedMethodCallSite paramCtrlTrackSourceGroupSet;
     final VerifiedClassCheck paramCtrlGroupSetClass;
     final VerifiedMethodCallSite paramCtrlGroupSetMarkers;
@@ -139,11 +134,26 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     final VerifiedMethodCallSite guidValue;
     final VerifiedClassCheck paramCtrlTrackProviderClass;
     final VerifiedMethodCallSite paramCtrlTrackProviderAllTracks;
+    final VerifiedConstructorCallSite parameterIdCreate;
+    final VerifiedConstructorCallSite simpleUndoCreate;
+    final VerifiedConstructorCallSite paramCtrlSingleMarkerCreate;
+    final VerifiedConstructorCallSite paramCtrlLineMarkerCreate;
+    final VerifiedConstructorCallSite paramCtrlSingleAssessorCreate;
+    final VerifiedConstructorCallSite paramCtrlDirectionAssessorCreate;
+    final VerifiedConstructorCallSite paramCtrlAimAssessorCreate;
+    final VerifiedConstructorCallSite paramCtrlAreaAssessorCreate;
+    final VerifiedConstructorCallSite paramCtrlJsonSerializerCreate;
+    final VerifiedConstructorCallSite cArrayListCreate;
+    final VerifiedConstructorCallSite paramCtrlSingleMarkerCreateWithPoint;
+    final VerifiedConstructorCallSite paramCtrlLineMarkerCreateWithPoints;
+    final VerifiedConstructorCallSite drawableIdCreate;
+    final VerifiedConstructorCallSite vector2Create;
+    final VerifiedConstructorCallSite artMeshParamCtrlPointCreate;
+    final VerifiedConstructorCallSite instantDragEditPointCreate;
+    final VerifiedConstructorCallSite pointInTriangleCreate;
 
-    private NativeParameterControllerCallSites(
-            final VerifiedCallSiteBundle bundle, final VerifiedMemberResolver resolver) {
+    private NativeParameterControllerCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
-        this.resolverRef = new WeakReference<>(Objects.requireNonNull(resolver, "resolver"));
         this.paramCtrlTrackSourceGroupSet =
                 bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.group-set");
         this.paramCtrlGroupSetClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-group-set.class");
@@ -323,11 +333,38 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
                 bundle.bindClassOptional("cubism.editor-model.param-ctrl-track-provider.class");
         this.paramCtrlTrackProviderAllTracks =
                 bundle.bindOptional("cubism.editor-model.param-ctrl-track-provider.all-tracks");
+        this.parameterIdCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PARAMETER_ID_CREATE);
+        this.simpleUndoCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_SIMPLE_UNDO_CREATE);
+        this.paramCtrlSingleMarkerCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_SINGLE_CREATE);
+        this.paramCtrlLineMarkerCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_LINE_CREATE);
+        this.paramCtrlSingleAssessorCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_SINGLE_ASSESSOR_CREATE);
+        this.paramCtrlDirectionAssessorCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_DIRECTION_ASSESSOR_CREATE);
+        this.paramCtrlAimAssessorCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_AIM_ASSESSOR_CREATE);
+        this.paramCtrlAreaAssessorCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_AREA_ASSESSOR_CREATE);
+        this.paramCtrlJsonSerializerCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_JSON_CREATE);
+        this.cArrayListCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_C_ARRAY_LIST_CREATE);
+        this.paramCtrlSingleMarkerCreateWithPoint =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_SINGLE_CREATE_WITH_POINT);
+        this.paramCtrlLineMarkerCreateWithPoints =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_PC_LINE_CREATE_WITH_POINTS);
+        this.drawableIdCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_DRAWABLE_ID_CREATE);
+        this.vector2Create = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_VECTOR2_CREATE);
+        this.artMeshParamCtrlPointCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_ART_MESH_POINT_CREATE);
+        this.instantDragEditPointCreate =
+                bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_INSTANT_DRAG_POINT_CREATE);
+        this.pointInTriangleCreate = bundle.bindConstructorOptional(ParameterControllerAliases.ALIAS_TRIANGLE_CREATE);
     }
 
     static NativeParameterControllerCallSites bind(final VerifiedMemberResolver resolver) {
-        return VerifiedCallSiteBundle.build(
-                resolver, bundle -> new NativeParameterControllerCallSites(bundle, resolver));
+        return VerifiedCallSiteBundle.build(resolver, NativeParameterControllerCallSites::new);
     }
 
     VerifiedMethodCallSite paramCtrlTrackSourceGroupSet() {
@@ -856,58 +893,79 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
         return require(paramCtrlTrackProviderAllTracks, "cubism.editor-model.param-ctrl-track-provider.all-tracks");
     }
 
-    Object construct(final String alias) {
-        return requireConstructor(alias).construct();
+    VerifiedConstructorCallSite parameterIdCreate() {
+        return require(parameterIdCreate, ParameterControllerAliases.ALIAS_PARAMETER_ID_CREATE);
     }
 
-    Object construct(final String alias, final Object arg0) {
-        return requireConstructor(alias).construct(arg0);
+    VerifiedConstructorCallSite simpleUndoCreate() {
+        return require(simpleUndoCreate, ParameterControllerAliases.ALIAS_SIMPLE_UNDO_CREATE);
     }
 
-    Object construct(final String alias, final Object arg0, final Object arg1) {
-        return requireConstructor(alias).construct(arg0, arg1);
+    VerifiedConstructorCallSite paramCtrlSingleMarkerCreate() {
+        return require(paramCtrlSingleMarkerCreate, ParameterControllerAliases.ALIAS_PC_SINGLE_CREATE);
     }
 
-    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
-        return requireConstructor(alias).construct(arg0, arg1, arg2);
+    VerifiedConstructorCallSite paramCtrlLineMarkerCreate() {
+        return require(paramCtrlLineMarkerCreate, ParameterControllerAliases.ALIAS_PC_LINE_CREATE);
     }
 
-    Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
-        return requireConstructor(alias).construct(arg0, arg1, arg2, arg3);
+    VerifiedConstructorCallSite paramCtrlSingleAssessorCreate() {
+        return require(paramCtrlSingleAssessorCreate, ParameterControllerAliases.ALIAS_PC_SINGLE_ASSESSOR_CREATE);
     }
 
-    Object construct(final String alias, final Object... arguments) {
-        return requireConstructor(alias).construct(arguments);
+    VerifiedConstructorCallSite paramCtrlDirectionAssessorCreate() {
+        return require(paramCtrlDirectionAssessorCreate, ParameterControllerAliases.ALIAS_PC_DIRECTION_ASSESSOR_CREATE);
     }
 
-    private VerifiedConstructorCallSite requireConstructor(final String alias) {
-        final VerifiedConstructorCallSite existing = constructors.get(alias);
-        if (existing != null) {
-            return existing;
-        }
-        if (bundle.isClosed()) {
-            throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "NativeParameterControllerCallSites has been closed.",
-                    null);
-        }
-        final VerifiedMemberResolver resolver = resolverRef.get();
-        if (resolver == null) {
-            throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Verified host selector is unavailable in the access plan.",
-                    null);
-        }
-        return constructors.computeIfAbsent(alias, key -> bundle.register(resolver.bindConstructor(key)));
+    VerifiedConstructorCallSite paramCtrlAimAssessorCreate() {
+        return require(paramCtrlAimAssessorCreate, ParameterControllerAliases.ALIAS_PC_AIM_ASSESSOR_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlAreaAssessorCreate() {
+        return require(paramCtrlAreaAssessorCreate, ParameterControllerAliases.ALIAS_PC_AREA_ASSESSOR_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlJsonSerializerCreate() {
+        return require(paramCtrlJsonSerializerCreate, ParameterControllerAliases.ALIAS_PC_JSON_CREATE);
+    }
+
+    VerifiedConstructorCallSite cArrayListCreate() {
+        return require(cArrayListCreate, ParameterControllerAliases.ALIAS_C_ARRAY_LIST_CREATE);
+    }
+
+    VerifiedConstructorCallSite paramCtrlSingleMarkerCreateWithPoint() {
+        return require(
+                paramCtrlSingleMarkerCreateWithPoint, ParameterControllerAliases.ALIAS_PC_SINGLE_CREATE_WITH_POINT);
+    }
+
+    VerifiedConstructorCallSite paramCtrlLineMarkerCreateWithPoints() {
+        return require(
+                paramCtrlLineMarkerCreateWithPoints, ParameterControllerAliases.ALIAS_PC_LINE_CREATE_WITH_POINTS);
+    }
+
+    VerifiedConstructorCallSite drawableIdCreate() {
+        return require(drawableIdCreate, ParameterControllerAliases.ALIAS_DRAWABLE_ID_CREATE);
+    }
+
+    VerifiedConstructorCallSite vector2Create() {
+        return require(vector2Create, ParameterControllerAliases.ALIAS_VECTOR2_CREATE);
+    }
+
+    VerifiedConstructorCallSite artMeshParamCtrlPointCreate() {
+        return require(artMeshParamCtrlPointCreate, ParameterControllerAliases.ALIAS_ART_MESH_POINT_CREATE);
+    }
+
+    VerifiedConstructorCallSite instantDragEditPointCreate() {
+        return require(instantDragEditPointCreate, ParameterControllerAliases.ALIAS_INSTANT_DRAG_POINT_CREATE);
+    }
+
+    VerifiedConstructorCallSite pointInTriangleCreate() {
+        return require(pointInTriangleCreate, ParameterControllerAliases.ALIAS_TRIANGLE_CREATE);
     }
 
     @Override
     public void close() {
         bundle.close();
-        resolverRef.clear();
-        constructors.clear();
     }
 
     private static <T> T require(final T handle, final String alias) {

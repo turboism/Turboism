@@ -260,23 +260,8 @@ public final class VerifiedConstructorCallSite implements AutoCloseable {
     }
 
     private MethodHandle createInvocationHandle(final Constructor<?> resolved) {
-        if (Modifier.isAbstract(resolved.getDeclaringClass().getModifiers())) {
-            throw resolutionFailure(resolutionFailureMessage);
-        }
-        Constructor<?> targetConstructor = resolved;
-        if (!resolved.canAccess(null)) {
-            final int constructorModifiers = resolved.getModifiers();
-            final boolean packagePrivateConstructor = !Modifier.isPublic(constructorModifiers)
-                    && !Modifier.isProtected(constructorModifiers)
-                    && !Modifier.isPrivate(constructorModifiers);
-            if (!packagePrivateConstructor) {
-                throw resolutionFailure(inaccessibleMessage);
-            }
-            targetConstructor = freshDeclaredConstructorCopy(resolved);
-            if (targetConstructor == null || !targetConstructor.trySetAccessible()) {
-                throw resolutionFailure(inaccessibleMessage);
-            }
-        }
+        final Constructor<?> targetConstructor =
+                prepareAccessibleConstructor(alias, resolved, inaccessibleMessage, resolutionFailureMessage);
         try {
             final MethodHandle unreflected = MethodHandles.lookup().unreflectConstructor(targetConstructor);
             final MethodHandle guarded = MethodHandles.catchException(
@@ -291,6 +276,41 @@ public final class VerifiedConstructorCallSite implements AutoCloseable {
                     .asType(MethodType.methodType(Object.class, Object[].class));
         } catch (IllegalAccessException | LinkageError | RuntimeException failure) {
             throw resolutionFailure(resolutionFailureMessage);
+        }
+    }
+
+    static Constructor<?> prepareAccessibleConstructor(
+            final String alias,
+            final Constructor<?> resolved,
+            final String inaccessibleMessage,
+            final String resolutionFailureMessage) {
+        if (Modifier.isAbstract(resolved.getDeclaringClass().getModifiers())) {
+            throw new VerifiedAccessException(
+                    alias, VerifiedAccessException.FailureKind.RESOLUTION, resolutionFailureMessage, null);
+        }
+        try {
+            Constructor<?> targetConstructor = resolved;
+            if (!targetConstructor.canAccess(null)) {
+                final int constructorModifiers = targetConstructor.getModifiers();
+                final boolean packagePrivateConstructor = !Modifier.isPublic(constructorModifiers)
+                        && !Modifier.isProtected(constructorModifiers)
+                        && !Modifier.isPrivate(constructorModifiers);
+                if (!packagePrivateConstructor) {
+                    throw new VerifiedAccessException(
+                            alias, VerifiedAccessException.FailureKind.RESOLUTION, inaccessibleMessage, null);
+                }
+                targetConstructor = freshDeclaredConstructorCopy(targetConstructor);
+                if (targetConstructor == null || !targetConstructor.trySetAccessible()) {
+                    throw new VerifiedAccessException(
+                            alias, VerifiedAccessException.FailureKind.RESOLUTION, inaccessibleMessage, null);
+                }
+            }
+            return targetConstructor;
+        } catch (VerifiedAccessException exception) {
+            throw exception;
+        } catch (LinkageError | RuntimeException failure) {
+            throw new VerifiedAccessException(
+                    alias, VerifiedAccessException.FailureKind.RESOLUTION, resolutionFailureMessage, null);
         }
     }
 

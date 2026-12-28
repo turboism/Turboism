@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 
 /** Native extended interpolation authoring across ArtMesh, WarpDeformer, RotationDeformer, and ArtPath. */
-final class EditorParameterInterpolationAccess {
+final class EditorParameterInterpolationAccess implements AutoCloseable {
     private static final long MAX_POSITION_SAMPLES = 32_000_000;
     private static final int MAX_GRID_FORMS = 4096;
     private static final ParameterInterpolation DEFAULT_LINEAR =
@@ -51,12 +51,26 @@ final class EditorParameterInterpolationAccess {
             "cubism.editor-model.extended-morph-setting.illegal");
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorAuthoringWriter writer;
 
     EditorParameterInterpolationAccess(VerifiedMemberResolver resolver, EditorAuthoringWriter writer) {
+        this(resolver, writer, null);
+    }
+
+    EditorParameterInterpolationAccess(
+            VerifiedMemberResolver resolver, EditorAuthoringWriter writer, EditorParameterCallSites sharedCallSites) {
         this.resolver = resolver;
-        this.callSites = EditorParameterCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.writer = writer;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     ParameterInterpolation read(ParameterBindingTarget target, Object source, Object parameterGuid) {

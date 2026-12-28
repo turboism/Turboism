@@ -37,15 +37,31 @@ import java.util.Objects;
  * {@link LinkOption#NOFOLLOW_LINKS} immediately before the native call. That check does not remove
  * general path races and is not a security registry.</p>
  */
-final class EditorRawImagePsdReplaceAccess {
+final class EditorRawImagePsdReplaceAccess implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorCurrentGuard currentGuard;
 
     EditorRawImagePsdReplaceAccess(final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
+        this(resolver, currentGuard, null);
+    }
+
+    EditorRawImagePsdReplaceAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

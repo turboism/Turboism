@@ -16,6 +16,7 @@ import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.model.RuntimeModelTemplateProvider;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
+import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCallSites;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCombinedAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterGroupsAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
@@ -24,6 +25,7 @@ import dev.turboism.adapter.cubism.editor.part.EditorPartStructureAccess;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
+import dev.turboism.adapter.cubism.editor.texture.EditorTextureCallSites;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -91,8 +93,27 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     @Override
     public void close() {
         RuntimeException first = null;
-        for (final AutoCloseable resource :
-                new AutoCloseable[] {objectReadAccess, hierarchyEditAccess, documentReadAccess}) {
+        for (final AutoCloseable resource : new AutoCloseable[] {
+            objectReadAccess,
+            hierarchyEditAccess,
+            documentReadAccess,
+            textureAccess,
+            psdSnapshotAccess,
+            aliasAccess,
+            conflictPolygonAccess,
+            selectionReadAccess,
+            defaultKeyformLockAccess,
+            combinedAccess,
+            parameterStructureAccess,
+            parameterGroupsAccess,
+            morphTargetAccess,
+            textureCallSites,
+            objectCallSites,
+            parameterCallSites
+        }) {
+            if (resource == null) {
+                continue;
+            }
             try {
                 resource.close();
             } catch (RuntimeException failure) {
@@ -120,6 +141,9 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
             final String sessionIdentity,
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.parameterCallSites = EditorParameterCallSites.open(this.resolver);
+        this.objectCallSites = EditorObjectCallSites.open(this.resolver);
+        this.textureCallSites = EditorTextureCallSites.open(this.resolver);
         this.modelGeneration = new EditorModelGeneration(
                 resolver, Requirements.text(sessionIdentity, "sessionIdentity"), this::releaseUnboundBorrowedModel);
         this.authoringHost = new VerifiedEditorAuthoringTransactionHost(
@@ -134,22 +158,24 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.editSessionHost =
                 new VerifiedEditorEditSessionHost(resolver, this::authoringNativeBinding, modelGeneration::generation);
         this.editSessionManager = new RuntimeEditSessionManager(editSessionHost, editScopeGate);
-        this.combinedAccess =
-                new EditorParameterCombinedAccess(resolver, this::requireCurrent, this::source, this.authoringWriter);
+        this.combinedAccess = new EditorParameterCombinedAccess(
+                resolver, this::requireCurrent, this::source, this.authoringWriter, this.parameterCallSites);
         this.parameterStructureAccess = new EditorParameterStructureAccess(
                 resolver,
                 this::requireCurrent,
                 this.authoringCoordinator,
                 this::authoringParticipationBinding,
-                this.authoringWriter);
-        this.parameterGroupsAccess =
-                new EditorParameterGroupsAccess(resolver, this::requireCurrent, this.parameterStructureAccess);
-        this.defaultKeyformLockAccess =
-                new EditorDefaultKeyformLockAccess(resolver, this::requireCurrent, this.authoringWriter);
+                this.authoringWriter,
+                this.parameterCallSites);
+        this.parameterGroupsAccess = new EditorParameterGroupsAccess(
+                resolver, this::requireCurrent, this.parameterStructureAccess, this.parameterCallSites);
+        this.defaultKeyformLockAccess = new EditorDefaultKeyformLockAccess(
+                resolver, this::requireCurrent, this.authoringWriter, this.objectCallSites);
         this.editLevelAccess = new EditorModelEditLevelAccess(resolver, this::requireCurrent);
         this.targetVersionAccess = new EditorModelTargetVersionAccess(resolver, this::requireCurrent);
         this.partStructureAccess = new EditorPartStructureAccess(resolver, this::requireCurrent, this.authoringWriter);
-        this.morphTargetAccess = new EditorMorphTargetAccess(resolver, this::requireCurrent, this.authoringWriter);
+        this.morphTargetAccess = new EditorMorphTargetAccess(
+                resolver, this::requireCurrent, this.authoringWriter, this.parameterCallSites);
         this.hierarchyEditAccess = new EditorObjectHierarchyEditAccess(
                 resolver, this::requireCurrent, this.authoringCoordinator, this::authoringParticipationBinding);
 
@@ -165,7 +191,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this::requireCurrent,
                 modelGeneration::generation,
                 this.authoringCoordinator,
-                this::authoringParticipationBinding);
+                this::authoringParticipationBinding,
+                this.textureCallSites);
         this.modelProfileAccess = new EditorModelProfileAccess(resolver, this::requireCurrent, this.authoringWriter);
         this.evaluatedJoin = evaluatedJoin;
         this.objectReadAccess = new EditorObjectReadAccess(
@@ -175,7 +202,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this.evaluatedJoin,
                 this.hierarchyEditAccess,
                 this.authoringCoordinator,
-                this::authoringParticipationBinding);
+                this::authoringParticipationBinding,
+                this.objectCallSites);
         this.partOpacityAccess = new EditorPartOpacityAccess(
                 resolver,
                 this::requireCurrent,
@@ -185,13 +213,18 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this.authoringWriter,
                 this.objectReadAccess.bindingReads());
         this.aliasAccess = new EditorAliasAccess(
-                resolver, this::requireCurrent, this.objectReadAccess.bindingReads(), this.authoringWriter);
+                resolver,
+                this::requireCurrent,
+                this.objectReadAccess.bindingReads(),
+                this.authoringWriter,
+                this.objectCallSites);
         this.statisticsAccess = new EditorModelStatisticsAccess(resolver, this::requireCurrent);
-        this.conflictPolygonAccess = new EditorHostConflictPolygonAccess(resolver, this::requireCurrent);
-        this.psdSnapshotAccess = new EditorPsdSnapshotAccess(resolver, this::requireCurrent);
+        this.conflictPolygonAccess =
+                new EditorHostConflictPolygonAccess(resolver, this::requireCurrent, this.objectCallSites);
+        this.psdSnapshotAccess = new EditorPsdSnapshotAccess(resolver, this::requireCurrent, this.textureCallSites);
         this.nativeControlAppearanceAccess =
                 new EditorNativeControlAppearanceAccess(resolver, modelGeneration::mint, this.authoringWriter);
-        this.selectionReadAccess = new EditorSelectionReadAccess(resolver);
+        this.selectionReadAccess = new EditorSelectionReadAccess(resolver, this.objectCallSites);
         this.skinningBridge =
                 new NativeSkinningBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
         this.modelTemplateBridge = new NativeModelTemplateBridge(

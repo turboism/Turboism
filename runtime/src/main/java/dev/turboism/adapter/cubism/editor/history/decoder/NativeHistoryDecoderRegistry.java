@@ -89,6 +89,16 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
 
     NativeHistoryDecodeResult decode(
             final Object entry, final String label, final NativeHistoryDecodeContext context, final int depth) {
+        final VerifiedMemberResolver resolver = context.resolver();
+        if (HistoryDecoderCallSites.current(resolver) != null) {
+            return decodeInScope(entry, label, context, depth);
+        }
+        return HistoryDecoderCallSites.runWithScope(
+                resolver, context.handles(), ignored -> decodeInScope(entry, label, context, depth));
+    }
+
+    private NativeHistoryDecodeResult decodeInScope(
+            final Object entry, final String label, final NativeHistoryDecodeContext context, final int depth) {
         if (!context.enter(entry, depth)) {
             return NativeHistoryDecodeResult.unsupported("history.detail.node-or-depth-limit");
         }

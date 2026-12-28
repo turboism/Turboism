@@ -32,9 +32,10 @@ import java.util.Optional;
  * {@link LinkOption#NOFOLLOW_LINKS} checks happen immediately before and after save; they do not
  * eliminate parent-path or general TOCTOU races, and this class is not a security registry.</p>
  */
-final class EditorRawImagePsdAccess {
+final class EditorRawImagePsdAccess implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;
+    private final boolean ownsCallSites;
 
     private java.util.Set<String> requiredAliases() {
         if (supportsTransparencyShapes()) {
@@ -58,11 +59,26 @@ final class EditorRawImagePsdAccess {
     private final EditorRawImagePsdSourceBinding sourceBinding;
 
     EditorRawImagePsdAccess(final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
+        this(resolver, currentGuard, null);
+    }
+
+    EditorRawImagePsdAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorTextureCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
-        this.integrityAccess = new EditorRawImagePsdIntegrityAccess(resolver);
-        this.sourceBinding = new EditorRawImagePsdSourceBinding(resolver, integrityAccess);
+        this.integrityAccess = new EditorRawImagePsdIntegrityAccess(resolver, this.callSites);
+        this.sourceBinding = new EditorRawImagePsdSourceBinding(resolver, integrityAccess, this.callSites);
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**

@@ -13,10 +13,11 @@ import java.util.List;
 import java.util.Objects;
 
 /** Exact-version clip-mask batch replacement for ArtMesh editor objects. */
-public final class EditorObjectClipMaskAccess {
+public final class EditorObjectClipMaskAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
     private final EditorObjectCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorCurrentGuard currentGuard;
     private final EditorObjectReadCore core;
     private final EditorObjectWriteAccess writes;
@@ -34,11 +35,37 @@ public final class EditorObjectClipMaskAccess {
             final EditorCurrentGuard currentGuard,
             final EditorObjectReadCore core,
             final EditorObjectWriteAccess writes) {
+        this(resolver, currentGuard, core, writes, null);
+    }
+
+    /**
+     * Creates a new editor object clip mask access instance sharing an existing call-site bundle.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param writes writes
+     * @param sharedCallSites optional shared call-site bundle owned by the caller
+     */
+    public EditorObjectClipMaskAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorObjectReadCore core,
+            final EditorObjectWriteAccess writes,
+            final EditorObjectCallSites sharedCallSites) {
         this.resolver = resolver;
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.currentGuard = currentGuard;
         this.core = core;
         this.writes = writes;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     private void requireClipMaskWriteAuthorized() {
