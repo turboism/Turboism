@@ -11,6 +11,7 @@ import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.contract.PluginTask;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.plugin.Registration;
 import java.time.Clock;
 import java.time.Duration;
@@ -358,7 +359,64 @@ class RuntimeUiSchedulerTest {
         // Then
         TimeUnit.MILLISECONDS.sleep(SHORT_DELAY.toMillis() * 2);
         assertEquals(0, executions.get());
+        uiScheduler.close();
         runtimeScheduler.shutdown();
+    }
+
+    @Test
+    void slowEdtCallbackWarnsExactlyOnceWithoutPeriodicWakeups() throws InterruptedException {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        RuntimeDiagnostics.install((level, component, message, failure) -> {
+            if (level == RuntimeDiagnostics.Level.WARN && "ui-scheduler".equals(component)) {
+                warnings.add(message);
+            }
+        });
+        RuntimeScheduler runtimeScheduler = runtimeScheduler();
+        RuntimeUiScheduler uiScheduler = new RuntimeUiScheduler(runtimeScheduler, "dev.turboism.plugin.demo", 60L);
+        CountDownLatch enteredEdt = new CountDownLatch(1);
+        CountDownLatch releaseEdt = new CountDownLatch(1);
+        CountDownLatch completedEdt = new CountDownLatch(1);
+
+        try {
+            assertEquals(60_000L, RuntimeUiScheduler.SLOW_AWAIT_WARN_MILLIS);
+            uiScheduler.runOnUiThread(() -> {
+                enteredEdt.countDown();
+                await(releaseEdt);
+                completedEdt.countDown();
+            });
+            assertTrue(enteredEdt.await(1, TimeUnit.SECONDS));
+
+            awaitCondition(() -> warnings.size() == 1);
+            TimeUnit.MILLISECONDS.sleep(180L);
+            assertEquals(1, warnings.size(), "slow EDT wait must warn once and then block without periodic wakeups");
+            assertTrue(warnings.get(0).contains("after 60ms"), warnings.get(0));
+
+            releaseEdt.countDown();
+            assertTrue(completedEdt.await(1, TimeUnit.SECONDS));
+            assertEquals(1, warnings.size());
+        } finally {
+            releaseEdt.countDown();
+            uiScheduler.close();
+            runtimeScheduler.shutdown();
+            RuntimeDiagnostics.clear();
+        }
+    }
+
+    @Test
+    void closeCancelsPendingDelayedWorkWithoutDedicatedTimerThread() throws InterruptedException {
+        RuntimeScheduler runtimeScheduler = runtimeScheduler();
+        RuntimeUiScheduler uiScheduler = new RuntimeUiScheduler(runtimeScheduler, "dev.turboism.plugin.demo");
+        AtomicInteger executions = new AtomicInteger();
+
+        try {
+            uiScheduler.runOnUiThreadLater(executions::incrementAndGet, SHORT_DELAY);
+            uiScheduler.close();
+            TimeUnit.MILLISECONDS.sleep(SHORT_DELAY.toMillis() * 2);
+            assertEquals(0, executions.get());
+        } finally {
+            uiScheduler.close();
+            runtimeScheduler.shutdown();
+        }
     }
 
     private static RuntimeScheduler runtimeScheduler() {
