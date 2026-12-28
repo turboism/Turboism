@@ -2,11 +2,11 @@
 """Execute the runner's real result-file matcher, without any host launch."""
 
 import os
-from pathlib import Path
 import subprocess
-import tempfile
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 RUNNER = Path(__file__).resolve().parents[1] / "preview/run-cubism-host-validation.sh"
 BODY = (

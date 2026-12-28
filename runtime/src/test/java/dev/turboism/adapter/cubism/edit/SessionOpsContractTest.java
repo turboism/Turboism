@@ -325,6 +325,7 @@ final class SessionOpsContractTest {
         assertEquals(Optional.of("brush-guid-1"), data.brushGuid());
         assertEquals(Optional.of("CUBIC_BEZIER"), data.curveType());
         assertEquals(Optional.of(dev.turboism.sdk.cubism.model.ArtPathLineAlignment.CENTER), data.lineAlignment());
+        assertEquals(Optional.of(20), data.divNum());
         assertEquals(3, data.controlPointCount());
     }
 

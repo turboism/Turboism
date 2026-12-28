@@ -118,6 +118,7 @@ class ProductCliTest(unittest.TestCase):
     def test_verify_source_beta_run_enforces_same_sha_jobs_and_ledger_binding(self):
         import base64
         import json
+
         from turboism_release import beta_promotion as bp
 
         sha = "a" * 40

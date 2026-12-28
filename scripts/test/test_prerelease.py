@@ -79,8 +79,9 @@ class PrereleaseTest(unittest.TestCase):
             self.p.missing_assets(raw, expected_bad, "v" + v)
 
     def test_beta_publication_resumes_identical_files_and_never_becomes_latest(self):
-        from scripts.test.test_release_promotion import FakeGitHub as Base
         from turboism_release.promotion import ReleaseError
+
+        from scripts.test.test_release_promotion import FakeGitHub as Base
 
         class Remote(Base):
             def api(self, path, *, method="GET", data=None, optional=False):
@@ -250,6 +251,7 @@ class PrereleaseTest(unittest.TestCase):
 
     def test_verify_built_identity_records_notes_mode_for_fallback_and_reviewed_beta(self):
         from unittest.mock import patch
+
         from scripts.test import verify_built_identity as vbi
 
         receipt = self.receipt("1.2.3-beta.1")

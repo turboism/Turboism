@@ -1017,7 +1017,9 @@ def check_pre_normalize_backup_contract():
     ]
     check(
         "N1 thin and full selection keep the image only for an invalid existing document",
-        len(saves) == 2 and len(writes) == 2 and all(s < w for s, w in zip(saves, writes)),
+        len(saves) == 2
+        and len(writes) == 2
+        and all(s < w for s, w in zip(saves, writes, strict=False)),
     )
 
     check(
@@ -1178,8 +1180,8 @@ def check_managed_graal_installer_contract():
     )
     check(
         "GI5b contract constants and version catalog match manifest",
-        ('MANAGED_GRAAL_VERSION = "%s"' % graal_manifest["graalVersion"]) in jvm_settings
-        and ('MANAGED_JAVA_VERSION = "%s"' % graal_manifest["javaVersion"]) in jvm_settings
+        ('MANAGED_GRAAL_VERSION = "{}"'.format(graal_manifest["graalVersion"])) in jvm_settings
+        and ('MANAGED_JAVA_VERSION = "{}"'.format(graal_manifest["javaVersion"])) in jvm_settings
         and catalog_graal is not None
         and catalog_graal.group(1) == graal_manifest["graalVersion"],
     )
@@ -1356,9 +1358,9 @@ def check_configurator_flow_contract():
     )
     check(
         "CF1j discovery page has English, Simplified Chinese, Japanese, and Korean text",
-        all(text.count("LangString %s " % key) == 4 for key in discovery_keys)
+        all(text.count(f"LangString {key} ") == 4 for key in discovery_keys)
         and all(
-            ("LangString CubismDiscoveryTitle ${LANG_%s}" % language) in text
+            (f"LangString CubismDiscoveryTitle ${{LANG_{language}}}") in text
             for language in ("ENGLISH", "SIMPCHINESE", "JAPANESE", "KOREAN")
         )
         and 'LangString CubismDiscoveryTitle ${LANG_SIMPCHINESE} "Cubism 安装"' in text,
@@ -1652,7 +1654,7 @@ def check_jar_payload_contract():
     check(
         "PAY3 generator creates core and plugin checksum manifests",
         all(
-            ('write_checksum_manifest("payload-%s.sha256"' % category) in generator
+            (f'write_checksum_manifest("payload-{category}.sha256"') in generator
             for category in ("core", "plugins")
         )
         and "f'plugins/{p[\"module\"]}.jar'" in generator,
@@ -1681,7 +1683,7 @@ def check_jar_payload_contract():
     ]
     check(
         "PAY4 every permanent core file is checksum-managed",
-        all(('"%s"' % name) in core_payload_source for name in permanent_core)
+        all((f'"{name}"') in core_payload_source for name in permanent_core)
         and 'stage / "graal" / "lib"' in core_payload_source,
     )
     core_section = text[
@@ -1699,7 +1701,7 @@ def check_jar_payload_contract():
     )
     check(
         "PAY6 permanent core files are not directly extracted to INSTDIR",
-        all(('File "${STAGING_DIR}/%s"' % name) not in core_section for name in permanent_core)
+        all((f'File "${{STAGING_DIR}}/{name}"') not in core_section for name in permanent_core)
         and 'File "${LICENSE_FILE}"' not in core_section,
     )
     check(
@@ -2001,7 +2003,7 @@ def check_launcher_and_shortcut_contract():
     check(
         "L6d launch options are independent, localized, and tightly spaced",
         all(
-            ("LangString DesktopShortcutOption ${LANG_%s}" % lang) in text
+            (f"LangString DesktopShortcutOption ${{LANG_{lang}}}") in text
             for lang in ("ENGLISH", "SIMPCHINESE", "JAPANESE", "KOREAN")
         )
         and '${NSD_CreateCheckbox} 0 30u 100% 18u "$(StartMenuOption)"' in launch_options
@@ -2038,7 +2040,7 @@ def check_launcher_and_shortcut_contract():
         and "MUI_FINISHPAGE_SHOWREADME_NOTCHECKED" in text
         and "MUI_FINISHPAGE_SHOWREADME_FUNCTION OpenInstallDirectory" in text
         and all(
-            ("LangString FinishLaunchTurboismText ${LANG_%s}" % lang) in text
+            (f"LangString FinishLaunchTurboismText ${{LANG_{lang}}}") in text
             for lang in ("ENGLISH", "SIMPCHINESE", "JAPANESE", "KOREAN")
         )
         and "FinishOpenFolderText" in text
@@ -2081,7 +2083,7 @@ def check_eula_contract():
     }
     for locale, path in eula_files.items():
         check(
-            "EULA %s exists and is non-empty" % locale,
+            f"EULA {locale} exists and is non-empty",
             path.is_file() and path.stat().st_size > 500,
             str(path),
         )
@@ -2214,7 +2216,7 @@ def check_eula_contract():
         "NSIS acknowledgement page shows four standard independent checkboxes",
         all(value in text for value in acknowledgements)
         and create.count("${NSD_CreateCheckbox}") == 4
-        and all("EulaAck%dCheckbox" % index in create for index in range(1, 5)),
+        and all(f"EulaAck{index}Checkbox" in create for index in range(1, 5)),
     )
     check(
         "NSIS acknowledgement rows are compact, contiguous, and fully visible",
@@ -2226,7 +2228,7 @@ def check_eula_contract():
     check(
         "NSIS reads and requires all four acknowledgement states",
         leave.count("${NSD_GetState}") == 4
-        and all("$EulaAck%dState" % index in leave for index in range(1, 5))
+        and all(f"$EulaAck{index}State" in leave for index in range(1, 5))
         and "$(EulaRequired)" in leave
         and "Abort" in leave,
     )
@@ -2234,7 +2236,7 @@ def check_eula_contract():
         "NSIS preserves acknowledgement choices across Back navigation",
         "${NSD_OnBack} EulaAcknowledgementsSave" in create
         and "Function EulaAcknowledgementsSave" in text
-        and all("$EulaAck%dState" % index in create for index in range(1, 5)),
+        and all(f"$EulaAck{index}State" in create for index in range(1, 5)),
     )
     check(
         "NSIS does not attach acknowledgement controls to the MUI License page",
@@ -2247,7 +2249,7 @@ def check_eula_contract():
     check(
         "NSIS EULA files are localized",
         all(
-            ("LicenseLangString EulaFile ${LANG_%s}" % lang) in text
+            (f"LicenseLangString EulaFile ${{LANG_{lang}}}") in text
             for lang in ("ENGLISH", "SIMPCHINESE", "JAPANESE", "KOREAN")
         ),
     )
@@ -2268,11 +2270,11 @@ def check_eula_contract():
     check(
         "generated plugin sections localize display names and descriptions in Korean",
         all(
-            ("LangString PLUGIN_NAME_%s ${LANG_KOREAN}" % pid) in plugin_sections
+            (f"LangString PLUGIN_NAME_{pid} ${{LANG_KOREAN}}") in plugin_sections
             for pid in ("dev_turboism_plugin_webdav", "dev_turboism_plugin_mcp")
         )
         and all(
-            ("LangString PLUGIN_DESC_%s ${LANG_KOREAN}" % pid) in plugin_sections
+            (f"LangString PLUGIN_DESC_{pid} ${{LANG_KOREAN}}") in plugin_sections
             for pid in ("dev_turboism_plugin_webdav", "dev_turboism_plugin_mcp")
         ),
     )
@@ -2293,10 +2295,10 @@ def check_eula_contract():
     uninstall = text[uninstall_start:uninstall_end]
     for name in ("EULA.en.txt", "EULA.zh-Hans.txt", "EULA.ja.txt", "EULA.ko.txt"):
         check(
-            "NSIS checksum-packages %s" % name,
-            ('("%s", stage / "%s")' % (name, name)) in core_payload,
+            f"NSIS checksum-packages {name}",
+            (f'("{name}", stage / "{name}")') in core_payload,
         )
-        check("NSIS uninstalls %s" % name, ('Delete "$INSTDIR\\%s"' % name) in uninstall)
+        check(f"NSIS uninstalls {name}", (f'Delete "$INSTDIR\\{name}"') in uninstall)
 
 
 def check_graal_fallback_contract():
@@ -2432,7 +2434,7 @@ def check_uninstall_config_option():
     check(
         "UC5 localized label describes retention",
         all(
-            ("LangString UnKeepConfigLabel ${LANG_%s}" % lang) in text
+            (f"LangString UnKeepConfigLabel ${{LANG_{lang}}}") in text
             for lang in ("ENGLISH", "SIMPCHINESE", "JAPANESE", "KOREAN")
         )
         and "UnDeleteConfigLabel" not in text
@@ -2455,7 +2457,7 @@ def check_uninstall_config_option():
     for name, keeps, deletes in readme_semantics:
         body = (readme_dir / name).read_text(encoding="utf-8")
         check(
-            "UC5b %s documents the retention checkbox" % name, keeps in body and deletes not in body
+            f"UC5b {name} documents the retention checkbox", keeps in body and deletes not in body
         )
 
 
@@ -2517,7 +2519,7 @@ def check_uninstall_postcondition():
     check(
         "U5 generator emits uninstall allowlist function",
         "Function un.DeleteInstallerPluginJars" in generated
-        and all(('Delete "$INSTDIR\\plugins\\%s.jar"' % m) in generated for m in REAL_MODULES)
+        and all((f'Delete "$INSTDIR\\plugins\\{m}.jar"') in generated for m in REAL_MODULES)
         and 'RMDir /r "$INSTDIR\\plugins"' not in generated,
     )
 
@@ -2559,7 +2561,7 @@ def check_safe_mode_and_crash_recovery_contract():
     check(
         "SM6 NSIS defines localized StartMenuSafeModeName across all 4 languages without spaces",
         all(
-            ("LangString StartMenuSafeModeName ${LANG_%s}" % lang) in nsis
+            (f"LangString StartMenuSafeModeName ${{LANG_{lang}}}") in nsis
             for lang in ("ENGLISH", "SIMPCHINESE", "JAPANESE", "KOREAN")
         ),
     )
@@ -2623,7 +2625,7 @@ def main():
     check(
         'T2b JSON array shape (no extra quotes, "," separated)',
         expected_fragment in out,
-        "fragment=%s" % expected_fragment + " out=%s" % out[:160],
+        f"fragment={expected_fragment}" + f" out={out[:160]}",
     )
 
     # T10: the onboarding state must survive an installer upgrade, because a lost state shows the once-only onboarding again.
@@ -3098,8 +3100,8 @@ def main():
     )
 
     # Output validity: schemaVersion/format intact
-    for label, out in [("T3", out)]:
-        doc = json.loads(out)
+    for _label, item_out in [("T3", out)]:
+        doc = json.loads(item_out)
         assert doc["format"] == "turboism.runtime.config" and doc["schemaVersion"] == 1
 
     # Keep the offline mirror aligned with both installer enum validators.

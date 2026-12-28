@@ -437,7 +437,7 @@ class ModeTest(unittest.TestCase):
     def test_rename_mutation_detected_with_renames_enabled(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-rename-"))
         run_git(repo, "config", "diff.renames", "true")
-        lines = "\n".join("line %03d alpha beta gamma delta" % i for i in range(300))
+        lines = "\n".join(f"line {i:03d} alpha beta gamma delta" for i in range(300))
         (Path(repo) / "similar.txt").write_text(lines + "\n")
         base = commit_all(repo, "base")
         os.rename(os.path.join(repo, "similar.txt"), os.path.join(repo, "renamed.txt"))
@@ -462,7 +462,7 @@ class ModeTest(unittest.TestCase):
         (Path(repo) / "a.txt").write_text("x\n")
         commit_all(repo, "base")
         head = run_git(repo, "rev-parse", "HEAD").stdout.strip()
-        out = run_checker(repo, "--outgoing", "not-a-revision..%s" % head)
+        out = run_checker(repo, "--outgoing", f"not-a-revision..{head}")
         self.assertEqual(out.returncode, 2)
         self.assertNotIn("Traceback", out.stderr)
         self.assertNotIn("TypeError", out.stderr)
@@ -531,7 +531,7 @@ class ModeTest(unittest.TestCase):
         self.assertIn("clean (scanned 1, skipped 0)", out.stdout)
         self.assertTrue(os.path.exists(boundary))
 
-        with open(boundary, "r", encoding="utf-8") as fh:
+        with open(boundary, encoding="utf-8") as fh:
             data = json.load(fh)
         self.assertEqual(data["rules_fingerprint"], crh.compute_rules_fingerprint())
         self.assertEqual(data["tips"], [head])
@@ -562,7 +562,7 @@ class ModeTest(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("clean (scanned 1, skipped 2)", out.stdout)
 
-        with open(boundary, "r", encoding="utf-8") as fh:
+        with open(boundary, encoding="utf-8") as fh:
             data = json.load(fh)
         self.assertEqual(data["rules_fingerprint"], crh.compute_rules_fingerprint())
         self.assertEqual(data["tips"], sorted([base, new_head]))
@@ -609,7 +609,7 @@ class ModeTest(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("clean (scanned 1, skipped 0)", out.stdout)
 
-        with open(boundary, "r", encoding="utf-8") as fh:
+        with open(boundary, encoding="utf-8") as fh:
             data = json.load(fh)
         self.assertEqual(data["rules_fingerprint"], crh.compute_rules_fingerprint())
         self.assertEqual(data["tips"], [head])
@@ -803,8 +803,9 @@ class HookTest(unittest.TestCase):
         b = "2" * 40
         c = "3" * 40
         entries = crh.parse_push_lines(
-            "refs/heads/main %s refs/heads/main %s\n"
-            "refs/heads/main %s refs/heads/main %s\n" % (a, ZERO := "0" * 40, b, c)
+            "refs/heads/main {} refs/heads/main {}\nrefs/heads/main {} refs/heads/main {}\n".format(
+                a, ZERO := "0" * 40, b, c
+            )
         )
         self.assertEqual(len(entries), 2)
         self.assertEqual(entries[0], ("refs/heads/main", a, "refs/heads/main", ZERO))
@@ -819,8 +820,9 @@ class HookTest(unittest.TestCase):
         out = run_checker(
             repo,
             "--outgoing-stdin",
-            stdin_text="refs/heads/main %s refs/heads/main %s\n"
-            % (tip, "07801110645aedbccb433e81e06109c631f1e026"),
+            stdin_text="refs/heads/main {} refs/heads/main {}\n".format(
+                tip, "07801110645aedbccb433e81e06109c631f1e026"
+            ),
         )
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("clean", out.stdout)
@@ -837,8 +839,9 @@ class HookTest(unittest.TestCase):
         out = run_checker(
             repo,
             "--outgoing-stdin",
-            stdin_text="refs/heads/main %s refs/heads/main %s\n"
-            % (tip, "07801110645aedbccb433e81e06109c631f1e026"),
+            stdin_text="refs/heads/main {} refs/heads/main {}\n".format(
+                tip, "07801110645aedbccb433e81e06109c631f1e026"
+            ),
         )
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
         self.assertIn(".agent-artifacts/early.md", out.stdout)
@@ -861,7 +864,7 @@ class HookTest(unittest.TestCase):
         out = run_checker(
             repo,
             "--outgoing-stdin",
-            stdin_text="refs/heads/main %s refs/heads/main %s\n" % (main_tip, side),
+            stdin_text=f"refs/heads/main {main_tip} refs/heads/main {side}\n",
         )
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
         self.assertIn(".agent-artifacts/early.md", out.stdout)
@@ -878,7 +881,7 @@ class HookTest(unittest.TestCase):
         out = run_checker(
             repo,
             "--outgoing-stdin",
-            stdin_text="refs/heads/main %s refs/heads/main %s\n" % (tip, base),
+            stdin_text=f"refs/heads/main {tip} refs/heads/main {base}\n",
         )
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
@@ -896,7 +899,7 @@ class HookTest(unittest.TestCase):
         out = run_checker(
             repo,
             "--outgoing-stdin",
-            stdin_text="refs/heads/main %s refs/heads/main %s\n" % (tip, base),
+            stdin_text=f"refs/heads/main {tip} refs/heads/main {base}\n",
         )
         # only the outgoing range is scanned: the early forbidden commit is
         # already on the remote and must NOT block a clean fast-forward
@@ -942,7 +945,7 @@ class CommitMessageRuleTest(unittest.TestCase):
         ):
             message = (
                 "fix(scope): describe the change\n\n"
-                "Co-authored-by: %s <assistant@example.invalid>\n" % identity
+                f"Co-authored-by: {identity} <assistant@example.invalid>\n"
             )
             self.assertEqual(
                 crh.scan_commit_message(message), [crh.ASSISTANT_COAUTHOR_RULE], identity
@@ -976,11 +979,11 @@ class CommitMessageRuleTest(unittest.TestCase):
             "zhipuai.cn",
         ):
             for trailer in (
-                "Co-authored-by: <noreply@%s>" % domain,
-                "Co-authored-by: Anonymous <noreply@%s>" % domain,
-                "Co-authored-by: Contributor <bot@sub.%s>" % domain,
+                f"Co-authored-by: <noreply@{domain}>",
+                f"Co-authored-by: Anonymous <noreply@{domain}>",
+                f"Co-authored-by: Contributor <bot@sub.{domain}>",
             ):
-                message = "fix(scope): describe the change\n\n%s\n" % trailer
+                message = f"fix(scope): describe the change\n\n{trailer}\n"
                 self.assertEqual(
                     crh.scan_commit_message(message), [crh.ASSISTANT_COAUTHOR_RULE], trailer
                 )
@@ -998,7 +1001,7 @@ class CommitMessageRuleTest(unittest.TestCase):
             "Co-authored-by: turboism[bot] <12345+turboism[bot]@users.noreply.github.com>",
             "Co-authored-by: turboism-agent <agent@turboism.dev>",
         ):
-            message = "fix(scope): describe the change\n\n%s\n" % trailer
+            message = f"fix(scope): describe the change\n\n{trailer}\n"
             self.assertEqual(crh.scan_commit_message(message), [], trailer)
 
         prose_message = (

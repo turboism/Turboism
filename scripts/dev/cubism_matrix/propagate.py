@@ -5,20 +5,13 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 from .artifacts import artifact_facts, load_source_records
 from .bytecode import JarIndex, verify_selector
-from .derive import (
-    derive_pack,
-    derive_record,
-    load_family_packs,
-    load_source_pack,
-    pack_name_for,
-)
 from .constants import (
     ALL_VERSIONS,
     EDITOR_MODEL_SLICE,
@@ -30,6 +23,13 @@ from .constants import (
     ROOT,
     SELECTOR_IDENTITY,
     VERIFICATION_DIR,
+)
+from .derive import (
+    derive_pack,
+    derive_record,
+    load_family_packs,
+    load_source_pack,
+    pack_name_for,
 )
 from .wire import vcompact, vtag
 

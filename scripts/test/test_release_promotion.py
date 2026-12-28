@@ -12,14 +12,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
+
 from scripts.test.reviewed_releases_fixture import table
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 from turboism_release import promotion as p
 from turboism_release.candidate import developer_artifacts, framework_artifacts
+
 from scripts.test.test_release_tooling import (
     archive,
     event_processor_archive,
@@ -927,8 +929,8 @@ class TransportAndWorkflowTest(unittest.TestCase):
         self.assertEqual(mock_promote.call_args.kwargs["framework_reactivate"], True)
 
     def test_plugin_publication_polling_retries_with_backoff_until_verified(self):
-        from unittest.mock import patch
         import importlib.util
+        from unittest.mock import patch
 
         spec = importlib.util.spec_from_file_location(
             "verify_plugin_pub", ROOT / "scripts/release/verify-plugin-publication.py"
@@ -972,8 +974,8 @@ class TransportAndWorkflowTest(unittest.TestCase):
         self.assertEqual(sleeps, [5.0, 7.5])
 
     def test_direct_local_promotion_is_refused_without_remote_calls(self):
-        from unittest.mock import patch
         import importlib.util
+        from unittest.mock import patch
 
         spec = importlib.util.spec_from_file_location(
             "promotion_cli", ROOT / "scripts/release/promote-github-release.py"

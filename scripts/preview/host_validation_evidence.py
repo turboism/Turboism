@@ -18,12 +18,10 @@ never becomes release evidence. Legacy tasks keep their existing count-free cont
 
 from __future__ import annotations
 
-from hvq import hostos
-
-from pathlib import Path
 import re
 import shutil
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import reviewed_host_artifacts
@@ -32,9 +30,10 @@ from host_validation_queue import (
     QueueError,
     atomic_json,
     file_digest,
-    tree_inventory,
     runtime_digest,
+    tree_inventory,
 )
+from hvq import hostos
 
 # Install directory per compact build code; the jar digest comes from the single reviewed source.
 _RELEASES = reviewed_host_artifacts.load_releases()

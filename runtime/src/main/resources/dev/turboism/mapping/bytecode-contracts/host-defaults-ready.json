@@ -13,7 +13,7 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:9", "type:187:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=", "op:89", "call:183:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=:PGluaXQ+:KClW:false", "call:184:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=:c2V0dXA=:KExqYXZheC9zd2luZy9Mb29rQW5kRmVlbDspWg==:false", "op:172" ]
+      "expectedShapeSha256": "cdd7abaacde0cd5e853f9651aaacea190c2160aeb09e99fa362764c5455a6cd9"
     },
     "lightThemeSetup": {
       "owner": "@targetTable:off-canvas-background#lightThemeSetupOwner",
@@ -23,7 +23,7 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:9", "type:187:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==", "op:89", "call:183:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==:PGluaXQ+:KClW:false", "call:184:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==:c2V0dXA=:KExqYXZheC9zd2luZy9Mb29rQW5kRmVlbDspWg==:false", "op:172" ]
+      "expectedShapeSha256": "c77d798114383a07249f2f412bf5b811d9d7240ca61bab67f27425e3f3ef4f14"
     }
   },
   "metadata": {

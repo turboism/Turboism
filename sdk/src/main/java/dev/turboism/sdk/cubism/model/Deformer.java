@@ -379,6 +379,38 @@ public interface Deformer {
         throw unavailable("Deformer delete and reflect to children");
     }
 
+    /**
+     * Transforms one point from this Deformer's local coordinate space into Cubism canvas/world
+     * space using the host's native deformer transform chain, including any outer Warp or
+     * Rotation Deformer ancestors.
+     *
+     * @param localPoint finite point in this Deformer's local coordinate space
+     * @return corresponding finite point in Cubism canvas/world space
+     * @throws IllegalArgumentException when {@code localPoint} is null
+     * @throws UnsupportedOperationException when the backend does not expose native canvas transforms
+     */
+    @CubismEditor(from = "5.0.00")
+    default Point2 transformLocalToCanvas(final Point2 localPoint) {
+        java.util.Objects.requireNonNull(localPoint, "localPoint");
+        throw unavailable("Deformer local-to-canvas transform");
+    }
+
+    /**
+     * Transforms one point from Cubism canvas/world space into this Deformer's local coordinate
+     * space using the host's native inverse deformer transform chain, including any outer Warp or
+     * Rotation Deformer ancestors.
+     *
+     * @param canvasPoint finite point in Cubism canvas/world space
+     * @return corresponding finite point in this Deformer's local coordinate space
+     * @throws IllegalArgumentException when {@code canvasPoint} is null
+     * @throws UnsupportedOperationException when the backend does not expose native canvas transforms
+     */
+    @CubismEditor(from = "5.0.00")
+    default Point2 transformCanvasToLocal(final Point2 canvasPoint) {
+        java.util.Objects.requireNonNull(canvasPoint, "canvasPoint");
+        throw unavailable("Deformer canvas-to-local transform");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

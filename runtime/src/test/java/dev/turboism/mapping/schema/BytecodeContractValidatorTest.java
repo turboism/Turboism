@@ -361,4 +361,104 @@ class BytecodeContractValidatorTest {
                 badErrors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_UNKNOWN_FIELD")),
                 "Expected BYTECODE_CONTRACT_UNKNOWN_FIELD: " + badErrors);
     }
+
+    @Test
+    void validatesExpectedShapeSha256FormatOverridesAndConsistencyWithExpectedShape() throws Exception {
+        final String validDigest =
+                dev.turboism.mapping.verification.BytecodeContractTable.digestShape(List.of("access:1", "op:177"));
+        final String overrideDigest = dev.turboism.mapping.verification.BytecodeContractTable.digestShape(
+                List.of("access:1", "op:4", "op:172"));
+
+        final JsonNode validDigestOnly = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "digest-only-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "target": {
+                      "owner": "com/live2d/cubism/Target",
+                      "method": "run",
+                      "descriptor": "()V",
+                      "expectedShapeSha256": "%s",
+                      "overrides": {
+                        "5.0.00..5.0.06": {
+                          "expectedShapeSha256": "%s"
+                        }
+                      }
+                    }
+                  }
+                }
+                """.formatted(validDigest, overrideDigest));
+        final List<SchemaValidationError> validErrors = validator.validate(validDigestOnly, "digest-valid.json");
+        assertTrue(validErrors.isEmpty(), "Expected digest-only contract to pass: " + validErrors);
+
+        final JsonNode validBothConsistent = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "digest-both-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "target": {
+                      "owner": "com/live2d/cubism/Target",
+                      "method": "run",
+                      "descriptor": "()V",
+                      "expectedShape": ["access:1", "op:177"],
+                      "expectedShapeSha256": "%s"
+                    }
+                  }
+                }
+                """.formatted(validDigest));
+        final List<SchemaValidationError> bothErrors = validator.validate(validBothConsistent, "digest-both.json");
+        assertTrue(
+                bothErrors.isEmpty(), "Expected consistent expectedShape + expectedShapeSha256 to pass: " + bothErrors);
+
+        final JsonNode invalidFormat = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "digest-bad-format",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "target": {
+                      "owner": "com/live2d/cubism/Target",
+                      "method": "run",
+                      "descriptor": "()V",
+                      "expectedShapeSha256": "NOT_A_VALID_SHA256"
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> formatErrors = validator.validate(invalidFormat, "digest-bad.json");
+        assertTrue(
+                formatErrors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_BAD_SHAPE")),
+                "Expected BYTECODE_CONTRACT_BAD_SHAPE for malformed digest: " + formatErrors);
+
+        final JsonNode inconsistent = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "digest-inconsistent",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "target": {
+                      "owner": "com/live2d/cubism/Target",
+                      "method": "run",
+                      "descriptor": "()V",
+                      "expectedShape": ["access:1", "op:177"],
+                      "expectedShapeSha256": "%s"
+                    }
+                  }
+                }
+                """.formatted(overrideDigest));
+        final List<SchemaValidationError> mismatchErrors = validator.validate(inconsistent, "digest-mismatch.json");
+        assertTrue(
+                mismatchErrors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_BAD_SHAPE")),
+                "Expected BYTECODE_CONTRACT_BAD_SHAPE for inconsistent digest: " + mismatchErrors);
+    }
 }

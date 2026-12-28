@@ -242,7 +242,7 @@ class PrepareTests(unittest.TestCase):
                     "revoked": [f"r-{index}" for index in range(33)],
                 }
             ),
-            '{"schemaVersion":1,"schemaVersion":1,"keys":{"k":"%s"},"revoked":[]}' % encoded(),
+            f'{{"schemaVersion":1,"schemaVersion":1,"keys":{{"k":"{encoded()}"}},"revoked":[]}}',
         )
         for document in documents:
             with self.assertRaises(ReleaseError, msg=document[:60]):
