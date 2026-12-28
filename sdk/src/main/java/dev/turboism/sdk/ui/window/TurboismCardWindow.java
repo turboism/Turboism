@@ -202,9 +202,17 @@ public final class TurboismCardWindow {
         }
     }
 
-    /** Opens the card on its first page and centers it inside usable desktop bounds. */
+    /**
+     * Opens the card on its first page and centers it inside usable desktop bounds, or focuses an
+     * already-visible card without resetting its page or position.
+     */
     public void show() {
         if (dialog == null) return;
+        if (dialog.isVisible()) {
+            TurboismWindowBounds.fitIntoUsableArea(dialog, dialog.getOwner());
+            focus();
+            return;
+        }
         dismissed = false;
         showPage(0);
         final Window owner = dialog.getOwner();

@@ -18,6 +18,15 @@ import java.util.Objects;
  * Multi-monitor desktop work-area resolution and window-bounds clamping utilities for plugin-owned
  * and core Swing windows.
  *
+ * <p>This type is an exception to the SDK UI contract: unlike the semantic host UI request types in
+ * {@code dev.turboism.sdk.ui} (for example {@code DialogRequest} or {@code PanelView}) and unlike
+ * {@code UiHostCapabilityService}, which must not expose Swing, AWT, Cubism host widgets, native
+ * handles, or raw host objects, this utility is a <em>plugin-owned</em> convenience: a plugin
+ * builds and positions its own plain JDK Swing/AWT window in the host JVM anyway, and these helpers
+ * only compute virtual-desktop work areas and clamp plain JDK {@link Window} bounds. It is
+ * <em>not</em> part of the {@code UiHostCapabilityService} host contract, it does not expose any
+ * Cubism host type, and it does not render or manipulate host dialogs.</p>
+ *
  * <p>All calculations use pure JDK AWT geometry and subtract per-monitor desktop insets
  * (taskbars, docks, and menu bars) via {@link Toolkit#getScreenInsets(GraphicsConfiguration)}.
  * Negative-origin and non-zero-origin secondary displays are supported throughout. Every AWT-querying
