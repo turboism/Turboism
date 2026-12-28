@@ -32,21 +32,18 @@ import java.util.stream.Collectors;
  * Staged-output validation and all-or-nothing publication for protected export.
  *
  * <p>The native worker writes wholly into a task-owned staging directory; this class is
- * the publication boundary. Validation requires every reported output to be a non-empty
- * regular file under the staged pick's parent directory, every {@code .moc3} to load
- * through the verified Core runtime, and every {@code *.model3.json} FileReferences
- * entry to resolve inside staging. Only after validation does {@link #publish} copy the
- * complete set to the user's real destination.</p>
+ * the publication boundary. Validation requires every reported output to be a non-empty regular file under the
+ * staged pick's parent directory, every {@code .moc3} to load through the verified Core runtime, and every {@code
+ * *.model3.json} FileReferences entry to resolve inside staging. Only after validation does {@link #publish} copy
+ * the complete set to the user's real destination.</p>
  */
 public final class ProtectedExportStaging {
 
     /**
-     * Expected per-parameter contract of the exported model. Captured from the bound
-     * copy's source census before any mutation; the staged moc3 must reproduce every
-     * field, so a flatten or export that altered a parameter's evaluable contract
-     * (range, default, repeat flag, or the baked key positions) is rejected rather
-     * than published.
-     *
+     * Expected per-parameter contract of the exported model. Captured from the bound copy's source census before
+     * any mutation; the staged moc3 must reproduce every field, so a flatten or export that altered a parameter's
+     * evaluable contract (range, default, repeat flag, or the baked key positions) is rejected rather than
+     * published.
      * @param id the id
      * @param minimumValue the minimum value
      * @param maximumValue the maximum value
@@ -58,7 +55,6 @@ public final class ProtectedExportStaging {
             String id, float minimumValue, float maximumValue, float defaultValue, Boolean repeat, List<Float> keys) {
         /**
          * Creates a new {@code ParameterExpectation} instance.
-         *
          * @param id the id
          * @param minimumValue the minimum value
          * @param maximumValue the maximum value
@@ -73,13 +69,10 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Expected identity + content of one physics settings entry in a staged
-     * {@code physics3.json}: the planned obfuscation tokens (ID and
-     * dictionary name) plus the ordered behavior-content signature captured
-     * from the bound copy's census. Validation parses the signature back into
-     * fields and requires the artifact to reproduce every serialized value —
-     * only the identity tokens may differ from the authored document.
-     *
+     * Expected identity + content of one physics settings entry in a staged {@code physics3.json}: the planned
+     * obfuscation tokens (ID and dictionary name) plus the ordered behavior-content signature captured from the
+     * bound copy's census. Validation parses the signature back into fields and requires the artifact to
+     * reproduce every serialized value — only the identity tokens may differ from the authored document.
      * @param idToken the id token
      * @param nameToken the name token
      * @param signature the signature
@@ -87,7 +80,6 @@ public final class ProtectedExportStaging {
     public record PhysicsSettingExpectation(String idToken, String nameToken, List<String> signature) {
         /**
          * Creates a new {@code PhysicsSettingExpectation} instance.
-         *
          * @param idToken the id token
          * @param nameToken the name token
          * @param signature the signature
@@ -111,10 +103,9 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Suppressed diagnostic attached to a publish failure when the rollback
-     * could not prove full restoration: carries the retained scratch directory
-     * verbatim so a report can surface a usable recovery location regardless of
-     * generic diagnostic truncation or suppressed-entry caps.
+     * Suppressed diagnostic attached to a publish failure when the rollback could not prove full restoration:
+     * carries the retained scratch directory verbatim so a report can surface a usable recovery location
+     * regardless of generic diagnostic truncation or suppressed-entry caps.
      */
     static final class RetainedRecoveryException extends IOException {
         private static final long serialVersionUID = 1L;
@@ -131,15 +122,13 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Runtime-private parameter write seam on an owned Core model. Production
-     * wires the adapter's owned-Moc runtime; the public SDK projection stays
-     * read-only. Implementations must throw when the model is foreign, closed,
-     * or the parameter is absent.
+     * Runtime-private parameter write seam on an owned Core model. Production wires the adapter's owned-Moc
+     * runtime; the public SDK projection stays read-only. Implementations must throw when the model is foreign,
+     * closed, or the parameter is absent.
      */
     public interface CoreParameterWriter {
         /**
          * Writes {@code value} into {@code parameterId} on the owned model, bypassing SDK read-only projection.
-         *
          * @param model the model
          * @param parameterId the parameter id
          * @param value the value
@@ -149,14 +138,12 @@ public final class ProtectedExportStaging {
 
     /**
      * One deterministic sample step: set {@code parameterId} to {@code value}.
-     *
      * @param parameterId the parameter id
      * @param value the value
      */
     public record BehaviorSample(String parameterId, float value) {
         /**
          * Creates a new {@code BehaviorSample} instance.
-         *
          * @param parameterId the parameter id
          * @param value the value
          */
@@ -172,16 +159,12 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Host-side evaluated geometry captured on the disposable copy under a
-     * caller-chosen stable key: the pre-flatten snapshot keys frames by the
-     * authored ArtMesh source GUID, the post-flatten/post-obfuscation snapshot
-     * (the exact state the native exporter serializes) keys frames by the
-     * planned drawable-ID token. {@code baseline} holds positions at parameter
-     * defaults; {@code frames} holds, per sample step in {@code samples},
-     * key → evaluated vertex positions. Validation replays the identical
-     * sequence on the staged {@code .moc3} through the owned Core runtime and
-     * compares element-wise.
-     *
+     * Host-side evaluated geometry captured on the disposable copy under a caller-chosen stable key: the
+     * pre-flatten snapshot keys frames by the authored ArtMesh source GUID, the post-flatten/post-obfuscation
+     * snapshot (the exact state the native exporter serializes) keys frames by the planned drawable-ID token.
+     * {@code baseline} holds positions at parameter defaults; {@code frames} holds, per sample step in {@code
+     * samples}, key → evaluated vertex positions. Validation replays the identical sequence on the staged {@code
+     * .moc3} through the owned Core runtime and compares element-wise.
      * @param samples the samples
      * @param baseline the baseline
      * @param frames the frames
@@ -190,7 +173,6 @@ public final class ProtectedExportStaging {
             List<BehaviorSample> samples, Map<String, float[]> baseline, List<Map<String, float[]>> frames) {
         /**
          * Creates a new {@code BehaviorSnapshot} instance.
-         *
          * @param samples the samples
          * @param baseline the baseline
          * @param frames the frames
@@ -207,7 +189,6 @@ public final class ProtectedExportStaging {
 
     /**
      * Outcome of a staged-output validation.
-     *
      * @param valid whether valid is enabled
      * @param failureKey the failure key
      * @param failureDetail the failure detail
@@ -260,7 +241,6 @@ public final class ProtectedExportStaging {
 
     /**
      * Creates a new {@code ProtectedExportStaging} instance.
-     *
      * @param mocLoader the moc loader
      */
     public ProtectedExportStaging(final MocLoader mocLoader) {
@@ -269,7 +249,6 @@ public final class ProtectedExportStaging {
 
     /**
      * Creates a new {@code ProtectedExportStaging} instance.
-     *
      * @param mocLoader the moc loader
      * @param parameterWriter the parameter writer
      */
@@ -302,31 +281,27 @@ public final class ProtectedExportStaging {
      * Validates the native worker's staged output.
      *
      * <p>Beyond file integrity, the loaded moc3 must prove the session's identity
-     * contract: every exported drawable ID is one of the planned obfuscation tokens,
-     * parameter and part IDs exactly match the copy's census, and no deformer survives
-     * the flatten pass into the output.</p>
-     *
+     * contract: every exported drawable ID is one of the planned obfuscation tokens, parameter and part IDs
+     * exactly match the copy's census, and no deformer survives the flatten pass into the output.</p>
      * @param stagedPick the redirected staging {@code File} the worker wrote beside
      * @param reportedPaths absolute output paths reported by the native callback
      * @param expectedDrawableIds planned obfuscation tokens; staged drawable IDs must
-     *     be a subset (unplaced ArtMeshes are legitimately dropped by the exporter)
+     * be a subset (unplaced ArtMeshes are legitimately dropped by the exporter)
      * @param expectedParameters parameter ID → expected contract (range, default,
-     *     repeat, baked key positions); staged parameters must match every field
+     * repeat, baked key positions); staged parameters must match every field
      * @param expectedPartIds the copy's part ID set; staged must equal it
      * @param expectedGlueIds the copy's Glue ID set; staged must carry them
-     *     verbatim — Glue is pass-through, never re-identified
+     * verbatim — Glue is pass-through, never re-identified
      * @param expectedPhysicsSettings expected physics settings in the host's
-     *     settings-list order (token pair + behavior signature); when the
-     *     native flow emitted a {@code physics3.json} (the user's own physics
-     *     output checkbox governs whether it is written at all) its settings
-     *     must carry only non-authored IDs — the writer's canonical
-     *     {@code PhysicsSetting<i>} positions or the planned tokens — and every
-     *     serialized value must equal the censused content item-wise
+     * settings-list order (token pair + behavior signature); when the native flow emitted a {@code physics3.json}
+     * (the user's own physics output checkbox governs whether it is written at all) its settings must carry only
+     * non-authored IDs — the writer's canonical {@code PhysicsSetting<i>} positions or the planned tokens — and
+     * every serialized value must equal the censused content item-wise
      * @param expectedPhysicsSet physics settings-set tokens (gravity, wind,
-     *     fps); the staged {@code Meta.EffectiveForces} must reproduce them
+     * fps); the staged {@code Meta.EffectiveForces} must reproduce them
      * @param behavior host-side evaluated-geometry oracle captured post-flatten;
-     *     when non-null the staged model must reproduce it under the identical
-     *     parameter-sample replay, or validation fails closed
+     * when non-null the staged model must reproduce it under the identical parameter-sample replay, or validation
+     * fails closed
      * @return the validate
      */
     public Validation validate(
@@ -451,11 +426,10 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Loads the staged moc3 through the verified Core runtime and asserts the session's
-     * identity contract materialized: drawable IDs ⊆ planned obfuscation tokens,
-     * parameter/part IDs exactly preserved, zero deformers left after flatten, and
-     * every staged parameter's evaluable contract (range, default, repeat, baked key
-     * positions) identical to the pre-mutation census.
+     * Loads the staged moc3 through the verified Core runtime and asserts the session's identity contract
+     * materialized: drawable IDs ⊆ planned obfuscation tokens, parameter/part IDs exactly preserved, zero
+     * deformers left after flatten, and every staged parameter's evaluable contract (range, default, repeat,
+     * baked key positions) identical to the pre-mutation census.
      */
     private MocFailure validateMoc(
             final Path path,
@@ -564,13 +538,11 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Per-parameter behavior check: the staged moc3 must carry the same evaluable
-     * contract the copy's source census recorded — range, default and repeat flag
-     * are exact; key positions are asserted one-sided (staged ⊆ the post-mutation
-     * authored union) because authored positions bound on carriers that do not
-     * serialize into moc3 legitimately drop from the output.
-     * Parameters without recorded key positions keep the contract check only — an
-     * unbound parameter may legitimately serialize a different implicit key list.
+     * Per-parameter behavior check: the staged moc3 must carry the same evaluable contract the copy's source
+     * census recorded — range, default and repeat flag are exact; key positions are asserted one-sided (staged ⊆
+     * the post-mutation authored union) because authored positions bound on carriers that do not serialize into
+     * moc3 legitimately drop from the output. Parameters without recorded key positions keep the contract check
+     * only — an unbound parameter may legitimately serialize a different implicit key list.
      */
     private MocFailure validateParameterContracts(
             final List<dev.turboism.sdk.cubism.core.OwnedParameter> stagedParameters,
@@ -638,13 +610,11 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Behavior oracle: replays the exact sample sequence the host captured on
-     * the disposable copy (post-flatten) against the staged model and compares
-     * evaluated vertex positions element-wise within {@link #BEHAVIOR_TOLERANCE}.
-     * This is the sampled-behavior proof AC08 requires beyond the structural
-     * parameter contract — a flattened/baked binding that changed geometry shows
-     * up as positional drift. Fail-closed: no writable parameter seam or zero
-     * comparable drawables is a rejection, not a skip.
+     * Behavior oracle: replays the exact sample sequence the host captured on the disposable copy (post-flatten)
+     * against the staged model and compares evaluated vertex positions element-wise within {@link
+     * #BEHAVIOR_TOLERANCE}. This is the sampled-behavior proof AC08 requires beyond the structural parameter
+     * contract — a flattened/baked binding that changed geometry shows up as positional drift. Fail-closed: no
+     * writable parameter seam or zero comparable drawables is a rejection, not a skip.
      */
     private MocFailure validateBehavior(
             final OwnedModel model, final BehaviorSnapshot snapshot, final HardeningValidation hardening) {
@@ -718,9 +688,8 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Compares one captured frame against the model's freshly re-projected
-     * drawable positions, splitting merged drawables back into their exact
-     * pre-merge source slices when {@code mergeProvenance} is non-empty.
+     * Compares one captured frame against the model's freshly re-projected drawable positions, splitting merged
+     * drawables back into their exact pre-merge source slices when {@code mergeProvenance} is non-empty.
      */
     private MocFailure compareFrame(
             final String label,
@@ -832,14 +801,11 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Compares the pre-flatten snapshot (keyed by authored source GUID) against
-     * the post-flatten/post-obfuscation snapshot (keyed by drawable token) over
-     * the GUID→token mapping. Returns null when behavior is equivalent within
-     * {@link #BEHAVIOR_TOLERANCE}, otherwise a bounded drift detail. Fail-closed:
-     * every authored GUID must resolve and appear on the transformed side, no
-     * unmapped transformed drawable is accepted, and at least one drawable must
-     * actually be compared.
-     *
+     * Compares the pre-flatten snapshot (keyed by authored source GUID) against the post-flatten/post-obfuscation
+     * snapshot (keyed by drawable token) over the GUID→token mapping. Returns null when behavior is equivalent
+     * within {@link #BEHAVIOR_TOLERANCE}, otherwise a bounded drift detail. Fail-closed: every authored GUID must
+     * resolve and appear on the transformed side, no unmapped transformed drawable is accepted, and at least one
+     * drawable must actually be compared.
      * @param original the original
      * @param transformed the transformed
      * @param guidToToken the guid to token
@@ -945,10 +911,9 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Frame coordinates are xy pairs: a drawable must contribute a non-empty,
-     * even-length, all-finite array. NaN or Infinity can never be equivalent —
-     * {@code Math.abs(NaN - x) > tolerance} is false, so finiteness is a hard
-     * precondition, not part of the delta check.
+     * Frame coordinates are xy pairs: a drawable must contribute a non-empty, even-length, all-finite array. NaN
+     * or Infinity can never be equivalent — {@code Math.abs(NaN - x) > tolerance} is false, so finiteness is a
+     * hard precondition, not part of the delta check.
      */
     private static String invalidPositions(final float[] positions) {
         if (positions.length == 0) {
@@ -1006,9 +971,8 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Every {@code FileReferences} entry in a {@code model3.json} must name a file that
-     * was itself staged — a reference outside the staged set means the output is
-     * incomplete or escaped the task-owned directory.
+     * Every {@code FileReferences} entry in a {@code model3.json} must name a file that was itself staged — a
+     * reference outside the staged set means the output is incomplete or escaped the task-owned directory.
      */
     private boolean validateModelJson(final Path modelJson, final Set<Path> staged) {
         try {
@@ -1046,19 +1010,15 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Semantic validation of a staged {@code physics3.json}: the artifact must
-     * reproduce the censused physics content verbatim with only the settings
-     * identities rewritten to non-authored tokens. The native writer
-     * canonicalizes setting IDs positionally ({@code PhysicsSetting1..N} in
-     * settings-list order) before serializing, so an authored or arbitrary ID
-     * can never reach the artifact — each staged entry's {@code Id} must be the
-     * canonical positional form or the planned obfuscation token, and its
-     * {@code Input}/{@code Output}/{@code Vertices}/{@code Normalization}
-     * entries must equal the census signature item-wise (parameter IDs,
-     * indices, flags exact; floats equal after the writer's three-decimal
-     * rounding). The {@code Meta} block reproduces the settings-set pin
-     * (gravity, wind, fps) and the {@code PhysicsDictionary} pairs the
-     * positional IDs with the planned name tokens.
+     * Semantic validation of a staged {@code physics3.json}: the artifact must reproduce the censused physics
+     * content verbatim with only the settings identities rewritten to non-authored tokens. The native writer
+     * canonicalizes setting IDs positionally ({@code PhysicsSetting1..N} in settings-list order) before
+     * serializing, so an authored or arbitrary ID can never reach the artifact — each staged entry's {@code Id}
+     * must be the canonical positional form or the planned obfuscation token, and its {@code Input}/{@code
+     * Output}/{@code Vertices}/{@code Normalization} entries must equal the census signature item-wise (parameter
+     * IDs, indices, flags exact; floats equal after the writer's three-decimal rounding). The {@code Meta} block
+     * reproduces the settings-set pin (gravity, wind, fps) and the {@code PhysicsDictionary} pairs the positional
+     * IDs with the planned name tokens.
      */
     private MocFailure validatePhysics3(
             final Path physicsJson,
@@ -1147,9 +1107,9 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * {@code Meta} block checks: counts equal the census totals, EffectiveForces
-     * reproduce the pinned gravity/wind, and a configured FPS must serialize —
-     * a configured-but-dropped FPS is drift, an absent-when-unset field is not.
+     * {@code Meta} block checks: counts equal the census totals, EffectiveForces reproduce the pinned
+     * gravity/wind, and a configured FPS must serialize — a configured-but-dropped FPS is drift, an
+     * absent-when-unset field is not.
      */
     private static MocFailure physics3Meta(
             final JsonNode meta,
@@ -1195,9 +1155,8 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Per-setting field comparison of one staged {@code PhysicsSettings} entry
-     * against the parsed census signature. Returns a bounded drift detail or
-     * {@code null} when every serialized field matches.
+     * Per-setting field comparison of one staged {@code PhysicsSettings} entry against the parsed census
+     * signature. Returns a bounded drift detail or {@code null} when every serialized field matches.
      */
     private static String physicsSettingDrift(
             final JsonNode setting,
@@ -1270,9 +1229,8 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * One staged float equals the expected value exactly after the writer's
-     * three-decimal rounding — the host emits physics3 values through a
-     * {@code DecimalFormat} capped at three fraction digits, so the comparison
+     * One staged float equals the expected value exactly after the writer's three-decimal rounding — the host
+     * emits physics3 values through a {@code DecimalFormat} capped at three fraction digits, so the comparison
      * applies the identical half-even rounding to the expected side.
      */
     private static boolean floatEquals(final JsonNode node, final float expected) {
@@ -1322,10 +1280,9 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Parsed physics signature: the census token list rendered back into the
-     * fields {@code physics3.json} serializes. Tokens the artifact does not
-     * carry (enable, total angle, input/output scale members the format keeps
-     * implicit) stay pinned in-memory and are simply not compared here.
+     * Parsed physics signature: the census token list rendered back into the fields {@code physics3.json}
+     * serializes. Tokens the artifact does not carry (enable, total angle, input/output scale members the format
+     * keeps implicit) stay pinned in-memory and are simply not compared here.
      */
     private static final class ParsedPhysics {
         final float[] normPosition = new float[3];
@@ -1384,9 +1341,8 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * physics3 {@code Output[]} entry surface. {@code Scale} is emitted
-     * type-dependently by the native writer: X/Y read the translation-scale
-     * axis, angle reads the angle scale — matching the pinned members exactly.
+     * physics3 {@code Output[]} entry surface. {@code Scale} is emitted type-dependently by the native writer:
+     * X/Y read the translation-scale axis, angle reads the angle scale — matching the pinned members exactly.
      */
     private record ParsedOutput(
             String parameterId,
@@ -1459,20 +1415,16 @@ public final class ProtectedExportStaging {
      * Publishes validated staged files to the user's real destination.
      *
      * <p>Publication is all-or-nothing. Every staged file is copied into a sibling
-     * scratch directory, every target is preflighted before the first move (an
-     * existing non-regular target or an escaping path rejects the whole publish
-     * without touching the destination), then each move swaps the previous target
-     * aside into the scratch backup before the new file lands. Any failure rolls
-     * every touched target back to its prior state — an existing target keeps its
-     * old bytes, a previously-absent target is removed again, and directories the
-     * publish itself created are removed when they end up empty. The scratch
-     * directory is removed on success and after a complete rollback. When rollback
-     * itself fails the scratch directory is retained instead — its {@code backups}
-     * tree may hold the only surviving copy of the user's original bytes — and the
-     * publish exception carries a suppressed {@link RetainedRecoveryException}
-     * naming the retained recovery path. A scratch-cleanup failure on the failure path is
-     * likewise recorded as suppressed rather than silently masked.</p>
-     *
+     * scratch directory, every target is preflighted before the first move (an existing non-regular target or an
+     * escaping path rejects the whole publish without touching the destination), then each move swaps the
+     * previous target aside into the scratch backup before the new file lands. Any failure rolls every touched
+     * target back to its prior state — an existing target keeps its old bytes, a previously-absent target is
+     * removed again, and directories the publish itself created are removed when they end up empty. The scratch
+     * directory is removed on success and after a complete rollback. When rollback itself fails the scratch
+     * directory is retained instead — its {@code backups} tree may hold the only surviving copy of the user's
+     * original bytes — and the publish exception carries a suppressed {@link RetainedRecoveryException} naming
+     * the retained recovery path. A scratch-cleanup failure on the failure path is likewise recorded as
+     * suppressed rather than silently masked.</p>
      * @param stagedPick the staged pick (basename carried to the real destination)
      * @param stagedFiles validated staged files
      * @param realPick the user's originally picked destination {@code File}
@@ -1602,8 +1554,8 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Creates {@code parent} and any missing ancestors, recording the directories
-     * this publish created so a rollback can remove the ones it left empty.
+     * Creates {@code parent} and any missing ancestors, recording the directories this publish created so a
+     * rollback can remove the ones it left empty.
      */
     private static void createMissingParents(final Path parent, final List<Path> createdDirs) throws IOException {
         if (parent == null || Files.isDirectory(parent)) {
@@ -1618,12 +1570,10 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Restores one target after its new file failed to land: when the prior entry was
-     * moved aside, move it back; when the new file partially appeared, remove it.
-     *
+     * Restores one target after its new file failed to land: when the prior entry was moved aside, move it back;
+     * when the new file partially appeared, remove it.
      * @return {@code true} only when every step succeeded — a {@code false} result
-     *     means the destination may hold mixed state and the backup tree must be
-     *     retained for recovery.
+     * means the destination may hold mixed state and the backup tree must be retained for recovery.
      */
     private static boolean restoreTarget(
             final MoveOp moveOp, final Path target, final Path backup, final Throwable failure) {
@@ -1648,13 +1598,11 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Unwinds a failed publish: every target that received a new file loses it again,
-     * every moved-aside original comes back, and directories this publish created are
-     * removed while they are empty. Rollback failures are suppressed onto the primary
-     * failure so a damaged destination is never reported as cleanly untouched.
-     *
+     * Unwinds a failed publish: every target that received a new file loses it again, every moved-aside original
+     * comes back, and directories this publish created are removed while they are empty. Rollback failures are
+     * suppressed onto the primary failure so a damaged destination is never reported as cleanly untouched.
      * @return {@code true} only when every unwind step succeeded; {@code false}
-     *     means recovery material must be retained rather than deleted.
+     * means recovery material must be retained rather than deleted.
      */
     private static boolean rollback(
             final MoveOp moveOp,
@@ -1699,7 +1647,6 @@ public final class ProtectedExportStaging {
 
     /**
      * Best-effort recursive delete used for staging and publish scratch cleanup.
-     *
      * @param root the root
      * @throws java.io.IOException if an error occurs
      */
@@ -1716,11 +1663,9 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Deletes a single entry, tolerating the read-only attribute the editor puts
-     * on saved copies — a Windows JVM refuses to delete read-only files with
-     * {@link AccessDeniedException}. Clears the attribute up front when the
-     * entry is not writable, and retries once on a denied delete.
-     *
+     * Deletes a single entry, tolerating the read-only attribute the editor puts on saved copies — a Windows JVM
+     * refuses to delete read-only files with {@link AccessDeniedException}. Clears the attribute up front when
+     * the entry is not writable, and retries once on a denied delete.
      * @param path the path
      * @return {@code true} if delete if exists succeeds
      * @throws java.io.IOException if an error occurs

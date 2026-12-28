@@ -45,8 +45,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Service for browsing the verified Plugin Directory catalog v2, checking compatibility,
- * and performing verified installs and updates.
+ * Service for browsing the verified Plugin Directory catalog v2, checking compatibility, and performing verified
+ * installs and updates.
  */
 public final class PluginMarketService implements AutoCloseable {
 
@@ -79,7 +79,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Point-in-time market status for one plugin against the local runtime installation.
-     *
      * @param type status category
      * @param installedVersion currently installed version string when present
      * @param targetRelease target release offered for installation or update
@@ -97,7 +96,6 @@ public final class PluginMarketService implements AutoCloseable {
 
         /**
          * Creates a new {@code PluginMarketStatus} instance.
-         *
          * @param type the type
          * @param installedVersion the installed version
          * @param targetRelease the target release
@@ -112,7 +110,6 @@ public final class PluginMarketService implements AutoCloseable {
 
         /**
          * Backwards-compatible constructor omitting structured incompatibility metadata.
-         *
          * @param type status category
          * @param installedVersion currently installed version string when present
          * @param targetRelease target release offered for installation or update
@@ -130,7 +127,6 @@ public final class PluginMarketService implements AutoCloseable {
 
         /**
          * Creates a market status without an explicit compatible release history list or structured detail.
-         *
          * @param type status category
          * @param installedVersion currently installed version string when present
          * @param targetRelease target release offered for installation or update
@@ -147,7 +143,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * A single local installation read shared by all rows of a market refresh.
-     *
      * @param catalog the catalog
      * @param installed the installed
      * @param statuses the statuses
@@ -156,7 +151,6 @@ public final class PluginMarketService implements AutoCloseable {
             PluginCatalog catalog, List<PluginInfo> installed, Map<String, PluginMarketStatus> statuses) {
         /**
          * Creates a new {@code MarketSnapshot} instance.
-         *
          * @param catalog the catalog
          * @param installed the installed
          * @param statuses the statuses
@@ -170,7 +164,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * One ordered step in a resolved market installation plan.
-     *
      * @param plugin catalog plugin to install or update
      * @param release compatible catalog release to apply
      * @param dependency {@code true} when auto-resolved as a required prerequisite; {@code false} for the requested target
@@ -178,7 +171,6 @@ public final class PluginMarketService implements AutoCloseable {
     public record InstallPlanStep(CatalogPlugin plugin, CatalogRelease release, boolean dependency) {
         /**
          * Validates required step fields.
-         *
          * @param plugin catalog plugin to install or update
          * @param release compatible catalog release to apply
          * @param dependency whether this step is an auto-resolved dependency
@@ -191,7 +183,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Outcome of resolving required dependencies for a market installation.
-     *
      * @param steps topologically ordered install steps (required dependencies first, requested target last)
      * @param failureDetail structured incompatibility metadata when resolution failed
      * @param failureMessage human-readable diagnostic reason when resolution failed
@@ -202,7 +193,6 @@ public final class PluginMarketService implements AutoCloseable {
             Optional<String> failureMessage) {
         /**
          * Defensively copies plan fields.
-         *
          * @param steps ordered install steps
          * @param failureDetail structured incompatibility metadata
          * @param failureMessage diagnostic failure message
@@ -215,7 +205,6 @@ public final class PluginMarketService implements AutoCloseable {
 
         /**
          * Creates a resolved installation plan.
-         *
          * @param steps topologically ordered install steps
          * @return resolved plan
          */
@@ -225,7 +214,6 @@ public final class PluginMarketService implements AutoCloseable {
 
         /**
          * Creates a failed installation plan with structured compatibility metadata.
-         *
          * @param detail structured failure detail for localized UI presentation
          * @param message diagnostic failure reason
          * @return failed plan
@@ -238,7 +226,6 @@ public final class PluginMarketService implements AutoCloseable {
 
         /**
          * Reports whether dependency resolution succeeded.
-         *
          * @return {@code true} when all required dependencies were resolved without cycles
          */
         public boolean resolved() {
@@ -247,7 +234,6 @@ public final class PluginMarketService implements AutoCloseable {
 
         /**
          * Returns only the auto-resolved prerequisite dependency steps in topological order.
-         *
          * @return immutable list of dependency steps
          */
         public List<InstallPlanStep> dependencySteps() {
@@ -336,7 +322,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Creates a new {@code PluginMarketService} instance.
-     *
      * @param home the home
      * @param client the client
      * @param verifier the verifier
@@ -531,7 +516,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Binds the runtime hot-reload coordinator to apply compatible releases without restarting.
-     *
      * @param coordinator the active hot-reload coordinator
      */
     public void bindHotReloadCoordinator(final PluginHotReloadPort coordinator) {
@@ -540,7 +524,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Overrides the active framework channel supplier used for release filtering.
-     *
      * @param supplier supplier returning the active framework channel
      */
     public void bindChannelSupplier(final Supplier<FrameworkBuildInfo.Channel> supplier) {
@@ -556,7 +539,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Loads the catalog and resolves local state without doing filesystem work on the caller thread.
-     *
      * @param forceRefresh whether force refresh is enabled
      * @return the load snapshot
      */
@@ -566,7 +548,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Refreshes local installation state once, then resolves every row from that immutable snapshot.
-     *
      * @param catalog the catalog
      * @return the snapshot
      */
@@ -592,7 +573,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Reads bundled or remote documentation off the UI thread, only when a plugin is selected.
-     *
      * @param pluginId the plugin id
      * @return the load readme
      */
@@ -602,11 +582,8 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Reads documentation off the UI thread for the given plugin and optional target version.
-     *
-     * <p>Uses the locally installed plugin's bundled README when {@code version} is absent or matches
-     * the installed version, and otherwise fetches and caches the remote versioned Markdown README
-     * from the Plugin Directory over HTTPS.
-     *
+     * Uses the locally installed bundled README when {@code version} is absent or matches installed, else fetches
+     * and caches the remote versioned Markdown README from the Plugin Directory over HTTPS.
      * @param pluginId dotted plugin identifier
      * @param version optional target catalog release version
      * @param locale preferred display locale
@@ -620,7 +597,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Reads documentation off the UI thread for a specific catalog plugin release and generation.
-     *
      * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)
      * @param plugin catalog plugin entry
      * @param release target catalog release
@@ -636,7 +612,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Reads documentation off the UI thread using an explicit catalog generation version for remote lookup.
-     *
      * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)
      * @param pluginId dotted plugin identifier
      * @param version optional target catalog release version
@@ -697,8 +672,8 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Returns the generation version of the most recently loaded verified catalog, or {@code 0} if none is loaded.
-     *
+     * Returns the generation version of the most recently loaded verified catalog, or {@code 0} if none is
+     * loaded.
      * @return verified catalog generation version or {@code 0}
      */
     public long currentCatalogVersion() {
@@ -708,7 +683,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Reads a versioned remote CHANGELOG off the UI thread using the currently loaded catalog generation.
-     *
      * @param pluginId dotted plugin identifier
      * @param version optional target catalog release version
      * @param locale preferred display locale
@@ -721,7 +695,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Reads a versioned remote CHANGELOG off the UI thread for a specific catalog plugin release and generation.
-     *
      * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)
      * @param plugin catalog plugin entry
      * @param release target catalog release
@@ -737,7 +710,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Reads a versioned remote CHANGELOG off the UI thread using an explicit catalog generation version.
-     *
      * @param catalogVersion verified catalog generation number ({@code >= 1} for remote fetch)
      * @param pluginId dotted plugin identifier
      * @param version optional target catalog release version
@@ -795,9 +767,8 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Loads aggregate download and like counts plus desktop-client liked plugin IDs.
-     * Network failures complete exceptionally so callers can keep their last snapshot.
-     *
+     * Loads aggregate download and like counts plus desktop-client liked plugin IDs. Network failures complete
+     * exceptionally so callers can keep their last snapshot.
      * @return the load metrics
      */
     public CompletionStage<PluginMetricsClient.MetricsSnapshot> loadMetrics() {
@@ -812,7 +783,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Toggles like state for one plugin on behalf of the current desktop installation.
-     *
      * @param pluginId the plugin id
      * @return the toggle like
      */
@@ -862,7 +832,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Persists the desired enabled state off the UI thread.
-     *
      * @param pluginId the plugin id
      * @param enabled whether enabled is enabled
      * @return the set enabled
@@ -874,7 +843,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Stages removal off the UI thread.
-     *
      * @param pluginId the plugin id
      * @return the uninstall
      */
@@ -884,9 +852,8 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Loads the verified v2 catalog: first validates cached state if available,
-     * then attempts ETag revalidation over HTTPS. Never yields unverified data.
-     *
+     * Loads the verified v2 catalog: first validates cached state if available, then attempts ETag revalidation
+     * over HTTPS. Never yields unverified data.
      * @param forceRefresh whether force refresh is enabled
      * @return the load catalog
      */
@@ -958,11 +925,7 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Binds the runtime load failures so a plugin that cannot load is reported, not hidden.
-     *
-     * <p>A failed plugin never reaches the loaded list, so without this binding the market
-     * reports it as not installed and offers a fresh install instead of the failure reason.</p>
-     *
+     * Binds runtime load failures so a failed plugin is reported rather than shown as not installed.
      * @param supplier supplier of plugin id to human-readable failure detail
      */
     public void bindLoadFailures(final Supplier<Map<String, String>> supplier) {
@@ -971,7 +934,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Resolves the market status of a catalog plugin against the currently installed runtime plugins.
-     *
      * @param plugin the plugin
      * @return the resolved status
      */
@@ -1128,13 +1090,7 @@ public final class PluginMarketService implements AutoCloseable {
                 .orElse("Release is incompatible");
     }
 
-    /**
-     * Highest catalog release of each plugin whose environment rules pass in this installation.
-     *
-     * <p>A required dependency that is absent locally but installable from the market satisfies
-     * catalog compatibility evaluation so the install planner can automatically include and order
-     * that dependency ahead of the target plugin.</p>
-     */
+    /** Highest active compatible catalog release per plugin, allowing install planning of missing dependencies. */
     private Map<String, PluginVersion> catalogTargets(
             final PluginCatalog catalog, final Optional<String> activeCubism) {
         final FrameworkBuildInfo.Channel activeChannel =
@@ -1152,12 +1108,7 @@ public final class PluginMarketService implements AutoCloseable {
         return targets;
     }
 
-    /**
-     * Resolves plugin versions that will be present once {@code release} installs.
-     *
-     * <p>Installed versions win over catalog targets: a user may keep an older plugin than the
-     * catalog offers, and a required dependency must be judged against what will actually run.</p>
-     */
+    /** Resolves plugin versions present once {@code release} installs, with installed versions overriding catalog. */
     private static Map<String, PluginVersion> postInstallVersions(
             final String ownerId,
             final CatalogRelease release,
@@ -1176,9 +1127,8 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Checks enabled installed plugins off the UI thread for any required dependency range that
-     * would be broken by changing {@code pluginId} to {@code targetVersion}.
-     *
+     * Checks enabled installed plugins off the UI thread for any required dependency range that would be broken
+     * by changing {@code pluginId} to {@code targetVersion}.
      * @param pluginId target plugin identifier
      * @param targetVersion proposed version string
      * @return completion stage yielding human-readable descriptions of affected dependent plugins
@@ -1190,9 +1140,8 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Returns descriptions of currently enabled plugins whose required dependency range on
-     * {@code pluginId} would not be satisfied by {@code targetVersion}.
-     *
+     * Returns descriptions of currently enabled plugins whose required dependency range on {@code pluginId} would
+     * not be satisfied by {@code targetVersion}.
      * @param pluginId target plugin identifier
      * @param targetVersion proposed version string
      * @return immutable list of affected dependent plugin descriptions
@@ -1230,13 +1179,11 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Asynchronously resolves missing or out-of-range {@code required} dependencies for installing
-     * {@code targetRelease} of {@code targetPlugin} using the current verified catalog and local
-     * installation state.
+     * Asynchronously resolves missing or out-of-range {@code required} dependencies for installing {@code
+     * targetRelease} of {@code targetPlugin} using the current verified catalog and local installation state.
      *
      * <p>Runs on the read executor without holding filesystem or journal locks, detects dependency
      * cycles, and returns steps ordered with prerequisites first and {@code targetPlugin} last.</p>
-     *
      * @param targetPlugin target catalog plugin to install or update
      * @param targetRelease target catalog release to install or update
      * @return completion stage yielding the resolved plan or structured compatibility failure
@@ -1447,9 +1394,8 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Downloads, strictly verifies, and installs or updates a catalog release.
-     * Uses hot-load/hot-reload where safe, and falls back to staging otherwise.
-     *
+     * Downloads, strictly verifies, and installs or updates a catalog release. Uses hot-load/hot-reload where
+     * safe, and falls back to staging otherwise.
      * @param plugin the plugin
      * @param release the release
      * @return the install or update
@@ -1460,7 +1406,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Installs with download progress and cancellation admitted until the file/journal commit begins.
-     *
      * @param plugin the plugin
      * @param release the release
      * @param control the control
@@ -1476,9 +1421,8 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     /**
-     * Installs, updates, or (when {@code allowDowngrade} is {@code true}) rolls back a catalog release
-     * with download progress and cancellation admitted until the file/journal commit begins.
-     *
+     * Installs, updates, or (when {@code allowDowngrade} is {@code true}) rolls back a catalog release with
+     * download progress and cancellation admitted until the file/journal commit begins.
      * @param plugin verified catalog plugin entry
      * @param release target compatible release from the verified catalog
      * @param control download cancellation control
@@ -1756,7 +1700,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Resolves localized name and summary for the specified catalog plugin using the given display locale.
-     *
      * @param plugin the plugin
      * @param locale the locale
      * @return the localize plugin
@@ -1788,7 +1731,6 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Localized name and summary for presentation in the market UI.
-     *
      * @param name localized display name
      * @param summary localized summary description
      */

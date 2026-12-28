@@ -33,12 +33,25 @@ public final class MarketTableSupport {
 
     /** Base table model for the Plugin Market catalog table. */
     public abstract static class MarketTableModelBase extends AbstractTableModel {
+        /** Localization helper for column headers and labels. */
         private final PluginLocalization i18n;
+
+        /** Active UI locale used for catalog localization. */
         private final Locale currentLocale;
+
+        /** Function mapping a category slug to its localized display name. */
         private final Function<String, String> localizeCategory;
+
+        /** Function formatting a plugin market status for display. */
         private final Function<PluginMarketStatus, String> formatStatusText;
+
+        /** Localized column header labels. */
         private final String[] columns;
+
+        /** Catalog plugin rows currently displayed in the table. */
         private List<CatalogPlugin> pluginRows = List.of();
+
+        /** Corresponding market status rows for each catalog plugin. */
         private List<PluginMarketStatus> statusRows = List.of();
 
         /**
@@ -151,7 +164,10 @@ public final class MarketTableSupport {
 
     /** Table cell renderer that tints the status column according to each plugin's {@link StatusType}. */
     public static final class StatusCellRenderer extends DefaultTableCellRenderer {
+        /** Lookup mapping a model row index to its market status. */
         private final IntFunction<PluginMarketStatus> statusLookup;
+
+        /** Resolver mapping a status type and component to a foreground color. */
         private final BiFunction<StatusType, Component, Color> statusForeground;
 
         /**
