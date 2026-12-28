@@ -2,7 +2,6 @@ package dev.turboism.plugin.mcp.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import dev.turboism.sdk.cubism.model.TexturePixels;
@@ -484,26 +483,26 @@ final class McpWeightOverlayRendererTest {
                 true,
                 McpWeightOverlayRenderer.WeightOverlayConfig.defaults());
 
-        final McpRequestRegistry registry = new McpRequestRegistry();
-        try (McpRequestRegistry.Scope ignored = registry.enter("session-weight-cancel", "req-1")) {
-            registry.cancel("session-weight-cancel", "req-1");
-            assertThrows(
-                    CancellationException.class,
-                    () -> McpMeshRasterizer.rasterizeFullModelInspect(
-                            List.of(mesh),
-                            List.of(),
-                            Map.of(),
-                            List.of(),
-                            new McpMeshRasterizer.ModelRoi(-1.0, -1.0, 1.0, 1.0),
-                            0.0,
-                            64,
-                            64,
-                            64,
-                            0,
-                            overlays,
-                            null,
-                            snapshot));
-        }
+        final Runnable canceled = () -> {
+            throw new CancellationException("test canceled");
+        };
+        assertThrows(
+                CancellationException.class,
+                () -> McpMeshRasterizer.rasterizeFullModelInspect(
+                        List.of(mesh),
+                        List.of(),
+                        Map.of(),
+                        List.of(),
+                        new McpMeshRasterizer.ModelRoi(-1.0, -1.0, 1.0, 1.0),
+                        0.0,
+                        64,
+                        64,
+                        64,
+                        0,
+                        overlays,
+                        null,
+                        snapshot,
+                        canceled));
     }
 
     private static McpMeshRasterizer.InspectMesh quadMesh(

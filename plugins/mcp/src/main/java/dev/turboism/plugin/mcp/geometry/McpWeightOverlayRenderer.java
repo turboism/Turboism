@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.geometry;
 
-import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -77,6 +76,12 @@ public final class McpWeightOverlayRenderer {
     };
 
     private McpWeightOverlayRenderer() {}
+
+    private static void checkCancelled(final Runnable cancellationCheck) {
+        if (cancellationCheck != null) {
+            cancellationCheck.run();
+        }
+    }
 
     /**
      * Configuration for weight heatmap and vertex pie overlays.
@@ -488,7 +493,8 @@ public final class McpWeightOverlayRenderer {
             final List<McpMeshRasterizer.ProjectedInspectMesh> projectedMeshes,
             final WeightSnapshot snapshot,
             final WeightOverlayConfig rawConfig,
-            final boolean targetOnly) {
+            final boolean targetOnly,
+            final Runnable cancellationCheck) {
         final WeightOverlayConfig config = rawConfig == null ? WeightOverlayConfig.defaults() : rawConfig;
         final String effectiveMode = config.effectiveMode();
         final String providerVersion = snapshot == null ? null : snapshot.providerVersion();
@@ -531,7 +537,7 @@ public final class McpWeightOverlayRenderer {
         int seamBindingCount = 0;
 
         for (GlueWeightRecord glue : snapshot.glues()) {
-            McpRequestRegistry.throwIfCancelled();
+            checkCancelled(cancellationCheck);
             if (!glueFilter.isEmpty() && !glueFilter.contains(glue.id())) {
                 continue;
             }
@@ -578,7 +584,7 @@ public final class McpWeightOverlayRenderer {
                 int bindingIdx = 0;
                 for (GlueVertexBinding b : glue.bindings()) {
                     if ((bindingIdx++ & 255) == 0) {
-                        McpRequestRegistry.throwIfCancelled();
+                        checkCancelled(cancellationCheck);
                     }
                     final double wA = clamp01(b.weightA() * intensityScale);
                     final double wB = clamp01(b.weightB() * intensityScale);
@@ -653,7 +659,7 @@ public final class McpWeightOverlayRenderer {
                 int bindingIdx = 0;
                 for (GlueVertexBinding b : glue.bindings()) {
                     if ((bindingIdx++ & 255) == 0) {
-                        McpRequestRegistry.throwIfCancelled();
+                        checkCancelled(cancellationCheck);
                     }
                     final double wA = clamp01(b.weightA() * intensityScale);
                     final double wB = clamp01(b.weightB() * intensityScale);
@@ -711,10 +717,10 @@ public final class McpWeightOverlayRenderer {
         final double minThreshold = config.minWeight();
 
         for (MeshVertexWeights mw : weightsByMesh.values()) {
-            McpRequestRegistry.throwIfCancelled();
+            checkCancelled(cancellationCheck);
             for (int v = 0; v < mw.vertexCount; v++) {
                 if ((v & 1023) == 0) {
-                    McpRequestRegistry.throwIfCancelled();
+                    checkCancelled(cancellationCheck);
                 }
                 final Map<Integer, Double> vw = mw.weightsAt(v);
                 if (vw == null || vw.isEmpty()) {
@@ -773,7 +779,8 @@ public final class McpWeightOverlayRenderer {
             final BufferedImage image,
             final List<McpMeshRasterizer.ProjectedInspectMesh> meshes,
             final PreparedWeights prepared,
-            final boolean targetOnly) {
+            final boolean targetOnly,
+            final Runnable cancellationCheck) {
         if (prepared.palette.isEmpty() || prepared.positiveVertexCount == 0) {
             return;
         }
@@ -805,7 +812,7 @@ public final class McpWeightOverlayRenderer {
         }
 
         for (McpMeshRasterizer.ProjectedInspectMesh pm : meshes) {
-            McpRequestRegistry.throwIfCancelled();
+            checkCancelled(cancellationCheck);
             if (shadedPixels >= pixelBudget) {
                 break;
             }
@@ -829,7 +836,7 @@ public final class McpWeightOverlayRenderer {
 
             for (int v = 0; v < vCount; v++) {
                 if ((v & 1023) == 0) {
-                    McpRequestRegistry.throwIfCancelled();
+                    checkCancelled(cancellationCheck);
                 }
                 final Map<Integer, Double> vw = mw.weightsAt(v);
                 if (vw == null || vw.isEmpty()) {
@@ -864,7 +871,7 @@ public final class McpWeightOverlayRenderer {
             int triCount = 0;
             for (int t = 0; t + 2 < indices.length && shadedPixels < pixelBudget; t += 3) {
                 if ((triCount++ & 63) == 0) {
-                    McpRequestRegistry.throwIfCancelled();
+                    checkCancelled(cancellationCheck);
                 }
                 final int i0 = indices[t];
                 final int i1 = indices[t + 1];
@@ -906,7 +913,7 @@ public final class McpWeightOverlayRenderer {
 
                 for (int py = minPy; py <= maxPy && shadedPixels < pixelBudget; py++) {
                     if ((py & 15) == 0) {
-                        McpRequestRegistry.throwIfCancelled();
+                        checkCancelled(cancellationCheck);
                     }
                     final double sampleY = py + 0.5;
                     final int rowOffset = py * width;
@@ -968,7 +975,8 @@ public final class McpWeightOverlayRenderer {
             final BufferedImage image,
             final List<McpMeshRasterizer.ProjectedInspectMesh> meshes,
             final PreparedWeights prepared,
-            final boolean targetOnly) {
+            final boolean targetOnly,
+            final Runnable cancellationCheck) {
         if (prepared.palette.isEmpty() || prepared.positiveVertexCount == 0) {
             prepared.renderedPieCount = 0;
             return;
@@ -983,7 +991,7 @@ public final class McpWeightOverlayRenderer {
         // Collect all in-viewport candidate vertices deterministically before applying stride/budget.
         final List<PieCandidate> candidates = new ArrayList<>();
         for (McpMeshRasterizer.ProjectedInspectMesh pm : meshes) {
-            McpRequestRegistry.throwIfCancelled();
+            checkCancelled(cancellationCheck);
             if (targetOnly && !pm.mesh().isTarget()) {
                 continue;
             }
@@ -996,7 +1004,7 @@ public final class McpWeightOverlayRenderer {
             final double[] sy = pm.sy();
             for (int v = 0; v < pm.vertexCount(); v++) {
                 if ((v & 1023) == 0) {
-                    McpRequestRegistry.throwIfCancelled();
+                    checkCancelled(cancellationCheck);
                 }
                 final double vx = sx[v];
                 final double vy = sy[v];
@@ -1048,7 +1056,7 @@ public final class McpWeightOverlayRenderer {
             final BasicStroke outlineStroke = new BasicStroke(PIE_OUTLINE_STROKE);
             for (int idx = 0; idx < candidates.size() && drawn < maxPies; idx += effectiveStride) {
                 if ((drawn & 63) == 0) {
-                    McpRequestRegistry.throwIfCancelled();
+                    checkCancelled(cancellationCheck);
                 }
                 final PieCandidate c = candidates.get(idx);
                 final double x = c.vx - radius;

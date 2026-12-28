@@ -15,6 +15,7 @@ import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -1116,7 +1117,8 @@ public final class McpVisualInspectDomain {
                     request.padding(),
                     request.overlays(),
                     request.pixelDiagnostics(),
-                    snapshot.weightSnapshot());
+                    snapshot.weightSnapshot(),
+                    McpRequestRegistry::throwIfCancelled);
             final BufferedImage image = result.image();
             final int outWidth = image.getWidth();
             final int outHeight = image.getHeight();

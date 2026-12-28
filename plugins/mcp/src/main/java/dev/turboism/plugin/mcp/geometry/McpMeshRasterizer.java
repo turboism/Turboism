@@ -1416,6 +1416,58 @@ public final class McpMeshRasterizer {
             final InspectOverlays overlays,
             final McpPixelDiagnostics.Request pixelDiagnostics,
             final McpWeightOverlayRenderer.WeightSnapshot weightSnapshot) {
+        return rasterizeFullModelInspect(
+                meshes,
+                artPaths,
+                extraMaskMeshes,
+                deformers,
+                explicitRoi,
+                paddingModel,
+                explicitWidth,
+                explicitHeight,
+                maxDimension,
+                paddingPx,
+                overlays,
+                pixelDiagnostics,
+                weightSnapshot,
+                null);
+    }
+
+    /**
+     * Rasterizes full-model inspection output with optional weight overlay snapshot and periodic
+     * cancellation callback.
+     *
+     * @param meshes meshes to render
+     * @param artPaths art paths to render
+     * @param extraMaskMeshes off-target mask meshes needed for clipping
+     * @param deformers deformer overlay nodes
+     * @param explicitRoi optional explicit model-space ROI
+     * @param paddingModel model-space padding around auto-framed bounds
+     * @param explicitWidth optional explicit output image width in pixels
+     * @param explicitHeight optional explicit output image height in pixels
+     * @param maxDimension maximum output image dimension in pixels
+     * @param paddingPx pixel padding around the framed view
+     * @param overlays diagnostic overlay flags
+     * @param pixelDiagnostics optional same-frame pixel diagnostics request
+     * @param weightSnapshot optional immutable EDT snapshot of Glue weight bindings
+     * @param cancellationCheck optional periodic cancellation callback invoked during long loops
+     * @return the rasterized inspection result
+     */
+    public static InspectResult rasterizeFullModelInspect(
+            final List<InspectMesh> meshes,
+            final List<RenderArtPath> artPaths,
+            final Map<String, RenderMesh> extraMaskMeshes,
+            final List<DeformerOverlayNode> deformers,
+            final ModelRoi explicitRoi,
+            final double paddingModel,
+            final Integer explicitWidth,
+            final Integer explicitHeight,
+            final int maxDimension,
+            final int paddingPx,
+            final InspectOverlays overlays,
+            final McpPixelDiagnostics.Request pixelDiagnostics,
+            final McpWeightOverlayRenderer.WeightSnapshot weightSnapshot,
+            final Runnable cancellationCheck) {
         final boolean hasTargets = meshes.stream().anyMatch(InspectMesh::isTarget)
                 || deformers.stream().anyMatch(DeformerOverlayNode::isTarget);
         final ModelRoi baseRoi;
@@ -1677,11 +1729,15 @@ public final class McpMeshRasterizer {
 
         final McpWeightOverlayRenderer.PreparedWeights preparedWeights = overlays.hasWeightOverlays()
                 ? McpWeightOverlayRenderer.prepare(
-                        projectedMeshes, weightSnapshot, overlays.weights(), hasTargets && overlays.targetOnly())
+                        projectedMeshes,
+                        weightSnapshot,
+                        overlays.weights(),
+                        hasTargets && overlays.targetOnly(),
+                        cancellationCheck)
                 : null;
         if (preparedWeights != null && overlays.weightHeatmap()) {
             McpWeightOverlayRenderer.drawWeightHeatmap(
-                    out, projectedMeshes, preparedWeights, hasTargets && overlays.targetOnly());
+                    out, projectedMeshes, preparedWeights, hasTargets && overlays.targetOnly(), cancellationCheck);
         }
         StrainSummary strainSummary = null;
         if (overlays.strain()) {
@@ -1696,7 +1752,7 @@ public final class McpMeshRasterizer {
         }
         if (preparedWeights != null && overlays.weightPies()) {
             McpWeightOverlayRenderer.drawWeightPies(
-                    out, projectedMeshes, preparedWeights, hasTargets && overlays.targetOnly());
+                    out, projectedMeshes, preparedWeights, hasTargets && overlays.targetOnly(), cancellationCheck);
         }
         if (overlays.bounds()) {
             drawBoundsOverlay(out, renderedInfos);
