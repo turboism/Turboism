@@ -91,7 +91,20 @@ public final class McpStdioBridge {
      * @return the result
      */
     public static Optional<McpStdioLaunch> launch(final Path stateDir, final PluginLogger logger) {
-        return launch(stateDir, logger, javaLauncher(), codeSource());
+        return launch(stateDir, null, logger, javaLauncher(), codeSource());
+    }
+
+    /**
+     * Computes the stdio launch descriptor pinned to a specific MCP server instance.
+     *
+     * @param stateDir the state dir
+     * @param instanceId the owning MCP instance identifier (may be {@code null} for unpinned launch)
+     * @param logger the logger
+     * @return the result
+     */
+    public static Optional<McpStdioLaunch> launch(
+            final Path stateDir, final String instanceId, final PluginLogger logger) {
+        return launch(stateDir, instanceId, logger, javaLauncher(), codeSource());
     }
 
     /**
@@ -105,9 +118,28 @@ public final class McpStdioBridge {
      */
     public static Optional<McpStdioLaunch> launch(
             final Path stateDir, final PluginLogger logger, final Path launcher, final Path codeSource) {
+        return launch(stateDir, null, logger, launcher, codeSource);
+    }
+
+    /**
+     * Launch seam with optional instance pinning for deterministic tests.
+     *
+     * @param stateDir the state dir
+     * @param instanceId optional owning instance identifier
+     * @param logger the logger
+     * @param launcher the launcher
+     * @param codeSource the code source
+     * @return the result
+     */
+    public static Optional<McpStdioLaunch> launch(
+            final Path stateDir,
+            final String instanceId,
+            final PluginLogger logger,
+            final Path launcher,
+            final Path codeSource) {
         Objects.requireNonNull(logger, "logger");
         final Optional<McpStdioLaunch> descriptor =
-                launchDescriptor(launcher, codeSource, Objects.requireNonNull(stateDir, "stateDir"));
+                launchDescriptor(launcher, codeSource, Objects.requireNonNull(stateDir, "stateDir"), instanceId);
         if (descriptor.isEmpty()) {
             logger.warn("MCP stdio launch unavailable");
         }
@@ -119,6 +151,11 @@ public final class McpStdioBridge {
      * unless the launcher is a regular file and the code source is a regular file or directory.
      */
     static Optional<McpStdioLaunch> launchDescriptor(final Path launcher, final Path codeSource, final Path stateDir) {
+        return launchDescriptor(launcher, codeSource, stateDir, null);
+    }
+
+    static Optional<McpStdioLaunch> launchDescriptor(
+            final Path launcher, final Path codeSource, final Path stateDir, final String instanceId) {
         if (launcher == null || codeSource == null) {
             return Optional.empty();
         }
@@ -129,13 +166,21 @@ public final class McpStdioBridge {
                 && !Files.isDirectory(codeSource, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
-        return Optional.of(new McpStdioLaunch(
-                launcher.toAbsolutePath().normalize().toString(),
-                List.of(
+        final List<String> args = instanceId != null && !instanceId.isBlank()
+                ? List.of(
                         "-cp",
                         codeSource.toAbsolutePath().normalize().toString(),
                         MAIN_CLASS,
-                        stateDir.toAbsolutePath().normalize().toString())));
+                        stateDir.toAbsolutePath().normalize().toString(),
+                        "--instance",
+                        instanceId)
+                : List.of(
+                        "-cp",
+                        codeSource.toAbsolutePath().normalize().toString(),
+                        MAIN_CLASS,
+                        stateDir.toAbsolutePath().normalize().toString());
+        return Optional.of(
+                new McpStdioLaunch(launcher.toAbsolutePath().normalize().toString(), args));
     }
 
     private static Path javaLauncher() {
