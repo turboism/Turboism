@@ -147,28 +147,6 @@ public final class AcpProcessTransport implements AcpTransport {
         return dev.turboism.plugin.acp.support.WindowsCommandShim.wrap(argv, operatingSystem);
     }
 
-    private static boolean tracksWindowsShim(final String operatingSystem) {
-        return Objects.requireNonNullElse(operatingSystem, "")
-                .toLowerCase(Locale.ROOT)
-                .startsWith("windows");
-    }
-
-    private static String cmdQuoted(final String argument) {
-        if (argument.chars()
-                .anyMatch(value -> value < 0x20
-                        || value == '"'
-                        || value == '%'
-                        || value == '!'
-                        || value == '|'
-                        || value == '<'
-                        || value == '>'
-                        || value == '&'
-                        || value == '^')) {
-            throw new IllegalArgumentException("agent command element cannot be passed through a Windows shell shim");
-        }
-        return "\"" + argument + "\"";
-    }
-
     static boolean validationJavaBridge(final AgentLaunchSpec launch) {
         return Boolean.getBoolean("turboism.acp.validation.bridge")
                 && launch.executable().toLowerCase(Locale.ROOT).endsWith("java.exe");

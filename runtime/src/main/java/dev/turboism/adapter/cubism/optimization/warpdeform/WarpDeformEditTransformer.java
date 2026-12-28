@@ -299,8 +299,9 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 }
             }
             specs.put(owner, ownerMethods);
+            final ReviewedMethodShape.ClassShapes ownerShapes = ReviewedMethodShape.inspectClass(refBytes, owner);
             for (final MethodSpec spec : ownerMethods) {
-                final List<String> shape = ReviewedMethodShape.read(refBytes, owner, spec.name(), spec.descriptor());
+                final List<String> shape = ownerShapes.read(spec.name(), spec.descriptor());
                 if (shape == null) {
                     throw new IllegalArgumentException(
                             "reviewed method absent: " + owner + "." + spec.name() + spec.descriptor());
@@ -505,11 +506,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 failure = "warp-deform-edit class source mismatch for " + name;
                 return null;
             }
+            final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(bytes, name);
             for (final MethodSpec spec : expectedMethods) {
                 final MethodKey key = new MethodKey(name, spec.name(), spec.descriptor());
                 final List<String> expectedShape = referenceShapes.get(key);
-                final List<String> observedShape =
-                        ReviewedMethodShape.read(bytes, name, spec.name(), spec.descriptor());
+                final List<String> observedShape = observedShapes.read(spec.name(), spec.descriptor());
                 if (expectedShape == null || !expectedShape.equals(observedShape)) {
                     failure = "warp-deform-edit method shape mismatch: " + name + "." + spec.name() + spec.descriptor();
                     return null;

@@ -63,8 +63,6 @@ final class PsdClipMaskImportRunner implements AutoCloseable {
 
         final PsdClipMaskImportProgress progress = createProgress();
         activeProgress.set(progress);
-        progress.preparing();
-        progress.show();
         try {
             executor.execute(() -> runImport(progress));
             return true;
@@ -148,6 +146,11 @@ final class PsdClipMaskImportRunner implements AutoCloseable {
             @Override
             public void show() {
                 safely(delegate::show);
+            }
+
+            @Override
+            public void hide() {
+                safely(delegate::hide);
             }
 
             @Override

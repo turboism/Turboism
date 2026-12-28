@@ -954,10 +954,27 @@ def check_host_table_jar_verification_gate(
     assert "workflow_call" in reusable_on, (
         "host-table-jar-verification.yml must be a workflow_call reusable workflow"
     )
+    assert "workflow_dispatch" in reusable_on, (
+        "host-table-jar-verification.yml must expose an event-driven manual workflow_dispatch dry-run trigger"
+    )
+    assert "schedule" not in reusable_on, (
+        "host-table-jar-verification.yml must remain strictly event-driven with no schedule/cron polling"
+    )
+    assert reusable_workflow.get("permissions") == {"contents": "read"}, (
+        "host-table-jar-verification.yml must keep minimal contents: read permissions"
+    )
     reusable_inputs = (reusable_on["workflow_call"] or {}).get("inputs") or {}
     require_token_input = reusable_inputs.get("require_token") or {}
     assert require_token_input.get("default") is True, (
         "host-table-jar-verification.yml must default require_token to true (fail-closed)"
+    )
+    dispatch_inputs = (reusable_on["workflow_dispatch"] or {}).get("inputs") or {}
+    dispatch_require_token = dispatch_inputs.get("require_token") or {}
+    assert dispatch_require_token.get("default") is True, (
+        "host-table-jar-verification.yml workflow_dispatch must default require_token to true"
+    )
+    assert "source_sha" not in dispatch_inputs, (
+        "host-table-jar-verification.yml workflow_dispatch must bind source_sha to github.sha without arbitrary override"
     )
     reusable_job = reusable_workflow["jobs"].get("verify-host-tables")
     assert reusable_job is not None, (
@@ -970,6 +987,12 @@ def check_host_table_jar_verification_gate(
     assert "inputs.source_sha == github.sha" in reusable_if, (
         "host-table-jar-verification.yml must bind inputs.source_sha to github.sha"
     )
+    assert "github.event_name == 'workflow_dispatch'" in reusable_if, (
+        "host-table-jar-verification.yml must gate manual workflow_dispatch runs explicitly"
+    )
+    assert "github.ref == 'refs/heads/main'" in reusable_if, (
+        "host-table-jar-verification.yml workflow_dispatch must be restricted to refs/heads/main"
+    )
     reusable_runs = job_runs(reusable_job)
     for marker in (
         "verifyReviewedCubismArtifacts",
@@ -979,6 +1002,22 @@ def check_host_table_jar_verification_gate(
         assert marker in reusable_runs, f"host-table-jar-verification.yml lost {marker}"
     assert "exit 1" in reusable_runs and "REQUIRE_TOKEN" in reusable_runs, (
         "host-table-jar-verification.yml must fail closed when require_token is true and token is missing"
+    )
+    for summary_marker in (
+        "GITHUB_STEP_SUMMARY",
+        "CUBISM_HOST_ARTIFACTS_TOKEN",
+        "turboism/cubism-host-artifacts",
+        "contents: read",
+        "gh workflow run host-table-jar-verification.yml --repo turboism/Turboism --ref main",
+    ):
+        assert summary_marker in reusable_runs, (
+            f"host-table-jar-verification.yml step summary guidance lost {summary_marker}"
+        )
+    assert 'test "$SOURCE_SHA" = "$GITHUB_SHA"' in reusable_runs, (
+        "host-table-jar-verification.yml must verify SOURCE_SHA matches GITHUB_SHA"
+    )
+    assert 'test "$(git rev-parse HEAD)" = "$SOURCE_SHA"' in reusable_runs, (
+        "host-table-jar-verification.yml must verify checked-out HEAD matches SOURCE_SHA"
     )
     assert any(
         step.get("uses", "").startswith("actions/checkout@")

@@ -12,14 +12,15 @@ import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
-import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.function.Supplier;
 
 /** Unified read-only geometry, warp-fold, and keyform-continuity validator across live model objects. */
@@ -86,10 +88,9 @@ public final class McpValidationDomain {
     public McpToolCatalog tools() {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
+        return McpToolCatalog.of(List.of(McpRegisteredTool.typedUiSnapshot(
                 definition(),
                 McpOperationEffect.READ,
-                McpExecutionAffinity.UI_THREAD,
                 true,
                 McpVersionSupport.exact(
                         "cubism.editor-model.objects.read",
@@ -103,36 +104,85 @@ public final class McpValidationDomain {
                                         versions,
                                         "Direct geometry, warp Jacobian, and keyform continuity checks on active model objects."))),
                 execution,
-                this::check)));
+                this::prepareCheck,
+                this::snapshotCheck,
+                this::computeCheck)));
     }
 
-    private Map<String, Object> check(final Map<String, Object> args) {
+    private McpRegisteredTool.PrepareResult<PreparedCheck> prepareCheck(final Map<String, Object> args) {
         try {
-            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            final CubismModel model = active.model();
             final String kind =
                     args.containsKey("kind") ? McpDomainSupport.text(args.get("kind"), 32) : "warp_deformer";
             if (!KINDS.contains(kind)) {
                 throw new IllegalArgumentException("kind must be art_mesh, warp_deformer, or rotation_deformer");
             }
-            final Set<String> checks = parseChecks(args.get("checks"), kind);
+            final List<String> checks = List.copyOf(parseChecks(args.get("checks"), kind));
             final McpUvAlphaCoverage.Thresholds uvThresholds =
                     McpUvAlphaCoverage.Thresholds.parse(args.get("textureCoverageThresholds"));
             final int maxFindings = args.containsKey("maxFindings")
                     ? Math.max(1, Math.min(MAX_FINDINGS_LIMIT, ((Number) args.get("maxFindings")).intValue()))
                     : DEFAULT_MAX_FINDINGS;
-            final List<String> objectIds = resolveObjectIds(model, kind, args);
-            final McpTexturePixelBatch pixelBatch = "art_mesh".equals(kind) && checks.contains(CHECK_TEXTURE_COVERAGE)
-                    ? new McpTexturePixelBatch(model)
-                    : null;
-            final long[] remainingPixelTestBudget = {McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET};
+            final List<String> explicitObjectIds;
+            final boolean all;
+            if (args.containsKey("objectIds")) {
+                if (!(args.get("objectIds") instanceof List<?> raw) || raw.isEmpty() || raw.size() > MAX_OBJECTS) {
+                    throw new IllegalArgumentException("objectIds must contain 1.." + MAX_OBJECTS + " IDs");
+                }
+                explicitObjectIds = raw.stream()
+                        .map(v -> McpDomainSupport.text(v, 256))
+                        .distinct()
+                        .toList();
+                all = false;
+            } else if (Boolean.TRUE.equals(args.get("all"))) {
+                explicitObjectIds = List.of();
+                all = true;
+            } else {
+                throw new IllegalArgumentException("Specify objectIds or all=true");
+            }
+            return new McpRegisteredTool.PrepareResult.Ready<>(
+                    new PreparedCheck(kind, checks, uvThresholds, maxFindings, explicitObjectIds, all));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(failureEnvelope(failure));
+        }
+    }
 
-            final List<Map<String, Object>> results = new ArrayList<>();
+    private CheckSnapshot snapshotCheck(final PreparedCheck prepared) {
+        try {
+            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
+            final CubismModel model = active.model();
+            final List<String> objectIds =
+                    prepared.all() ? resolveAllObjectIds(model, prepared.kind()) : prepared.explicitObjectIds();
+            final McpTexturePixelBatch pixelBatch =
+                    "art_mesh".equals(prepared.kind()) && prepared.checks().contains(CHECK_TEXTURE_COVERAGE)
+                            ? new McpTexturePixelBatch(model)
+                            : null;
+            final List<ObjectSnapshot> objects = new ArrayList<>(objectIds.size());
+            for (String objectId : objectIds) {
+                objects.add(captureOne(model, prepared.kind(), objectId, prepared.checks(), pixelBatch));
+            }
+            return new CheckSnapshot(prepared, active.binding(), List.copyOf(objects), null);
+        } catch (RuntimeException failure) {
+            return new CheckSnapshot(prepared, null, List.of(), failure);
+        }
+    }
+
+    private Map<String, Object> computeCheck(final CheckSnapshot snapshot) {
+        if (snapshot.failure() != null) {
+            if (snapshot.failure() instanceof CancellationException cancelled) {
+                throw cancelled;
+            }
+            return failureEnvelope(snapshot.failure());
+        }
+        try {
+            final PreparedCheck prepared = snapshot.prepared();
+            final long[] remainingPixelTestBudget = {McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET};
+            final List<Map<String, Object>> results =
+                    new ArrayList<>(snapshot.objects().size());
             int totalFindings = 0;
             boolean anyIncomplete = false;
-            for (String objectId : objectIds) {
-                final Map<String, Object> row = validateOne(
-                        model, kind, objectId, checks, maxFindings, pixelBatch, uvThresholds, remainingPixelTestBudget);
+            for (ObjectSnapshot object : snapshot.objects()) {
+                McpRequestRegistry.throwIfCancelled();
+                final Map<String, Object> row = computeOne(object, prepared, remainingPixelTestBudget);
                 totalFindings += ((Number) row.get("findingCount")).intValue();
                 if ("INCOMPLETE".equals(row.get("verdict"))) {
                     anyIncomplete = true;
@@ -142,9 +192,9 @@ public final class McpValidationDomain {
             final String verdict = anyIncomplete ? "INCOMPLETE" : totalFindings == 0 ? "PASS" : "FINDINGS";
             final Map<String, Object> response = linked(
                     entry("ok", true),
-                    entry("state", active.binding()),
-                    entry("kind", kind),
-                    entry("checks", List.copyOf(checks)),
+                    entry("state", snapshot.binding()),
+                    entry("kind", prepared.kind()),
+                    entry("checks", prepared.checks()),
                     entry("checkedCount", results.size()),
                     entry("totalFindings", totalFindings),
                     entry("verdict", verdict),
@@ -156,32 +206,31 @@ public final class McpValidationDomain {
                         entry("message", "Validation response exceeded 240 KiB byte budget")));
             }
             return envelope(response);
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (RuntimeException failure) {
-            final String code = failure instanceof McpStoredAuthoringDomain.NoModel
-                    ? "NO_ACTIVE_MODEL"
-                    : failure instanceof NoSuchElementException
-                            ? "NOT_FOUND"
-                            : failure instanceof IllegalArgumentException ? "INVALID_ARGUMENT" : "VALIDATION_FAILED";
-            return envelope(linked(
-                    entry("ok", false),
-                    entry("error", code),
-                    entry("message", failure.getMessage() == null ? code : failure.getMessage())));
+            return failureEnvelope(failure);
         }
     }
 
-    private static Map<String, Object> validateOne(
+    private static Map<String, Object> failureEnvelope(final RuntimeException failure) {
+        final String code = failure instanceof McpStoredAuthoringDomain.NoModel
+                ? "NO_ACTIVE_MODEL"
+                : failure instanceof NoSuchElementException
+                        ? "NOT_FOUND"
+                        : failure instanceof IllegalArgumentException ? "INVALID_ARGUMENT" : "VALIDATION_FAILED";
+        return envelope(linked(
+                entry("ok", false),
+                entry("error", code),
+                entry("message", failure.getMessage() == null ? code : failure.getMessage())));
+    }
+
+    private static ObjectSnapshot captureOne(
             final CubismModel model,
             final String kind,
             final String objectId,
-            final Set<String> checks,
-            final int maxFindings,
-            final McpTexturePixelBatch pixelBatch,
-            final McpUvAlphaCoverage.Thresholds uvThresholds,
-            final long[] remainingPixelTestBudget) {
-        final List<Map<String, Object>> findings = new ArrayList<>();
-        long findingCount = 0;
-        String error = null;
-        McpUvAlphaCoverage.Report coverageReport = null;
+            final List<String> checks,
+            final McpTexturePixelBatch pixelBatch) {
         try {
             if ("warp_deformer".equals(kind)) {
                 final Deformer deformer = model.deformers().find(new DeformerId(objectId));
@@ -189,90 +238,126 @@ public final class McpValidationDomain {
                     throw new IllegalArgumentException("Not a WarpDeformer: " + objectId);
                 }
                 final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
-                if (checks.contains(CHECK_WARP) && !snap.axes().isEmpty()) {
-                    final String defaultGuid = defaultWarpFormGuid(snap);
-                    final List<String> targets = snap.forms().stream()
-                            .map(WarpAuthoringSnapshot.Form::formGuid)
-                            .filter(g -> !g.equals(defaultGuid))
-                            .limit(MAX_FORMS_PER_OBJECT)
-                            .toList();
-                    if (defaultGuid != null && !targets.isEmpty()) {
-                        final var report =
-                                McpWarpQuality.analyze(snap, defaultGuid, targets, DEFAULT_MIN_JACOBIAN, maxFindings);
-                        findingCount += report.findingCount();
-                        appendFindings(findings, CHECK_WARP, report.findings(), maxFindings);
-                    }
-                }
-                if (checks.contains(CHECK_CONTINUITY) && !snap.axes().isEmpty()) {
-                    final var report = McpKeyformContinuity.analyze(
-                            snap,
-                            new McpKeyformContinuity.Thresholds(
-                                    DEFAULT_MAX_POS_SLOPE, DEFAULT_MAX_ANGLE_SLOPE, DEFAULT_MAX_SCALE_SLOPE),
-                            maxFindings);
-                    findingCount += report.findingCount();
-                    appendFindings(findings, CHECK_CONTINUITY, report.findings(), maxFindings);
-                }
-                if (checks.contains(CHECK_CONTAINMENT)) {
-                    final var containment = warp.validateContainment();
-                    final var containmentFindings = McpWarpQuality.projectContainmentFindings(containment);
-                    findingCount += containmentFindings.size();
-                    appendFindings(findings, CHECK_CONTAINMENT, containmentFindings, maxFindings);
-                }
-            } else if ("art_mesh".equals(kind)) {
+                final DeformerContainmentReport containment =
+                        checks.contains(CHECK_CONTAINMENT) ? warp.validateContainment() : null;
+                return new ObjectSnapshot.Warp(objectId, snap, containment);
+            }
+            if ("art_mesh".equals(kind)) {
                 final Drawable drawable = model.drawables().find(new ArtMeshId(objectId));
                 final ArtMeshAuthoringSnapshot snap = drawable.authoringSnapshot();
-                if (checks.contains(CHECK_GEOMETRY)) {
-                    final var thresholds = new McpGeometryQuality.Thresholds(
-                            DEFAULT_MIN_AREA_RATIO,
-                            DEFAULT_MAX_EDGE_STRETCH,
-                            DEFAULT_MIN_EDGE_COMPRESSION,
-                            DEFAULT_MAX_ASPECT_RATIO);
-                    final var report = McpGeometryQuality.analyze(snap, true, null, List.of(), thresholds, maxFindings);
-                    findingCount += report.findingCount();
-                    appendFindings(findings, CHECK_GEOMETRY, report.findings(), maxFindings);
-                }
-                if (checks.contains(CHECK_CONTINUITY) && !snap.axes().isEmpty()) {
-                    final var report = McpKeyformContinuity.analyze(
-                            snap,
-                            new McpKeyformContinuity.Thresholds(
-                                    DEFAULT_MAX_POS_SLOPE, DEFAULT_MAX_ANGLE_SLOPE, DEFAULT_MAX_SCALE_SLOPE),
-                            maxFindings);
-                    findingCount += report.findingCount();
-                    appendFindings(findings, CHECK_CONTINUITY, report.findings(), maxFindings);
-                }
-                if (checks.contains(CHECK_TEXTURE_COVERAGE)) {
-                    final McpTexturePixelBatch.TextureSample sample = pixelBatch.sampleOf(drawable);
-                    final int remainingFindings = Math.max(0, maxFindings - findings.size());
-                    coverageReport = McpUvAlphaCoverage.analyze(
-                            snap.sourceGeometry(),
-                            sample.pixels(),
-                            sample.textureInput(),
-                            uvThresholds,
-                            remainingFindings,
-                            remainingPixelTestBudget[0]);
-                    remainingPixelTestBudget[0] =
-                            Math.max(0L, remainingPixelTestBudget[0] - coverageReport.pixelCellsTested());
-                    findingCount += coverageReport.findingCount();
-                    appendFindings(findings, CHECK_TEXTURE_COVERAGE, coverageReport.findings(), maxFindings);
-                }
-            } else {
-                final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-                if (!(deformer instanceof RotationDeformer rotation)) {
-                    throw new IllegalArgumentException("Not a RotationDeformer: " + objectId);
-                }
-                final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
-                if (checks.contains(CHECK_CONTINUITY) && !snap.axes().isEmpty()) {
-                    final var report = McpKeyformContinuity.analyze(
-                            snap,
-                            new McpKeyformContinuity.Thresholds(
-                                    DEFAULT_MAX_POS_SLOPE, DEFAULT_MAX_ANGLE_SLOPE, DEFAULT_MAX_SCALE_SLOPE),
-                            maxFindings);
-                    findingCount += report.findingCount();
-                    appendFindings(findings, CHECK_CONTINUITY, report.findings(), maxFindings);
-                }
+                final McpTexturePixelBatch.TextureSample sample =
+                        checks.contains(CHECK_TEXTURE_COVERAGE) ? pixelBatch.sampleOf(drawable) : null;
+                return new ObjectSnapshot.ArtMesh(objectId, snap, sample);
             }
+            final Deformer deformer = model.deformers().find(new DeformerId(objectId));
+            if (!(deformer instanceof RotationDeformer rotation)) {
+                throw new IllegalArgumentException("Not a RotationDeformer: " + objectId);
+            }
+            final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
+            return new ObjectSnapshot.Rotation(objectId, snap);
         } catch (RuntimeException failure) {
-            error = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            final String message =
+                    failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            return new ObjectSnapshot.Failed(objectId, message);
+        }
+    }
+
+    private static Map<String, Object> computeOne(
+            final ObjectSnapshot object, final PreparedCheck prepared, final long[] remainingPixelTestBudget) {
+        final List<Map<String, Object>> findings = new ArrayList<>();
+        long findingCount = 0;
+        String error = null;
+        McpUvAlphaCoverage.Report coverageReport = null;
+        if (object instanceof ObjectSnapshot.Failed failed) {
+            error = failed.error();
+        } else {
+            final List<String> checks = prepared.checks();
+            final int maxFindings = prepared.maxFindings();
+            try {
+                if (object instanceof ObjectSnapshot.Warp warp) {
+                    final WarpAuthoringSnapshot snap = warp.snapshot();
+                    if (checks.contains(CHECK_WARP) && !snap.axes().isEmpty()) {
+                        final String defaultGuid = defaultWarpFormGuid(snap);
+                        final List<String> targets = snap.forms().stream()
+                                .map(WarpAuthoringSnapshot.Form::formGuid)
+                                .filter(g -> !g.equals(defaultGuid))
+                                .limit(MAX_FORMS_PER_OBJECT)
+                                .toList();
+                        if (defaultGuid != null && !targets.isEmpty()) {
+                            final var report = McpWarpQuality.analyze(
+                                    snap, defaultGuid, targets, DEFAULT_MIN_JACOBIAN, maxFindings);
+                            findingCount += report.findingCount();
+                            appendFindings(findings, CHECK_WARP, report.findings(), maxFindings);
+                        }
+                    }
+                    if (checks.contains(CHECK_CONTINUITY) && !snap.axes().isEmpty()) {
+                        final var report = McpKeyformContinuity.analyze(
+                                snap,
+                                new McpKeyformContinuity.Thresholds(
+                                        DEFAULT_MAX_POS_SLOPE, DEFAULT_MAX_ANGLE_SLOPE, DEFAULT_MAX_SCALE_SLOPE),
+                                maxFindings);
+                        findingCount += report.findingCount();
+                        appendFindings(findings, CHECK_CONTINUITY, report.findings(), maxFindings);
+                    }
+                    if (checks.contains(CHECK_CONTAINMENT)) {
+                        final var containmentFindings = McpWarpQuality.projectContainmentFindings(warp.containment());
+                        findingCount += containmentFindings.size();
+                        appendFindings(findings, CHECK_CONTAINMENT, containmentFindings, maxFindings);
+                    }
+                } else if (object instanceof ObjectSnapshot.ArtMesh mesh) {
+                    final ArtMeshAuthoringSnapshot snap = mesh.snapshot();
+                    if (checks.contains(CHECK_GEOMETRY)) {
+                        final var thresholds = new McpGeometryQuality.Thresholds(
+                                DEFAULT_MIN_AREA_RATIO,
+                                DEFAULT_MAX_EDGE_STRETCH,
+                                DEFAULT_MIN_EDGE_COMPRESSION,
+                                DEFAULT_MAX_ASPECT_RATIO);
+                        final var report =
+                                McpGeometryQuality.analyze(snap, true, null, List.of(), thresholds, maxFindings);
+                        findingCount += report.findingCount();
+                        appendFindings(findings, CHECK_GEOMETRY, report.findings(), maxFindings);
+                    }
+                    if (checks.contains(CHECK_CONTINUITY) && !snap.axes().isEmpty()) {
+                        final var report = McpKeyformContinuity.analyze(
+                                snap,
+                                new McpKeyformContinuity.Thresholds(
+                                        DEFAULT_MAX_POS_SLOPE, DEFAULT_MAX_ANGLE_SLOPE, DEFAULT_MAX_SCALE_SLOPE),
+                                maxFindings);
+                        findingCount += report.findingCount();
+                        appendFindings(findings, CHECK_CONTINUITY, report.findings(), maxFindings);
+                    }
+                    if (checks.contains(CHECK_TEXTURE_COVERAGE)) {
+                        final McpTexturePixelBatch.TextureSample sample = mesh.textureSample();
+                        final int remainingFindings = Math.max(0, maxFindings - findings.size());
+                        coverageReport = McpUvAlphaCoverage.analyze(
+                                snap.sourceGeometry(),
+                                sample.pixels(),
+                                sample.textureInput(),
+                                prepared.uvThresholds(),
+                                remainingFindings,
+                                remainingPixelTestBudget[0]);
+                        remainingPixelTestBudget[0] =
+                                Math.max(0L, remainingPixelTestBudget[0] - coverageReport.pixelCellsTested());
+                        findingCount += coverageReport.findingCount();
+                        appendFindings(findings, CHECK_TEXTURE_COVERAGE, coverageReport.findings(), maxFindings);
+                    }
+                } else if (object instanceof ObjectSnapshot.Rotation rotation) {
+                    final RotationAuthoringSnapshot snap = rotation.snapshot();
+                    if (checks.contains(CHECK_CONTINUITY) && !snap.axes().isEmpty()) {
+                        final var report = McpKeyformContinuity.analyze(
+                                snap,
+                                new McpKeyformContinuity.Thresholds(
+                                        DEFAULT_MAX_POS_SLOPE, DEFAULT_MAX_ANGLE_SLOPE, DEFAULT_MAX_SCALE_SLOPE),
+                                maxFindings);
+                        findingCount += report.findingCount();
+                        appendFindings(findings, CHECK_CONTINUITY, report.findings(), maxFindings);
+                    }
+                }
+            } catch (CancellationException cancelled) {
+                throw cancelled;
+            } catch (RuntimeException failure) {
+                error = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            }
         }
         final String verdict = error != null
                 ? "SKIPPED"
@@ -280,7 +365,7 @@ public final class McpValidationDomain {
                         ? "INCOMPLETE"
                         : findingCount == 0 ? "PASS" : "FINDINGS";
         final LinkedHashMap<String, Object> row = new LinkedHashMap<>();
-        row.put("objectId", objectId);
+        row.put("objectId", object.objectId());
         row.put("findingCount", findingCount);
         row.put("verdict", verdict);
         row.put("error", error);
@@ -338,37 +423,53 @@ public final class McpValidationDomain {
         return result;
     }
 
-    private static List<String> resolveObjectIds(
-            final CubismModel model, final String kind, final Map<String, Object> args) {
-        if (args.containsKey("objectIds")) {
-            if (!(args.get("objectIds") instanceof List<?> raw) || raw.isEmpty() || raw.size() > MAX_OBJECTS) {
-                throw new IllegalArgumentException("objectIds must contain 1.." + MAX_OBJECTS + " IDs");
-            }
-            return raw.stream()
-                    .map(v -> McpDomainSupport.text(v, 256))
-                    .distinct()
-                    .toList();
-        }
-        if (Boolean.TRUE.equals(args.get("all"))) {
-            return switch (kind) {
-                case "warp_deformer" ->
-                    model.warpDeformers().all().stream()
-                            .map(w -> w.id().value())
-                            .limit(MAX_OBJECTS)
-                            .toList();
-                case "rotation_deformer" ->
-                    model.rotationDeformers().all().stream()
-                            .map(r -> r.id().value())
-                            .limit(MAX_OBJECTS)
-                            .toList();
-                default ->
-                    model.drawables().all().stream()
-                            .map(d -> d.id().value())
-                            .limit(MAX_OBJECTS)
-                            .toList();
-            };
-        }
-        throw new IllegalArgumentException("Specify objectIds or all=true");
+    private static List<String> resolveAllObjectIds(final CubismModel model, final String kind) {
+        return switch (kind) {
+            case "warp_deformer" ->
+                model.warpDeformers().all().stream()
+                        .map(w -> w.id().value())
+                        .limit(MAX_OBJECTS)
+                        .toList();
+            case "rotation_deformer" ->
+                model.rotationDeformers().all().stream()
+                        .map(r -> r.id().value())
+                        .limit(MAX_OBJECTS)
+                        .toList();
+            default ->
+                model.drawables().all().stream()
+                        .map(d -> d.id().value())
+                        .limit(MAX_OBJECTS)
+                        .toList();
+        };
+    }
+
+    private record PreparedCheck(
+            String kind,
+            List<String> checks,
+            McpUvAlphaCoverage.Thresholds uvThresholds,
+            int maxFindings,
+            List<String> explicitObjectIds,
+            boolean all) {}
+
+    private record CheckSnapshot(
+            PreparedCheck prepared,
+            Map<String, Object> binding,
+            List<ObjectSnapshot> objects,
+            RuntimeException failure) {}
+
+    private sealed interface ObjectSnapshot {
+        String objectId();
+
+        record Warp(String objectId, WarpAuthoringSnapshot snapshot, DeformerContainmentReport containment)
+                implements ObjectSnapshot {}
+
+        record ArtMesh(
+                String objectId, ArtMeshAuthoringSnapshot snapshot, McpTexturePixelBatch.TextureSample textureSample)
+                implements ObjectSnapshot {}
+
+        record Rotation(String objectId, RotationAuthoringSnapshot snapshot) implements ObjectSnapshot {}
+
+        record Failed(String objectId, String error) implements ObjectSnapshot {}
     }
 
     private static Map<String, Object> definition() {
