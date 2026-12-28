@@ -109,7 +109,7 @@
   }, {
     "type": "AUTO_YURE",
     "category": "CORE",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.auto-yure"
   }, {
     "type": "DOCUMENT",
@@ -149,7 +149,7 @@
   }, {
     "type": "ROTATE_3D",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.rotate3d"
   }, {
     "type": "ANIMATION_DOCUMENT",
@@ -204,7 +204,7 @@
   }, {
     "type": "EXTENDED_INTERPOLATION",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.extended-interpolation"
   }, {
     "type": "CANVAS",
@@ -219,7 +219,7 @@
   }, {
     "type": "ART_PATH_BINDING",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.art-path-binding"
   }, {
     "type": "MODEL_VIEWER_SETTINGS",
@@ -249,7 +249,7 @@
   }, {
     "type": "WARP_BEZIER_EXTENSION",
     "category": "DOMAIN",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.warp-bezier-extension"
   }, {
     "type": "MESH_GENERATE_SETTING",
