@@ -7,6 +7,7 @@ squash the glyph or the badge.
 """
 
 from pathlib import Path
+
 from PIL import Image, ImageDraw
 
 WIDTH = 120

@@ -572,6 +572,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     private void scheduleCapture(
             final String scenario, final Duration delay, final Duration duration, final Path output) {
         final boolean monitorSession = MEMORY_SCENARIO.equals(scenario) || WORKFLOWS_SCENARIO.equals(scenario);
+        // ast-grep-ignore: no-self-rescheduling-timer (user-enabled performance probe capture start delay)
         reporter.schedule(
                 () -> {
                     final long started = System.currentTimeMillis();
@@ -587,6 +588,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                         monitor.start();
                     }
                     PerformanceProbeCarrier.enable(metricMask(scenario));
+                    // ast-grep-ignore: no-self-rescheduling-timer (user-enabled probe capture stop deadline)
                     reporter.schedule(
                             () -> {
                                 PerformanceProbeCarrier.disable();

@@ -5616,6 +5616,14 @@
                 "return_annotation": "_sdk_cubism_physics.PhysicsSimulatorService"
               }
             ],
+            "rotation_chain_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.RotationChainPoseService"
+              }
+            ],
             "runtime": [
               {
                 "is_async": false,
@@ -9103,17 +9111,111 @@
         },
         "EditorBlendShapeRequest": {
           "bases": [
+            "SdkRecord",
             "EditorParameterizedRequest"
           ],
-          "fields": {},
-          "is_dataclass": false,
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "properties": {
+              "annotation": "set[EditorBlendShapeRequest.Property] | list[EditorBlendShapeRequest.Property]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "source_mode": {
+              "annotation": "EditorBlendShapeRequest.SourceMode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
           "methods": {
-            "__init__": [
+            "calculated_form": [
               {
                 "is_async": false,
-                "kind": "method",
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  }
+                ],
+                "return_annotation": "EditorBlendShapeRequest"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  },
+                  {
+                    "annotation": "set[EditorBlendShapeRequest.Property] | list[EditorBlendShapeRequest.Property]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "properties"
+                  }
+                ],
+                "return_annotation": "EditorBlendShapeRequest"
+              }
+            ],
+            "clipboard": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
                 "params": [],
-                "return_annotation": "None"
+                "return_annotation": "EditorBlendShapeRequest"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  }
+                ],
+                "return_annotation": "EditorBlendShapeRequest"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  },
+                  {
+                    "annotation": "set[EditorBlendShapeRequest.Property] | list[EditorBlendShapeRequest.Property]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "properties"
+                  }
+                ],
+                "return_annotation": "EditorBlendShapeRequest"
               }
             ],
             "command": [
@@ -9124,30 +9226,7 @@
                 "return_annotation": "EditorParameterizedCommand"
               }
             ],
-            "equals": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [
-                  {
-                    "annotation": "Any",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "o"
-                  }
-                ],
-                "return_annotation": "bool"
-              }
-            ],
-            "hash_code": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "int"
-              }
-            ],
-            "to_string": [
+            "command_id": [
               {
                 "is_async": false,
                 "kind": "method",
@@ -9156,6 +9235,132 @@
               }
             ]
           }
+        },
+        "EditorBlendShapeRequest.Property": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ANGLE": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "ANGLE"
+              ]
+            },
+            "DRAW_ORDER": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "DRAW_ORDER"
+              ]
+            },
+            "GLUE_INTENSITY": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "GLUE_INTENSITY"
+              ]
+            },
+            "MULTIPLY_COLOR": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "MULTIPLY_COLOR"
+              ]
+            },
+            "OPACITY": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "OPACITY"
+              ]
+            },
+            "POSITION": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "POSITION"
+              ]
+            },
+            "REFLECT_X": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "REFLECT_X"
+              ]
+            },
+            "REFLECT_Y": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "REFLECT_Y"
+              ]
+            },
+            "SCALE": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "SCALE"
+              ]
+            },
+            "SCREEN_COLOR": {
+              "annotation": "EditorBlendShapeRequest.Property",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$Property",
+                "SCREEN_COLOR"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorBlendShapeRequest.SourceMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CALCULATED_FORM": {
+              "annotation": "EditorBlendShapeRequest.SourceMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$SourceMode",
+                "CALCULATED_FORM"
+              ]
+            },
+            "CLIPBOARD": {
+              "annotation": "EditorBlendShapeRequest.SourceMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorBlendShapeRequest$SourceMode",
+                "CLIPBOARD"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorCanvasSettingsRequest": {
           "bases": [
@@ -15782,6 +15987,12 @@
         "NormalizedMotion": {
           "annotation": null
         },
+        "Property": {
+          "annotation": null
+        },
+        "SourceMode": {
+          "annotation": null
+        },
         "Status": {
           "annotation": null
         },
@@ -15871,10 +16082,12 @@
         "Mode",
         "MtnMotionNormalizer",
         "NormalizedMotion",
+        "Property",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "SourceMode",
         "Status",
         "TargetScope",
         "VersionMismatchPolicy",
@@ -18610,6 +18823,12 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 6,
+              "value": null
+            },
+            "div_num": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 14,
               "value": null
             },
             "draw_order": {
@@ -23586,6 +23805,15 @@
             "SdkEnum"
           ],
           "fields": {
+            "ACTIVATE_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 152,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "ACTIVATE_MIRROR_RELATION"
+              ]
+            },
             "APPLY_TEMPLATE_TRANSFORM": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -23863,6 +24091,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "DETACH_HIERARCHY_PARENT"
+              ]
+            },
+            "DUPLICATE_MIRRORED_OBJECT": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 150,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "DUPLICATE_MIRRORED_OBJECT"
               ]
             },
             "EXECUTE_EDITOR_COMMAND": {
@@ -24315,6 +24552,15 @@
                 "SET_ART_PATH_DEFAULT_BRUSH_SETTING"
               ]
             },
+            "SET_ART_PATH_DIV_NUM": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 154,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "SET_ART_PATH_DIV_NUM"
+              ]
+            },
             "SET_ART_PATH_DRAW_ORDER": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -24666,6 +24912,15 @@
                 "SWITCH_DOCUMENT"
               ]
             },
+            "SYNC_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 151,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "SYNC_MIRROR_RELATION"
+              ]
+            },
             "TRANSFER_PARAMETER_BINDINGS": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -24844,6 +25099,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "UPDATE_GLUE_PROPERTIES"
+              ]
+            },
+            "UPDATE_MIRROR_RELATION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 153,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_MIRROR_RELATION"
               ]
             },
             "UPDATE_MODEL": {
@@ -28867,6 +29131,397 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
                 "RESIZE_WITH_SCALE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "model_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.Operation"
+              }
+            ],
+            "relation_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "MirrorRelationLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MirrorRelationLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "relation_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "MirrorRelationLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "relation_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "MirrorRelationLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.Operation"
+              }
+            ],
+            "relation_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MirrorRelationLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "MirrorRelationLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "MirrorRelationLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "model_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "relation_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MirrorRelationLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ACTIVATE_RELATION": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "ACTIVATE_RELATION"
+              ]
+            },
+            "DUPLICATE_MIRRORED": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "DUPLICATE_MIRRORED"
+              ]
+            },
+            "SELECT_TARGETS": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "SELECT_TARGETS"
+              ]
+            },
+            "SYNC_NOW": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "SYNC_NOW"
+              ]
+            },
+            "UPDATE_RELATION": {
+              "annotation": "MirrorRelationLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent$Operation",
+                "UPDATE_RELATION"
               ]
             }
           },
@@ -34241,6 +34896,7 @@
         "HistoryLifecycleEvent",
         "Kind",
         "MeshEditLifecycleEvent",
+        "MirrorRelationLifecycleEvent",
         "Mode",
         "ModelObjectLifecycleEvent",
         "ModelTemplateLifecycleEvent",
@@ -36121,31 +36777,37 @@
             "DEFAULT_MAX_FINDINGS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 15,
+              "order": 16,
               "value": 100
             },
             "DEFAULT_MAX_TEXTURE_DIMENSION": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 17,
+              "order": 18,
               "value": 8192
             },
             "DEFAULT_MAX_TOTAL_TEXTURE_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 18,
+              "order": 19,
               "value": 33554432
             },
             "MAX_FINDINGS_LIMIT": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 16,
+              "order": 17,
               "value": 500
             },
             "animation_settings": {
               "annotation": "RuntimeAnimationExportSettings | None",
               "has_default": true,
               "order": 7,
+              "value": null
+            },
+            "check_loop_continuity": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 15,
               "value": null
             },
             "include_display_info": {
@@ -36256,6 +36918,21 @@
                   }
                 ],
                 "return_annotation": "bool"
+              }
+            ],
+            "with_check_loop_continuity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "check_loop"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
               }
             ],
             "with_max_findings": [
@@ -50878,9 +51555,179 @@
           "bases": [
             "SdkObject"
           ],
-          "fields": {},
+          "fields": {
+            "DEFAULT_LOOP_TANGENT_TOLERANCE": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 1,
+              "value": 0.001
+            },
+            "DEFAULT_LOOP_VALUE_TOLERANCE": {
+              "annotation": "Final[float]",
+              "has_default": false,
+              "order": 0,
+              "value": 0.0001
+            }
+          },
           "is_dataclass": false,
           "methods": {
+            "assess_loop_seam_continuity": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframe]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "keyframes"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_end_frame"
+                  }
+                ],
+                "return_annotation": "AnimationCurveTools.LoopSeamContinuity"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframe]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "keyframes"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value_tolerance"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "tangent_tolerance"
+                  }
+                ],
+                "return_annotation": "AnimationCurveTools.LoopSeamContinuity"
+              }
+            ],
+            "close_point_loop": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_point"
+                  },
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_point"
+                  },
+                  {
+                    "annotation": "AnimationCurveTools.LoopAnchor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "anchor"
+                  }
+                ],
+                "return_annotation": "Point2"
+              }
+            ],
+            "close_scalar_loop": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframe]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "keyframes"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "loop_end_frame"
+                  },
+                  {
+                    "annotation": "AnimationCurveTools.LoopAnchor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "anchor"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "align_tangents"
+                  }
+                ],
+                "return_annotation": "AnimationCurveTools.ScalarLoopClosure"
+              }
+            ],
+            "close_scalar_value": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  },
+                  {
+                    "annotation": "AnimationCurveTools.LoopAnchor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "anchor"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ],
             "evaluate_scalar_segment": [
               {
                 "is_async": false,
@@ -50952,6 +51799,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "end"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ],
+            "evaluate_scalar_track": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframe]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "keyframes"
                   },
                   {
                     "annotation": "float",
@@ -51118,6 +51986,148 @@
               }
             ]
           }
+        },
+        "AnimationCurveTools.LoopAnchor": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AVERAGE": {
+              "annotation": "AnimationCurveTools.LoopAnchor",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationCurveTools$LoopAnchor",
+                "AVERAGE"
+              ]
+            },
+            "MATCH_END": {
+              "annotation": "AnimationCurveTools.LoopAnchor",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationCurveTools$LoopAnchor",
+                "MATCH_END"
+              ]
+            },
+            "MATCH_START": {
+              "annotation": "AnimationCurveTools.LoopAnchor",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationCurveTools$LoopAnchor",
+                "MATCH_START"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationCurveTools.LoopSeamContinuity": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "end_in_slope": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "end_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "start_out_slope": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "start_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "tangent_continuous": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "tangent_discontinuity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "value_continuous": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "value_discontinuity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCurveTools.ScalarLoopClosure": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "closed_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "end_in_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "start_out_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "tangent_aligned": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "AnimationCurveType": {
           "bases": [
@@ -53070,6 +54080,54 @@
               "annotation": "int",
               "has_default": true,
               "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.CloseLoop": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "align_tangents": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "anchor": {
+              "annotation": "AnimationCurveTools.LoopAnchor",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
               "value": null
             }
           },
@@ -57281,6 +58339,14 @@
                 "return_annotation": "str | None"
               }
             ],
+            "div_num": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
             "draw_order": [
               {
                 "is_async": false,
@@ -57548,6 +58614,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "curve_type"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_div_num": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "div_num"
                   }
                 ],
                 "return_annotation": "None"
@@ -58498,6 +59579,12 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 3,
+              "value": null
+            },
+            "div_num": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 5,
               "value": null
             },
             "line_alignment": {
@@ -63549,6 +64636,36 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "transform_canvas_to_local": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "canvas_point"
+                  }
+                ],
+                "return_annotation": "Point2"
+              }
+            ],
+            "transform_local_to_canvas": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "local_point"
+                  }
+                ],
+                "return_annotation": "Point2"
               }
             ],
             "ui": [
@@ -76888,6 +78005,909 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "RotationChainPoseService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "for_model": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_transaction.AuthoringTransactionService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "transactions"
+                  }
+                ],
+                "return_annotation": "RotationChainPoseService"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_transaction.AuthoringTransactionService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "transactions"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_service_query.ModelHierarchyQueryService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "hierarchy_query"
+                  }
+                ],
+                "return_annotation": "RotationChainPoseService"
+              }
+            ],
+            "solve_fk": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "RotationChainPoseService.FkPoseRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "RotationChainPoseService.PoseSolveResult"
+              }
+            ],
+            "solve_ik": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "RotationChainPoseService.IkPoseRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "RotationChainPoseService.PoseSolveResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "RotationChainPoseService"
+              }
+            ],
+            "validate_chain": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.DeformerId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "chain_deformer_ids"
+                  }
+                ],
+                "return_annotation": "RotationChainPoseService.ChainValidationResult"
+              }
+            ]
+          }
+        },
+        "RotationChainPoseService.ChainValidationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "issues": {
+              "annotation": "list[RotationChainPoseService.ValidationIssue]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "ordered_chain": {
+              "annotation": "list[_sdk_cubism_id.DeformerId]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "valid": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RotationChainPoseService.CoordinateSpace": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "LOCAL": {
+              "annotation": "RotationChainPoseService.CoordinateSpace",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$CoordinateSpace",
+                "LOCAL"
+              ]
+            },
+            "PARENT": {
+              "annotation": "RotationChainPoseService.CoordinateSpace",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$CoordinateSpace",
+                "PARENT"
+              ]
+            },
+            "WORLD": {
+              "annotation": "RotationChainPoseService.CoordinateSpace",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$CoordinateSpace",
+                "WORLD"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "RotationChainPoseService.ExecutionMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "COMMIT": {
+              "annotation": "RotationChainPoseService.ExecutionMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$ExecutionMode",
+                "COMMIT"
+              ]
+            },
+            "DRY_RUN": {
+              "annotation": "RotationChainPoseService.ExecutionMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$ExecutionMode",
+                "DRY_RUN"
+              ]
+            },
+            "JOIN_TRANSACTION": {
+              "annotation": "RotationChainPoseService.ExecutionMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$ExecutionMode",
+                "JOIN_TRANSACTION"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "RotationChainPoseService.FkNodeTarget": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "angle_degrees": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "space": {
+              "annotation": "RotationChainPoseService.CoordinateSpace",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RotationChainPoseService.FkPoseRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "chain_deformer_ids": {
+              "annotation": "list[_sdk_cubism_id.DeformerId]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "execution_mode": {
+              "annotation": "RotationChainPoseService.ExecutionMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "keyform_coordinates": {
+              "annotation": "list[RotationChainPoseService.ParameterCoordinate]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "targets": {
+              "annotation": "list[RotationChainPoseService.FkNodeTarget]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "transaction_label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "write_target_kind": {
+              "annotation": "RotationChainPoseService.WriteTargetKind",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RotationChainPoseService.IkPoseRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "bend_positive": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "chain_deformer_ids": {
+              "annotation": "list[_sdk_cubism_id.DeformerId]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "compress": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "effector_deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "effector_local_offset": {
+              "annotation": "Point2 | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "execution_mode": {
+              "annotation": "RotationChainPoseService.ExecutionMode",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "keyform_coordinates": {
+              "annotation": "list[RotationChainPoseService.ParameterCoordinate]",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "mix": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "softness": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "stretch": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "target_canvas": {
+              "annotation": "Point2",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "transaction_label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "write_target_kind": {
+              "annotation": "RotationChainPoseService.WriteTargetKind",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RotationChainPoseService.IssueCode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ANCESTOR_LOCKED": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "ANCESTOR_LOCKED"
+              ]
+            },
+            "BROKEN_PARENT_LINK": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "BROKEN_PARENT_LINK"
+              ]
+            },
+            "DEFAULT_KEYFORM_LOCKED": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "DEFAULT_KEYFORM_LOCKED"
+              ]
+            },
+            "DUPLICATE_NODE": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "DUPLICATE_NODE"
+              ]
+            },
+            "EMPTY_CHAIN": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "EMPTY_CHAIN"
+              ]
+            },
+            "KEYFORM_NOT_FOUND": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 10,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "KEYFORM_NOT_FOUND"
+              ]
+            },
+            "MISSING_EFFECTOR": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 12,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "MISSING_EFFECTOR"
+              ]
+            },
+            "MISSING_PARENT": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "MISSING_PARENT"
+              ]
+            },
+            "NODE_LOCKED": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "NODE_LOCKED"
+              ]
+            },
+            "NODE_NOT_FOUND": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "NODE_NOT_FOUND"
+              ]
+            },
+            "NOT_ROTATION_DEFORMER": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "NOT_ROTATION_DEFORMER"
+              ]
+            },
+            "PARENT_CYCLE": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "PARENT_CYCLE"
+              ]
+            },
+            "UNSUPPORTED_CHAIN_LENGTH": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": false,
+              "order": 11,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$IssueCode",
+                "UNSUPPORTED_CHAIN_LENGTH"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "RotationChainPoseService.ParameterCoordinate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RotationChainPoseService.PoseSolveResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "applied": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "clamped": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "compressed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "degenerate": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "effector_residual_px": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "nodes": {
+              "annotation": "list[RotationChainPoseService.SolvedNodePose]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "resolved_bend_positive": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "solved_effector_canvas": {
+              "annotation": "Point2 | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "status": {
+              "annotation": "RotationChainPoseService.Status",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "stretched": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "validation": {
+              "annotation": "RotationChainPoseService.ChainValidationResult",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RotationChainPoseService.SolvedNodePose": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "previous_angle_degrees": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "previous_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "solved_angle_degrees": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "solved_form": {
+              "annotation": "RotationDeformerForm",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "solved_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "world_angle_degrees": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "world_pivot": {
+              "annotation": "Point2",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RotationChainPoseService.Status": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPLIED": {
+              "annotation": "RotationChainPoseService.Status",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$Status",
+                "APPLIED"
+              ]
+            },
+            "SOLVED_DRY_RUN": {
+              "annotation": "RotationChainPoseService.Status",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$Status",
+                "SOLVED_DRY_RUN"
+              ]
+            },
+            "STALE_SNAPSHOT": {
+              "annotation": "RotationChainPoseService.Status",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$Status",
+                "STALE_SNAPSHOT"
+              ]
+            },
+            "TRANSACTION_FAILED": {
+              "annotation": "RotationChainPoseService.Status",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$Status",
+                "TRANSACTION_FAILED"
+              ]
+            },
+            "UNAVAILABLE": {
+              "annotation": "RotationChainPoseService.Status",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$Status",
+                "UNAVAILABLE"
+              ]
+            },
+            "VALIDATION_FAILED": {
+              "annotation": "RotationChainPoseService.Status",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$Status",
+                "VALIDATION_FAILED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "RotationChainPoseService.Unavailable": {
+          "bases": [
+            "SdkEnum",
+            "RotationChainPoseService"
+          ],
+          "fields": {
+            "INSTANCE": {
+              "annotation": "RotationChainPoseService.Unavailable",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$Unavailable",
+                "INSTANCE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "solve_fk": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "RotationChainPoseService.FkPoseRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "RotationChainPoseService.PoseSolveResult"
+              }
+            ],
+            "solve_ik": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "RotationChainPoseService.IkPoseRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "RotationChainPoseService.PoseSolveResult"
+              }
+            ],
+            "validate_chain": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.DeformerId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "chain_deformer_ids"
+                  }
+                ],
+                "return_annotation": "RotationChainPoseService.ChainValidationResult"
+              }
+            ]
+          }
+        },
+        "RotationChainPoseService.ValidationIssue": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "code": {
+              "annotation": "RotationChainPoseService.IssueCode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "related_deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RotationChainPoseService.WriteTargetKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CURRENT_POSE": {
+              "annotation": "RotationChainPoseService.WriteTargetKind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$WriteTargetKind",
+                "CURRENT_POSE"
+              ]
+            },
+            "ORDINARY_KEYFORM": {
+              "annotation": "RotationChainPoseService.WriteTargetKind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.RotationChainPoseService$WriteTargetKind",
+                "ORDINARY_KEYFORM"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "RotationDeformer": {
           "bases": [
             "Deformer"
@@ -79306,13 +81326,22 @@
         "CalculationOrderUpdate": {
           "annotation": null
         },
+        "ChainValidationResult": {
+          "annotation": null
+        },
         "Check": {
+          "annotation": null
+        },
+        "CloseLoop": {
           "annotation": null
         },
         "Code": {
           "annotation": null
         },
         "ControllerSpec": {
+          "annotation": null
+        },
+        "CoordinateSpace": {
           "annotation": null
         },
         "CubismParameter": {
@@ -79330,10 +81359,19 @@
         "EntryKind": {
           "annotation": null
         },
+        "ExecutionMode": {
+          "annotation": null
+        },
         "FileAsset": {
           "annotation": null
         },
         "FixWidthData": {
+          "annotation": null
+        },
+        "FkNodeTarget": {
+          "annotation": null
+        },
+        "FkPoseRequest": {
           "annotation": null
         },
         "Geometry": {
@@ -79351,10 +81389,22 @@
         "HitTestBounds": {
           "annotation": null
         },
+        "IkPoseRequest": {
+          "annotation": null
+        },
         "InfluencyDetail": {
           "annotation": null
         },
         "InputBinding": {
+          "annotation": null
+        },
+        "IssueCode": {
+          "annotation": null
+        },
+        "LoopAnchor": {
+          "annotation": null
+        },
+        "LoopSeamContinuity": {
           "annotation": null
         },
         "Mapping": {
@@ -79385,6 +81435,9 @@
           "annotation": null
         },
         "OutputBinding": {
+          "annotation": null
+        },
+        "ParameterCoordinate": {
           "annotation": null
         },
         "ParameterEntry": {
@@ -79420,6 +81473,9 @@
         "PointSpec": {
           "annotation": null
         },
+        "PoseSolveResult": {
+          "annotation": null
+        },
         "PostProcessing": {
           "annotation": null
         },
@@ -79436,6 +81492,9 @@
           "annotation": null
         },
         "ResolutionState": {
+          "annotation": null
+        },
+        "ScalarLoopClosure": {
           "annotation": null
         },
         "SceneReference": {
@@ -79465,6 +81524,9 @@
         "Snapshot": {
           "annotation": null
         },
+        "SolvedNodePose": {
+          "annotation": null
+        },
         "SourceGeometryRequest": {
           "annotation": null
         },
@@ -79472,6 +81534,9 @@
           "annotation": null
         },
         "SpriteData": {
+          "annotation": null
+        },
+        "Status": {
           "annotation": null
         },
         "SyncType": {
@@ -79504,7 +81569,13 @@
         "UserFileTrackBakeRequest": {
           "annotation": null
         },
+        "ValidationIssue": {
+          "annotation": null
+        },
         "WeightLimit": {
+          "annotation": null
+        },
+        "WriteTargetKind": {
           "annotation": null
         }
       },
@@ -79616,12 +81687,15 @@
         "CalculationOrderEntry",
         "CalculationOrderUpdate",
         "Canvas",
+        "ChainValidationResult",
         "Check",
         "ClosableSdkObject",
+        "CloseLoop",
         "Code",
         "Color",
         "ColorComposition",
         "ControllerSpec",
+        "CoordinateSpace",
         "CubismExportTexture",
         "CubismMocExport",
         "CubismMocExportSettings",
@@ -79651,8 +81725,11 @@
         "Drawables",
         "EffectParameterGroups",
         "EntryKind",
+        "ExecutionMode",
         "FileAsset",
         "FixWidthData",
+        "FkNodeTarget",
+        "FkPoseRequest",
         "FloatSequence",
         "Geometry",
         "Glue",
@@ -79670,10 +81747,14 @@
         "HostConflictPolygonHighlightState",
         "HostConflictPolygonQuery",
         "HostConflictPolygonReport",
+        "IkPoseRequest",
         "InfluencyDetail",
         "InputBinding",
         "InstanceRenderType",
         "IntSequence",
+        "IssueCode",
+        "LoopAnchor",
+        "LoopSeamContinuity",
         "Mapping",
         "MappingDetail",
         "MappingItem",
@@ -79726,6 +81807,7 @@
         "ParameterControllerTargetTracking",
         "ParameterControllerTrianglePoint",
         "ParameterControllers",
+        "ParameterCoordinate",
         "ParameterDefinition",
         "ParameterDefinitions",
         "ParameterEntry",
@@ -79762,6 +81844,7 @@
         "Point2",
         "PointPosition",
         "PointSpec",
+        "PoseSolveResult",
         "PostProcessing",
         "PreviewBakeResult",
         "RawImageDetails",
@@ -79779,6 +81862,7 @@
         "Rotate3DMethod",
         "Rotate3DTargetKind",
         "RotationAuthoringSnapshot",
+        "RotationChainPoseService",
         "RotationDeformer",
         "RotationDeformerForm",
         "RotationDeformers",
@@ -79786,6 +81870,7 @@
         "RotationKeyformForm",
         "RotationKeyformValues",
         "RotationMorphSnapshot",
+        "ScalarLoopClosure",
         "SceneReference",
         "SceneSize",
         "SdkEnum",
@@ -79799,9 +81884,11 @@
         "Setting",
         "ShapeDetail",
         "Snapshot",
+        "SolvedNodePose",
         "SourceGeometryRequest",
         "SourceKind",
         "SpriteData",
+        "Status",
         "SyncType",
         "TextAlignment",
         "TextAsset",
@@ -79818,6 +81905,7 @@
         "UseCaseType",
         "UserFileBakeRequest",
         "UserFileTrackBakeRequest",
+        "ValidationIssue",
         "WarpAuthoringSnapshot",
         "WarpDeformer",
         "WarpDeformers",
@@ -79827,6 +81915,7 @@
         "WarpKeyformValues",
         "WarpMorphSnapshot",
         "WeightLimit",
+        "WriteTargetKind",
         "YureDeformConfig",
         "YureRootDirection"
       ],
@@ -98316,6 +100405,57 @@
                 ],
                 "return_annotation": "None"
               }
+            ],
+            "register_custom": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "method_ordinal"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "canonical_signature"
+                  },
+                  {
+                    "annotation": "EventSubscriberHandler[PluginCustomEvent]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handler"
+                  }
+                ],
+                "return_annotation": "None"
+              }
             ]
           }
         },
@@ -102020,7 +104160,7 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 74
+              "order": 75
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
@@ -102159,6 +104299,12 @@
               "has_default": false,
               "order": 29,
               "value": "turboism.cubism.mesh.read"
+            },
+            "TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 71,
+              "value": "turboism.cubism.mirror-relation.intercept"
             },
             "TURBOISM_CUBISM_MODEL_INTERCEPT": {
               "annotation": "Final[str]",
@@ -102301,13 +104447,13 @@
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 73,
+              "order": 74,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 72,
+              "order": 73,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
@@ -102337,7 +104483,7 @@
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 71,
+              "order": 72,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {

@@ -32,7 +32,7 @@ final class PartsPaletteHelper {
     private static final String PART_SOURCE_CLASS_NAME = "com.live2d.cubism.doc.model.parts.CPartSource";
     private static final String ART_MESH_CLASS_NAME = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
     private static final String ART_PATH_CLASS_NAME = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathSource";
-    private static final String ALIAS_SOURCE_CLASS_NAME = "com.live2d.cubism.doc.model.alias.CAliasSource";
+    private static final String ALIAS_SOURCE_CLASS_NAME = OptimizationPersistenceHostNames.aliasSourceClassDefault();
     private static final String GET_GUID_METHOD = "getGuid";
     private static final String GET_PART_METHOD = hostSymbol("cModel.getPart");
     private static final String GET_ALIAS_METHOD = hostSymbol("cModel.getAlias");

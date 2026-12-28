@@ -4,57 +4,57 @@
   "supportedSince": "5.0.00",
   "classes": {
     "partsPanel": {
-      "default": "com/live2d/cubism/view/palette/parts/b"
+      "default": "@cubism.view.palette.parts.b"
     },
     "completePack": {
-      "default": "com/live2d/cubism/pack/CECompletePack"
+      "default": "@cubism.pack.CECompletePack"
     },
     "modelingDoc": {
-      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+      "default": "@cubism.doc.modeling.CModelingDocument"
     },
     "model": {
-      "default": "com/live2d/cubism/doc/model/CModel"
+      "default": "@cubism.doc.model.CModel"
     },
     "modelSource": {
-      "default": "com/live2d/cubism/doc/model/CModelSource"
+      "default": "@cubism.doc.model.CModelSource"
     },
     "viewContext": {
-      "default": "com/live2d/cubism/view/context/CEViewContext"
+      "default": "@cubism.view.context.CEViewContext"
     },
     "textField": {
-      "default": "com/live2d/ui/control/CTextField"
+      "default": "@ui.control.CTextField"
     },
     "twoStateBtn": {
-      "default": "com/live2d/ui/control/CTwoStateIconButton"
+      "default": "@ui.control.CTwoStateIconButton"
     },
     "checkBox": {
-      "default": "com/live2d/ui/control/CCheckBox"
+      "default": "@ui.control.CCheckBox"
     },
     "updateManager": {
-      "default": "com/live2d/cubism/CEUpdateManager"
+      "default": "@cubism.CEUpdateManager"
     },
     "repaintType": {
-      "default": "com/live2d/cubism/CEUpdateManager$b"
+      "default": "@cubism.CEUpdateManager.b"
     },
     "controllableSource": {
-      "default": "com/live2d/cubism/doc/model/ACParameterControllableSource"
+      "default": "@cubism.doc.model.ACParameterControllableSource"
     },
     "partSource": {
-      "default": "com/live2d/cubism/doc/model/parts/CPartSource"
+      "default": "@cubism.doc.model.parts.CPartSource"
     },
     "artMeshSource": {
-      "default": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource"
+      "default": "@cubism.doc.model.drawable.artMesh.CArtMeshSource"
     },
     "aliasSource": {
-      "default": "com/live2d/cubism/doc/model/alias/CAliasSource",
+      "default": "@cubism.doc.model.alias.CAliasSource",
       "optional": true,
       "supportedSince": "5.3.00"
     },
     "drawable": {
-      "default": "com/live2d/cubism/doc/model/drawable/ACDrawable"
+      "default": "@cubism.doc.model.drawable.ACDrawable"
     },
     "id": {
-      "default": "com/live2d/cubism/doc/model/id/CParameterControllableId"
+      "default": "@cubism.doc.model.id.CParameterControllableId"
     }
   },
   "bindings": {

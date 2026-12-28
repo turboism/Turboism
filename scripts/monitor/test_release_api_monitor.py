@@ -6,11 +6,11 @@ import io
 import json
 import unittest
 from unittest.mock import patch
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 import release_api_monitor as monitor
 
-NOW = dt.datetime(2026, 9, 11, 12, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 9, 11, 12, 0, tzinfo=dt.UTC)
 STAMP = NOW.isoformat()
 RUN = "https://github.com/turboism/Turboism/actions/runs/123"
 

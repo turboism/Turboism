@@ -191,7 +191,8 @@ final class PublicEventRouteCatalog {
         final Class<?> type = Objects.requireNonNull(eventType, "eventType");
         if (type == PluginCustomEvent.class) {
             throw new IllegalArgumentException(
-                    "PluginCustomEvent must be subscribed via subscribeCustom(providerId, eventId, ...)");
+                    "PluginCustomEvent must be subscribed via @SubscribeEvent(providerId = ..., eventId = ...)"
+                            + " or subscribeCustom(providerId, eventId, ...)");
         }
         final PublicRoute route = route(type.getName());
         if (route == null) {

@@ -13,7 +13,11 @@ import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventSubscriberRegistrar;
+import dev.turboism.sdk.event.EventThreadAffinity;
+import dev.turboism.sdk.event.GeneratedSubscriberCatalog;
 import dev.turboism.sdk.event.PluginCustomEvent;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -22,7 +26,10 @@ import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.io.ByteArrayInputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -271,9 +278,11 @@ final class PluginCustomEventRoutingTest {
                             undeclared.key(), PROVIDER_A, TOPIC_PING, EventPriority.NORMAL, ignored -> {}));
 
             // Raw subscribe(PluginCustomEvent.class, ...) is always rejected.
-            assertThrows(
+            final IllegalArgumentException rawSubscribeFailure = assertThrows(
                     IllegalArgumentException.class,
                     () -> broker.subscribe(undeclared.key(), PluginCustomEvent.class, ignored -> {}));
+            assertTrue(rawSubscribeFailure.getMessage().contains("@SubscribeEvent(providerId = ..., eventId = ...)"));
+            assertTrue(rawSubscribeFailure.getMessage().contains("subscribeCustom(providerId, eventId, ...)"));
 
             // Undeclared provider cannot publish custom topic.
             assertThrows(
@@ -411,6 +420,175 @@ final class PluginCustomEventRoutingTest {
             assertDoesNotThrow(() -> publishOnlyBus.publishCustom(TOPIC_PING, Map.of("k", "v")));
         } finally {
             scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void annotatedCustomEventRoutesThroughGeneratedCatalogAndReflectionFallback() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        try {
+            final PluginDescriptor providerDesc = descriptor(
+                    PROVIDER_A,
+                    "1.0.0",
+                    List.of(),
+                    List.of(
+                            new CorePluginDescriptor.CoreEventExport(TOPIC_PING, "1.0.0", ENVELOPE_TYPE),
+                            new CorePluginDescriptor.CoreEventExport(TOPIC_PONG, "1.0.0", ENVELOPE_TYPE)),
+                    List.of());
+            final PluginDescriptor generatedConsumerDesc = descriptor(
+                    "dev.example.consumer-generated",
+                    "1.0.0",
+                    List.of(new CorePluginDescriptor.CoreDependencyRef(
+                            PROVIDER_A, "required", "[1.0.0,2.0.0)", "after", Optional.empty())),
+                    List.of(),
+                    List.of(new CorePluginDescriptor.CoreEventImport(
+                            PROVIDER_A, TOPIC_PING, "[1.0.0,2.0.0)", ENVELOPE_TYPE, true)));
+            final PluginDescriptor reflectiveConsumerDesc = descriptor(
+                    "dev.example.consumer-reflective",
+                    "1.0.0",
+                    List.of(new CorePluginDescriptor.CoreDependencyRef(
+                            PROVIDER_A, "required", "[1.0.0,2.0.0)", "after", Optional.empty())),
+                    List.of(),
+                    List.of(new CorePluginDescriptor.CoreEventImport(
+                            PROVIDER_A, TOPIC_PING, "[1.0.0,2.0.0)", ENVELOPE_TYPE, true)));
+            final PluginDescriptor unauthorizedConsumerDesc =
+                    descriptor("dev.example.consumer-unauthorized", "1.0.0", List.of(), List.of(), List.of());
+
+            final RuntimeEventBroker.Owner provider = broker.admit(providerDesc);
+            final RuntimeEventBroker.Owner generatedConsumer = broker.admit(generatedConsumerDesc);
+            final RuntimeEventBroker.Owner reflectiveConsumer = broker.admit(reflectiveConsumerDesc);
+            final RuntimeEventBroker.Owner unauthorizedConsumer = broker.admit(unauthorizedConsumerDesc);
+
+            // Reflection fallback path via EntrypointSubscriberCatalog.
+            final CountDownLatch reflectiveLatch = new CountDownLatch(1);
+            final AtomicReference<PluginCustomEvent> reflectiveReceived = new AtomicReference<>();
+            final ReflectiveCustomEntrypoint reflectiveEntrypoint =
+                    new ReflectiveCustomEntrypoint(reflectiveReceived, reflectiveLatch);
+            final List<EventSubscriberDescriptor> reflectiveDescriptors =
+                    new EntrypointSubscriberCatalog().inspect(List.of(reflectiveEntrypoint));
+            assertEquals(1, reflectiveDescriptors.size());
+            assertTrue(reflectiveDescriptors.get(0).isCustomEvent());
+            broker.registerAnnotated(reflectiveConsumer.key(), reflectiveDescriptors, List.of(reflectiveEntrypoint));
+
+            // Unauthorized consumer fails PublicEventRouteCatalog.requireCustomSubscription during registerAnnotated.
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> broker.registerAnnotated(
+                            unauthorizedConsumer.key(), reflectiveDescriptors, List.of(reflectiveEntrypoint)));
+
+            // Generated catalog path via GeneratedSubscriberCatalogLoader.
+            final Path root = Files.createTempDirectory("generated-custom-routing");
+            final Path serviceFile =
+                    root.resolve("META-INF/services").resolve(GeneratedSubscriberCatalog.class.getName());
+            Files.createDirectories(serviceFile.getParent());
+            Files.writeString(serviceFile, GeneratedCustomCatalog.class.getName() + System.lineSeparator());
+            final URL testClasses = GeneratedCustomEntrypoint.class
+                    .getProtectionDomain()
+                    .getCodeSource()
+                    .getLocation();
+            try (URLClassLoader loader =
+                    new URLClassLoader(
+                            new URL[] {root.toUri().toURL(), testClasses},
+                            getClass().getClassLoader()) {
+                        @Override
+                        protected Class<?> loadClass(final String name, final boolean resolve)
+                                throws ClassNotFoundException {
+                            if (name.startsWith(PluginCustomEventRoutingTest.class.getName() + "$GeneratedCustom")) {
+                                synchronized (getClassLoadingLock(name)) {
+                                    Class<?> loaded = findLoadedClass(name);
+                                    if (loaded == null) loaded = findClass(name);
+                                    if (resolve) resolveClass(loaded);
+                                    return loaded;
+                                }
+                            }
+                            return super.loadClass(name, resolve);
+                        }
+                    }) {
+                final CountDownLatch generatedLatch = new CountDownLatch(1);
+                final AtomicReference<PluginCustomEvent> generatedReceived = new AtomicReference<>();
+                final Object generatedEntrypoint = Class.forName(
+                                GeneratedCustomEntrypoint.class.getName(), true, loader)
+                        .getDeclaredConstructor(AtomicReference.class, CountDownLatch.class)
+                        .newInstance(generatedReceived, generatedLatch);
+                final List<EventSubscriberDescriptor> generatedDescriptors =
+                        new GeneratedSubscriberCatalogLoader().inspect(List.of(generatedEntrypoint), loader);
+                assertEquals(1, generatedDescriptors.size());
+                assertTrue(generatedDescriptors.get(0).isCustomEvent());
+                broker.registerAnnotated(generatedConsumer.key(), generatedDescriptors, List.of(generatedEntrypoint));
+
+                provider.activate();
+                generatedConsumer.activate();
+                reflectiveConsumer.activate();
+
+                broker.publishCustom(provider.key(), TOPIC_PONG, Map.of("ignored", true));
+                broker.publishCustom(provider.key(), TOPIC_PING, Map.of("via", "declarative"));
+
+                assertTrue(reflectiveLatch.await(1, TimeUnit.SECONDS));
+                assertTrue(generatedLatch.await(1, TimeUnit.SECONDS));
+                assertEquals(PROVIDER_A, reflectiveReceived.get().providerId());
+                assertEquals(TOPIC_PING, reflectiveReceived.get().eventId());
+                assertEquals("declarative", reflectiveReceived.get().payload().get("via"));
+                assertEquals(PROVIDER_A, generatedReceived.get().providerId());
+                assertEquals(TOPIC_PING, generatedReceived.get().eventId());
+                assertEquals("declarative", generatedReceived.get().payload().get("via"));
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    public static final class ReflectiveCustomEntrypoint {
+        private final AtomicReference<PluginCustomEvent> received;
+        private final CountDownLatch latch;
+
+        public ReflectiveCustomEntrypoint(
+                final AtomicReference<PluginCustomEvent> received, final CountDownLatch latch) {
+            this.received = received;
+            this.latch = latch;
+        }
+
+        @SubscribeEvent(providerId = PROVIDER_A, eventId = TOPIC_PING, priority = EventPriority.HIGH)
+        public void onPing(final PluginCustomEvent event) {
+            received.set(event);
+            latch.countDown();
+        }
+    }
+
+    public static final class GeneratedCustomEntrypoint {
+        private final AtomicReference<PluginCustomEvent> received;
+        private final CountDownLatch latch;
+
+        public GeneratedCustomEntrypoint(
+                final AtomicReference<PluginCustomEvent> received, final CountDownLatch latch) {
+            this.received = received;
+            this.latch = latch;
+        }
+
+        public void onPing(final PluginCustomEvent event) {
+            received.set(event);
+            latch.countDown();
+        }
+    }
+
+    public static final class GeneratedCustomCatalog implements GeneratedSubscriberCatalog {
+        @Override
+        public Class<?> entrypointType() {
+            return GeneratedCustomEntrypoint.class;
+        }
+
+        @Override
+        public void register(final Object entrypoint, final EventSubscriberRegistrar registrar) {
+            final GeneratedCustomEntrypoint target = (GeneratedCustomEntrypoint) entrypoint;
+            registrar.registerCustom(
+                    PROVIDER_A,
+                    TOPIC_PING,
+                    EventPriority.HIGH,
+                    EventThreadAffinity.ASYNC,
+                    0,
+                    GeneratedCustomEntrypoint.class.getName() + "#onPing(" + PluginCustomEvent.class.getName()
+                            + "):void",
+                    target::onPing);
         }
     }
 

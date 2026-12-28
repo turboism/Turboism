@@ -30,12 +30,27 @@ class HistoryVocabularyTest {
         assertEquals(42, swingDegradationCount, "expected all 42 history.swing.* degradation codes");
 
         assertTrue(vocabulary.target("ROTATE_3D").isPresent());
+        assertTrue(vocabulary.target("WARP_BEZIER_EXTENSION").isPresent());
+        assertTrue(vocabulary.target("MESH_GENERATE_SETTING").isPresent());
         assertTrue(vocabulary.target("SWING.PHYSICS").isPresent());
         assertTrue(vocabulary.target("SWING.MANAGER").isPresent());
         assertTrue(
                 vocabulary.degradation("history.swing.legacy-ui.opaque-value").isPresent());
         assertTrue(vocabulary.property("atlasIndex").isPresent());
         assertTrue(vocabulary.property("trackIndex").isPresent());
+        assertTrue(vocabulary.property("bezierDivision").isPresent());
+        assertTrue(vocabulary.property("meshGenerateSetting").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_EDIT_LEVEL").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_BEZIER_COL").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_BEZIER_ROW").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_OUTER_DENSITY").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_INNER_DENSITY").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_MARGIN").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_INNER_MARGIN").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_MIN_MARGIN").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_DENSITY_SCALE").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_MIN_BOUNDS_PT").isPresent());
+        assertTrue(vocabulary.valueToken("DOMAIN_THRESHOLD_ALPHA").isPresent());
         assertTrue(vocabulary
                 .degradation("history.swing.tier1-projected")
                 .map(HistoryVocabulary.DegradationEntry::preferDomainTarget)

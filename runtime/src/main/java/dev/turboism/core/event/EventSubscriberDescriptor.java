@@ -364,6 +364,61 @@ public record EventSubscriberDescriptor(
                 null);
     }
 
+    static EventSubscriberDescriptor generatedCustom(
+            final Object entrypoint,
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final String canonicalSignature,
+            final EventSubscriberHandler<PluginCustomEvent> handler) {
+        final EventSubscriberHandler<PluginCustomEvent> delegate = Objects.requireNonNull(handler, "handler");
+        final EventSubscriberHandler<EventBus.TurboismEvent> untyped =
+                event -> delegate.handle(PluginCustomEvent.class.cast(event));
+        return new EventSubscriberDescriptor(
+                entrypoint,
+                generatedMethod(entrypoint, PluginCustomEvent.class, canonicalSignature),
+                PluginCustomEvent.class,
+                priority,
+                threadAffinity,
+                entrypointOrdinal,
+                methodOrdinal,
+                canonicalSignature,
+                untyped,
+                null,
+                false,
+                Requirements.text(providerId, "providerId"),
+                Requirements.text(eventId, "eventId"));
+    }
+
+    static EventSubscriberDescriptor reflectiveCustom(
+            final Object entrypoint,
+            final Method method,
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final String canonicalSignature) {
+        return new EventSubscriberDescriptor(
+                entrypoint,
+                method,
+                PluginCustomEvent.class,
+                priority,
+                threadAffinity,
+                entrypointOrdinal,
+                methodOrdinal,
+                canonicalSignature,
+                reflective(entrypoint, method, canonicalSignature),
+                null,
+                false,
+                Requirements.text(providerId, "providerId"),
+                Requirements.text(eventId, "eventId"));
+    }
+
     /**
      * Returns whether this descriptor subscribes to a contracted custom event topic.
      *

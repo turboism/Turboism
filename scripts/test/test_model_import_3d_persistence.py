@@ -10,11 +10,11 @@ import importlib.util
 import io
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tarfile
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 
@@ -181,7 +181,7 @@ def reopen_report(frames):
             "stateAfter": _reopen_state(p),
             "historyRevisionBefore": 3,
             "historyRevisionAfter": 3,
-            "artifact": "pixel-sampling/%s.png" % p,
+            "artifact": f"pixel-sampling/{p}.png",
             "artifactSha256": hashlib.sha256(frames[p]).hexdigest(),
             "artifactBytes": len(frames[p]),
         }
@@ -762,7 +762,7 @@ class PersistencePairCliTest(unittest.TestCase):
             job = Path(tmp) / "job-b"
             members = {
                 "state/dev.turboism.validation.model-import-3d/"
-                "pixel-sampling/%s.png" % p: self.b_frames[p]
+                f"pixel-sampling/{p}.png": self.b_frames[p]
                 for p in ("bound-p0", "bound-p1", "bound-m1")
             }
             evidence = _evidence_dir(
@@ -780,7 +780,7 @@ class PersistencePairCliTest(unittest.TestCase):
             job = Path(tmp) / "job-b"
             members = {
                 "state/dev.turboism.validation.model-import-3d/"
-                "pixel-sampling/%s.png" % p: self.b_frames[p]
+                f"pixel-sampling/{p}.png": self.b_frames[p]
                 for p in ("bound-p0", "bound-p1", "bound-m1")
             }
             extra = {"state/dev.turboism.validation.model-import-3d/persistence/stowaway.bin": b"x"}
@@ -826,7 +826,7 @@ class PersistencePairCliTest(unittest.TestCase):
             root = Path(tmp)
             members_b = {
                 "state/dev.turboism.validation.model-import-3d/"
-                "pixel-sampling/%s.png" % p: self.b_frames[p]
+                f"pixel-sampling/{p}.png": self.b_frames[p]
                 for p in ("bound-p0", "bound-p1", "bound-m1")
             }
             ra = copy.deepcopy(self.b_report)
@@ -885,7 +885,7 @@ class PersistencePairCliTest(unittest.TestCase):
             root = Path(tmp)
             prefix = "state/dev.turboism.validation.model-import-3d/"
             members_a = {
-                prefix + "pixel-sampling/%s.png" % p: a_frames[p]
+                prefix + f"pixel-sampling/{p}.png": a_frames[p]
                 for p in (
                     "baseline",
                     "bound-p0",
@@ -908,7 +908,7 @@ class PersistencePairCliTest(unittest.TestCase):
                 build["probeSha256"],
             )
             members_b = {
-                prefix + "pixel-sampling/%s.png" % p: self.b_frames[p]
+                prefix + f"pixel-sampling/{p}.png": self.b_frames[p]
                 for p in ("bound-p0", "bound-p1", "bound-m1")
             }
             rb = copy.deepcopy(self.b_report)
@@ -955,7 +955,7 @@ class PersistencePairCliTest(unittest.TestCase):
             root = Path(tmp)
             prefix = "state/dev.turboism.validation.model-import-3d/"
             members_a = {
-                prefix + "pixel-sampling/%s.png" % p: a_frames[p]
+                prefix + f"pixel-sampling/{p}.png": a_frames[p]
                 for p in (
                     "baseline",
                     "bound-p0",
@@ -978,7 +978,7 @@ class PersistencePairCliTest(unittest.TestCase):
                 build["probeSha256"],
             )
             members_b = {
-                prefix + "pixel-sampling/%s.png" % p: self.b_frames[p]
+                prefix + f"pixel-sampling/{p}.png": self.b_frames[p]
                 for p in ("bound-p0", "bound-p1", "bound-m1")
             }
             wrong_sha = hashlib.sha256(b"not-the-saved-cmo3").hexdigest()

@@ -65,12 +65,12 @@ def render(root: Path) -> dict[Path, str]:
     dependencies_block = "\n\n".join(dep_lines)
     symbols = ["CUBISM_" + r["version"].replace(".", "_") for r in releases]
     constants = []
-    for r, symbol in zip(releases, symbols):
+    for r, symbol in zip(releases, symbols, strict=False):
         constants.append(
             f"    /** Cubism Editor version string reported for {{@link #{symbol}}}. */\n"
             f'    public static final String {symbol}_VERSION = "{r["version"]}";'
         )
-    for r, symbol in zip(releases, symbols):
+    for r, symbol in zip(releases, symbols, strict=False):
         a = r["artifact"]
         size = format(a["size"], ",").replace(",", "_")
         constants.append(

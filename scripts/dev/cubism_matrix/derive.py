@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 from .artifacts import artifact_facts
 from .bytecode import JarIndex, verified_aliases, verify_selector

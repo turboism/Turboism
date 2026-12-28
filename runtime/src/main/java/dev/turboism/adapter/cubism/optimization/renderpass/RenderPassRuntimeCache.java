@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -57,7 +58,7 @@ public final class RenderPassRuntimeCache {
             "com.live2d.graphics3d.component.GLineRenderer",
             "com.live2d.graphics3d.component.GPointRenderer",
             "com.live2d.graphics3d.component.GGroupRenderer",
-            "com.live2d.cubism.doc.model.alias.CAliasRenderer");
+            OptimizationRenderHostNames.aliasRendererClassDefault());
 
     private final AtomicLong topologyEpoch = new AtomicLong(1L);
     private final AtomicLong drawOrderEpoch = new AtomicLong(1L);

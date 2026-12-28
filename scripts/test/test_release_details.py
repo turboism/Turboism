@@ -7,8 +7,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from scripts.test.reviewed_releases_fixture import table
 from unittest.mock import patch
+
+from scripts.test.reviewed_releases_fixture import table
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/release"))
@@ -384,8 +385,9 @@ class ReleaseDetailsTests(unittest.TestCase):
 
     def test_select_context_validates_post_cutoff_nightly_and_fails_closed_when_tampered(self):
         m = self.module()
-        from turboism_release import nightly as n
         import base64
+
+        from turboism_release import nightly as n
 
         post_num = n.PRE_REWRITE_MAX_BUILD_NUMBER + 1
         prior_version = f"0.70.4-0.nightly.{post_num}"

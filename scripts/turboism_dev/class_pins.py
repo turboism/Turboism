@@ -41,6 +41,8 @@ CATALOG_FORMAT = "turboism.host-class-catalog/v1"
 CATALOG_SCHEMA_VERSION = 1
 CATALOG_REL = Path("runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json")
 SYMBOL_REF_PREFIX = "@"
+BINARY_SYMBOL_REF_PREFIX = "@binary:"
+EMBEDDED_SYMBOL_REF_RE = re.compile(r"@\{([^}]+)\}")
 RANGE_SEPARATOR = ".."
 COMPACT_KEYS = frozenset(
     {
@@ -143,8 +145,52 @@ def _value_map(value: Any, label: str, *, allow_null: bool = False) -> dict[str,
     return result
 
 
+def _resolve_value_symbol_ref(
+    raw: str,
+    version: str,
+    catalog: Mapping[str, Mapping[str, str | None]],
+) -> str | None:
+    if raw.startswith(BINARY_SYMBOL_REF_PREFIX):
+        sym_id = raw[len(BINARY_SYMBOL_REF_PREFIX) :]
+        if not sym_id.strip():
+            raise ClassPinError("blank host class catalog symbol reference")
+        if sym_id not in catalog:
+            raise ClassPinError(f"unknown host class catalog symbol '{raw}'")
+        target = catalog[sym_id].get(version)
+        return None if target is None else target.replace("/", ".")
+    if raw.startswith(SYMBOL_REF_PREFIX) and not raw.startswith("@{"):
+        sym_id = raw[1:]
+        if not sym_id.strip():
+            raise ClassPinError("blank host class catalog symbol reference")
+        if sym_id not in catalog:
+            raise ClassPinError(f"unknown host class catalog symbol '{raw}'")
+        return catalog[sym_id].get(version)
+    if "@{" not in raw:
+        return raw
+    missing = False
+
+    def _replace(match: re.Match[str]) -> str:
+        nonlocal missing
+        sym_id = match.group(1)
+        if not sym_id.strip():
+            raise ClassPinError("blank host class catalog symbol reference")
+        if sym_id not in catalog:
+            raise ClassPinError(f"unknown host class catalog symbol '{match.group(0)}'")
+        target = catalog[sym_id].get(version)
+        if target is None:
+            missing = True
+            return ""
+        return target
+
+    result = EMBEDDED_SYMBOL_REF_RE.sub(_replace, raw)
+    return None if missing else result
+
+
 def expand_values(
-    document: Any, versions: Sequence[str] | None = None
+    document: Any,
+    versions: Sequence[str] | None = None,
+    *,
+    catalog: Mapping[str, Mapping[str, str | None]] | None = None,
 ) -> dict[str, dict[str, str]]:
     """Return version -> named values for a compact/v2 table that carries a ``values`` block.
 
@@ -192,7 +238,25 @@ def expand_values(
             if version in resolved:
                 raise ClassPinError(f"{VALUES_KEY} override overlaps on version '{version}'")
             resolved[version] = merged
-    return {version: resolved.get(version, defaults) for version in admitted}
+    loaded_catalog = catalog
+    final_resolved: dict[str, dict[str, str]] = {}
+    for version in admitted:
+        raw_map = resolved.get(version, defaults)
+        if any(SYMBOL_REF_PREFIX in val for val in raw_map.values()):
+            if loaded_catalog is None:
+                loaded_catalog = load_catalog(admitted)
+            expanded_map: dict[str, str] = {}
+            for key, val in raw_map.items():
+                if SYMBOL_REF_PREFIX in val:
+                    resolved_val = _resolve_value_symbol_ref(val, version, loaded_catalog)
+                    if resolved_val is not None:
+                        expanded_map[key] = resolved_val
+                else:
+                    expanded_map[key] = val
+            final_resolved[version] = expanded_map
+        else:
+            final_resolved[version] = raw_map
+    return final_resolved
 
 
 def load_catalog(

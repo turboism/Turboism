@@ -2,21 +2,126 @@ package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 
 /**
  * Deterministic curve manipulation algorithms for animation intervals: handle tidying, scalar
- * segment evaluation, and frame-step materialization into native {@link AnimationCurveType#STEP}
- * keyframes.
+ * segment evaluation, frame-step materialization into native {@link AnimationCurveType#STEP}
+ * keyframes, seamless loop closure with cross-seam C1 tangent alignment, and loop seam continuity
+ * assessment.
  */
 @CubismEditor
 public final class AnimationCurveTools {
 
     private static final int BEZIER_BISECTION_ITERATIONS = 48;
+    private static final double MIN_HANDLE_FRAME_DELTA = 1e-4;
+
+    /** Default absolute tolerance for loop boundary value continuity checks. */
+    public static final double DEFAULT_LOOP_VALUE_TOLERANCE = 1e-4;
+
+    /** Default absolute tolerance (value units per frame) for loop boundary tangent continuity checks. */
+    public static final double DEFAULT_LOOP_TANGENT_TOLERANCE = 1e-3;
 
     private AnimationCurveTools() {}
+
+    /**
+     * Strategy selecting how start and end boundary values (and tangent slopes) are unified when
+     * closing an animation loop across {@code [loopStartFrame, loopEndFrame]}.
+     */
+    @CubismEditor
+    public enum LoopAnchor {
+        /** Keep the start boundary value and outgoing tangent slope, matching the end to the start. */
+        MATCH_START,
+        /** Keep the end boundary value and incoming tangent slope, matching the start to the end. */
+        MATCH_END,
+        /** Average the start and end boundary values and tangent slopes symmetrically. */
+        AVERAGE
+    }
+
+    /**
+     * Deterministic scalar loop closure plan produced by
+     * {@link #closeScalarLoop(List, int, int, LoopAnchor, boolean)}.
+     *
+     * @param closedValue unified finite scalar value to write at both loop boundaries
+     * @param startOutHandle optional C1-aligned outgoing Bezier handle at {@code loopStartFrame}
+     * @param endInHandle optional C1-aligned incoming Bezier handle at {@code loopEndFrame}
+     * @param tangentAligned {@code true} when cross-seam C1 tangent handles were computed
+     */
+    @CubismEditor
+    public record ScalarLoopClosure(
+            double closedValue,
+            Optional<AnimationBezierHandle> startOutHandle,
+            Optional<AnimationBezierHandle> endInHandle,
+            boolean tangentAligned) {
+
+        /**
+         * Validates scalar loop closure fields.
+         *
+         * @param closedValue finite unified boundary scalar value
+         * @param startOutHandle non-null optional outgoing handle at {@code loopStartFrame}
+         * @param endInHandle non-null optional incoming handle at {@code loopEndFrame}
+         * @param tangentAligned whether C1 tangent alignment was computed
+         */
+        public ScalarLoopClosure {
+            if (!Double.isFinite(closedValue)) {
+                throw new IllegalArgumentException("closedValue must be finite");
+            }
+            Objects.requireNonNull(startOutHandle, "startOutHandle");
+            Objects.requireNonNull(endInHandle, "endInHandle");
+        }
+    }
+
+    /**
+     * Zero-side-effect loop seam continuity assessment across {@code [loopStartFrame, loopEndFrame]}.
+     *
+     * @param startValue evaluated curve value at {@code loopStartFrame}
+     * @param endValue evaluated curve value at {@code loopEndFrame}
+     * @param valueDiscontinuity absolute difference {@code |endValue - startValue|}
+     * @param startOutSlope outgoing first derivative ({@code dv/df}) at {@code loopStartFrame}, when differentiable
+     * @param endInSlope incoming first derivative ({@code dv/df}) at {@code loopEndFrame}, when differentiable
+     * @param tangentDiscontinuity absolute slope difference {@code |endInSlope - startOutSlope|}, when both slopes exist
+     * @param valueContinuous {@code true} when {@code valueDiscontinuity <= valueTolerance}
+     * @param tangentContinuous {@code true} when tangents are within tolerance or not applicable (e.g. {@link AnimationCurveType#STEP})
+     */
+    @CubismEditor
+    public record LoopSeamContinuity(
+            double startValue,
+            double endValue,
+            double valueDiscontinuity,
+            OptionalDouble startOutSlope,
+            OptionalDouble endInSlope,
+            OptionalDouble tangentDiscontinuity,
+            boolean valueContinuous,
+            boolean tangentContinuous) {
+
+        /**
+         * Validates loop seam continuity fields.
+         *
+         * @param startValue finite start boundary value
+         * @param endValue finite end boundary value
+         * @param valueDiscontinuity non-negative finite value difference
+         * @param startOutSlope non-null optional outgoing slope
+         * @param endInSlope non-null optional incoming slope
+         * @param tangentDiscontinuity non-null optional tangent slope difference
+         * @param valueContinuous whether value continuity holds
+         * @param tangentContinuous whether tangent continuity holds
+         */
+        public LoopSeamContinuity {
+            if (!Double.isFinite(startValue)
+                    || !Double.isFinite(endValue)
+                    || !Double.isFinite(valueDiscontinuity)
+                    || valueDiscontinuity < 0.0) {
+                throw new IllegalArgumentException("seam values and discontinuity must be finite and non-negative");
+            }
+            Objects.requireNonNull(startOutSlope, "startOutSlope");
+            Objects.requireNonNull(endInSlope, "endInSlope");
+            Objects.requireNonNull(tangentDiscontinuity, "tangentDiscontinuity");
+        }
+    }
 
     /**
      * Clamps out-of-range Bezier handle frame coordinates into {@code [startFrame, endFrame]} so
@@ -271,6 +376,542 @@ public final class AnimationCurveTools {
             throw new IllegalArgumentException("frame step sample count exceeds integer limit");
         }
         return (int) count;
+    }
+
+    /**
+     * Unifies start and end scalar values according to {@code anchor}.
+     *
+     * @param startValue finite scalar value at the loop start boundary
+     * @param endValue finite scalar value at the loop end boundary
+     * @param anchor anchoring strategy
+     * @return unified finite scalar boundary value
+     * @throws NullPointerException when {@code anchor} is {@code null}
+     * @throws IllegalArgumentException when either value is non-finite
+     */
+    public static double closeScalarValue(final double startValue, final double endValue, final LoopAnchor anchor) {
+        Objects.requireNonNull(anchor, "anchor");
+        if (!Double.isFinite(startValue) || !Double.isFinite(endValue)) {
+            throw new IllegalArgumentException("loop boundary values must be finite");
+        }
+        return switch (anchor) {
+            case MATCH_START -> startValue;
+            case MATCH_END -> endValue;
+            case AVERAGE -> 0.5 * (startValue + endValue);
+        };
+    }
+
+    /**
+     * Unifies start and end two-dimensional point values according to {@code anchor}.
+     *
+     * @param startPoint point value at the loop start boundary
+     * @param endPoint point value at the loop end boundary
+     * @param anchor anchoring strategy
+     * @return unified point value to write at both loop boundaries
+     * @throws NullPointerException when any argument is {@code null}
+     * @throws IllegalArgumentException when any coordinate is non-finite
+     */
+    public static Point2 closePointLoop(final Point2 startPoint, final Point2 endPoint, final LoopAnchor anchor) {
+        Objects.requireNonNull(startPoint, "startPoint");
+        Objects.requireNonNull(endPoint, "endPoint");
+        Objects.requireNonNull(anchor, "anchor");
+        if (!Float.isFinite(startPoint.x())
+                || !Float.isFinite(startPoint.y())
+                || !Float.isFinite(endPoint.x())
+                || !Float.isFinite(endPoint.y())) {
+            throw new IllegalArgumentException("loop boundary point coordinates must be finite");
+        }
+        return switch (anchor) {
+            case MATCH_START -> startPoint;
+            case MATCH_END -> endPoint;
+            case AVERAGE ->
+                new Point2((float) (0.5 * ((double) startPoint.x() + (double) endPoint.x())), (float)
+                        (0.5 * ((double) startPoint.y() + (double) endPoint.y())));
+        };
+    }
+
+    /**
+     * Evaluates a scalar keyframe track at {@code frame}, holding the first keyframe's value before
+     * the earliest keyframe and the last keyframe's value after the latest keyframe.
+     *
+     * @param keyframes non-empty list of keyframes carrying scalar values
+     * @param frame finite timeline frame to evaluate
+     * @return evaluated scalar value at {@code frame}
+     * @throws NullPointerException when {@code keyframes} or any element is {@code null}
+     * @throws IllegalArgumentException when {@code keyframes} is empty, {@code frame} is non-finite,
+     *         or any keyframe lacks a scalar value
+     */
+    public static double evaluateScalarTrack(final List<AnimationKeyframe> keyframes, final double frame) {
+        if (!Double.isFinite(frame)) {
+            throw new IllegalArgumentException("frame must be finite");
+        }
+        final List<AnimationKeyframe> sorted = sortScalarKeyframes(keyframes);
+        return evaluateSortedScalarTrack(sorted, frame);
+    }
+
+    /**
+     * Computes a deterministic loop closure plan over {@code [loopStartFrame, loopEndFrame]},
+     * unifying boundary scalar values according to {@code anchor} and optionally aligning
+     * cross-seam {@link AnimationCurveType#BEZIER} / {@link AnimationCurveType#SMOOTH} handles to a
+     * unified C1 tangent slope while keeping handle frame coordinates time-monotonic via
+     * {@link #tidyHandles(int, double, int, double, AnimationBezierHandle, AnimationBezierHandle)}.
+     *
+     * @param keyframes non-empty list of scalar keyframes on the attribute
+     * @param loopStartFrame inclusive loop start frame ({@code < loopEndFrame})
+     * @param loopEndFrame inclusive loop end frame ({@code > loopStartFrame})
+     * @param anchor boundary anchoring strategy
+     * @param alignTangents {@code true} to compute C1-aligned Bezier handles across the seam
+     * @return deterministic scalar loop closure plan
+     * @throws NullPointerException when {@code keyframes} or {@code anchor} is {@code null}
+     * @throws IllegalArgumentException when {@code loopStartFrame >= loopEndFrame} or keyframes are invalid
+     */
+    public static ScalarLoopClosure closeScalarLoop(
+            final List<AnimationKeyframe> keyframes,
+            final int loopStartFrame,
+            final int loopEndFrame,
+            final LoopAnchor anchor,
+            final boolean alignTangents) {
+        Objects.requireNonNull(anchor, "anchor");
+        if (loopStartFrame >= loopEndFrame) {
+            throw new IllegalArgumentException("loopStartFrame (" + loopStartFrame
+                    + ") must be strictly less than loopEndFrame (" + loopEndFrame + ")");
+        }
+        final List<AnimationKeyframe> sorted = sortScalarKeyframes(keyframes);
+        final double origStartValue = evaluateSortedScalarTrack(sorted, loopStartFrame);
+        final double origEndValue = evaluateSortedScalarTrack(sorted, loopEndFrame);
+        final double closedValue = closeScalarValue(origStartValue, origEndValue, anchor);
+
+        if (!alignTangents) {
+            return new ScalarLoopClosure(closedValue, Optional.empty(), Optional.empty(), false);
+        }
+
+        final AnimationKeyframe exactStart = findKeyframeAt(sorted, loopStartFrame);
+        final AnimationKeyframe exactEnd = findKeyframeAt(sorted, loopEndFrame);
+        final AnimationKeyframe nextAfterStart = findFirstKeyframeAfter(sorted, loopStartFrame, loopEndFrame);
+        final AnimationKeyframe prevBeforeEnd = findLastKeyframeBefore(sorted, loopStartFrame, loopEndFrame);
+
+        final int firstEndFrame = nextAfterStart != null ? nextAfterStart.frame() : loopEndFrame;
+        final double firstEndOrigValue =
+                nextAfterStart != null ? nextAfterStart.value().orElseThrow() : origEndValue;
+        final double firstEndClosedValue = firstEndFrame == loopEndFrame ? closedValue : firstEndOrigValue;
+        final AnimationCurveType firstCurveType = resolveStartSegmentCurveType(sorted, exactStart, loopStartFrame);
+
+        final int lastStartFrame = prevBeforeEnd != null ? prevBeforeEnd.frame() : loopStartFrame;
+        final double lastStartOrigValue =
+                prevBeforeEnd != null ? prevBeforeEnd.value().orElseThrow() : origStartValue;
+        final double lastStartClosedValue = lastStartFrame == loopStartFrame ? closedValue : lastStartOrigValue;
+        final AnimationCurveType lastCurveType = resolveEndSegmentCurveType(sorted, prevBeforeEnd, loopEndFrame);
+
+        final boolean firstSmooth = isSmoothCurveType(firstCurveType);
+        final boolean lastSmooth = isSmoothCurveType(lastCurveType);
+        if ((!firstSmooth && !lastSmooth) || isSteppedCurveType(firstCurveType) || isSteppedCurveType(lastCurveType)) {
+            return new ScalarLoopClosure(closedValue, Optional.empty(), Optional.empty(), false);
+        }
+
+        final AnimationBezierHandle origOutHandle =
+                exactStart != null ? exactStart.outHandle().orElse(null) : null;
+        final AnimationBezierHandle firstInHandle =
+                nextAfterStart != null ? nextAfterStart.inHandle().orElse(null) : null;
+        final AnimationBezierHandle lastOutHandle =
+                prevBeforeEnd != null ? prevBeforeEnd.outHandle().orElse(null) : null;
+        final AnimationBezierHandle origInHandle =
+                exactEnd != null ? exactEnd.inHandle().orElse(null) : null;
+
+        final double startSlope = firstSmooth
+                ? computeBoundaryOutSlope(
+                        loopStartFrame,
+                        origStartValue,
+                        firstEndFrame,
+                        firstEndOrigValue,
+                        firstCurveType,
+                        origOutHandle,
+                        firstInHandle)
+                : (firstEndClosedValue - closedValue) / ((double) firstEndFrame - (double) loopStartFrame);
+
+        final double endSlope = lastSmooth
+                ? computeBoundaryInSlope(
+                        lastStartFrame,
+                        lastStartOrigValue,
+                        loopEndFrame,
+                        origEndValue,
+                        lastCurveType,
+                        lastOutHandle,
+                        origInHandle)
+                : (closedValue - lastStartClosedValue) / ((double) loopEndFrame - (double) lastStartFrame);
+
+        final double seamSlope;
+        if (firstSmooth && lastSmooth) {
+            seamSlope = switch (anchor) {
+                case MATCH_START -> startSlope;
+                case MATCH_END -> endSlope;
+                case AVERAGE -> 0.5 * (startSlope + endSlope);
+            };
+        } else if (firstSmooth) {
+            seamSlope = endSlope;
+        } else {
+            seamSlope = startSlope;
+        }
+
+        AnimationBezierHandle alignedOut = null;
+        if (firstSmooth) {
+            final double firstDt = (double) firstEndFrame - (double) loopStartFrame;
+            final double preferredDx =
+                    (origOutHandle != null && origOutHandle.frame() > loopStartFrame + MIN_HANDLE_FRAME_DELTA)
+                            ? ((double) origOutHandle.frame() - (double) loopStartFrame)
+                            : firstDt / 3.0;
+            final AnimationBezierHandle candidateOut = new AnimationBezierHandle(
+                    clampFrame(loopStartFrame + preferredDx, loopStartFrame, firstEndFrame),
+                    closedValue + seamSlope * preferredDx,
+                    false);
+            final AnimationBezierHandlePair tidiedFirst = tidyHandles(
+                    loopStartFrame, closedValue, firstEndFrame, firstEndClosedValue, candidateOut, firstInHandle);
+            float outFrame = tidiedFirst.outHandle().frame();
+            double actualDx = (double) outFrame - (double) loopStartFrame;
+            if (actualDx <= MIN_HANDLE_FRAME_DELTA) {
+                outFrame = clampFrame(loopStartFrame + firstDt / 3.0, loopStartFrame, firstEndFrame);
+                actualDx = (double) outFrame - (double) loopStartFrame;
+            }
+            alignedOut = new AnimationBezierHandle(outFrame, closedValue + seamSlope * actualDx, false);
+        }
+
+        AnimationBezierHandle alignedIn = null;
+        if (lastSmooth) {
+            final double lastDt = (double) loopEndFrame - (double) lastStartFrame;
+            final double preferredDx =
+                    (origInHandle != null && origInHandle.frame() < loopEndFrame - MIN_HANDLE_FRAME_DELTA)
+                            ? ((double) loopEndFrame - (double) origInHandle.frame())
+                            : lastDt / 3.0;
+            final AnimationBezierHandle candidateIn = new AnimationBezierHandle(
+                    clampFrame(loopEndFrame - preferredDx, lastStartFrame, loopEndFrame),
+                    closedValue - seamSlope * preferredDx,
+                    false);
+            final AnimationBezierHandlePair tidiedLast = tidyHandles(
+                    lastStartFrame, lastStartClosedValue, loopEndFrame, closedValue, lastOutHandle, candidateIn);
+            float inFrame = tidiedLast.inHandle().frame();
+            double actualDx = (double) loopEndFrame - (double) inFrame;
+            if (actualDx <= MIN_HANDLE_FRAME_DELTA) {
+                inFrame = clampFrame(loopEndFrame - lastDt / 3.0, lastStartFrame, loopEndFrame);
+                actualDx = (double) loopEndFrame - (double) inFrame;
+            }
+            alignedIn = new AnimationBezierHandle(inFrame, closedValue - seamSlope * actualDx, false);
+        }
+
+        return new ScalarLoopClosure(
+                closedValue,
+                Optional.ofNullable(alignedOut),
+                Optional.ofNullable(alignedIn),
+                alignedOut != null || alignedIn != null);
+    }
+
+    /**
+     * Assesses loop seam value and first-derivative tangent continuity across
+     * {@code [loopStartFrame, loopEndFrame]} using {@link #DEFAULT_LOOP_VALUE_TOLERANCE} and
+     * {@link #DEFAULT_LOOP_TANGENT_TOLERANCE}.
+     *
+     * @param keyframes non-empty list of scalar keyframes
+     * @param loopStartFrame loop start frame ({@code < loopEndFrame})
+     * @param loopEndFrame loop end frame ({@code > loopStartFrame})
+     * @return zero-side-effect loop seam continuity assessment
+     */
+    public static LoopSeamContinuity assessLoopSeamContinuity(
+            final List<AnimationKeyframe> keyframes, final int loopStartFrame, final int loopEndFrame) {
+        return assessLoopSeamContinuity(
+                keyframes, loopStartFrame, loopEndFrame, DEFAULT_LOOP_VALUE_TOLERANCE, DEFAULT_LOOP_TANGENT_TOLERANCE);
+    }
+
+    /**
+     * Assesses loop seam value and first-derivative tangent continuity across
+     * {@code [loopStartFrame, loopEndFrame]} with explicit tolerances.
+     *
+     * @param keyframes non-empty list of scalar keyframes
+     * @param loopStartFrame loop start frame ({@code < loopEndFrame})
+     * @param loopEndFrame loop end frame ({@code > loopStartFrame})
+     * @param valueTolerance non-negative finite value discontinuity tolerance
+     * @param tangentTolerance non-negative finite tangent slope discontinuity tolerance (value units per frame)
+     * @return zero-side-effect loop seam continuity assessment
+     * @throws NullPointerException when {@code keyframes} is {@code null}
+     * @throws IllegalArgumentException when interval or tolerances are invalid
+     */
+    public static LoopSeamContinuity assessLoopSeamContinuity(
+            final List<AnimationKeyframe> keyframes,
+            final int loopStartFrame,
+            final int loopEndFrame,
+            final double valueTolerance,
+            final double tangentTolerance) {
+        if (loopStartFrame >= loopEndFrame) {
+            throw new IllegalArgumentException("loopStartFrame (" + loopStartFrame
+                    + ") must be strictly less than loopEndFrame (" + loopEndFrame + ")");
+        }
+        if (!Double.isFinite(valueTolerance) || valueTolerance < 0.0) {
+            throw new IllegalArgumentException("valueTolerance must be finite and >= 0");
+        }
+        if (!Double.isFinite(tangentTolerance) || tangentTolerance < 0.0) {
+            throw new IllegalArgumentException("tangentTolerance must be finite and >= 0");
+        }
+        final List<AnimationKeyframe> sorted = sortScalarKeyframes(keyframes);
+        final double startValue = evaluateSortedScalarTrack(sorted, loopStartFrame);
+        final double endValue = evaluateSortedScalarTrack(sorted, loopEndFrame);
+        final double valueDiff = Math.abs(endValue - startValue);
+        final boolean valueContinuous = valueDiff <= valueTolerance;
+
+        final OptionalDouble startSlope = evaluateOutgoingSlopeAt(sorted, loopStartFrame);
+        final OptionalDouble endSlope = evaluateIncomingSlopeAt(sorted, loopEndFrame);
+        final OptionalDouble tangentDiff;
+        final boolean tangentContinuous;
+        if (startSlope.isPresent() && endSlope.isPresent()) {
+            final double diff = Math.abs(endSlope.getAsDouble() - startSlope.getAsDouble());
+            tangentDiff = OptionalDouble.of(diff);
+            tangentContinuous = diff <= tangentTolerance;
+        } else {
+            tangentDiff = OptionalDouble.empty();
+            tangentContinuous = true;
+        }
+        return new LoopSeamContinuity(
+                startValue, endValue, valueDiff, startSlope, endSlope, tangentDiff, valueContinuous, tangentContinuous);
+    }
+
+    private static List<AnimationKeyframe> sortScalarKeyframes(final List<AnimationKeyframe> keyframes) {
+        Objects.requireNonNull(keyframes, "keyframes");
+        if (keyframes.isEmpty()) {
+            throw new IllegalArgumentException("keyframes must not be empty");
+        }
+        final List<AnimationKeyframe> copy = new ArrayList<>(keyframes.size());
+        for (final AnimationKeyframe kf : keyframes) {
+            Objects.requireNonNull(kf, "keyframe");
+            if (kf.value().isEmpty() || !Double.isFinite(kf.value().getAsDouble())) {
+                throw new IllegalArgumentException(
+                        "every keyframe must carry a finite scalar value (frame=" + kf.frame() + ")");
+            }
+            copy.add(kf);
+        }
+        copy.sort(Comparator.comparingInt(AnimationKeyframe::frame));
+        return copy;
+    }
+
+    private static double evaluateSortedScalarTrack(final List<AnimationKeyframe> sorted, final double frame) {
+        final AnimationKeyframe first = sorted.get(0);
+        if (frame <= first.frame()) {
+            return first.value().orElseThrow();
+        }
+        final AnimationKeyframe last = sorted.get(sorted.size() - 1);
+        if (frame >= last.frame()) {
+            return last.value().orElseThrow();
+        }
+        for (int i = 0; i < sorted.size() - 1; i++) {
+            final AnimationKeyframe k0 = sorted.get(i);
+            final AnimationKeyframe k1 = sorted.get(i + 1);
+            if (frame == k0.frame()) {
+                return k0.value().orElseThrow();
+            }
+            if (frame == k1.frame()) {
+                return k1.value().orElseThrow();
+            }
+            if (frame > k0.frame() && frame < k1.frame()) {
+                return evaluateScalarSegment(k0, k1, frame);
+            }
+        }
+        return last.value().orElseThrow();
+    }
+
+    private static OptionalDouble evaluateOutgoingSlopeAt(final List<AnimationKeyframe> sorted, final int frame) {
+        if (sorted.size() < 2) {
+            return OptionalDouble.of(0.0);
+        }
+        final AnimationKeyframe first = sorted.get(0);
+        final AnimationKeyframe last = sorted.get(sorted.size() - 1);
+        if (frame < first.frame() || frame >= last.frame()) {
+            return OptionalDouble.of(0.0);
+        }
+        for (int i = 0; i < sorted.size() - 1; i++) {
+            final AnimationKeyframe k0 = sorted.get(i);
+            final AnimationKeyframe k1 = sorted.get(i + 1);
+            if (frame >= k0.frame() && frame < k1.frame()) {
+                return segmentSlopeAt(k0, k1, frame, true);
+            }
+        }
+        return OptionalDouble.of(0.0);
+    }
+
+    private static OptionalDouble evaluateIncomingSlopeAt(final List<AnimationKeyframe> sorted, final int frame) {
+        if (sorted.size() < 2) {
+            return OptionalDouble.of(0.0);
+        }
+        final AnimationKeyframe first = sorted.get(0);
+        final AnimationKeyframe last = sorted.get(sorted.size() - 1);
+        if (frame <= first.frame() || frame > last.frame()) {
+            return OptionalDouble.of(0.0);
+        }
+        for (int i = 0; i < sorted.size() - 1; i++) {
+            final AnimationKeyframe k0 = sorted.get(i);
+            final AnimationKeyframe k1 = sorted.get(i + 1);
+            if (frame > k0.frame() && frame <= k1.frame()) {
+                return segmentSlopeAt(k0, k1, frame, false);
+            }
+        }
+        return OptionalDouble.of(0.0);
+    }
+
+    private static OptionalDouble segmentSlopeAt(
+            final AnimationKeyframe k0, final AnimationKeyframe k1, final int frame, final boolean outgoingAtStart) {
+        final int f0 = k0.frame();
+        final int f1 = k1.frame();
+        if (f1 <= f0) {
+            return OptionalDouble.empty();
+        }
+        final double v0 = k0.value().orElseThrow();
+        final double v1 = k1.value().orElseThrow();
+        final AnimationCurveType curveType = k0.curveType().orElse(AnimationCurveType.LINEAR);
+        return switch (curveType) {
+            case STEP, INVERSE_STEP -> OptionalDouble.empty();
+            case LINEAR -> OptionalDouble.of((v1 - v0) / ((double) f1 - (double) f0));
+            case BEZIER, SMOOTH -> {
+                final AnimationBezierHandle out = k0.outHandle().orElse(null);
+                final AnimationBezierHandle in = k1.inHandle().orElse(null);
+                if (outgoingAtStart && frame == f0) {
+                    yield OptionalDouble.of(computeBoundaryOutSlope(f0, v0, f1, v1, curveType, out, in));
+                }
+                if (!outgoingAtStart && frame == f1) {
+                    yield OptionalDouble.of(computeBoundaryInSlope(f0, v0, f1, v1, curveType, out, in));
+                }
+                final AnimationBezierHandlePair handles = effectiveBezierHandles(f0, v0, f1, v1, curveType, out, in);
+                final double t = solveCubicBezierT(
+                        f0, handles.outHandle().frame(), handles.inHandle().frame(), f1, frame);
+                final double dx = evalCubicDerivative(
+                        f0, handles.outHandle().frame(), handles.inHandle().frame(), f1, t);
+                final double dv = evalCubicDerivative(
+                        v0, handles.outHandle().value(), handles.inHandle().value(), v1, t);
+                if (Math.abs(dx) <= MIN_HANDLE_FRAME_DELTA) {
+                    yield OptionalDouble.of((v1 - v0) / ((double) f1 - (double) f0));
+                }
+                yield OptionalDouble.of(dv / dx);
+            }
+        };
+    }
+
+    private static double computeBoundaryOutSlope(
+            final int f0,
+            final double v0,
+            final int f1,
+            final double v1,
+            final AnimationCurveType curveType,
+            final AnimationBezierHandle outHandle,
+            final AnimationBezierHandle inHandle) {
+        final AnimationBezierHandlePair handles =
+                effectiveBezierHandles(f0, v0, f1, v1, curveType, outHandle, inHandle);
+        final double dx = (double) handles.outHandle().frame() - (double) f0;
+        if (dx <= MIN_HANDLE_FRAME_DELTA) {
+            return (v1 - v0) / ((double) f1 - (double) f0);
+        }
+        return (handles.outHandle().value() - v0) / dx;
+    }
+
+    private static double computeBoundaryInSlope(
+            final int f0,
+            final double v0,
+            final int f1,
+            final double v1,
+            final AnimationCurveType curveType,
+            final AnimationBezierHandle outHandle,
+            final AnimationBezierHandle inHandle) {
+        final AnimationBezierHandlePair handles =
+                effectiveBezierHandles(f0, v0, f1, v1, curveType, outHandle, inHandle);
+        final double dx = (double) f1 - (double) handles.inHandle().frame();
+        if (dx <= MIN_HANDLE_FRAME_DELTA) {
+            return (v1 - v0) / ((double) f1 - (double) f0);
+        }
+        return (v1 - handles.inHandle().value()) / dx;
+    }
+
+    private static AnimationBezierHandlePair effectiveBezierHandles(
+            final int startFrame,
+            final double startValue,
+            final int endFrame,
+            final double endValue,
+            final AnimationCurveType curveType,
+            final AnimationBezierHandle outHandle,
+            final AnimationBezierHandle inHandle) {
+        if (curveType == AnimationCurveType.SMOOTH && outHandle == null && inHandle == null) {
+            final double dt = (double) endFrame - (double) startFrame;
+            return new AnimationBezierHandlePair(
+                    new AnimationBezierHandle(
+                            clampFrame(startFrame + dt / 3.0, startFrame, endFrame), startValue, false),
+                    new AnimationBezierHandle(
+                            clampFrame(startFrame + (2.0 * dt) / 3.0, startFrame, endFrame), endValue, false));
+        }
+        return tidyHandles(startFrame, startValue, endFrame, endValue, outHandle, inHandle);
+    }
+
+    private static AnimationKeyframe findKeyframeAt(final List<AnimationKeyframe> sorted, final int frame) {
+        for (final AnimationKeyframe kf : sorted) {
+            if (kf.frame() == frame) {
+                return kf;
+            }
+        }
+        return null;
+    }
+
+    private static AnimationKeyframe findFirstKeyframeAfter(
+            final List<AnimationKeyframe> sorted, final int startFrame, final int endFrame) {
+        for (final AnimationKeyframe kf : sorted) {
+            if (kf.frame() > startFrame && kf.frame() <= endFrame) {
+                return kf;
+            }
+        }
+        return null;
+    }
+
+    private static AnimationKeyframe findLastKeyframeBefore(
+            final List<AnimationKeyframe> sorted, final int startFrame, final int endFrame) {
+        for (int i = sorted.size() - 1; i >= 0; i--) {
+            final AnimationKeyframe kf = sorted.get(i);
+            if (kf.frame() >= startFrame && kf.frame() < endFrame) {
+                return kf;
+            }
+        }
+        return null;
+    }
+
+    private static AnimationCurveType resolveStartSegmentCurveType(
+            final List<AnimationKeyframe> sorted, final AnimationKeyframe exactStart, final int loopStartFrame) {
+        if (exactStart != null) {
+            return exactStart.curveType().orElse(AnimationCurveType.LINEAR);
+        }
+        for (int i = 0; i < sorted.size() - 1; i++) {
+            final AnimationKeyframe k0 = sorted.get(i);
+            final AnimationKeyframe k1 = sorted.get(i + 1);
+            if (loopStartFrame > k0.frame() && loopStartFrame < k1.frame()) {
+                return k0.curveType().orElse(AnimationCurveType.LINEAR);
+            }
+        }
+        return AnimationCurveType.LINEAR;
+    }
+
+    private static AnimationCurveType resolveEndSegmentCurveType(
+            final List<AnimationKeyframe> sorted, final AnimationKeyframe prevBeforeEnd, final int loopEndFrame) {
+        if (prevBeforeEnd != null) {
+            return prevBeforeEnd.curveType().orElse(AnimationCurveType.LINEAR);
+        }
+        for (int i = 0; i < sorted.size() - 1; i++) {
+            final AnimationKeyframe k0 = sorted.get(i);
+            final AnimationKeyframe k1 = sorted.get(i + 1);
+            if (loopEndFrame > k0.frame() && loopEndFrame < k1.frame()) {
+                return k0.curveType().orElse(AnimationCurveType.LINEAR);
+            }
+        }
+        return AnimationCurveType.LINEAR;
+    }
+
+    private static boolean isSmoothCurveType(final AnimationCurveType curveType) {
+        return curveType == AnimationCurveType.BEZIER || curveType == AnimationCurveType.SMOOTH;
+    }
+
+    private static boolean isSteppedCurveType(final AnimationCurveType curveType) {
+        return curveType == AnimationCurveType.STEP || curveType == AnimationCurveType.INVERSE_STEP;
+    }
+
+    private static double evalCubicDerivative(
+            final double p0, final double p1, final double p2, final double p3, final double t) {
+        final double u = 1.0 - t;
+        return (3.0 * u * u * (p1 - p0)) + (6.0 * u * t * (p2 - p1)) + (3.0 * t * t * (p3 - p2));
     }
 
     private static double solveCubicBezierT(
