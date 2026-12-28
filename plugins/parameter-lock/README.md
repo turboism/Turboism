@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: parameter, lock, palette, safety
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -42,7 +42,7 @@ Protects Cubism parameter values from accidental editing, with cross-session per
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.67.0,)`.
+- **SDK API range:** `[0.70.4,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
@@ -91,6 +91,7 @@ This preview plugin is published through **Plugin Market** and is not bundled wi
 | Permission | Scope | Why it is requested |
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | Override parameter and parameter group palette entry leading actions with native lock icons. |
+| `turboism.cubism.project.read` | `application` | Observe active document lifecycle events to synchronize parameter locks when switching or saving models. |
 | `turboism.cubism.model.read` | `application` | Read active model parameter IDs and native model GUID for locking. |
 | `turboism.cubism.model.observe` | `application` | Observe model open/create/close lifecycle events to manage lock persistence. |
 | `turboism.cubism.model.intercept` | `application` | Intercept parameter value writes before they reach the host to prevent modification of locked parameters. |

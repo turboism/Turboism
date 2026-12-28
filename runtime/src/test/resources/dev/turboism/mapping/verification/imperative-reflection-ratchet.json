@@ -68,12 +68,6 @@
       "dev/turboism/adapter/cubism/physics/PhysicsEditorCoordinator": 1,
       "dev/turboism/adapter/cubism/preview/PreviewFramebufferCapture": 1,
       "dev/turboism/adapter/cubism/service/log/CubismLogServiceHost": 7,
-      "dev/turboism/adapter/cubism/temporarydeform/NativeArtMeshTargetAdapter": 26,
-      "dev/turboism/adapter/cubism/temporarydeform/NativeRotationDeformerTargetAdapter": 38,
-      "dev/turboism/adapter/cubism/temporarydeform/NativeTemporaryDeformHandlerAdapter": 151,
-      "dev/turboism/adapter/cubism/temporarydeform/NativeTemporaryDeformToolDetailAdapter": 36,
-      "dev/turboism/adapter/cubism/temporarydeform/NativeWarpDeformerTargetAdapter": 93,
-      "dev/turboism/adapter/cubism/temporarydeform/TemporaryDeformCoordinator": 24,
       "dev/turboism/adapter/cubism/warpalt/NativeArtMeshSymmetryBridge": 20,
       "dev/turboism/adapter/cubism/warpalt/NativeWarpAltMirrorBridge": 1,
       "dev/turboism/adapter/cubism/warpalt/NativeWarpAltReflectionOps": 7,
@@ -84,29 +78,22 @@
       "dev/turboism/adapter/cubism/workspace/ModelTabOperations": 6,
       "dev/turboism/adapter/cubism/workspace/PreviewCaptureHostOperations": 27,
       "dev/turboism/adapter/cubism/workspace/VerifiedProjectWorkspaceHostOperations": 1,
-      "dev/turboism/automesh/AutoMeshLivePlacement": 3,
+      "dev/turboism/automesh/AutoMeshLivePlacement": 2,
       "dev/turboism/automesh/AutoMeshSelectorRow": 1,
-      "dev/turboism/kernel/PluginGenerationContent": 2,
-      "dev/turboism/kernel/context/CubismEditorAvailabilityResolver": 1,
       "dev/turboism/kernel/context/SdkBoundaryProxy": 1,
       "dev/turboism/mapping/verification/VerifiedFieldHandle": 3,
       "dev/turboism/mapping/verification/VerifiedMemberResolver": 6,
       "dev/turboism/mapping/verification/VerifiedMethodCallSite": 2,
       "dev/turboism/script/gateway/CubismHookDispatchCatalog": 1,
-      "dev/turboism/script/shm/SharedMemoryArena": 1,
       "dev/turboism/ui/appearance/control/NativeBridgeMemberCache": 5,
       "dev/turboism/ui/appearance/control/NativeBridgeReflection": 1,
       "dev/turboism/ui/filter/PaletteComponentFinder": 1,
-      "dev/turboism/ui/filter/PaletteFilterHostOperations": 3,
+      "dev/turboism/ui/filter/PaletteFilterHostOperations": 2,
       "dev/turboism/ui/panel/RecentProjectBoardHostOperations": 1,
       "dev/turboism/ui/panel/SharedComponentExpansionState": 1,
       "dev/turboism/ui/panel/ViewportPanelInstaller": 2,
-      "dev/turboism/ui/table/SceneTableHostProfile": 2,
       "dev/turboism/ui/toolbar/VerifiedVerticalToolbarHostOperations": 2
     },
-    "bootstrap": {
-      "dev/turboism/bootstrap/HookManifest": 1,
-      "dev/turboism/bootstrap/VerifiedMatrixScratchInstaller": 1
-    }
+    "bootstrap": { }
   }
 }

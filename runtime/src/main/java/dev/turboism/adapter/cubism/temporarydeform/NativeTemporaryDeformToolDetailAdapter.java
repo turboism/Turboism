@@ -4,8 +4,8 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
-import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformOption;
@@ -24,7 +24,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -88,6 +87,13 @@ final class NativeTemporaryDeformToolDetailAdapter {
         return profile != null ? profile.comboBoxSetOnSelectedMethod() : BASELINE_SET_ON_SELECTED_METHOD;
     }
 
+    private TemporaryDeformHostBindings bindingsFor(final ClassLoader loader) {
+        final TemporaryDeformHostProfile profile = hostProfile;
+        return profile != null
+                ? TemporaryDeformHostBindings.forVersion(profile.editorVersion(), loader)
+                : TemporaryDeformHostBindings.forLoader(loader);
+    }
+
     /**
      * Wraps {@code CComboBox2}'s selection listener on the Tool Details panel so custom items
      * bypass {@code CInspector_Enum.comboSelected} cleanly.
@@ -104,34 +110,38 @@ final class NativeTemporaryDeformToolDetailAdapter {
         state.onCustomToolSelected = onCustomToolSelected;
         state.onBeforeNativeSelected = onBeforeNativeSelected;
         try {
-            final Object inspectorObj = readField(panel, INSPECTOR_FIELD);
-            final Object comboBox = findDeformMethodComboBox(inspectorObj);
+            final TemporaryDeformHostBindings panelBindings =
+                    ensureBindings(state, panel.getClass().getClassLoader());
+            final Object inspectorObj =
+                    readPanelField(panelBindings, panel, "toolDetailInspectorField", INSPECTOR_FIELD);
+            final Object comboBox = findDeformMethodComboBox(panelBindings, inspectorObj);
             if (comboBox == null) {
                 return;
             }
             final Object previousCombo = state.comboBox();
             if (previousCombo != null && previousCombo != comboBox) {
-                restoreComboCallback(previousCombo, state.wrapperProxy, state.originalOnSelectedFunc, state.classes);
+                restoreComboCallback(
+                        previousCombo, state.wrapperProxy, state.originalOnSelectedFunc, state.classes, state.bindings);
                 state.comboBoxRef = null;
                 state.wrapperProxy = null;
                 state.originalOnSelectedFunc = null;
             }
-            final Object currentFunc = ReflectHandles.invoke1(
-                    ReflectHandles.declaredFieldGetterUp(comboBox.getClass(), onSelectedFieldName()), comboBox);
+            final ClassLoader loader = comboBox.getClass().getClassLoader();
+            final HostClassCache classes =
+                    state.classes != null && previousCombo == comboBox ? state.classes : new HostClassCache(loader);
+            final TemporaryDeformHostBindings comboBindings =
+                    state.bindings != null && previousCombo == comboBox ? state.bindings : bindingsFor(loader);
+
+            final Object currentFunc = readComboOnSelected(comboBindings, comboBox);
             if (previousCombo == comboBox && state.wrapperProxy != null && currentFunc == state.wrapperProxy) {
                 return;
             }
             if (currentFunc == null && state.originalOnSelectedFunc == null) {
                 return;
             }
-            final ClassLoader loader = comboBox.getClass().getClassLoader();
-            final HostClassCache classes =
-                    state.classes != null && previousCombo == comboBox ? state.classes : new HostClassCache(loader);
             final Class<?> fn1Class = classes.load(FUNCTION1_CLASS);
             final Object unitInstance = readStaticField(KOTLIN_UNIT_CLASS, KOTLIN_UNIT_INSTANCE, classes);
-            final MethodHandle invokeMethod = ReflectHandles.method(fn1Class, "invoke", Object.class);
-            final MethodHandle setOnSelected =
-                    ReflectHandles.method(comboBox.getClass(), setOnSelectedMethodName(), fn1Class);
+            final Method invokeMethod = ReflectAccess.publicMethod(fn1Class, "invoke", Object.class);
 
             final Object effectiveOriginal = currentFunc != null && currentFunc != state.wrapperProxy
                     ? currentFunc
@@ -164,14 +174,15 @@ final class NativeTemporaryDeformToolDetailAdapter {
                             if (delegate == null || delegate == proxy) {
                                 return unitInstance;
                             }
-                            return ReflectHandles.invoke2(invokeMethod, delegate, selected);
+                            return TemporaryDeformHostBindings.invokeMethod(invokeMethod, delegate, selected);
                         }
                         return handleObjectMethod(proxy, method, args);
                     });
             TemporaryDeformComboBoxCallbackBridge.registerWrapper(comboBox, wrapper, effectiveOriginal);
-            ReflectHandles.invoke2(setOnSelected, comboBox, wrapper);
+            writeComboOnSelected(comboBindings, comboBox, fn1Class, wrapper);
             state.comboBoxRef = comboBoxRef;
             state.classes = classes;
+            state.bindings = comboBindings;
             state.wrapperProxy = wrapper;
             state.originalOnSelectedFunc = effectiveOriginal;
         } catch (Throwable failure) {
@@ -181,6 +192,13 @@ final class NativeTemporaryDeformToolDetailAdapter {
                     "Unable to bind Tool Details dropdown hook: "
                             + failure.getClass().getSimpleName());
         }
+    }
+
+    private TemporaryDeformHostBindings ensureBindings(final PanelState state, final ClassLoader loader) {
+        if (state.bindings == null) {
+            state.bindings = bindingsFor(loader);
+        }
+        return state.bindings;
     }
 
     /** Reconciles custom dropdown items, active selection, warp-split visibility, and options UI on all known panels. */
@@ -224,8 +242,8 @@ final class NativeTemporaryDeformToolDetailAdapter {
             return;
         }
         reconcileDropdown(state, tools, activeQualifiedId);
-        reconcileWarpSplitVisibility(panel, activeQualifiedId != null);
-        reconcileOptionsContainer(panel, state, activeQualifiedId, activeOptions, onOptionChanged);
+        reconcileWarpSplitVisibility(state.bindings, panel, activeQualifiedId != null);
+        reconcileOptionsContainer(state.bindings, panel, state, activeQualifiedId, activeOptions, onOptionChanged);
     }
 
     /** Restores original listeners and removes all custom UI from tracked Tool Details panels. */
@@ -240,7 +258,8 @@ final class NativeTemporaryDeformToolDetailAdapter {
                 final Object comboBox = state.comboBox();
                 if (comboBox != null) {
                     reconcileDropdown(state, List.of(), null);
-                    restoreComboCallback(comboBox, state.wrapperProxy, state.originalOnSelectedFunc, state.classes);
+                    restoreComboCallback(
+                            comboBox, state.wrapperProxy, state.originalOnSelectedFunc, state.classes, state.bindings);
                 }
                 removeOptionsPanel(panel, state);
             } catch (Throwable failure) {
@@ -258,7 +277,8 @@ final class NativeTemporaryDeformToolDetailAdapter {
             final Object comboBox,
             final Object wrapperProxy,
             final Object fallbackOriginal,
-            final HostClassCache classes) {
+            final HostClassCache classes,
+            final TemporaryDeformHostBindings bindings) {
         if (comboBox == null) {
             return;
         }
@@ -272,11 +292,9 @@ final class NativeTemporaryDeformToolDetailAdapter {
         final Object toRestore = captured.hasCapturedOriginal() ? captured.callback() : fallbackOriginal;
         try {
             final Class<?> fn1Class = classes.load(FUNCTION1_CLASS);
-            final MethodHandle setOnSelected =
-                    ReflectHandles.method(comboBox.getClass(), setOnSelectedMethodName(), fn1Class);
             TemporaryDeformComboBoxCallbackBridge.runRestoring(comboBox, () -> {
                 try {
-                    ReflectHandles.invoke2(setOnSelected, comboBox, toRestore);
+                    writeComboOnSelected(bindings, comboBox, fn1Class, toRestore);
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     RuntimeDiagnostics.warn(
@@ -294,6 +312,46 @@ final class NativeTemporaryDeformToolDetailAdapter {
         }
     }
 
+    private Object readComboOnSelected(final TemporaryDeformHostBindings bindings, final Object comboBox)
+            throws ReflectiveOperationException {
+        if (bindings != null) {
+            final HostHandles.HostField field =
+                    bindings.resolveFieldFor(comboBox, "comboBox", "comboBoxOnSelectedField");
+            if (field != null) {
+                try {
+                    return field.get(comboBox);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    throw TemporaryDeformHostBindings.wrapThrowable(failure);
+                }
+            }
+        }
+        return TemporaryDeformHostBindings.readFieldUp(comboBox, onSelectedFieldName());
+    }
+
+    private void writeComboOnSelected(
+            final TemporaryDeformHostBindings bindings,
+            final Object comboBox,
+            final Class<?> fn1Class,
+            final Object callback)
+            throws ReflectiveOperationException {
+        if (bindings != null) {
+            final MethodHandle mh = bindings.resolveVirtualFor(
+                    comboBox, "comboBox", "comboBoxSetOnSelected", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
+            if (mh != null) {
+                try {
+                    mh.invokeExact(comboBox, callback);
+                    return;
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    throw TemporaryDeformHostBindings.wrapThrowable(failure);
+                }
+            }
+        }
+        TemporaryDeformHostBindings.invokePublic(
+                comboBox, setOnSelectedMethodName(), new Class<?>[] {fn1Class}, callback);
+    }
+
     // Host JComboBox uses erased item type in Swing model mutation.
     @SuppressWarnings("unchecked")
     private static void reconcileDropdown(
@@ -302,23 +360,33 @@ final class NativeTemporaryDeformToolDetailAdapter {
         if (comboBox == null) {
             return;
         }
+        final TemporaryDeformHostBindings bindings = state.bindings;
         final boolean prevReconciling = state.reconciling;
         state.reconciling = true;
-        final Optional<MethodHandle> suppressGetter =
-                ReflectHandles.optionalDeclaredFieldGetterUp(comboBox.getClass(), SUPPRESS_SELECTION_FIELD);
-        final Optional<MethodHandle> suppressSetter =
-                ReflectHandles.optionalDeclaredFieldSetterUp(comboBox.getClass(), SUPPRESS_SELECTION_FIELD);
+        HostHandles.HostField boundSuppress = null;
+        Field fallbackSuppress = null;
         boolean prevSuppress = false;
         boolean suppressApplied = false;
         try {
+            boundSuppress = bindings != null
+                    ? bindings.resolveFieldFor(comboBox, "comboBox", "comboBoxSuppressEventField")
+                    : null;
+            fallbackSuppress = boundSuppress == null
+                    ? ReflectAccess.findField(comboBox.getClass(), SUPPRESS_SELECTION_FIELD)
+                    : null;
             // Mute CComboBox2 action firing while model elements are updated or removed.
-            if (suppressGetter.isPresent() && suppressSetter.isPresent()) {
-                prevSuppress = Boolean.TRUE.equals(ReflectHandles.invoke1(suppressGetter.get(), comboBox));
-                ReflectHandles.invokeObjBool(suppressSetter.get(), comboBox, true);
+            if (boundSuppress != null) {
+                prevSuppress = Boolean.TRUE.equals(boundSuppress.get(comboBox));
+                boundSuppress.set(comboBox, true);
+                suppressApplied = true;
+            } else if (fallbackSuppress != null) {
+                prevSuppress = Boolean.TRUE.equals(fallbackSuppress.get(comboBox));
+                fallbackSuppress.set(comboBox, true);
                 suppressApplied = true;
             }
-            final Object rawModel =
-                    ReflectHandles.invoke1(ReflectHandles.method(comboBox.getClass(), "getModel"), comboBox);
+            final Object rawModel = bindings != null
+                    ? bindings.invoke0("comboBox", "comboBoxGetModel", comboBox, "getModel")
+                    : TemporaryDeformHostBindings.invokePublic(comboBox, "getModel", new Class<?>[0]);
             if (!(rawModel instanceof MutableComboBoxModel<?> model)) {
                 return;
             }
@@ -345,13 +413,13 @@ final class NativeTemporaryDeformToolDetailAdapter {
             }
             if (selectedItem != null) {
                 // Passing false keeps suppressFiringSelectionEvent true inside CComboBox2.setSelectedItem.
-                ReflectHandles.invokeObjObjBool(
-                        ReflectHandles.method(comboBox.getClass(), "setSelectedItem", Object.class, boolean.class),
-                        comboBox,
-                        selectedItem,
-                        false);
+                setComboSelectedItem(bindings, comboBox, selectedItem);
             }
-            ReflectHandles.invoke1(ReflectHandles.method(comboBox.getClass(), "updatePopupWidth"), comboBox);
+            if (bindings != null) {
+                bindings.invokeVoid0("comboBox", "comboBoxUpdatePopupWidth", comboBox, "updatePopupWidth");
+            } else {
+                TemporaryDeformHostBindings.invokePublic(comboBox, "updatePopupWidth", new Class<?>[0]);
+            }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.warn(
@@ -361,12 +429,40 @@ final class NativeTemporaryDeformToolDetailAdapter {
         } finally {
             if (suppressApplied) {
                 try {
-                    ReflectHandles.invokeObjBool(suppressSetter.get(), comboBox, prevSuppress);
-                } catch (ReflectiveOperationException ignored) {
+                    if (boundSuppress != null) {
+                        boundSuppress.set(comboBox, prevSuppress);
+                    } else if (fallbackSuppress != null) {
+                        fallbackSuppress.set(comboBox, prevSuppress);
+                    }
+                } catch (Throwable ignored) {
+                    FatalErrors.rethrowIfFatal(ignored);
                 }
             }
             state.reconciling = prevReconciling;
         }
+    }
+
+    private static void setComboSelectedItem(
+            final TemporaryDeformHostBindings bindings, final Object comboBox, final Object item)
+            throws ReflectiveOperationException {
+        if (bindings != null) {
+            final MethodHandle mh = bindings.resolveVirtualFor(
+                    comboBox,
+                    "comboBox",
+                    "comboBoxSetSelectedItem",
+                    TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_VOID);
+            if (mh != null) {
+                try {
+                    mh.invokeExact(comboBox, item, false);
+                    return;
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    throw TemporaryDeformHostBindings.wrapThrowable(failure);
+                }
+            }
+        }
+        TemporaryDeformHostBindings.invokePublic(
+                comboBox, "setSelectedItem", new Class<?>[] {Object.class, boolean.class}, item, false);
     }
 
     private static boolean customItemsMatch(
@@ -404,17 +500,20 @@ final class NativeTemporaryDeformToolDetailAdapter {
         return null;
     }
 
-    private static void reconcileWarpSplitVisibility(final Object panel, final boolean customActive) {
+    private static void reconcileWarpSplitVisibility(
+            final TemporaryDeformHostBindings bindings, final Object panel, final boolean customActive) {
         if (!customActive) {
             return;
         }
         try {
-            final Object warpSplitBox = readField(panel, WARP_SPLIT_BOX_FIELD);
+            final Object warpSplitBox = readPanelField(bindings, panel, "toolDetailFooterField", WARP_SPLIT_BOX_FIELD);
             if (warpSplitBox != null) {
-                ReflectHandles.invokeObjBool(
-                        ReflectHandles.method(warpSplitBox.getClass(), "setVisible", boolean.class),
-                        warpSplitBox,
-                        false);
+                if (bindings != null) {
+                    bindings.invokeVoidBool("widget", "widgetSetVisible", warpSplitBox, "setVisible", false);
+                } else {
+                    TemporaryDeformHostBindings.invokePublic(
+                            warpSplitBox, "setVisible", new Class<?>[] {boolean.class}, false);
+                }
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -422,12 +521,13 @@ final class NativeTemporaryDeformToolDetailAdapter {
     }
 
     private static void reconcileOptionsContainer(
+            final TemporaryDeformHostBindings bindings,
             final Object panel,
             final PanelState state,
             final String activeQualifiedId,
             final List<TemporaryDeformOption> activeOptions,
             final BiConsumer<String, String> onOptionChanged) {
-        final Container rootContainer = resolveRootContainer(panel);
+        final Container rootContainer = resolveRootContainer(bindings, panel);
         if (rootContainer == null) {
             return;
         }
@@ -445,7 +545,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
         }
         populateOptionsPanel(optionsPanel, activeOptions, onOptionChanged);
         if (optionsPanel.getParent() != rootContainer) {
-            final int insertIndex = findInsertIndexBeforeUnbind(rootContainer, panel);
+            final int insertIndex = findInsertIndexBeforeUnbind(bindings, rootContainer, panel);
             if (insertIndex >= 0) {
                 rootContainer.add(optionsPanel, insertIndex);
             } else {
@@ -539,13 +639,15 @@ final class NativeTemporaryDeformToolDetailAdapter {
         container.add(form, BorderLayout.CENTER);
     }
 
-    private static Container resolveRootContainer(final Object panel) {
+    private static Container resolveRootContainer(final TemporaryDeformHostBindings bindings, final Object panel) {
         try {
-            final Object vbox = readField(panel, ROOT_VBOX_FIELD);
+            final Object vbox = readPanelField(bindings, panel, "toolDetailBodyField", ROOT_VBOX_FIELD);
             if (vbox == null) {
                 return null;
             }
-            final Object jc = ReflectHandles.invoke1(ReflectHandles.method(vbox.getClass(), "getJComponent"), vbox);
+            final Object jc = bindings != null
+                    ? bindings.invoke0("widget", "widgetGetJComponent", vbox, "getJComponent")
+                    : TemporaryDeformHostBindings.invokePublic(vbox, "getJComponent", new Class<?>[0]);
             return jc instanceof Container container ? container : null;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -553,14 +655,16 @@ final class NativeTemporaryDeformToolDetailAdapter {
         }
     }
 
-    private static int findInsertIndexBeforeUnbind(final Container rootContainer, final Object panel) {
+    private static int findInsertIndexBeforeUnbind(
+            final TemporaryDeformHostBindings bindings, final Container rootContainer, final Object panel) {
         try {
-            final Object unbindBtn = readField(panel, UNBIND_BUTTON_FIELD);
+            final Object unbindBtn = readPanelField(bindings, panel, "toolDetailButtonField", UNBIND_BUTTON_FIELD);
             if (unbindBtn == null) {
                 return -1;
             }
-            final Object unbindSwing =
-                    ReflectHandles.invoke1(ReflectHandles.method(unbindBtn.getClass(), "getJButton"), unbindBtn);
+            final Object unbindSwing = bindings != null
+                    ? bindings.invoke0("button", "buttonGetJButton", unbindBtn, "getJButton")
+                    : TemporaryDeformHostBindings.invokePublic(unbindBtn, "getJButton", new Class<?>[0]);
             if (!(unbindSwing instanceof Component unbindComp)) {
                 return -1;
             }
@@ -589,13 +693,20 @@ final class NativeTemporaryDeformToolDetailAdapter {
         return false;
     }
 
-    private Object findDeformMethodComboBox(final Object inspectorObject) throws ReflectiveOperationException {
+    private Object findDeformMethodComboBox(final TemporaryDeformHostBindings bindings, final Object inspectorObject)
+            throws ReflectiveOperationException {
         if (inspectorObject == null) {
             return null;
         }
         final String expectedComboClass = comboBoxClassName();
-        final Object childrenObj = ReflectHandles.invoke1(
-                ReflectHandles.method(inspectorObject.getClass(), "getChildPropertyAndInspectors"), inspectorObject);
+        final Object childrenObj = bindings != null
+                ? bindings.invoke0(
+                        "inspectorObject",
+                        "inspectorObjectGetChildren",
+                        inspectorObject,
+                        "getChildPropertyAndInspectors")
+                : TemporaryDeformHostBindings.invokePublic(
+                        inspectorObject, "getChildPropertyAndInspectors", new Class<?>[0]);
         if (!(childrenObj instanceof Iterable<?> iterable)) {
             return null;
         }
@@ -612,28 +723,57 @@ final class NativeTemporaryDeformToolDetailAdapter {
                 if (expectedComboClass.equals(candidate.getClass().getName())) {
                     return candidate;
                 }
-                final Optional<MethodHandle> enumCombo =
-                        ReflectHandles.optionalDeclaredFieldGetterUp(candidate.getClass(), ENUM_COMBO_FIELD);
-                if (enumCombo.isPresent()) {
-                    final Object combo = ReflectHandles.invoke1(enumCombo.get(), candidate);
-                    if (combo != null
-                            && expectedComboClass.equals(combo.getClass().getName())) {
-                        return combo;
-                    }
+                final Object combo = readEnumComboBox(bindings, candidate);
+                if (combo != null && expectedComboClass.equals(combo.getClass().getName())) {
+                    return combo;
                 }
             }
         }
         return null;
     }
 
-    private static Object readField(final Object target, final String name) throws ReflectiveOperationException {
-        return ReflectHandles.invoke1(ReflectHandles.declaredFieldGetterUp(target.getClass(), name), target);
+    private static Object readEnumComboBox(final TemporaryDeformHostBindings bindings, final Object candidate)
+            throws ReflectiveOperationException {
+        if (bindings != null) {
+            final HostHandles.HostField field =
+                    bindings.resolveFieldFor(candidate, "inspectorEnum", "inspectorEnumComboBoxField");
+            if (field != null) {
+                try {
+                    return field.get(candidate);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    throw TemporaryDeformHostBindings.wrapThrowable(failure);
+                }
+            }
+        }
+        final Field enumCombo = ReflectAccess.findField(candidate.getClass(), ENUM_COMBO_FIELD);
+        return enumCombo != null ? enumCombo.get(candidate) : null;
+    }
+
+    private static Object readPanelField(
+            final TemporaryDeformHostBindings bindings,
+            final Object panel,
+            final String bindingId,
+            final String fallbackFieldName)
+            throws ReflectiveOperationException {
+        if (bindings != null) {
+            final HostHandles.HostField field = bindings.resolveFieldFor(panel, "toolDetailRoot", bindingId);
+            if (field != null) {
+                try {
+                    return field.get(panel);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    throw TemporaryDeformHostBindings.wrapThrowable(failure);
+                }
+            }
+        }
+        return TemporaryDeformHostBindings.readFieldUp(panel, fallbackFieldName);
     }
 
     private static Object readStaticField(final String className, final String fieldName, final HostClassCache classes)
             throws ReflectiveOperationException {
         final Class<?> type = classes.load(className, true);
-        return ReflectHandles.invoke0(ReflectHandles.staticFieldGetter(type, fieldName));
+        return TemporaryDeformHostBindings.readStaticFieldReflect(type, fieldName);
     }
 
     private static Object handleObjectMethod(final Object proxy, final Method method, final Object[] args) {
@@ -649,6 +789,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
         private boolean reconciling;
         private WeakReference<Object> comboBoxRef;
         private HostClassCache classes;
+        private TemporaryDeformHostBindings bindings;
         private Object wrapperProxy;
         private Object originalOnSelectedFunc;
         private Consumer<String> onCustomToolSelected;

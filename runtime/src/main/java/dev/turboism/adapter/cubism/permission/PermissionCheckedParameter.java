@@ -2,9 +2,11 @@ package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /** Permission-checked {@link Parameter} view for one model generation. */
 final class PermissionCheckedParameter implements Parameter {
@@ -50,6 +52,51 @@ final class PermissionCheckedParameter implements Parameter {
     public java.util.Optional<String> name() {
         facade.requireModelRead("parameter.name");
         return delegate.name();
+    }
+
+    @Override
+    public OptionalInt decimalPlaces() {
+        facade.requireModelRead("parameter.decimalPlaces");
+        return delegate.decimalPlaces();
+    }
+
+    @Override
+    public Optional<Float> snapEpsilon() {
+        facade.requireModelRead("parameter.snapEpsilon");
+        return delegate.snapEpsilon();
+    }
+
+    @Override
+    public Optional<Float> interpolationEpsilon() {
+        facade.requireModelRead("parameter.interpolationEpsilon");
+        return delegate.interpolationEpsilon();
+    }
+
+    @Override
+    public Optional<String> description() {
+        facade.requireModelRead("parameter.description");
+        return delegate.description();
+    }
+
+    @Override
+    public void setDecimalPlaces(final int decimalPlaces) {
+        facade.requireModelWrite("parameter.setDecimalPlaces");
+        facade.runSemantic(
+                CubismOperation.SET_PARAMETER_DECIMAL_PLACES,
+                id().value(),
+                delegate::decimalPlaces,
+                () -> delegate.setDecimalPlaces(decimalPlaces));
+    }
+
+    @Override
+    public void setDescription(final String description) {
+        facade.requireModelWrite("parameter.setDescription");
+        Objects.requireNonNull(description, "description");
+        facade.runSemantic(
+                CubismOperation.SET_PARAMETER_DESCRIPTION,
+                id().value(),
+                delegate::description,
+                () -> delegate.setDescription(description));
     }
 
     @Override
@@ -160,6 +207,48 @@ final class PermissionCheckedParameter implements Parameter {
                 this::definitionState,
                 definitionState(requested),
                 () -> delegate.updateDefinition(requested));
+    }
+
+    @Override
+    public void updateDefinition(
+            final dev.turboism.sdk.cubism.model.ParameterDefinition definition, final ParameterMetadata metadata) {
+        facade.requireModelWrite("parameter.updateDefinition");
+        final dev.turboism.sdk.cubism.model.ParameterDefinition requested =
+                Objects.requireNonNull(definition, "definition");
+        final ParameterMetadata requestedMetadata = Objects.requireNonNull(metadata, "metadata");
+        facade.runSemanticComparingTo(
+                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                id().value(),
+                () -> definitionStateWithMetadata(requestedMetadata),
+                definitionStateWithMetadata(requested, requestedMetadata),
+                () -> delegate.updateDefinition(requested, requestedMetadata));
+    }
+
+    private List<?> definitionStateWithMetadata(final ParameterMetadata metadata) {
+        return List.of(
+                delegate.id(),
+                delegate.name(),
+                delegate.type(),
+                delegate.repeat(),
+                delegate.getMinimumValue(),
+                delegate.getDefaultValue(),
+                delegate.getMaximumValue(),
+                metadata.decimalPlaces().isPresent() ? delegate.decimalPlaces() : OptionalInt.empty(),
+                metadata.description().isPresent() ? delegate.description() : Optional.empty());
+    }
+
+    private List<?> definitionStateWithMetadata(
+            final dev.turboism.sdk.cubism.model.ParameterDefinition definition, final ParameterMetadata metadata) {
+        return List.of(
+                definition.id(),
+                Optional.of(definition.name()),
+                definition.type(),
+                Optional.of(definition.repeat()),
+                definition.minimumValue(),
+                definition.defaultValue(),
+                definition.maximumValue(),
+                metadata.decimalPlaces(),
+                metadata.description());
     }
 
     private List<?> definitionState() {
