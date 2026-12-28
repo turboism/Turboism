@@ -1356,6 +1356,12 @@ def check_gates(
     assert ":runtime:checkStrictSubdomainJavadoc" in dev_check, (
         "zero-backlog :runtime subdomain strict javadoc must run in devCheck on every pull request"
     )
+    assert ":runtime:checkToolingJavadoc" in dev_check, (
+        "runtime tooling strict javadoc must run in devCheck on every pull request"
+    )
+    assert "checkBuildSrcJavadoc" in dev_check, (
+        "buildSrc strict javadoc must run in devCheck on every pull request"
+    )
     assert "@all-plugin-javadoc" not in dev_check, (
         "all-plugin javadoc belongs in checkCompletedCommit, not the fast devCheck gate"
     )

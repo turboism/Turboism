@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.41` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 216 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 218 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -331,6 +331,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.texture_atlas` | 渲染带网格 UV 轮廓与标签的纹理图集页面只读视觉检查 PNG。 |
 | `turboism.render.deformer` | 渲染当前姿态下变形器子树及其网格/轴心叠加层的只读视觉检查 PNG。 |
 | `turboism.render.inspect` | 渲染活动模型的只读诊断合成 PNG（支持可选包围框、轴心与标签）。 |
+| `turboism.render.compare` | 在精确配准校验下对比同一会话中保留的两张渲染捕获，输出 RGB/Alpha/区域差异统计与可选差异高亮 PNG。 |
+| `turboism.render.release_capture` | 释放当前 MCP 会话捕获存储中的一个、多个或全部已保留捕获。 |
 | `turboism.render.pick` | 在显式画布坐标上对可见 ArtMesh 和变形器执行命中测试，不修改选区或状态。 |
 | `turboism.validation.check` | 无需预先获取快照令牌，直接对最多 64 个活动模型对象执行曲面雅可比折叠检查、ArtMesh 拓扑/重叠检查与关键形斜率连续性检查。 |
 | `turboism.validation.interval_scan` | 只读无光栅化自适应区间扫描工具，沿参数路径或动画时间轴检测中间姿态的 ArtMesh 翻转、退化、边拉伸与追踪顶点轨迹偏差。 |
@@ -442,7 +444,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 216 个类型化工具工作流。 |
+| `mcp.tools` | 发布 218 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

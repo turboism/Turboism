@@ -75,7 +75,11 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
         logger.info("MeshEditMirrorAxisEnhancePlugin shutdown");
     }
 
-    /** Called by the native-position mesh-edit control. */
+    /**
+     * Called by the native-position mesh-edit control to update the mirror axis angle.
+     *
+     * @param angleDegrees mirror axis angle in degrees
+     */
     public void setMirrorAxisAngleDegrees(final float angleDegrees) {
         context.services().require(MeshMirrorControl.class).setCurrentAngleDegrees(angleDegrees);
     }

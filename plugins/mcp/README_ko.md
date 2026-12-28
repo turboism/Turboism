@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.41` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 216 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 218 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -331,6 +331,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.texture_atlas` | 메시 UV 외곽선과 레이블이 포함된 텍스처 아틀라스 페이지의 읽기 전용 시각 검사 PNG를 렌더링합니다. |
 | `turboism.render.deformer` | 현재 포즈에서 디포머 하위 트리와 그리드/피벗 오버레이의 읽기 전용 시각 검사 PNG를 렌더링합니다. |
 | `turboism.render.inspect` | 선택적 바운딩 박스, 피벗, 레이블이 포함된 활성 모델의 읽기 전용 진단 합성 PNG를 렌더링합니다. |
+| `turboism.render.compare` | 정확한 정합 검증과 함께 세션에 보관된 두 캡처를 비교하여 RGB/알파/영역 차이 통계와 선택적 차이 하이라이트 PNG를 반환합니다. |
+| `turboism.render.release_capture` | 현재 MCP 세션의 캡처 저장소에서 하나, 여러 개 또는 모든 보관 캡처를 해제합니다. |
 | `turboism.render.pick` | 선택이나 상태를 변경하지 않고 명시적 캔버스 좌표에서 표시 중인 ArtMesh와 디포머를 히트 테스트합니다. |
 | `turboism.validation.check` | 사전 스냅샷 토큰 없이 최대 64개 활성 모델 객체에 대해 직접 워프 야코비안 접힘 검사, ArtMesh 토폴로지/겹침 검사 및 키폼 기울기 연속성 검사를 실행합니다. |
 | `turboism.validation.interval_scan` | 파라미터 경로 또는 애니메이션 타임라인을 따라 중간 포즈의 ArtMesh 뒤집힘, 퇴화, 엣지 스트레치 및 추적 정점 궤적 편차를 래스터화 없이 적응형 이분 스캔하는 읽기 전용 도구입니다. |
@@ -479,7 +481,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 216개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 218개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
