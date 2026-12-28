@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -56,10 +57,10 @@ _JAVA_EVENT_BUS_BRANCH_RE = re.compile(
 )
 _JAVA_ARGS_LEN_RE = re.compile(r"\bargs\.length\s*==\s*(\d+)\b")
 _JAVA_HANDLE_OVERLOAD_INTERNAL_RE = re.compile(
-    r"\bprivate\s+[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\("
+    r"(?:\b(?:private|public|protected)\s+)?[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\("
 )
 _JAVA_ENCODE_EXCEPTION_FIELDS_RE = re.compile(
-    r"\bpublic\s+Map<String,\s*Object>\s+encodeExceptionFields\s*\("
+    r"(?:\b(?:private|public|protected)\s+)?Map<String,\s*Object>\s+encodeExceptionFields\s*\("
 )
 _JAVA_PUT_TYPE_RE = re.compile(r'\b([A-Za-z_]\w*)\.put\(\s*"t"\s*,\s*"([A-Z0-9_]+)"\s*\)')
 _JAVA_PREENCODED_KEY_RE = re.compile(
@@ -1069,9 +1070,76 @@ def _extract_python_envelope_fields(tree: ast.Module) -> dict[str, Any]:
     }
 
 
-def extract_python_bridge_facts(runtime_source: str) -> dict[str, Any]:
-    """Extract wire-protocol facts from ``scripts/python_sdk_template/_runtime.py`` via AST."""
-    tree = ast.parse(runtime_source)
+PYTHON_RUNTIME_SUBMODULE_FILENAMES: tuple[str, ...] = (
+    "_runtime_wire.py",
+    "_runtime_sandbox.py",
+    "_runtime_state.py",
+    "_runtime_handles.py",
+    "_runtime_streams_tx.py",
+    "_runtime_events.py",
+    "_runtime_transport.py",
+    "_runtime_worker.py",
+)
+
+
+def resolve_python_runtime_files(
+    runtime_path: Path, *, require_submodules: bool = True
+) -> list[Path]:
+    """Return ``_runtime.py`` and all expected ``_runtime_*.py`` submodules, failing closed if any are missing."""
+    if not runtime_path.is_file():
+        raise FileNotFoundError(f"Missing required Python runtime entry file: {runtime_path}")
+    if not require_submodules:
+        return [runtime_path]
+    parent = runtime_path.parent
+    expected = [parent / name for name in PYTHON_RUNTIME_SUBMODULE_FILENAMES]
+    missing = [path.name for path in expected if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"Missing required Python runtime submodule(s) in {parent}: {', '.join(missing)}"
+        )
+    expected_set = set(PYTHON_RUNTIME_SUBMODULE_FILENAMES)
+    unexpected = sorted(
+        path.name
+        for path in parent.glob("_runtime_*.py")
+        if path.is_file() and path.name not in expected_set
+    )
+    if unexpected:
+        raise ValueError(
+            f"Unexpected Python runtime submodule(s) not listed in "
+            f"PYTHON_RUNTIME_SUBMODULE_FILENAMES in {parent}: {', '.join(unexpected)}"
+        )
+    return [runtime_path, *expected]
+
+
+def load_python_runtime_sources(runtime_path: Path) -> list[str]:
+    """Read ``_runtime.py`` and all expected sibling ``_runtime_*.py`` submodules in deterministic order."""
+    return [
+        path.read_text(encoding="utf-8")
+        for path in resolve_python_runtime_files(runtime_path, require_submodules=True)
+    ]
+
+
+def load_java_package_sources(primary_path: Path) -> str:
+    """Read a Java bridge source file together with all sibling ``*.java`` collaborators in its package."""
+    parts = [primary_path.read_text(encoding="utf-8")]
+    for sibling in sorted(primary_path.parent.glob("*.java")):
+        if sibling.is_file() and sibling != primary_path:
+            parts.append(sibling.read_text(encoding="utf-8"))
+    return "\n".join(parts)
+
+
+def extract_python_bridge_facts(runtime_source: str | Sequence[str]) -> dict[str, Any]:
+    """Extract wire-protocol facts from ``scripts/python_sdk_template/_runtime*.py`` via AST."""
+    sources = [runtime_source] if isinstance(runtime_source, str) else list(runtime_source)
+    trees = [ast.parse(src) for src in sources]
+    tree = (
+        trees[0]
+        if len(trees) == 1
+        else ast.Module(
+            body=[stmt for sub_tree in trees for stmt in sub_tree.body],
+            type_ignores=[],
+        )
+    )
     int_constants: dict[str, int] = {}
     str_constants: dict[str, str] = {}
     reserved_wire_tags: list[str] = []
@@ -2130,9 +2198,11 @@ def _extract_java_envelope_fields(
 ) -> dict[str, Any]:
     """Extract cross-frame envelope keys read/written by ``PythonHostManager.java``."""
     py_to_host: set[str] = set()
-    resolve_body = _slice_java_method_body(
-        host_manager_source,
-        re.compile(r"\bPythonSdkGatewaySession\s+resolveGatewaySession\s*\("),
+    resolve_body = "\n".join(
+        _slice_java_method_bodies(
+            host_manager_source,
+            re.compile(r"\bPythonSdkGatewaySession\s+resolveGatewaySession\s*\("),
+        )
     )
     py_to_host |= set(_JAVA_FRAME_GET_RE.findall(resolve_body)) - {"t"}
 
@@ -2225,19 +2295,32 @@ def extract_java_host_facts(
     }
 
 
-def _slice_java_method_body(source: str, signature: str | re.Pattern[str]) -> str:
+def _slice_java_method_bodies(source: str, signature: str | re.Pattern[str]) -> list[str]:
+    bodies: list[str] = []
     if isinstance(signature, re.Pattern):
-        match = signature.search(source)
-        idx = match.start() if match else -1
+        starts = [match.start() for match in signature.finditer(source)]
     else:
-        idx = source.find(signature)
-    if idx < 0:
-        return ""
-    brace_start = source.find("{", idx)
-    if brace_start < 0:
-        return ""
-    block, _ = _slice_java_brace_block(source, brace_start)
-    return block
+        starts = []
+        pos = 0
+        while True:
+            idx = source.find(signature, pos)
+            if idx < 0:
+                break
+            starts.append(idx)
+            pos = idx + len(signature)
+    for idx in starts:
+        brace_start = source.find("{", idx)
+        if brace_start < 0:
+            continue
+        block, _ = _slice_java_brace_block(source, brace_start)
+        if block:
+            bodies.append(block)
+    return bodies
+
+
+def _slice_java_method_body(source: str, signature: str | re.Pattern[str]) -> str:
+    bodies = _slice_java_method_bodies(source, signature)
+    return bodies[0] if bodies else ""
 
 
 def _extract_java_exception_fields(gateway_source: str) -> tuple[dict[str, list[str]], list[str]]:
@@ -2246,9 +2329,23 @@ def _extract_java_exception_fields(gateway_source: str) -> tuple[dict[str, list[
     Tokenizes ``encodeExceptionFields`` and fails closed by returning diagnostics if any
     ``instanceof``, ``fields.put(...)``, or ``else`` construct cannot be statically classified.
     """
-    method_body = _slice_java_method_body(gateway_source, _JAVA_ENCODE_EXCEPTION_FIELDS_RE)
-    if not method_body:
+    method_bodies = _slice_java_method_bodies(gateway_source, _JAVA_ENCODE_EXCEPTION_FIELDS_RE)
+    if not method_bodies:
         return {}, ["encodeExceptionFields method body not found"]
+
+    extracted: dict[str, set[str]] = {}
+    unclassified: list[str] = []
+    for method_body in method_bodies:
+        body_extracted, body_unclassified = _extract_java_exception_fields_from_body(method_body)
+        for exc_name, keys in body_extracted.items():
+            extracted.setdefault(exc_name, set()).update(keys)
+        unclassified.extend(body_unclassified)
+    return {k: sorted(v) for k, v in sorted(extracted.items())}, unclassified
+
+
+def _extract_java_exception_fields_from_body(
+    method_body: str,
+) -> tuple[dict[str, list[str]], list[str]]:
 
     tokens = _tokenize_java(method_body)
     n = len(tokens)
@@ -2477,7 +2574,7 @@ def extract_java_gateway_facts(gateway_source: str) -> dict[str, Any]:
 def validate_bridge_wire_contract(
     contract: dict[str, Any],
     *,
-    runtime_source: str,
+    runtime_source: str | Sequence[str],
     host_manager_source: str,
     gateway_source: str,
     codec_source: str | None = None,
