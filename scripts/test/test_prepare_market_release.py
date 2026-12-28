@@ -214,7 +214,7 @@ class Fixture:
         build = self.root / "build" / self.build_id
         for module, descriptor_bytes in modules:
             catalogs = {}
-            for locale, name in CATALOGS.items():
+            for _locale, name in CATALOGS.items():
                 path = self.root / "plugins" / module / "src/main/resources" / name
                 catalogs[name] = path.read_bytes()
             make_jar(build / module, descriptor_bytes, catalogs, module)

@@ -2,13 +2,13 @@
 """Run offline host tooling contracts selected by the completed-commit gate."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_SDK_PATTERNS = (

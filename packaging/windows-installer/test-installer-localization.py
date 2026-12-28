@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Checks en/zh-CN/ja/ko installer and plugin metadata localization parity."""
 
-from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # The native folder import flow must cover the installer's four selectable languages.
@@ -101,7 +101,7 @@ expected = {"zh", "ja", "ko"}  # English is the base text and holds no branch
 if set(tags) != expected:
     raise SystemExit(f"uninstaller confirmation locales {sorted(set(tags))} != {sorted(expected)}")
 for tag in tags:
-    start = dialog.index('lang.startsWith("%s")' % tag)
+    start = dialog.index(f'lang.startsWith("{tag}")')
     nxt = dialog.find('lang.startsWith("', start + 1)
     body = dialog[start : nxt if nxt != -1 else len(dialog)]
     if "message =" not in body or "title =" not in body:

@@ -10,7 +10,6 @@ from typing import Any
 from .contracts import ReleaseError, read_document, write_document
 from .planner import initial_state
 
-
 TERMINAL = {"verified"}
 
 

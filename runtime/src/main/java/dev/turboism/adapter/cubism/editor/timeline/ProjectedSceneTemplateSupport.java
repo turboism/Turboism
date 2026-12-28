@@ -543,6 +543,20 @@ final class ProjectedSceneTemplateSupport {
                 for (long f = frameStep.startFrame(); f < frameStep.endFrame(); f += frameStep.stepFrames()) {
                     frames.add((int) f);
                 }
+            } else if (op instanceof AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
+                if (pa.kind() == AnimationAttributeKind.OTHER) {
+                    throw new IllegalArgumentException("closeLoop does not support attribute kind OTHER: " + pa.guid());
+                }
+                if (frames.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "No keyframes exist on attribute " + pa.guid() + " to close loop");
+                }
+                if (pa.kind() == AnimationAttributeKind.FLOAT && closeLoop.alignTangents()) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                }
+                frames.add(closeLoop.startFrame());
+                frames.add(closeLoop.endFrame());
+                projectedBudget += 2;
             }
             if (projectedBudget > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
                 throw new IllegalArgumentException("batch materialized operation budget (" + projectedBudget
@@ -711,6 +725,9 @@ final class ProjectedSceneTemplateSupport {
                                 materialized[0]++;
                             }
                             sequencesToForceUpdate.add(sequence);
+                        } else if (op instanceof AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
+                            executeCloseLoop(pa, nativeAttr, mutableSequences, sequencesToForceUpdate, exp, closeLoop);
+                            materialized[0] += 2;
                         }
                     }
                     for (final Object sequence : sequencesToForceUpdate) {
@@ -752,6 +769,126 @@ final class ProjectedSceneTemplateSupport {
             throw new IllegalArgumentException(
                     "No keyframe exists at endFrame " + endFrame + " on attribute " + attrGuid);
         }
+    }
+
+    private void executeCloseLoop(
+            final ProjectedAttribute pa,
+            final Object nativeAttr,
+            final Map<String, Object> mutableSequences,
+            final Set<Object> sequencesToForceUpdate,
+            final BatchAttributeExpectation exp,
+            final AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
+        final int startFrame = closeLoop.startFrame();
+        final int endFrame = closeLoop.endFrame();
+        final List<Integer> existingFrames = new ArrayList<>(core.keyframeFrames(nativeAttr));
+        existingFrames.sort(Integer::compareTo);
+        if (existingFrames.isEmpty()) {
+            throw new IllegalStateException("Keyframes disappeared before closeLoop on attribute " + pa.guid());
+        }
+        if (pa.kind() == AnimationAttributeKind.POINT) {
+            final Point2 startPt = readPointAtOrNearest(nativeAttr, existingFrames, startFrame);
+            final Point2 endPt = readPointAtOrNearest(nativeAttr, existingFrames, endFrame);
+            final Point2 closed = AnimationCurveTools.closePointLoop(startPt, endPt, closeLoop.anchor());
+            core.handles().attrPtSetValueAuto().invoke(nativeAttr, startFrame, closed.x(), closed.y());
+            core.handles().attrPtSetValueAuto().invoke(nativeAttr, endFrame, closed.x(), closed.y());
+            exp.recordPoint(startFrame, closed);
+            exp.recordPoint(endFrame, closed);
+            return;
+        }
+        if (pa.kind() == AnimationAttributeKind.INTEGER) {
+            final List<AnimationKeyframe> keys = new ArrayList<>(existingFrames.size());
+            for (final int f : existingFrames) {
+                keys.add(AnimationKeyframe.scalar(
+                        f,
+                        core.scalarValue(nativeAttr, f),
+                        AnimationCurveType.STEP,
+                        Optional.empty(),
+                        Optional.empty()));
+            }
+            final double startVal = AnimationCurveTools.evaluateScalarTrack(keys, startFrame);
+            final double endVal = AnimationCurveTools.evaluateScalarTrack(keys, endFrame);
+            final double closed =
+                    (double) Math.round(AnimationCurveTools.closeScalarValue(startVal, endVal, closeLoop.anchor()));
+            core.handles().attrISetValueAuto().invoke(nativeAttr, startFrame, closed);
+            core.handles().attrISetValueAuto().invoke(nativeAttr, endFrame, closed);
+            exp.recordScalar(startFrame, closed, null);
+            exp.recordScalar(endFrame, closed, null);
+            return;
+        }
+        final Object sequence = mutableSequences.get(pa.guid());
+        final List<AnimationKeyframe> keys = new ArrayList<>(existingFrames.size());
+        AnimationCurveType startExistingCurve = null;
+        AnimationCurveType endExistingCurve = null;
+        for (final int f : existingFrames) {
+            final double val = core.scalarValue(nativeAttr, f);
+            final AnimationCurveType curveType = sequence != null
+                    ? core.curveType(core.handles().mutableSequenceCurveType().invoke(sequence, f))
+                    : AnimationCurveType.LINEAR;
+            final AnimationBezierHandle inHandle = sequence != null ? readHandleOnSequence(sequence, f, true) : null;
+            final AnimationBezierHandle outHandle = sequence != null ? readHandleOnSequence(sequence, f, false) : null;
+            if (f == startFrame) {
+                startExistingCurve = curveType;
+            }
+            if (f == endFrame) {
+                endExistingCurve = curveType;
+            }
+            keys.add(AnimationKeyframe.scalar(
+                    f, val, curveType, Optional.ofNullable(inHandle), Optional.ofNullable(outHandle)));
+        }
+        final AnimationCurveTools.ScalarLoopClosure closure = AnimationCurveTools.closeScalarLoop(
+                keys, startFrame, endFrame, closeLoop.anchor(), closeLoop.alignTangents());
+        final double closedVal = closure.closedValue();
+        writeClosedFloatBoundary(nativeAttr, startFrame, closedVal, startExistingCurve, exp);
+        writeClosedFloatBoundary(nativeAttr, endFrame, closedVal, endExistingCurve, exp);
+        if (sequence != null) {
+            if (closure.tangentAligned()) {
+                if (closure.startOutHandle().isPresent()) {
+                    final AnimationBezierHandle outHandle =
+                            closure.startOutHandle().get();
+                    writeBezierHandlesOnSequence(pa, sequence, startFrame, null, outHandle);
+                    exp.recordHandles(startFrame, null, outHandle);
+                }
+                if (closure.endInHandle().isPresent()) {
+                    final AnimationBezierHandle inHandle = closure.endInHandle().get();
+                    writeBezierHandlesOnSequence(pa, sequence, endFrame, inHandle, null);
+                    exp.recordHandles(endFrame, inHandle, null);
+                }
+            }
+            sequencesToForceUpdate.add(sequence);
+        }
+    }
+
+    private void writeClosedFloatBoundary(
+            final Object nativeAttr,
+            final int frame,
+            final double value,
+            final AnimationCurveType existingCurveType,
+            final BatchAttributeExpectation exp) {
+        if (existingCurveType != null) {
+            core.setFloatKeyframeWithCurveType(nativeAttr, frame, value, core.curveTypeConstant(existingCurveType));
+            exp.recordScalar(frame, value, existingCurveType);
+        } else {
+            core.handles().attrSetValueAuto().invoke(nativeAttr, frame, value);
+            exp.recordScalar(frame, value, null);
+        }
+    }
+
+    private Point2 readPointAtOrNearest(
+            final Object nativeAttr, final List<Integer> sortedFrames, final int targetFrame) {
+        int chosen = sortedFrames.get(0);
+        for (final int f : sortedFrames) {
+            if (f == targetFrame) {
+                chosen = f;
+                break;
+            }
+            if (f < targetFrame) {
+                chosen = f;
+            } else {
+                break;
+            }
+        }
+        final float[] xy = core.pointValueOf(nativeAttr, chosen);
+        return new Point2(xy[0], xy[1]);
     }
 
     private void writeBezierHandlesOnSequence(
