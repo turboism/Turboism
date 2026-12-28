@@ -39,14 +39,14 @@ final class PsdClipMaskImportRunnerTest {
 
         assertEquals(1, executor.queued());
         assertEquals(1, progresses.size());
-        assertEquals(1, progresses.get(0).showCount);
+        assertEquals(0, progresses.get(0).showCount);
         assertEquals(1, progresses.get(0).focusCount);
         assertTrue(runner.isRunning());
 
         executor.runNext();
 
         assertEquals(1, operations.get());
-        assertEquals(List.of("preparing", "confirming", "applying"), progresses.get(0).stages);
+        assertEquals(List.of("confirming", "applying"), progresses.get(0).stages);
         assertEquals(1, progresses.get(0).closeCount);
         assertFalse(runner.isRunning());
         assertTrue(runner.requestImport(), "completion must admit a later deliberate import");

@@ -12,6 +12,9 @@ final class PixelGeometry {
     /** Perpendicular distance below which a point counts as lying on a segment, in pixels. */
     static final double ON_SEGMENT_EPS = 1.0e-7;
 
+    /** Squared perpendicular tolerance for allocation-free, sqrt-free segment predicates. */
+    static final double ON_SEGMENT_EPS_SQ = ON_SEGMENT_EPS * ON_SEGMENT_EPS;
+
     /** One full counter-clockwise revolution, in radians. */
     private static final double FULL_TURN_RADIANS = 2.0 * Math.PI;
 
@@ -47,13 +50,34 @@ final class PixelGeometry {
     /** True when {@code p} lies on the segment within {@link #ON_SEGMENT_EPS}. */
     static boolean onSegment(
             final double ax, final double ay, final double bx, final double by, final double px, final double py) {
-        if (lineDistance(ax, ay, bx, by, px, py) > ON_SEGMENT_EPS) {
+        if (px < Math.min(ax, bx) - ON_SEGMENT_EPS
+                || px > Math.max(ax, bx) + ON_SEGMENT_EPS
+                || py < Math.min(ay, by) - ON_SEGMENT_EPS
+                || py > Math.max(ay, by) + ON_SEGMENT_EPS) {
             return false;
         }
-        final double t = projection(ax, ay, bx, by, px, py);
-        final double length = Math.hypot(bx - ax, by - ay);
-        final double slack = length <= 0.0 ? ON_SEGMENT_EPS : ON_SEGMENT_EPS / length;
-        return t >= -slack && t <= 1.0 + slack;
+        final double dx = bx - ax;
+        final double dy = by - ay;
+        final double len2 = dx * dx + dy * dy;
+        final double pxa = px - ax;
+        final double pya = py - ay;
+        if (len2 <= 0.0) {
+            return pxa * pxa + pya * pya <= ON_SEGMENT_EPS_SQ;
+        }
+        final double cross = dx * pya - dy * pxa;
+        final double epsSqLen2 = ON_SEGMENT_EPS_SQ * len2;
+        if (cross * cross > epsSqLen2) {
+            return false;
+        }
+        final double dot = pxa * dx + pya * dy;
+        if (dot < 0.0) {
+            return dot * dot <= epsSqLen2;
+        }
+        if (dot > len2) {
+            final double overshoot = dot - len2;
+            return overshoot * overshoot <= epsSqLen2;
+        }
+        return true;
     }
 
     /**

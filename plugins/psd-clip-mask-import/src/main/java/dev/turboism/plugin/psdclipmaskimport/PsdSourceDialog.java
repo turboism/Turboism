@@ -7,10 +7,15 @@ import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.ui.*;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.GridBagLayout;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.*;
 import java.util.concurrent.*;
 import javax.swing.*;
@@ -19,20 +24,36 @@ import javax.swing.*;
 final class PsdSourceDialog {
     private static final String TITLE = "psd.clip-mask-import.sources";
     private static final String ADD = "psd.clip-mask-import.sources.add";
+    private static final String CANCEL = "psd.clip-mask-import.sources.cancel";
     private static final String CONFIRM = "psd.clip-mask-import.sources.confirm";
+    private static final String EMPTY_SOURCES = "psd.clip-mask-import.sources.empty";
+    private static final String ERROR_DENIED = "psd.clip-mask-import.sources.error.denied";
+    private static final String ERROR_READ = "psd.clip-mask-import.sources.error.read";
+    private static final String ERROR_UNAVAILABLE = "psd.clip-mask-import.sources.error.unavailable";
     private static final String RELATIONSHIP = "psd.clip-mask-import.sources.relationship";
     private static final String SUMMARY = "psd.clip-mask-import.sources.summary";
     private static final String EMPTY = "psd.clip-mask-import.no-write.none";
     private static final String HEADER = "%s  %s  (%d/%d)";
     private static final String COLLAPSED = "▶", EXPANDED = "▼";
     private static final String COUNT = "%s (%d/%d)";
+    private static final String CANCEL_ACTION = "cancel-psd-sources";
     private static final int VIEW_WIDTH = 760, VIEW_HEIGHT = 420, GAP = 8, SCROLL_STEP = 40;
     private static final String CHECK_STATE = "JButton.selectedState", PARTIAL = "indeterminate";
 
-    private enum Choice {
+    enum Choice {
         CLOSE,
         CONFIRM,
         ADD
+    }
+
+    @FunctionalInterface
+    interface DialogFactory {
+        JDialog create(Window owner, String title, boolean modal);
+    }
+
+    @FunctionalInterface
+    interface Prompt {
+        Choice show(View view, int externalCount);
     }
 
     record Selection(PsdSources sources, PsdClipMaskPlan plan, Set<PsdClipMaskPlan.SourceRef> included) {}
@@ -41,6 +62,15 @@ final class PsdSourceDialog {
 
     static Selection choose(
             PluginContext context, CubismModel model, PsdClipMaskPlanner planner, PsdClipMaskImportProgress progress) {
+        return choose(context, model, planner, progress, PsdSourceDialog::showOnEdt);
+    }
+
+    static Selection choose(
+            PluginContext context,
+            CubismModel model,
+            PsdClipMaskPlanner planner,
+            PsdClipMaskImportProgress progress,
+            Prompt prompt) {
         var internal = model.psdDocuments();
         var external = new ArrayList<PsdClipMaskDocumentSnapshot>();
         var expanded = new HashSet<String>();
@@ -48,6 +78,7 @@ final class PsdSourceDialog {
         internal.forEach(doc -> internalIds.add(doc.documentId()));
         var excluded = new HashSet<PsdClipMaskPlan.SourceRef>();
         var i18n = context.localization();
+        String errorMessage = null;
         while (!progress.cancellationRequested()) {
             final List<Drawable> drawables;
             final List<PsdClipMaskDocumentSnapshot> all;
@@ -57,23 +88,18 @@ final class PsdSourceDialog {
                 all = new PsdSources(internalIds, external).resolve(internal, drawables);
                 state = PsdClipMaskPlanner.snapshot(all, drawables);
             }
-            var view = new View(i18n, all, excluded, expanded, planner, state, new PsdThumbnails(drawables));
-            var prompt = new FutureTask<>(() -> {
-                try (var thumbnails = view.thumbnails) {
-                    return view.show(external.size());
-                }
-            });
-            SwingUtilities.invokeLater(prompt);
-            Choice choice;
-            try {
-                choice = prompt.get();
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return null;
-            } catch (ExecutionException failure) {
-                throw new IllegalStateException(failure);
-            }
-            if (progress.cancellationRequested()) return null;
+            var view = new View(
+                    i18n,
+                    all,
+                    excluded,
+                    expanded,
+                    planner,
+                    state,
+                    new PsdThumbnails(drawables),
+                    errorMessage,
+                    TurboismWindowFactory::dialog);
+            Choice choice = prompt.show(view, external.size());
+            if (choice == null || progress.cancellationRequested()) return null;
             if (choice == Choice.CONFIRM) {
                 var selected = new HashSet<String>();
                 view.included.forEach(ref -> selected.add(ref.documentId()));
@@ -85,37 +111,90 @@ final class PsdSourceDialog {
                 return new Selection(new PsdSources(ids, files), view.plan, Set.copyOf(view.included));
             }
             if (choice != Choice.ADD || external.size() >= PsdSources.MAX_FILES) return null;
+            errorMessage = null;
             var request = new UserFileRequest(
                     ADD,
                     i18n.text(ADD),
                     List.of(PsdSources.EXTENSION),
                     UserFileMode.READ,
                     UserFileLifetime.ONE_OPERATION);
-            var result =
-                    context.userFiles().request(request).toCompletableFuture().join();
-            if (result.status() == UserFileRequestStatus.CANCELED) continue;
-            try (var handle = result.handle().orElseThrow()) {
-                var file = PsdSources.read(context.userFiles(), handle, external.size());
-                external.add(file);
-                expanded.add(file.documentId());
+            final UserFileRequestResult result;
+            try {
+                result = context.userFiles()
+                        .request(request)
+                        .toCompletableFuture()
+                        .join();
+            } catch (RuntimeException failure) {
+                errorMessage = i18n.text(ERROR_UNAVAILABLE);
+                continue;
+            }
+            switch (result.status()) {
+                case CANCELED -> {
+                    continue;
+                }
+                case DENIED -> {
+                    errorMessage = i18n.text(ERROR_DENIED);
+                    continue;
+                }
+                case UNAVAILABLE -> {
+                    errorMessage = i18n.text(ERROR_UNAVAILABLE);
+                    continue;
+                }
+                case GRANTED -> {
+                    try (var handle = result.handle().orElseThrow()) {
+                        String displayName = handle.displayName();
+                        progress.preparing();
+                        progress.show();
+                        try {
+                            var file = PsdSources.read(context.userFiles(), handle, external.size());
+                            if (progress.cancellationRequested()) return null;
+                            external.add(file);
+                            expanded.add(file.documentId());
+                        } catch (RuntimeException failure) {
+                            if (progress.cancellationRequested()) return null;
+                            errorMessage = i18n.format(ERROR_READ, displayName);
+                        } finally {
+                            progress.hide();
+                        }
+                    }
+                }
             }
         }
         return null;
     }
 
-    private static final class View {
+    private static Choice showOnEdt(View view, int externalCount) {
+        var prompt = new FutureTask<>(() -> {
+            try (var thumbnails = view.thumbnails) {
+                return view.show(externalCount);
+            }
+        });
+        SwingUtilities.invokeLater(prompt);
+        try {
+            return prompt.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    static final class View {
         private final PluginLocalization i18n;
         private final List<PsdClipMaskDocumentSnapshot> documents;
         private final Set<String> expanded;
-        private final Set<PsdClipMaskPlan.SourceRef> excluded, included = new HashSet<>();
-        private final PsdThumbnails thumbnails;
+        final Set<PsdClipMaskPlan.SourceRef> excluded, included = new HashSet<>();
+        final PsdThumbnails thumbnails;
         private final PsdClipMaskPlanner planner;
         private final PsdClipMaskPlanner.ModelState state;
+        final String errorMessage;
+        private final DialogFactory dialogFactory;
         private final Map<String, List<PsdRelationshipRows.Row>> rows = new LinkedHashMap<>();
         private final Map<String, PsdRelationshipList> lists = new LinkedHashMap<>();
         private final Map<String, Runnable> headers = new LinkedHashMap<>();
         private Choice choice = Choice.CLOSE;
-        private PsdClipMaskPlan plan;
+        PsdClipMaskPlan plan;
         private JButton confirm;
         private JLabel summary;
 
@@ -126,7 +205,9 @@ final class PsdSourceDialog {
                 Set<String> expanded,
                 PsdClipMaskPlanner planner,
                 PsdClipMaskPlanner.ModelState state,
-                PsdThumbnails thumbnails) {
+                PsdThumbnails thumbnails,
+                String errorMessage,
+                DialogFactory dialogFactory) {
             this.i18n = i18n;
             this.documents = documents;
             this.excluded = excluded;
@@ -134,45 +215,118 @@ final class PsdSourceDialog {
             this.expanded = expanded;
             this.planner = planner;
             this.state = state;
+            this.errorMessage = errorMessage;
+            this.dialogFactory = dialogFactory;
             for (var doc : documents) rows.put(doc.documentId(), PsdRelationshipRows.rows(doc));
         }
 
+        List<PsdClipMaskDocumentSnapshot> documents() {
+            return documents;
+        }
+
         Choice show(int count) {
-            var dialog = new JDialog((Window) null, i18n.text(TITLE), java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+            var dialog = buildDialog(count);
+            if (dialog == null) return Choice.CLOSE;
+            dialog.setVisible(true);
+            return choice;
+        }
+
+        JDialog buildDialog(int count) {
+            var dialog = dialogFactory.create(null, i18n.text(TITLE), true);
+            if (dialog == null) return null;
             dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
             var body = new JPanel(new BorderLayout(GAP, GAP));
             body.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
-            var sections = new JPanel();
-            sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
-            for (var doc : documents) sections.add(section(doc));
-            var wrapper = new JPanel(new BorderLayout());
-            wrapper.add(sections, BorderLayout.NORTH);
-            var scroll = new JScrollPane(wrapper);
+            final JScrollPane scroll;
+            if (documents.isEmpty()) {
+                var emptyPanel = new JPanel(new GridBagLayout());
+                var emptyLabel = new JLabel(i18n.text(EMPTY_SOURCES));
+                emptyLabel.setName("psd-sources-empty");
+                emptyPanel.add(emptyLabel);
+                scroll = new JScrollPane(emptyPanel);
+            } else {
+                var sections = new JPanel();
+                sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
+                for (var doc : documents) sections.add(section(doc));
+                var wrapper = new JPanel(new BorderLayout());
+                wrapper.add(sections, BorderLayout.NORTH);
+                scroll = new JScrollPane(wrapper);
+            }
             scroll.setPreferredSize(new Dimension(VIEW_WIDTH, VIEW_HEIGHT));
             scroll.getVerticalScrollBar().setUnitIncrement(SCROLL_STEP);
+            thumbnails.attach(scroll.getViewport());
             body.add(scroll, BorderLayout.CENTER);
+
+            var north = new JPanel(new BorderLayout(GAP, GAP));
+            north.setOpaque(false);
+            if (errorMessage != null && !errorMessage.isBlank()) {
+                north.add(errorBanner(errorMessage), BorderLayout.NORTH);
+            }
             var heading = new JPanel(new BorderLayout(GAP, GAP));
             heading.setOpaque(false);
             heading.add(new JLabel(i18n.text(RELATIONSHIP)), BorderLayout.WEST);
             summary = new JLabel();
             heading.add(summary, BorderLayout.EAST);
-            body.add(heading, BorderLayout.NORTH);
+            north.add(heading, BorderLayout.SOUTH);
+            body.add(north, BorderLayout.NORTH);
+
             var buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING));
             var add = new JButton(COUNT.formatted(i18n.text(ADD), count, PsdSources.MAX_FILES));
+            add.setName("psd-sources-add");
             add.setEnabled(count < PsdSources.MAX_FILES);
             add.addActionListener(event -> finish(dialog, Choice.ADD));
             buttons.add(add);
+            var cancel = new JButton(i18n.text(CANCEL));
+            cancel.setName("psd-sources-cancel");
+            cancel.addActionListener(event -> finish(dialog, Choice.CLOSE));
+            buttons.add(cancel);
             confirm = new JButton(i18n.text(CONFIRM));
+            confirm.setName("psd-sources-confirm");
             confirm.addActionListener(event -> finish(dialog, Choice.CONFIRM));
             buttons.add(confirm);
             body.add(buttons, BorderLayout.SOUTH);
+
             refresh();
             dialog.setContentPane(body);
             dialog.getRootPane().setDefaultButton(confirm);
+            dialog.getRootPane()
+                    .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                    .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), CANCEL_ACTION);
+            dialog.getRootPane().getActionMap().put(CANCEL_ACTION, new AbstractAction() {
+                @Override
+                public void actionPerformed(ActionEvent event) {
+                    finish(dialog, Choice.CLOSE);
+                }
+            });
             dialog.pack();
-            dialog.setLocationRelativeTo(null);
-            dialog.setVisible(true);
+            dialog.setLocationRelativeTo(dialog.getOwner());
+            return dialog;
+        }
+
+        private static JPanel errorBanner(String message) {
+            var banner = new JPanel(new BorderLayout(GAP, 0));
+            var errorColor = UIManager.getColor("Actions.Red");
+            if (errorColor == null) errorColor = UIManager.getColor("Component.error.focusedBorderColor");
+            if (errorColor == null) errorColor = new Color(0xB9, 0x1C, 0x1C);
+            banner.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(errorColor, 1), BorderFactory.createEmptyBorder(6, 10, 6, 10)));
+            var label = new JLabel(message);
+            label.setName("psd-sources-error");
+            label.setForeground(errorColor);
+            banner.add(label, BorderLayout.CENTER);
+            return banner;
+        }
+
+        Choice currentChoice() {
             return choice;
+        }
+
+        void refreshPlanForTest() {
+            included.clear();
+            for (var entries : rows.values()) {
+                for (var row : entries) if (!excluded.contains(row.ref())) included.add(row.ref());
+            }
+            plan = planner.planSelection(documents, state, included::contains);
         }
 
         private void finish(JDialog dialog, Choice next) {

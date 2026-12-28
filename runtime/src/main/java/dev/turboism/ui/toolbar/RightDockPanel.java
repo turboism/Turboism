@@ -155,7 +155,6 @@ public final class RightDockPanel extends JPanel {
     private BiConsumer<String, String> groupTransferHandler;
     private boolean expanded;
     private int expandedWidth;
-    private int currentWidth = STRIP_WIDTH;
 
     /** Creates a collapsed right-edge vertical toolbar dock with multi-row expanded tab bar. */
     public RightDockPanel() {
@@ -1072,7 +1071,6 @@ public final class RightDockPanel extends JPanel {
     }
 
     private void setWidthMetrics(final int width) {
-        currentWidth = width;
         setMinimumSize(new Dimension(width, MIN_HEIGHT));
         setPreferredSize(new Dimension(width, PREFERRED_HEIGHT));
         setMaximumSize(new Dimension(width, Integer.MAX_VALUE));
