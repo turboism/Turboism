@@ -67,6 +67,18 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/export/RuntimeAnimationExportSettings",
+    "method": "fromScene",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/export/RuntimeAnimationExportSettings",
+    "method": "motionOnly",
+    "argCount": 2,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/export/RuntimeAnimationExporter",
     "method": "export",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],

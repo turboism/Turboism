@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationFormObjectSnapshot;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPatch;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
@@ -52,6 +53,31 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         return List.copyOf(result);
     }
 
+    @Override
+    public List<AnimationFormObjectSnapshot> readObjectSnapshots(
+            final Optional<AnimationFormScope> scope,
+            final Optional<String> objectGuid,
+            final Optional<Integer> sampleFrame) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(objectGuid, "objectGuid");
+        if (objectGuid.isPresent() && objectGuid.get().isBlank()) {
+            throw new IllegalArgumentException("objectGuid must be non-blank when present");
+        }
+        Objects.requireNonNull(sampleFrame, "sampleFrame");
+        return EditorHostThread.dispatch("Cubism form animation snapshot read", () -> {
+            core.requireCurrent();
+            final String targetGuid = objectGuid.orElse(null);
+            final List<AnimationFormObjectSnapshot> result = new ArrayList<>();
+            if (scope.isPresent()) {
+                collectScopeSnapshots(scope.get(), targetGuid, sampleFrame, result);
+            } else {
+                collectScopeSnapshots(AnimationFormScope.GLOBAL, targetGuid, sampleFrame, result);
+                collectScopeSnapshots(AnimationFormScope.LOCAL, targetGuid, sampleFrame, result);
+            }
+            return List.copyOf(result);
+        });
+    }
+
     private void collectScopeTracks(final AnimationFormScope scope, final List<AnimationFormObjectTrack> output) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
         final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
@@ -64,28 +90,76 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             }
             final Object rawObjectGuid = core.handles().formKeyFormsGuid().invoke(keyForms);
             final String objectGuid = core.guidValue(rawObjectGuid, "Form animation object guid");
-            final Object rawName = core.handles().formKeyFormsName().invoke(keyForms);
-            final String objectName = rawName instanceof String text ? text : "";
-            final Optional<String> parentDeformerGuid = readParentDeformerGuid(keyForms);
-            final Optional<Boolean> topologyMatched = readTopologyMatched(rawObjectGuid, isLocal);
-            final List<?> frameEntries =
-                    core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes");
-            final List<AnimationFormKeyframe> keyframes = new ArrayList<>(frameEntries.size());
-            for (Object entry : frameEntries) {
-                if (entry == null) {
-                    continue;
-                }
-                final int frame =
-                        core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
-                final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
-                final Object originalForm =
-                        core.handles().formFrameOriginalForm().invoke(entry);
-                keyframes.add(projectKeyframe(frame, targetForm, originalForm));
-            }
-            keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
-            output.add(new AnimationFormObjectTrack(
-                    objectGuid, objectName, scope, keyframes, parentDeformerGuid, topologyMatched));
+            output.add(projectObjectTrack(scope, isLocal, keyForms, rawObjectGuid, objectGuid));
         }
+    }
+
+    private void collectScopeSnapshots(
+            final AnimationFormScope scope,
+            final String targetGuid,
+            final Optional<Integer> sampleFrame,
+            final List<AnimationFormObjectSnapshot> output) {
+        final boolean isLocal = scope == AnimationFormScope.LOCAL;
+        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+        if (!(rawMap instanceof Map<?, ?> map)) {
+            return;
+        }
+        for (Object keyForms : map.values()) {
+            if (keyForms == null) {
+                continue;
+            }
+            final Object rawObjectGuid = core.handles().formKeyFormsGuid().invoke(keyForms);
+            final String objectGuid = core.guidValue(rawObjectGuid, "Form animation object guid");
+            if (targetGuid != null && !targetGuid.equals(objectGuid)) {
+                continue;
+            }
+            final AnimationFormObjectTrack track =
+                    projectObjectTrack(scope, isLocal, keyForms, rawObjectGuid, objectGuid);
+            final Object attr = core.handles().formKeyFormsTimeRemapping().invoke(keyForms);
+            final Optional<AnimationAttribute> timeRemapping = attr == null
+                    ? Optional.empty()
+                    : Optional.of(EditorAnimationTimelineAccess.projectAttribute(
+                            core, attr, "FormEdit", false, false, trackSource, sceneSource, fileContent, true));
+            final Optional<AnimationFormState> interpolatedState;
+            if (sampleFrame.isPresent()) {
+                final Object interpolated =
+                        core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, sampleFrame.get(), null);
+                interpolatedState = readFormState(interpolated);
+            } else {
+                interpolatedState = Optional.empty();
+            }
+            output.add(new AnimationFormObjectSnapshot(track, timeRemapping, interpolatedState));
+            if (targetGuid != null) {
+                break;
+            }
+        }
+    }
+
+    private AnimationFormObjectTrack projectObjectTrack(
+            final AnimationFormScope scope,
+            final boolean isLocal,
+            final Object keyForms,
+            final Object rawObjectGuid,
+            final String objectGuid) {
+        final Object rawName = core.handles().formKeyFormsName().invoke(keyForms);
+        final String objectName = rawName instanceof String text ? text : "";
+        final Optional<String> parentDeformerGuid = readParentDeformerGuid(keyForms);
+        final Optional<Boolean> topologyMatched = readTopologyMatched(rawObjectGuid, isLocal);
+        final List<?> frameEntries =
+                core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes");
+        final List<AnimationFormKeyframe> keyframes = new ArrayList<>(frameEntries.size());
+        for (Object entry : frameEntries) {
+            if (entry == null) {
+                continue;
+            }
+            final int frame = core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
+            final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
+            final Object originalForm = core.handles().formFrameOriginalForm().invoke(entry);
+            keyframes.add(projectKeyframe(frame, targetForm, originalForm));
+        }
+        keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
+        return new AnimationFormObjectTrack(
+                objectGuid, objectName, scope, keyframes, parentDeformerGuid, topologyMatched);
     }
 
     private Optional<String> readParentDeformerGuid(final Object keyForms) {
