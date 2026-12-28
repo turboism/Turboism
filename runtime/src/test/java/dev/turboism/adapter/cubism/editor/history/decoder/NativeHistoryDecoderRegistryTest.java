@@ -936,7 +936,7 @@ class NativeHistoryDecoderRegistryTest {
         assertEquals("DEFORM_PATH", deformPathDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), deformPathDetail.targets().get(0).id());
         assertEquals(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                CubismOperation.CREATE_DEFORM_PATH,
                 NativeHistoryOperations.resolve(deformPathDetail).operation());
 
         final var autoYureExtDetail = registry.decode(
@@ -977,15 +977,15 @@ class NativeHistoryDecoderRegistryTest {
                 CubismOperation.UPDATE_MODEL_SETTINGS,
                 NativeHistoryOperations.resolve(otherExtDetail).operation());
 
-        // 3. AddMorphTargetUndoRedo -> MorphTargetUndoDecoder (ADD/REMOVE, MORPH_TARGET, FULL,
-        // UPDATE_BLEND_SHAPE_BINDING)
+        // 3. AddMorphTargetUndoRedo -> MorphTargetUndoDecoder (ADD/REMOVE, DRAWABLE_MORPH_TARGET, FULL,
+        // UPDATE_BLEND_SHAPE_BINDING on REMOVE)
         final var morphAddDetail = registry.decode(unified, new UnifiedAddMorphTarget(mesh, false), "Remove morph")
                 .detail()
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.FULL, morphAddDetail.detailLevel());
         assertEquals(
                 HistoryChange.Operation.REMOVE, morphAddDetail.changes().get(0).operation());
-        assertEquals("MORPH_TARGET", morphAddDetail.targets().get(0).type());
+        assertEquals("DRAWABLE_MORPH_TARGET", morphAddDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), morphAddDetail.targets().get(0).id());
         assertEquals(
                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
