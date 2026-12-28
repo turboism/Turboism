@@ -448,7 +448,12 @@
       "proxyMethodB": "b",
       "proxyMethodC": "c",
       "proxyMethodD": "d",
+      "psdImportFiveArgMethod": "a",
+      "psdImportFourArgMethod": "a",
       "psdImportModeClass": "com.live2d.cubism.process.psd.CEPsdImport_Import$a",
+      "psdImportModeFollowTargetField": "a",
+      "psdImportModeForce52EarlierField": "b",
+      "psdImportSingletonField": "a",
       "randomPose.copyContextClass": "com.live2d.core.a",
       "randomPose.currentGetter": "getCurrent",
       "randomPose.currentIndexGetter": "getCurrentIndex",
@@ -633,7 +638,10 @@
         "partPackageConstantsSingletonDescriptor": "Lcom/live2d/cubism/g;",
         "pointMoveDragCallers": null,
         "pointMoveDragCallers2": null,
+        "psdImportFiveArgMethod": null,
         "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null,
         "templateIdMergeType": null
@@ -653,7 +661,10 @@
         "partPackageConstantsSingletonDescriptor": "Lcom/live2d/cubism/g;",
         "pointMoveDragCallers": null,
         "pointMoveDragCallers2": null,
+        "psdImportFiveArgMethod": null,
         "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null,
         "templateIdMergeType": null
@@ -673,7 +684,10 @@
         "partPackageConstantsSingletonDescriptor": "Lcom/live2d/cubism/g;",
         "pointMoveDragCallers": null,
         "pointMoveDragCallers2": null,
+        "psdImportFiveArgMethod": null,
         "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null,
         "templateIdMergeType": null
@@ -693,7 +707,10 @@
         "partPackageConstantsSingletonDescriptor": "Lcom/live2d/cubism/g;",
         "pointMoveDragCallers": null,
         "pointMoveDragCallers2": null,
+        "psdImportFiveArgMethod": null,
         "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null,
         "templateIdMergeType": null
@@ -704,7 +721,10 @@
         "partPackageFileExtensionMethod": "r",
         "pointMoveDragCallers": null,
         "pointMoveDragCallers2": null,
+        "psdImportFiveArgMethod": null,
         "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null
       },
@@ -714,7 +734,10 @@
         "partPackageFileExtensionMethod": "r",
         "pointMoveDragCallers": null,
         "pointMoveDragCallers2": null,
+        "psdImportFiveArgMethod": null,
         "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null
       },
@@ -723,7 +746,10 @@
         "outputSettingsDialogClassSuffix": "com.live2d.cubism.doc.modeling.ui.viewer.physics.cN",
         "pointMoveDragCallers": null,
         "pointMoveDragCallers2": null,
+        "psdImportFiveArgMethod": null,
         "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null
       },
@@ -733,7 +759,10 @@
         "pointMoveDragCallers": null,
         "pointMoveDragCallers3": null,
         "pointMoveDragCallers4": null,
+        "psdImportFiveArgMethod": null,
         "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null
       },
@@ -743,6 +772,7 @@
         "pointMoveDragCallers": null,
         "pointMoveDragCallers3": null,
         "pointMoveDragCallers4": null,
+        "psdImportFourArgMethod": null,
         "sourceUpdateActions": null,
         "sourceUpdateActions2": null
       },
@@ -751,19 +781,22 @@
         "outputSettingsDialogClassSuffix": "com.live2d.cubism.doc.modeling.ui.viewer.physics.cS",
         "pointMoveDragCallers": null,
         "pointMoveDragCallers3": null,
-        "pointMoveDragCallers4": null
+        "pointMoveDragCallers4": null,
+        "psdImportFourArgMethod": null
       },
       "5.3.03": {
         "backportEraserActionOwner": null,
         "pointMoveDragCallers": null,
         "pointMoveDragCallers3": null,
-        "pointMoveDragCallers4": null
+        "pointMoveDragCallers4": null,
+        "psdImportFourArgMethod": null
       },
       "5.3.04..5.3.05": {
         "backportEdgeActionOwner": null,
         "backportEraserActionOwner": null,
         "backportPointActionOwner": null,
-        "pointMoveDragCallers3": null
+        "pointMoveDragCallers3": null,
+        "psdImportFourArgMethod": null
       }
     }
   }

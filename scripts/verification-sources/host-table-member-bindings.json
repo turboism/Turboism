@@ -1491,6 +1491,14 @@
         "memberKind": "method",
         "name": "a",
         "descriptor": "()[Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+      }, {
+        "memberKind": "field",
+        "name": "a",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+      }, {
+        "memberKind": "field",
+        "name": "b",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
       } ]
     },
     "cubism.setting.temporaryDeformPointShader": {
@@ -6860,6 +6868,31 @@
         "owner": "@cubism.view.context.actionManager.N",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "psdImportFiveArgMethod": {
+        "owner": "com/live2d/cubism/process/psd/CEPsdImport_Import",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;Lcom/live2d/cubism/doc/resources/CLayeredImage;Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;Lcom/live2d/undo/GroupUndo;)Ljava/util/List;"
+      },
+      "psdImportFourArgMethod": {
+        "owner": "com/live2d/cubism/process/psd/CEPsdImport_Import",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;Lcom/live2d/cubism/doc/resources/CLayeredImage;Lcom/live2d/undo/GroupUndo;)Ljava/util/List;"
+      },
+      "psdImportModeFollowTargetField": {
+        "owner": "@cubism.process.psd.CEPsdImport_Import.a",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+      },
+      "psdImportModeForce52EarlierField": {
+        "owner": "@cubism.process.psd.CEPsdImport_Import.a",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+      },
+      "psdImportSingletonField": {
+        "owner": "com/live2d/cubism/process/psd/CEPsdImport_Import",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/process/psd/CEPsdImport_Import;"
       },
       "randomPose.currentGetter": {
         "owner": "@value:randomPose.managerClass",

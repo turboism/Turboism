@@ -572,6 +572,21 @@ public final class McpDocumentFileDomain {
                 yield Optional.of(new EditorModelTrackSelectionOptions(
                         parseTrackTarget((Map<String, Object>) args.get("targetTrack"))));
             }
+            case OPEN -> {
+                boolean hasPolicy = args.containsKey("blendModePolicy") && args.get("blendModePolicy") != null;
+                boolean hasRatio =
+                        args.containsKey("previewReductionRatio") && args.get("previewReductionRatio") != null;
+                if (!hasPolicy && !hasRatio) {
+                    yield Optional.empty();
+                }
+                var policy = hasPolicy
+                        ? PsdBlendModePolicy.valueOf((String) args.get("blendModePolicy"))
+                        : PsdBlendModePolicy.FOLLOW_TARGET_VERSION;
+                var ratio = hasRatio
+                        ? OptionalInt.of(((Number) args.get("previewReductionRatio")).intValue())
+                        : OptionalInt.empty();
+                yield Optional.of(new EditorPsdImportOptions(policy, ratio));
+            }
             case REIMPORT_PSD -> {
                 var mode = EditorPsdReimportOptions.Mode.valueOf((String) args.get("mode"));
                 List<RawImageId> rawImageIds = List.of();
@@ -581,7 +596,10 @@ public final class McpDocumentFileDomain {
                             .map(id -> new RawImageId((String) id))
                             .toList();
                 }
-                yield Optional.of(new EditorPsdReimportOptions(mode, rawImageIds));
+                var policy = args.containsKey("blendModePolicy") && args.get("blendModePolicy") != null
+                        ? PsdBlendModePolicy.valueOf((String) args.get("blendModePolicy"))
+                        : PsdBlendModePolicy.FOLLOW_TARGET_VERSION;
+                yield Optional.of(new EditorPsdReimportOptions(mode, rawImageIds, policy));
             }
             case EXPORT_MODEL_PART_PACKAGE -> {
                 var rawList = (List<Object>) args.get("partIds");

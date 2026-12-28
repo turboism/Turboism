@@ -7,14 +7,17 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
+import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorPsdImportOptions;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
+import dev.turboism.sdk.cubism.command.PsdBlendModePolicy;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.GraphicsEnvironment;
@@ -25,6 +28,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -1129,6 +1134,28 @@ final class VerifiedTypedEditorCommandOperations {
         if (!supportedExtension) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
         }
+        final Optional<EditorFileCommandOptions> rawOptions = command.options();
+        final EditorPsdImportOptions psdImportOptions;
+        if (rawOptions.isPresent()) {
+            if (!(rawOptions.get() instanceof EditorPsdImportOptions options)) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
+            }
+            if (!lowerFileName.endsWith(".psd")) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
+            }
+            psdImportOptions = options;
+        } else {
+            psdImportOptions = null;
+        }
+        final PsdBlendModePolicy blendModePolicy = psdImportOptions == null
+                ? PsdBlendModePolicy.FOLLOW_TARGET_VERSION
+                : psdImportOptions.blendModePolicy();
+        final OptionalInt previewReductionRatio =
+                psdImportOptions == null ? OptionalInt.empty() : psdImportOptions.previewReductionRatio();
+        if (lowerFileName.endsWith(".psd")
+                && !PsdModelImporter.supportsBlendModePolicy(resolver.admittedCubismVersion(), blendModePolicy)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
         support.requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL);
         final Object app = support.appInstance();
         if (app == null) {
@@ -1140,11 +1167,15 @@ final class VerifiedTypedEditorCommandOperations {
         final File targetFile = command.file().toFile();
         if (lowerFileName.endsWith(".psd")) {
             try {
-                if (PsdModelImporter.importIntoNewModel(app, targetFile, resolver.admittedCubismVersion())) {
+                if (PsdModelImporter.importIntoNewModel(
+                        app, targetFile, resolver.admittedCubismVersion(), blendModePolicy, previewReductionRatio)) {
                     return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
                 }
             } catch (Exception failure) {
                 throw new IllegalStateException("Non-interactive PSD import failed", failure);
+            }
+            if (blendModePolicy != PsdBlendModePolicy.FOLLOW_TARGET_VERSION || previewReductionRatio.isPresent()) {
+                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
         }
         resolver.invoke(Aliases.FILE_OPEN_MODEL, app, targetFile, false);
@@ -1210,7 +1241,8 @@ final class VerifiedTypedEditorCommandOperations {
                         context.modelSource(),
                         context.modelIdentity());
             case ADD_AS_NEW_LAYERED_IMAGE ->
-                reimportPsdAddLayeredImage(command, context.app(), context.document(), context.modelSource());
+                reimportPsdAddLayeredImage(
+                        command, options.blendModePolicy(), context.app(), context.document(), context.modelSource());
         };
     }
 
@@ -1257,6 +1289,7 @@ final class VerifiedTypedEditorCommandOperations {
 
     private EditorCommandResult reimportPsdAddLayeredImage(
             final ResolvedEditorFileCommand command,
+            final PsdBlendModePolicy blendModePolicy,
             final Object app,
             final Object document,
             final Object modelSource) {
@@ -1279,6 +1312,9 @@ final class VerifiedTypedEditorCommandOperations {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         }
         final VerifiedMemberResolver txResolver = useEditorModelTx ? editorModelResolver : resolver;
+        if (!PsdModelImporter.supportsBlendModePolicy(txResolver.admittedCubismVersion(), blendModePolicy)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
         final String editModeAlias = useEditorModelTx
                 ? (editorModelResolver.hasAlias(MODEL_DOC_EDIT_MODE) ? MODEL_DOC_EDIT_MODE : Aliases.CANVAS_EDIT_MODE)
                 : Aliases.CANVAS_EDIT_MODE;
@@ -1323,7 +1359,7 @@ final class VerifiedTypedEditorCommandOperations {
             Throwable operationFailure = null;
             try {
                 PsdModelImporter.applyParsedLayeredImage(
-                        app, modelSource, groupUndo, parsed, txResolver.admittedCubismVersion());
+                        app, modelSource, groupUndo, parsed, txResolver.admittedCubismVersion(), blendModePolicy);
                 completed = true;
             } catch (Exception | Error failure) {
                 // @containment-exempt: fatal Error prioritized and rethrown after rollback via
