@@ -7,6 +7,10 @@ import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElision
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
+import dev.turboism.bootstrap.installer.VerifiedCanvasCompositeElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedInputPathElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedRedundantStateElisionInstaller;
+import dev.turboism.bootstrap.installer.VerifiedSkippedFrameUploadElisionInstaller;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
