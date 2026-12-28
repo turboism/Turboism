@@ -256,9 +256,24 @@ final class SettingsWindows {
         return controlRenderer;
     }
 
-    /** Recreates and shows the framework settings dialog on the EDT. */
+    /** Opens or focuses the framework settings dialog on the EDT without discarding unsaved edits. */
     void showSettings() {
-        settingsSlot.replaceAndShow(this::createSettingsDialog);
+        CoreDialogs.onEdt(() -> {
+            if (windowHost.isClosed()) {
+                return;
+            }
+            final JDialog current = settingsSlot.current();
+            if (current != null && current.isVisible()) {
+                CoreDialogs.show(current);
+                return;
+            }
+            settingsSlot.replaceNow(createSettingsDialog());
+        });
+    }
+
+    /** Package-private test seam exposing the currently managed framework settings dialog. */
+    JDialog currentSettingsDialog() {
+        return settingsSlot.current();
     }
 
     /** Opens or focuses the keybindings window. */
@@ -271,15 +286,31 @@ final class SettingsWindows {
                 CoreDialogs.create(text(WINDOW_SETTINGS_TITLE_KEY), SETTINGS_DIALOG_WIDTH, SETTINGS_DIALOG_HEIGHT);
         dialog.setLayout(new BorderLayout());
 
-        final RenderedSettings rendered = createSettingsContent(dialog);
+        final Runnable[] refreshDirty = {() -> {}};
+        final RenderedSettings rendered = createSettingsContent(dialog, () -> refreshDirty[0].run());
         final JTabbedPane tabs = rendered.tabs();
 
         final ActionFeedback feedback = new ActionFeedback(i18n);
         feedback.showIdle("");
-        final BooleanSupplier applySave = () -> commitSettings(dialog, rendered, feedback, false);
-        final BooleanSupplier okSave = () -> commitSettings(dialog, rendered, feedback, true);
+        final BooleanSupplier applySave = () -> {
+            final boolean saved = commitSettings(dialog, rendered, feedback, false);
+            refreshDirty[0].run();
+            return saved;
+        };
+        final BooleanSupplier okSave = () -> {
+            final boolean saved = commitSettings(dialog, rendered, feedback, true);
+            refreshDirty[0].run();
+            return saved;
+        };
+        final Runnable dismiss = () -> {
+            dialog.setVisible(false);
+            dialog.dispose();
+        };
+        final Runnable guardedClose = SettingsCloseGuard.install(dialog, i18n, rendered.isDirty(), okSave, dismiss);
         final SettingsFooterPanel footer =
-                new SettingsFooterPanel(dialog, i18n, feedback, applySave, okSave, () -> dialog.setVisible(false));
+                new SettingsFooterPanel(dialog, i18n, feedback, applySave, okSave, dismiss, guardedClose);
+        refreshDirty[0] = () -> footer.setDirty(rendered.isDirty().getAsBoolean());
+        refreshDirty[0].run();
         dialog.add(tabs, BorderLayout.CENTER);
         dialog.add(footer, BorderLayout.SOUTH);
         return dialog;
@@ -319,6 +350,11 @@ final class SettingsWindows {
     }
 
     RenderedSettings createSettingsContent(final JDialog owner) {
+        return createSettingsContent(owner, null);
+    }
+
+    RenderedSettings createSettingsContent(final JDialog owner, final Runnable onDirtyStateChanged) {
+        final Runnable notifyDirty = onDirtyStateChanged != null ? onDirtyStateChanged : () -> {};
         final RuntimeSettings value = settings.read();
         final JCheckBox safeMode = new JCheckBox(text(SETTINGS_SAFE_MODE_KEY), value.safeMode());
         final JComboBox<String> logLevel = new JComboBox<>(LOG_LEVEL_OPTIONS);
@@ -351,6 +387,16 @@ final class SettingsWindows {
         final JCheckBox separateExportSaveDirectory =
                 new JCheckBox(text(SETTINGS_SEPARATE_EXPORT_KEY), value.separateExportSaveDirectory());
         final JCheckBox useTextIcon = createUseTextIconCheckBox(value);
+
+        safeMode.addItemListener(ignored -> notifyDirty.run());
+        logLevel.addActionListener(ignored -> notifyDirty.run());
+        locale.addActionListener(ignored -> notifyDirty.run());
+        maxLogStorage.addChangeListener(ignored -> notifyDirty.run());
+        skipUpdate.addItemListener(ignored -> notifyDirty.run());
+        skipSplash.addItemListener(ignored -> notifyDirty.run());
+        skipInformation.addItemListener(ignored -> notifyDirty.run());
+        separateExportSaveDirectory.addItemListener(ignored -> notifyDirty.run());
+        useTextIcon.addItemListener(ignored -> notifyDirty.run());
 
         final JLabel logLevelLabel = new JLabel(text(SETTINGS_LOG_LEVEL_KEY));
         final JLabel maxLogStorageLabel = new JLabel(text(SETTINGS_MAX_LOG_STORAGE_KEY));
@@ -419,23 +465,26 @@ final class SettingsWindows {
                 MAINTENANCE_TAB_ID,
                 new BuiltinTab(text(SETTINGS_TAB_MAINTENANCE_KEY), MAINTENANCE_TAB_INDEX, maintenance));
 
-        final RenderedSettings rendered = renderSettings(owner, builtins);
+        final RenderedSettings rendered = renderSettings(owner, builtins, notifyDirty);
         final RuntimeSettings[] lastSaved = {value};
+        final Supplier<RuntimeSettings> currentRuntime = () -> settingsFromControls(
+                safeMode.isSelected(),
+                (String) logLevel.getSelectedItem(),
+                ((Number) maxLogStorage.getValue()).intValue(),
+                skipUpdate.isSelected(),
+                skipSplash.isSelected(),
+                skipInformation.isSelected(),
+                separateExportSaveDirectory.isSelected(),
+                (String) locale.getSelectedItem(),
+                useTextIcon.isSelected());
+        final BooleanSupplier isDirty = () ->
+                !currentRuntime.get().equals(lastSaved[0]) || rendered.isDirty().getAsBoolean();
         final Supplier<SaveOutcome> saveOutcome = () -> {
             final SaveOutcome contributed = rendered.saveOutcome().get();
             if (contributed == SaveOutcome.REJECTED) {
                 return SaveOutcome.REJECTED;
             }
-            final RuntimeSettings next = settingsFromControls(
-                    safeMode.isSelected(),
-                    (String) logLevel.getSelectedItem(),
-                    ((Number) maxLogStorage.getValue()).intValue(),
-                    skipUpdate.isSelected(),
-                    skipSplash.isSelected(),
-                    skipInformation.isSelected(),
-                    separateExportSaveDirectory.isSelected(),
-                    (String) locale.getSelectedItem(),
-                    useTextIcon.isSelected());
+            final RuntimeSettings next = currentRuntime.get();
             final boolean runtimeChanged = !next.equals(lastSaved[0]);
             boolean restartRequired = contributed == SaveOutcome.SAVED_RESTART_REQUIRED;
             if (runtimeChanged) {
@@ -449,7 +498,8 @@ final class SettingsWindows {
             }
             return restartRequired ? SaveOutcome.SAVED_RESTART_REQUIRED : SaveOutcome.SAVED_IMMEDIATE;
         };
-        return new RenderedSettings(rendered.tabs(), () -> saveOutcome.get() != SaveOutcome.REJECTED, saveOutcome);
+        return new RenderedSettings(
+                rendered.tabs(), () -> saveOutcome.get() != SaveOutcome.REJECTED, saveOutcome, isDirty);
     }
 
     JCheckBox createUseTextIconCheckBox(final RuntimeSettings value) {
@@ -512,6 +562,12 @@ final class SettingsWindows {
     }
 
     RenderedSettings renderSettings(final JDialog owner, final Map<String, BuiltinTab> builtins) {
+        return renderSettings(owner, builtins, null);
+    }
+
+    RenderedSettings renderSettings(
+            final JDialog owner, final Map<String, BuiltinTab> builtins, final Runnable onDirtyStateChanged) {
+        final Runnable notifyDirty = onDirtyStateChanged != null ? onDirtyStateChanged : () -> {};
         final List<RenderedTab> renderedTabs = new ArrayList<>();
         for (Map.Entry<String, BuiltinTab> entry : builtins.entrySet()) {
             renderedTabs.add(new RenderedTab(
@@ -537,7 +593,7 @@ final class SettingsWindows {
                         renderedTabs.add(created);
                         return created;
                     });
-            final PerformanceToggleCoordinator toggleCoordinator = new PerformanceToggleCoordinator();
+            final PerformanceToggleCoordinator toggleCoordinator = new PerformanceToggleCoordinator(notifyDirty);
             final JPanel outer = rendered.panel();
             JPanel content = outer;
             PendingSection activeSection = null;
@@ -551,7 +607,7 @@ final class SettingsWindows {
                     saves.add(new ContributedSaver(
                             tab.id(),
                             controlRenderer.renderControlWithStatus(
-                                    owner, outer, STARTUP_CHANNEL_ROW, control, null, null),
+                                    owner, outer, STARTUP_CHANNEL_ROW, control, null, null, notifyDirty),
                             false));
                 } else if (control instanceof SettingsControl.Note note
                         && note.id().startsWith(PERFORMANCE_SECTION_PREFIX)) {
@@ -567,7 +623,8 @@ final class SettingsWindows {
                             row++,
                             control,
                             toggleCoordinator,
-                            activeSection != null ? activeSection.toggles() : null);
+                            activeSection != null ? activeSection.toggles() : null,
+                            notifyDirty);
                     final ContributedSaver contributed = new ContributedSaver(tab.id(), save, tabRequiresRestart);
                     if (CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(control.id())) {
                         cubismJvmSave = contributed;
@@ -603,7 +660,8 @@ final class SettingsWindows {
                                             CoreUpdateSettingsContribution.createPluginUpdates(i18n, pluginUpdates)
                                                     .control(),
                                             null,
-                                            null),
+                                            null,
+                                            notifyDirty),
                                     false));
                         });
             }
@@ -645,7 +703,15 @@ final class SettingsWindows {
             }
             return restartRequired ? SaveOutcome.SAVED_RESTART_REQUIRED : SaveOutcome.SAVED_IMMEDIATE;
         };
-        return new RenderedSettings(tabs, () -> saveOutcome.get() != SaveOutcome.REJECTED, saveOutcome);
+        final BooleanSupplier isDirty = () -> {
+            for (ContributedSaver save : saves) {
+                if (save.saver().isDirty()) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        return new RenderedSettings(tabs, () -> saveOutcome.get() != SaveOutcome.REJECTED, saveOutcome, isDirty);
     }
 
     private void reloadSettingsDialogIfOwner(final JDialog owner) {
@@ -730,7 +796,12 @@ final class SettingsWindows {
     private record ContributedSaver(
             String tabId, SettingsControlRenderer.ControlSaver saver, boolean requiresRestart) {}
 
-    record RenderedSettings(JTabbedPane tabs, BooleanSupplier save, Supplier<SaveOutcome> saveOutcome) {}
+    record RenderedSettings(
+            JTabbedPane tabs, BooleanSupplier save, Supplier<SaveOutcome> saveOutcome, BooleanSupplier isDirty) {
+        RenderedSettings(final JTabbedPane tabs, final BooleanSupplier save, final Supplier<SaveOutcome> saveOutcome) {
+            this(tabs, save, saveOutcome, () -> false);
+        }
+    }
 
     private record PendingSection(
             String noteId, String title, JPanel content, List<PerformanceToggleCoordinator.ToggleEntry> toggles) {}
