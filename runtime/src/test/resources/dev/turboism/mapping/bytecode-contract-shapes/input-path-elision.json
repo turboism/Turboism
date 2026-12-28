@@ -1,0 +1,13 @@
+{
+  "format": "turboism.bytecode.contract.shapes",
+  "schemaVersion": 1,
+  "contractId": "input-path-elision",
+  "methods": {
+    "requestFocus": {
+      "expectedShape": [ "access:1", "var:25:0", "call:182:Y29tL2xpdmUyZC91aS9DV2lkZ2V0:Z2V0SkNvbXBvbmVudA==:KClMamF2YXgvc3dpbmcvSkNvbXBvbmVudDs=:false", "call:182:amF2YXgvc3dpbmcvSkNvbXBvbmVudA==:cmVxdWVzdEZvY3Vz:KClW:false", "op:177" ]
+    },
+    "setCursor": {
+      "expectedShape": [ "access:17", "var:25:0", "call:182:Y29tL2xpdmUyZC91aS9DV2lkZ2V0:Z2V0SkNvbXBvbmVudA==:KClMamF2YXgvc3dpbmcvSkNvbXBvbmVudDs=:false", "var:25:1", "op:89", "jump:198:7", "call:182:Y29tL2xpdmUyZC90eXBlL0NDdXJzb3I=:Z2V0SkN1cnNvcg==:KClMamF2YS9hd3QvQ3Vyc29yOw==:false", "jump:167:9", "op:87", "op:1", "call:182:amF2YXgvc3dpbmcvSkNvbXBvbmVudA==:c2V0Q3Vyc29y:KExqYXZhL2F3dC9DdXJzb3I7KVY=:false", "op:177" ]
+    }
+  }
+}
