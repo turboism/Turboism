@@ -11,14 +11,33 @@ public final class MeshMirrorVertexResolver {
 
     private MeshMirrorVertexResolver() {}
 
-    /** Computes the distance from a candidate to a reflected source vertex. */
+    /**
+     * Computes the distance from a candidate to a reflected source vertex.
+     *
+     * @param <T> the element or value type
+     */
     @FunctionalInterface
     public interface Distance<T> {
-        /** Returns the candidate distance, or a non-finite value when it cannot be measured. */
+        /**
+         * Returns the candidate distance, or a non-finite value when it cannot be measured.
+         *
+         * @param candidate the candidate
+         * @return the resulting double
+         * @throws java.lang.ReflectiveOperationException if an error occurs
+         */
         double from(T candidate) throws ReflectiveOperationException;
     }
 
-    /** Preserves the native topology editor's first-nearest and strict tolerance semantics. */
+    /**
+     * Preserves the native topology editor's first-nearest and strict tolerance semantics.
+     *
+     * @param <T> the element or value type
+     * @param candidates the candidates
+     * @param tolerance the tolerance
+     * @param distance the distance
+     * @return the nearest
+     * @throws java.lang.ReflectiveOperationException if an error occurs
+     */
     public static <T> T nearest(Iterable<T> candidates, float tolerance, Distance<T> distance)
             throws ReflectiveOperationException {
         T nearest = null;
@@ -36,6 +55,11 @@ public final class MeshMirrorVertexResolver {
     /**
      * Builds mutual, unambiguous pairs for a fixed gesture snapshot. On-axis points map to -1.
      * A tolerance-sized spatial index avoids scanning the entire mesh for each vertex.
+     *
+     * @param points the points
+     * @param axis the axis
+     * @param tolerance the tolerance
+     * @return the pairs
      */
     public static int[] pairs(List<MeshMirrorGeometry.Point> points, MeshMirrorGeometry.Line axis, float tolerance) {
         int count = points.size();
@@ -58,6 +82,15 @@ public final class MeshMirrorVertexResolver {
     /**
      * Builds mutual, unambiguous pairs directly from packed {@code [x0, y0, x1, y1, ...]} coordinates
      * using primitive spatial-hash buckets to avoid per-vertex object allocations.
+     *
+     * @param xy the xy
+     * @param count the count
+     * @param anchorX the anchor x
+     * @param anchorY the anchor y
+     * @param dirX the dir x
+     * @param dirY the dir y
+     * @param tolerance the tolerance
+     * @return the pairs
      */
     public static int[] pairs(
             float[] xy, int count, float anchorX, float anchorY, float dirX, float dirY, float tolerance) {

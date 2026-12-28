@@ -73,6 +73,8 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
      * Live Editor object selection for the session snapshot seam. Implementations return
      * {@link HostSnapshotSource.HostSelection#empty()} while no verified selection read is
      * wired; a wired read may propagate live-read failures.
+     *
+     * @return the current host selection
      */
     HostSnapshotSource.HostSelection currentHostSelection();
 
@@ -211,15 +213,27 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
      */
     RuntimeMeshEditUiService meshEditUiService();
 
-    /** Owns plugin tools, native mesh sessions and exact custom-tool activation leases. */
+    /**
+     * Owns plugin tools, native mesh sessions and exact custom-tool activation leases.
+     *
+     * @return the mesh tool coordinator
+     */
     dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator();
 
-    /** Returns the independently owned ordinary modeling tool coordinator. */
+    /**
+     * Returns the independently owned ordinary modeling tool coordinator.
+     *
+     * @return the modeling tool coordinator
+     */
     default dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator() {
         throw new UnsupportedOperationException("modeling tools are unavailable");
     }
 
-    /** Returns the coordinator owning custom temporary deform tools and native sessions. */
+    /**
+     * Returns the coordinator owning custom temporary deform tools and native sessions.
+     *
+     * @return the temporary deform coordinator
+     */
     default dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator() {
         throw new UnsupportedOperationException("temporary deform tools are unavailable");
     }

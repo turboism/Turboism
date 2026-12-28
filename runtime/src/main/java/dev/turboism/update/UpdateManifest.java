@@ -21,6 +21,16 @@ import java.util.regex.Pattern;
  * Deterministic immutable release manifest describing framework-owned files.
  *
  * <p>Enforces strict JSON schema, bounds, field types, and provides project-specific deterministic serialization (not RFC 8785/JCS).</p>
+ *
+ * @param schemaVersion the schema version
+ * @param keyId the key id
+ * @param version the version
+ * @param channel the channel
+ * @param buildNumber the build number
+ * @param sourceRevision the source revision
+ * @param minimumUpdaterVersion the minimum updater version
+ * @param targetPlatform the target platform
+ * @param entries the entries
  */
 public record UpdateManifest(
         int schemaVersion,
@@ -33,9 +43,13 @@ public record UpdateManifest(
         String targetPlatform,
         List<UpdateManifestEntry> entries) {
 
+    /** Current schema version. */
     public static final int CURRENT_SCHEMA_VERSION = 1;
+    /** Max manifest bytes. */
     public static final int MAX_MANIFEST_BYTES = 1024 * 1024; // 1 MiB
+    /** Max entries. */
     public static final int MAX_ENTRIES = 512;
+    /** Max file bytes. */
     public static final long MAX_FILE_BYTES = 512L * 1024 * 1024; // 512 MiB per entry
 
     private static final Pattern KEY_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
@@ -45,6 +59,19 @@ public record UpdateManifest(
 
     private static final ObjectMapper STRICT_MAPPER = RuntimeJson.strict();
 
+    /**
+     * Creates a new {@code UpdateManifest} instance.
+     *
+     * @param schemaVersion the schema version
+     * @param keyId the key id
+     * @param version the version
+     * @param channel the channel
+     * @param buildNumber the build number
+     * @param sourceRevision the source revision
+     * @param minimumUpdaterVersion the minimum updater version
+     * @param targetPlatform the target platform
+     * @param entries the entries
+     */
     public UpdateManifest {
         if (schemaVersion != CURRENT_SCHEMA_VERSION) {
             throw new IllegalArgumentException("unsupported schemaVersion: " + schemaVersion);
@@ -108,6 +135,8 @@ public record UpdateManifest(
      * <p>Entries carry no {@code contentId}: it was always {@code "sha256:"} plus the entry digest,
      * so the manifest records the digest once. Readers still accept a published manifest that
      * carries the derived field.</p>
+     *
+     * @return the canonical bytes representation
      */
     public byte[] toCanonicalBytes() {
         final ObjectNode root = STRICT_MAPPER.createObjectNode();
@@ -178,7 +207,13 @@ public record UpdateManifest(
         return StrictUtf8.decodeStrict(bytes);
     }
 
-    /** Parses a manifest from UTF-8 JSON bytes with strict duplicate and field checking. */
+    /**
+     * Parses a manifest from UTF-8 JSON bytes with strict duplicate and field checking.
+     *
+     * @param jsonBytes the json bytes
+     * @return the resulting update manifest
+     * @throws IOException if an error occurs
+     */
     public static UpdateManifest parse(final byte[] jsonBytes) throws IOException {
         Objects.requireNonNull(jsonBytes, "jsonBytes");
         if (jsonBytes.length == 0 || jsonBytes.length > MAX_MANIFEST_BYTES) {

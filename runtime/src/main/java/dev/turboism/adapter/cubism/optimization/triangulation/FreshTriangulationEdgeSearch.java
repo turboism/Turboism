@@ -67,6 +67,10 @@ public final class FreshTriangulationEdgeSearch {
      * Only for a freshly constructed edge before its first insertion in the reviewed local
      * ArrayList. This is NOT a general contains replacement: freshness is proved by the
      * pinned caller, while the actual loaded equality implementation is checked here.
+     *
+     * @param list the list
+     * @param edge the edge
+     * @return {@code true} if contains fresh
      */
     public static boolean containsFresh(final ArrayList<?> list, final Object edge) {
         if (list != null

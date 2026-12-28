@@ -67,15 +67,31 @@ public final class DalsooPolygonPlanner implements TextureAtlasPolygonPlanner {
 
     /** Supplies the registered rectangle planner for AUTO/near-rect dispatch; may be null. */
     public interface RectPlanSupplier {
-        /** Plans the rectangle path for AUTO/near-rect items; {@code parallel} enables parallel search. */
+        /**
+         * Plans the rectangle path for AUTO/near-rect items; {@code parallel} enables parallel search.
+         *
+         * @param items the items
+         * @param constraints the constraints
+         * @param parallel whether parallel is enabled
+         * @return the plan rects
+         */
         TextureAtlasPolygonPlan planRects(
                 List<TextureAtlasPolygonItem> items, TextureAtlasPolygonConstraints constraints, boolean parallel);
     }
 
+    /** Creates a new {@code DalsooPolygonPlanner} instance. */
     public DalsooPolygonPlanner() {
         this(null, null, null, true);
     }
 
+    /**
+     * Creates a new {@code DalsooPolygonPlanner} instance.
+     *
+     * @param cancelled the cancelled
+     * @param progress the progress
+     * @param rectPlanner the rect planner
+     * @param useAbey whether use abey
+     */
     public DalsooPolygonPlanner(
             final BooleanSupplier cancelled,
             final IntConsumer progress,
@@ -89,6 +105,10 @@ public final class DalsooPolygonPlanner implements TextureAtlasPolygonPlanner {
      *        (mirrors 5.4 {@code AUTO_SCALE_TOLERANCE}); must be positive
      * @param autoScaleMaxTry automatic-scale attempt bound (mirrors 5.4
      *        {@code AUTO_SCALE_MAX_TRY}); {@code 0} derives it from the quality preset
+     * @param cancelled the cancelled
+     * @param progress the progress
+     * @param rectPlanner the rect planner
+     * @param useAbey whether use abey
      */
     public DalsooPolygonPlanner(
             final BooleanSupplier cancelled,
@@ -100,7 +120,17 @@ public final class DalsooPolygonPlanner implements TextureAtlasPolygonPlanner {
         this(cancelled, progress, rectPlanner, useAbey, autoScaleTolerance, autoScaleMaxTry, -1);
     }
 
-    /** Uses an independent image gap for complete-atlas authoring; -1 retains polygon margin semantics. */
+    /**
+     * Uses an independent image gap for complete-atlas authoring; -1 retains polygon margin semantics.
+     *
+     * @param cancelled the cancelled
+     * @param progress the progress
+     * @param rectPlanner the rect planner
+     * @param useAbey whether use abey
+     * @param autoScaleTolerance the auto scale tolerance
+     * @param autoScaleMaxTry the auto scale max try
+     * @param itemGap the item gap
+     */
     public DalsooPolygonPlanner(
             BooleanSupplier cancelled,
             IntConsumer progress,

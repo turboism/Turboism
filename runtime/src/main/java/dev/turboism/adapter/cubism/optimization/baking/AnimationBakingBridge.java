@@ -99,8 +99,11 @@ public final class AnimationBakingBridge {
 
     /** Classification of an active animation baking session. */
     public enum BakeKind {
+        /** Physics to animation. */
         PHYSICS_TO_ANIMATION,
+        /** Motion sync. */
         MOTION_SYNC,
+        /** Scene bake. */
         SCENE_BAKE
     }
 
@@ -119,17 +122,29 @@ public final class AnimationBakingBridge {
             this.active = active;
         }
 
-        /** Unique monotonic identifier of this session entry. */
+        /**
+         * Unique monotonic identifier of this session entry.
+         *
+         * @return the id
+         */
         public long id() {
             return id;
         }
 
-        /** Kind of baking entry point that opened this session. */
+        /**
+         * Kind of baking entry point that opened this session.
+         *
+         * @return the kind
+         */
         public BakeKind kind() {
             return kind;
         }
 
-        /** Host context object associated with this session, if any. */
+        /**
+         * Host context object associated with this session, if any.
+         *
+         * @return the context
+         */
         public Object context() {
             return context;
         }
@@ -267,7 +282,11 @@ public final class AnimationBakingBridge {
         releaseSessionState(detached, false);
     }
 
-    /** Returns whether the bridge slots are currently published. */
+    /**
+     * Returns whether the bridge slots are currently published.
+     *
+     * @return {@code true} if is published
+     */
     public static boolean isPublished() {
         return PUBLISHED.get();
     }
@@ -277,6 +296,8 @@ public final class AnimationBakingBridge {
      *
      * <p>Honors explicit {@link #VALIDATION_PROPERTY} overrides first, then
      * {@link #ENABLE_PROPERTY}, and finally the programmatic runtime toggle.</p>
+     *
+     * @return {@code true} if is enabled
      */
     public static boolean isEnabled() {
         final String validation = System.getProperty(VALIDATION_PROPERTY);
@@ -315,12 +336,20 @@ public final class AnimationBakingBridge {
         }
     }
 
-    /** Returns whether at least one baking session is currently active. */
+    /**
+     * Returns whether at least one baking session is currently active.
+     *
+     * @return {@code true} if is baking active
+     */
     public static boolean isBakingActive() {
         return bakingActive;
     }
 
-    /** Returns the current re-entrant baking session nesting depth. */
+    /**
+     * Returns the current re-entrant baking session nesting depth.
+     *
+     * @return the active session depth
+     */
     public static int activeSessionDepth() {
         return ACTIVE_DEPTH.get();
     }
@@ -761,7 +790,11 @@ public final class AnimationBakingBridge {
                 };
     }
 
-    /** Returns an immutable diagnostic snapshot of bridge counters. */
+    /**
+     * Returns an immutable diagnostic snapshot of bridge counters.
+     *
+     * @return the snapshot
+     */
     public static Map<String, Long> snapshot() {
         final Map<String, Long> metrics = new LinkedHashMap<>();
         metrics.put("activeDepth", (long) ACTIVE_DEPTH.get());

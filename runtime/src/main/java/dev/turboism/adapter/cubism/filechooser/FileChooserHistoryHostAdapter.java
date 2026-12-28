@@ -30,6 +30,9 @@ public final class FileChooserHistoryHostAdapter {
     /**
      * Applies the given history to a raw chooser: writes the normalized list
      * into field {@code b} and sets the current directory to the first entry.
+     *
+     * @param chooser the chooser
+     * @param history the history
      */
     public static void applyHistory(final Object chooser, final List<File> history) {
         if (chooser == null || history == null || history.isEmpty()) {
@@ -49,6 +52,9 @@ public final class FileChooserHistoryHostAdapter {
      * Captures the remembered directories from a raw chooser: reads field
      * {@code b}; falls back to the implementation's {@code getSelectedFile}
      * (or {@link JFileChooser#getSelectedFile()} when the chooser is one).
+     *
+     * @param chooser the chooser
+     * @return the capture history
      */
     public static List<File> captureHistory(final Object chooser) {
         if (chooser == null) {

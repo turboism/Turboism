@@ -37,6 +37,12 @@ public final class LafReadinessRepair {
     private final long timeoutMillis;
     private final AtomicBoolean attempted = new AtomicBoolean();
 
+    /**
+     * Creates a new {@code LafReadinessRepair} instance.
+     *
+     * @param hostClassLoader the host class loader
+     * @param log the log
+     */
     public LafReadinessRepair(final ClassLoader hostClassLoader, final Consumer<String> log) {
         this(hostClassLoader, log, DEFAULT_TIMEOUT_MILLIS);
     }

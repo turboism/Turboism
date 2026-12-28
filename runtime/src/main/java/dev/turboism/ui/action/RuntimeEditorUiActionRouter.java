@@ -97,6 +97,7 @@ public final class RuntimeEditorUiActionRouter implements EditorUiActionRouter, 
      * disappear with their registrations; listeners must be cheap and non-blocking.
      *
      * @return a registration that removes the listener
+     * @param listener the listener
      */
     public Registration listen(final Runnable listener) {
         final Runnable target = Objects.requireNonNull(listener, "listener");
@@ -176,6 +177,8 @@ public final class RuntimeEditorUiActionRouter implements EditorUiActionRouter, 
      * in registration order. The runtime keybinding service enumerates this to expose every
      * registered action as a bindable row; as with {@link #invoke}, only the last registry
      * per owner is consulted.
+     *
+     * @return the snapshot
      */
     public java.util.Map<String, java.util.List<ActionRegistry>> snapshot() {
         final java.util.Map<String, java.util.List<ActionRegistry>> copy = new java.util.LinkedHashMap<>();

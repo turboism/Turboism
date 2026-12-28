@@ -43,6 +43,15 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
     private final String nativeBodyEntryKey;
     private final String nativeCompletionKey;
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param callbackKey the callback key
+     */
     public TextureAtlasAutoLayoutTransformer(
             final String ownerInternalName,
             final String methodName,
@@ -52,6 +61,16 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
         this(ownerInternalName, methodName, descriptor, expectedClassLoader, callbackKey, "", "", "");
     }
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param callbackKey the callback key
+     * @param nativeCompletionKey the native completion key
+     */
     public TextureAtlasAutoLayoutTransformer(
             final String ownerInternalName,
             final String methodName,
@@ -62,6 +81,18 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
         this(ownerInternalName, methodName, descriptor, expectedClassLoader, callbackKey, "", "", nativeCompletionKey);
     }
 
+    /**
+     * Creates a new {@code TextureAtlasAutoLayoutTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @param expectedClassLoader the expected class loader
+     * @param callbackKey the callback key
+     * @param handledReturnKey the handled return key
+     * @param nativeBodyEntryKey the native body entry key
+     * @param nativeCompletionKey the native completion key
+     */
     public TextureAtlasAutoLayoutTransformer(
             final String ownerInternalName,
             final String methodName,

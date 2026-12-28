@@ -43,6 +43,11 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     private final VerifiedTypedEditorCommandOperations typed;
     private final VerifiedTypedEditorCommandOperations typedFileCommands;
 
+    /**
+     * Creates a new {@code VerifiedEditorCommandAdapter} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedEditorCommandAdapter(final VerifiedMemberResolver resolver) {
         this(resolver, resolver, resolver);
     }

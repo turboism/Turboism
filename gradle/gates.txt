@@ -96,7 +96,6 @@ member devCheck :compatibility-policy:javadoc
 member devCheck :event-processor:javadoc
 member devCheck :bootstrap:javadoc
 member devCheck :runtime:javadoc
-member devCheck :runtime:checkStrictSubdomainJavadoc
 member devCheck :runtime:checkToolingJavadoc
 member devCheck checkBuildSrcJavadoc
 member devCheck @shared-plugin-javadoc

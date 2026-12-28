@@ -76,6 +76,8 @@ public final class KeyStrokeCodec {
      * inventory (underscores/spaces are ignored, and common aliases like {@code esc},
      * {@code del}, {@code pgup} are accepted).
      *
+     * @param text the text
+     * @return the resulting key stroke
      * @throws IllegalArgumentException if the text is blank, has an unknown key or modifier,
      *     or names no non-modifier key
      */
@@ -103,7 +105,12 @@ public final class KeyStrokeCodec {
         return KeyStroke.getKeyStroke(keyCode, modifiers);
     }
 
-    /** Canonical text form of {@code stroke}: {@code "Ctrl+Alt+Shift+S"}. */
+    /**
+     * Canonical text form of {@code stroke}: {@code "Ctrl+Alt+Shift+S"}.
+     *
+     * @param stroke the stroke
+     * @return the encode
+     */
     public static String encode(final KeyStroke stroke) {
         Objects.requireNonNull(stroke, "stroke");
         final KeyStroke normalized = normalize(stroke);
@@ -124,6 +131,9 @@ public final class KeyStrokeCodec {
     /**
      * Rebuilds {@code stroke} into the canonical comparison form: {@code *_DOWN_MASK}
      * modifiers only, pressed position, undefined char. Returns {@code null} unchanged.
+     *
+     * @param stroke the stroke
+     * @return the normalize
      */
     public static KeyStroke normalize(final KeyStroke stroke) {
         if (stroke == null) {
@@ -138,6 +148,9 @@ public final class KeyStrokeCodec {
     /**
      * Reduces any modifier mask flavor to the canonical {@code *_DOWN_MASK} bits, dropping
      * mouse-button and alt-graph bits so strokes compare across JDK internals.
+     *
+     * @param modifiers the modifiers
+     * @return the down masks
      */
     @SuppressWarnings("deprecation") // Normalizes legacy InputEvent.*_MASK bits into canonical *_DOWN_MASK bits
     public static int downMasks(final int modifiers) {
@@ -149,14 +162,24 @@ public final class KeyStrokeCodec {
         return out;
     }
 
-    /** Whether the stroke carries no Ctrl/Alt/Meta modifier — Shift alone still counts as plain. */
+    /**
+     * Whether the stroke carries no Ctrl/Alt/Meta modifier — Shift alone still counts as plain.
+     *
+     * @param stroke the stroke
+     * @return {@code true} if is plain
+     */
     public static boolean isPlain(final KeyStroke stroke) {
         return (downMasks(stroke.getModifiers())
                         & (InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK))
                 == 0;
     }
 
-    /** Validates and normalizes persisted/UI text; returns the canonical text form. */
+    /**
+     * Validates and normalizes persisted/UI text; returns the canonical text form.
+     *
+     * @param text the text
+     * @return the display
+     */
     public static String display(final String text) {
         return encode(parse(text));
     }
@@ -165,6 +188,9 @@ public final class KeyStrokeCodec {
      * The character a synthesized press for {@code stroke} should carry: letters follow the
      * shift state, digits and common punctuation map to their unshifted glyph, everything
      * else is {@link KeyEvent#CHAR_UNDEFINED}.
+     *
+     * @param stroke the stroke
+     * @return the key char for
      */
     public static char keyCharFor(final KeyStroke stroke) {
         final int code = stroke.getKeyCode();

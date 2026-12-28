@@ -85,7 +85,13 @@ public final class TextureAtlasLoading {
         return nanoClock.getAsLong();
     }
 
-    /** Keeps loading feedback, drawable group cache, preview workers, and mesh workers within one open. */
+    /**
+     * Keeps loading feedback, drawable group cache, preview workers, and mesh workers within one open.
+     *
+     * @param model the model
+     * @param initialize the initialize
+     * @throws java.lang.Throwable if an error occurs
+     */
     public static void run(final Object model, final MethodHandle initialize) throws Throwable {
         if (!EventQueue.isDispatchThread() || ACTIVE.get() != null) {
             initialize.invoke(model);
@@ -116,7 +122,11 @@ public final class TextureAtlasLoading {
         }
     }
 
-    /** Limits scoped mesh optimizations to atlas initialization and its detached solvers. */
+    /**
+     * Limits scoped mesh optimizations to atlas initialization and its detached solvers.
+     *
+     * @return {@code true} if is initializing
+     */
     public static boolean isInitializing() {
         return ACTIVE.get() != null || TextureAtlasParallelMeshes.onWorker();
     }
@@ -124,6 +134,13 @@ public final class TextureAtlasLoading {
     /**
      * Caches {@code Editor_Texture$a.a(CModelSource)} across all atlas pages in the active open
      * and launches off-EDT mesh triangulation once when enabled.
+     *
+     * @param helper the helper
+     * @param modelSource the model source
+     * @param meshOps the mesh ops
+     * @param computeGroups the compute groups
+     * @return the resolved drawable groups
+     * @throws java.lang.Throwable if an error occurs
      */
     public static Object resolveDrawableGroups(
             final Object helper, final Object modelSource, final Class<?> meshOps, final MethodHandle computeGroups)

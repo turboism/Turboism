@@ -16,6 +16,13 @@ public final class WrapFlowLayout extends FlowLayout {
     private static final int EDGE_GAP_MULTIPLIER = 2;
     private static final int SCROLLPANE_WIDTH_SAFETY_MARGIN = 1;
 
+    /**
+     * Creates a new {@code WrapFlowLayout} instance.
+     *
+     * @param align the align
+     * @param hgap the hgap
+     * @param vgap the vgap
+     */
     public WrapFlowLayout(final int align, final int hgap, final int vgap) {
         super(align, hgap, vgap);
     }

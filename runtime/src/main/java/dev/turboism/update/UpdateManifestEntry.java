@@ -11,9 +11,14 @@ import java.util.regex.Pattern;
  * <p>Only explicit Windows package root files and Graal library paths are eligible. This is a path boundary, not proof of local
  * ownership. All plugins use the independent catalog updater and are excluded here. Existing
  * eligible files require trusted installation evidence in the planner.</p>
+ *
+ * @param relativePath the relative path
+ * @param bytes the bytes
+ * @param sha256 the sha256
  */
 public record UpdateManifestEntry(String relativePath, long bytes, String sha256) {
 
+    /** Max entry bytes. */
     public static final long MAX_ENTRY_BYTES = 512L * 1024L * 1024L;
 
     private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
@@ -51,6 +56,13 @@ public record UpdateManifestEntry(String relativePath, long bytes, String sha256
             "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1",
             "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9");
 
+    /**
+     * Creates a new {@code UpdateManifestEntry} instance.
+     *
+     * @param relativePath the relative path
+     * @param bytes the bytes
+     * @param sha256 the sha256
+     */
     public UpdateManifestEntry {
         Objects.requireNonNull(relativePath, "relativePath");
         Objects.requireNonNull(sha256, "sha256");

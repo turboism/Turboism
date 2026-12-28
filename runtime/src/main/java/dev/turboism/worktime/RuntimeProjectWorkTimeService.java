@@ -66,7 +66,9 @@ import java.util.function.LongSupplier;
  */
 public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeService, AutoCloseable {
 
+    /** Default interval. */
     public static final Duration DEFAULT_INTERVAL = Duration.ofSeconds(1);
+    /** Persist interval. */
     public static final Duration PERSIST_INTERVAL = Duration.ofSeconds(30);
 
     /** Upper bound of the persisted work-time document; a larger file is never read. */
@@ -121,6 +123,15 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
     private String lastPublishedActiveProjectKey;
     private long lastPublishedActiveProjectSeconds = -1L;
 
+    /**
+     * Creates a new {@code RuntimeProjectWorkTimeService} instance.
+     *
+     * @param source the source
+     * @param eventBroker the event broker
+     * @param scheduler the scheduler
+     * @param persistenceFile the persistence file
+     * @param clock the clock
+     */
     public RuntimeProjectWorkTimeService(
             final HostSnapshotSource source,
             final RuntimeEventBroker eventBroker,
@@ -130,7 +141,16 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
         this(source, eventBroker, scheduler, null, persistenceFile, clock, DEFAULT_INTERVAL, System::nanoTime);
     }
 
-    /** Production composition: host reads are dispatched onto the shared serialized read lane. */
+    /**
+     * Production composition: host reads are dispatched onto the shared serialized read lane.
+     *
+     * @param source the source
+     * @param eventBroker the event broker
+     * @param scheduler the scheduler
+     * @param hostReads the host reads
+     * @param persistenceFile the persistence file
+     * @param clock the clock
+     */
     public RuntimeProjectWorkTimeService(
             final HostSnapshotSource source,
             final RuntimeEventBroker eventBroker,

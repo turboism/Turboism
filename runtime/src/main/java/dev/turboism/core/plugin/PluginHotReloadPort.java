@@ -60,7 +60,14 @@ public interface PluginHotReloadPort {
      */
     HotReloadResult hotReplace(String pluginId, Path stagedArtifact, Path installedTarget);
 
-    /** Structured outcome of a hot lifecycle operation. */
+    /**
+     * Structured outcome of a hot lifecycle operation.
+     *
+     * @param succeeded whether succeeded is enabled
+     * @param rolledBack whether rolled back is enabled
+     * @param code the code
+     * @param message the message
+     */
     record HotReloadResult(boolean succeeded, boolean rolledBack, String code, String message) {
 
         /**

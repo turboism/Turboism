@@ -52,7 +52,11 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
                 .isPresent();
     }
 
-    /** Attaches the session broker used for runtime-owned texture-atlas observations. */
+    /**
+     * Attaches the session broker used for runtime-owned texture-atlas observations.
+     *
+     * @param broker the broker
+     */
     public synchronized void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
         attachedBroker = Objects.requireNonNull(broker, "broker");

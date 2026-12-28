@@ -47,6 +47,13 @@ public final class RecentPreviewController {
     /** Last last-modified value successfully cached for each id (poll-track dedupe). */
     private final Map<RecentFileId, Long> lastCapturedModified = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a new {@code RecentPreviewController} instance.
+     *
+     * @param recentFiles the recent files
+     * @param screenshots the screenshots
+     * @param cache the cache
+     */
     public RecentPreviewController(
             final RecentFileService recentFiles, final ScreenshotCaptureService screenshots, final PreviewCache cache) {
         this(recentFiles, screenshots, cache, ignored -> {});
@@ -56,6 +63,11 @@ public final class RecentPreviewController {
      * Creates a controller that also publishes each committed capture to
      * {@code capturedListener}. The listener is a side channel: a listener failure must
      * never fail the cache write or popup refresh.
+     *
+     * @param recentFiles the recent files
+     * @param screenshots the screenshots
+     * @param cache the cache
+     * @param capturedListener the captured listener
      */
     public RecentPreviewController(
             final RecentFileService recentFiles,
@@ -68,6 +80,12 @@ public final class RecentPreviewController {
     /**
      * Creates a controller that publishes committed captures and deletions. Both listeners
      * are side channels: a listener failure never fails the cache operation.
+     *
+     * @param recentFiles the recent files
+     * @param screenshots the screenshots
+     * @param cache the cache
+     * @param capturedListener the captured listener
+     * @param deletedListener the deleted listener
      */
     public RecentPreviewController(
             final RecentFileService recentFiles,
@@ -116,7 +134,11 @@ public final class RecentPreviewController {
         return enabled;
     }
 
-    /** Re-reads the host recent-file projection; empty once disabled. */
+    /**
+     * Re-reads the host recent-file projection; empty once disabled.
+     *
+     * @return the refresh
+     */
     public CompletionStage<List<RecentFileSummary>> refresh() {
         return CompletableFuture.completedStage(refreshFiles());
     }
@@ -144,7 +166,11 @@ public final class RecentPreviewController {
         lastCapturedModified.keySet().retainAll(live);
     }
 
-    /** Fills the memory map and last-modified dedupe table from the disk cache for the current recent files. */
+    /**
+     * Fills the memory map and last-modified dedupe table from the disk cache for the current recent files.
+     *
+     * @return the preload
+     */
     public CompletionStage<Void> preload() {
         final long loadGeneration = generation.get();
         return refresh().thenCompose(current -> {
@@ -169,6 +195,9 @@ public final class RecentPreviewController {
      * concurrent duplicates are suppressed via the in-flight set. Successful writes
      * record the file's last-modified value so deduplicated captures do not re-fire for
      * the same content state.
+     *
+     * @param id the id
+     * @return the capture
      */
     public CompletionStage<PreviewCacheWriteResult> capture(final RecentFileId id) {
         return dispatchCapture(id, false);
@@ -191,6 +220,9 @@ public final class RecentPreviewController {
      * Poll-track capture (robustness): skipped when a capture was already stored
      * for the same id + last-modified (by the hook track or an earlier poll tick).
      * Failed captures remain eligible for a later tick.
+     *
+     * @param id the id
+     * @return the poll capture
      */
     public CompletionStage<PreviewCacheWriteResult> pollCapture(final RecentFileId id) {
         return dispatchCapture(id, true);
@@ -296,7 +328,12 @@ public final class RecentPreviewController {
         return cause instanceof ScreenshotCaptureTargetUnavailableException;
     }
 
-    /** The cached PNG bytes for one id, or empty when not cached. */
+    /**
+     * The cached PNG bytes for one id, or empty when not cached.
+     *
+     * @param id the id
+     * @return the image
+     */
     public Optional<byte[]> image(final RecentFileId id) {
         return Optional.ofNullable(images.get(Objects.requireNonNull(id, "id")));
     }
@@ -307,6 +344,9 @@ public final class RecentPreviewController {
      * <p>The in-memory copy and the dedupe mark drop first, so a later poll tick may capture the
      * file again. The disk removal then runs; a successful removal publishes
      * {@link RecentPreviewDeletedEvent} to every dependent surface.</p>
+     *
+     * @param id the id
+     * @return the delete
      */
     public CompletionStage<Boolean> delete(final RecentFileId id) {
         Objects.requireNonNull(id, "id");
@@ -326,6 +366,10 @@ public final class RecentPreviewController {
      * Maps an opened/saved model to a recent-file id. The file-name hint from the
      * {@code before*} hook is preferred (it is the real file name with extension);
      * the model name is matched against the display-name stem as a fallback.
+     *
+     * @param modelName the model name
+     * @param fileNameHint the file name hint
+     * @return the resolved id
      */
     public Optional<RecentFileId> resolveId(final String modelName, final Optional<String> fileNameHint) {
         final List<RecentFileSummary> current = files;

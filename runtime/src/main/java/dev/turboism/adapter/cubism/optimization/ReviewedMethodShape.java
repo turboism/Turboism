@@ -311,6 +311,15 @@ public final class ReviewedMethodShape {
 
     /**
      * Version-scoped variant of {@link #resolveExpected(String, String, byte[], String, String, String)}.
+     *
+     * @param contractId the contract id
+     * @param methodKey the method key
+     * @param version the version
+     * @param reference the reference
+     * @param owner the owner
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @return the resolved expected
      */
     public static List<String> resolveExpected(
             final String contractId,
@@ -327,6 +336,13 @@ public final class ReviewedMethodShape {
 
     /**
      * Resolves the expected method shape against a parsed {@link BytecodeContractTable.MethodContract}.
+     *
+     * @param contract the contract
+     * @param reference the reference
+     * @param owner the owner
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @return the resolved expected
      */
     public static List<String> resolveExpected(
             final BytecodeContractTable.MethodContract contract,
@@ -465,6 +481,15 @@ public final class ReviewedMethodShape {
 
     /**
      * Verifies that {@code bytes} matches the expected method shape under a versioned bytecode contract.
+     *
+     * @param contractId the contract id
+     * @param methodKey the method key
+     * @param expectedShape the expected shape
+     * @param bytes the bytes
+     * @param owner the owner
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @return {@code true} if matches
      */
     public static boolean matches(
             final String contractId,
@@ -479,6 +504,16 @@ public final class ReviewedMethodShape {
 
     /**
      * Version-scoped variant of {@link #matches(String, String, List, byte[], String, String, String)}.
+     *
+     * @param contractId the contract id
+     * @param methodKey the method key
+     * @param version the version
+     * @param expectedShape the expected shape
+     * @param bytes the bytes
+     * @param owner the owner
+     * @param methodName the method name
+     * @param descriptor the descriptor
+     * @return {@code true} if matches
      */
     public static boolean matches(
             final String contractId,
@@ -503,6 +538,10 @@ public final class ReviewedMethodShape {
 
     /**
      * Builds {@link ReviewedHostContract.MethodShapeSpec} entries from a versioned JSON bytecode contract.
+     *
+     * @param contractId the contract id
+     * @param version the version
+     * @return the method shape specs
      */
     public static List<ReviewedHostContract.MethodShapeSpec> methodShapeSpecs(
             final String contractId, final String version) {
@@ -511,6 +550,10 @@ public final class ReviewedMethodShape {
 
     /**
      * Builds {@link ReviewedHostContract.MethodShapeSpec} entries from a parsed {@link BytecodeContractTable.BytecodeContract}.
+     *
+     * @param contract the contract
+     * @param version the version
+     * @return the method shape specs
      */
     public static List<ReviewedHostContract.MethodShapeSpec> methodShapeSpecs(
             final BytecodeContractTable.BytecodeContract contract, final String version) {
@@ -737,7 +780,15 @@ public final class ReviewedMethodShape {
         }
     }
 
-    /** Tests whether the reviewed body invokes a specific class method without virtual dispatch. */
+    /**
+     * Tests whether the reviewed body invokes a specific class method without virtual dispatch.
+     *
+     * @param shape the shape
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     * @return {@code true} if invokes special succeeds
+     */
     public static boolean invokesSpecial(List<String> shape, String owner, String name, String descriptor) {
         return shape.contains(call(Opcodes.INVOKESPECIAL, owner, name, descriptor, false));
     }

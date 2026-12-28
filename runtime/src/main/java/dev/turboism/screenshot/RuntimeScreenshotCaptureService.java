@@ -21,6 +21,7 @@ import java.util.function.Supplier;
  * {@code turboism-preview-encode} thread when {@link #close()} is called.</p>
  */
 public final class RuntimeScreenshotCaptureService implements ScreenshotCaptureService, AutoCloseable {
+    /** Permission. */
     public static final String PERMISSION = dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_VIEWPORT_READ;
 
     private final SharedScreenshotCaptureEngine engine;

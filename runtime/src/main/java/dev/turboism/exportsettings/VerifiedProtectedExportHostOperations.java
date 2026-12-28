@@ -283,12 +283,20 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         return Set.copyOf(aliases);
     }
 
-    /** Exact non-class aliases invoked by this implementation. */
+    /**
+     * Exact non-class aliases invoked by this implementation.
+     *
+     * @return the method aliases used
+     */
     public static Set<String> methodAliasesUsed() {
         return METHOD_ALIASES_USED;
     }
 
-    /** Exact class aliases used for runtime type validation by this implementation. */
+    /**
+     * Exact class aliases used for runtime type validation by this implementation.
+     *
+     * @return the class aliases used
+     */
     public static Set<String> classAliasesUsed() {
         return CLASS_ALIASES_REQUIRED;
     }
@@ -423,10 +431,21 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     private final ProtectedExportHostSettingsOps settingsOps;
     private final ProtectedExportHostExportSurfaceOps exportSurfaceOps;
 
+    /**
+     * Creates a new {@code VerifiedProtectedExportHostOperations} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedProtectedExportHostOperations(final VerifiedMemberResolver resolver) {
         this(resolver, null);
     }
 
+    /**
+     * Creates a new {@code VerifiedProtectedExportHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param mocExportAccess the moc export access
+     */
     public VerifiedProtectedExportHostOperations(
             final VerifiedMemberResolver resolver, final EditorMocExportAccess mocExportAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");

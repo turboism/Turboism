@@ -18,6 +18,14 @@ public record StaticVerificationReport(
         HostArtifactFingerprint actualFingerprint,
         boolean artifactMatched,
         List<StaticSelectorResult> results) {
+    /**
+     * Creates a new {@code StaticVerificationReport} instance.
+     *
+     * @param expectedFingerprint the expected fingerprint
+     * @param actualFingerprint the actual fingerprint
+     * @param artifactMatched whether artifact matched is enabled
+     * @param results the results
+     */
     public StaticVerificationReport {
         expectedFingerprint = Objects.requireNonNull(expectedFingerprint, "expectedFingerprint");
         actualFingerprint = Objects.requireNonNull(actualFingerprint, "actualFingerprint");

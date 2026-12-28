@@ -59,6 +59,22 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
     private final String gatedChooserDescriptor;
     private final ClassLoader expectedClassLoader;
 
+    /**
+     * Creates a new {@code ProtectedExportChooserRedirectTransformer} instance.
+     *
+     * @param ownerInternalName the owner internal name
+     * @param exportEntryMethod the export entry method
+     * @param exportEntryDescriptor the export entry descriptor
+     * @param moc3HostMethod the moc3 host method
+     * @param moc3HostDescriptor the moc3 host descriptor
+     * @param moc3ChooserName the moc3 chooser name
+     * @param moc3ChooserDescriptor the moc3 chooser descriptor
+     * @param gatedHostMethod the gated host method
+     * @param gatedHostDescriptor the gated host descriptor
+     * @param gatedChooserName the gated chooser name
+     * @param gatedChooserDescriptor the gated chooser descriptor
+     * @param expectedClassLoader the expected class loader
+     */
     public ProtectedExportChooserRedirectTransformer(
             final String ownerInternalName,
             final String exportEntryMethod,

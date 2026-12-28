@@ -66,7 +66,9 @@ public final class HostHandles {
     /** A refused host member, carrying the failure reason and the declaration that was refused. */
     public static final class HostMemberRefused extends ReflectiveOperationException {
 
+        /** Reason. */
         private final Refusal reason;
+        /** Declaration. */
         private final String declaration;
 
         HostMemberRefused(final Refusal reason, final String declaration, final Throwable cause) {
@@ -75,7 +77,11 @@ public final class HostHandles {
             this.declaration = Objects.requireNonNull(declaration, "declaration");
         }
 
-        /** Which of the four failure modes applies. */
+        /**
+         * Which of the four failure modes applies.
+         *
+         * @return the reason
+         */
         public Refusal reason() {
             return reason;
         }
@@ -83,6 +89,8 @@ public final class HostHandles {
         /**
          * What was refused: {@code owner.name+descriptor} for a member, {@code owner.<init>+descriptor}
          * for a constructor, and the internal name for {@link HostHandles#load(ClassLoader, String)}.
+         *
+         * @return the declaration
          */
         public String declaration() {
             return declaration;

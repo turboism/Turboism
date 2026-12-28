@@ -154,7 +154,11 @@ public final class NativeMeshInterpolationBridge {
 
     private NativeMeshInterpolationBridge() {}
 
-    /** Installer lifecycle switch. Disabling leaves transformed methods on the official path. */
+    /**
+     * Installer lifecycle switch. Disabling leaves transformed methods on the official path.
+     *
+     * @param value whether value is enabled
+     */
     public static void enabled(boolean value) {
         refreshFeatureFlags();
         enabled = value;
@@ -189,18 +193,35 @@ public final class NativeMeshInterpolationBridge {
         return DIRECT_UPDATE_BINDINGS.get();
     }
 
-    /** Detached numerical cache observations; no native form storage is bounded or evicted. */
+    /**
+     * Detached numerical cache observations; no native form storage is bounded or evicted.
+     *
+     * @param hits the hits
+     * @param misses the misses
+     * @param evictions the evictions
+     * @param entries the entries
+     * @param bytes the bytes
+     * @param byteBudget the byte budget
+     */
     public record CurveCacheStatistics(
             long hits, long misses, long evictions, int entries, long bytes, long byteBudget) {}
 
-    /** Returns detached observations of the bounded numerical interpolation cache. */
+    /**
+     * Returns detached observations of the bounded numerical interpolation cache.
+     *
+     * @return the curve cache statistics
+     */
     public static CurveCacheStatistics curveCacheStatistics() {
         var stats = CURVES.statistics();
         return new CurveCacheStatistics(
                 stats.hits(), stats.misses(), stats.evictions(), stats.entries(), stats.bytes(), stats.byteBudget());
     }
 
-    /** Detached local-refresh observations; default product opt-in remains unchanged. */
+    /**
+     * Detached local-refresh observations; default product opt-in remains unchanged.
+     *
+     * @return the local refresh statistics
+     */
     public static CurveCacheStatistics localRefreshStatistics() {
         var s = LOCAL.statistics();
         return new CurveCacheStatistics(s.hits(), s.misses(), s.evictions(), s.entries(), s.bytes(), s.byteBudget());
@@ -228,7 +249,17 @@ public final class NativeMeshInterpolationBridge {
         directUpdatesCached = Boolean.parseBoolean(System.getProperty(PROP_DIRECT_UPDATES, DEFAULT_ENABLED));
     }
 
-    /** Returns false only before mutation. Never rerun the official method after a partial write. */
+    /**
+     * Returns false only before mutation. Never rerun the official method after a partial write.
+     *
+     * @param extension the extension
+     * @param target the target
+     * @param source the source
+     * @param keys the keys
+     * @param type the type
+     * @param scale the scale
+     * @return {@code true} if try update succeeds
+     */
     public static boolean tryUpdate(
             Object extension, List<?> target, List<?> source, List<?> keys, Object type, float scale) {
         if (!enabled || extension == null) return false;
@@ -252,7 +283,12 @@ public final class NativeMeshInterpolationBridge {
 
     /** Used only by the pinned firstOrNull precheck, never by full-bank readers.
      * Avoid materializing a concatenation when only its first element is needed.
-     * Disabled installations preserve the native full-list construction. */
+     * Disabled installations preserve the native full-list construction.
+     *
+     * @param normal the normal
+     * @param morph the morph
+     * @return the first inspection bank
+     */
     public static List<?> firstInspectionBank(List<?> normal, List<?> morph) {
         if (enabled) return normal.isEmpty() ? morph : normal;
         var combined = new ArrayList<Object>(normal.size() + morph.size());

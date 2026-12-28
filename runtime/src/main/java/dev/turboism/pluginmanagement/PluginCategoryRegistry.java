@@ -26,7 +26,11 @@ public final class PluginCategoryRegistry {
 
     private PluginCategoryRegistry() {}
 
-    /** Immutable set of the reviewed official category IDs. */
+    /**
+     * Immutable set of the reviewed official category IDs.
+     *
+     * @return the registered
+     */
     public static Set<String> registered() {
         return REGISTERED;
     }
@@ -48,6 +52,11 @@ public final class PluginCategoryRegistry {
      * a diagnostic; well-formed unregistered categories fall back to
      * {@code other} and emit a structured {@code PLUGIN_CATEGORY_UNKNOWN}
      * diagnostic carrying the plugin id and the declared category.
+     *
+     * @param pluginId the plugin id
+     * @param declaredCategory the declared category
+     * @param diagnostics the diagnostics
+     * @return the presentation
      */
     public static String presentation(
             final String pluginId,
@@ -68,7 +77,12 @@ public final class PluginCategoryRegistry {
         return FALLBACK;
     }
 
-    /** Presentation-only overload for values without a diagnostic sink. */
+    /**
+     * Presentation-only overload for values without a diagnostic sink.
+     *
+     * @param category the category
+     * @return the presentation
+     */
     public static String presentation(final String category) {
         return presentation(null, Optional.ofNullable(category), null);
     }

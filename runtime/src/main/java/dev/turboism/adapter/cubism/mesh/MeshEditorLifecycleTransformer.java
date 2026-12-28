@@ -29,6 +29,14 @@ public final class MeshEditorLifecycleTransformer implements ClassFileTransforme
     private final java.util.concurrent.atomic.AtomicInteger transformedCount =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /**
+     * Creates a new {@code MeshEditorLifecycleTransformer} instance.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     * @param expectedArtifact the expected artifact
+     * @param diagnostic the diagnostic
+     */
     public MeshEditorLifecycleTransformer(
             final MeshToolSessionHostProfile profile,
             final ClassLoader expectedClassLoader,
@@ -42,17 +50,29 @@ public final class MeshEditorLifecycleTransformer implements ClassFileTransforme
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
     }
 
-    /** Returns the exact reviewed owner internal name this transformer targets. */
+    /**
+     * Returns the exact reviewed owner internal name this transformer targets.
+     *
+     * @return the target class name
+     */
     public String targetClassName() {
         return profile.meshEditorOwnerInternalName();
     }
 
-    /** Includes the document setter used by native confirmation, which bypasses mesh-editor endMode. */
+    /**
+     * Includes the document setter used by native confirmation, which bypasses mesh-editor endMode.
+     *
+     * @return the target class names
+     */
     public Set<String> targetClassNames() {
         return Set.of(profile.meshEditorOwnerInternalName(), profile.modelingDocumentOwnerInternalName());
     }
 
-    /** Returns how many target classes were transformed since the last reset. */
+    /**
+     * Returns how many target classes were transformed since the last reset.
+     *
+     * @return the transformed count
+     */
     public int transformedCount() {
         return transformedCount.get();
     }
@@ -132,7 +152,11 @@ public final class MeshEditorLifecycleTransformer implements ClassFileTransforme
         }
     }
 
-    /** Returns the latest fail-closed transformation outcome. */
+    /**
+     * Returns the latest fail-closed transformation outcome.
+     *
+     * @return the outcome
+     */
     public Outcome outcome() {
         return outcome.outcome();
     }
@@ -194,11 +218,17 @@ public final class MeshEditorLifecycleTransformer implements ClassFileTransforme
 
     /** Latest exact-owner admission or weaving outcome. */
     public enum Outcome {
+        /** None. */
         NONE,
+        /** Target transformed. */
         TARGET_TRANSFORMED,
+        /** Method shape mismatch. */
         METHOD_SHAPE_MISMATCH,
+        /** Loader mismatch. */
         LOADER_MISMATCH,
+        /** Artifact mismatch. */
         ARTIFACT_MISMATCH,
+        /** Transformation failed. */
         TRANSFORMATION_FAILED
     }
 }

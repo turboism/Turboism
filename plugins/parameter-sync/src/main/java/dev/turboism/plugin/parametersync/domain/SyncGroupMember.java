@@ -6,9 +6,22 @@ import java.util.Objects;
 
 /**
  * A member parameter within a parameter synchronization group.
+ *
+ * @param parameterId the parameter id
+ * @param mode the mode
+ * @param ratio the ratio
+ * @param offset the offset
  */
 public record SyncGroupMember(String parameterId, SyncMode mode, float ratio, float offset) {
 
+    /**
+     * Creates a new {@code SyncGroupMember} instance.
+     *
+     * @param parameterId the parameter id
+     * @param mode the mode
+     * @param ratio the ratio
+     * @param offset the offset
+     */
     public SyncGroupMember {
         Objects.requireNonNull(parameterId, "parameterId");
         parameterId = parameterId.strip();
@@ -20,17 +33,32 @@ public record SyncGroupMember(String parameterId, SyncMode mode, float ratio, fl
         offset = Float.isFinite(offset) ? offset : 0.0f;
     }
 
-    /** Creates a group member with the supplied ID and optional synchronization mode. */
+    /**
+     * Creates a group member with the supplied ID and optional synchronization mode.
+     *
+     * @param parameterId the parameter id
+     * @return the resulting sync group member
+     */
     public static SyncGroupMember of(final String parameterId) {
         return new SyncGroupMember(parameterId, SyncMode.NORMALIZED_RANGE, 1.0f, 0.0f);
     }
 
-    /** Creates a group member with the supplied ID and optional synchronization mode. */
+    /**
+     * Creates a group member with the supplied ID and optional synchronization mode.
+     *
+     * @param parameterId the parameter id
+     * @param mode the mode
+     * @return the resulting sync group member
+     */
     public static SyncGroupMember of(final String parameterId, final SyncMode mode) {
         return new SyncGroupMember(parameterId, mode, 1.0f, 0.0f);
     }
 
-    /** Returns the serialized configuration fields for storage. */
+    /**
+     * Returns the serialized configuration fields for storage.
+     *
+     * @return the map representation
+     */
     public Map<String, Object> toMap() {
         final Map<String, Object> map = new LinkedHashMap<>();
         map.put("parameterId", parameterId);
@@ -40,7 +68,12 @@ public record SyncGroupMember(String parameterId, SyncMode mode, float ratio, fl
         return map;
     }
 
-    /** Reads a serialized configuration; returns null when its required identity is missing. */
+    /**
+     * Reads a serialized configuration; returns null when its required identity is missing.
+     *
+     * @param map the map
+     * @return the from map
+     */
     public static SyncGroupMember fromMap(final Map<String, ?> map) {
         if (map == null || map.isEmpty()) {
             return null;

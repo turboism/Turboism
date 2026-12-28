@@ -64,10 +64,15 @@ public final class FrameworkUpdateDownloader {
      * budget.</p>
      */
     public enum Phase {
+        /** Receiving. */
         RECEIVING,
+        /** Restarting. */
         RESTARTING,
+        /** Verified. */
         VERIFIED,
+        /** Retrying. */
         RETRYING,
+        /** Task. */
         TASK
     }
 
@@ -108,7 +113,19 @@ public final class FrameworkUpdateDownloader {
             HTTP_SERVICE_UNAVAILABLE,
             HTTP_GATEWAY_TIMEOUT);
 
-    /** Per-resource extent plus verified target bytes and network delta progress; totals are zero until plan validation. */
+    /**
+     * Per-resource extent plus verified target bytes and network delta progress; totals are zero until plan validation.
+     *
+     * @param phase the phase
+     * @param sha256 the sha256
+     * @param received the received
+     * @param total the total
+     * @param verified the verified
+     * @param taskVerified the task verified
+     * @param taskTotal the task total
+     * @param downloadReceived the download received
+     * @param downloadTotal the download total
+     */
     public record Progress(
             Phase phase,
             String sha256,
@@ -120,7 +137,12 @@ public final class FrameworkUpdateDownloader {
             long downloadReceived,
             long downloadTotal) {}
 
-    /** A verified staging observation, never installation or future apply authority. */
+    /**
+     * A verified staging observation, never installation or future apply authority.
+     *
+     * @param id the id
+     * @param directoryDurabilityConfirmed whether directory durability confirmed is enabled
+     */
     public record StagedTask(String id, boolean directoryDurabilityConfirmed) {}
 
     /**
@@ -141,6 +163,15 @@ public final class FrameworkUpdateDownloader {
             Map<String, Path> objects,
             Optional<StagedTask> staged,
             long downloadedBytes) {
+        /**
+         * Creates a new {@code Downloaded} instance.
+         *
+         * @param manifest the manifest
+         * @param envelope the envelope
+         * @param plan the plan
+         * @param objects the objects
+         * @param staged the staged
+         */
         public Downloaded(
                 final Path manifest,
                 final Path envelope,
@@ -150,6 +181,16 @@ public final class FrameworkUpdateDownloader {
             this(manifest, envelope, plan, objects, staged, plan.bytesToDownload());
         }
 
+        /**
+         * Creates a new {@code Downloaded} instance.
+         *
+         * @param manifest the manifest
+         * @param envelope the envelope
+         * @param plan the plan
+         * @param objects the objects
+         * @param staged the staged
+         * @param downloadedBytes the downloaded bytes
+         */
         public Downloaded {
             objects = Map.copyOf(objects);
         }
@@ -174,6 +215,15 @@ public final class FrameworkUpdateDownloader {
     private final java.util.concurrent.CopyOnWriteArrayList<Path> ephemeralRoots =
             new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    /**
+     * Creates a new {@code FrameworkUpdateDownloader} instance.
+     *
+     * @param cacheRoot the cache root
+     * @param source the source
+     * @param verifier the verifier
+     * @param io the io
+     * @param timer the timer
+     */
     public FrameworkUpdateDownloader(
             final Path cacheRoot,
             final FrameworkUpdateSource source,
@@ -285,7 +335,12 @@ public final class FrameworkUpdateDownloader {
         return operation(candidate, context, installationRoot, progress, true, true, taskId);
     }
 
-    /** Explicitly releases a task's pins. Does not delete resources still referenced by other tasks. */
+    /**
+     * Explicitly releases a task's pins. Does not delete resources still referenced by other tasks.
+     *
+     * @param taskId the task id
+     * @return the discard
+     */
     public CompletableFuture<Void> discard(final String taskId) {
         return CompletableFuture.runAsync(
                 () -> {

@@ -16,6 +16,9 @@ public final class ArchivePaths {
      * each code point with {@code Character.toLowerCase(Character.toUpperCase(codePoint))}
      * using Java 17 {@link Character} tables. It is deliberately not Unicode Default Case
      * Folding and never performs multi-code-point expansions such as {@code ß -> ss}.
+     *
+     * @param value the value
+     * @return the path identity key
      */
     public static String pathIdentityKey(final String value) {
         final String normalized = Normalizer.normalize(value, Normalizer.Form.NFC);
@@ -34,6 +37,9 @@ public final class ArchivePaths {
      * backslash, colon, drive prefix, NUL or ISO control characters, and with every
      * {@code /}-separated segment passing {@link #safeSegment}. Directory entry names
      * are checked by callers after stripping their trailing slash.
+     *
+     * @param value the value
+     * @return {@code true} if relative path succeeds
      */
     public static boolean relativePath(final String value) {
         if (value == null || value.isEmpty() || !Normalizer.isNormalized(value, Normalizer.Form.NFC)) {
@@ -65,6 +71,9 @@ public final class ArchivePaths {
      * key claimed by two files, two directories, or a file and a directory (including a
      * file occupying a directory's prefix position). {@code null} means no collision;
      * otherwise the first offending path is returned for attribution.
+     *
+     * @param paths the paths
+     * @return the path collision
      */
     public static String pathCollision(final List<String> paths) {
         final Set<String> files = new HashSet<>();
@@ -96,6 +105,9 @@ public final class ArchivePaths {
      * {@code ..}, not ending in a dot or space, and not a DOS reserved device base
      * name ({@code CON}, {@code PRN}, {@code AUX}, {@code NUL}, {@code COM1}–{@code COM9},
      * {@code LPT1}–{@code LPT9}) before its first dot.
+     *
+     * @param segment the segment
+     * @return {@code true} if safe segment succeeds
      */
     public static boolean safeSegment(final String segment) {
         if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {

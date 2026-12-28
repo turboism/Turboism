@@ -27,7 +27,12 @@ public interface MainToolbarHostOperations {
     Registration addButton(
             MainToolbarContributionDescriptor contribution, Optional<AnchorHandle> anchor, Runnable action);
 
-    /** Adds an independently admitted ordinary modeling tool; unsupported hosts skip only this tool. */
+    /**
+     * Adds an independently admitted ordinary modeling tool; unsupported hosts skip only this tool.
+     *
+     * @param contribution the contribution
+     * @return the add modeling button
+     */
     default Optional<Registration> addModelingButton(final ModelingToolbarContributionDescriptor contribution) {
         return Optional.empty();
     }

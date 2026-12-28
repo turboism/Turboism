@@ -65,10 +65,15 @@ public final class PluginMarketService implements AutoCloseable {
 
     /** Installation, compatibility and load status category of a catalog plugin. */
     public enum StatusType {
+        /** Not installed. */
         NOT_INSTALLED,
+        /** Installed. */
         INSTALLED,
+        /** Update available. */
         UPDATE_AVAILABLE,
+        /** Incompatible. */
         INCOMPATIBLE,
+        /** Load failed. */
         LOAD_FAILED
     }
 
@@ -90,6 +95,16 @@ public final class PluginMarketService implements AutoCloseable {
             List<CatalogRelease> compatibleReleases,
             Optional<PluginReleaseCompatibility.CompatibilityDetail> compatibilityDetail) {
 
+        /**
+         * Creates a new {@code PluginMarketStatus} instance.
+         *
+         * @param type the type
+         * @param installedVersion the installed version
+         * @param targetRelease the target release
+         * @param reason the reason
+         * @param compatibleReleases the compatible releases
+         * @param compatibilityDetail the compatibility detail
+         */
         public PluginMarketStatus {
             compatibleReleases = compatibleReleases == null ? List.of() : List.copyOf(compatibleReleases);
             compatibilityDetail = compatibilityDetail == null ? Optional.empty() : compatibilityDetail;
@@ -130,9 +145,22 @@ public final class PluginMarketService implements AutoCloseable {
         }
     }
 
-    /** A single local installation read shared by all rows of a market refresh. */
+    /**
+     * A single local installation read shared by all rows of a market refresh.
+     *
+     * @param catalog the catalog
+     * @param installed the installed
+     * @param statuses the statuses
+     */
     public record MarketSnapshot(
             PluginCatalog catalog, List<PluginInfo> installed, Map<String, PluginMarketStatus> statuses) {
+        /**
+         * Creates a new {@code MarketSnapshot} instance.
+         *
+         * @param catalog the catalog
+         * @param installed the installed
+         * @param statuses the statuses
+         */
         public MarketSnapshot {
             Objects.requireNonNull(catalog, "catalog");
             installed = List.copyOf(installed);
@@ -306,6 +334,19 @@ public final class PluginMarketService implements AutoCloseable {
     /** Runtime load failures by plugin id; empty until the runtime binds its report. */
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
 
+    /**
+     * Creates a new {@code PluginMarketService} instance.
+     *
+     * @param home the home
+     * @param client the client
+     * @param verifier the verifier
+     * @param stateStore the state store
+     * @param pending the pending
+     * @param managementService the management service
+     * @param cubismVersionSupplier the cubism version supplier
+     * @param turboismApiVersion the turboism api version
+     * @param logSink the log sink
+     */
     public PluginMarketService(
             final Path home,
             final PluginCatalogClient client,
@@ -513,12 +554,22 @@ public final class PluginMarketService implements AutoCloseable {
         return currentCatalog;
     }
 
-    /** Loads the catalog and resolves local state without doing filesystem work on the caller thread. */
+    /**
+     * Loads the catalog and resolves local state without doing filesystem work on the caller thread.
+     *
+     * @param forceRefresh whether force refresh is enabled
+     * @return the load snapshot
+     */
     public CompletionStage<MarketSnapshot> loadSnapshot(final boolean forceRefresh) {
         return loadCatalog(forceRefresh).thenCompose(this::snapshot);
     }
 
-    /** Refreshes local installation state once, then resolves every row from that immutable snapshot. */
+    /**
+     * Refreshes local installation state once, then resolves every row from that immutable snapshot.
+     *
+     * @param catalog the catalog
+     * @return the snapshot
+     */
     public CompletionStage<MarketSnapshot> snapshot(final PluginCatalog catalog) {
         Objects.requireNonNull(catalog, "catalog");
         return submitReadTask(() -> executeSnapshot(catalog));
@@ -539,7 +590,12 @@ public final class PluginMarketService implements AutoCloseable {
         return new MarketSnapshot(catalog, installed, statuses);
     }
 
-    /** Reads bundled or remote documentation off the UI thread, only when a plugin is selected. */
+    /**
+     * Reads bundled or remote documentation off the UI thread, only when a plugin is selected.
+     *
+     * @param pluginId the plugin id
+     * @return the load readme
+     */
     public CompletionStage<Optional<String>> loadReadme(final String pluginId) {
         return loadReadme(pluginId, null, Locale.getDefault(Locale.Category.DISPLAY));
     }
@@ -741,6 +797,8 @@ public final class PluginMarketService implements AutoCloseable {
     /**
      * Loads aggregate download and like counts plus desktop-client liked plugin IDs.
      * Network failures complete exceptionally so callers can keep their last snapshot.
+     *
+     * @return the load metrics
      */
     public CompletionStage<PluginMetricsClient.MetricsSnapshot> loadMetrics() {
         return submitMetrics(() -> {
@@ -752,7 +810,12 @@ public final class PluginMarketService implements AutoCloseable {
         });
     }
 
-    /** Toggles like state for one plugin on behalf of the current desktop installation. */
+    /**
+     * Toggles like state for one plugin on behalf of the current desktop installation.
+     *
+     * @param pluginId the plugin id
+     * @return the toggle like
+     */
     public CompletionStage<PluginMetricsClient.LikeToggleResult> toggleLike(final String pluginId) {
         Objects.requireNonNull(pluginId, "pluginId");
         return submitMetrics(() -> {
@@ -797,13 +860,24 @@ public final class PluginMarketService implements AutoCloseable {
         }
     }
 
-    /** Persists the desired enabled state off the UI thread. */
+    /**
+     * Persists the desired enabled state off the UI thread.
+     *
+     * @param pluginId the plugin id
+     * @param enabled whether enabled is enabled
+     * @return the set enabled
+     */
     public CompletionStage<OperationResult> setEnabled(final String pluginId, final boolean enabled) {
         Objects.requireNonNull(pluginId, "pluginId");
         return submitWriteTask(() -> managementService.setEnabled(pluginId, enabled), null);
     }
 
-    /** Stages removal off the UI thread. */
+    /**
+     * Stages removal off the UI thread.
+     *
+     * @param pluginId the plugin id
+     * @return the uninstall
+     */
     public CompletionStage<OperationResult> uninstall(final String pluginId) {
         Objects.requireNonNull(pluginId, "pluginId");
         return submitWriteTask(() -> managementService.uninstall(pluginId), null);
@@ -812,6 +886,9 @@ public final class PluginMarketService implements AutoCloseable {
     /**
      * Loads the verified v2 catalog: first validates cached state if available,
      * then attempts ETag revalidation over HTTPS. Never yields unverified data.
+     *
+     * @param forceRefresh whether force refresh is enabled
+     * @return the load catalog
      */
     public CompletionStage<PluginCatalog> loadCatalog(final boolean forceRefresh) {
         return submitReadTask(() -> executeLoadCatalog(forceRefresh));
@@ -894,6 +971,9 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Resolves the market status of a catalog plugin against the currently installed runtime plugins.
+     *
+     * @param plugin the plugin
+     * @return the resolved status
      */
     public PluginMarketStatus resolveStatus(final CatalogPlugin plugin) {
         final List<PluginInfo> installedList = managementService.plugins();
@@ -1369,12 +1449,24 @@ public final class PluginMarketService implements AutoCloseable {
     /**
      * Downloads, strictly verifies, and installs or updates a catalog release.
      * Uses hot-load/hot-reload where safe, and falls back to staging otherwise.
+     *
+     * @param plugin the plugin
+     * @param release the release
+     * @return the install or update
      */
     public CompletionStage<OperationResult> installOrUpdate(final CatalogPlugin plugin, final CatalogRelease release) {
         return installOrUpdate(plugin, release, new DownloadControl(), ignored -> {}, false);
     }
 
-    /** Installs with download progress and cancellation admitted until the file/journal commit begins. */
+    /**
+     * Installs with download progress and cancellation admitted until the file/journal commit begins.
+     *
+     * @param plugin the plugin
+     * @param release the release
+     * @param control the control
+     * @param progress the progress
+     * @return the install or update
+     */
     public CompletionStage<OperationResult> installOrUpdate(
             final CatalogPlugin plugin,
             final CatalogRelease release,
@@ -1664,6 +1756,10 @@ public final class PluginMarketService implements AutoCloseable {
 
     /**
      * Resolves localized name and summary for the specified catalog plugin using the given display locale.
+     *
+     * @param plugin the plugin
+     * @param locale the locale
+     * @return the localize plugin
      */
     public static CatalogPluginLocalized localizePlugin(final CatalogPlugin plugin, final Locale locale) {
         final Map<String, PluginCatalog.CatalogLocalization> locs = plugin.localizations();

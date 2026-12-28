@@ -62,6 +62,11 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
     /** Set while this class mutates the host hierarchy, so its own events are not a demand. */
     private boolean applying;
 
+    /**
+     * Creates a new {@code VerifiedPaletteToolbarHostOperations} instance.
+     *
+     * @param resources the resources
+     */
     public VerifiedPaletteToolbarHostOperations(final EditorUiPluginResourceRegistry resources) {
         this(resources, LogPaletteHostStructure::findLogTextPane);
     }

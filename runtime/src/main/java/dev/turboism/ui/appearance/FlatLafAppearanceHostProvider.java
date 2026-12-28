@@ -18,6 +18,12 @@ public final class FlatLafAppearanceHostProvider implements AppearanceHostProvid
     private AppearanceStatus status;
     private AppearanceRequest lastRequest;
 
+    /**
+     * Creates a new {@code FlatLafAppearanceHostProvider} instance.
+     *
+     * @param hostVersion the host version
+     * @param host the host
+     */
     public FlatLafAppearanceHostProvider(final String hostVersion, final HostOperations host) {
         this.hostVersion = requireVersion(hostVersion);
         this.host = Objects.requireNonNull(host, "host");

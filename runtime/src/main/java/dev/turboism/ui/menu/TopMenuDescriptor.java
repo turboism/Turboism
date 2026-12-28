@@ -6,8 +6,21 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 
-/** Complete deterministic snapshot of one top-level menu (plugin-owned or shared reserved root). */
+/**
+ * Complete deterministic snapshot of one top-level menu (plugin-owned or shared reserved root).
+ *
+ * @param menuId the menu id
+ * @param label the label
+ * @param items the items
+ */
 public record TopMenuDescriptor(String menuId, String label, List<TopMenuItemDescriptor> items) {
+    /**
+     * Creates a new {@code TopMenuDescriptor} instance.
+     *
+     * @param menuId the menu id
+     * @param label the label
+     * @param items the items
+     */
     public TopMenuDescriptor {
         menuId = Requirements.text(menuId, "menuId");
         label = Requirements.text(label, "label");

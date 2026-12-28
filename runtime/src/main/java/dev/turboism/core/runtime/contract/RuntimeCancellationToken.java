@@ -52,6 +52,8 @@ public final class RuntimeCancellationToken implements CancellationToken {
     /**
      * Runs {@code hook} on cancellation. If the token is already cancelled the hook runs
      * immediately on the calling thread.
+     *
+     * @param hook the hook
      */
     public void onCancel(final Runnable hook) {
         java.util.Objects.requireNonNull(hook, "hook");

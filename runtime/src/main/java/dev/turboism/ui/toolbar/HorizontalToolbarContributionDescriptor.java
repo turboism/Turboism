@@ -6,10 +6,23 @@ import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.host.EditorUiFamily;
 import java.util.Objects;
 
-/** Host-neutral descriptor consumed by the horizontal-toolbar provider. */
+/**
+ * Host-neutral descriptor consumed by the horizontal-toolbar provider.
+ *
+ * @param pluginId the plugin id
+ * @param contributionId the contribution id
+ * @param contribution the contribution
+ */
 public record HorizontalToolbarContributionDescriptor(
         String pluginId, String contributionId, HorizontalToolbarContribution contribution) {
 
+    /**
+     * Creates a new {@code HorizontalToolbarContributionDescriptor} instance.
+     *
+     * @param pluginId the plugin id
+     * @param contributionId the contribution id
+     * @param contribution the contribution
+     */
     public HorizontalToolbarContributionDescriptor {
         pluginId = Requirements.text(pluginId, "pluginId");
         contributionId = Requirements.text(contributionId, "contributionId");

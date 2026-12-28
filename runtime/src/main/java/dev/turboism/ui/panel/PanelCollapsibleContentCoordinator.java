@@ -50,6 +50,8 @@ public final class PanelCollapsibleContentCoordinator {
     /**
      * Process-wide shared instance. The per-plugin runtime service and the host install rendering
      * share no other wiring point, so the injection table must stay visible across plugins.
+     *
+     * @return the shared
      */
     public static PanelCollapsibleContentCoordinator shared() {
         return SHARED;
@@ -58,7 +60,9 @@ public final class PanelCollapsibleContentCoordinator {
     private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
     private static final PanelCollapsibleContentCoordinator SHARED = new PanelCollapsibleContentCoordinator();
 
+    /** Clipping mask shared section id. */
     public static final String CLIPPING_MASK_SHARED_SECTION_ID = "clipping-mask.section";
+
     private static final Set<String> SHARED_SECTION_IDS = Set.of(CLIPPING_MASK_SHARED_SECTION_ID);
 
     /** Registration ownership of one injected entry: the contributing pluginId and the contribution. */
@@ -135,7 +139,13 @@ public final class PanelCollapsibleContentCoordinator {
         };
     }
 
-    /** Observes section changes for one installed panel; callbacks run outside the content-table lock. */
+    /**
+     * Observes section changes for one installed panel; callbacks run outside the content-table lock.
+     *
+     * @param panelId the panel id
+     * @param callback the callback
+     * @return the on content changed
+     */
     public Registration onContentChanged(final EmbeddedPanelId panelId, final Runnable callback) {
         final ContentListenerBinding binding = new ContentListenerBinding(
                 this, Objects.requireNonNull(panelId, "panelId"), Objects.requireNonNull(callback, "callback"));
@@ -211,6 +221,8 @@ public final class PanelCollapsibleContentCoordinator {
     /**
      * The host installed the target panel. The call is idempotent, affects only the pending and
      * placed states, and leaves the content table unchanged.
+     *
+     * @param panelId the panel id
      */
     public void onPanelRegistered(final EmbeddedPanelId panelId) {
         Objects.requireNonNull(panelId, "panelId");
@@ -222,6 +234,8 @@ public final class PanelCollapsibleContentCoordinator {
     /**
      * The host removed the target panel. The injected sections return to pending and the content
      * table is kept, so nothing is lost or duplicated.
+     *
+     * @param panelId the panel id
      */
     public void onPanelRemoved(final EmbeddedPanelId panelId) {
         Objects.requireNonNull(panelId, "panelId");
@@ -230,7 +244,12 @@ public final class PanelCollapsibleContentCoordinator {
         }
     }
 
-    /** Reports whether the target panel is registered now. Pending means unregistered but already in the content table. */
+    /**
+     * Reports whether the target panel is registered now. Pending means unregistered but already in the content table.
+     *
+     * @param panelId the panel id
+     * @return {@code true} if is registered
+     */
     public boolean isRegistered(final EmbeddedPanelId panelId) {
         Objects.requireNonNull(panelId, "panelId");
         synchronized (monitor) {
@@ -243,6 +262,9 @@ public final class PanelCollapsibleContentCoordinator {
      * dictionary order. Every injected section renders as a {@link PanelView.CollapsibleSection}
      * node holding the title, the expandedByDefault flag, and the content. When several plugins
      * inject into the same sectionId, the views merge into one CollapsibleSection.
+     *
+     * @param panelId the panel id
+     * @return the injected sections
      */
     public List<PanelView> injectedSections(final EmbeddedPanelId panelId) {
         Objects.requireNonNull(panelId, "panelId");
@@ -295,6 +317,10 @@ public final class PanelCollapsibleContentCoordinator {
      * Merges for rendering. A Column content gains the injected sections at its tail, any other
      * content is wrapped in a column(content, injected sections...), and content without an
      * injection returns unchanged.
+     *
+     * @param panelId the panel id
+     * @param content the content
+     * @return the merge
      */
     public PanelView merge(final EmbeddedPanelId panelId, final PanelView content) {
         Objects.requireNonNull(panelId, "panelId");
@@ -318,6 +344,9 @@ public final class PanelCollapsibleContentCoordinator {
      * of one panel. The walk reads the Column, Row, and CollapsibleSection content tree recursively
      * and collects every {@link PanelView.Button}. A panel without an injected button returns an
      * empty map.
+     *
+     * @param panelId the panel id
+     * @return the action owners
      */
     public Map<String, String> actionOwners(final EmbeddedPanelId panelId) {
         Objects.requireNonNull(panelId, "panelId");

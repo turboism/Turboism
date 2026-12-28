@@ -40,7 +40,11 @@ public final class RuntimeModelingGuideState {
 
     private RuntimeModelingGuideState() {}
 
-    /** Returns the process-wide shared guide state bound by the native hook. */
+    /**
+     * Returns the process-wide shared guide state bound by the native hook.
+     *
+     * @return the shared
+     */
     public static RuntimeModelingGuideState shared() {
         return SHARED;
     }
@@ -83,12 +87,20 @@ public final class RuntimeModelingGuideState {
         }
     }
 
-    /** Returns the active model's guide snapshot. */
+    /**
+     * Returns the active model's guide snapshot.
+     *
+     * @return the snapshot
+     */
     public List<ModelingGuide> snapshot() {
         return snapshot;
     }
 
-    /** Returns the active model source GUID, or an empty string when no view is bound. */
+    /**
+     * Returns the active model source GUID, or an empty string when no view is bound.
+     *
+     * @return the current model id
+     */
     public String currentModelId() {
         return current.modelId();
     }
@@ -239,7 +251,11 @@ public final class RuntimeModelingGuideState {
         return true;
     }
 
-    /** Returns the active model's unit guide directions in guide order. */
+    /**
+     * Returns the active model's unit guide directions in guide order.
+     *
+     * @return the directions
+     */
     public List<ModelingGuideGeometry.Point> directions() {
         return directions;
     }
@@ -257,17 +273,30 @@ public final class RuntimeModelingGuideState {
         notifyListeners(changed);
     }
 
-    /** Returns whether the direction constraint is enabled. */
+    /**
+     * Returns whether the direction constraint is enabled.
+     *
+     * @return {@code true} if is constraint enabled
+     */
     public boolean isConstraintEnabled() {
         return constraintEnabled;
     }
 
-    /** Enables or disables the direction constraint. */
+    /**
+     * Enables or disables the direction constraint.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public void setConstraintEnabled(final boolean enabled) {
         constraintEnabled = enabled;
     }
 
-    /** Registers one guide snapshot listener. */
+    /**
+     * Registers one guide snapshot listener.
+     *
+     * @param listener the listener
+     * @return the observe
+     */
     public Registration observe(final Consumer<List<ModelingGuide>> listener) {
         final Consumer<List<ModelingGuide>> checked = Objects.requireNonNull(listener, "listener");
         final GuideListenerBinding binding = new GuideListenerBinding(this, checked);
@@ -388,8 +417,21 @@ public final class RuntimeModelingGuideState {
         }
     }
 
-    /** One native guide's model geometry keyed by its native GUID. */
+    /**
+     * One native guide's model geometry keyed by its native GUID.
+     *
+     * @param id the id
+     * @param orientation the orientation
+     * @param position the position
+     */
     public record GuideMetadata(String id, GuideOrientation orientation, float position) {
+        /**
+         * Creates a new {@code GuideMetadata} instance.
+         *
+         * @param id the id
+         * @param orientation the orientation
+         * @param position the position
+         */
         public GuideMetadata {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(orientation, "orientation");

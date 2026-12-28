@@ -16,7 +16,9 @@ import java.util.Optional;
  */
 public final class LabelStylePresets {
 
+    /** None key. */
     public static final String NONE_KEY = "none";
+    /** Custom key. */
     public static final String CUSTOM_KEY = "custom";
 
     /** Ordered menu keys: none, red, orange, yellow, green, blue, purple, gray. */
@@ -34,7 +36,12 @@ public final class LabelStylePresets {
 
     private LabelStylePresets() {}
 
-    /** Preset RGB as canonical {@code #RRGGBB}, or empty for {@code none}. */
+    /**
+     * Preset RGB as canonical {@code #RRGGBB}, or empty for {@code none}.
+     *
+     * @param key the key
+     * @return the hex for
+     */
     public static Optional<String> hexFor(final String key) {
         if (NONE_KEY.equals(key)) {
             return Optional.empty();
@@ -43,12 +50,22 @@ public final class LabelStylePresets {
         return rgb == null ? Optional.empty() : Optional.of("#" + rgb);
     }
 
-    /** Preset color as an opaque {@link UiColor}, or empty for {@code none}. */
+    /**
+     * Preset color as an opaque {@link UiColor}, or empty for {@code none}.
+     *
+     * @param key the key
+     * @return the color for
+     */
     public static Optional<UiColor> colorFor(final String key) {
         return hexFor(key).flatMap(LabelStylePresets::parseHex);
     }
 
-    /** Native label-color preset for the deformer background mechanism. */
+    /**
+     * Native label-color preset for the deformer background mechanism.
+     *
+     * @param key the key
+     * @return the native preset for
+     */
     public static Optional<PresetColor> nativePresetFor(final String key) {
         return switch (key) {
             case "red" -> Optional.of(PresetColor.RED);
@@ -62,7 +79,12 @@ public final class LabelStylePresets {
         };
     }
 
-    /** Parses {@code #RRGGBB} (case-insensitive) into an opaque {@link UiColor}. */
+    /**
+     * Parses {@code #RRGGBB} (case-insensitive) into an opaque {@link UiColor}.
+     *
+     * @param hex the hex
+     * @return the parse hex
+     */
     public static Optional<UiColor> parseHex(final String hex) {
         if (hex == null || !hex.matches("#[0-9A-Fa-f]{6}")) {
             return Optional.empty();
@@ -72,7 +94,12 @@ public final class LabelStylePresets {
                 ((value >> 16) & 0xFF) / 255.0F, ((value >> 8) & 0xFF) / 255.0F, (value & 0xFF) / 255.0F, 1.0F));
     }
 
-    /** Formats an opaque {@link UiColor} as canonical {@code #RRGGBB}. */
+    /**
+     * Formats an opaque {@link UiColor} as canonical {@code #RRGGBB}.
+     *
+     * @param color the color
+     * @return the hex representation
+     */
     public static String toHex(final UiColor color) {
         Objects.requireNonNull(color, "color");
         return String.format(

@@ -374,6 +374,7 @@ public record ProfileBundle(
      */
     public static final class ValidationException extends IllegalArgumentException {
 
+        /** Error code. */
         private final String errorCode;
 
         /**

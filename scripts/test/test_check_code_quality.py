@@ -1970,6 +1970,110 @@ def case_stale_doclint_relaxation_fails_closed(root: Path) -> None:
     assert clean.returncode == 0, f"removing stale relaxations must pass, got:\n{clean.stdout}"
 
 
+def case_tighten_ratchet_lowers_and_rejects_increases(root: Path) -> None:
+    """--tighten-ratchet lowers ceilings to measured counts and refuses any ceiling increase."""
+    import json
+
+    write(
+        root,
+        "scripts/test/check_code_quality.py",
+        "\n".join(
+            [
+                "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {",
+                '    "config": 3,',
+                '    "other": 0,',
+                "}",
+                "JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {",
+                '    "config": 0,',
+                '    "other": 0,',
+                "}",
+                "JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {",
+                '    "config": 0,',
+                '    "other": 0,',
+                "}",
+                "",
+            ]
+        ),
+    )
+    write(
+        root,
+        "scripts/test/javadoc-plugin-backlog.json",
+        json.dumps(
+            {
+                "description": "test",
+                "plugins": {
+                    "demo": {"constructors": 2, "members": 0, "tags": 0, "packages": 1},
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+    )
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/package-info.java",
+        "/** Demo package. */\npackage dev.turboism.plugin.demo;\n",
+    )
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/Demo.java",
+        "package dev.turboism.plugin.demo;\n/** Demo. */\npublic class Demo {\n    public Demo() {}\n}\n",
+    )
+
+    tighten = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--tighten-ratchet",
+            "--rules",
+            "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert tighten.returncode == 0, (
+        f"expected tighten pass, got:\n{tighten.stdout}\n{tighten.stderr}"
+    )
+    updated_checker = (root / "scripts/test/check_code_quality.py").read_text(encoding="utf-8")
+    assert '"config": 0,' in updated_checker
+    updated_plugins = json.loads(
+        (root / "scripts/test/javadoc-plugin-backlog.json").read_text(encoding="utf-8")
+    )
+    assert updated_plugins["plugins"]["demo"] == {
+        "constructors": 1,
+        "members": 0,
+        "tags": 0,
+        "packages": 0,
+    }
+
+    # Introducing a new undocumented constructor in runtime/config must fail closed without editing.
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/config/Cfg.java",
+        "package dev.turboism.config;\n/** Config. */\npublic class Cfg {\n    public Cfg() {}\n}\n",
+    )
+    regressed = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--tighten-ratchet",
+            "--rules",
+            "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert regressed.returncode == 1, "tighten must reject ceiling increases"
+    assert "refusing to raise JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN['config']" in (
+        regressed.stdout
+    )
+    assert '"config": 0,' in (root / "scripts/test/check_code_quality.py").read_text(
+        encoding="utf-8"
+    )
+
+
 def case_python_runtime_docstrings(root: Path) -> None:
     """python-runtime-docstrings rejects undocumented public classes or callables in _runtime.py."""
     write(
@@ -3143,6 +3247,7 @@ CASES = (
     case_runtime_subdomain_depth_ratchets,
     case_plugin_depth_and_package_ratchets,
     case_stale_doclint_relaxation_fails_closed,
+    case_tighten_ratchet_lowers_and_rejects_increases,
     case_python_runtime_docstrings,
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,

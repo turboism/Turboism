@@ -15,6 +15,14 @@ public final class RuntimeSettingsRegistry implements SettingsRegistry {
     private final PermissionChecker permissionChecker;
     private final DisposableScope disposableScope;
 
+    /**
+     * Creates a new {@code RuntimeSettingsRegistry} instance.
+     *
+     * @param store the store
+     * @param pluginId the plugin id
+     * @param permissionChecker the permission checker
+     * @param disposableScope the disposable scope
+     */
     public RuntimeSettingsRegistry(
             final SettingsContributionStore store,
             final String pluginId,

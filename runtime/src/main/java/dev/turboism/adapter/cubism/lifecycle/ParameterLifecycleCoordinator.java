@@ -15,7 +15,9 @@ import java.util.function.Consumer;
 /** Runtime-owned lifecycle coordinator for the semantic parameter set-value operation. */
 public final class ParameterLifecycleCoordinator implements AutoCloseable {
 
+    /** Operation id. */
     public static final String OPERATION_ID = "cubism.model.parameter.set-value";
+
     private static final ThreadLocal<Integer> AMBIENT_TRANSACTION_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
@@ -23,10 +25,16 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
             new LifecycleReentrancyGuard("Recursive Cubism parameter set-value lifecycle is not allowed.");
     private final ThreadLocal<NativeInvocation> nativeInvocation = new ThreadLocal<>();
 
+    /** Creates a new {@code ParameterLifecycleCoordinator} instance. */
     public ParameterLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
+    /**
+     * Creates a new {@code ParameterLifecycleCoordinator} instance.
+     *
+     * @param executors the executors
+     */
     public ParameterLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
         this.registrations = new LifecycleRegistrationSupport<>(
                 "Parameter",
@@ -38,7 +46,11 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
                 LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
     }
 
-    /** Attaches the session event broker used by the preview plugin runtime. */
+    /**
+     * Attaches the session event broker used by the preview plugin runtime.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         registrations.attachEventBroker(broker);
     }
@@ -206,6 +218,11 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
      *
      * <p>Interceptors still run so parameter locks remain enforced, while intermediate batch writes
      * do not trigger post-transaction partner drift or extra Undo entries.</p>
+     *
+     * @param <T> the element or value type
+     * @param work the work
+     * @return the run with suppressed completion observers
+     * @throws java.lang.Exception if an error occurs
      */
     public static <T> T runWithSuppressedCompletionObservers(final ScopedWork<T> work) throws Exception {
         Objects.requireNonNull(work, "work");
@@ -222,15 +239,28 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         }
     }
 
-    /** Returns whether grouped authoring completion suppression is active on the calling thread. */
+    /**
+     * Returns whether grouped authoring completion suppression is active on the calling thread.
+     *
+     * @return {@code true} if completion observers suppressed succeeds
+     */
     public static boolean completionObserversSuppressed() {
         return AMBIENT_TRANSACTION_DEPTH.get() > 0;
     }
 
-    /** Callback executed within a completion-observer suppression scope. */
+    /**
+     * Callback executed within a completion-observer suppression scope.
+     *
+     * @param <T> the element or value type
+     */
     @FunctionalInterface
     public interface ScopedWork<T> {
-        /** Runs the scoped authoring callback and returns its result. */
+        /**
+         * Runs the scoped authoring callback and returns its result.
+         *
+         * @return the run
+         * @throws java.lang.Exception if an error occurs
+         */
         T run() throws Exception;
     }
 
@@ -314,6 +344,15 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
             this(descriptor, entrypoints, logger, true, true);
         }
 
+        /**
+         * Creates a new {@code PluginHooks} instance.
+         *
+         * @param descriptor the descriptor
+         * @param entrypoints the entrypoints
+         * @param logger the logger
+         * @param interceptAllowed whether intercept allowed is enabled
+         * @param observeAllowed whether observe allowed is enabled
+         */
         public PluginHooks {
             descriptor = Objects.requireNonNull(descriptor, "descriptor");
             entrypoints = List.copyOf(Objects.requireNonNull(entrypoints, "entrypoints"));

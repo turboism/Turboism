@@ -115,7 +115,11 @@ public final class NativeShaderUniformBridge {
         return labels;
     }
 
-    /** Installer lifecycle switch. Disabling leaves transformed calls on the official path. */
+    /**
+     * Installer lifecycle switch. Disabling leaves transformed calls on the official path.
+     *
+     * @param value whether value is enabled
+     */
     public static void enabled(boolean value) {
         enabled = value;
         if (!value) {

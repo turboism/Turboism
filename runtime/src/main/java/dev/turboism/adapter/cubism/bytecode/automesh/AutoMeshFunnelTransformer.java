@@ -63,6 +63,14 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
         /** Appended to a descriptor whose parameters the guard can hand over unchanged. */
         private static final String VOID_RETURN_SUFFIX = ")V";
 
+        /**
+         * Creates a new {@code Site} instance.
+         *
+         * @param funnel the funnel
+         * @param ownerInternalName the owner internal name
+         * @param methodName the method name
+         * @param descriptor the descriptor
+         */
         public Site {
             funnel = Objects.requireNonNull(funnel, "funnel");
             ownerInternalName = Requirements.text(ownerInternalName, "ownerInternalName");

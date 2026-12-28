@@ -134,7 +134,15 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     private boolean started;
     private boolean closed;
 
-    /** Creates a production plugin auto-updater for the given home, scheduler, settings, and host version source. */
+    /**
+     * Creates a production plugin auto-updater for the given home, scheduler, settings, and host version source.
+     *
+     * @param home the home
+     * @param scheduler the scheduler
+     * @param runtimeSettings the runtime settings
+     * @param cubismVersion the cubism version
+     * @param diagnostic the diagnostic
+     */
     public RuntimePluginAutoUpdater(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -183,7 +191,22 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 diagnostic);
     }
 
-    /** Full deterministic construction seam used by unit tests. */
+    /**
+     * Full deterministic construction seam used by unit tests.
+     *
+     * @param home the home
+     * @param scheduler the scheduler
+     * @param runtimeSettings the runtime settings
+     * @param client the client
+     * @param verifier the verifier
+     * @param clock the clock
+     * @param channel the channel
+     * @param cubismVersion the cubism version
+     * @param turboismApiVersion the turboism api version
+     * @param startupDelay the startup delay
+     * @param automaticInterval the automatic interval
+     * @param diagnostic the diagnostic
+     */
     public RuntimePluginAutoUpdater(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -213,7 +236,22 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         Objects.requireNonNull(channel, "channel");
     }
 
-    /** Full deterministic construction seam with a dynamic update channel supplier. */
+    /**
+     * Full deterministic construction seam with a dynamic update channel supplier.
+     *
+     * @param home the home
+     * @param scheduler the scheduler
+     * @param runtimeSettings the runtime settings
+     * @param client the client
+     * @param verifier the verifier
+     * @param clock the clock
+     * @param channelSupplier the channel supplier
+     * @param cubismVersion the cubism version
+     * @param turboismApiVersion the turboism api version
+     * @param startupDelay the startup delay
+     * @param automaticInterval the automatic interval
+     * @param diagnostic the diagnostic
+     */
     public RuntimePluginAutoUpdater(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -263,7 +301,11 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         return lane;
     }
 
-    /** Binds the runtime hot-reload coordinator to apply updates without restart when safe. */
+    /**
+     * Binds the runtime hot-reload coordinator to apply updates without restart when safe.
+     *
+     * @param coordinator the coordinator
+     */
     public void bindHotReloadCoordinator(final dev.turboism.core.plugin.PluginHotReloadPort coordinator) {
         this.hotReloadCoordinator = coordinator;
     }

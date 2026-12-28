@@ -140,12 +140,24 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         return authoringWriter.get();
     }
 
-    /** Returns true when the native Cubism mirror engine is active. */
+    /**
+     * Returns true when the native Cubism mirror engine is active.
+     *
+     * @return {@code true} if is available
+     */
     public boolean isAvailable() {
         return nativeBinding.get() != null;
     }
 
-    /** Validates strict 1:1 point-line topology between two objects on an open model. */
+    /**
+     * Validates strict 1:1 point-line topology between two objects on an open model.
+     *
+     * @param modelGuid the model guid
+     * @param left the left
+     * @param right the right
+     * @param axis the axis
+     * @return the validate topology
+     */
     public TopologyCheckResult validateTopology(
             final String modelGuid,
             final MirrorRelationTarget left,
@@ -159,7 +171,12 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         return binding.operations().validateTopology(modelGuid, left, right, axis);
     }
 
-    /** Duplicates one source object across the mirror axis inside one native undo step. */
+    /**
+     * Duplicates one source object across the mirror axis inside one native undo step.
+     *
+     * @param request the request
+     * @return the duplicate mirrored
+     */
     public DuplicateMirroredResult duplicateMirrored(final DuplicateMirroredRequest request) {
         final NativeBinding binding = nativeBinding.get();
         if (binding == null) {
@@ -168,7 +185,13 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         return binding.operations().duplicateMirrored(request);
     }
 
-    /** Executes an explicit one-shot full synchronization for one relation definition. */
+    /**
+     * Executes an explicit one-shot full synchronization for one relation definition.
+     *
+     * @param relation the relation
+     * @param direction the direction
+     * @return the sync now
+     */
     public MirrorSyncResult syncNow(final MirrorRelationDefinition relation, final MirrorDirection direction) {
         final NativeBinding binding = nativeBinding.get();
         if (binding == null) {
@@ -210,7 +233,14 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
                 onRetired);
     }
 
-    /** Activates live bidirectional synchronization for one relation owned by {@code pluginId}. */
+    /**
+     * Activates live bidirectional synchronization for one relation owned by {@code pluginId}.
+     *
+     * @param pluginId the plugin id
+     * @param definition the definition
+     * @param listener the listener
+     * @return the activate relation
+     */
     public Registration activateRelation(
             final String pluginId, final MirrorRelationDefinition definition, final MirrorRelationListener listener) {
         return activateRelationInternal(
@@ -295,7 +325,12 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         return (a1.equals(a2) && b1.equals(b2)) || (a1.equals(b2) && b1.equals(a2));
     }
 
-    /** Updates configuration of an already active Mirror Relation without interrupting its lifecycle. */
+    /**
+     * Updates configuration of an already active Mirror Relation without interrupting its lifecycle.
+     *
+     * @param pluginId the plugin id
+     * @param definition the definition
+     */
     public void updateRelation(final String pluginId, final MirrorRelationDefinition definition) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(definition, "definition");
@@ -362,7 +397,12 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         anyEnabledRelations = hasEnabled;
     }
 
-    /** Returns all registered Mirror Relations for one model. */
+    /**
+     * Returns all registered Mirror Relations for one model.
+     *
+     * @param modelGuid the model guid
+     * @return the list relations
+     */
     public List<MirrorRelationDefinition> listRelations(final String modelGuid) {
         final Map<String, OwnedRelation> map = relationsByModel.get(modelGuid);
         if (map == null || map.isEmpty()) {
@@ -436,27 +476,51 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         publishEvent(new MirrorParametersAutoMappedEvent(relationId, modelGuid, finalized));
     }
 
-    /** Inspects bound parameters on a live target object. */
+    /**
+     * Inspects bound parameters on a live target object.
+     *
+     * @param modelGuid the model guid
+     * @param kind the kind
+     * @param objectGuid the object guid
+     * @return the inspect bound parameters
+     */
     public List<MirrorBoundParameterInfo> inspectBoundParameters(
             final String modelGuid, final MirrorObjectKind kind, final String objectGuid) {
         final NativeBinding binding = nativeBinding.get();
         return binding == null ? List.of() : binding.operations().inspectBoundParameters(modelGuid, objectGuid);
     }
 
-    /** Lists all parameters declared on an open model. */
+    /**
+     * Lists all parameters declared on an open model.
+     *
+     * @param modelGuid the model guid
+     * @return the list model parameters
+     */
     public List<MirrorBoundParameterInfo> listModelParameters(final String modelGuid) {
         final NativeBinding binding = nativeBinding.get();
         return binding == null ? List.of() : binding.operations().listModelParameters(modelGuid);
     }
 
-    /** Resolves a live target descriptor by GUID or ID. */
+    /**
+     * Resolves a live target descriptor by GUID or ID.
+     *
+     * @param modelGuid the model guid
+     * @param kind the kind
+     * @param objectIdOrGuid the object id or guid
+     * @return the resolved target
+     */
     public MirrorRelationTarget resolveTarget(
             final String modelGuid, final MirrorObjectKind kind, final String objectIdOrGuid) {
         final NativeBinding binding = nativeBinding.get();
         return binding == null ? null : binding.operations().resolveTarget(modelGuid, kind, objectIdOrGuid);
     }
 
-    /** Selects object GUIDs in Cubism's active editor selection. */
+    /**
+     * Selects object GUIDs in Cubism's active editor selection.
+     *
+     * @param modelGuid the model guid
+     * @param objectGuids the object guids
+     */
     public void selectTargets(final String modelGuid, final List<String> objectGuids) {
         final NativeBinding binding = nativeBinding.get();
         if (binding != null) {
@@ -517,7 +581,11 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         }
     }
 
-    /** Purges all relations and cached baselines associated with a closed model document. */
+    /**
+     * Purges all relations and cached baselines associated with a closed model document.
+     *
+     * @param modelGuid the model guid
+     */
     public void removeModel(final String modelGuid) {
         if (modelGuid == null || modelGuid.isBlank()) {
             return;
@@ -537,7 +605,11 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         }
     }
 
-    /** Removes every relation registered by {@code pluginId} upon plugin unload. */
+    /**
+     * Removes every relation registered by {@code pluginId} upon plugin unload.
+     *
+     * @param pluginId the plugin id
+     */
     public void clearPlugin(final String pluginId) {
         if (pluginId == null || pluginId.isBlank()) {
             return;

@@ -59,6 +59,15 @@ public final class ThemeEditorService {
     private volatile Runnable backToManager = () -> {};
     private volatile Runnable onSaved = () -> {};
 
+    /**
+     * Creates a new {@code ThemeEditorService} instance.
+     *
+     * @param uiHost the ui host
+     * @param repository the repository
+     * @param selection the selection
+     * @param localization the localization
+     * @param logger the logger
+     */
     public ThemeEditorService(
             final UiHostCapabilityService uiHost,
             final ThemePackageRepository repository,
@@ -72,12 +81,20 @@ public final class ThemeEditorService {
         this.logger = Objects.requireNonNull(logger, "logger");
     }
 
-    /** Reopens the theme manager window when the editor is dismissed. */
+    /**
+     * Reopens the theme manager window when the editor is dismissed.
+     *
+     * @param backToManager the back to manager
+     */
     public void setBackToManager(final Runnable backToManager) {
         this.backToManager = Objects.requireNonNull(backToManager, "backToManager");
     }
 
-    /** Refreshes external theme caches after a successful save. */
+    /**
+     * Refreshes external theme caches after a successful save.
+     *
+     * @param onSaved the on saved
+     */
     public void setOnSaved(final Runnable onSaved) {
         this.onSaved = Objects.requireNonNull(onSaved, "onSaved");
     }
@@ -87,7 +104,11 @@ public final class ThemeEditorService {
         openEditor(Optional.empty());
     }
 
-    /** Opens the generator pre-filled with an existing theme. */
+    /**
+     * Opens the generator pre-filled with an existing theme.
+     *
+     * @param theme the theme
+     */
     public void openEdit(final ThemePackageData theme) {
         Objects.requireNonNull(theme, "theme");
         openEditor(Optional.of(theme));

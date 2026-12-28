@@ -172,7 +172,13 @@ public final class ImageDecodeBridge {
             pixels = FastPngDecoder.tryDecodeToIntArgb(bytes);
         }
 
-        /** Offers the pixels to one matching ARGB request during this native read. */
+        /**
+         * Offers the pixels to one matching ARGB request during this native read.
+         *
+         * @param <T> the element or value type
+         * @param read the read
+         * @return the during
+         */
         public <T> T during(java.util.function.Supplier<T> read) {
             final var previous = PREPARED.get();
             PREPARED.set(this);
@@ -185,7 +191,12 @@ public final class ImageDecodeBridge {
         }
     }
 
-    /** Takes ownership of an isolated byte array for one registration. */
+    /**
+     * Takes ownership of an isolated byte array for one registration.
+     *
+     * @param bytes the bytes
+     * @return the prepare png
+     */
     public static PreparedPng preparePng(byte[] bytes) {
         return new PreparedPng(bytes);
     }

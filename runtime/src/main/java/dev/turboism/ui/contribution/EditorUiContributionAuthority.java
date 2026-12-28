@@ -43,6 +43,11 @@ public final class EditorUiContributionAuthority implements AutoCloseable {
     private final java.util.Set<EditorUiFamily> deferredFamilies = java.util.EnumSet.noneOf(EditorUiFamily.class);
     private boolean closed;
 
+    /**
+     * Creates a new {@code EditorUiContributionAuthority} instance.
+     *
+     * @param hostLifecycle the host lifecycle
+     */
     public EditorUiContributionAuthority(final EditorUiHostLifecycle hostLifecycle) {
         this.hostLifecycle = Objects.requireNonNull(hostLifecycle, "hostLifecycle");
         for (EditorUiFamily family : EditorUiFamily.values()) {

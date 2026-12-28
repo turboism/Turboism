@@ -440,9 +440,20 @@ public final class NativeHistoryOperations {
         return target.id();
     }
 
-    /** The proven operation together with the object it applies to. */
+    /**
+     * The proven operation together with the object it applies to.
+     *
+     * @param operation the operation
+     * @param subjectId the subject id
+     */
     public record Resolution(CubismOperation operation, Optional<String> subjectId) {
 
+        /**
+         * Creates a new {@code Resolution} instance.
+         *
+         * @param operation the operation
+         * @param subjectId the subject id
+         */
         public Resolution {
             operation = Objects.requireNonNull(operation, "operation");
             subjectId = Objects.requireNonNull(subjectId, "subjectId");

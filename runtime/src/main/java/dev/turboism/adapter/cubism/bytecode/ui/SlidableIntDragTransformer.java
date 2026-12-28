@@ -88,17 +88,29 @@ public final class SlidableIntDragTransformer implements TargetedClassFileTransf
         return Set.of(listenerOwner);
     }
 
-    /** Returns the number of sub-integer truncation guard sites injected. */
+    /**
+     * Returns the number of sub-integer truncation guard sites injected.
+     *
+     * @return the guard sites
+     */
     public int guardSites() {
         return guardSites;
     }
 
-    /** Returns the number of live label repaint sites injected. */
+    /**
+     * Returns the number of live label repaint sites injected.
+     *
+     * @return the repaint sites
+     */
     public int repaintSites() {
         return repaintSites;
     }
 
-    /** Returns the latest fail-closed rejection reason, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection reason, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }

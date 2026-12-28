@@ -25,9 +25,20 @@ import java.util.function.Consumer;
  */
 public final class AutoMeshSelectorController {
 
-    /** One entry of the algorithm combo: the Editor's generator, or a registered algorithm. */
+    /**
+     * One entry of the algorithm combo: the Editor's generator, or a registered algorithm.
+     *
+     * @param id the id
+     * @param label the label
+     */
     public record AlgorithmEntry(String id, String label) {
 
+        /**
+         * Creates a new {@code AlgorithmEntry} instance.
+         *
+         * @param id the id
+         * @param label the label
+         */
         public AlgorithmEntry {
             id = Objects.requireNonNull(id, "id");
             label = Objects.requireNonNull(label, "label");

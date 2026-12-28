@@ -42,7 +42,11 @@ public final class RuntimeTextureAtlasLayoutAlgorithmRegistry implements Texture
     private final Map<String, String> dialogOptions = new LinkedHashMap<>();
     private volatile TextureAtlasAutoLayoutSelection selection = new TextureAtlasAutoLayoutSelection();
 
-    /** Binds the runtime-owned selection authority this registry exposes to plugins. */
+    /**
+     * Binds the runtime-owned selection authority this registry exposes to plugins.
+     *
+     * @param selection the selection
+     */
     public synchronized void bindSelection(final TextureAtlasAutoLayoutSelection selection) {
         this.selection = Objects.requireNonNull(selection, "selection");
     }
@@ -71,6 +75,8 @@ public final class RuntimeTextureAtlasLayoutAlgorithmRegistry implements Texture
      *
      * @param ownerActive owner liveness probe, or {@code null} for a registration
      *                    without an owner (never expires by owner)
+     * @param algorithm the algorithm
+     * @return the register
      */
     public Registration register(final TextureAtlasLayoutAlgorithm algorithm, final BooleanSupplier ownerActive) {
         Objects.requireNonNull(algorithm, "algorithm");

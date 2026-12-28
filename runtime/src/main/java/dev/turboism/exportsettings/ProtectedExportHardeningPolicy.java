@@ -18,6 +18,29 @@ import java.util.Set;
  * <p>{@link #BASELINE} preserves the pre-hardening orchestrator contract for backward-compatible
  * callers and legacy tests. {@link #DEFAULTS} enables all zero-compatibility-loss obfuscation
  * and safe ArtMesh merging while leaving invisible forensic watermarking opt-in (off by default).</p>
+ *
+ * @param obfuscateParts whether obfuscate parts is enabled
+ * @param flattenPartHierarchy whether flatten part hierarchy is enabled
+ * @param cdiMode the cdi mode
+ * @param obfuscateInternalParameters whether obfuscate internal parameters is enabled
+ * @param obfuscateGlueIds whether obfuscate glue ids is enabled
+ * @param mergeArtMeshes whether merge art meshes is enabled
+ * @param scrambleTextureAtlas whether scramble texture atlas is enabled
+ * @param deformerMode the deformer mode
+ * @param maxKeyformsPerMesh the max keyforms per mesh
+ * @param watermarkEnabled whether watermark enabled is enabled
+ * @param watermarkPayload the watermark payload
+ * @param watermarkSecret the watermark secret
+ * @param watermarkAuthor the watermark author
+ * @param watermarkRecipient the watermark recipient
+ * @param watermarkNote the watermark note
+ * @param watermarkPromptOnExport whether watermark prompt on export is enabled
+ * @param visibleWatermarkEnabled whether visible watermark enabled is enabled
+ * @param visibleWatermarkText the visible watermark text
+ * @param visibleWatermarkColor the visible watermark color
+ * @param visibleWatermarkOpacity the visible watermark opacity
+ * @param preservePartIds the preserve part ids
+ * @param preserveParameterIds the preserve parameter ids
  */
 public record ProtectedExportHardeningPolicy(
         boolean obfuscateParts,
@@ -195,7 +218,13 @@ public record ProtectedExportHardeningPolicy(
         /** Leaves `.cdi3.json` unmodified. */
         KEEP;
 
-        /** Parses a persisted mode token and falls back to {@code fallback} when unknown. */
+        /**
+         * Parses a persisted mode token and falls back to {@code fallback} when unknown.
+         *
+         * @param raw the raw
+         * @param fallback the fallback
+         * @return the resulting cdi mode
+         */
         public static CdiMode parse(final String raw, final CdiMode fallback) {
             if (raw == null || raw.isBlank()) {
                 return fallback;
@@ -217,7 +246,13 @@ public record ProtectedExportHardeningPolicy(
         /** Flattens eligible deformers within budget and obfuscates every surviving deformer ID. */
         HYBRID_OBFUSCATE;
 
-        /** Parses a persisted mode token and falls back to {@code fallback} when unknown. */
+        /**
+         * Parses a persisted mode token and falls back to {@code fallback} when unknown.
+         *
+         * @param raw the raw
+         * @param fallback the fallback
+         * @return the resulting deformer mode
+         */
         public static DeformerMode parse(final String raw, final DeformerMode fallback) {
             if (raw == null || raw.isBlank()) {
                 return fallback;
@@ -232,7 +267,32 @@ public record ProtectedExportHardeningPolicy(
         }
     }
 
-    /** Validates and normalizes all policy fields. */
+    /**
+     * Validates and normalizes all policy fields.
+     *
+     * @param obfuscateParts whether obfuscate parts is enabled
+     * @param flattenPartHierarchy whether flatten part hierarchy is enabled
+     * @param cdiMode the cdi mode
+     * @param obfuscateInternalParameters whether obfuscate internal parameters is enabled
+     * @param obfuscateGlueIds whether obfuscate glue ids is enabled
+     * @param mergeArtMeshes whether merge art meshes is enabled
+     * @param scrambleTextureAtlas whether scramble texture atlas is enabled
+     * @param deformerMode the deformer mode
+     * @param maxKeyformsPerMesh the max keyforms per mesh
+     * @param watermarkEnabled whether watermark enabled is enabled
+     * @param watermarkPayload the watermark payload
+     * @param watermarkSecret the watermark secret
+     * @param watermarkAuthor the watermark author
+     * @param watermarkRecipient the watermark recipient
+     * @param watermarkNote the watermark note
+     * @param watermarkPromptOnExport whether watermark prompt on export is enabled
+     * @param visibleWatermarkEnabled whether visible watermark enabled is enabled
+     * @param visibleWatermarkText the visible watermark text
+     * @param visibleWatermarkColor the visible watermark color
+     * @param visibleWatermarkOpacity the visible watermark opacity
+     * @param preservePartIds the preserve part ids
+     * @param preserveParameterIds the preserve parameter ids
+     */
     public ProtectedExportHardeningPolicy {
         cdiMode = Objects.requireNonNull(cdiMode, "cdiMode");
         deformerMode = Objects.requireNonNull(deformerMode, "deformerMode");
@@ -254,7 +314,28 @@ public record ProtectedExportHardeningPolicy(
         preserveParameterIds = sanitizeIdSet(preserveParameterIds);
     }
 
-    /** Convenience constructor preserving the 18-parameter policy signature with visible watermarking disabled. */
+    /**
+     * Convenience constructor preserving the 18-parameter policy signature with visible watermarking disabled.
+     *
+     * @param obfuscateParts whether obfuscate parts is enabled
+     * @param flattenPartHierarchy whether flatten part hierarchy is enabled
+     * @param cdiMode the cdi mode
+     * @param obfuscateInternalParameters whether obfuscate internal parameters is enabled
+     * @param obfuscateGlueIds whether obfuscate glue ids is enabled
+     * @param mergeArtMeshes whether merge art meshes is enabled
+     * @param scrambleTextureAtlas whether scramble texture atlas is enabled
+     * @param deformerMode the deformer mode
+     * @param maxKeyformsPerMesh the max keyforms per mesh
+     * @param watermarkEnabled whether watermark enabled is enabled
+     * @param watermarkPayload the watermark payload
+     * @param watermarkSecret the watermark secret
+     * @param watermarkAuthor the watermark author
+     * @param watermarkRecipient the watermark recipient
+     * @param watermarkNote the watermark note
+     * @param watermarkPromptOnExport whether watermark prompt on export is enabled
+     * @param preservePartIds the preserve part ids
+     * @param preserveParameterIds the preserve parameter ids
+     */
     public ProtectedExportHardeningPolicy(
             final boolean obfuscateParts,
             final boolean flattenPartHierarchy,
@@ -299,7 +380,24 @@ public record ProtectedExportHardeningPolicy(
                 preserveParameterIds);
     }
 
-    /** Convenience constructor preserving the 14-parameter policy signature with empty structured fields. */
+    /**
+     * Convenience constructor preserving the 14-parameter policy signature with empty structured fields.
+     *
+     * @param obfuscateParts whether obfuscate parts is enabled
+     * @param flattenPartHierarchy whether flatten part hierarchy is enabled
+     * @param cdiMode the cdi mode
+     * @param obfuscateInternalParameters whether obfuscate internal parameters is enabled
+     * @param obfuscateGlueIds whether obfuscate glue ids is enabled
+     * @param mergeArtMeshes whether merge art meshes is enabled
+     * @param scrambleTextureAtlas whether scramble texture atlas is enabled
+     * @param deformerMode the deformer mode
+     * @param maxKeyformsPerMesh the max keyforms per mesh
+     * @param watermarkEnabled whether watermark enabled is enabled
+     * @param watermarkPayload the watermark payload
+     * @param watermarkSecret the watermark secret
+     * @param preservePartIds the preserve part ids
+     * @param preserveParameterIds the preserve parameter ids
+     */
     public ProtectedExportHardeningPolicy(
             final boolean obfuscateParts,
             final boolean flattenPartHierarchy,
@@ -340,13 +438,30 @@ public record ProtectedExportHardeningPolicy(
                 preserveParameterIds);
     }
 
-    /** Returns a copy of this policy with per-export watermark overrides applied for a single session. */
+    /**
+     * Returns a copy of this policy with per-export watermark overrides applied for a single session.
+     *
+     * @param author the author
+     * @param recipient the recipient
+     * @param note the note
+     * @param payloadTemplate the payload template
+     * @return the updated instance with watermark override
+     */
     public ProtectedExportHardeningPolicy withWatermarkOverride(
             final String author, final String recipient, final String note, final String payloadTemplate) {
         return withWatermarkOverride(author, recipient, note, payloadTemplate, visibleWatermarkText);
     }
 
-    /** Returns a copy of this policy with per-export forensic and visible watermark overrides applied. */
+    /**
+     * Returns a copy of this policy with per-export forensic and visible watermark overrides applied.
+     *
+     * @param author the author
+     * @param recipient the recipient
+     * @param note the note
+     * @param payloadTemplate the payload template
+     * @param visibleText the visible text
+     * @return the updated instance with watermark override
+     */
     public ProtectedExportHardeningPolicy withWatermarkOverride(
             final String author,
             final String recipient,
@@ -378,7 +493,11 @@ public record ProtectedExportHardeningPolicy(
                 preserveParameterIds);
     }
 
-    /** Returns true when any post-export artifact hardening or watermarking step is enabled. */
+    /**
+     * Returns true when any post-export artifact hardening or watermarking step is enabled.
+     *
+     * @return {@code true} if requires post export hardening succeeds
+     */
     public boolean requiresPostExportHardening() {
         return obfuscateParts
                 || flattenPartHierarchy
@@ -397,6 +516,9 @@ public record ProtectedExportHardeningPolicy(
     /**
      * Loads the policy from the plugin's typed-config directory, falling back to {@link #DEFAULTS}
      * when the document does not exist or cannot be read.
+     *
+     * @param pluginConfigDir the plugin config dir
+     * @return the load from plugin config
      */
     public static ProtectedExportHardeningPolicy loadFromPluginConfig(final Path pluginConfigDir) {
         if (pluginConfigDir == null) {
@@ -419,7 +541,12 @@ public record ProtectedExportHardeningPolicy(
         }
     }
 
-    /** Decodes a policy from typed-config string values using {@link #DEFAULTS} for absent keys. */
+    /**
+     * Decodes a policy from typed-config string values using {@link #DEFAULTS} for absent keys.
+     *
+     * @param values the values
+     * @return the from encoded values
+     */
     public static ProtectedExportHardeningPolicy fromEncodedValues(final Map<String, String> values) {
         if (values == null || values.isEmpty()) {
             return DEFAULTS;
@@ -457,7 +584,12 @@ public record ProtectedExportHardeningPolicy(
                 parseCsvIds(values.get(KEY_PRESERVE_PARAMETER_IDS)));
     }
 
-    /** Parses a comma- or semicolon-separated identifier allowlist into an immutable set. */
+    /**
+     * Parses a comma- or semicolon-separated identifier allowlist into an immutable set.
+     *
+     * @param raw the raw
+     * @return the parse csv ids
+     */
     public static Set<String> parseCsvIds(final String raw) {
         if (raw == null || raw.isBlank()) {
             return Set.of();

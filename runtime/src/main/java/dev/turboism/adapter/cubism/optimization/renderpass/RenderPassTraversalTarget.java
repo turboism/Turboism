@@ -25,6 +25,20 @@ import java.util.Set;
  * <p>Traversal uses {@code Entities.iterator()}, reads {@code GEntity.getRenderer()} repeatedly per
  * entity, iterates sorted renderer lists with {@code Iterator}, and constructs {@code pre draw[i]}
  * and {@code post draw[i]} strings on every mesh draw call.</p>
+ *
+ * @param digest the digest
+ * @param version the version
+ * @param renderSystemOwner the render system owner
+ * @param renderImplDescriptor the render impl descriptor
+ * @param shaderHelperOwner the shader helper owner
+ * @param hasRecursiveTraverseMethod whether has recursive traverse method
+ * @param hasIgnoreGroupRenderer whether has ignore group renderer
+ * @param hasPartRelativeDrawOrder whether has part relative draw order
+ * @param hasAliasRelativeDrawOrder whether has alias relative draw order
+ * @param matrixValuesMethod the matrix values method
+ * @param matrixValuesDescriptor the matrix values descriptor
+ * @param sortingLayerType the sorting layer type
+ * @param expectedSites the expected sites
  */
 public record RenderPassTraversalTarget(
         HostArtifactDigest digest,
@@ -323,9 +337,21 @@ public record RenderPassTraversalTarget(
                 expectedSites);
     }
 
-    /** Identifies a reviewed host member required by the rewritten bytecode. */
+    /**
+     * Identifies a reviewed host member required by the rewritten bytecode.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record Dep(String owner, String name, String descriptor) {
-        /** Validates non-null dependency coordinates. */
+        /**
+         * Validates non-null dependency coordinates.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public Dep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

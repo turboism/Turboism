@@ -41,7 +41,12 @@ public final class NativeExportSettingsDialogBridge {
 
     private NativeExportSettingsDialogBridge() {}
 
-    /** Installs one handler and publishes the loader-neutral JDK callbacks. */
+    /**
+     * Installs one handler and publishes the loader-neutral JDK callbacks.
+     *
+     * @param handler the handler
+     * @return the install
+     */
     public static Registration install(final Handler handler) {
         final Handler requested = Objects.requireNonNull(handler, "handler");
         if (!HANDLER.compareAndSet(null, requested)) {
@@ -184,18 +189,38 @@ public final class NativeExportSettingsDialogBridge {
     /** Runtime policy entry called from transformed host bytecode. */
     @FunctionalInterface
     public interface Handler {
-        /** Materializes the contributed options; returns {@code null} for native continuation. */
+        /**
+         * Materializes the contributed options; returns {@code null} for native continuation.
+         *
+         * @param owner the owner
+         * @param container the container
+         * @return the attach
+         */
         Object attach(Object owner, Object container);
 
-        /** Removes dialog-scoped state without invoking plugin callbacks. */
+        /**
+         * Removes dialog-scoped state without invoking plugin callbacks.
+         *
+         * @param owner the owner
+         */
         default void cancel(final Object owner) {}
 
-        /** Returns whether native continuation is allowed; default is native continuation. */
+        /**
+         * Returns whether native continuation is allowed; default is native continuation.
+         *
+         * @param owner the owner
+         * @return {@code true} if decide succeeds
+         */
         default Boolean decide(final Object owner) {
             return Boolean.TRUE;
         }
 
-        /** Rewrites a native chooser pick; default passes the pick through unchanged. */
+        /**
+         * Rewrites a native chooser pick; default passes the pick through unchanged.
+         *
+         * @param picked the picked
+         * @return the redirect chooser
+         */
         default Object redirectChooser(final Object picked) {
             return picked;
         }

@@ -8,6 +8,11 @@ import java.util.Objects;
  */
 public final class UncheckedThrowableException extends RuntimeException {
 
+    /**
+     * Creates a new {@code UncheckedThrowableException} instance.
+     *
+     * @param cause the cause
+     */
     public UncheckedThrowableException(final Throwable cause) {
         super(Objects.requireNonNull(cause, "cause"));
     }

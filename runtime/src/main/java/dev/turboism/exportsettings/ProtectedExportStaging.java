@@ -46,9 +46,26 @@ public final class ProtectedExportStaging {
      * field, so a flatten or export that altered a parameter's evaluable contract
      * (range, default, repeat flag, or the baked key positions) is rejected rather
      * than published.
+     *
+     * @param id the id
+     * @param minimumValue the minimum value
+     * @param maximumValue the maximum value
+     * @param defaultValue the default value
+     * @param repeat whether repeat is enabled
+     * @param keys the keys
      */
     public record ParameterExpectation(
             String id, float minimumValue, float maximumValue, float defaultValue, Boolean repeat, List<Float> keys) {
+        /**
+         * Creates a new {@code ParameterExpectation} instance.
+         *
+         * @param id the id
+         * @param minimumValue the minimum value
+         * @param maximumValue the maximum value
+         * @param defaultValue the default value
+         * @param repeat whether repeat is enabled
+         * @param keys the keys
+         */
         public ParameterExpectation {
             id = Objects.requireNonNull(id, "id");
             keys = keys == null ? List.of() : List.copyOf(keys);
@@ -62,8 +79,19 @@ public final class ProtectedExportStaging {
      * from the bound copy's census. Validation parses the signature back into
      * fields and requires the artifact to reproduce every serialized value —
      * only the identity tokens may differ from the authored document.
+     *
+     * @param idToken the id token
+     * @param nameToken the name token
+     * @param signature the signature
      */
     public record PhysicsSettingExpectation(String idToken, String nameToken, List<String> signature) {
+        /**
+         * Creates a new {@code PhysicsSettingExpectation} instance.
+         *
+         * @param idToken the id token
+         * @param nameToken the name token
+         * @param signature the signature
+         */
         public PhysicsSettingExpectation {
             idToken = Objects.requireNonNull(idToken, "idToken");
             nameToken = Objects.requireNonNull(nameToken, "nameToken");
@@ -109,12 +137,29 @@ public final class ProtectedExportStaging {
      * or the parameter is absent.
      */
     public interface CoreParameterWriter {
-        /** Writes {@code value} into {@code parameterId} on the owned model, bypassing SDK read-only projection. */
+        /**
+         * Writes {@code value} into {@code parameterId} on the owned model, bypassing SDK read-only projection.
+         *
+         * @param model the model
+         * @param parameterId the parameter id
+         * @param value the value
+         */
         void writeParameterValue(OwnedModel model, String parameterId, float value);
     }
 
-    /** One deterministic sample step: set {@code parameterId} to {@code value}. */
+    /**
+     * One deterministic sample step: set {@code parameterId} to {@code value}.
+     *
+     * @param parameterId the parameter id
+     * @param value the value
+     */
     public record BehaviorSample(String parameterId, float value) {
+        /**
+         * Creates a new {@code BehaviorSample} instance.
+         *
+         * @param parameterId the parameter id
+         * @param value the value
+         */
         public BehaviorSample {
             parameterId = Objects.requireNonNull(parameterId, "parameterId");
             if (parameterId.isBlank()) {
@@ -136,9 +181,20 @@ public final class ProtectedExportStaging {
      * key → evaluated vertex positions. Validation replays the identical
      * sequence on the staged {@code .moc3} through the owned Core runtime and
      * compares element-wise.
+     *
+     * @param samples the samples
+     * @param baseline the baseline
+     * @param frames the frames
      */
     public record BehaviorSnapshot(
             List<BehaviorSample> samples, Map<String, float[]> baseline, List<Map<String, float[]>> frames) {
+        /**
+         * Creates a new {@code BehaviorSnapshot} instance.
+         *
+         * @param samples the samples
+         * @param baseline the baseline
+         * @param frames the frames
+         */
         public BehaviorSnapshot {
             samples = samples == null ? List.of() : List.copyOf(samples);
             baseline = baseline == null ? Map.of() : Map.copyOf(baseline);
@@ -149,7 +205,14 @@ public final class ProtectedExportStaging {
         }
     }
 
-    /** Outcome of a staged-output validation. */
+    /**
+     * Outcome of a staged-output validation.
+     *
+     * @param valid whether valid is enabled
+     * @param failureKey the failure key
+     * @param failureDetail the failure detail
+     * @param stagedFiles the staged files
+     */
     public record Validation(boolean valid, String failureKey, String failureDetail, List<Path> stagedFiles) {
         static Validation ok(final List<Path> files) {
             return new Validation(true, null, null, List.copyOf(files));
@@ -195,10 +258,21 @@ public final class ProtectedExportStaging {
     private final TextureWatermarkExtractor textureWatermarkExtractor;
     private final ObjectMapper json = RuntimeJson.standard();
 
+    /**
+     * Creates a new {@code ProtectedExportStaging} instance.
+     *
+     * @param mocLoader the moc loader
+     */
     public ProtectedExportStaging(final MocLoader mocLoader) {
         this(mocLoader, null);
     }
 
+    /**
+     * Creates a new {@code ProtectedExportStaging} instance.
+     *
+     * @param mocLoader the moc loader
+     * @param parameterWriter the parameter writer
+     */
     public ProtectedExportStaging(final MocLoader mocLoader, final CoreParameterWriter parameterWriter) {
         this(
                 mocLoader,
@@ -253,6 +327,7 @@ public final class ProtectedExportStaging {
      * @param behavior host-side evaluated-geometry oracle captured post-flatten;
      *     when non-null the staged model must reproduce it under the identical
      *     parameter-sample replay, or validation fails closed
+     * @return the validate
      */
     public Validation validate(
             final File stagedPick,
@@ -764,6 +839,11 @@ public final class ProtectedExportStaging {
      * every authored GUID must resolve and appear on the transformed side, no
      * unmapped transformed drawable is accepted, and at least one drawable must
      * actually be compared.
+     *
+     * @param original the original
+     * @param transformed the transformed
+     * @param guidToToken the guid to token
+     * @return the behavior drift
      */
     public static String behaviorDrift(
             final BehaviorSnapshot original,
@@ -1397,6 +1477,7 @@ public final class ProtectedExportStaging {
      * @param stagedFiles validated staged files
      * @param realPick the user's originally picked destination {@code File}
      * @return the published destination files
+     * @throws java.io.IOException if an error occurs
      */
     public List<Path> publish(final File stagedPick, final List<Path> stagedFiles, final File realPick)
             throws IOException {
@@ -1616,7 +1697,12 @@ public final class ProtectedExportStaging {
         return complete;
     }
 
-    /** Best-effort recursive delete used for staging and publish scratch cleanup. */
+    /**
+     * Best-effort recursive delete used for staging and publish scratch cleanup.
+     *
+     * @param root the root
+     * @throws java.io.IOException if an error occurs
+     */
     public static void deleteRecursively(final Path root) throws IOException {
         if (root == null || !Files.exists(root)) {
             return;
@@ -1634,6 +1720,10 @@ public final class ProtectedExportStaging {
      * on saved copies — a Windows JVM refuses to delete read-only files with
      * {@link AccessDeniedException}. Clears the attribute up front when the
      * entry is not writable, and retries once on a denied delete.
+     *
+     * @param path the path
+     * @return {@code true} if delete if exists succeeds
+     * @throws java.io.IOException if an error occurs
      */
     public static boolean deleteIfExists(final Path path) throws IOException {
         if (!Files.exists(path)) {

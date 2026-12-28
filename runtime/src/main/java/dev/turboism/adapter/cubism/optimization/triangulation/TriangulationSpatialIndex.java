@@ -85,7 +85,25 @@ public final class TriangulationSpatialIndex {
 
     private TriangulationSpatialIndex() {}
 
-    /** Records an added triangle and its corner coordinates for spatial indexing. */
+    /**
+     * Records an added triangle and its corner coordinates for spatial indexing.
+     *
+     * @param list the list
+     * @param set the set
+     * @param tri the tri
+     * @param pa the pa
+     * @param ax the ax
+     * @param ay the ay
+     * @param ia the ia
+     * @param pb the pb
+     * @param bx the bx
+     * @param by the by
+     * @param ib the ib
+     * @param pc the pc
+     * @param cx the cx
+     * @param cy the cy
+     * @param ic the ic
+     */
     public static void onAdd(
             final Object list,
             final LinkedHashSet<?> set,
@@ -122,7 +140,13 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    /** Removes a triangle entry from the spatial grid when identity matches the stored entry. */
+    /**
+     * Removes a triangle entry from the spatial grid when identity matches the stored entry.
+     *
+     * @param list the list
+     * @param set the set
+     * @param tri the tri
+     */
     public static void onRemove(final Object list, final LinkedHashSet<?> set, final Object tri) {
         if (list == null || tri == null) {
             return;
@@ -145,7 +169,12 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    /** Clears all tracked spatial grid entries for a cleared {@code TriangleList}. */
+    /**
+     * Clears all tracked spatial grid entries for a cleared {@code TriangleList}.
+     *
+     * @param list the list
+     * @param set the set
+     */
     public static void onClear(final Object list, final LinkedHashSet<?> set) {
         if (list == null) {
             return;
@@ -165,6 +194,12 @@ public final class TriangulationSpatialIndex {
     /**
      * Returns the earliest-inserted triangle containing {@code (px, py)} that does not share
      * {@code pointIndex}, {@code null} when none exists, or {@link #FALLBACK} on unexpected state.
+     *
+     * @param list the list
+     * @param px the px
+     * @param py the py
+     * @param pointIndex the point index
+     * @return the containing triangle
      */
     public static Object findContainingTriangle(
             final Object list, final float px, final float py, final int pointIndex) {
@@ -194,6 +229,10 @@ public final class TriangulationSpatialIndex {
     /**
      * Collects flattened {@code (u, v)} endpoint pairs for triangle edges intersecting constrained
      * edges in {@code edgeSet}, preserving exact native insertion order, or {@code null} to fall back.
+     *
+     * @param list the list
+     * @param edgeSet the edge set
+     * @return the intersecting edge pairs
      */
     public static Object[] findIntersectingEdgePairs(final Object list, final Object edgeSet) {
         if (list == null || edgeSet == null) {
@@ -221,7 +260,19 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    /** Updates the primitive edge hash index and edge-grid version after a constrained edge append. */
+    /**
+     * Updates the primitive edge hash index and edge-grid version after a constrained edge append.
+     *
+     * @param edgeSet the edge set
+     * @param list the list
+     * @param edge the edge
+     * @param ia the ia
+     * @param ax the ax
+     * @param ay the ay
+     * @param ib the ib
+     * @param bx the bx
+     * @param by the by
+     */
     public static void onEdgeAdd(
             final Object edgeSet,
             final ArrayList<?> list,
@@ -254,7 +305,12 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    /** Marks the edge hash index dirty after a direct edge removal. */
+    /**
+     * Marks the edge hash index dirty after a direct edge removal.
+     *
+     * @param edgeSet the edge set
+     * @param list the list
+     */
     public static void onEdgeMutate(final Object edgeSet, final ArrayList<?> list) {
         if (edgeSet == null) {
             return;
@@ -276,6 +332,11 @@ public final class TriangulationSpatialIndex {
      * Answers {@code k.a(edge, directed)} in {@code O(1)} using packed endpoint-index hash tables.
      *
      * @return {@code 1} if present, {@code 0} if absent, or {@code -1} to fall back to native scan
+     * @param edgeSet the edge set
+     * @param list the list
+     * @param ia the ia
+     * @param ib the ib
+     * @param directed whether directed is enabled
      */
     public static int containsEdge(
             final Object edgeSet, final ArrayList<?> list, final int ia, final int ib, final boolean directed) {
@@ -303,6 +364,10 @@ public final class TriangulationSpatialIndex {
      *
      * @return {@code null} when no candidate edge passes the collinear guard, an {@link Iterator} of
      *     candidate edges in ascending index order, or {@link #FALLBACK} to run the native loop
+     * @param edgeSet the edge set
+     * @param px the px
+     * @param py the py
+     * @param pointIndex the point index
      */
     public static Object findCollinearCandidates(
             final Object edgeSet, final float px, final float py, final int pointIndex) {
@@ -333,6 +398,11 @@ public final class TriangulationSpatialIndex {
     /**
      * Removes triangles whose centroid lies outside every contour polygon, preserving exact parity
      * semantics while skipping out-of-AABB contours and large-contour irrelevant edges.
+     *
+     * @param points the points
+     * @param contours the contours
+     * @param triangles the triangles
+     * @return {@code true} if prune outside contours succeeds
      */
     public static boolean pruneOutsideContours(
             final List<?> points, final List<int[]> contours, final Iterable<?> triangles) {

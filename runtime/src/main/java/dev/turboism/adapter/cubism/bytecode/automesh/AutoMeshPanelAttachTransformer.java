@@ -59,6 +59,13 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
         /** A constructor returns the instance, so its descriptor must end with a void return. */
         private static final String VOID_RETURN_SUFFIX = ")V";
 
+        /**
+         * Creates a new {@code Site} instance.
+         *
+         * @param container the container
+         * @param ownerInternalName the owner internal name
+         * @param descriptor the descriptor
+         */
         public Site {
             container = Objects.requireNonNull(container, "container");
             ownerInternalName = Requirements.text(ownerInternalName, "ownerInternalName");

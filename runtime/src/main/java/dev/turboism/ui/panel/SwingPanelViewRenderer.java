@@ -89,6 +89,11 @@ public final class SwingPanelViewRenderer {
      * such as collapsible-section affordances; plugin-supplied text is used verbatim.
      *
      * <p>Must be called on the Swing event dispatch thread.</p>
+     *
+     * @param view the view
+     * @param action the action
+     * @param locale the locale
+     * @return the render
      */
     public static JComponent render(
             final PanelView view,
@@ -118,7 +123,15 @@ public final class SwingPanelViewRenderer {
         return render(view, action, dev.turboism.i18n.CubismHostLocale.resolve(), iconResolver);
     }
 
-    /** Renders with an explicit locale and Runtime-owned typed icon resolver. */
+    /**
+     * Renders with an explicit locale and Runtime-owned typed icon resolver.
+     *
+     * @param view the view
+     * @param action the action
+     * @param locale the locale
+     * @param iconResolver the icon resolver
+     * @return the render
+     */
     public static JComponent render(
             final PanelView view,
             final BiConsumer<String, Optional<UiActionEvent>> action,
@@ -127,7 +140,16 @@ public final class SwingPanelViewRenderer {
         return render(view, action, locale, iconResolver, EMPTY_HOST_IMAGE_RESOLVER);
     }
 
-    /** Renders with an explicit locale, typed icon resolver, and host-owned image resolver. */
+    /**
+     * Renders with an explicit locale, typed icon resolver, and host-owned image resolver.
+     *
+     * @param view the view
+     * @param action the action
+     * @param locale the locale
+     * @param iconResolver the icon resolver
+     * @param hostImageResolver the host image resolver
+     * @return the render
+     */
     public static JComponent render(
             final PanelView view,
             final BiConsumer<String, Optional<UiActionEvent>> action,
@@ -141,7 +163,15 @@ public final class SwingPanelViewRenderer {
         return renderNode(view, action, false, locale, iconResolver, hostImageResolver);
     }
 
-    /** Updates changed presentation nodes without replacing unchanged controls. */
+    /**
+     * Updates changed presentation nodes without replacing unchanged controls.
+     *
+     * @param current the current
+     * @param view the view
+     * @param action the action
+     * @param locale the locale
+     * @return the update
+     */
     public static JComponent update(
             final JComponent current,
             final PanelView view,
@@ -150,7 +180,16 @@ public final class SwingPanelViewRenderer {
         return update(current, view, action, locale, EMPTY_HOST_IMAGE_RESOLVER);
     }
 
-    /** Updates changed presentation nodes while resolving host-owned images through {@code hostImageResolver}. */
+    /**
+     * Updates changed presentation nodes while resolving host-owned images through {@code hostImageResolver}.
+     *
+     * @param current the current
+     * @param view the view
+     * @param action the action
+     * @param locale the locale
+     * @param hostImageResolver the host image resolver
+     * @return the update
+     */
     public static JComponent update(
             final JComponent current,
             final PanelView view,

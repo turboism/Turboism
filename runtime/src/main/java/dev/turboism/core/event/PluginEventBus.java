@@ -22,6 +22,13 @@ public final class PluginEventBus implements EventBus {
     private final ClassLoader pluginClassLoader;
     private final boolean remoteAsyncDelivery;
 
+    /**
+     * Creates a new {@code PluginEventBus} instance.
+     *
+     * @param broker the broker
+     * @param owner the owner
+     * @param permissionChecker the permission checker
+     */
     public PluginEventBus(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
@@ -29,6 +36,14 @@ public final class PluginEventBus implements EventBus {
         this(broker, owner, permissionChecker, null, false);
     }
 
+    /**
+     * Creates a new {@code PluginEventBus} instance.
+     *
+     * @param broker the broker
+     * @param owner the owner
+     * @param permissionChecker the permission checker
+     * @param pluginClassLoader the plugin class loader
+     */
     public PluginEventBus(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,

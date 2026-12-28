@@ -243,6 +243,14 @@ public final class ThemePaletteGenerator {
             Map<String, String> colors,
             Set<String> managedKeys,
             Map<String, String> metadata) {
+        /**
+         * Creates a new {@code Result} instance.
+         *
+         * @param slotValues the slot values
+         * @param colors the colors
+         * @param managedKeys the managed keys
+         * @param metadata the metadata
+         */
         public Result {
             slotValues = immutableMap(slotValues);
             colors = immutableMap(colors);

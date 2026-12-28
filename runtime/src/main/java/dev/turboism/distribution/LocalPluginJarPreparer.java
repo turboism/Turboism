@@ -210,17 +210,33 @@ public final class LocalPluginJarPreparer {
     /** Result of direct plugin-JAR preparation. */
     public sealed interface Preparation permits Prepared, PreparationRejected {}
 
-    /** Successfully validated and staged plugin JAR. */
+    /**
+     * Successfully validated and staged plugin JAR.
+     *
+     * @param value the value
+     */
     public record Prepared(PreparedPluginJar value) implements Preparation {
-        /** Requires prepared evidence. */
+        /**
+         * Requires prepared evidence.
+         *
+         * @param value the value
+         */
         public Prepared {
             value = Objects.requireNonNull(value, "value");
         }
     }
 
-    /** Safely rejected plugin JAR. */
+    /**
+     * Safely rejected plugin JAR.
+     *
+     * @param code the code
+     */
     public record PreparationRejected(String code) implements Preparation {
-        /** Requires a stable non-blank rejection code. */
+        /**
+         * Requires a stable non-blank rejection code.
+         *
+         * @param code the code
+         */
         public PreparationRejected {
             if (code == null || code.isBlank()) throw new IllegalArgumentException("code must not be blank");
         }

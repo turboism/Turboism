@@ -62,11 +62,25 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
     private final Set<String> transformedOwners = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean active = new AtomicBoolean(true);
 
+    /**
+     * Creates a new {@code WarpAltMirrorNativeMethodTransformer} instance.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     */
     public WarpAltMirrorNativeMethodTransformer(
             final WarpAltMirrorHostProfile profile, final ClassLoader expectedClassLoader) {
         this(profile, expectedClassLoader, null, ignored -> {});
     }
 
+    /**
+     * Creates a new {@code WarpAltMirrorNativeMethodTransformer} instance.
+     *
+     * @param profile the profile
+     * @param expectedClassLoader the expected class loader
+     * @param expectedArtifact the expected artifact
+     * @param diagnostic the diagnostic
+     */
     public WarpAltMirrorNativeMethodTransformer(
             final WarpAltMirrorHostProfile profile,
             final ClassLoader expectedClassLoader,
@@ -411,6 +425,11 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
     /**
      * Computes the {@code onInputEvent_exe} method shape produced when this transformer rewrites
      * {@code CEViewContext} prior to downstream host-resolved hooks.
+     *
+     * @param profile the profile
+     * @param reference the reference
+     * @param loader the loader
+     * @return the composed input ingress shape
      */
     public static java.util.List<String> composedInputIngressShape(
             final WarpAltMirrorHostProfile profile, final byte[] reference, final ClassLoader loader) {
@@ -486,16 +505,27 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
 
     /** Fail-closed transformation outcomes, surfaced for installation diagnostics. */
     public enum Outcome {
+        /** None. */
         NONE,
+        /** Target transformed. */
         TARGET_TRANSFORMED,
+        /** Target unchanged. */
         TARGET_UNCHANGED,
+        /** Retransform rejected. */
         RETRANSFORM_REJECTED,
+        /** Bootstrap loader rejected. */
         BOOTSTRAP_LOADER_REJECTED,
+        /** Loader mismatch. */
         LOADER_MISMATCH,
+        /** Artifact mismatch. */
         ARTIFACT_MISMATCH,
+        /** Class bytes mismatch. */
         CLASS_BYTES_MISMATCH,
+        /** View access rejected. */
         VIEW_ACCESS_REJECTED,
+        /** Second loader rejected. */
         SECOND_LOADER_REJECTED,
+        /** Transformation failed. */
         TRANSFORMATION_FAILED
     }
 }

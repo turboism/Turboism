@@ -18,8 +18,19 @@ public interface UpdateTransport {
     /**
      * One transport response: an HTTP {@code statusCode}, the {@code body} bytes
      * (defensively copied in and out), and the response {@code etag} when present.
+     *
+     * @param statusCode the status code
+     * @param body the body
+     * @param etag the etag
      */
     record Response(int statusCode, byte[] body, Optional<String> etag) {
+        /**
+         * Creates a new {@code Response} instance.
+         *
+         * @param statusCode the status code
+         * @param body the body
+         * @param etag the etag
+         */
         public Response {
             if (statusCode < 100 || statusCode > 599) {
                 throw new IllegalArgumentException("statusCode must be an HTTP status");
@@ -34,12 +45,21 @@ public interface UpdateTransport {
             }
         }
 
+        /**
+         * Returns a defensive copy of the response body bytes.
+         *
+         * @return a copy of the response body bytes
+         */
         @Override
         public byte[] body() {
             return body.clone();
         }
 
-        /** Returns whether this response represents a validated HTTP 304 result. */
+        /**
+         * Returns whether this response represents a validated HTTP 304 result.
+         *
+         * @return {@code true} if not modified succeeds
+         */
         public boolean notModified() {
             return statusCode == 304;
         }

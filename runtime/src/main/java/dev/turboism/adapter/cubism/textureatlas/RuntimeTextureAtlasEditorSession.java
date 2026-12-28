@@ -126,6 +126,8 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     /**
      * Creates a session over an atomically captured host generation. The supplier must return
      * {@code null} while no matching resolver and editor view are live.
+     *
+     * @param binding the binding
      */
     public RuntimeTextureAtlasEditorSession(final Supplier<GenerationBinding> binding) {
         this(binding, ignored -> () -> {}, OPEN_WAIT_TIMEOUT_MS, CLOSE_WAIT_TIMEOUT_MS);
@@ -161,6 +163,8 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     /**
      * Returns a permanently detached session for hosts where the texture-atlas editor could not
      * be verified.
+     *
+     * @return the unavailable
      */
     public static RuntimeTextureAtlasEditorSession unavailable() {
         return new RuntimeTextureAtlasEditorSession(() -> null);
@@ -1144,8 +1148,21 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     private record LiveItemRef(
             String textureId, LivePage page, Object layerRef, Object editLayer, AffineTransform transform) {}
 
-    /** Immutable resolver/view pair for one verified host generation. */
+    /**
+     * Immutable resolver/view pair for one verified host generation.
+     *
+     * @param generation the generation
+     * @param resolver the resolver
+     * @param view the view
+     */
     public record GenerationBinding(long generation, VerifiedMemberResolver resolver, Object view) {
+        /**
+         * Creates a new {@code GenerationBinding} instance.
+         *
+         * @param generation the generation
+         * @param resolver the resolver
+         * @param view the view
+         */
         public GenerationBinding {
             if (generation < 0) throw new IllegalArgumentException("generation must not be negative");
             resolver = Objects.requireNonNull(resolver, "resolver");

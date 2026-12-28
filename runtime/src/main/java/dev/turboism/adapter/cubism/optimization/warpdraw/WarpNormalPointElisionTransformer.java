@@ -64,17 +64,29 @@ public final class WarpNormalPointElisionTransformer implements ClassFileTransfo
         }
     }
 
-    /** Returns the latest fail-closed rejection reason, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection reason, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of rewritten classes. */
+    /**
+     * Returns the number of rewritten classes.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns the number of rewritten short-circuit sites. */
+    /**
+     * Returns the number of rewritten short-circuit sites.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }

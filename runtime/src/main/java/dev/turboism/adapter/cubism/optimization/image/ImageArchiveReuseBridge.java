@@ -28,12 +28,20 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
 
     private static volatile boolean configuredDefault;
 
-    /** Sets the startup-configured default when the diagnostic system property is absent. */
+    /**
+     * Sets the startup-configured default when the diagnostic system property is absent.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
     }
 
-    /** True when enabled by diagnostic property or global startup configuration. */
+    /**
+     * True when enabled by diagnostic property or global startup configuration.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         final String value = System.getProperty(ENABLE_PROPERTY);
         return value == null ? configuredDefault : Boolean.parseBoolean(value);
@@ -62,7 +70,13 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> counters = this::snapshot;
     private Properties installedProperties;
 
-    /** Binds only the two exact classes previously attested by the bootstrap installer. */
+    /**
+     * Binds only the two exact classes previously attested by the bootstrap installer.
+     *
+     * @param resourceClass the resource class
+     * @param imageClass the image class
+     * @throws java.lang.ReflectiveOperationException if an error occurs
+     */
     public ImageArchiveReuseBridge(final Class<?> resourceClass, final Class<?> imageClass)
             throws ReflectiveOperationException {
         this.resourceClass = Objects.requireNonNull(resourceClass);
@@ -82,7 +96,11 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         imageType = ReflectAccess.publicMethod(imageClass, "getType");
     }
 
-    /** Installs this callback once, rejecting any occupied slot rather than replacing it. */
+    /**
+     * Installs this callback once, rejecting any occupied slot rather than replacing it.
+     *
+     * @return the install
+     */
     public synchronized Registration install() {
         if (active.get()) throw new IllegalStateException("image archive bridge already installed");
         final Properties properties = HostSlotRegistry.backingProperties();
@@ -141,7 +159,11 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         }
     }
 
-    /** Returns counts only; this does not enumerate, retain or expose native image payloads. */
+    /**
+     * Returns counts only; this does not enumerate, retain or expose native image payloads.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         return Map.of(
                 "active",

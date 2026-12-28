@@ -15,6 +15,7 @@ public final class PermissionValidator extends AbstractJsonValidator {
 
     private static final Set<String> ALLOWED_FIELDS = Set.of("id", "scope", "reason");
 
+    /** Creates a new {@code PermissionValidator} instance. */
     public PermissionValidator() {
         super("turboism.permission", "PERMISSION", 1, ALLOWED_FIELDS);
     }

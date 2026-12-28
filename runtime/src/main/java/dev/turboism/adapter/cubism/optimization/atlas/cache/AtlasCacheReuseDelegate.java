@@ -303,6 +303,7 @@ public final class AtlasCacheReuseDelegate {
      * Proves every host handle resolves through the loader that defined the patched class.
      *
      * @return {@code null} when all handles resolve, otherwise a diagnostic detail
+     * @param hostLoader the host loader
      */
     public static String verifyHostAccess(final ClassLoader hostLoader) {
         // MUST NOT run inside a ClassFileTransformer callback: getMethod on a side class
@@ -326,6 +327,9 @@ public final class AtlasCacheReuseDelegate {
      *
      * @return {@code true} only when the installed cache was built for exactly the inputs
      *         that would be drawn now — skipping the rebuild is then pixel-identical
+     * @param hostClass the host class
+     * @param atlas the atlas
+     * @param privatePath whether private path is enabled
      */
     public static boolean tryReuse(final Class<?> hostClass, final Object atlas, final boolean privatePath) {
         PENDING_SINGLE_PAGE.remove();
@@ -446,6 +450,10 @@ public final class AtlasCacheReuseDelegate {
      * {@code setupCacheImage$cubism} returns normally, recording the signature the freshly
      * built cache was produced from. A failed rebuild never reaches this call, so no stale
      * signature can be recorded for an aborted build.
+     *
+     * @param hostClass the host class
+     * @param atlas the atlas
+     * @param privatePath whether private path is enabled
      */
     public static void rebuilt(final Class<?> hostClass, final Object atlas, final boolean privatePath) {
         final PendingSinglePage pending = PENDING_SINGLE_PAGE.get();

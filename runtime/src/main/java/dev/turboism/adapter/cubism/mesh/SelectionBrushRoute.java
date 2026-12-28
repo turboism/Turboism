@@ -92,6 +92,11 @@ public final class SelectionBrushRoute implements AutoCloseable {
 
     private final MouseWheelListener wheel = this::forward;
 
+    /**
+     * Creates a new {@code SelectionBrushRoute} instance.
+     *
+     * @param host the host
+     */
     public SelectionBrushRoute(final Host host) {
         this.host = Objects.requireNonNull(host, "host");
         this.overlay = new BrushOverlayPanel(this::capturesInputAt);
@@ -124,13 +129,21 @@ public final class SelectionBrushRoute implements AutoCloseable {
         overlayController.install(host::component);
     }
 
-    /** Returns the component-pixel radius; stale or closed activations reject access. */
+    /**
+     * Returns the component-pixel radius; stale or closed activations reject access.
+     *
+     * @return the radius pixels
+     */
     public int radiusPixels() {
         requireCurrent();
         return radiusPixels;
     }
 
-    /** Sets the next stroke's radius within 8–128 component pixels. */
+    /**
+     * Sets the next stroke's radius within 8–128 component pixels.
+     *
+     * @param radiusPixels the radius pixels
+     */
     public void setRadiusPixels(final int radiusPixels) {
         requireCurrent();
         if (radiusPixels < MIN_RADIUS_PIXELS || radiusPixels > MAX_RADIUS_PIXELS) {
@@ -145,12 +158,20 @@ public final class SelectionBrushRoute implements AutoCloseable {
         overlayController.cleanupEventually();
     }
 
-    /** Exposes the runtime-owned overlay to adapter regression tests, never to plugins. */
+    /**
+     * Exposes the runtime-owned overlay to adapter regression tests, never to plugins.
+     *
+     * @return the overlay for tests
+     */
     public JComponent overlayForTests() {
         return overlay;
     }
 
-    /** Reports transient preview visibility for adapter regression tests. */
+    /**
+     * Reports transient preview visibility for adapter regression tests.
+     *
+     * @return {@code true} if preview visible for tests succeeds
+     */
     public boolean previewVisibleForTests() {
         return overlay.previewVisible();
     }
@@ -411,24 +432,54 @@ public final class SelectionBrushRoute implements AutoCloseable {
         /** Releases the snapshot after completion or cancellation. */
         default void endStroke() {}
 
-        /** Returns the native canvas peer whose component coordinates define the brush. */
+        /**
+         * Returns the native canvas peer whose component coordinates define the brush.
+         *
+         * @return the component
+         */
         JComponent component();
 
-        /** Reports native controls that must receive the original canvas input. */
+        /**
+         * Reports native controls that must receive the original canvas input.
+         *
+         * @param x the x-coordinate
+         * @param y the y-coordinate
+         * @return {@code true} if native control at succeeds
+         */
         default boolean nativeControlAt(final int x, final int y) {
             return false;
         }
 
-        /** Returns press-snapshot candidate positions in canvas-component pixels. */
+        /**
+         * Returns press-snapshot candidate positions in canvas-component pixels.
+         *
+         * @return the projected vertices
+         */
         List<Point2> projectedVertices();
 
-        /** Commits candidate ordinals once, after the stroke releases. */
+        /**
+         * Commits candidate ordinals once, after the stroke releases.
+         *
+         * @param indices the indices
+         * @param mode the mode
+         */
         void commitSelection(List<Integer> indices, SelectionMode mode);
 
-        /** Resolves the press-time modifier combination to the tool's selection mode. */
+        /**
+         * Resolves the press-time modifier combination to the tool's selection mode.
+         *
+         * @param shiftDown whether shift down is enabled
+         * @param controlDown whether control down is enabled
+         * @param altDown whether alt down is enabled
+         * @return the selection mode
+         */
         SelectionMode selectionMode(boolean shiftDown, boolean controlDown, boolean altDown);
 
-        /** Checks activation identity and any locked target snapshot before input or mutation. */
+        /**
+         * Checks activation identity and any locked target snapshot before input or mutation.
+         *
+         * @return {@code true} if revalidate succeeds
+         */
         boolean revalidate();
 
         /** Revokes the exact activation and all its owned state. */

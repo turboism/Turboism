@@ -24,6 +24,7 @@ public final class MappingPackValidator extends AbstractJsonValidator {
     private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern CONTRACT_REF_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]*");
 
+    /** Creates a new {@code MappingPackValidator} instance. */
     public MappingPackValidator() {
         super("turboism.mapping.pack", "MAPPING_PACK", 1, ALLOWED_FIELDS);
     }

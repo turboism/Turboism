@@ -15,13 +15,20 @@ import javax.swing.JViewport;
 /** Shared runtime-internal structure operations for the Cubism Log palette. */
 public final class LogPaletteHostStructure {
 
+    /** Filtered text pane key. */
     public static final String FILTERED_TEXT_PANE_KEY = "turboism.paletteFilter.filteredTextPane";
+    /** Filter wrapper marker key. */
     public static final String FILTER_WRAPPER_MARKER_KEY = "turboism.paletteFilter.wrapper";
+
     private static final String FLYOUT_WINDOW_PROPERTY = "turboism.verticalToolbar.flyoutWindow";
 
     private LogPaletteHostStructure() {}
 
-    /** Finds the non-editable Log text pane in any visible Cubism frame or sidebar flyout window. */
+    /**
+     * Finds the non-editable Log text pane in any visible Cubism frame or sidebar flyout window.
+     *
+     * @return the log text pane
+     */
     public static JTextPane findLogTextPane() {
         for (Window window : Window.getWindows()) {
             if (!isSearchableHostWindow(window)) {
@@ -47,7 +54,12 @@ public final class LogPaletteHostStructure {
                 && Boolean.TRUE.equals(rpc.getRootPane().getClientProperty(FLYOUT_WINDOW_PROPERTY));
     }
 
-    /** Finds a host-shaped Log text pane below one component. */
+    /**
+     * Finds a host-shaped Log text pane below one component.
+     *
+     * @param component the component
+     * @return the log text pane
+     */
     public static JTextPane findLogTextPane(final Component component) {
         if (component instanceof JTextPane pane
                 && !pane.isEditable()
@@ -67,7 +79,12 @@ public final class LogPaletteHostStructure {
         return null;
     }
 
-    /** Finds the closest viewport above a component. */
+    /**
+     * Finds the closest viewport above a component.
+     *
+     * @param component the component
+     * @return the ancestor viewport
+     */
     public static JViewport findAncestorViewport(final Component component) {
         Component current = component == null ? null : component.getParent();
         while (current != null) {
@@ -79,7 +96,13 @@ public final class LogPaletteHostStructure {
         return null;
     }
 
-    /** Walks from the scroll shell to the outermost wrapper with one of the supplied markers. */
+    /**
+     * Walks from the scroll shell to the outermost wrapper with one of the supplied markers.
+     *
+     * @param scrollShell the scroll shell
+     * @param markerKeys the marker keys
+     * @return the outermost marked wrapper
+     */
     public static Container outermostMarkedWrapper(final Container scrollShell, final Set<String> markerKeys) {
         Objects.requireNonNull(scrollShell, "scrollShell");
         Objects.requireNonNull(markerKeys, "markerKeys");
@@ -90,7 +113,13 @@ public final class LogPaletteHostStructure {
         return top;
     }
 
-    /** Returns the BorderLayout center component, or {@code fallback} when none is present. */
+    /**
+     * Returns the BorderLayout center component, or {@code fallback} when none is present.
+     *
+     * @param container the container
+     * @param fallback the fallback
+     * @return the center component
+     */
     public static Component centerComponent(final Container container, final Component fallback) {
         if (container.getLayout() instanceof BorderLayout borderLayout) {
             final Component center = borderLayout.getLayoutComponent(BorderLayout.CENTER);
@@ -101,7 +130,13 @@ public final class LogPaletteHostStructure {
         return fallback;
     }
 
-    /** Replaces one child while preserving BorderLayout constraint and component z-order. */
+    /**
+     * Replaces one child while preserving BorderLayout constraint and component z-order.
+     *
+     * @param parent the parent
+     * @param component the component
+     * @param replacement the replacement
+     */
     public static void replaceComponent(
             final Container parent, final Component component, final Component replacement) {
         Objects.requireNonNull(parent, "parent");

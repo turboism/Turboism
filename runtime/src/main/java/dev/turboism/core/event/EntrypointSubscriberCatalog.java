@@ -28,7 +28,12 @@ public final class EntrypointSubscriberCatalog {
                 .toList();
     });
 
-    /** Inspects entrypoints and returns their validated, deterministically ordered subscribers. */
+    /**
+     * Inspects entrypoints and returns their validated, deterministically ordered subscribers.
+     *
+     * @param entrypoints the entrypoints
+     * @return the inspect
+     */
     public List<EventSubscriberDescriptor> inspect(final List<?> entrypoints) {
         final List<?> values = List.copyOf(Objects.requireNonNull(entrypoints, "entrypoints"));
         final List<EventSubscriberDescriptor> descriptors = new ArrayList<>();

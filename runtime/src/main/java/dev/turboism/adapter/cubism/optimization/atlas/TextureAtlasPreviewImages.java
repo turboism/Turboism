@@ -213,7 +213,17 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
         return true;
     }
 
-    /** Schedules preview generation within an active open session, or builds synchronously outside it. */
+    /**
+     * Schedules preview generation within an active open session, or builds synchronously outside it.
+     *
+     * @param layer the layer
+     * @param srcImage the src image
+     * @param width the width
+     * @param height the height
+     * @param colorType the color type
+     * @return the acquire or schedule
+     * @throws java.lang.Throwable if an error occurs
+     */
     public static Object acquireOrSchedule(
             final Object layer, final Object srcImage, final int width, final int height, final Object colorType)
             throws Throwable {

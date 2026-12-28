@@ -49,6 +49,14 @@ public final class AutoMeshParameterModel {
     public record Row(
             AlgorithmParameterDescriptor descriptor, Control control, String value, Optional<String> message) {
 
+        /**
+         * Creates a new {@code Row} instance.
+         *
+         * @param descriptor the descriptor
+         * @param control the control
+         * @param value the value
+         * @param message the message
+         */
         public Row {
             descriptor = Objects.requireNonNull(descriptor, "descriptor");
             control = Objects.requireNonNull(control, "control");

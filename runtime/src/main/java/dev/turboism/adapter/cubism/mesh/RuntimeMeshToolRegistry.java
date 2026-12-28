@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Plugin-generation-owned SDK mesh-tool registry. */
 public final class RuntimeMeshToolRegistry implements MeshToolRegistry {
+    /** Required capability. */
     public static final String REQUIRED_CAPABILITY = "cubism.mesh.custom-tools";
     /**
      * Capability that entitles a registered tool to the runtime canvas point-and-edge session. It
@@ -41,6 +42,17 @@ public final class RuntimeMeshToolRegistry implements MeshToolRegistry {
     private final Map<String, Registration> sliders = new HashMap<>();
     private boolean closed;
 
+    /**
+     * Creates a new {@code RuntimeMeshToolRegistry} instance.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param permissions the permissions
+     * @param capabilityGranted whether capability granted is enabled
+     * @param pointAndEdgeLayoutGranted whether point and edge layout granted is enabled
+     * @param coordinator the coordinator
+     * @param authority the authority
+     */
     public RuntimeMeshToolRegistry(
             String pluginId,
             long pluginGeneration,
@@ -59,12 +71,20 @@ public final class RuntimeMeshToolRegistry implements MeshToolRegistry {
         this.authority = Objects.requireNonNull(authority, "authority");
     }
 
-    /** Returns the exact plugin generation owned by this registry. */
+    /**
+     * Returns the exact plugin generation owned by this registry.
+     *
+     * @return the plugin generation
+     */
     public long pluginGeneration() {
         return pluginGeneration;
     }
 
-    /** Binds registry cleanup to the plugin's disposable scope. */
+    /**
+     * Binds registry cleanup to the plugin's disposable scope.
+     *
+     * @param scope the scope
+     */
     public void bind(final DisposableScope scope) {
         Objects.requireNonNull(scope, "scope").register(this);
     }

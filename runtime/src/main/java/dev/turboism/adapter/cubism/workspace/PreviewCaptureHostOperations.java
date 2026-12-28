@@ -110,6 +110,14 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
     private long debouncedAtMillis;
     private ScreenshotImage debouncedImage;
 
+    /**
+     * Creates a new {@code PreviewCaptureHostOperations} instance.
+     *
+     * @param panelResolver the panel resolver
+     * @param files the files
+     * @param popupSuppression the popup suppression
+     * @param diagnosticsSink the diagnostics sink
+     */
     public PreviewCaptureHostOperations(
             final VerifiedMemberResolver panelResolver,
             final VerifiedRecentFileListHostOperations files,
@@ -123,7 +131,13 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         RecentMenuChain.PANEL_ALIASES.forEach(panelResolver::verifiedSelector);
     }
 
-    /** Default no-op diagnostics sink (tests). */
+    /**
+     * Default no-op diagnostics sink (tests).
+     *
+     * @param panelResolver the panel resolver
+     * @param files the files
+     * @param popupSuppression the popup suppression
+     */
     public PreviewCaptureHostOperations(
             final VerifiedMemberResolver panelResolver,
             final VerifiedRecentFileListHostOperations files,

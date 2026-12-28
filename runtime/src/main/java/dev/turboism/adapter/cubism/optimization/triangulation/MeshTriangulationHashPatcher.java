@@ -44,6 +44,12 @@ public final class MeshTriangulationHashPatcher {
     private final String expectedInternalName;
     private final String expectedFieldDescriptor;
 
+    /**
+     * Creates a new {@code MeshTriangulationHashPatcher} instance.
+     *
+     * @param expectedInternalName the expected internal name
+     * @param expectedFieldDescriptor the expected field descriptor
+     */
     public MeshTriangulationHashPatcher(final String expectedInternalName, final String expectedFieldDescriptor) {
         this.expectedInternalName = expectedInternalName;
         this.expectedFieldDescriptor = expectedFieldDescriptor;
@@ -58,7 +64,12 @@ public final class MeshTriangulationHashPatcher {
         }
     }
 
-    /** Returns patched bytes, or throws {@link NotApplicable} when the shape is not recognised. */
+    /**
+     * Returns patched bytes, or throws {@link NotApplicable} when the shape is not recognised.
+     *
+     * @param original the original
+     * @return the patch
+     */
     public byte[] patch(final byte[] original) {
         inspect(original);
         final ClassWriter writer = AdapterBytecode.newMaxsWriter(AdapterBytecode.newClassReader(original));

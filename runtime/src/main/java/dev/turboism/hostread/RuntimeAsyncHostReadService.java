@@ -24,7 +24,9 @@ import java.util.concurrent.TimeUnit;
 /** Plugin-scoped admission, permission, coalescing, handle, and lifecycle owner. */
 public final class RuntimeAsyncHostReadService implements AsyncHostReadService, AutoCloseable {
 
+    /** Project read permission. */
     public static final String PROJECT_READ_PERMISSION = PermissionIds.TURBOISM_CUBISM_PROJECT_READ;
+
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(5);
     private static final String QUIESCENCE_FAILURE =
             "Async host-read operations did not quiesce before plugin scope close.";
@@ -41,6 +43,16 @@ public final class RuntimeAsyncHostReadService implements AsyncHostReadService, 
     private boolean open = true;
     private int physicalOperations;
 
+    /**
+     * Creates a new {@code RuntimeAsyncHostReadService} instance.
+     *
+     * @param pluginId the plugin id
+     * @param permissions the permissions
+     * @param source the source
+     * @param lane the lane
+     * @param tasks the tasks
+     * @param scope the scope
+     */
     public RuntimeAsyncHostReadService(
             final String pluginId,
             final Set<String> permissions,

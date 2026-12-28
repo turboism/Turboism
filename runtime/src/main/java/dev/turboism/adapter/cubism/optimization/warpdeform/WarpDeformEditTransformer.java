@@ -436,7 +436,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         return matchesByOwner.getOrDefault(ownerInternalName, 0);
     }
 
-    /** Returns total matched-site count across all rewritten target classes. */
+    /**
+     * Returns total matched-site count across all rewritten target classes.
+     *
+     * @return the sites
+     */
     public int sites() {
         int sum = 0;
         for (final int count : matchesByOwner.values()) {
@@ -445,7 +449,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         return sum;
     }
 
-    /** Returns expected total matched-site count across every target class in this artifact. */
+    /**
+     * Returns expected total matched-site count across every target class in this artifact.
+     *
+     * @return the expected total sites
+     */
     public int expectedTotalSites() {
         int sum = 0;
         for (final List<MethodSpec> specs : specsByOwner.values()) {
@@ -454,7 +462,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         return sum;
     }
 
-    /** Returns the most recent refusal reason, or {@code null} when every transform succeeded. */
+    /**
+     * Returns the most recent refusal reason, or {@code null} when every transform succeeded.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }

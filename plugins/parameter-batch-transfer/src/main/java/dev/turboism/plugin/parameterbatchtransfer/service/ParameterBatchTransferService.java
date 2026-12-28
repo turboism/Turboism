@@ -53,18 +53,39 @@ public final class ParameterBatchTransferService {
         this(null);
     }
 
-    /** Creates the service with an optional diagnostic logger (nullable). */
+    /**
+     * Creates the service with an optional diagnostic logger (nullable).
+     *
+     * @param logger the logger
+     */
     public ParameterBatchTransferService(final PluginLogger logger) {
         this.logger = logger;
     }
 
-    /** Bound parameter snapshots across selected owners plus the model-wide candidate list. */
+    /**
+     * Bound parameter snapshots across selected owners plus the model-wide candidate list.
+     *
+     * @param bound the bound
+     * @param candidates the candidates
+     * @param owners the owners
+     * @param ownersByParameter the owners by parameter
+     * @param ownerLabels the owner labels
+     */
     public record Session(
             List<BoundParameterSnapshot> bound,
             List<BoundParameterSnapshot> candidates,
             List<ParameterBindingTarget> owners,
             Map<ParameterId, List<ParameterBindingTarget>> ownersByParameter,
             Map<ParameterBindingTarget, String> ownerLabels) {
+        /**
+         * Creates a new {@code Session} instance.
+         *
+         * @param bound the bound
+         * @param candidates the candidates
+         * @param owners the owners
+         * @param ownersByParameter the owners by parameter
+         * @param ownerLabels the owner labels
+         */
         public Session {
             bound = List.copyOf(Objects.requireNonNull(bound, "bound"));
             candidates = List.copyOf(Objects.requireNonNull(candidates, "candidates"));
@@ -82,12 +103,24 @@ public final class ParameterBatchTransferService {
             ownerLabels = Collections.unmodifiableMap(labelCopy);
         }
 
-        /** Creates a session with implicit single-owner semantics. */
+        /**
+         * Creates a session with implicit single-owner semantics.
+         *
+         * @param bound the bound
+         * @param candidates the candidates
+         */
         public Session(final List<BoundParameterSnapshot> bound, final List<BoundParameterSnapshot> candidates) {
             this(bound, candidates, List.of(), Map.of(), Map.of());
         }
 
-        /** Creates a multi-owner session with default ID-based owner labels. */
+        /**
+         * Creates a multi-owner session with default ID-based owner labels.
+         *
+         * @param bound the bound
+         * @param candidates the candidates
+         * @param owners the owners
+         * @param ownersByParameter the owners by parameter
+         */
         public Session(
                 final List<BoundParameterSnapshot> bound,
                 final List<BoundParameterSnapshot> candidates,
@@ -96,19 +129,34 @@ public final class ParameterBatchTransferService {
             this(bound, candidates, owners, ownersByParameter, defaultOwnerLabels(owners));
         }
 
-        /** Returns the selected owners bound to the parameter, or an empty list for implicit single-owner sessions. */
+        /**
+         * Returns the selected owners bound to the parameter, or an empty list for implicit single-owner sessions.
+         *
+         * @param parameterId the parameter id
+         * @return the owners for
+         */
         public List<ParameterBindingTarget> ownersFor(final ParameterId parameterId) {
             Objects.requireNonNull(parameterId, "parameterId");
             return ownersByParameter.getOrDefault(parameterId, List.of());
         }
 
-        /** Returns the display label for a selected owner, falling back to its ID. */
+        /**
+         * Returns the display label for a selected owner, falling back to its ID.
+         *
+         * @param owner the owner
+         * @return the label for
+         */
         public String labelFor(final ParameterBindingTarget owner) {
             Objects.requireNonNull(owner, "owner");
             return ownerLabels.getOrDefault(owner, owner.id());
         }
 
-        /** Returns a derived session scoped to a single selected owner. */
+        /**
+         * Returns a derived session scoped to a single selected owner.
+         *
+         * @param owner the owner
+         * @return the for owner
+         */
         public Session forOwner(final ParameterBindingTarget owner) {
             Objects.requireNonNull(owner, "owner");
             final List<BoundParameterSnapshot> scopedBound = bound.stream()
@@ -133,8 +181,21 @@ public final class ParameterBatchTransferService {
         }
     }
 
-    /** One inferred similar target change for another bound row. */
+    /**
+     * One inferred similar target change for another bound row.
+     *
+     * @param rowIndex the row index
+     * @param source the source
+     * @param target the target
+     */
     public record SimilarChange(int rowIndex, BoundParameterSnapshot source, BoundParameterSnapshot target) {
+        /**
+         * Creates a new {@code SimilarChange} instance.
+         *
+         * @param rowIndex the row index
+         * @param source the source
+         * @param target the target
+         */
         public SimilarChange {
             if (rowIndex < 0) {
                 throw new IllegalArgumentException("rowIndex must not be negative");
@@ -147,6 +208,10 @@ public final class ParameterBatchTransferService {
     /**
      * Builds the transfer session for one owner object: its current bindings and
      * the model-wide parameter candidate list.
+     *
+     * @param model the model
+     * @param owner the owner
+     * @return the session for
      */
     public Session sessionFor(final CubismModel model, final ParameterBindingTarget owner) {
         Objects.requireNonNull(owner, "owner");
@@ -160,6 +225,10 @@ public final class ParameterBatchTransferService {
      * <p>Bound rows follow stable model parameter order so the dialog matches the
      * parameter palette; parameters missing from the model list keep binding order
      * at the end.</p>
+     *
+     * @param model the model
+     * @param owners the owners
+     * @return the session for
      */
     public Session sessionFor(final CubismModel model, final List<ParameterBindingTarget> owners) {
         Objects.requireNonNull(model, "model");
@@ -275,6 +344,10 @@ public final class ParameterBatchTransferService {
      * non-morph source (normal or combined) is offered every non-morph parameter,
      * excluding parameters already bound to any owner of the source (other than the
      * source itself), in stable model order so the list follows the parameter palette.
+     *
+     * @param session the session
+     * @param source the source
+     * @return the target candidates
      */
     public List<BoundParameterSnapshot> targetCandidates(final Session session, final BoundParameterSnapshot source) {
         Objects.requireNonNull(session, "session");
@@ -296,6 +369,11 @@ public final class ParameterBatchTransferService {
      * Infers similar target changes for untouched rows after one row changes to a new target.
      * Derives the minimal prefix/suffix string diff from the edited row's parameter name and ID,
      * then matches unreserved candidates for other rows still pointing to themselves.
+     *
+     * @param session the session
+     * @param currentTargets the current targets
+     * @param editedRowIndex the edited row index
+     * @return the similar changes
      */
     public List<SimilarChange> findSimilarChanges(
             final Session session, final List<ParameterId> currentTargets, final int editedRowIndex) {
@@ -539,6 +617,11 @@ public final class ParameterBatchTransferService {
      * rows run the existing keyform batch transfer with the requested inversion. Duplicate
      * non-no-op destinations fail closed before any row is edited. A failing row increments
      * {@code failed} and execution continues.
+     *
+     * @param model the model
+     * @param owner the owner
+     * @param rows the rows
+     * @return the apply
      */
     public BatchTransferOutcome apply(
             final CubismModel model, final ParameterBindingTarget owner, final List<BatchTransferRow> rows) {
@@ -566,6 +649,11 @@ public final class ParameterBatchTransferService {
     /**
      * Applies each non-no-op row to the subset of selected owners that hold that row's source
      * binding. Duplicate destinations on any shared owner fail closed before any row is edited.
+     *
+     * @param model the model
+     * @param session the session
+     * @param rows the rows
+     * @return the apply
      */
     public BatchTransferOutcome apply(
             final CubismModel model, final Session session, final List<BatchTransferRow> rows) {
@@ -595,7 +683,12 @@ public final class ParameterBatchTransferService {
         return BatchTransferOutcome.of(applied, failed);
     }
 
-    /** Returns only rows that change target parameter or request inversion. */
+    /**
+     * Returns only rows that change target parameter or request inversion.
+     *
+     * @param rows the rows
+     * @return the active rows
+     */
     public List<BatchTransferRow> activeRows(final List<BatchTransferRow> rows) {
         Objects.requireNonNull(rows, "rows");
         return rows.stream()
@@ -603,7 +696,12 @@ public final class ParameterBatchTransferService {
                 .toList();
     }
 
-    /** Returns true when every active row targets a distinct destination parameter. */
+    /**
+     * Returns true when every active row targets a distinct destination parameter.
+     *
+     * @param activeRows the active rows
+     * @return {@code true} if has unique destinations
+     */
     public boolean hasUniqueDestinations(final List<BatchTransferRow> activeRows) {
         Objects.requireNonNull(activeRows, "activeRows");
         final Set<ParameterId> destinations = new HashSet<>();
@@ -613,6 +711,10 @@ public final class ParameterBatchTransferService {
     /**
      * Returns true when no single owner receives two active rows targeting the same destination
      * parameter. Falls back to global destination uniqueness for implicit single-owner sessions.
+     *
+     * @param session the session
+     * @param activeRows the active rows
+     * @return {@code true} if has unique destinations
      */
     public boolean hasUniqueDestinations(final Session session, final List<BatchTransferRow> activeRows) {
         Objects.requireNonNull(session, "session");
@@ -635,13 +737,27 @@ public final class ParameterBatchTransferService {
         return true;
     }
 
-    /** Applies one active row to a single owner and logs failures without throwing. */
+    /**
+     * Applies one active row to a single owner and logs failures without throwing.
+     *
+     * @param model the model
+     * @param owner the owner
+     * @param row the row
+     * @return {@code true} if apply row succeeds
+     */
     public boolean applyRow(final CubismModel model, final ParameterBindingTarget owner, final BatchTransferRow row) {
         Objects.requireNonNull(owner, "owner");
         return applyRow(model, List.of(owner), row);
     }
 
-    /** Applies one active row to all specified owners and logs failures without throwing. */
+    /**
+     * Applies one active row to all specified owners and logs failures without throwing.
+     *
+     * @param model the model
+     * @param owners the owners
+     * @param row the row
+     * @return {@code true} if apply row succeeds
+     */
     public boolean applyRow(
             final CubismModel model, final List<ParameterBindingTarget> owners, final BatchTransferRow row) {
         Objects.requireNonNull(model, "model");
@@ -664,7 +780,11 @@ public final class ParameterBatchTransferService {
         }
     }
 
-    /** Logs a fail-closed duplicate-destination rejection for every active row. */
+    /**
+     * Logs a fail-closed duplicate-destination rejection for every active row.
+     *
+     * @param activeRows the active rows
+     */
     public void logDuplicateDestinations(final List<BatchTransferRow> activeRows) {
         final IllegalStateException failure = new IllegalStateException(DUPLICATE_DESTINATION_MESSAGE);
         activeRows.forEach(row -> logApplyFailed(row, failure));

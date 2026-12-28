@@ -8,9 +8,16 @@ import java.util.Objects;
  *
  * <p>The expectation is intentionally independent from an Editor/Core artifact profile label.
  * Admission must never guess a runtime tuple by parsing a label such as {@code 5.3.02}.</p>
+ *
+ * @param exactVersion the exact version
  */
 public record CoreVersionExpectation(CoreRuntimeVersion exactVersion) {
 
+    /**
+     * Creates a new {@code CoreVersionExpectation} instance.
+     *
+     * @param exactVersion the exact version
+     */
     public CoreVersionExpectation {
         exactVersion = Objects.requireNonNull(exactVersion, "exactVersion");
     }
@@ -33,6 +40,9 @@ public record CoreVersionExpectation(CoreRuntimeVersion exactVersion) {
      * {@code validation/cubism-version-matrix} evidence properties): 5.0.x and 5.1.x Cores
      * report {@code 5.0.0}, 5.2.x report {@code 5.0.256}, the byte-identical 5.3.00-5.3.03
      * Core reports {@code 6.0.257}, and 5.3.04 reports {@code 6.0.513}.</p>
+     *
+     * @param profile the profile
+     * @return the reviewed profile
      */
     public static CoreVersionExpectation reviewedProfile(final String profile) {
         Objects.requireNonNull(profile, "profile");

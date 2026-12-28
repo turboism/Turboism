@@ -13,7 +13,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Exact reviewed selectors for the native modeling-guide draw, snap and drag hooks. */
+/**
+ * Exact reviewed selectors for the native modeling-guide draw, snap and drag hooks.
+ *
+ * @param editorVersion the editor version
+ * @param guideOwner the guide owner
+ * @param snapOwner the snap owner
+ * @param dragDeltaOwner the drag delta owner
+ * @param dragDeltaMethod the drag delta method
+ * @param actionViewMethod the action view method
+ * @param guidePassMethod the guide pass method
+ * @param guideDrawMethod the guide draw method
+ * @param contextAttachMethod the context attach method
+ * @param snapMethod the snap method
+ */
 public record ModelingGuideHostProfile(
         String editorVersion,
         String guideOwner,
@@ -71,7 +84,20 @@ public record ModelingGuideHostProfile(
     private static final String HASH_SET_CLASS = "java/util/HashSet";
     private static final String ARRAY_LIST_CLASS = "java/util/ArrayList";
 
-    /** Validates the profile and that its obfuscated owners stay inside the reviewed table. */
+    /**
+     * Validates the profile and that its obfuscated owners stay inside the reviewed table.
+     *
+     * @param editorVersion the editor version
+     * @param guideOwner the guide owner
+     * @param snapOwner the snap owner
+     * @param dragDeltaOwner the drag delta owner
+     * @param dragDeltaMethod the drag delta method
+     * @param actionViewMethod the action view method
+     * @param guidePassMethod the guide pass method
+     * @param guideDrawMethod the guide draw method
+     * @param contextAttachMethod the context attach method
+     * @param snapMethod the snap method
+     */
     public ModelingGuideHostProfile {
         Objects.requireNonNull(editorVersion, "editorVersion");
         Objects.requireNonNull(guideOwner, "guideOwner");
@@ -99,7 +125,12 @@ public record ModelingGuideHostProfile(
                 && snapMethod.equals(other.snapMethod);
     }
 
-    /** Returns the reviewed profile for a reviewed Cubism version. */
+    /**
+     * Returns the reviewed profile for a reviewed Cubism version.
+     *
+     * @param version the version
+     * @return the for reviewed version
+     */
     public static Optional<ModelingGuideHostProfile> forReviewedVersion(final String version) {
         Objects.requireNonNull(version, "version");
         if (!TargetClassTable.load(TABLE).containsKey(version)) {
@@ -118,24 +149,42 @@ public record ModelingGuideHostProfile(
                 hostSymbol("modelingGuide.snapMethod")));
     }
 
-    /** Returns the reviewed profile for an exact host artifact. */
+    /**
+     * Returns the reviewed profile for an exact host artifact.
+     *
+     * @param artifact the artifact
+     * @return the for artifact
+     */
     public static Optional<ModelingGuideHostProfile> forArtifact(final HostArtifactDigest artifact) {
         return ReviewedHostArtifacts.cubismVersionOf(artifact).flatMap(ModelingGuideHostProfile::forReviewedVersion);
     }
 
-    /** Returns the target-class map for every reviewed generation. */
+    /**
+     * Returns the target-class map for every reviewed generation.
+     *
+     * @return the target classes
+     */
     public static Map<String, List<String>> targetClasses() {
         return TargetClassTable.load(TABLE);
     }
 
-    /** Returns the required host method signatures for structural admission. */
+    /**
+     * Returns the required host method signatures for structural admission.
+     *
+     * @param version the version
+     * @return the required methods for version
+     */
     public static List<ReviewedHostContract.MethodSignatureSpec> requiredMethodsForVersion(final String version) {
         return forReviewedVersion(version)
                 .map(ModelingGuideHostProfile::requiredMethods)
                 .orElse(List.of());
     }
 
-    /** Returns the required host method signatures for this profile. */
+    /**
+     * Returns the required host method signatures for this profile.
+     *
+     * @return the required methods
+     */
     public List<ReviewedHostContract.MethodSignatureSpec> requiredMethods() {
         final List<ReviewedHostContract.MethodSignatureSpec> methods = new ArrayList<>();
         methods.add(new ReviewedHostContract.MethodSignatureSpec(
@@ -176,23 +225,39 @@ public record ModelingGuideHostProfile(
         return List.copyOf(methods);
     }
 
-    /** Descriptor of the private static guide draw helper. */
+    /**
+     * Descriptor of the private static guide draw helper.
+     *
+     * @return the guide draw descriptor
+     */
     public String guideDrawDescriptor() {
         return "(" + objectDescriptor(guideOwner) + objectDescriptor(DRAWER_CLASS)
                 + objectDescriptor(GUIDE_MODELING_CLASS) + "Z)V";
     }
 
-    /** Descriptor of the native snap helper. */
+    /**
+     * Descriptor of the native snap helper.
+     *
+     * @return the snap descriptor
+     */
     public String snapDescriptor() {
         return "(" + objectDescriptor(dragDeltaOwner) + objectDescriptor(VECTOR_CLASS) + "Z)V";
     }
 
-    /** Descriptor of the native drag-delta accessor. */
+    /**
+     * Descriptor of the native drag-delta accessor.
+     *
+     * @return the drag delta descriptor
+     */
     public String dragDeltaDescriptor() {
         return "()" + objectDescriptor(VECTOR_CLASS);
     }
 
-    /** Descriptor of the modeling-view initialization method. */
+    /**
+     * Descriptor of the modeling-view initialization method.
+     *
+     * @return the context attach descriptor
+     */
     public String contextAttachDescriptor() {
         return "(" + objectDescriptor(MODELING_DOCUMENT_CLASS) + objectDescriptor(C_MODEL_CLASS)
                 + objectDescriptor(COMPLETE_PACK_CLASS) + ")V";
@@ -202,62 +267,110 @@ public record ModelingGuideHostProfile(
         return "L" + internalName + ";";
     }
 
-    /** Returns the guide modeling class internal name. */
+    /**
+     * Returns the guide modeling class internal name.
+     *
+     * @return the guide modeling class
+     */
     public String guideModelingClass() {
         return GUIDE_MODELING_CLASS;
     }
 
-    /** Returns the guides setting class internal name. */
+    /**
+     * Returns the guides setting class internal name.
+     *
+     * @return the guides setting class
+     */
     public String guidesSettingClass() {
         return GUIDES_SETTING_CLASS;
     }
 
-    /** Returns the model source class internal name. */
+    /**
+     * Returns the model source class internal name.
+     *
+     * @return the model source class
+     */
     public String modelSourceClass() {
         return MODEL_SOURCE_CLASS;
     }
 
-    /** Returns the modeling view context class internal name. */
+    /**
+     * Returns the modeling view context class internal name.
+     *
+     * @return the modeling view class
+     */
     public String modelingViewClass() {
         return MODELING_VIEW_CLASS;
     }
 
-    /** Returns the canvas class internal name. */
+    /**
+     * Returns the canvas class internal name.
+     *
+     * @return the canvas class
+     */
     public String canvasClass() {
         return CANVAS_CLASS;
     }
 
-    /** Returns the draw helper class internal name. */
+    /**
+     * Returns the draw helper class internal name.
+     *
+     * @return the drawer class
+     */
     public String drawerClass() {
         return DRAWER_CLASS;
     }
 
-    /** Returns the draw helper method name. */
+    /**
+     * Returns the draw helper method name.
+     *
+     * @return the draw line method
+     */
     public String drawLineMethod() {
         return DRAW_LINE_METHOD;
     }
 
-    /** Returns the draw helper descriptor. */
+    /**
+     * Returns the draw helper descriptor.
+     *
+     * @return the draw line descriptor
+     */
     public String drawLineDescriptor() {
         return DRAW_LINE_DESCRIPTOR;
     }
 
-    /** Returns the guide type enum internal name. */
+    /**
+     * Returns the guide type enum internal name.
+     *
+     * @return the guide type class
+     */
     public String guideTypeClass() {
         return GUIDE_TYPE_CLASS;
     }
 
-    /** Returns the guide GUID class internal name. */
+    /**
+     * Returns the guide GUID class internal name.
+     *
+     * @return the guide guid class
+     */
     public String guideGuidClass() {
         return GUIDE_GUID_CLASS;
     }
 
-    /** Returns the native guide-settings panel class internal name. */
+    /**
+     * Returns the native guide-settings panel class internal name.
+     *
+     * @return the settings panel class
+     */
     public static String settingsPanelClass() {
         return SETTINGS_PANEL_CLASS;
     }
 
-    /** Returns the native guide-settings table rebuild method name. */
+    /**
+     * Returns the native guide-settings table rebuild method name.
+     *
+     * @return the settings rebuild method
+     */
     public static String settingsRebuildMethod() {
         return SETTINGS_REBUILD_METHOD;
     }

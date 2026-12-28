@@ -14,7 +14,22 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-/** One changed Editor authoring primitive contributed to an ambient root transaction. */
+/**
+ * One changed Editor authoring primitive contributed to an ambient root transaction.
+ *
+ * @param operationId the operation id
+ * @param targetIdentity the target identity
+ * @param standaloneLabel the standalone label
+ * @param undoAdmission the undo admission
+ * @param mutation the mutation
+ * @param applied the applied
+ * @param compensation the compensation
+ * @param restored the restored
+ * @param refreshRequirements the refresh requirements
+ * @param semanticDetail the semantic detail
+ * @param captureAfter the capture after
+ * @param afterCommit the after commit
+ */
 public record EditorUndoContribution(
         String operationId,
         String targetIdentity,
@@ -31,7 +46,21 @@ public record EditorUndoContribution(
 
     private static final Runnable NO_OP = () -> {};
 
-    /** Retains contributions without an explicit post-commit callback. */
+    /**
+     * Retains contributions without an explicit post-commit callback.
+     *
+     * @param operationId the operation id
+     * @param targetIdentity the target identity
+     * @param standaloneLabel the standalone label
+     * @param undoAdmission the undo admission
+     * @param mutation the mutation
+     * @param applied the applied
+     * @param compensation the compensation
+     * @param restored the restored
+     * @param refreshRequirements the refresh requirements
+     * @param semanticDetail the semantic detail
+     * @param captureAfter the capture after
+     */
     public EditorUndoContribution(
             final String operationId,
             final String targetIdentity,
@@ -59,7 +88,20 @@ public record EditorUndoContribution(
                 NO_OP);
     }
 
-    /** Retains contributions whose metadata was already captured by the adapter. */
+    /**
+     * Retains contributions whose metadata was already captured by the adapter.
+     *
+     * @param operationId the operation id
+     * @param targetIdentity the target identity
+     * @param standaloneLabel the standalone label
+     * @param undoAdmission the undo admission
+     * @param mutation the mutation
+     * @param applied the applied
+     * @param compensation the compensation
+     * @param restored the restored
+     * @param refreshRequirements the refresh requirements
+     * @param semanticDetail the semantic detail
+     */
     public EditorUndoContribution(
             final String operationId,
             final String targetIdentity,
@@ -84,7 +126,19 @@ public record EditorUndoContribution(
                 semanticDetail,
                 () -> semanticDetail);
     }
-    /** Retains the prior internal construction surface with conservative partial semantics. */
+    /**
+     * Retains the prior internal construction surface with conservative partial semantics.
+     *
+     * @param operationId the operation id
+     * @param targetIdentity the target identity
+     * @param standaloneLabel the standalone label
+     * @param undoAdmission the undo admission
+     * @param mutation the mutation
+     * @param applied the applied
+     * @param compensation the compensation
+     * @param restored the restored
+     * @param refreshRequirements the refresh requirements
+     */
     public EditorUndoContribution(
             final String operationId,
             final String targetIdentity,
@@ -108,7 +162,22 @@ public record EditorUndoContribution(
                 legacySemanticDetail(operationId, targetIdentity, standaloneLabel));
     }
 
-    /** Validates and defensively copies one contribution. */
+    /**
+     * Validates and defensively copies one contribution.
+     *
+     * @param operationId the operation id
+     * @param targetIdentity the target identity
+     * @param standaloneLabel the standalone label
+     * @param undoAdmission the undo admission
+     * @param mutation the mutation
+     * @param applied the applied
+     * @param compensation the compensation
+     * @param restored the restored
+     * @param refreshRequirements the refresh requirements
+     * @param semanticDetail the semantic detail
+     * @param captureAfter the capture after
+     * @param afterCommit the after commit
+     */
     public EditorUndoContribution {
         operationId = requireText(operationId, "operationId", 160);
         targetIdentity = requireText(targetIdentity, "targetIdentity", 256);
@@ -140,7 +209,12 @@ public record EditorUndoContribution(
         }
     }
 
-    /** Installs an adapter readback executed immediately after this primitive succeeds. */
+    /**
+     * Installs an adapter readback executed immediately after this primitive succeeds.
+     *
+     * @param readback the readback
+     * @return the updated instance with capture after
+     */
     public EditorUndoContribution withCaptureAfter(final Supplier<HistoryEntryDetail> readback) {
         return new EditorUndoContribution(
                 operationId,
@@ -157,7 +231,12 @@ public record EditorUndoContribution(
                 afterCommit);
     }
 
-    /** Installs a callback executed only after the owning root transaction commits. */
+    /**
+     * Installs a callback executed only after the owning root transaction commits.
+     *
+     * @param callback the callback
+     * @return the updated instance with after commit
+     */
     public EditorUndoContribution withAfterCommit(final Runnable callback) {
         return new EditorUndoContribution(
                 operationId,
@@ -289,7 +368,12 @@ public record EditorUndoContribution(
     /** Adds this primitive's native Undo snapshot to the supplied shared edit object. */
     @FunctionalInterface
     public interface UndoAdmission {
-        /** Adds the contribution to the native root edit. */
+        /**
+         * Adds the contribution to the native root edit.
+         *
+         * @param edit the edit
+         * @param transactionLabel the transaction label
+         */
         void admit(Object edit, String transactionLabel);
     }
 

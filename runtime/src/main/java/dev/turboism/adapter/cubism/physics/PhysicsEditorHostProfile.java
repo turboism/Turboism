@@ -14,6 +14,18 @@ import java.util.Optional;
  * obfuscated member the hook calls, so a newly reviewed generation changes data only. The
  * table declares one shared row because the whole member chain verifies identically on every
  * admitted artifact.</p>
+ *
+ * @param panelOwnerInternalName the panel owner internal name
+ * @param tableGetter the table getter
+ * @param outerField the outer field
+ * @param sourceSetGetter the source set getter
+ * @param sourcesGetter the sources getter
+ * @param enableGetter the enable getter
+ * @param enableSetter the enable setter
+ * @param identityGetter the identity getter
+ * @param checkpointMethod the checkpoint method
+ * @param commitMethod the commit method
+ * @param rollbackMethod the rollback method
  */
 public record PhysicsEditorHostProfile(
         String panelOwnerInternalName,
@@ -47,6 +59,21 @@ public record PhysicsEditorHostProfile(
     private static final CubismVersionAdapter<PhysicsEditorHostProfile> PROFILES =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, PhysicsEditorHostProfile::reviewed);
 
+    /**
+     * Creates a new {@code PhysicsEditorHostProfile} instance.
+     *
+     * @param panelOwnerInternalName the panel owner internal name
+     * @param tableGetter the table getter
+     * @param outerField the outer field
+     * @param sourceSetGetter the source set getter
+     * @param sourcesGetter the sources getter
+     * @param enableGetter the enable getter
+     * @param enableSetter the enable setter
+     * @param identityGetter the identity getter
+     * @param checkpointMethod the checkpoint method
+     * @param commitMethod the commit method
+     * @param rollbackMethod the rollback method
+     */
     public PhysicsEditorHostProfile {
         panelOwnerInternalName = Requirements.text(panelOwnerInternalName, "panelOwnerInternalName");
         tableGetter = Requirements.text(tableGetter, "tableGetter");

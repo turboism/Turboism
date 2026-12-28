@@ -14,7 +14,23 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Objects;
 
-/** One validated subscriber and its deterministic ordering metadata. */
+/**
+ * One validated subscriber and its deterministic ordering metadata.
+ *
+ * @param entrypoint the entrypoint
+ * @param method the method
+ * @param eventType the event type
+ * @param priority the priority
+ * @param threadAffinity the thread affinity
+ * @param entrypointOrdinal the entrypoint ordinal
+ * @param methodOrdinal the method ordinal
+ * @param canonicalSignature the canonical signature
+ * @param handler the handler
+ * @param explicitFailureBoundary the explicit failure boundary
+ * @param explicitNoFailureInterception whether explicit no failure interception is enabled
+ * @param customProviderId the custom provider id
+ * @param customEventId the custom event id
+ */
 public record EventSubscriberDescriptor(
         Object entrypoint,
         Method method,
@@ -29,6 +45,17 @@ public record EventSubscriberDescriptor(
         boolean explicitNoFailureInterception,
         String customProviderId,
         String customEventId) {
+    /**
+     * Creates a new {@code EventSubscriberDescriptor} instance.
+     *
+     * @param entrypoint the entrypoint
+     * @param method the method
+     * @param eventType the event type
+     * @param priority the priority
+     * @param entrypointOrdinal the entrypoint ordinal
+     * @param methodOrdinal the method ordinal
+     * @param canonicalSignature the canonical signature
+     */
     public EventSubscriberDescriptor(
             final Object entrypoint,
             final Method method,
@@ -127,6 +154,23 @@ public record EventSubscriberDescriptor(
                 null);
     }
 
+    /**
+     * Creates a new {@code EventSubscriberDescriptor} instance.
+     *
+     * @param entrypoint the entrypoint
+     * @param method the method
+     * @param eventType the event type
+     * @param priority the priority
+     * @param threadAffinity the thread affinity
+     * @param entrypointOrdinal the entrypoint ordinal
+     * @param methodOrdinal the method ordinal
+     * @param canonicalSignature the canonical signature
+     * @param handler the handler
+     * @param explicitFailureBoundary the explicit failure boundary
+     * @param explicitNoFailureInterception whether explicit no failure interception is enabled
+     * @param customProviderId the custom provider id
+     * @param customEventId the custom event id
+     */
     public EventSubscriberDescriptor {
         entrypoint = Objects.requireNonNull(entrypoint, "entrypoint");
         eventType = Objects.requireNonNull(eventType, "eventType");
@@ -373,7 +417,11 @@ public record EventSubscriberDescriptor(
         return customProviderId != null && customEventId != null;
     }
 
-    /** Returns the subscriber failure boundary declared on its bridge metadata, method, or entrypoint type. */
+    /**
+     * Returns the subscriber failure boundary declared on its bridge metadata, method, or entrypoint type.
+     *
+     * @return the failure boundary
+     */
     public String failureBoundary() {
         if (explicitFailureBoundary != null) {
             return explicitFailureBoundary;
@@ -390,7 +438,11 @@ public record EventSubscriberDescriptor(
                 : Requirements.text(typeBoundary.value(), "@FailureBoundary value");
     }
 
-    /** Returns whether centralized failure interception is disabled for this subscriber. */
+    /**
+     * Returns whether centralized failure interception is disabled for this subscriber.
+     *
+     * @return {@code true} if no failure interception succeeds
+     */
     public boolean noFailureInterception() {
         return explicitNoFailureInterception
                 || entrypoint.getClass().isAnnotationPresent(NoFailureInterception.class)
@@ -419,7 +471,12 @@ public record EventSubscriberDescriptor(
         return signature.substring(separator + 1, parameters);
     }
 
-    /** Invokes the subscriber under its entrypoint ClassLoader context. */
+    /**
+     * Invokes the subscriber under its entrypoint ClassLoader context.
+     *
+     * @param event the event
+     * @throws java.lang.Throwable if an error occurs
+     */
     public void invoke(final EventBus.TurboismEvent event) throws Throwable {
         final ClassLoader classLoader = entrypoint.getClass().getClassLoader();
         if (classLoader == null) {

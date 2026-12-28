@@ -25,13 +25,25 @@ public final class ParameterSyncStorage {
     private final Executor executor;
     private final Map<String, CompletableFuture<Void>> saveChains = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a new {@code ParameterSyncStorage} instance.
+     *
+     * @param storage the storage
+     * @param logger the logger
+     * @param executor the executor
+     */
     public ParameterSyncStorage(final PluginStorage storage, final PluginLogger logger, final Executor executor) {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.executor = Objects.requireNonNull(executor, "executor");
     }
 
-    /** Loads model settings asynchronously, using empty defaults for unreadable or unsupported data. */
+    /**
+     * Loads model settings asynchronously, using empty defaults for unreadable or unsupported data.
+     *
+     * @param modelGuid the model guid
+     * @return the load
+     */
     public CompletionStage<ParameterSyncData> load(final String modelGuid) {
         if (modelGuid == null || modelGuid.isBlank()) {
             return CompletableFuture.completedFuture(null);
@@ -75,7 +87,12 @@ public final class ParameterSyncStorage {
                 });
     }
 
-    /** Queues an asynchronous settings save, serializing writes for the same model. */
+    /**
+     * Queues an asynchronous settings save, serializing writes for the same model.
+     *
+     * @param data the data
+     * @return the save
+     */
     public CompletionStage<Boolean> save(final ParameterSyncData data) {
         if (data == null) {
             return CompletableFuture.completedFuture(false);

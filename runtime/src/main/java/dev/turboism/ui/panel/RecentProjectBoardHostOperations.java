@@ -48,6 +48,13 @@ public final class RecentProjectBoardHostOperations {
     private final ReplacingPanelRegistry boards = new ReplacingPanelRegistry();
     private final Map<PanelView.HostImageKind, Optional<BufferedImage>> hostImages = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a new {@code RecentProjectBoardHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param actionRouter the action router
+     * @param locale the locale
+     */
     public RecentProjectBoardHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiActionRouter actionRouter,

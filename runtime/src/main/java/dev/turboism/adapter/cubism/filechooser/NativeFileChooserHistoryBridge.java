@@ -29,6 +29,12 @@ public final class NativeFileChooserHistoryBridge {
     private final FileChooserHistoryService service;
     private final FileChooserHistoryHostProfile profile;
 
+    /**
+     * Creates a new {@code NativeFileChooserHistoryBridge} instance.
+     *
+     * @param service the service
+     * @param profile the profile
+     */
     public NativeFileChooserHistoryBridge(
             final FileChooserHistoryService service, final FileChooserHistoryHostProfile profile) {
         this.service = Objects.requireNonNull(service, "service");

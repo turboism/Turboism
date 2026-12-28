@@ -31,6 +31,15 @@ public final class NativeFormLookupBridge {
     /**
      * Detached observations of the auxiliary lookup cache, not a limit on native dense forms.
      * Each counter is atomic; concurrent rebuilds may advance between individual reads.
+     *
+     * @param formBudget the form budget
+     * @param indexBuilds the index builds
+     * @param indexedLookups the indexed lookups
+     * @param budgetFallbacks the budget fallbacks
+     * @param largestObservedBank the largest observed bank
+     * @param activeScopes the active scopes
+     * @param activeIndexEntries the active index entries
+     * @param peakIndexEntries the peak index entries
      */
     public record CacheStatistics(
             int formBudget,
@@ -42,7 +51,11 @@ public final class NativeFormLookupBridge {
             long activeIndexEntries,
             long peakIndexEntries) {}
 
-    /** Exposes the fixed budget and cache lifecycle without retaining host objects. */
+    /**
+     * Exposes the fixed budget and cache lifecycle without retaining host objects.
+     *
+     * @return the cache statistics
+     */
     public static CacheStatistics cacheStatistics() {
         return new CacheStatistics(
                 MAX_INDEXED_FORMS,
@@ -66,7 +79,11 @@ public final class NativeFormLookupBridge {
 
     private NativeFormLookupBridge() {}
 
-    /** Called before the native rebuild. The token also makes disable/reentrant calls balanced. */
+    /**
+     * Called before the native rebuild. The token also makes disable/reentrant calls balanced.
+     *
+     * @return the enter
+     */
     public static Object enter() {
         if (!NativeMeshInterpolationBridge.isEnabled()) return null;
         Scope scope = new Scope(CURRENT.get());
@@ -75,7 +92,11 @@ public final class NativeFormLookupBridge {
         return scope;
     }
 
-    /** Called by the transformed wrapper on both normal return and exception. */
+    /**
+     * Called by the transformed wrapper on both normal return and exception.
+     *
+     * @param token the token
+     */
     public static void exit(Object token) {
         if (token == null) return;
         Scope scope = (Scope) token;
@@ -92,12 +113,20 @@ public final class NativeFormLookupBridge {
         scope.indexEntries = 0;
     }
 
-    /** Number of per-rebuild indexes constructed, for installed-path verification. */
+    /**
+     * Number of per-rebuild indexes constructed, for installed-path verification.
+     *
+     * @return the index builds
+     */
     public static long indexBuilds() {
         return INDEX_BUILDS.get();
     }
 
-    /** Number of successful indexed lookups, including valid missing GUID results. */
+    /**
+     * Number of successful indexed lookups, including valid missing GUID results.
+     *
+     * @return the index lookups
+     */
     public static long indexLookups() {
         return INDEX_LOOKUPS.get();
     }
@@ -106,7 +135,14 @@ public final class NativeFormLookupBridge {
         return CURRENT.get() != null;
     }
 
-    /** Only called at the pinned local lookup after structure allocation has finished. */
+    /**
+     * Only called at the pinned local lookup after structure allocation has finished.
+     *
+     * @param source the source
+     * @param extension the extension
+     * @param guid the guid
+     * @return the find
+     */
     public static Object find(Object source, Object extension, Object guid) {
         Scope scope = CURRENT.get();
         if (!NativeMeshInterpolationBridge.isEnabled() || scope == null || scope.declined || extension == null)

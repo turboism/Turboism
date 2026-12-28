@@ -22,7 +22,13 @@ public final class GeneratedSubscriberCatalogLoader {
 
     private final EntrypointSubscriberCatalog fallback = new EntrypointSubscriberCatalog();
 
-    /** Loads a generated subscriber catalog, falling back to validated reflection when absent. */
+    /**
+     * Loads a generated subscriber catalog, falling back to validated reflection when absent.
+     *
+     * @param entrypoints the entrypoints
+     * @param pluginClassLoader the plugin class loader
+     * @return the inspect
+     */
     public List<EventSubscriberDescriptor> inspect(final List<?> entrypoints, final ClassLoader pluginClassLoader) {
         return inspect(entrypoints, pluginClassLoader, java.util.Set.of());
     }
@@ -32,6 +38,9 @@ public final class GeneratedSubscriberCatalogLoader {
      * artifact, the shared SDK, or one of the plugin's bound contract loaders.
      *
      * @param contractLoaders the session-bound contract loaders visible to this plugin
+     * @param entrypoints the entrypoints
+     * @param pluginClassLoader the plugin class loader
+     * @return the inspect
      */
     public List<EventSubscriberDescriptor> inspect(
             final List<?> entrypoints,

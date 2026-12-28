@@ -59,12 +59,23 @@ public final class GlbViewerLoader {
         return load(glb, cancelled, false);
     }
 
-    /** Loads standard glTF position Morph Targets as independent source controls, without external preprocessing. */
+    /**
+     * Loads standard glTF position Morph Targets as independent source controls, without external preprocessing.
+     *
+     * @param glb the glb
+     * @param cancelled the cancelled
+     * @return the load with source controls
+     */
     public static ViewerScene loadWithSourceControls(final byte[] glb, final BooleanSupplier cancelled) {
         return load(glb, cancelled, true);
     }
 
-    /** Routes rigs of any file size to the source-aware native importer. */
+    /**
+     * Routes rigs of any file size to the source-aware native importer.
+     *
+     * @param glb the glb
+     * @return {@code true} if requires native rig import succeeds
+     */
     public static boolean requiresNativeRigImport(byte[] glb) {
         if (glb == null || glb.length < 20 || glb.length > MAX_FILE_SIZE || getIntLE(glb, 0) != GLB_MAGIC) return false;
         int size = getIntLE(glb, 12);

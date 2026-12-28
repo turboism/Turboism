@@ -28,7 +28,12 @@ public final class NativeParameterAppearanceBridge {
         after(row, false);
     }
 
-    /** Records the boolean passed to the exact, verified native row selection method. */
+    /**
+     * Records the boolean passed to the exact, verified native row selection method.
+     *
+     * @param row the row
+     * @param selected whether selected is enabled
+     */
     @SuppressWarnings("ReferenceEquality") // Installation identity is the session revocation token.
     public static void afterParameterSelection(final Object row, final boolean selected) {
         final Installed installed = INSTALLED.get();
@@ -48,6 +53,8 @@ public final class NativeParameterAppearanceBridge {
      * Returns native sources of selected, attached parameter rows on the host thread.
      * Callers must additionally match source identity against the active model. No active
      * parameter is inferred from selection order. Uninstall discards the session's rows.
+     *
+     * @return the selected parameter sources
      */
     public static java.util.List<Object> selectedParameterSources() {
         final Installed installed = INSTALLED.get();
@@ -143,7 +150,11 @@ public final class NativeParameterAppearanceBridge {
     }
 
     // INSTALLED holds the live bridge; a different instance means the binding was revoked.
-    /** Replays exact host row widgets supplied by the verified palette-operation selector. */
+    /**
+     * Replays exact host row widgets supplied by the verified palette-operation selector.
+     *
+     * @param rows the rows
+     */
     // Reference equality compares installed bridge and host row component identities.
     @SuppressWarnings("ReferenceEquality")
     public static void replayExistingRows(final Iterable<?> rows) {
@@ -261,6 +272,27 @@ public final class NativeParameterAppearanceBridge {
             String cLabelOwner,
             String cLabelSwingMethod,
             ClassLoader hostClassLoader) {
+        /**
+         * Creates a new {@code Selectors} instance.
+         *
+         * @param singleRowOwner the single row owner
+         * @param doubleRowOwner the double row owner
+         * @param folderRowOwner the folder row owner
+         * @param parameterSourceMethod the parameter source method
+         * @param secondaryParameterSourceMethod the secondary parameter source method
+         * @param folderSourceMethod the folder source method
+         * @param parameterLabelField the parameter label field
+         * @param secondaryParameterLabelField the secondary parameter label field
+         * @param folderLabelMethod the folder label method
+         * @param parameterSourceOwner the parameter source owner
+         * @param folderSourceOwner the folder source owner
+         * @param parameterIdMethod the parameter id method
+         * @param folderIdMethod the folder id method
+         * @param idStringMethod the id string method
+         * @param cLabelOwner the c label owner
+         * @param cLabelSwingMethod the c label swing method
+         * @param hostClassLoader the host class loader
+         */
         public Selectors {
             for (String value : new String[] {
                 singleRowOwner,

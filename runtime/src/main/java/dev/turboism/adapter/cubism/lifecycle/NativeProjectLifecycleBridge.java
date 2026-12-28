@@ -34,6 +34,13 @@ public final class NativeProjectLifecycleBridge {
     private final ThreadLocal<Deque<FileInvocation>> files = ThreadLocal.withInitial(ArrayDeque::new);
     private final ThreadLocal<Deque<ExitFrame>> exits = ThreadLocal.withInitial(ArrayDeque::new);
 
+    /**
+     * Creates a new {@code NativeProjectLifecycleBridge} instance.
+     *
+     * @param projectFiles the project files
+     * @param editor the editor
+     * @param hostVersion the host version
+     */
     public NativeProjectLifecycleBridge(
             final ProjectFileLifecycleCoordinator projectFiles,
             final EditorLifecycleCoordinator editor,

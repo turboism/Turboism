@@ -23,9 +23,19 @@ public final class OutlineGeometry {
 
     private OutlineGeometry() {}
 
-    /** Flattened ring decomposition of one or more shapes. */
+    /**
+     * Flattened ring decomposition of one or more shapes.
+     *
+     * @param outerRings the outer rings
+     * @param holeRings the hole rings
+     * @param hasHoles whether has holes
+     */
     public record Rings(List<double[][]> outerRings, List<double[][]> holeRings, boolean hasHoles) {
-        /** This decomposition as an outline; hole rings are filled by construction. */
+        /**
+         * This decomposition as an outline; hole rings are filled by construction.
+         *
+         * @return the outline representation
+         */
         public TextureAtlasOutline toOutline() {
             return new TextureAtlasOutline(outerRings);
         }
@@ -38,6 +48,10 @@ public final class OutlineGeometry {
      * exactly; the union's winding rule then separates outer rings (positive
      * signed area) from hole rings (negative). Rings with fewer than three unique
      * vertices or near-zero area are discarded.</p>
+     *
+     * @param shapes the shapes
+     * @param flatness the flatness
+     * @return the decompose
      */
     public static Rings decompose(final List<? extends Shape> shapes, final double flatness) {
         if (shapes == null || shapes.isEmpty()) {
@@ -66,6 +80,10 @@ public final class OutlineGeometry {
      * by containment — a ring whose vertices all lie inside another ring is a
      * hole — which does not rely on {@code Area}'s winding output convention.
      * Returned rings are normalized to positive (counter-clockwise) signed area.
+     *
+     * @param area the area
+     * @param flatness the flatness
+     * @return the decompose area
      */
     public static Rings decomposeArea(final Area area, final double flatness) {
         final List<double[][]> raw = flatten(area, flatness);
@@ -121,12 +139,21 @@ public final class OutlineGeometry {
     /**
      * Returns rings with holes filled (outer rings only). The result is a
      * conservative over-approximation and must be flagged by the caller.
+     *
+     * @param rings the rings
+     * @return the fill holes
      */
     public static Rings fillHoles(final Rings rings) {
         return new Rings(rings.outerRings(), List.of(), rings.hasHoles());
     }
 
-    /** Flattens one shape into raw closed rings (no winding classification). */
+    /**
+     * Flattens one shape into raw closed rings (no winding classification).
+     *
+     * @param shape the shape
+     * @param flatness the flatness
+     * @return the flatten
+     */
     public static List<double[][]> flatten(final Shape shape, final double flatness) {
         final List<double[][]> rings = new ArrayList<>();
         final PathIterator it = shape.getPathIterator(null, flatness);
@@ -166,6 +193,9 @@ public final class OutlineGeometry {
      * nearest vertex pairs with zero-width bridges (each bridge edge is traversed
      * twice, once per direction). Concavity is preserved exactly; the bridge adds
      * no area. Deterministic for a fixed input order.
+     *
+     * @param rings the rings
+     * @return the stitch
      */
     public static double[][] stitch(final List<double[][]> rings) {
         if (rings.size() == 1) {
@@ -219,6 +249,10 @@ public final class OutlineGeometry {
      * Dilates a ring outward by {@code distance} (flat-cap, miter-join stroke
      * unioned with the fill) and returns the outer boundary ring. Conservative:
      * the result never under-approximates the true offset.
+     *
+     * @param ring the ring
+     * @param distance the distance
+     * @return the dilate
      */
     public static double[][] dilate(final double[][] ring, final double distance) {
         if (distance <= 0) {
@@ -244,7 +278,13 @@ public final class OutlineGeometry {
         return stitch(rings.outerRings());
     }
 
-    /** Ramer-Douglas-Peucker simplification preserving the ring's endpoints. */
+    /**
+     * Ramer-Douglas-Peucker simplification preserving the ring's endpoints.
+     *
+     * @param ring the ring
+     * @param epsilon the epsilon
+     * @return the simplify
+     */
     public static double[][] simplify(final double[][] ring, final double epsilon) {
         if (epsilon <= 0 || ring.length <= 4) {
             return ring;
@@ -305,7 +345,12 @@ public final class OutlineGeometry {
         return Math.abs(dy * p[0] - dx * p[1] + b[0] * a[1] - b[1] * a[0]) / len;
     }
 
-    /** Whether a ring is convex (no reflex vertex). */
+    /**
+     * Whether a ring is convex (no reflex vertex).
+     *
+     * @param ring the ring
+     * @return {@code true} if is convex
+     */
     public static boolean isConvex(final double[][] ring) {
         final int n = ring.length;
         double sign = 0;
@@ -329,6 +374,10 @@ public final class OutlineGeometry {
     /**
      * Whether a ring is within {@code tolerancePx} of an axis-aligned rectangle
      * (used by the AUTO backend to route near-rectangles to the rectangle path).
+     *
+     * @param ring the ring
+     * @param tolerancePx the tolerance px
+     * @return {@code true} if is near rect
      */
     public static boolean isNearRect(final double[][] ring, final double tolerancePx) {
         if (ring.length > 8 || !isConvex(ring)) {
@@ -387,7 +436,13 @@ public final class OutlineGeometry {
         return out;
     }
 
-    /** Transforms every vertex by a 2x3 affine matrix ({@code AffineTransform} order). */
+    /**
+     * Transforms every vertex by a 2x3 affine matrix ({@code AffineTransform} order).
+     *
+     * @param ring the ring
+     * @param m the m value
+     * @return the transform
+     */
     public static double[][] transform(final double[][] ring, final double[] m) {
         final double[][] out = new double[ring.length][];
         for (int i = 0; i < ring.length; i++) {
@@ -397,7 +452,15 @@ public final class OutlineGeometry {
         return out;
     }
 
-    /** Converts a placement transform {@code T(x,y)·R(deg)·S(s)} into matrix form. */
+    /**
+     * Converts a placement transform {@code T(x,y)·R(deg)·S(s)} into matrix form.
+     *
+     * @param x the x-coordinate
+     * @param y the y-coordinate
+     * @param angleDeg the angle deg
+     * @param scale the scale
+     * @return the placement matrix
+     */
     public static double[] placementMatrix(final double x, final double y, final double angleDeg, final double scale) {
         final AffineTransform at = new AffineTransform();
         at.translate(x, y);

@@ -126,6 +126,32 @@ public final class WarpDeformMath {
      * <p>Matches {@code bezier.d.b(...)} float arithmetic and Coons-like interior control projection order.</p>
      *
      * @return thread-local scratch array containing row-major XY corners `(row * (divX + 1) + col)`
+     * @param nwX the nw x
+     * @param nwY the nw y
+     * @param nwCeX the nw ce x
+     * @param nwCeY the nw ce y
+     * @param nwCsX the nw cs x
+     * @param nwCsY the nw cs y
+     * @param neX the ne x
+     * @param neY the ne y
+     * @param neCwX the ne cw x
+     * @param neCwY the ne cw y
+     * @param neCsX the ne cs x
+     * @param neCsY the ne cs y
+     * @param swX the sw x
+     * @param swY the sw y
+     * @param swCeX the sw ce x
+     * @param swCeY the sw ce y
+     * @param swCnX the sw cn x
+     * @param swCnY the sw cn y
+     * @param seX the se x
+     * @param seY the se y
+     * @param seCwX the se cw x
+     * @param seCwY the se cw y
+     * @param seCnX the se cn x
+     * @param seCnY the se cn y
+     * @param divX the div x
+     * @param divY the div y
      */
     public static float[] buildPatchCornerLattice(
             final float nwX,
@@ -756,6 +782,12 @@ public final class WarpDeformMath {
      * Evaluates a spline-interpolated warp grid matching {@code extension.a.f.a(float[], int, int, float, float)}.
      *
      * @return {@code true} when {@code out[0..1]} was written; {@code false} to fall back to host error checks
+     * @param points the points
+     * @param col the col
+     * @param row the row
+     * @param u the u-coordinate
+     * @param v the v-coordinate
+     * @param out the out
      */
     public static boolean evalBicubicGrid(
             final float[] points, final int col, final int row, final float u, final float v, final float[] out) {
@@ -832,6 +864,19 @@ public final class WarpDeformMath {
      *
      * <p>Writes transformed {@code [x, y]} pairs into {@code outPositions} and updated {@code [u, v]}
      * parameters into {@code outParams} in strict row-major order.</p>
+     *
+     * @param oldGridPts the old grid pts
+     * @param oldCol the old col
+     * @param oldRow the old row
+     * @param newGridPts the new grid pts
+     * @param newCol the new col
+     * @param newRow the new row
+     * @param prevParams the prev params
+     * @param wCol the w col
+     * @param wRow the w row
+     * @param deformedPoints the deformed points
+     * @param outParams the out params
+     * @param outPositions the out positions
      */
     public static void evaluateExtensionDragBatch(
             final float[] oldGridPts,

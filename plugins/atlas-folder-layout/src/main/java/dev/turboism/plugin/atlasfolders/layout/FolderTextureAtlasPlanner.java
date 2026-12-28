@@ -7,9 +7,13 @@ import java.util.*;
 public final class FolderTextureAtlasPlanner {
     /** A single item failed even on the largest page; distinguish size from packing failure. */
     public static final class ItemFitFailure extends IllegalArgumentException {
+        /** Item. */
         private final TextureAtlasLayoutItem item;
+        /** Max edge. */
         private final int maxEdge;
+        /** Margin. */
         private final int margin;
+        /** Padding. */
         private final int padding;
 
         private ItemFitFailure(TextureAtlasLayoutItem item, int maxEdge, int margin, int padding) {
@@ -22,14 +26,22 @@ public final class FolderTextureAtlasPlanner {
             this.padding = padding;
         }
 
-        /** Returns the localized message key for geometric overflow or algorithm failure. */
+        /**
+         * Returns the localized message key for geometric overflow or algorithm failure.
+         *
+         * @return the message key
+         */
         public String messageKey() {
             return extent(item, 0) + 2L * margin > maxEdge || extent(item, 1) + 2L * margin > maxEdge
                     ? "folders.itemTooLarge"
                     : "folders.itemPackingFailed";
         }
 
-        /** Returns source and effective dimensions, page limits and the outline-source message key. */
+        /**
+         * Returns source and effective dimensions, page limits and the outline-source message key.
+         *
+         * @return the message arguments
+         */
         public Object[] messageArguments() {
             return new Object[] {
                 item.textureId(),
@@ -44,8 +56,21 @@ public final class FolderTextureAtlasPlanner {
         }
     }
 
-    /** A detached folder in palette order; images belong directly to this node. */
+    /**
+     * A detached folder in palette order; images belong directly to this node.
+     *
+     * @param name the name
+     * @param images the images
+     * @param children the children
+     */
     public record Folder(String name, List<TextureAtlasLayoutItem> images, List<Folder> children) {
+        /**
+         * Creates a new {@code Folder} instance.
+         *
+         * @param name the name
+         * @param images the images
+         * @param children the children
+         */
         public Folder {
             Objects.requireNonNull(name, "name");
             images = List.copyOf(images);
@@ -56,16 +81,36 @@ public final class FolderTextureAtlasPlanner {
     private final TextureAtlasLayoutPlanner packer;
     private final boolean automaticSize;
 
+    /**
+     * Creates a new {@code FolderTextureAtlasPlanner} instance.
+     *
+     * @param packer the packer
+     */
     public FolderTextureAtlasPlanner(TextureAtlasLayoutPlanner packer) {
         this(packer, true);
     }
 
+    /**
+     * Creates a new {@code FolderTextureAtlasPlanner} instance.
+     *
+     * @param packer the packer
+     * @param automaticSize whether automatic size is enabled
+     */
     public FolderTextureAtlasPlanner(TextureAtlasLayoutPlanner packer, boolean automaticSize) {
         this.packer = Objects.requireNonNull(packer, "packer");
         this.automaticSize = automaticSize;
     }
 
-    /** The maximum edge is a power of two; each output page is sized independently. */
+    /**
+     * The maximum edge is a power of two; each output page is sized independently.
+     *
+     * @param root the root
+     * @param maxEdge the max edge
+     * @param maxPages the max pages
+     * @param margin the margin
+     * @param padding the padding
+     * @return the plan
+     */
     public TextureAtlasLayoutPlan plan(Folder root, int maxEdge, int maxPages, int margin, int padding) {
         if (maxEdge < 1 || maxEdge > 16384 || Integer.bitCount(maxEdge) != 1 || maxPages < 1) {
             throw new IllegalArgumentException("Invalid atlas budget.");

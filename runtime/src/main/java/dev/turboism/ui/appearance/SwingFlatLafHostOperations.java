@@ -293,6 +293,8 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
      * defaults are populated. All reads are EDT-dispatched (S1 pattern);
      * startup paths that must not touch {@code UIManager} while FlatLaf
      * installs poll this from a daemon thread.
+     *
+     * @return {@code true} if is host laf ready
      */
     public static boolean isHostLafReady() {
         return onEdt(() -> {

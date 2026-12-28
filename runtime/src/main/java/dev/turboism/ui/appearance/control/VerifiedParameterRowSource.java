@@ -15,6 +15,11 @@ public final class VerifiedParameterRowSource implements Supplier<Iterable<?>> {
     private static final String GROUP_LAYOUT = "cubism.editor-model.parameter-group-row.layout";
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new {@code VerifiedParameterRowSource} instance.
+     *
+     * @param resolver the resolver
+     */
     public VerifiedParameterRowSource(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }

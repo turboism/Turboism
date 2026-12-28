@@ -16,6 +16,15 @@ import java.util.Optional;
  * <p>All funnel owners, descriptors, and container constructor selectors are externalized in
  * {@code compatibility/cubism/verification-src/automesh.json} and statically verified against
  * every reviewed Cubism Editor jar.</p>
+ *
+ * @param hostVersion the host version
+ * @param modelingFunnelOwner the modeling funnel owner
+ * @param modelingFunnel the modeling funnel
+ * @param meshEditorFunnelOwner the mesh editor funnel owner
+ * @param meshEditorFunnel the mesh editor funnel
+ * @param modelingDialogPanelConstructor the modeling dialog panel constructor
+ * @param modelingPopupDialogConstructor the modeling popup dialog constructor
+ * @param meshEditorPopupDialogConstructor the mesh editor popup dialog constructor
  */
 public record AutoMeshHostProfile(
         String hostVersion,
@@ -54,6 +63,18 @@ public record AutoMeshHostProfile(
     public static final String MESH_EDITOR_POPUP_DIALOG_CONSTRUCTOR_ALIAS =
             "cubism.automesh.container.mesh-editor-popup-dialog.constructor";
 
+    /**
+     * Creates a new {@code AutoMeshHostProfile} instance.
+     *
+     * @param hostVersion the host version
+     * @param modelingFunnelOwner the modeling funnel owner
+     * @param modelingFunnel the modeling funnel
+     * @param meshEditorFunnelOwner the mesh editor funnel owner
+     * @param meshEditorFunnel the mesh editor funnel
+     * @param modelingDialogPanelConstructor the modeling dialog panel constructor
+     * @param modelingPopupDialogConstructor the modeling popup dialog constructor
+     * @param meshEditorPopupDialogConstructor the mesh editor popup dialog constructor
+     */
     public AutoMeshHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         modelingFunnelOwner = Objects.requireNonNull(modelingFunnelOwner, "modelingFunnelOwner");

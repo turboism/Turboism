@@ -45,13 +45,27 @@ public final class MirrorAxisImage {
         host.setOrderInLayer.invokeExact(renderer, order);
     }
 
-    /** Gets the sorting layer shared with the mirror axis lines. */
+    /**
+     * Gets the sorting layer shared with the mirror axis lines.
+     *
+     * @param loader the loader
+     * @return the sorting layer
+     * @throws java.lang.ReflectiveOperationException if an error occurs
+     */
     public static Object sortingLayer(ClassLoader loader) throws ReflectiveOperationException {
         return ReflectAccess.publicField(Class.forName(LAYER_ENUM_CLASS, false, loader), OVERLAY_LAYER_FIELD)
                 .get(null);
     }
 
-    /** Keeps the overlay fixed in component pixels while the camera moves. */
+    /**
+     * Keeps the overlay fixed in component pixels while the camera moves.
+     *
+     * @param graph the graph
+     * @param parent the parent
+     * @param x the x-coordinate
+     * @param y the y-coordinate
+     * @throws java.lang.Throwable if an error occurs
+     */
     public void show(Object graph, Object parent, float x, float y) throws Throwable {
         Object transform = host.getTransform.invokeExact(entity);
         Object pos = host.getPosition.invokeExact(transform);
@@ -85,7 +99,11 @@ public final class MirrorAxisImage {
         }
     }
 
-    /** Refreshes the host texture after the caller edits the image pixels. */
+    /**
+     * Refreshes the host texture after the caller edits the image pixels.
+     *
+     * @throws java.lang.Throwable if refreshing the host texture fails
+     */
     public void refreshTexture() throws Throwable {
         host.reinitTexture.invokeExact(texture);
     }
@@ -199,12 +217,26 @@ public final class MirrorAxisImage {
                     .asType(MethodType.methodType(void.class, Object.class, Object.class));
         }
 
-        /** Creates a native overlay that retains its texture across frames. */
+        /**
+         * Creates a native overlay that retains its texture across frames.
+         *
+         * @param name the name
+         * @param image the image
+         * @param layer the layer
+         * @param order the order
+         * @return the create
+         * @throws java.lang.Throwable if an error occurs
+         */
         public MirrorAxisImage create(String name, BufferedImage image, Object layer, int order) throws Throwable {
             return new MirrorAxisImage(this, name, image, layer, order);
         }
 
-        /** Returns null on hosts that lack the native image API. */
+        /**
+         * Returns null on hosts that lack the native image API.
+         *
+         * @param loader the loader
+         * @return the try resolve
+         */
         public static Host tryResolve(ClassLoader loader) {
             try {
                 return new Host(loader);

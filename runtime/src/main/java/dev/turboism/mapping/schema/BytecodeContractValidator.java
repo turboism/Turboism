@@ -79,6 +79,7 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
 
     private final Set<String> allowedAllWildcardKeys;
 
+    /** Creates a new {@code BytecodeContractValidator} instance. */
     public BytecodeContractValidator() {
         this(loadBundledAllowedWildcardKeys());
     }

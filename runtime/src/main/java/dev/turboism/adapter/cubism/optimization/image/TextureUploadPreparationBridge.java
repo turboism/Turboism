@@ -23,12 +23,20 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
 
     private static volatile boolean configuredDefault;
 
-    /** Sets the startup-configured default when the diagnostic system property is absent. */
+    /**
+     * Sets the startup-configured default when the diagnostic system property is absent.
+     *
+     * @param enabled whether enabled is enabled
+     */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
     }
 
-    /** True when enabled by diagnostic property or global startup configuration. */
+    /**
+     * True when enabled by diagnostic property or global startup configuration.
+     *
+     * @return {@code true} if enabled by preference succeeds
+     */
     public static boolean enabledByPreference() {
         final String value = System.getProperty(ENABLE_PROPERTY);
         return value == null ? configuredDefault : Boolean.parseBoolean(value);
@@ -49,7 +57,12 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
 
     private Properties installedProperties;
 
-    /** Binds the exact profile class attested by the bootstrap installer, without initializing a GL context. */
+    /**
+     * Binds the exact profile class attested by the bootstrap installer, without initializing a GL context.
+     *
+     * @param profileClass the profile class
+     * @throws java.lang.ReflectiveOperationException if an error occurs
+     */
     public TextureUploadPreparationBridge(Class<?> profileClass) throws ReflectiveOperationException {
         if (!profileClass.getName().equals("com.jogamp.opengl.GLProfile"))
             throw new IllegalArgumentException("unattested profile class");
@@ -57,7 +70,11 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
         desktopProfile = ReflectAccess.publicMethod(profileClass, "isGL2GL3");
     }
 
-    /** Rejects occupied callback slots; installation lifetime belongs to bootstrap. */
+    /**
+     * Rejects occupied callback slots; installation lifetime belongs to bootstrap.
+     *
+     * @return the install
+     */
     public synchronized Registration install() {
         if (active.get()) throw new IllegalStateException("texture preparation already installed");
         Properties properties = HostSlotRegistry.backingProperties();
@@ -105,7 +122,11 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
         }
     }
 
-    /** Cumulative preparation work only: no GPU time, frame rate or retained-image accounting. */
+    /**
+     * Cumulative preparation work only: no GPU time, frame rate or retained-image accounting.
+     *
+     * @return the snapshot
+     */
     public Map<String, Long> snapshot() {
         return Map.of(
                 "active",

@@ -123,17 +123,29 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
         this.artMeshAlphaCompMethod = target.artMeshAlphaCompMethod();
     }
 
-    /** Returns the latest fail-closed rejection reason, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection reason, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of distinct reviewed host classes rewritten so far. */
+    /**
+     * Returns the number of distinct reviewed host classes rewritten so far.
+     *
+     * @return the matches
+     */
     public int matches() {
         return transformedOwners.size();
     }
 
-    /** Returns the total number of instrumented sites across rewritten classes. */
+    /**
+     * Returns the total number of instrumented sites across rewritten classes.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }

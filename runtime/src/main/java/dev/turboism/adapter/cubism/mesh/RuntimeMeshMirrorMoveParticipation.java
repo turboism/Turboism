@@ -8,7 +8,11 @@ public final class RuntimeMeshMirrorMoveParticipation {
 
     private final AtomicInteger participants = new AtomicInteger();
 
-    /** Counts one plugin movement policy; closing the handle releases the registration. */
+    /**
+     * Counts one plugin movement policy; closing the handle releases the registration.
+     *
+     * @return the participate
+     */
     public Registration participate() {
         participants.incrementAndGet();
         return new Registration() {

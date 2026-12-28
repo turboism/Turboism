@@ -29,6 +29,15 @@ public enum SyncMode {
 
     /**
      * Calculates the target value given the source value and the bounds of both parameters.
+     *
+     * @param sourceValue the source value
+     * @param srcMin the src min
+     * @param srcMax the src max
+     * @param tgtMin the tgt min
+     * @param tgtMax the tgt max
+     * @param ratio the ratio
+     * @param offset the offset
+     * @return the compute target
      */
     public float computeTarget(
             final float sourceValue,
@@ -55,6 +64,15 @@ public enum SyncMode {
     /**
      * Calculates the reverse source value given the target value and the bounds of both parameters.
      * Used for bidirectional synchronization.
+     *
+     * @param targetValue the target value
+     * @param srcMin the src min
+     * @param srcMax the src max
+     * @param tgtMin the tgt min
+     * @param tgtMax the tgt max
+     * @param ratio the ratio
+     * @param offset the offset
+     * @return the compute source
      */
     public float computeSource(
             final float targetValue,

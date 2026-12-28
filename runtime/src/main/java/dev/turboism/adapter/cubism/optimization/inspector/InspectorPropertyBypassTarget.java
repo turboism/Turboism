@@ -21,6 +21,8 @@ import java.util.Optional;
  * <p>The setter wrappers exist only on the generations whose inspector exposes the composition
  * property, so the reviewed {@code target-classes/inspector-property-bypass} table states per
  * version which classes the hook reads and whether every seam is present.</p>
+ *
+ * @param version the version
  */
 public record InspectorPropertyBypassTarget(String version) {
 
@@ -72,15 +74,32 @@ public record InspectorPropertyBypassTarget(String version) {
     public static final String ALIAS_COLOR_OWNER =
             "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting";
 
-    /** One reviewed setter method whose single full-rebuild call may be bypassed. */
+    /**
+     * One reviewed setter method whose single full-rebuild call may be bypassed.
+     *
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     */
     public record Seam(String owner, String method, String descriptor) {
+        /**
+         * Creates a new {@code Seam} instance.
+         *
+         * @param owner the owner
+         * @param method the method
+         * @param descriptor the descriptor
+         */
         public Seam {
             owner = Requirements.text(owner, "owner");
             method = Requirements.text(method, "method");
             descriptor = Requirements.text(descriptor, "descriptor");
         }
 
-        /** Binary name used by {@link Class#forName(String, boolean, ClassLoader)}. */
+        /**
+         * Binary name used by {@link Class#forName(String, boolean, ClassLoader)}.
+         *
+         * @return the binary name
+         */
         public String binaryName() {
             return owner.replace('/', '.');
         }
@@ -95,6 +114,11 @@ public record InspectorPropertyBypassTarget(String version) {
             new Seam(PARTS_COLOR_OWNER, "setColorComposition", COLOR_DESCRIPTOR),
             new Seam(ALIAS_COLOR_OWNER, "setColorComposition", COLOR_DESCRIPTOR));
 
+    /**
+     * Creates a new {@code InspectorPropertyBypassTarget} instance.
+     *
+     * @param version the version
+     */
     public InspectorPropertyBypassTarget {
         version = Requirements.text(version, "version").strip();
         if (version.isEmpty()) {

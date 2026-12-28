@@ -14,11 +14,20 @@ import java.util.Objects;
  */
 public record AutoMeshWriteLayout(ArtMeshGeometry geometry) {
 
+    /**
+     * Creates a new {@code AutoMeshWriteLayout} instance.
+     *
+     * @param geometry the geometry
+     */
     public AutoMeshWriteLayout {
         geometry = Objects.requireNonNull(geometry, "geometry");
     }
 
-    /** @return a layout carrying {@code geometry} */
+    /**
+     * @return a layout carrying {@code geometry}
+     *
+     * @param geometry the geometry
+     */
     public static AutoMeshWriteLayout of(final ArtMeshGeometry geometry) {
         return new AutoMeshWriteLayout(geometry);
     }

@@ -449,6 +449,7 @@ public final class ModelImportPlugin implements TurboismPlugin {
 
     private Ui ui;
 
+    /** Creates a new {@code ModelImportPlugin} instance. */
     public ModelImportPlugin() {
         this(null);
     }

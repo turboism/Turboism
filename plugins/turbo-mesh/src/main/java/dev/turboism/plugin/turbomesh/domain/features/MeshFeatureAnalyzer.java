@@ -13,10 +13,28 @@ import java.util.List;
  */
 public final class MeshFeatureAnalyzer {
 
-    /** One protected boundary corner: ring index, ring vertex index, position, sharpest scale. */
+    /**
+     * One protected boundary corner: ring index, ring vertex index, position, sharpest scale.
+     *
+     * @param ring the ring
+     * @param vertex the vertex
+     * @param at the at
+     * @param turn the turn
+     * @param scale the scale
+     */
     public record Corner(int ring, int vertex, Point2 at, double turn, int scale) {}
 
-    /** Complete analysis snapshot for one mask. Arrays are cell-indexed ({@code y * width + x}). */
+    /**
+     * Complete analysis snapshot for one mask. Arrays are cell-indexed ({@code y * width + x}).
+     *
+     * @param mask the mask
+     * @param density the density
+     * @param direction the direction
+     * @param coherence the coherence
+     * @param textureEdge the texture edge
+     * @param cornerDistanceCells the corner distance cells
+     * @param corners the corners
+     */
     public record Analysis(
             DomainMask mask,
             float[] density,
@@ -26,7 +44,12 @@ public final class MeshFeatureAnalyzer {
             float[] cornerDistanceCells,
             List<List<Corner>> corners) {
 
-        /** Local material width in UV units: twice the distance to the nearest empty cell. */
+        /**
+         * Local material width in UV units: twice the distance to the nearest empty cell.
+         *
+         * @param cell the cell
+         * @return the width at cell
+         */
         public double widthAtCell(final int cell) {
             return 2.0 * mask.distanceTransform()[cell] * mask.cellUv();
         }
@@ -37,6 +60,11 @@ public final class MeshFeatureAnalyzer {
     /**
      * Runs the full analysis. {@code rings} are the closed boundary polylines (not repeating the
      * first vertex) of the shape being placed.
+     *
+     * @param mask the mask
+     * @param rings the rings
+     * @param options the options
+     * @return the analyze
      */
     public static Analysis analyze(
             final DomainMask mask, final List<List<Point2>> rings, final FeatureOptions options) {
@@ -350,19 +378,42 @@ public final class MeshFeatureAnalyzer {
         return lut;
     }
 
-    /** Converts normalized sRGB channels to D65 CIELAB in a new array. */
+    /**
+     * Converts normalized sRGB channels to D65 CIELAB in a new array.
+     *
+     * @param r the r value
+     * @param g the g value
+     * @param b the b value
+     * @return the srgb to lab
+     */
     public static float[] srgbToLab(final float r, final float g, final float b) {
         final float[] out = new float[3];
         srgbToLab(r, g, b, out, 0);
         return out;
     }
 
-    /** Writes D65 CIELAB coordinates for normalized sRGB channels without allocating. */
+    /**
+     * Writes D65 CIELAB coordinates for normalized sRGB channels without allocating.
+     *
+     * @param r the r value
+     * @param g the g value
+     * @param b the b value
+     * @param out the out
+     * @param offset the offset
+     */
     public static void srgbToLab(final float r, final float g, final float b, final float[] out, final int offset) {
         linearRgbToLab(linearize(r), linearize(g), linearize(b), out, offset);
     }
 
-    /** Writes D65 CIELAB coordinates for 8-bit sRGB channels using the precomputed LUT. */
+    /**
+     * Writes D65 CIELAB coordinates for 8-bit sRGB channels using the precomputed LUT.
+     *
+     * @param r8 the r8
+     * @param g8 the g8
+     * @param b8 the b8
+     * @param out the out
+     * @param offset the offset
+     */
     public static void srgb8ToLab(final int r8, final int g8, final int b8, final float[] out, final int offset) {
         linearRgbToLab(SRGB_LINEAR_LUT[r8 & 0xFF], SRGB_LINEAR_LUT[g8 & 0xFF], SRGB_LINEAR_LUT[b8 & 0xFF], out, offset);
     }

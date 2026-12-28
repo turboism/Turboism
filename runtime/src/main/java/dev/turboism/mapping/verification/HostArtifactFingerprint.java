@@ -7,9 +7,22 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Exact-version, hash-anchored identity for a local host artifact. */
+/**
+ * Exact-version, hash-anchored identity for a local host artifact.
+ *
+ * @param cubismVersion the cubism version
+ * @param size the size
+ * @param sha256 the sha256
+ */
 public record HostArtifactFingerprint(String cubismVersion, long size, String sha256) {
 
+    /**
+     * Creates a new {@code HostArtifactFingerprint} instance.
+     *
+     * @param cubismVersion the cubism version
+     * @param size the size
+     * @param sha256 the sha256
+     */
     public HostArtifactFingerprint {
         cubismVersion = Requirements.text(cubismVersion, "cubismVersion");
         if (size < 0) {

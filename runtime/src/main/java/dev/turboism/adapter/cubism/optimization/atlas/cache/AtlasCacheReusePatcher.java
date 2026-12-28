@@ -60,7 +60,11 @@ public final class AtlasCacheReusePatcher {
 
     private AtlasCacheReusePatcher() {}
 
-    /** Reports whether {@link #patch(byte[])} has rewritten {@code CTextureAtlas.updateTexture}. */
+    /**
+     * Reports whether {@link #patch(byte[])} has rewritten {@code CTextureAtlas.updateTexture}.
+     *
+     * @return {@code true} if is patched
+     */
     public static boolean isPatched() {
         return patched;
     }
@@ -72,12 +76,20 @@ public final class AtlasCacheReusePatcher {
         }
     }
 
-    /** Anchors observed in the target method, for diagnostics. */
+    /**
+     * Anchors observed in the target method, for diagnostics.
+     *
+     * @param counts the counts
+     */
     public record Anchors(Map<String, Integer> counts) {}
 
     /**
      * Returns the patched class bytes, or throws {@link NotApplicable} when the target
      * method does not match the reviewed shape.
+     *
+     * @param original the original
+     * @return the patch
+     * @throws dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReusePatcher.NotApplicable if an error occurs
      */
     public static byte[] patch(final byte[] original) throws NotApplicable {
         final ClassReader reader = HostClassWriters.newClassReader(original);
@@ -90,7 +102,12 @@ public final class AtlasCacheReusePatcher {
         return rewritten;
     }
 
-    /** Runs only the shape gate; the counts are returned for diagnostics. */
+    /**
+     * Runs only the shape gate; the counts are returned for diagnostics.
+     *
+     * @param original the original
+     * @return the inspect
+     */
     public static Anchors inspect(final byte[] original) {
         return new Anchors(scan(HostClassWriters.newClassReader(original)));
     }

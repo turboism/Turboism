@@ -5,13 +5,28 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 
-/** Internal result of one optional native history decoder attempt. */
+/**
+ * Internal result of one optional native history decoder attempt.
+ *
+ * @param outcome the outcome
+ * @param detail the detail
+ * @param diagnosticId the diagnostic id
+ * @param observedNativeGroupCount the observed native group count
+ */
 public record NativeHistoryDecodeResult(
         Outcome outcome,
         Optional<HistoryEntryDetail> detail,
         String diagnosticId,
         OptionalInt observedNativeGroupCount) {
 
+    /**
+     * Creates a new {@code NativeHistoryDecodeResult} instance.
+     *
+     * @param outcome the outcome
+     * @param detail the detail
+     * @param diagnosticId the diagnostic id
+     * @param observedNativeGroupCount the observed native group count
+     */
     public NativeHistoryDecodeResult {
         outcome = Objects.requireNonNull(outcome, "outcome");
         detail = Objects.requireNonNull(detail, "detail");

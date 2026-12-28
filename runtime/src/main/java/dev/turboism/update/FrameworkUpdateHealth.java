@@ -10,7 +10,12 @@ import java.util.function.Consumer;
 public final class FrameworkUpdateHealth {
     private FrameworkUpdateHealth() {}
 
-    /** Fixed installer-owned transaction location; callers must not accept it from a remote manifest. */
+    /**
+     * Fixed installer-owned transaction location; callers must not accept it from a remote manifest.
+     *
+     * @param home the home
+     * @return the work directory
+     */
     public static Path workDirectory(final Path home) {
         return home.toAbsolutePath().normalize().resolve("state/runtime/update/helper");
     }
@@ -20,6 +25,11 @@ public final class FrameworkUpdateHealth {
      * framework byte is loaded): on failure the caller aborts framework startup (fail closed) rather than loading
      * framework code a helper may replace. Never invoked by startup health or shutdown; {@code USING} entries are
      * only ever removed under the transaction lock, and only once the owning process has provably exited.
+     *
+     * @param home the home
+     * @param token the token
+     * @throws IOException if an error occurs
+     * @throws InterruptedException if an error occurs
      */
     public static void confirmRuntimeUsing(final Path home, final String token)
             throws IOException, InterruptedException {
@@ -69,7 +79,12 @@ public final class FrameworkUpdateHealth {
                 + (cause.getMessage() == null || cause.getMessage().isBlank() ? "" : ": " + cause.getMessage());
     }
 
-    /** Invoke on the startup worker only after host, shell and plugin initialization have completed. */
+    /**
+     * Invoke on the startup worker only after host, shell and plugin initialization have completed.
+     *
+     * @param home the home
+     * @param diagnostic the diagnostic
+     */
     public static void startupSucceeded(final Path home, final Consumer<String> diagnostic) {
         try {
             if (javax.swing.SwingUtilities.isEventDispatchThread()) {

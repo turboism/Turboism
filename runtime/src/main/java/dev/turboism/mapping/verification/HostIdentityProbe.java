@@ -17,6 +17,13 @@ import java.util.Optional;
  */
 public record HostIdentityProbe(Status status, Optional<CubismHostIdentity> identity, String detail) {
 
+    /**
+     * Creates a new {@code HostIdentityProbe} instance.
+     *
+     * @param status the status
+     * @param identity the identity
+     * @param detail the detail
+     */
     public HostIdentityProbe {
         status = Objects.requireNonNull(status, "status");
         identity = Objects.requireNonNull(identity, "identity");

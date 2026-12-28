@@ -12,7 +12,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/** Early immutable subset of the global runtime configuration needed during premain. */
+/**
+ * Early immutable subset of the global runtime configuration needed during premain.
+ *
+ * @param safeMode whether safe mode is enabled
+ * @param requestedSkipStartupUpdateCheck whether requested skip startup update check is enabled
+ * @param requestedSkipStartupSplash whether requested skip startup splash is enabled
+ * @param requestedSkipStartupInformation whether requested skip startup information is enabled
+ * @param skipStartupUpdateCheck whether skip startup update check is enabled
+ * @param skipStartupSplash whether skip startup splash is enabled
+ * @param skipStartupInformation whether skip startup information is enabled
+ * @param disabledHookIds the disabled hook ids
+ */
 public record RuntimeStartupConfig(
         boolean safeMode,
         boolean requestedSkipStartupUpdateCheck,
@@ -23,10 +34,30 @@ public record RuntimeStartupConfig(
         boolean skipStartupInformation,
         Set<String> disabledHookIds) {
 
+    /**
+     * Creates a new {@code RuntimeStartupConfig} instance.
+     *
+     * @param safeMode whether safe mode is enabled
+     * @param requestedSkipStartupUpdateCheck whether requested skip startup update check is enabled
+     * @param requestedSkipStartupSplash whether requested skip startup splash is enabled
+     * @param requestedSkipStartupInformation whether requested skip startup information is enabled
+     * @param skipStartupUpdateCheck whether skip startup update check is enabled
+     * @param skipStartupSplash whether skip startup splash is enabled
+     * @param skipStartupInformation whether skip startup information is enabled
+     * @param disabledHookIds the disabled hook ids
+     */
     public RuntimeStartupConfig {
         disabledHookIds = Set.copyOf(Objects.requireNonNull(disabledHookIds, "disabledHookIds"));
     }
 
+    /**
+     * Creates a new {@code RuntimeStartupConfig} instance.
+     *
+     * @param safeMode whether safe mode is enabled
+     * @param skipStartupUpdateCheck whether skip startup update check is enabled
+     * @param skipStartupSplash whether skip startup splash is enabled
+     * @param skipStartupInformation whether skip startup information is enabled
+     */
     public RuntimeStartupConfig(
             final boolean safeMode,
             final boolean skipStartupUpdateCheck,

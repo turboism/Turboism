@@ -254,7 +254,18 @@ public final class BytecodeContractTable {
         return buffer.toString();
     }
 
-    /** One parsed, verified {@code turboism.bytecode.contract} v1 document. */
+    /**
+     * One parsed, verified {@code turboism.bytecode.contract} v1 document.
+     *
+     * @param contractId the contract id
+     * @param schemaVersion the schema version
+     * @param status the status
+     * @param cubismVersion the cubism version
+     * @param supportedSince the supported since
+     * @param supportedRange the supported range
+     * @param methods the methods
+     * @param metadata the metadata
+     */
     public record BytecodeContract(
             String contractId,
             int schemaVersion,
@@ -265,6 +276,18 @@ public final class BytecodeContractTable {
             Map<String, MethodContract> methods,
             Map<String, String> metadata) {
 
+        /**
+         * Creates a new {@code BytecodeContract} instance.
+         *
+         * @param contractId the contract id
+         * @param schemaVersion the schema version
+         * @param status the status
+         * @param cubismVersion the cubism version
+         * @param supportedSince the supported since
+         * @param supportedRange the supported range
+         * @param methods the methods
+         * @param metadata the metadata
+         */
         public BytecodeContract {
             Objects.requireNonNull(contractId, "contractId");
             Objects.requireNonNull(status, "status");
@@ -284,7 +307,12 @@ public final class BytecodeContractTable {
             return matchesBoundaries(version, supportedSince, supportedRange);
         }
 
-        /** Returns the base method contract for {@code methodKey}, failing closed if absent. */
+        /**
+         * Returns the base method contract for {@code methodKey}, failing closed if absent.
+         *
+         * @param methodKey the method key
+         * @return the method
+         */
         public MethodContract method(final String methodKey) {
             Objects.requireNonNull(methodKey, "methodKey");
             final MethodContract entry = methods.get(methodKey);
@@ -295,20 +323,41 @@ public final class BytecodeContractTable {
             return entry;
         }
 
-        /** Returns the version-resolved method contract for {@code methodKey}. */
+        /**
+         * Returns the version-resolved method contract for {@code methodKey}.
+         *
+         * @param methodKey the method key
+         * @param version the version
+         * @return the method
+         */
         public MethodContract method(final String methodKey, final String version) {
             final MethodContract base = method(methodKey);
             return version == null ? base : base.forVersion(version);
         }
     }
 
-    /** Scratch local-variable allocation budget and optional named slot groups. */
+    /**
+     * Scratch local-variable allocation budget and optional named slot groups.
+     *
+     * @param budget the budget
+     * @param safetyMargin the safety margin
+     * @param names the names
+     * @param slotGroups the slot groups
+     */
     public record ScratchSlotSpec(
             int budget, int safetyMargin, List<String> names, Map<String, List<Integer>> slotGroups) {
 
         /** Empty scratch specification for methods requiring zero injected locals. */
         public static final ScratchSlotSpec EMPTY = new ScratchSlotSpec(0, 0, List.of(), Map.of());
 
+        /**
+         * Creates a new {@code ScratchSlotSpec} instance.
+         *
+         * @param budget the budget
+         * @param safetyMargin the safety margin
+         * @param names the names
+         * @param slotGroups the slot groups
+         */
         public ScratchSlotSpec {
             if (budget < 0) {
                 throw new IllegalArgumentException("scratch budget must be non-negative: " + budget);
@@ -325,7 +374,12 @@ public final class BytecodeContractTable {
             slotGroups = Collections.unmodifiableMap(copy);
         }
 
-        /** Returns a defensive {@code int[]} copy of the named relative scratch-slot group. */
+        /**
+         * Returns a defensive {@code int[]} copy of the named relative scratch-slot group.
+         *
+         * @param groupName the group name
+         * @return the slot group
+         */
         public int[] slotGroup(final String groupName) {
             Objects.requireNonNull(groupName, "groupName");
             final List<Integer> values = slotGroups.get(groupName);
@@ -340,7 +394,13 @@ public final class BytecodeContractTable {
         }
     }
 
-    /** One referenced host field verified alongside a bytecode method contract. */
+    /**
+     * One referenced host field verified alongside a bytecode method contract.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record FieldReference(String owner, String name, String descriptor) {
         /**
          * Validates that owner, name, and descriptor are non-null.
@@ -356,7 +416,13 @@ public final class BytecodeContractTable {
         }
     }
 
-    /** One referenced host callee verified alongside a bytecode method contract. */
+    /**
+     * One referenced host callee verified alongside a bytecode method contract.
+     *
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     */
     public record CalleeReference(String owner, String method, String descriptor) {
         /**
          * Validates that owner, method, and descriptor are non-null.
@@ -372,7 +438,20 @@ public final class BytecodeContractTable {
         }
     }
 
-    /** Per-version partial override of a method contract. */
+    /**
+     * Per-version partial override of a method contract.
+     *
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     * @param requiredAccess the required access
+     * @param forbiddenAccess the forbidden access
+     * @param referencedFields the referenced fields
+     * @param referencedCallees the referenced callees
+     * @param hostSlots the host slots
+     * @param scratchSlots the scratch slots
+     * @param expectedShape the expected shape
+     */
     public record MethodOverride(
             String owner,
             String method,
@@ -385,6 +464,20 @@ public final class BytecodeContractTable {
             ScratchSlotSpec scratchSlots,
             List<String> expectedShape) {
 
+        /**
+         * Creates a new {@code MethodOverride} instance.
+         *
+         * @param owner the owner
+         * @param method the method
+         * @param descriptor the descriptor
+         * @param requiredAccess the required access
+         * @param forbiddenAccess the forbidden access
+         * @param referencedFields the referenced fields
+         * @param referencedCallees the referenced callees
+         * @param hostSlots the host slots
+         * @param scratchSlots the scratch slots
+         * @param expectedShape the expected shape
+         */
         public MethodOverride {
             requiredAccess =
                     requiredAccess == null ? null : Collections.unmodifiableSet(new LinkedHashSet<>(requiredAccess));
@@ -417,7 +510,25 @@ public final class BytecodeContractTable {
         }
     }
 
-    /** One method entry inside a versioned bytecode contract. */
+    /**
+     * One method entry inside a versioned bytecode contract.
+     *
+     * @param id the id
+     * @param owner the owner
+     * @param method the method
+     * @param descriptor the descriptor
+     * @param supportedSince the supported since
+     * @param supportedRange the supported range
+     * @param requiredAccess the required access
+     * @param forbiddenAccess the forbidden access
+     * @param referencedFields the referenced fields
+     * @param referencedCallees the referenced callees
+     * @param hostSlots the host slots
+     * @param scratchSlots the scratch slots
+     * @param expectedShape the expected shape
+     * @param overrides the overrides
+     * @param unsupportedVersions the unsupported versions
+     */
     public record MethodContract(
             String id,
             String owner,
@@ -435,6 +546,25 @@ public final class BytecodeContractTable {
             Map<String, MethodOverride> overrides,
             Set<String> unsupportedVersions) {
 
+        /**
+         * Creates a new {@code MethodContract} instance.
+         *
+         * @param id the id
+         * @param owner the owner
+         * @param method the method
+         * @param descriptor the descriptor
+         * @param supportedSince the supported since
+         * @param supportedRange the supported range
+         * @param requiredAccess the required access
+         * @param forbiddenAccess the forbidden access
+         * @param referencedFields the referenced fields
+         * @param referencedCallees the referenced callees
+         * @param hostSlots the host slots
+         * @param scratchSlots the scratch slots
+         * @param expectedShape the expected shape
+         * @param overrides the overrides
+         * @param unsupportedVersions the unsupported versions
+         */
         public MethodContract {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(method, "method");
@@ -532,7 +662,12 @@ public final class BytecodeContractTable {
             return true;
         }
 
-        /** Returns the declared host local-variable slot index for {@code slotName}, failing closed if absent. */
+        /**
+         * Returns the declared host local-variable slot index for {@code slotName}, failing closed if absent.
+         *
+         * @param slotName the slot name
+         * @return the host slot
+         */
         public int hostSlot(final String slotName) {
             Objects.requireNonNull(slotName, "slotName");
             final Integer slot = hostSlots.get(slotName);
@@ -543,12 +678,21 @@ public final class BytecodeContractTable {
             return slot;
         }
 
-        /** Returns whether this method contract declares an explicit expected instruction shape. */
+        /**
+         * Returns whether this method contract declares an explicit expected instruction shape.
+         *
+         * @return {@code true} if has expected shape
+         */
         public boolean hasExpectedShape() {
             return !expectedShape.isEmpty();
         }
 
-        /** Applies any version-specific override and expands host references, returning an immutable {@link MethodContract}. */
+        /**
+         * Applies any version-specific override and expands host references, returning an immutable {@link MethodContract}.
+         *
+         * @param version the version
+         * @return the for version
+         */
         public MethodContract forVersion(final String version) {
             return forVersion(version, DEFAULT_RESOLVER);
         }
@@ -619,7 +763,14 @@ public final class BytecodeContractTable {
                     unsupportedVersions);
         }
 
-        /** Returns whether this contract's owner/method/descriptor pattern admits the given target triple. */
+        /**
+         * Returns whether this contract's owner/method/descriptor pattern admits the given target triple.
+         *
+         * @param targetOwner the target owner
+         * @param targetMethod the target method
+         * @param targetDesc the target desc
+         * @return {@code true} if matches signature
+         */
         public boolean matchesSignature(final String targetOwner, final String targetMethod, final String targetDesc) {
             final boolean ownerOk = owner == null || WILDCARD.equals(owner) || owner.equals(targetOwner);
             final boolean methodOk = WILDCARD.equals(method) || method.equals(targetMethod);

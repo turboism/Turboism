@@ -19,7 +19,9 @@ public final class EdtDispatchException extends RuntimeException {
         INTERRUPTED
     }
 
+    /** Reason. */
     private final Reason reason;
+    /** Label. */
     private final String label;
 
     EdtDispatchException(final Reason reason, final String label, final String message) {

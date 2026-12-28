@@ -212,7 +212,12 @@ public final class MirrorGeometryMath {
         return new float[] {reflected.x() - meanX, reflected.y() - meanY};
     }
 
-    /** Returns an identity index map {@code [0, 1, ..., count - 1]}. */
+    /**
+     * Returns an identity index map {@code [0, 1, ..., count - 1]}.
+     *
+     * @param count the count
+     * @return the identity map
+     */
     public static int[] identityMap(final int count) {
         final int[] map = new int[Math.max(0, count)];
         for (int i = 0; i < map.length; i++) {
@@ -434,6 +439,20 @@ public final class MirrorGeometryMath {
     /**
      * Computes same-direction Rotation Deformer transform parameters by transferring origin and angle
      * deltas relative to frozen rest poses without mirroring direction.
+     *
+     * @param originX the origin x
+     * @param originY the origin y
+     * @param srcBaseOriginX the src base origin x
+     * @param srcBaseOriginY the src base origin y
+     * @param dstBaseOriginX the dst base origin x
+     * @param dstBaseOriginY the dst base origin y
+     * @param angle the angle
+     * @param srcBaseAngle the src base angle
+     * @param dstBaseAngle the dst base angle
+     * @param scale the scale
+     * @param reflectX whether reflect x is enabled
+     * @param reflectY whether reflect y is enabled
+     * @return the translate rotation
      */
     public static MirroredRotation translateRotation(
             final float originX,

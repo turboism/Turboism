@@ -44,6 +44,11 @@ public final class PreviewCacheIndex implements PreviewCache {
     private final Map<RecentFileId, AtomicReference<CompletionStage<Void>>> publications =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
+    /**
+     * Creates a new {@code PreviewCacheIndex} instance.
+     *
+     * @param storage the storage
+     */
     public PreviewCacheIndex(final PluginStorage storage) {
         this.storage = Objects.requireNonNull(storage, "storage");
     }
@@ -196,12 +201,22 @@ public final class PreviewCacheIndex implements PreviewCache {
         return stage.thenApply(Map::copyOf);
     }
 
-    /** Deterministic cache key for one recent-file id (SHA-256 of the id value). */
+    /**
+     * Deterministic cache key for one recent-file id (SHA-256 of the id value).
+     *
+     * @param recentFileIdValue the recent file id value
+     * @return the key
+     */
     public static String key(final String recentFileIdValue) {
         return dev.turboism.plugin.ioutils.PluginSha256.hex(recentFileIdValue);
     }
 
-    /** The relative cache path of the PNG for one recent-file id. */
+    /**
+     * The relative cache path of the PNG for one recent-file id.
+     *
+     * @param recentFileIdValue the recent file id value
+     * @return the image relative path
+     */
     public static String imageRelativePath(final String recentFileIdValue) {
         return "recent-preview/images/" + key(recentFileIdValue) + ".png";
     }
@@ -215,6 +230,7 @@ public final class PreviewCacheIndex implements PreviewCache {
      * without decoding pixel data.
      *
      * @return {@code ((long) width << 32) | (height & 0xFFFFFFFFL)} when valid, or {@code -1L} otherwise
+     * @param value the value
      */
     public static long parsePngDimensions(final byte[] value) {
         if (!isPng(value) || value.length < MIN_PNG_BYTES) {

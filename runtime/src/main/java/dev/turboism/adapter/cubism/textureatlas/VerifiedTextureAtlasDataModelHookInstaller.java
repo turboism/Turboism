@@ -14,7 +14,9 @@ import java.util.Set;
 /** Installs and owns the exact native texture-atlas editor data-model capture transformer. */
 public final class VerifiedTextureAtlasDataModelHookInstaller implements AutoCloseable {
 
+    /** Capability id. */
     public static final String CAPABILITY_ID = "cubism.texture-atlas.data-model-hook";
+
     static final String INIT_ALIAS = "cubism.texture-atlas.model-image-list.init";
     static final String DATA_MODEL_ALIAS = "cubism.texture-atlas.model-image-list.data-model";
 

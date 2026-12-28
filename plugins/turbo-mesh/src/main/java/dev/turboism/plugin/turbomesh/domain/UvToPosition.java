@@ -75,6 +75,11 @@ public final class UvToPosition {
     /**
      * Builds a UV→position mapper: least-squares affine fit, then per-triangle barycentric
      * correction for UVs that fall outside the affine's reliable region.
+     *
+     * @param uvs the uvs
+     * @param positions the positions
+     * @param indices the indices
+     * @return the resulting uv to position
      */
     public static UvToPosition of(final List<Point2> uvs, final List<Point2> positions, final List<Integer> indices) {
         final UvAffine affine = UvAffine.fit(uvs, positions);
@@ -277,7 +282,13 @@ public final class UvToPosition {
                 affine);
     }
 
-    /** Maps {@code (u, v)} into position space. */
+    /**
+     * Maps {@code (u, v)} into position space.
+     *
+     * @param u the u-coordinate
+     * @param v the v-coordinate
+     * @return the map
+     */
     public Point2 map(final double u, final double v) {
         if (triangleCount == 0
                 || !Double.isFinite(u)
@@ -428,7 +439,13 @@ public final class UvToPosition {
             return new UvAffine(a, 0, minX - a * minU, 0, d, minY - d * minV);
         }
 
-        /** Applies the fitted transform to {@code (u, v)}. */
+        /**
+         * Applies the fitted transform to {@code (u, v)}.
+         *
+         * @param u the u-coordinate
+         * @param v the v-coordinate
+         * @return the map
+         */
         public Point2 map(final double u, final double v) {
             return new Point2((float) (a * u + b * v + tx), (float) (c * u + d * v + ty));
         }

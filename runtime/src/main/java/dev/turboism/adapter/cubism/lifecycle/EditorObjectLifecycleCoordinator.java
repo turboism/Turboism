@@ -12,6 +12,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
     private final EditorClipboardLifecycleCoordinator clipboardEvents = new EditorClipboardLifecycleCoordinator();
     private final ExportLifecycleCoordinator exportLifecycle = new ExportLifecycleCoordinator();
 
+    /** Creates a new {@code EditorObjectLifecycleCoordinator} instance. */
     public EditorObjectLifecycleCoordinator() {
         this(
                 new DrawableLifecycleCoordinator(),
@@ -19,11 +20,24 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
                 new SemanticOperationLifecycleCoordinator());
     }
 
+    /**
+     * Creates a new {@code EditorObjectLifecycleCoordinator} instance.
+     *
+     * @param drawable the drawable
+     * @param deformer the deformer
+     */
     public EditorObjectLifecycleCoordinator(
             final DrawableLifecycleCoordinator drawable, final DeformerLifecycleCoordinator deformer) {
         this(drawable, deformer, new SemanticOperationLifecycleCoordinator());
     }
 
+    /**
+     * Creates a new {@code EditorObjectLifecycleCoordinator} instance.
+     *
+     * @param drawable the drawable
+     * @param deformer the deformer
+     * @param semantic the semantic
+     */
     public EditorObjectLifecycleCoordinator(
             final DrawableLifecycleCoordinator drawable,
             final DeformerLifecycleCoordinator deformer,
@@ -61,7 +75,11 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return exportLifecycle;
     }
 
-    /** Attaches the session event broker to every migrated editor-object family. */
+    /**
+     * Attaches the session event broker to every migrated editor-object family.
+     *
+     * @param broker the broker
+     */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         final dev.turboism.core.event.RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         drawable.attachEventBroker(value);

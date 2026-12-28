@@ -44,9 +44,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class HistoryPanelService {
 
+    /** Panel id. */
     public static final String PANEL_ID = "history.panel";
+    /** Toolbar id. */
     public static final String TOOLBAR_ID = "history.toolstrip";
+    /** Toolbar button id. */
     public static final String TOOLBAR_BUTTON_ID = "history";
+    /** Panel placement. */
     public static final String PANEL_PLACEMENT = "vertical-toolbar:" + TOOLBAR_ID + ":" + TOOLBAR_BUTTON_ID;
     /** Action identifier shared by all navigable history entry toggle controls. */
     public static final String MOVE_ACTION_ID = "history.panel.move";
@@ -56,6 +60,7 @@ public final class HistoryPanelService {
 
     private static final String PANEL_TITLE_KEY = "history.panel.title";
     private static final String PANEL_COUNT_KEY = "history.panel.count";
+    /** Panel priority. */
     public static final int PANEL_PRIORITY = 50;
 
     private final CubismHistory history;
@@ -92,6 +97,15 @@ public final class HistoryPanelService {
     private volatile HistorySnapshot renderedSnapshot;
     private volatile List<HistorySnapshot> renderedSubEditorSnapshots = List.of();
 
+    /**
+     * Creates a new {@code HistoryPanelService} instance.
+     *
+     * @param history the history
+     * @param uiHost the ui host
+     * @param tasks the tasks
+     * @param logger the logger
+     * @param localization the localization
+     */
     public HistoryPanelService(
             final CubismHistory history,
             final UiHostCapabilityService uiHost,
@@ -105,6 +119,11 @@ public final class HistoryPanelService {
      * @param onRefresh invoked after every successful refresh so the owner can
      *                  keep row actions (undo/redo entry moves) in sync with the
      *                  latest entry set.
+     * @param history the history
+     * @param uiHost the ui host
+     * @param tasks the tasks
+     * @param logger the logger
+     * @param localization the localization
      */
     public HistoryPanelService(
             final CubismHistory history,
@@ -158,7 +177,11 @@ public final class HistoryPanelService {
         refresh();
     }
 
-    /** Provides the binding of the rows currently shown in the panel. */
+    /**
+     * Provides the binding of the rows currently shown in the panel.
+     *
+     * @return the rendered snapshot
+     */
     public Optional<HistorySnapshot> renderedSnapshot() {
         return Optional.ofNullable(renderedSnapshot);
     }
@@ -415,7 +438,12 @@ public final class HistoryPanelService {
         return PanelView.text(presentation.plainLabel(), !applied);
     }
 
-    /** Returns the localized action label for a navigable history entry. */
+    /**
+     * Returns the localized action label for a navigable history entry.
+     *
+     * @param entry the entry
+     * @return the entry action label
+     */
     public String entryActionLabel(final HistoryEntry entry) {
         Objects.requireNonNull(entry, "entry");
         final Optional<String> stableId = entry.entryId().map(id -> id.value());
@@ -1200,7 +1228,12 @@ public final class HistoryPanelService {
                 .orElse(type));
     }
 
-    /** Returns the URL-safe action identifier bound to a stable history entry ID. */
+    /**
+     * Returns the URL-safe action identifier bound to a stable history entry ID.
+     *
+     * @param entryId the entry id
+     * @return the move action id
+     */
     public static String moveActionId(final String entryId) {
         return "history.entry.move." + encodedEntryId(entryId);
     }

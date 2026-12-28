@@ -71,6 +71,10 @@ public final class CubismNativeIconResolver implements AutoCloseable {
      * Preloads from an already attested selector owner's code source, without initializing the
      * class or invoking its methods. The alias must belong to the supplied verified access plan.
      * Never accepts a plugin path, context classloader or claimed version as the public trust root.
+     *
+     * @param resolver the resolver
+     * @param anchorAlias the anchor alias
+     * @return the preload
      */
     public static CubismNativeIconResolver preload(final VerifiedMemberResolver resolver, final String anchorAlias) {
         requireOffEdt();
@@ -213,14 +217,24 @@ public final class CubismNativeIconResolver implements AutoCloseable {
         }
     }
 
-    /** Constant-space cached query; no filesystem, host access or decoding. */
+    /**
+     * Constant-space cached query; no filesystem, host access or decoding.
+     *
+     * @param variant the variant
+     * @return the availability
+     */
     public synchronized UiIconAvailability availability(final NativeIconVariant variant) {
         Objects.requireNonNull(variant, "variant");
         if (closed) return UiIconAvailability.SERVICE_UNAVAILABLE;
         return images.containsKey(variant) ? UiIconAvailability.AVAILABLE : unavailable;
     }
 
-    /** Runtime-only display handle, not exposed by UiResourceService. */
+    /**
+     * Runtime-only display handle, not exposed by UiResourceService.
+     *
+     * @param variant the variant
+     * @return the resolve
+     */
     public synchronized Optional<Icon> resolve(final NativeIconVariant variant) {
         Objects.requireNonNull(variant, "variant");
         return closed ? Optional.empty() : Optional.ofNullable(handles.get(variant));

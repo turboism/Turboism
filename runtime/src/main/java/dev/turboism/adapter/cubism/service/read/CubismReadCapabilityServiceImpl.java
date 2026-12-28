@@ -60,6 +60,18 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     private final BoundedKeyedStore<String, SafeModeDiagnostic> clipMaskDiagnostics =
             new BoundedKeyedStore<>(MAX_DIAGNOSTICS);
 
+    /**
+     * Creates a new {@code CubismReadCapabilityServiceImpl} instance.
+     *
+     * @param facade the facade
+     * @param m12Source the m12 source
+     * @param themeStatusAdapter the theme status adapter
+     * @param renderStatusAdapter the render status adapter
+     * @param projectWorkspaceAdapter the project workspace adapter
+     * @param clipMaskReadAdapter the clip mask read adapter
+     * @param ownerPluginId the owner plugin id
+     * @param permissionGate the permission gate
+     */
     public CubismReadCapabilityServiceImpl(
             final CubismFacade facade,
             final M12ReadSnapshotSource m12Source,
@@ -84,6 +96,14 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     /**
      * @param scopeActive liveness of the owning plugin scope; every gated read fails
      *     closed before touching a source or adapter once the scope is closed
+     * @param facade the facade
+     * @param m12Source the m12 source
+     * @param themeStatusAdapter the theme status adapter
+     * @param renderStatusAdapter the render status adapter
+     * @param projectWorkspaceAdapter the project workspace adapter
+     * @param clipMaskReadAdapter the clip mask read adapter
+     * @param ownerPluginId the owner plugin id
+     * @param permissionGate the permission gate
      */
     public CubismReadCapabilityServiceImpl(
             final CubismFacade facade,

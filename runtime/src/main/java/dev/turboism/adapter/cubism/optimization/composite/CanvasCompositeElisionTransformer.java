@@ -87,15 +87,27 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
         }
     }
 
-    /** Returns the latest rejection, or null. */
+    /**
+     * Returns the latest rejection, or null.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
-    /** Returns the successful class transform count. */
+    /**
+     * Returns the successful class transform count.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
-    /** Returns the injected entry-consult count so far. */
+    /**
+     * Returns the injected entry-consult count so far.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }

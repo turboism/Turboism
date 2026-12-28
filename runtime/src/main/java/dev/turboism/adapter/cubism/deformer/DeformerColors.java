@@ -27,7 +27,13 @@ public final class DeformerColors implements AutoCloseable {
         repaint = CanvasRefresh.bind(loader);
     }
 
-    /** Binds the active palette to Cubism for the lifetime of this session. */
+    /**
+     * Binds the active palette to Cubism for the lifetime of this session.
+     *
+     * @param instrumentation the instrumentation
+     * @param loader the loader
+     * @return the install
+     */
     public static synchronized DeformerColors install(Instrumentation instrumentation, ClassLoader loader) {
         final var session = new DeformerColors(instrumentation, loader);
         instrumentation.addTransformer(session.transformer, true);

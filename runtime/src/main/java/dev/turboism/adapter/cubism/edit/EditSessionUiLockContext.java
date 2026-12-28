@@ -13,6 +13,12 @@ import java.util.Optional;
  */
 public record EditSessionUiLockContext(Optional<Object> mainWindow, Runnable cancelRequest) {
 
+    /**
+     * Creates a new {@code EditSessionUiLockContext} instance.
+     *
+     * @param mainWindow the main window
+     * @param cancelRequest the cancel request
+     */
     public EditSessionUiLockContext {
         mainWindow = Objects.requireNonNull(mainWindow, "mainWindow");
         cancelRequest = Objects.requireNonNull(cancelRequest, "cancelRequest");

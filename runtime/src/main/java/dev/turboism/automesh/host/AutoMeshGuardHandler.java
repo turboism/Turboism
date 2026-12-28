@@ -81,7 +81,16 @@ public final class AutoMeshGuardHandler implements NativeAutoMeshBridge.Handler 
         this.messages = Objects.requireNonNull(messages, "messages");
     }
 
-    /** Creates a handler that keeps failure reports on the status surface only. */
+    /**
+     * Creates a handler that keeps failure reports on the status surface only.
+     *
+     * @param selection the selection
+     * @param targets the targets
+     * @param dispatch the dispatch
+     * @param notices the notices
+     * @param diagnostics the diagnostics
+     * @param messages the messages
+     */
     public AutoMeshGuardHandler(
             final AutoMeshSelectionState selection,
             final AutoMeshTargetResolver targets,

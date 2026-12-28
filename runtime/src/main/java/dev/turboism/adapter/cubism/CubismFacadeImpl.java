@@ -141,10 +141,15 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         return owAndAnimationDelegate.owDiagnostics();
     }
 
+    /** Project read permission. */
     public static final String PROJECT_READ_PERMISSION = PermissionIds.TURBOISM_CUBISM_PROJECT_READ;
+    /** Model read permission. */
     public static final String MODEL_READ_PERMISSION = PermissionIds.TURBOISM_CUBISM_MODEL_READ;
+    /** Model write permission. */
     public static final String MODEL_WRITE_PERMISSION = PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
+    /** Mesh read permission. */
     public static final String MESH_READ_PERMISSION = PermissionIds.TURBOISM_CUBISM_MESH_READ;
+    /** Edit permission. */
     public static final String EDIT_PERMISSION = PermissionIds.TURBOISM_CUBISM_EDIT;
 
     private static final HostSnapshotSource.HostSelection EMPTY_SELECTION =

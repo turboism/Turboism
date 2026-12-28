@@ -72,8 +72,19 @@ public final class BatchTransferDialog extends JDialog {
     private static final String CHANGE_ARROW = " => ";
     private static final String OWNER_COUNT_PREFIX = "x";
 
-    /** Confirmed dialog output pairing the active owner scope with the selected rows. */
+    /**
+     * Confirmed dialog output pairing the active owner scope with the selected rows.
+     *
+     * @param session the session
+     * @param rows the rows
+     */
     public record SelectionResult(ParameterBatchTransferService.Session session, List<BatchTransferRow> rows) {
+        /**
+         * Creates a new {@code SelectionResult} instance.
+         *
+         * @param session the session
+         * @param rows the rows
+         */
         public SelectionResult {
             session = Objects.requireNonNull(session, "session");
             rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
@@ -87,19 +98,38 @@ public final class BatchTransferDialog extends JDialog {
         }
     }
 
+    /** Localization. */
     private final PluginLocalization localization;
+    /** Service. */
     private final ParameterBatchTransferService service;
+    /** Root session. */
     private final ParameterBatchTransferService.Session rootSession;
+    /** Auto replace similar. */
     private final JCheckBox autoReplaceSimilar;
+    /** Invert all. */
     private final JCheckBox invertAll;
+    /** Rows container. */
     private final JPanel rowsContainer;
+    /** Target combos. */
     private final List<JComboBox<BoundParameterSnapshot>> targetCombos = new ArrayList<>();
+    /** Invert checks. */
     private final List<JCheckBox> invertChecks = new ArrayList<>();
+    /** Active session. */
     private ParameterBatchTransferService.Session activeSession;
+    /** Last targets. */
     private List<ParameterId> lastTargets = List.of();
+    /** Updating targets. */
     private boolean updatingTargets;
+    /** Result. */
     private SelectionResult result;
 
+    /**
+     * Creates a new {@code BatchTransferDialog} instance.
+     *
+     * @param localization the localization
+     * @param service the service
+     * @param session the session
+     */
     public BatchTransferDialog(
             final PluginLocalization localization,
             final ParameterBatchTransferService service,
@@ -127,7 +157,11 @@ public final class BatchTransferDialog extends JDialog {
         setLocationRelativeTo(getOwner());
     }
 
-    /** Shows the dialog and returns the confirmed scope and rows, or {@code null} when cancelled. */
+    /**
+     * Shows the dialog and returns the confirmed scope and rows, or {@code null} when cancelled.
+     *
+     * @return the show dialog
+     */
     public SelectionResult showDialog() {
         setVisible(true);
         return result;

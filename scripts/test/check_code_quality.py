@@ -495,46 +495,46 @@ RUNTIME_JAVADOC_NAMED_SUBDOMAINS = (
 RUNTIME_JAVADOC_SUBDOMAINS = (*RUNTIME_JAVADOC_NAMED_SUBDOMAINS, "other")
 
 JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
-    "adapter": 247,
-    "ui": 125,
-    "core": 37,
-    "exportsettings": 20,
-    "pluginmanagement": 23,
-    "update": 29,
-    "config": 27,
-    "mapping": 19,
+    "adapter": 0,
+    "ui": 0,
+    "core": 0,
+    "exportsettings": 0,
+    "pluginmanagement": 0,
+    "update": 0,
+    "config": 0,
+    "mapping": 0,
     "kernel": 0,
     "runtime": 0,
     "script": 0,
-    "other": 77,
+    "other": 0,
 }
 JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
-    "adapter": 410,
-    "ui": 90,
-    "core": 45,
-    "exportsettings": 43,
-    "pluginmanagement": 15,
-    "update": 45,
-    "config": 110,
-    "mapping": 223,
+    "adapter": 0,
+    "ui": 0,
+    "core": 0,
+    "exportsettings": 0,
+    "pluginmanagement": 0,
+    "update": 0,
+    "config": 0,
+    "mapping": 0,
     "kernel": 0,
     "runtime": 0,
     "script": 0,
-    "other": 91,
+    "other": 0,
 }
 JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
-    "adapter": 2671,
-    "ui": 450,
-    "core": 279,
-    "exportsettings": 471,
-    "pluginmanagement": 228,
-    "update": 182,
-    "config": 95,
-    "mapping": 65,
+    "adapter": 0,
+    "ui": 0,
+    "core": 0,
+    "exportsettings": 0,
+    "pluginmanagement": 0,
+    "update": 0,
+    "config": 0,
+    "mapping": 0,
     "kernel": 0,
     "runtime": 0,
     "script": 0,
-    "other": 89,
+    "other": 0,
 }
 
 JAVADOC_PLUGIN_BACKLOG_PATH = Path(__file__).resolve().parent / "javadoc-plugin-backlog.json"
@@ -2119,6 +2119,15 @@ def main() -> int:
         ),
     )
     parser.add_argument(
+        "--tighten-ratchet",
+        action="store_true",
+        help=(
+            "lower recorded :runtime subdomain ceilings in scripts/test/check_code_quality.py "
+            "and per-plugin ceilings in scripts/test/javadoc-plugin-backlog.json to current "
+            "measured counts; fails closed without writing if any ceiling would increase"
+        ),
+    )
+    parser.add_argument(
         "--backlog-maximum",
         type=int,
         default=JAVADOC_BACKLOG_MAXIMUM,
@@ -2196,6 +2205,9 @@ def main() -> int:
     except QualityToolError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 2
+
+    if args.tighten_ratchet:
+        return _tighten_ratchet(root, results, selected)
 
     if args.report:
         for rule, failures in results.items():
@@ -2469,6 +2481,143 @@ def _ratchet(
         f"PASS: code quality clean; javadoc backlogs holding at {summary} "
         "with no new undocumented public API"
     )
+    return 0
+
+
+def _parse_runtime_subdomain_dict(script_text: str, constant_name: str) -> dict[str, int] | None:
+    """Parses a JAVADOC_RUNTIME_*_BACKLOG_BY_SUBDOMAIN dict literal from script_text."""
+    pattern = re.compile(
+        rf"{re.escape(constant_name)}\s*(?::[^=]+)?=\s*\{{([^}}]*)\}}",
+        re.DOTALL,
+    )
+    match = pattern.search(script_text)
+    if not match:
+        return None
+    entries: dict[str, int] = {}
+    for entry_match in re.finditer(r'"([^"]+)"\s*:\s*(-?\d+)', match.group(1)):
+        entries[entry_match.group(1)] = int(entry_match.group(2))
+    return entries
+
+
+def _replace_runtime_subdomain_dict(
+    script_text: str, constant_name: str, updated: dict[str, int]
+) -> str:
+    """Replaces integer values inside a JAVADOC_RUNTIME_*_BACKLOG_BY_SUBDOMAIN dict literal."""
+    pattern = re.compile(
+        rf"({re.escape(constant_name)}\s*(?::[^=]+)?=\s*\{{)([^}}]*)(\}})",
+        re.DOTALL,
+    )
+
+    def _repl_block(match: re.Match[str]) -> str:
+        def _repl_entry(entry_match: re.Match[str]) -> str:
+            key = entry_match.group(1)
+            if key in updated:
+                return f'"{key}": {updated[key]}'
+            return entry_match.group(0)
+
+        new_body = re.sub(r'"([^"]+)"\s*:\s*(-?\d+)', _repl_entry, match.group(2))
+        return f"{match.group(1)}{new_body}{match.group(3)}"
+
+    return pattern.sub(_repl_block, script_text, count=1)
+
+
+def _tighten_ratchet(root: Path, results: dict[str, list[str]], selected: list[str]) -> int:
+    """Lowers :runtime subdomain and plugin Javadoc ceilings to measured counts; rejects increases."""
+    regressions: list[str] = []
+    updates: list[str] = []
+
+    if "javadoc" in selected and results["javadoc"]:
+        regressions.append(
+            f"{len(results['javadoc'])} undocumented public type/method finding(s) exceed 0"
+        )
+
+    checker_path = root / "scripts/test/check_code_quality.py"
+    checker_text = checker_path.read_text(encoding="utf-8") if checker_path.is_file() else None
+    checker_changed = False
+
+    plugin_backlog_path = root / "scripts/test/javadoc-plugin-backlog.json"
+    plugin_payload: dict[str, object] | None = None
+    plugin_changed = False
+    if plugin_backlog_path.is_file():
+        plugin_payload = json.loads(plugin_backlog_path.read_text(encoding="utf-8"))
+
+    for rule in selected:
+        if rule not in RATCHET_MODULE_MAPS:
+            continue
+        findings = results[rule]
+        grouped: dict[str, list[str]] = {}
+        for failure in findings:
+            mod = _javadoc_module_for_finding(failure)
+            grouped.setdefault(mod, []).append(failure)
+
+        if rule in RATCHET_RUNTIME_SUBDOMAIN_MAPS and checker_text is not None:
+            sub_const_name, _ = RATCHET_RUNTIME_SUBDOMAIN_MAPS[rule]
+            recorded_subs = _parse_runtime_subdomain_dict(checker_text, sub_const_name)
+            if recorded_subs is not None:
+                measured_subs: dict[str, int] = {sub: 0 for sub in recorded_subs}
+                for failure in grouped.get("runtime", []):
+                    sub = _javadoc_runtime_subdomain_for_finding(failure)
+                    measured_subs[sub] = measured_subs.get(sub, 0) + 1
+                updated_subs = dict(recorded_subs)
+                sub_changed = False
+                for sub in sorted(measured_subs):
+                    actual = measured_subs[sub]
+                    ceiling = recorded_subs.get(sub, 0)
+                    if actual > ceiling:
+                        regressions.append(
+                            f"refusing to raise {sub_const_name}[{sub!r}] from {ceiling} to {actual}"
+                        )
+                    elif actual < ceiling:
+                        updated_subs[sub] = actual
+                        sub_changed = True
+                        updates.append(f"{sub_const_name}[{sub!r}]: {ceiling} -> {actual}")
+                if sub_changed:
+                    checker_text = _replace_runtime_subdomain_dict(
+                        checker_text, sub_const_name, updated_subs
+                    )
+                    checker_changed = True
+
+        if rule in RATCHET_PLUGIN_MAPS and plugin_payload is not None:
+            field_name, _ = RATCHET_PLUGIN_MAPS[rule]
+            plugins_obj = plugin_payload.get("plugins")
+            if isinstance(plugins_obj, dict):
+                measured_plugins: dict[str, int] = {str(pk): 0 for pk in plugins_obj}
+                for failure in grouped.get("plugins", []):
+                    pk = _javadoc_plugin_for_finding(failure)
+                    measured_plugins[pk] = measured_plugins.get(pk, 0) + 1
+                for pk in sorted(measured_plugins):
+                    actual = measured_plugins[pk]
+                    entry = plugins_obj.get(pk)
+                    ceiling = int(entry.get(field_name, 0)) if isinstance(entry, dict) else 0
+                    if actual > ceiling:
+                        regressions.append(
+                            f"refusing to raise plugins[{pk!r}][{field_name!r}] "
+                            f"from {ceiling} to {actual}"
+                        )
+                    elif actual < ceiling and isinstance(entry, dict):
+                        entry[field_name] = actual
+                        plugin_changed = True
+                        updates.append(f"plugins[{pk!r}][{field_name!r}]: {ceiling} -> {actual}")
+
+    if regressions:
+        for regression in regressions:
+            print(f"FAIL: {regression}")
+        return 1
+
+    if checker_changed and checker_text is not None:
+        checker_path.write_text(checker_text, encoding="utf-8")
+    if plugin_changed and plugin_payload is not None:
+        plugin_backlog_path.write_text(
+            json.dumps(plugin_payload, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    if updates:
+        for update in updates:
+            print(f"TIGHTENED: {update}")
+        print(f"PASS: tightened {len(updates)} Javadoc ratchet ceiling(s)")
+    else:
+        print("PASS: Javadoc ratchet ceilings are already tight")
     return 0
 
 

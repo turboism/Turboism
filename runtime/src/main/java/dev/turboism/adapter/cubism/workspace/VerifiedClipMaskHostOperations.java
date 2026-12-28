@@ -43,12 +43,20 @@ public final class VerifiedClipMaskHostOperations implements ClipMaskReadAdapter
         return Set.copyOf(aliases);
     }
 
-    /** Exact method aliases invoked by this implementation. */
+    /**
+     * Exact method aliases invoked by this implementation.
+     *
+     * @return the method aliases used
+     */
     public static Set<String> methodAliasesUsed() {
         return METHOD_ALIASES_USED;
     }
 
-    /** Exact class aliases used for runtime type validation by this implementation. */
+    /**
+     * Exact class aliases used for runtime type validation by this implementation.
+     *
+     * @return the class aliases used
+     */
     public static Set<String> classAliasesUsed() {
         return CLASS_ALIASES_REQUIRED;
     }
@@ -56,6 +64,12 @@ public final class VerifiedClipMaskHostOperations implements ClipMaskReadAdapter
     private final VerifiedMemberResolver resolver;
     private final String hostVersion;
 
+    /**
+     * Creates a new {@code VerifiedClipMaskHostOperations} instance.
+     *
+     * @param resolver the resolver
+     * @param hostVersion the host version
+     */
     public VerifiedClipMaskHostOperations(final VerifiedMemberResolver resolver, final String hostVersion) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.hostVersion = Requirements.text(hostVersion, "hostVersion");

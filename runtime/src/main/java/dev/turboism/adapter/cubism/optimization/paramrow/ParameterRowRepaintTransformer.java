@@ -143,27 +143,48 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         this.updateShape = List.copyOf(expectedUpdateShape);
     }
 
-    /** Returns the latest fail-closed rejection reason, or {@code null}. */
+    /**
+     * Returns the latest fail-closed rejection reason, or {@code null}.
+     *
+     * @return the failure
+     */
     public String failure() {
         return failure;
     }
 
-    /** Returns the number of rewritten classes. */
+    /**
+     * Returns the number of rewritten classes.
+     *
+     * @return the matches
+     */
     public int matches() {
         return matches;
     }
 
-    /** Returns {@code 1} when {@code internalName} has already been woven, else {@code 0}. */
+    /**
+     * Returns {@code 1} when {@code internalName} has already been woven, else {@code 0}.
+     *
+     * @param internalName the internal name
+     * @return the matches for
+     */
     public int matchesFor(final String internalName) {
         return transformedOwners.contains(internalName) ? 1 : 0;
     }
 
-    /** Returns the total expected weave site count across all seven owners for this host version. */
+    /**
+     * Returns the total expected weave site count across all seven owners for this host version.
+     *
+     * @return the expected total sites
+     */
     public int expectedTotalSites() {
         return target.expectedSites();
     }
 
-    /** Returns the total count of instrumented selection, structure, and morph-target sites. */
+    /**
+     * Returns the total count of instrumented selection, structure, and morph-target sites.
+     *
+     * @return the sites
+     */
     public int sites() {
         return sites;
     }

@@ -28,8 +28,11 @@ import java.util.zip.GZIPInputStream;
 /** Fixed-origin HTTPS transport for the small channel-aware discovery response. */
 public final class HttpUpdateTransport implements UpdateTransport {
     private static final String ENDPOINT_PREFIX = TurboismEndpoints.RELEASES_PREFIX;
+    /** Endpoint. */
     public static final URI ENDPOINT = endpointForChannel(UpdateDiscovery.CHANNEL_STABLE);
+    /** Request deadline. */
     public static final Duration REQUEST_DEADLINE = Duration.ofSeconds(15);
+
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final String GZIP_ENCODING = "gzip";
     private static final int RESPONSE_READ_BUFFER_BYTES = 8192;
@@ -40,7 +43,12 @@ public final class HttpUpdateTransport implements UpdateTransport {
     private static final ScheduledExecutorService SHARED_DEADLINE_TIMER =
             RuntimeThreads.serialTimer(RuntimeThreads.daemonThreadsWithFixedName("turboism-update-http-deadline"));
 
-    /** Resolves the fixed-origin discovery endpoint for the given channel wire name. */
+    /**
+     * Resolves the fixed-origin discovery endpoint for the given channel wire name.
+     *
+     * @param channel the channel
+     * @return the endpoint for channel
+     */
     public static URI endpointForChannel(final String channel) {
         Objects.requireNonNull(channel, "channel");
         if (!UpdateDiscovery.isSupportedChannel(channel)) {
@@ -49,7 +57,12 @@ public final class HttpUpdateTransport implements UpdateTransport {
         return URI.create(ENDPOINT_PREFIX + channel + ".json");
     }
 
-    /** Resolves the fixed-origin discovery endpoint for the given packaged build channel. */
+    /**
+     * Resolves the fixed-origin discovery endpoint for the given packaged build channel.
+     *
+     * @param channel the channel
+     * @return the endpoint for channel
+     */
     public static URI endpointForChannel(final FrameworkBuildInfo.Channel channel) {
         return endpointForChannel(InstalledBuild.channelFor(channel));
     }
@@ -76,12 +89,20 @@ public final class HttpUpdateTransport implements UpdateTransport {
         this(FrameworkBuildInfo.current().channel());
     }
 
-    /** Creates a transport for the specified packaged framework release channel. */
+    /**
+     * Creates a transport for the specified packaged framework release channel.
+     *
+     * @param channel the channel
+     */
     public HttpUpdateTransport(final FrameworkBuildInfo.Channel channel) {
         this(endpointForChannel(channel), REQUEST_DEADLINE, DEFAULT_CONNECTION_FACTORY);
     }
 
-    /** Creates a transport for the specified release channel wire name. */
+    /**
+     * Creates a transport for the specified release channel wire name.
+     *
+     * @param channel the channel
+     */
     public HttpUpdateTransport(final String channel) {
         this(endpointForChannel(channel), REQUEST_DEADLINE, DEFAULT_CONNECTION_FACTORY);
     }
@@ -104,7 +125,11 @@ public final class HttpUpdateTransport implements UpdateTransport {
         }
     }
 
-    /** Returns the fixed HTTPS discovery endpoint queried by this transport. */
+    /**
+     * Returns the fixed HTTPS discovery endpoint queried by this transport.
+     *
+     * @return the endpoint
+     */
     public URI endpoint() {
         return endpoint;
     }

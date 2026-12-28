@@ -58,6 +58,31 @@ public record CorePluginDescriptor(
         boolean hotReload)
         implements PluginDescriptor {
 
+    /**
+     * Creates a new {@code CorePluginDescriptor} instance.
+     *
+     * @param id the id
+     * @param name the name
+     * @param version the version
+     * @param description the description
+     * @param entrypoints the entrypoints
+     * @param turboismApi the turboism api
+     * @param authors the authors
+     * @param license the license
+     * @param website the website
+     * @param resources the resources
+     * @param i18n the i18n
+     * @param dependencies the dependencies
+     * @param permissions the permissions
+     * @param capabilities the capabilities
+     * @param environment the environment
+     * @param category the category
+     * @param tags the tags
+     * @param eventExports the event exports
+     * @param eventImports the event imports
+     * @param eventContracts the event contracts
+     * @param hotReload whether hot reload is enabled
+     */
     public CorePluginDescriptor {
         entrypoints = List.copyOf(entrypoints);
         authors = List.copyOf(authors);
@@ -87,6 +112,12 @@ public record CorePluginDescriptor(
      * @param locales unmodifiable copy of the locale tags the plugin ships translations for
      */
     public record CoreI18n(String baseName, List<String> locales) implements I18n {
+        /**
+         * Creates a new {@code CoreI18n} instance.
+         *
+         * @param baseName the base name
+         * @param locales the locales
+         */
         public CoreI18n {
             locales = List.copyOf(locales);
         }
@@ -115,15 +146,36 @@ public record CorePluginDescriptor(
      */
     public record CorePermissionRef(String id, String scope, Optional<String> reason) implements PermissionRef {}
 
-    /** One provider-owned public event contract. */
+    /**
+     * One provider-owned public event contract.
+     *
+     * @param id the id
+     * @param contractVersion the contract version
+     * @param eventType the event type
+     */
     public record CoreEventExport(String id, String contractVersion, String eventType) implements EventExport {}
 
-    /** One dependency-owned public event contract consumed by this plugin. */
+    /**
+     * One dependency-owned public event contract consumed by this plugin.
+     *
+     * @param providerId the provider id
+     * @param eventId the event id
+     * @param contractVersion the contract version
+     * @param eventType the event type
+     * @param required whether required is enabled
+     */
     public record CoreEventImport(
             String providerId, String eventId, String contractVersion, String eventType, boolean required)
             implements EventImport {}
 
-    /** One published public event contract artifact embedded in the plugin JAR. */
+    /**
+     * One published public event contract artifact embedded in the plugin JAR.
+     *
+     * @param id the id
+     * @param version the version
+     * @param artifact the artifact
+     * @param sha256 the sha256
+     */
     public record CoreEventContract(String id, String version, String artifact, String sha256)
             implements EventContract {}
 

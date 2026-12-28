@@ -17,6 +17,13 @@ import java.util.Objects;
  *             may be empty but never {@code null}
  */
 public record DistributionProblem(String code, String message, String path) {
+    /**
+     * Creates a new {@code DistributionProblem} instance.
+     *
+     * @param code the code
+     * @param message the message
+     * @param path the path
+     */
     public DistributionProblem {
         code = Requirements.text(code, "code");
         message = Requirements.text(message, "message");

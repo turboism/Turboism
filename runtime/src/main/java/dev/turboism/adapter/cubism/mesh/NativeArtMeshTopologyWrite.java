@@ -73,6 +73,11 @@ public final class NativeArtMeshTopologyWrite {
      *
      * @return {@code true} when the native editable-mesh path applied the geometry, or {@code false}
      *     when the host does not expose the editable-mesh extension or source-update action
+     * @param resolver the resolver
+     * @param source the source
+     * @param pointsXY the points xy
+     * @param uvs the uvs
+     * @param triangleIndices the triangle indices
      */
     public static boolean tryReplaceTopology(
             final VerifiedMemberResolver resolver,
@@ -116,6 +121,9 @@ public final class NativeArtMeshTopologyWrite {
      *
      * @return {@code true} when the native generator completed, or {@code false} when the ArtMesh has
      *     no compatible texture input
+     * @param resolver the resolver
+     * @param source the source
+     * @param preset the preset
      * @throws IllegalArgumentException when {@code preset} is unknown
      * @throws UnsupportedOperationException when the host does not expose {@code CMeshGeneratorExtension}
      */

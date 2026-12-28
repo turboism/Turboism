@@ -75,6 +75,10 @@ public final class MotionExportFastSupport {
     /**
      * Formats a double identically to the supplied {@link DecimalFormat}, delegating on non-standard
      * configurations, non-finite values, large magnitudes, or half-tie rounding boundaries.
+     *
+     * @param format the format
+     * @param value the value
+     * @return the format double
      */
     public static String formatDouble(final DecimalFormat format, final double value) {
         if (format == null) {
@@ -106,6 +110,10 @@ public final class MotionExportFastSupport {
 
     /**
      * Formats a boxed number or object identically to the supplied {@link DecimalFormat}.
+     *
+     * @param format the format
+     * @param value the value
+     * @return the format object
      */
     public static String formatObject(final DecimalFormat format, final Object value) {
         if (format == null) {
@@ -128,7 +136,12 @@ public final class MotionExportFastSupport {
         return format.format(value);
     }
 
-    /** Creates a mutable builder seeded with an initial string fragment. */
+    /**
+     * Creates a mutable builder seeded with an initial string fragment.
+     *
+     * @param initial the initial
+     * @return the new builder
+     */
     public static StringBuilder newBuilder(final String initial) {
         final String text = initial != null ? initial : EMPTY_STRING;
         final StringBuilder builder = new StringBuilder(Math.max(INITIAL_BUILDER_CAPACITY, text.length()));
@@ -136,7 +149,13 @@ public final class MotionExportFastSupport {
         return builder;
     }
 
-    /** Appends a curve or text chunk to an accumulator builder in linear amortized time. */
+    /**
+     * Appends a curve or text chunk to an accumulator builder in linear amortized time.
+     *
+     * @param builder the builder
+     * @param chunk the chunk
+     * @return the append builder
+     */
     public static StringBuilder appendBuilder(final StringBuilder builder, final String chunk) {
         final StringBuilder target = builder != null ? builder : new StringBuilder(INITIAL_BUILDER_CAPACITY);
         if (chunk != null) {
@@ -145,7 +164,12 @@ public final class MotionExportFastSupport {
         return target;
     }
 
-    /** Removes a single trailing comma from an accumulator builder when present. */
+    /**
+     * Removes a single trailing comma from an accumulator builder when present.
+     *
+     * @param builder the builder
+     * @return the trim trailing comma
+     */
     public static StringBuilder trimTrailingComma(final StringBuilder builder) {
         if (builder == null) {
             return new StringBuilder();
@@ -157,19 +181,40 @@ public final class MotionExportFastSupport {
         return builder;
     }
 
-    /** Appends a constant-only concat recipe whose leading placeholder is the builder itself. */
+    /**
+     * Appends a constant-only concat recipe whose leading placeholder is the builder itself.
+     *
+     * @param builder the builder
+     * @param recipe the recipe
+     * @return the append concat0
+     */
     public static StringBuilder appendConcat0(final StringBuilder builder, final String recipe) {
         return appendRecipeSuffix(builder, recipe, 1);
     }
 
-    /** Appends a 1-argument concat recipe onto the target builder. */
+    /**
+     * Appends a 1-argument concat recipe onto the target builder.
+     *
+     * @param builder the builder
+     * @param arg0 the arg0
+     * @param recipe the recipe
+     * @return the append concat1
+     */
     public static StringBuilder appendConcat1(final StringBuilder builder, final Object arg0, final String recipe) {
         int pos = appendUntilPlaceholder(builder, recipe, 1);
         builder.append(arg0);
         return appendRecipeSuffix(builder, recipe, pos);
     }
 
-    /** Appends a 2-argument concat recipe onto the target builder. */
+    /**
+     * Appends a 2-argument concat recipe onto the target builder.
+     *
+     * @param builder the builder
+     * @param arg0 the arg0
+     * @param arg1 the arg1
+     * @param recipe the recipe
+     * @return the append concat2
+     */
     public static StringBuilder appendConcat2(
             final StringBuilder builder, final Object arg0, final Object arg1, final String recipe) {
         int pos = appendUntilPlaceholder(builder, recipe, 1);
@@ -179,7 +224,16 @@ public final class MotionExportFastSupport {
         return appendRecipeSuffix(builder, recipe, pos);
     }
 
-    /** Appends a 3-argument concat recipe onto the target builder. */
+    /**
+     * Appends a 3-argument concat recipe onto the target builder.
+     *
+     * @param builder the builder
+     * @param arg0 the arg0
+     * @param arg1 the arg1
+     * @param arg2 the arg2
+     * @param recipe the recipe
+     * @return the append concat3
+     */
     public static StringBuilder appendConcat3(
             final StringBuilder builder, final Object arg0, final Object arg1, final Object arg2, final String recipe) {
         int pos = appendUntilPlaceholder(builder, recipe, 1);
@@ -191,7 +245,17 @@ public final class MotionExportFastSupport {
         return appendRecipeSuffix(builder, recipe, pos);
     }
 
-    /** Appends a 4-argument concat recipe onto the target builder. */
+    /**
+     * Appends a 4-argument concat recipe onto the target builder.
+     *
+     * @param builder the builder
+     * @param arg0 the arg0
+     * @param arg1 the arg1
+     * @param arg2 the arg2
+     * @param arg3 the arg3
+     * @param recipe the recipe
+     * @return the append concat4
+     */
     public static StringBuilder appendConcat4(
             final StringBuilder builder,
             final Object arg0,
@@ -210,7 +274,18 @@ public final class MotionExportFastSupport {
         return appendRecipeSuffix(builder, recipe, pos);
     }
 
-    /** Appends a 5-argument concat recipe onto the target builder. */
+    /**
+     * Appends a 5-argument concat recipe onto the target builder.
+     *
+     * @param builder the builder
+     * @param arg0 the arg0
+     * @param arg1 the arg1
+     * @param arg2 the arg2
+     * @param arg3 the arg3
+     * @param arg4 the arg4
+     * @param recipe the recipe
+     * @return the append concat5
+     */
     public static StringBuilder appendConcat5(
             final StringBuilder builder,
             final Object arg0,
@@ -232,7 +307,19 @@ public final class MotionExportFastSupport {
         return appendRecipeSuffix(builder, recipe, pos);
     }
 
-    /** Appends a 6-argument concat recipe onto the target builder. */
+    /**
+     * Appends a 6-argument concat recipe onto the target builder.
+     *
+     * @param builder the builder
+     * @param arg0 the arg0
+     * @param arg1 the arg1
+     * @param arg2 the arg2
+     * @param arg3 the arg3
+     * @param arg4 the arg4
+     * @param arg5 the arg5
+     * @param recipe the recipe
+     * @return the append concat6
+     */
     public static StringBuilder appendConcat6(
             final StringBuilder builder,
             final Object arg0,
@@ -257,7 +344,20 @@ public final class MotionExportFastSupport {
         return appendRecipeSuffix(builder, recipe, pos);
     }
 
-    /** Appends a 7-argument concat recipe onto the target builder. */
+    /**
+     * Appends a 7-argument concat recipe onto the target builder.
+     *
+     * @param builder the builder
+     * @param arg0 the arg0
+     * @param arg1 the arg1
+     * @param arg2 the arg2
+     * @param arg3 the arg3
+     * @param arg4 the arg4
+     * @param arg5 the arg5
+     * @param arg6 the arg6
+     * @param recipe the recipe
+     * @return the append concat7
+     */
     public static StringBuilder appendConcat7(
             final StringBuilder builder,
             final Object arg0,
@@ -285,7 +385,21 @@ public final class MotionExportFastSupport {
         return appendRecipeSuffix(builder, recipe, pos);
     }
 
-    /** Appends an 8-argument concat recipe onto the target builder. */
+    /**
+     * Appends an 8-argument concat recipe onto the target builder.
+     *
+     * @param builder the builder
+     * @param arg0 the arg0
+     * @param arg1 the arg1
+     * @param arg2 the arg2
+     * @param arg3 the arg3
+     * @param arg4 the arg4
+     * @param arg5 the arg5
+     * @param arg6 the arg6
+     * @param arg7 the arg7
+     * @param recipe the recipe
+     * @return the append concat8
+     */
     public static StringBuilder appendConcat8(
             final StringBuilder builder,
             final Object arg0,
@@ -319,6 +433,10 @@ public final class MotionExportFastSupport {
     /**
      * Pretty-prints raw lenient JSONIC text in one linear pass, falling back to the host JSONIC
      * class on any syntax quirk or custom prototype configuration.
+     *
+     * @param rawJson the raw json
+     * @param jsonClass the json class
+     * @return the pretty print jsonic
      */
     public static String prettyPrintJsonic(final String rawJson, final Class<?> jsonClass) {
         final JsonicFallback fallback = JSONIC_FALLBACKS.get(jsonClass);

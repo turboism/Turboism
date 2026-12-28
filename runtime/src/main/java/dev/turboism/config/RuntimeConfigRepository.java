@@ -60,6 +60,12 @@ public final class RuntimeConfigRepository {
     private final ConfinedPaths.AncestorProbe probe;
     private final ConfinedPaths.AttributeReader attributeReader;
 
+    /**
+     * Creates a new {@code RuntimeConfigRepository} instance.
+     *
+     * @param requestedHome the requested home
+     * @param diagnostic the diagnostic
+     */
     public RuntimeConfigRepository(final Path requestedHome, final Consumer<String> diagnostic) {
         this(requestedHome, diagnostic, ConfinedPaths.SYSTEM_PROBE, null);
     }

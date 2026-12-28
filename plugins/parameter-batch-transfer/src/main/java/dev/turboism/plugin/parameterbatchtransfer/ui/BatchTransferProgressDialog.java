@@ -43,7 +43,13 @@ public final class BatchTransferProgressDialog extends JDialog {
         setLocationRelativeTo(null);
     }
 
-    /** Shows and immediately paints a progress dialog on the EDT, or returns {@code null} when headless. */
+    /**
+     * Shows and immediately paints a progress dialog on the EDT, or returns {@code null} when headless.
+     *
+     * @param title the title
+     * @param message the message
+     * @return the show now
+     */
     public static BatchTransferProgressDialog showNow(final String title, final String message) {
         if (GraphicsEnvironment.isHeadless() || !SwingUtilities.isEventDispatchThread()) {
             return null;
@@ -57,7 +63,11 @@ public final class BatchTransferProgressDialog extends JDialog {
         return dialog;
     }
 
-    /** Disposes the dialog safely when non-null. */
+    /**
+     * Disposes the dialog safely when non-null.
+     *
+     * @param dialog the dialog
+     */
     public static void closeQuietly(final BatchTransferProgressDialog dialog) {
         if (dialog == null) {
             return;

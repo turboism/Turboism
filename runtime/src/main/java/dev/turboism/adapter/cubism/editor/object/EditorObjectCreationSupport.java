@@ -53,6 +53,19 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         return count;
     }
 
+    /**
+     * Create art path source.
+     *
+     * @param parentIsDeformer the parent is deformer
+     * @param identity the identity
+     * @param requestedName the requested name
+     * @param geometry the geometry
+     * @param index the index
+     * @param parentSource the parent source
+     * @param modelSource the model source
+     * @param model the model
+     * @return the created art path source
+     */
     public CreatedSource createArtPathSource(
             final String identity,
             final Object modelSource,
@@ -182,6 +195,13 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         initializeKeyformSource(source, form, modelSource, "cubism.editor-model.art-path-source.keyforms");
     }
 
+    /**
+     * Sources.
+     *
+     * @param identity the identity
+     * @param model the model
+     * @param sources the sources
+     */
     public void selectArtMeshSources(final String identity, final Object model, final List<Object> sources) {
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism hierarchy edit", () -> {
@@ -318,6 +338,19 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         handles().parameterControllableSourceSetKeyformGridSource().invoke(source, keyformGrid);
     }
 
+    /**
+     * Create warp source.
+     *
+     * @param requestedName the requested name
+     * @param index the index
+     * @param parentSource the parent source
+     * @param requestedGrid the requested grid
+     * @param modelSource the model source
+     * @param model the model
+     * @param parentIsDeformer the parent is deformer
+     * @param identity the identity
+     * @return the created warp source
+     */
     public CreatedSource createWarpSource(
             final String identity,
             final Object modelSource,
@@ -339,6 +372,20 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
                 null);
     }
 
+    /**
+     * Create warp source.
+     *
+     * @param requestedName the requested name
+     * @param index the index
+     * @param parentSource the parent source
+     * @param requestedGrid the requested grid
+     * @param modelSource the model source
+     * @param model the model
+     * @param parentIsDeformer the parent is deformer
+     * @param identity the identity
+     * @param targetDeformerSource the target deformer source
+     * @return the created warp source
+     */
     public CreatedSource createWarpSource(
             final String identity,
             final Object modelSource,
@@ -421,6 +468,19 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         return new CreatedSource(id, created);
     }
 
+    /**
+     * Create rotation source.
+     *
+     * @param requestedForm the requested form
+     * @param identity the identity
+     * @param requestedName the requested name
+     * @param index the index
+     * @param parentSource the parent source
+     * @param modelSource the model source
+     * @param model the model
+     * @param parentIsDeformer the parent is deformer
+     * @return the created rotation source
+     */
     public CreatedSource createRotationSource(
             final String identity,
             final Object modelSource,
@@ -507,6 +567,15 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
     // delete — NATIVE path: selection + native DELETE command
     // ------------------------------------------------------------------
 
+    /**
+     * Remove.
+     *
+     * @param modelSource the model source
+     * @param model the model
+     * @param kindLabel the kind label
+     * @param nodeSource the node source
+     * @param identity the identity
+     */
     public void remove(
             final String identity,
             final Object modelSource,
@@ -543,6 +612,12 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
      * Executes the exact native apply-to-children command after selecting the target deformer.
      * Child semantics remain owned by Cubism; this path deliberately avoids generic DELETE,
      * Undo, and refresh/dirty envelopes used by ordinary hierarchy edits.
+     *
+     * @param nodeSource the node source
+     * @param currentDeformerCheck the current deformer check
+     * @param model the model
+     * @param modelSource the model source
+     * @param identity the identity
      */
     public void applyToChildren(
             final String identity,
@@ -634,6 +709,16 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
     // rename — set-local-name on the shared base class
     // ------------------------------------------------------------------
 
+    /**
+     * Set name.
+     *
+     * @param requestedName the requested name
+     * @param modelSource the model source
+     * @param model the model
+     * @param kindLabel the kind label
+     * @param nodeSource the node source
+     * @param identity the identity
+     */
     public void setName(
             final String identity,
             final Object modelSource,
@@ -738,6 +823,18 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
     // reparent — native addChild (Part parent) or native target-deformer relation
     // ------------------------------------------------------------------
 
+    /**
+     * Set parent.
+     *
+     * @param kindLabel the kind label
+     * @param nodeSource the node source
+     * @param identity the identity
+     * @param index the index
+     * @param parentSource the parent source
+     * @param modelSource the model source
+     * @param model the model
+     * @param parentIsDeformer the parent is deformer
+     */
     public void setParent(
             final String identity,
             final Object modelSource,

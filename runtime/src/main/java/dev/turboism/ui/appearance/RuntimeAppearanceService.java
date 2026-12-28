@@ -19,6 +19,14 @@ public final class RuntimeAppearanceService implements AppearanceService {
     private final PermissionChecker permissionChecker;
     private final AppearanceCoordinator coordinator;
 
+    /**
+     * Creates a new {@code RuntimeAppearanceService} instance.
+     *
+     * @param pluginId the plugin id
+     * @param pluginGeneration the plugin generation
+     * @param permissionChecker the permission checker
+     * @param coordinator the coordinator
+     */
     public RuntimeAppearanceService(
             final String pluginId,
             final long pluginGeneration,

@@ -3,8 +3,21 @@ package dev.turboism.ui.contribution;
 import dev.turboism.ui.host.EditorUiFamily;
 import java.util.Objects;
 
-/** Sanitized contribution reconciliation failure retained by runtime policy. */
+/**
+ * Sanitized contribution reconciliation failure retained by runtime policy.
+ *
+ * @param code the code
+ * @param family the family
+ * @param message the message
+ */
 public record EditorUiContributionFailure(Code code, EditorUiFamily family, String message) {
+    /**
+     * Creates a new {@code EditorUiContributionFailure} instance.
+     *
+     * @param code the code
+     * @param family the family
+     * @param message the message
+     */
     public EditorUiContributionFailure {
         code = Objects.requireNonNull(code, "code");
         family = Objects.requireNonNull(family, "family");

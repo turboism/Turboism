@@ -398,6 +398,7 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
      * @return whether {@code target} could be passed to {@link #invoke(Object, Object...)}
      *     without a receiver-type resolution failure — the site is open, non-static, and
      *     {@code target} is a non-null instance of the verified declaring class
+     * @param target the target
      */
     public boolean acceptsReceiver(final Object target) {
         final Method resolved = method;

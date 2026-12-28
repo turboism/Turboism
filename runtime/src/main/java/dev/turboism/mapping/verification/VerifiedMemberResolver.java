@@ -76,7 +76,14 @@ public final class VerifiedMemberResolver {
                 && accessPlan.authorizes(adapterSliceId, capabilityIds, aliases);
     }
 
-    /** Checks whether one additive feature is fully covered by this verified plan. */
+    /**
+     * Checks whether one additive feature is fully covered by this verified plan.
+     *
+     * @param adapterSliceId the adapter slice id
+     * @param capabilityId the capability id
+     * @param aliases the aliases
+     * @return {@code true} if authorizes feature succeeds
+     */
     public boolean authorizesFeature(
             final String adapterSliceId, final String capabilityId, final java.util.Set<String> aliases) {
         Objects.requireNonNull(adapterSliceId, "adapterSliceId");
@@ -198,6 +205,8 @@ public final class VerifiedMemberResolver {
      * Returns the reviewed Cubism version this resolver's selector contract was
      * authored against: identical to {@link #cubismVersion()} for exact
      * bindings and the bound record's version for compatibility bindings.
+     *
+     * @return the admitted cubism version
      */
     public String admittedCubismVersion() {
         return accessPlan.admittedCubismVersion();
@@ -208,17 +217,28 @@ public final class VerifiedMemberResolver {
      * compatibility probing rather than exact reviewed-artifact admission.
      * A compatibility-bound resolver has passed selector-level static
      * verification only; it is not real-host validation evidence.
+     *
+     * @return {@code true} if is compatibility binding
      */
     public boolean isCompatibilityBinding() {
         return accessPlan.bindingMode() == VerifiedAccessPlan.BindingMode.COMPATIBLE;
     }
 
-    /** Returns the defining classloader attested by this resolver without exposing host members. */
+    /**
+     * Returns the defining classloader attested by this resolver without exposing host members.
+     *
+     * @return the host class loader
+     */
     public ClassLoader hostClassLoader() {
         return hostClassLoader;
     }
 
-    /** Returns the exact verified selector tuple for runtime-owned instrumentation. */
+    /**
+     * Returns the exact verified selector tuple for runtime-owned instrumentation.
+     *
+     * @param alias the alias
+     * @return the verified selector
+     */
     public StaticSelector verifiedSelector(final String alias) {
         return selector(alias);
     }
@@ -567,7 +587,13 @@ public final class VerifiedMemberResolver {
         resolveField(fieldSelector(alias));
     }
 
-    /** Reads a verified instance field from the given target object. */
+    /**
+     * Reads a verified instance field from the given target object.
+     *
+     * @param alias the alias
+     * @param target the target
+     * @return the read field
+     */
     public Object readField(final String alias, final Object target) {
         final StaticSelector selector = fieldSelector(alias);
         if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) != 0) {
@@ -703,6 +729,11 @@ public final class VerifiedMemberResolver {
 
     /**
      * Creates a host-classloader proxy for one exact parameter type in a verified constructor.
+     *
+     * @param constructorAlias the constructor alias
+     * @param parameterIndex the parameter index
+     * @param callback the callback
+     * @return the created functional constructor argument proxy
      */
     public Object createFunctionalConstructorArgumentProxy(
             final String constructorAlias, final int parameterIndex, final Function<Object, Object> callback) {
@@ -735,6 +766,10 @@ public final class VerifiedMemberResolver {
      * <p>The callback receives the interface invocation's sole argument, or {@code null} for a
      * zero-argument method. Host interfaces with more than one abstract method or more than one
      * callback argument fail closed.</p>
+     *
+     * @param alias the alias
+     * @param callback the callback
+     * @return the created functional proxy
      */
     public Object createFunctionalProxy(final String alias, final Function<Object, Object> callback) {
         Objects.requireNonNull(callback, "callback");
@@ -751,7 +786,13 @@ public final class VerifiedMemberResolver {
                 arguments -> callback.apply(arguments == null || arguments.length == 0 ? null : arguments[0]));
     }
 
-    /** Derives a two-argument notification interface from an exactly verified typed list getter. */
+    /**
+     * Derives a two-argument notification interface from an exactly verified typed list getter.
+     *
+     * @param alias the alias
+     * @param callback the callback
+     * @return the created bi functional list element proxy
+     */
     public Object createBiFunctionalListElementProxy(
             final String alias, final java.util.function.BiFunction<Object, Object, Object> callback) {
         Objects.requireNonNull(callback, "callback");
@@ -887,7 +928,13 @@ public final class VerifiedMemberResolver {
     private record CallbackProxyMetadata(
             Method functionalMethod, MethodHandle zeroArgHandle, Constructor<?> proxyConstructor) {}
 
-    /** Checks a value only against the exact owner named by a verified class alias. */
+    /**
+     * Checks a value only against the exact owner named by a verified class alias.
+     *
+     * @param alias the alias
+     * @param value the value
+     * @return {@code true} if is instance
+     */
     public boolean isInstance(final String alias, final Object value) {
         final StaticSelector selector = classSelector(alias);
         if (value == null) {
@@ -896,7 +943,13 @@ public final class VerifiedMemberResolver {
         return resolveOwnerClass(selector).isInstance(value);
     }
 
-    /** Checks a value against the exact class named by a verified class alias without loading unused host classes. */
+    /**
+     * Checks a value against the exact class named by a verified class alias without loading unused host classes.
+     *
+     * @param alias the alias
+     * @param value the value
+     * @return {@code true} if is exact instance
+     */
     public boolean isExactInstance(final String alias, final Object value) {
         final StaticSelector selector = classSelector(alias);
         if (value == null) {

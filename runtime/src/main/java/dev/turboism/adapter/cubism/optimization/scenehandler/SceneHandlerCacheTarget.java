@@ -16,6 +16,9 @@ import java.util.Optional;
  * transient scene-graph overlay mutations during rendering rarely attach or detach mouse handlers,
  * the bridge caches the depth-first handler list per scene root and bumps its epoch only when an
  * entity or component mutation involves {@code GMouseHandlerComponent}.</p>
+ *
+ * @param digest the digest
+ * @param version the version
  */
 public record SceneHandlerCacheTarget(HostArtifactDigest digest, String version) {
 
@@ -106,12 +109,23 @@ public record SceneHandlerCacheTarget(HostArtifactDigest digest, String version)
     /** Mouse-handler component owner collected by {@code CEViewContext.onInputEvent_exe}. */
     public static final String MOUSE_HANDLER_OWNER = "com/live2d/cubism/view/context/guiEntity/GMouseHandlerComponent";
 
+    /**
+     * Creates a new {@code SceneHandlerCacheTarget} instance.
+     *
+     * @param digest the digest
+     * @param version the version
+     */
     public SceneHandlerCacheTarget {
         Objects.requireNonNull(digest, "digest");
         Objects.requireNonNull(version, "version");
     }
 
-    /** Resolves the reviewed target for an admitted host artifact digest. */
+    /**
+     * Resolves the reviewed target for an admitted host artifact digest.
+     *
+     * @param digest the digest
+     * @return the resulting optional
+     */
     public static Optional<SceneHandlerCacheTarget> of(final HostArtifactDigest digest) {
         Objects.requireNonNull(digest, "digest");
         return ReviewedHostArtifacts.cubismVersionOf(digest)
@@ -138,7 +152,11 @@ public record SceneHandlerCacheTarget(HostArtifactDigest digest, String version)
         return ReviewedHostArtifacts.allReviewed(SceneHandlerCacheTarget::of);
     }
 
-    /** Returns the host methods read by {@link SceneHandlerCacheBridge}. */
+    /**
+     * Returns the host methods read by {@link SceneHandlerCacheBridge}.
+     *
+     * @return the dependencies
+     */
     public List<Dep> dependencies() {
         return List.of(
                 new Dep(ENTITY_OWNER, GET_COMPONENTS_METHOD, GET_COMPONENTS_DESCRIPTOR),
@@ -147,8 +165,21 @@ public record SceneHandlerCacheTarget(HostArtifactDigest digest, String version)
                 new Dep(ENTITIES_OWNER, ENTITIES_LIST_METHOD, ENTITIES_LIST_DESCRIPTOR));
     }
 
-    /** Identifies one reviewed dependency method verified before arming the weave. */
+    /**
+     * Identifies one reviewed dependency method verified before arming the weave.
+     *
+     * @param owner the owner
+     * @param name the name
+     * @param descriptor the descriptor
+     */
     public record Dep(String owner, String name, String descriptor) {
+        /**
+         * Creates a new {@code Dep} instance.
+         *
+         * @param owner the owner
+         * @param name the name
+         * @param descriptor the descriptor
+         */
         public Dep {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");

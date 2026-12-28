@@ -10,7 +10,12 @@ public final class ClipMaskRecordAdapter {
 
     private ClipMaskRecordAdapter() {}
 
-    /** First 8 characters of a GUID, or the whole value when shorter; null-safe. */
+    /**
+     * First 8 characters of a GUID, or the whole value when shorter; null-safe.
+     *
+     * @param guid the guid
+     * @return the short guid
+     */
     public static String shortGuid(final String guid) {
         if (guid == null) {
             return "";

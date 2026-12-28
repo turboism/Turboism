@@ -113,6 +113,13 @@ public final class EarlyThemeAppearanceBootstrap {
     private final Runnable injected;
     private final ConfinedPaths.AncestorProbe probe;
 
+    /**
+     * Creates a new {@code EarlyThemeAppearanceBootstrap} instance.
+     *
+     * @param home the home
+     * @param hostClassLoader the host class loader
+     * @param injected the injected
+     */
     public EarlyThemeAppearanceBootstrap(final Path home, final ClassLoader hostClassLoader, final Runnable injected) {
         this(home, hostClassLoader, injected, ConfinedPaths.SYSTEM_PROBE);
     }

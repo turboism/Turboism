@@ -37,6 +37,7 @@ public final class LocalPluginPackageInspector implements PluginPackageInspector
             PluginArchiveLimits.RATIO_MAX);
     private final PackageAccess access;
 
+    /** Creates a new {@code LocalPluginPackageInspector} instance. */
     public LocalPluginPackageInspector() {
         this(PackageAccess.FILE_SYSTEM);
     }
