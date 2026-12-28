@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.41` |
+| バージョン | `0.68.42` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 226 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -62,9 +62,9 @@ interface: swing
 
 1. Turboism の公式リリースパッケージおよび **Plugin Management** を通じてプラグインをインストールし、有効化します。
 2. **Turboism → MCP 接続** を開きます。このウィンドウには、現在のローカルアドレスと、範囲を限定したプロセス内の接続/リクエスト履歴が表示されます。
-3. **stdio クライアント設定** の行をローカル MCP クライアントにコピーします（推奨）。または HTTP アドレスを直接 HTTP クライアントへ、**エージェント向けプロンプト** をクライアントを自身で設定するエージェントへコピーします。デフォルトは `http://127.0.0.1:43123/mcp` です。stdio クライアントはトークンを意識しません。直接 HTTP クライアントは、変更系ツール呼び出しとセッション終了に `Authorization: Bearer <トークン>`（プラグイン状態ディレクトリ内 `mcp.token` の内容）が必要です。
+3. **stdio クライアント設定** の行をローカル MCP クライアントにコピーします（推奨）。または HTTP アドレスを直接 HTTP クライアントへ、**エージェント向けプロンプト** をクライアントを自身で設定するエージェントへコピーします。既定の優先アドレスは `http://127.0.0.1:43123/mcp` です。ポートが使用中（例：複数の Cubism インスタンスを同時起動している場合）は、自動的に次の空きループバックポートへフォールバックします（プラグイン設定または `-Dturboism.mcp.autoPortFallback=true|false`、`-Dturboism.mcp.maxPortProbeCount=64` で制御可能）。stdio クライアントはトークンを意識しません。直接 HTTP クライアントは、変更系ツール呼び出しとセッション終了に `Authorization: Bearer <トークン>`（プラグイン状態ディレクトリ内 `mcp.token` の内容）が必要です。
 4. 接続を診断するときはウィンドウを開いたままにし、**更新**で最新履歴を読み込みます。
-5. プログラムから利用するローカルコンシューマーは、引き続きユーザー単位のプラグイン状態ディレクトリにある所有者保護済み `mcp-connection.json` を読み取れます。
+5. プログラムから利用するローカルコンシューマーは、ユーザー単位のプラグイン状態ディレクトリにあるインスタンス登録ファイル `instances/<instanceId>.json` または所有者保護済み `mcp-connection.json` を読み取れます。複数インスタンス稼働時、`TurboismMcpBridge` は `--list-instances`、`--instance <id|pid>`（`TURBOISM_MCP_INSTANCE`）、`--project <名前|パス|documentId>`（`TURBOISM_MCP_PROJECT`）、`--endpoint <ループバック URL>`（`TURBOISM_MCP_ENDPOINT`）に対応し、未指定時は最も最近アクティブだった生存インスタンスへ接続します。
 6. `initialize` を完了し、`MCP-Session-Id` を保持して `notifications/initialized` を送信し、以降のリクエストにはネゴシエート済みのプロトコルバージョンを含めます。
 
 サーバーはループバックにのみバインドされ、接続ファイルは引き続き所有者権限で保護されます。表示履歴には MCP セッション ID は含まれず、プロセス終了時に破棄されます。
@@ -536,6 +536,11 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.42
+
+- 自動連続ループバックポートフォールバック（`autoPortFallback`、デフォルト `true`）と `instances/<instanceId>.json` のインスタンス別ディスカバリレジストリ（所有者検証付きクリーンアップ）を追加し、複数の Cubism Editor インスタンスで MCP を同時実行できるようにしました。
+- `TurboismMcpBridge` に `--list-instances`、`--instance`、`--project`、`--endpoint` 指定（および `TURBOISM_MCP_*` 環境変数）、2 ディレクトリ監視の `WatchService` ディスカバリ、ACP インスタンス自動ピン留めを追加しました。
 
 ### 0.68.41
 

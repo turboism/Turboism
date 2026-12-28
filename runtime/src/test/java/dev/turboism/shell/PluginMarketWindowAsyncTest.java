@@ -1399,6 +1399,331 @@ class PluginMarketWindowAsyncTest {
                 24 + 4 + 24 + 8, twoRowPref.height, "Intermediate ancestor insets must be subtracted before wrapping");
     }
 
+    @Test
+    void changelogTabLoadsLazilyRefreshesOnVersionSwitchDiscardsStaleResponsesAndShowsReleaseLinkFallback()
+            throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final CountDownLatch slowPluginRequested = new CountDownLatch(1);
+        final CountDownLatch releaseSlowPlugin = new CountDownLatch(1);
+        final AtomicInteger changelogFetches = new AtomicInteger();
+
+        final PluginCatalogClient remoteClient = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(5), uri -> {
+                    final String path = uri.getPath();
+                    if (path.contains("/changelogs/")) {
+                        changelogFetches.incrementAndGet();
+                    }
+                    if (path.endsWith("/changelogs/dev.turboism.alpha/2.0.0/CHANGELOG.md")) {
+                        return mockHttp(uri, 200, "## Alpha 2.0.0\n\n- Shiny v2 features.");
+                    }
+                    if (path.endsWith("/changelogs/dev.turboism.alpha/1.0.0/CHANGELOG.md")) {
+                        return mockHttp(uri, 200, "## Alpha 1.0.0\n\n- Initial release.");
+                    }
+                    if (path.endsWith("/changelogs/dev.turboism.slow/1.0.0/CHANGELOG.md")) {
+                        slowPluginRequested.countDown();
+                        try {
+                            releaseSlowPlugin.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return mockHttp(uri, 200, "## STALE SLOW CHANGELOG");
+                    }
+                    if (path.endsWith("/changelogs/dev.turboism.fast/1.0.0/CHANGELOG.md")) {
+                        return mockHttp(uri, 200, "## Fast Plugin 1.0.0\n\n- Arrived second.");
+                    }
+                    return mockHttp(uri, 404, "");
+                });
+
+        final CatalogRelease alphaV2 = sampleRelease("2.0.0", "https://github.com/turboism/alpha/releases/tag/v2.0.0");
+        final CatalogRelease alphaV1 = sampleRelease("1.0.0", "https://github.com/turboism/alpha/releases/tag/v1.0.0");
+        final CatalogPlugin alpha = samplePlugin("dev.turboism.alpha", "Alpha", List.of(alphaV2, alphaV1));
+        final CatalogPlugin slow = samplePlugin(
+                "dev.turboism.slow",
+                "Slow",
+                List.of(sampleRelease("1.0.0", "https://github.com/turboism/slow/releases/tag/v1.0.0")));
+        final CatalogPlugin fast = samplePlugin(
+                "dev.turboism.fast",
+                "Fast",
+                List.of(sampleRelease("1.0.0", "https://github.com/turboism/fast/releases/tag/v1.0.0")));
+        final CatalogPlugin missing = samplePlugin(
+                "dev.turboism.missing",
+                "Missing",
+                List.of(sampleRelease("1.0.0", "https://github.com/turboism/missing/releases/tag/v1.0.0")));
+
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT,
+                2,
+                12,
+                Instant.now(),
+                "0".repeat(64),
+                "test-key",
+                List.of(alpha, slow, fast, missing));
+        final List<PluginInfo> installed = List.of(new PluginInfo(
+                "dev.turboism.alpha",
+                "Alpha",
+                "1.0.0",
+                "",
+                "ENABLED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "workflow",
+                List.of()));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, () -> installed);
+                var market = new PluginMarketService(
+                        home,
+                        remoteClient,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(localization(), market, mgmt, Locale.ENGLISH);
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, alpha);
+                });
+
+                // README tab is initially selected; changelog should NOT be fetched lazily until tab is opened.
+                assertEquals(0, changelogFetches.get(), "Changelog must not be fetched before tab is selected");
+
+                // Switch to Changelog tab -> loads v2.0.0 changelog.
+                SwingUtilities.invokeAndWait(() -> {
+                    final javax.swing.JTabbedPane tabs =
+                            findByName(dialogRef[0], "market.detail.tabs", javax.swing.JTabbedPane.class);
+                    tabs.setSelectedIndex(1);
+                });
+                awaitEditorContains(window, "changelogPane", "Alpha 2.0.0");
+
+                // Switch version selector to v1.0.0 -> refreshes changelog for v1.0.0 while keeping Changelog tab open.
+                SwingUtilities.invokeAndWait(() -> {
+                    final JComboBox<?> selector = findByName(dialogRef[0], "market.version.selector", JComboBox.class);
+                    selector.setSelectedIndex(1);
+                });
+                awaitEditorContains(window, "changelogPane", "Alpha 1.0.0");
+
+                // Rapid switch: start slow plugin changelog, then switch to fast plugin before slow finishes.
+                SwingUtilities.invokeAndWait(() -> {
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, slow);
+                    final javax.swing.JTabbedPane tabs =
+                            findByName(dialogRef[0], "market.detail.tabs", javax.swing.JTabbedPane.class);
+                    tabs.setSelectedIndex(1);
+                });
+                assertTrue(slowPluginRequested.await(5, TimeUnit.SECONDS));
+
+                SwingUtilities.invokeAndWait(() -> {
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, fast);
+                    final javax.swing.JTabbedPane tabs =
+                            findByName(dialogRef[0], "market.detail.tabs", javax.swing.JTabbedPane.class);
+                    tabs.setSelectedIndex(1);
+                });
+                awaitEditorContains(window, "changelogPane", "Fast Plugin 1.0.0");
+
+                // Release slow plugin response and verify it does NOT overwrite fast plugin's changelog.
+                releaseSlowPlugin.countDown();
+                Thread.sleep(150);
+                final String[] afterStale = new String[1];
+                SwingUtilities.invokeAndWait(() -> {
+                    final JEditorPane pane = (JEditorPane) get(window, "changelogPane");
+                    afterStale[0] = pane.getText();
+                });
+                assertTrue(afterStale[0].contains("Fast Plugin 1.0.0"), afterStale[0]);
+                assertFalse(afterStale[0].contains("STALE SLOW CHANGELOG"), afterStale[0]);
+
+                // Missing changelog falls back to localized message + open-release button.
+                SwingUtilities.invokeAndWait(() -> {
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, missing);
+                    final javax.swing.JTabbedPane tabs =
+                            findByName(dialogRef[0], "market.detail.tabs", javax.swing.JTabbedPane.class);
+                    tabs.setSelectedIndex(1);
+                });
+                awaitEditorContains(window, "changelogPane", "market.changelog.unavailable");
+                SwingUtilities.invokeAndWait(() -> {
+                    final JButton openRelease = findByName(dialogRef[0], "market.action.open-release", JButton.class);
+                    assertTrue(openRelease.isVisible());
+                });
+            } finally {
+                releaseSlowPlugin.countDown();
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+    }
+
+    @Test
+    void startUpdateAllShowsBulkPreviewDialogFiltersUncheckedPluginsAndAbortsOnCancel() throws Exception {
+        final CatalogPlugin p1 = samplePlugin(
+                "dev.turboism.u1",
+                "Plugin One",
+                List.of(sampleRelease("2.0.0", "https://github.com/turboism/u1/releases/tag/v2.0.0")));
+        final CatalogPlugin p2 = samplePlugin(
+                "dev.turboism.u2",
+                "Plugin Two",
+                List.of(sampleRelease("2.0.0", "https://github.com/turboism/u2/releases/tag/v2.0.0")));
+        final List<PluginInfo> installed = List.of(
+                new PluginInfo(
+                        "dev.turboism.u1",
+                        "Plugin One",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "workflow",
+                        List.of()),
+                new PluginInfo(
+                        "dev.turboism.u2",
+                        "Plugin Two",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "workflow",
+                        List.of()));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 12, Instant.now(), "0".repeat(64), "test-key", List.of(p1, p2));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, () -> installed)) {
+            final PluginMarketService market = mgmt.marketService();
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(localization(), market, mgmt, Locale.ENGLISH);
+            final List<BulkUpdatePreviewDialog.UpdateItem> seenItems = new ArrayList<>();
+            final List<String> enqueued = new ArrayList<>();
+            SwingUtilities.invokeAndWait(() -> {
+                set(window, "snapshot", snap);
+                // 1. Cancel preview -> no operations enqueued.
+                window.setBulkUpdatePreviewConfirmer(items -> {
+                    seenItems.addAll(items);
+                    return Optional.empty();
+                });
+                window.startUpdateAll();
+                assertEquals(2, seenItems.size());
+                assertEquals("1.0.0", seenItems.get(0).installedVersion());
+                assertEquals(PluginMarketWindow.PluginOperationPhase.IDLE, window.operationPhase("dev.turboism.u1"));
+                assertEquals(PluginMarketWindow.PluginOperationPhase.IDLE, window.operationPhase("dev.turboism.u2"));
+
+                // 2. Uncheck p2 -> only p1 enters download/operation queue.
+                window.setBulkUpdatePreviewConfirmer(items -> Optional.of(List.of(items.get(0))));
+                window.startUpdateAll();
+                if (window.operationPhase("dev.turboism.u1") != PluginMarketWindow.PluginOperationPhase.IDLE) {
+                    enqueued.add("dev.turboism.u1");
+                }
+                if (window.operationPhase("dev.turboism.u2") != PluginMarketWindow.PluginOperationPhase.IDLE) {
+                    enqueued.add("dev.turboism.u2");
+                }
+            });
+            window.close();
+            assertEquals(List.of("dev.turboism.u1"), enqueued);
+        }
+    }
+
+    private static void awaitEditorContains(
+            final PluginMarketWindow window, final String fieldName, final String expected) throws Exception {
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        final String[] text = new String[1];
+        while (System.nanoTime() < deadline) {
+            SwingUtilities.invokeAndWait(() -> {
+                final JEditorPane pane = (JEditorPane) get(window, fieldName);
+                text[0] = pane.getText();
+            });
+            if (text[0] != null && text[0].contains(expected)) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        assertTrue(
+                text[0] != null && text[0].contains(expected),
+                "Expected " + fieldName + " to contain '" + expected + "', got: " + text[0]);
+    }
+
+    private static CatalogRelease sampleRelease(final String version, final String releaseUrl) {
+        final CatalogArtifact artifact = new CatalogArtifact(
+                "application/java-archive",
+                "plugin-" + version + ".jar",
+                "https://github.com/turboism/sample/releases/download/v" + version + "/plugin.jar",
+                "0".repeat(64),
+                "1".repeat(64),
+                1024L);
+        return new CatalogRelease(
+                version,
+                "stable",
+                "active",
+                Instant.now(),
+                "workflow",
+                List.of("sample"),
+                "[0.67.0,2.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64", "linux-x64", "macos-arm64"),
+                List.of(),
+                List.of(),
+                releaseUrl,
+                Optional.empty(),
+                artifact,
+                true);
+    }
+
+    private static CatalogPlugin samplePlugin(final String id, final String name, final List<CatalogRelease> releases) {
+        return new CatalogPlugin(
+                id,
+                id.substring(id.lastIndexOf('.') + 1),
+                name,
+                "Summary for " + name,
+                "community",
+                "Author",
+                "MIT",
+                "https://github.com/turboism/" + id,
+                "https://github.com/turboism/" + id + "/issues",
+                Map.of(),
+                releases);
+    }
+
+    private static HttpURLConnection mockHttp(final java.net.URI uri, final int status, final String body)
+            throws IOException {
+        final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        return new HttpURLConnection(uri.toURL()) {
+            @Override
+            public void connect() {}
+
+            @Override
+            public void disconnect() {}
+
+            @Override
+            public boolean usingProxy() {
+                return false;
+            }
+
+            @Override
+            public int getResponseCode() {
+                return status;
+            }
+
+            @Override
+            public InputStream getInputStream() {
+                return new ByteArrayInputStream(bytes);
+            }
+
+            @Override
+            public InputStream getErrorStream() {
+                return new ByteArrayInputStream(bytes);
+            }
+        };
+    }
+
     private static Object invokeReturn(final Object target, final String name) {
         try {
             final Method method = target.getClass().getDeclaredMethod(name);

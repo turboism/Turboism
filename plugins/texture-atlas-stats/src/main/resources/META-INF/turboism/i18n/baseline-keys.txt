@@ -1,4 +1,12 @@
 plugin.description
 plugin.name
+texture-atlas-stats.density.balanced
+texture-atlas-stats.density.summary
 texture-atlas-stats.line
+texture-atlas-stats.occupancy
+texture-atlas-stats.outliers.row
+texture-atlas-stats.outliers.title
+texture-atlas-stats.status.balanced
+texture-atlas-stats.status.over
+texture-atlas-stats.status.under
 texture-atlas-stats.unavailable

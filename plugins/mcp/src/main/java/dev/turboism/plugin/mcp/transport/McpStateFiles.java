@@ -116,6 +116,26 @@ final class McpStateFiles {
         requirePrivateDirectory(directory, warning -> {});
     }
 
+    static void ensurePrivateDirectory(final Path directory, final Consumer<String> warning) throws IOException {
+        final Path absolute =
+                Objects.requireNonNull(directory, "directory").toAbsolutePath().normalize();
+        Path current = absolute.getRoot();
+        for (Path segment : absolute) {
+            current = current == null ? segment : current.resolve(segment);
+            if (Files.isSymbolicLink(current)) {
+                throw new IOException("MCP state directory contains a symbolic link");
+            }
+        }
+        if (!Files.exists(absolute, LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                Files.createDirectories(absolute, PosixFilePermissions.asFileAttribute(DIRECTORY_OWNER_ONLY));
+            } catch (UnsupportedOperationException noPosix) {
+                Files.createDirectories(absolute);
+            }
+        }
+        requirePrivateDirectory(absolute, warning);
+    }
+
     private static void requirePrivateDirectory(final Path directory, final Consumer<String> warning)
             throws IOException {
         final Path absolute = directory.toAbsolutePath().normalize();

@@ -415,6 +415,7 @@ class DeferredAuthoringTransaction:
         self._conn = connection or _current_connection()
         self._ops: list[dict[str, Any]] = []
         self._pending_handles: list[tuple[int, SdkObject]] = []
+        self._allocated_callbacks: list[int] = []
         self._prev_recorder: DeferredAuthoringTransaction | None = None
         self.result: Any = None
 
@@ -436,13 +437,16 @@ class DeferredAuthoringTransaction:
         return_type: str = "",
     ) -> Any:
         """Append a method-ID invocation to the deferred transaction batch and return a symbolic proxy."""
+        wire_args, allocated_cbs = self._conn._encode_call_args(args)
+        if allocated_cbs:
+            self._allocated_callbacks.extend(allocated_cbs)
         op_index = len(self._ops)
         self._ops.append(
             {
                 "kind": "id",
                 "m": method_id,
                 "h": handle_id,
-                "a": [self._conn.to_wire(a) for a in args],
+                "a": wire_args,
             }
         )
         return self._make_pending_handle(op_index, return_type)
@@ -457,6 +461,9 @@ class DeferredAuthoringTransaction:
         return_type: str = "",
     ) -> Any:
         """Append an overloaded method invocation to the deferred transaction batch and return a symbolic proxy."""
+        wire_args, allocated_cbs = self._conn._encode_call_args(args)
+        if allocated_cbs:
+            self._allocated_callbacks.extend(allocated_cbs)
         op_index = len(self._ops)
         self._ops.append(
             {
@@ -464,7 +471,7 @@ class DeferredAuthoringTransaction:
                 "o": owner,
                 "n": member,
                 "h": handle_id,
-                "a": [self._conn.to_wire(a) for a in args],
+                "a": wire_args,
             }
         )
         return self._make_pending_handle(op_index, return_type)
@@ -481,15 +488,30 @@ class DeferredAuthoringTransaction:
         if exc_type is not None:
             self._ops.clear()
             self._pending_handles.clear()
+            allocated_cbs = list(self._allocated_callbacks)
+            self._allocated_callbacks.clear()
+            if allocated_cbs:
+                self._conn.release_callbacks(allocated_cbs)
             return
         if not self._ops:
             self._pending_handles.clear()
+            allocated_cbs = list(self._allocated_callbacks)
+            self._allocated_callbacks.clear()
+            if allocated_cbs:
+                self._conn.release_callbacks(allocated_cbs)
             return
         ops = list(self._ops)
         pending = list(self._pending_handles)
+        allocated_cbs = list(self._allocated_callbacks)
         self._ops.clear()
         self._pending_handles.clear()
-        self.result = self._conn.commit_transaction_batch(self.label, ops)
+        self._allocated_callbacks.clear()
+        try:
+            self.result = self._conn.commit_transaction_batch(self.label, ops)
+        except BaseException:
+            if allocated_cbs:
+                self._conn.release_callbacks(allocated_cbs)
+            raise
         batch_values = getattr(self.result, "value", None)
         if isinstance(batch_values, list):
             for op_idx, handle_obj in pending:

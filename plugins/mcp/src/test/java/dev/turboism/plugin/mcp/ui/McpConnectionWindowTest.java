@@ -378,6 +378,42 @@ final class McpConnectionWindowTest {
     }
 
     @Test
+    void portFallbackBannerShowsPreferredAndActualPortsOnlyWhenFallbackOccurred() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final var currentSnapshot = new AtomicReference<>(new McpConnectionWindow.McpConnectionSnapshot(
+                    URI.create("http://127.0.0.1:43123/mcp"), STDIO_CONFIG, List.of(), 43123, false));
+            final var window = new McpConnectionWindow(
+                    keyAwareLocalization(),
+                    new McpHttpServerTestFixtures.CapturingLogger(),
+                    ignored -> {},
+                    Clock.fixed(Instant.parse("2026-12-22T10:15:30Z"), ZoneId.systemDefault()));
+            try {
+                window.bind(currentSnapshot::get);
+                window.showAndFront();
+                final var frame = findVisibleFrame();
+                final var fallbackBanner = findByName(frame, JLabel.class, "turboism-mcp.port-fallback-banner");
+                final var refreshButton = findButtonByText(frame, "button.refresh");
+
+                assertFalse(fallbackBanner.isVisible());
+
+                currentSnapshot.set(new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43124/mcp"), STDIO_CONFIG, List.of(), 43123, true));
+                refreshButton.doClick();
+                assertTrue(fallbackBanner.isVisible());
+                assertTrue(fallbackBanner.getText().contains("43123"));
+                assertTrue(fallbackBanner.getText().contains("43124"));
+
+                currentSnapshot.set(new McpConnectionWindow.McpConnectionSnapshot(null, null, List.of(), 43123, true));
+                refreshButton.doClick();
+                assertFalse(fallbackBanner.isVisible());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
     void i18nBundlesMatchBaselineKeysWithNoBlankValues() throws Exception {
         final Set<String> baseline = new TreeSet<>();
         try (var stream = getClass().getResourceAsStream("/META-INF/turboism/i18n/baseline-keys.txt");
@@ -393,7 +429,9 @@ final class McpConnectionWindowTest {
         assertTrue(baseline.contains("history.empty.guidance"));
         assertTrue(baseline.contains("status.copy-failed"));
         assertTrue(baseline.contains("status.last-refreshed"));
+        assertTrue(baseline.contains("status.port-fallback"));
         assertTrue(baseline.contains("status.server-unavailable"));
+        assertTrue(baseline.contains("settings.auto-port-fallback"));
 
         for (final String bundle : List.of(
                 "messages.properties",
@@ -451,6 +489,9 @@ final class McpConnectionWindowTest {
                 }
                 if ("prompt.agent".equals(key)) {
                     return java.text.MessageFormat.format("Prompt {0} {1}", arguments);
+                }
+                if ("status.port-fallback".equals(key)) {
+                    return java.text.MessageFormat.format("Preferred {0} fallback {1}", arguments);
                 }
                 return key;
             }
