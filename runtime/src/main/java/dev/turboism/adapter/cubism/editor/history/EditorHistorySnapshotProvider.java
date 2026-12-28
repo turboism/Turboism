@@ -395,15 +395,13 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         Objects.requireNonNull(nativeUndoManager, "nativeUndoManager");
         Objects.requireNonNull(modelResolver, "modelResolver");
         Objects.requireNonNull(kind, "kind");
-        standaloneNativeObservationCount.incrementAndGet();
-        standaloneNativeManagers.markDirty(nativeUndoManager);
-        if (generation.getAsLong() <= 0) {
-            return;
-        }
-        if (!modelResolver.authorizesFeature(
-                EditorHistoryReadSelectorContract.ADAPTER_SLICE_ID,
-                EditorHistoryReadSelectorContract.CAPABILITY_ID,
-                STANDALONE_NATIVE_OBSERVE_ALIASES)) {
+        if (generation.getAsLong() <= 0
+                || !modelResolver.authorizesFeature(
+                        EditorHistoryReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorHistoryReadSelectorContract.CAPABILITY_ID,
+                        STANDALONE_NATIVE_OBSERVE_ALIASES)) {
+            standaloneNativeObservationCount.incrementAndGet();
+            standaloneNativeManagers.markDirty(nativeUndoManager);
             return;
         }
         try {
@@ -420,6 +418,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             if (position < 0 || position > entryCount) {
                 return;
             }
+            final Object tip = position > 0 ? values.get(position - 1) : null;
+            if (!standaloneNativeManagers.recordObservationIfChanged(nativeUndoManager, entryCount, position, tip)) {
+                return;
+            }
+            standaloneNativeObservationCount.incrementAndGet();
             lifecycleEvents.on(kind, entryCount, position);
             lifecycleEvents.after(kind, true, entryCount, position);
         } catch (RuntimeException failure) {
@@ -1503,32 +1506,45 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     Optional.of("history.move.binding-stale"));
         }
         final Object manager = latestBinding.manager();
+        int settledCount = -1;
+        int settledPosition = -1;
+        NativeEditIngress.beginSdkMove(manager);
         try {
-            resolver.invoke("cubism.editor-history.manager.move-to", manager, target);
-        } catch (RuntimeException failure) {
-            markPrimaryDirty();
-            final HistorySnapshot afterFailure = project(resolver, currentGeneration);
-            if (afterFailure.availability() == HistorySnapshot.Availability.AVAILABLE) {
+            try {
+                resolver.invoke("cubism.editor-history.manager.move-to", manager, target);
+            } catch (RuntimeException failure) {
+                markPrimaryDirty();
+                final HistorySnapshot afterFailure = project(resolver, currentGeneration);
+                if (afterFailure.availability() == HistorySnapshot.Availability.AVAILABLE) {
+                    settledCount = afterFailure.entries().size();
+                    settledPosition = afterFailure.position();
+                    return new HistoryMoveResult(
+                            HistoryMoveResult.Outcome.PARTIAL_MOVE, afterFailure, Optional.of("history.move.partial"));
+                }
                 return new HistoryMoveResult(
-                        HistoryMoveResult.Outcome.PARTIAL_MOVE, afterFailure, Optional.of("history.move.partial"));
+                        HistoryMoveResult.Outcome.FAILED_UNKNOWN_POSITION,
+                        afterFailure,
+                        Optional.of("history.move.failed-unknown-position"));
             }
+            markPrimaryDirty();
+            final HistorySnapshot after = project(resolver, currentGeneration);
+            if (after.availability() != HistorySnapshot.Availability.AVAILABLE) {
+                return new HistoryMoveResult(
+                        HistoryMoveResult.Outcome.FAILED_UNKNOWN_POSITION,
+                        after,
+                        Optional.of("history.move.failed-unknown-position"));
+            }
+            settledCount = after.entries().size();
+            settledPosition = after.position();
             return new HistoryMoveResult(
-                    HistoryMoveResult.Outcome.FAILED_UNKNOWN_POSITION,
-                    afterFailure,
-                    Optional.of("history.move.failed-unknown-position"));
-        }
-        markPrimaryDirty();
-        final HistorySnapshot after = project(resolver, currentGeneration);
-        if (after.availability() != HistorySnapshot.Availability.AVAILABLE) {
-            return new HistoryMoveResult(
-                    HistoryMoveResult.Outcome.FAILED_UNKNOWN_POSITION,
+                    after.position() == target
+                            ? HistoryMoveResult.Outcome.MOVED
+                            : HistoryMoveResult.Outcome.PARTIAL_MOVE,
                     after,
-                    Optional.of("history.move.failed-unknown-position"));
+                    after.position() == target ? Optional.empty() : Optional.of("history.move.partial"));
+        } finally {
+            NativeEditIngress.endSdkMove(manager, settledCount, settledPosition);
         }
-        return new HistoryMoveResult(
-                after.position() == target ? HistoryMoveResult.Outcome.MOVED : HistoryMoveResult.Outcome.PARTIAL_MOVE,
-                after,
-                after.position() == target ? Optional.empty() : Optional.of("history.move.partial"));
     }
 
     private HistoryMoveResult unavailableMove(final String diagnosticId) {

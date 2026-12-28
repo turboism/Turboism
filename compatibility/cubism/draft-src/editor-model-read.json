@@ -13393,6 +13393,24 @@
         "template": 2
       }
     ],
+    "cubism.editor-history.manager.create-group-undo-for-all-history": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-history.manager.current-pos-field": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
+    "cubism.editor-history.manager.enabled-field": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 2
+      }
+    ],
     "cubism.editor-history.manager.redo": [
       {
         "versions": "5.0.00-5.3.05",
