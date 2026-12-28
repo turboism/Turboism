@@ -39,6 +39,13 @@ public final class MappingReviewService {
     private final StaticVerificationRecordValidator staticVerificationRecordValidator =
             new StaticVerificationRecordValidator();
 
+    /**
+     * Creates a mapping review service using system snapshotter, lock acquirer, and UTC clock.
+     *
+     * @param root repository root directory containing mapping packs
+     * @param policy bounded JAR scan limits for input host artifacts
+     * @param atomicMover atomic file replacement strategy
+     */
     public MappingReviewService(final Path root, final JarScanPolicy policy, final AtomicMover atomicMover) {
         this(root, policy, atomicMover, ArtifactSnapshotter.system(), LockAcquirer.system(), Clock.systemUTC());
     }

@@ -45,6 +45,16 @@ public final class PluginHotReloadCoordinator implements PluginHotReloadPort {
     private final RuntimeConfigRepository config;
     private final RuntimeCrashFaultRegistry crashFaults;
 
+    /**
+     * Creates a hot-reload coordinator for a live plugin runtime.
+     *
+     * @param home Turboism home directory used for configuration and state storage
+     * @param discovery plugin discovery helper used to inspect candidate archives
+     * @param loader plugin classloader factory
+     * @param shutdown plugin shutdown coordinator
+     * @param loaded live list of currently loaded plugins
+     * @param log kernel log sink
+     */
     public PluginHotReloadCoordinator(
             final Path home,
             final KernelPluginDiscovery discovery,

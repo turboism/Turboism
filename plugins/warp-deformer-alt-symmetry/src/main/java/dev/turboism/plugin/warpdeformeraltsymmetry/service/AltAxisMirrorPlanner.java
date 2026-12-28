@@ -38,7 +38,9 @@ public final class AltAxisMirrorPlanner {
 
     /** Mirror axis selected by the gesture modifiers. */
     public enum Axis {
+        /** Mirrors dragged control points horizontally across the vertical center axis. */
         VERTICAL,
+        /** Mirrors dragged control points vertically across the horizontal center axis. */
         HORIZONTAL
     }
 
