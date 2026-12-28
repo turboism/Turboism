@@ -5687,6 +5687,10 @@ def render_pyproject_dist(
         "maxCompressedBytes",
         "maxUncompressedBytes",
         "maxEntries",
+        "maxCubismVersions",
+        "maxCompressionRatio",
+        "disallowedArchiveExtensions",
+        "nativeExtensionSuffixes",
         "admittedSchemaVersions",
         "allowedLanguages",
     )
@@ -5701,6 +5705,10 @@ def render_pyproject_dist(
     max_zip_bytes = int(python_contract["maxCompressedBytes"])
     max_uncompressed_bytes = int(python_contract["maxUncompressedBytes"])
     max_entries = int(python_contract["maxEntries"])
+    max_sidecar_versions = int(python_contract["maxCubismVersions"])
+    max_compression_ratio = float(python_contract["maxCompressionRatio"])
+    disallowed_exts = tuple(str(ext) for ext in python_contract["disallowedArchiveExtensions"])
+    native_exts = tuple(str(ext) for ext in python_contract["nativeExtensionSuffixes"])
     allowed_schema_versions = tuple(int(ver) for ver in python_contract["admittedSchemaVersions"])
     allowed_languages = tuple(str(lang) for lang in python_contract["allowedLanguages"])
 
@@ -5721,31 +5729,14 @@ def render_pyproject_dist(
         f"MAX_ZIP_BYTES: int = {max_zip_bytes!r}",
         f"MAX_UNCOMPRESSED_BYTES: int = {max_uncompressed_bytes!r}",
         f"MAX_ENTRIES: int = {max_entries!r}",
+        f"MAX_SIDECAR_VERSIONS: int = {max_sidecar_versions!r}",
+        f"MAX_COMPRESSION_RATIO: float = {max_compression_ratio!r}",
+        f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_exts!r}",
+        f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_exts!r}",
         f"ALLOWED_SCHEMA_VERSIONS: tuple[int, ...] = {allowed_schema_versions!r}",
         f"ALLOWED_LANGUAGES: tuple[str, ...] = {allowed_languages!r}",
+        "",
     ]
-    if "maxCubismVersions" in python_contract:
-        cli_data_lines.append(
-            f"MAX_SIDECAR_VERSIONS: int = {int(python_contract['maxCubismVersions'])!r}"
-        )
-    if "maxCompressionRatio" in python_contract:
-        cli_data_lines.append(
-            f"MAX_COMPRESSION_RATIO: float = {float(python_contract['maxCompressionRatio'])!r}"
-        )
-    if "cubismSidecarFallbackPath" in python_contract:
-        cli_data_lines.append(
-            "CUBISM_SIDECAR_FALLBACK_PATH: str = "
-            f"{str(python_contract['cubismSidecarFallbackPath'])!r}"
-        )
-    if "disallowedArchiveExtensions" in python_contract:
-        disallowed_exts = tuple(str(ext) for ext in python_contract["disallowedArchiveExtensions"])
-        cli_data_lines.append(
-            f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_exts!r}"
-        )
-    if "nativeExtensionSuffixes" in python_contract:
-        native_exts = tuple(str(ext) for ext in python_contract["nativeExtensionSuffixes"])
-        cli_data_lines.append(f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_exts!r}")
-    cli_data_lines.append("")
     (src_pkg / "_plugin_cli_data.py").write_text("\n".join(cli_data_lines), encoding="utf-8")
 
     pep440_version = to_pep440_version(version)
