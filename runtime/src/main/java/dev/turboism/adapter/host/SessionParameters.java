@@ -89,6 +89,27 @@ final class SessionParameters implements Parameters {
     }
 
     @Override
+    public Parameter create(
+            final dev.turboism.sdk.cubism.model.ParameterDefinition definition,
+            final dev.turboism.sdk.cubism.model.ParameterMetadata metadata) {
+        return host.guarded(
+                generation,
+                () -> new SessionParameter(
+                        host, generation, modelGeneration, modelId, delegate.create(definition, metadata)));
+    }
+
+    @Override
+    public Parameter create(
+            final dev.turboism.sdk.cubism.model.ParameterDefinition definition,
+            final java.util.Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> folderId,
+            final dev.turboism.sdk.cubism.model.ParameterMetadata metadata) {
+        return host.guarded(
+                generation,
+                () -> new SessionParameter(
+                        host, generation, modelGeneration, modelId, delegate.create(definition, folderId, metadata)));
+    }
+
+    @Override
     public Parameter copy(final dev.turboism.sdk.cubism.id.ParameterId id) {
         return host.guarded(
                 generation, () -> new SessionParameter(host, generation, modelGeneration, modelId, delegate.copy(id)));
@@ -269,6 +290,16 @@ final class SessionParameterGroup implements ParameterGroup {
     }
 
     @Override
+    public java.util.Optional<String> description() {
+        return host.guarded(generation, delegate::description);
+    }
+
+    @Override
+    public void setDescription(final String description) {
+        host.guardedVoid(generation, () -> delegate.setDescription(description));
+    }
+
+    @Override
     public java.util.Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> parentId() {
         return host.guarded(generation, delegate::parentId);
     }
@@ -346,6 +377,36 @@ final class SessionParameter implements Parameter {
     }
 
     @Override
+    public java.util.OptionalInt decimalPlaces() {
+        return host.guarded(generation, delegate::decimalPlaces);
+    }
+
+    @Override
+    public java.util.Optional<Float> snapEpsilon() {
+        return host.guarded(generation, delegate::snapEpsilon);
+    }
+
+    @Override
+    public java.util.Optional<Float> interpolationEpsilon() {
+        return host.guarded(generation, delegate::interpolationEpsilon);
+    }
+
+    @Override
+    public java.util.Optional<String> description() {
+        return host.guarded(generation, delegate::description);
+    }
+
+    @Override
+    public void setDecimalPlaces(final int decimalPlaces) {
+        host.guardedVoid(generation, () -> delegate.setDecimalPlaces(decimalPlaces));
+    }
+
+    @Override
+    public void setDescription(final String description) {
+        host.guardedVoid(generation, () -> delegate.setDescription(description));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.ParameterType type() {
         return host.guarded(generation, delegate::type);
     }
@@ -418,5 +479,12 @@ final class SessionParameter implements Parameter {
     @Override
     public void updateDefinition(final dev.turboism.sdk.cubism.model.ParameterDefinition definition) {
         host.guardedVoid(generation, () -> delegate.updateDefinition(definition));
+    }
+
+    @Override
+    public void updateDefinition(
+            final dev.turboism.sdk.cubism.model.ParameterDefinition definition,
+            final dev.turboism.sdk.cubism.model.ParameterMetadata metadata) {
+        host.guardedVoid(generation, () -> delegate.updateDefinition(definition, metadata));
     }
 }

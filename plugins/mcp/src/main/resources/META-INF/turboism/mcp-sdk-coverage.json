@@ -9842,6 +9842,26 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Explicit structural pair flag and reciprocal partner readback; nullable unknown metadata is never inferred. Ordinary normal-parameter pairing only, same group, no occupied pair overwrite. Owned transaction, exact native combined/group-undo admission, no arbitrary ordinary/Morph rig combination."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#decimalPlaces()Ljava/util/OptionalInt;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism://active/model/parameters/{parameterId}",
+    "operation": "decimalPlaces",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Parameter decimal precision is projected when available on the parameter resource."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#description()Ljava/util/Optional;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism://active/model/parameters/{parameterId}",
+    "operation": "description",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Parameter description metadata is projected when available on the parameter resource."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#getDefaultValue()F",
     "classification": "MCP_READ",
     "endpoint": "turboism://active/model/parameters/{parameterId}",
@@ -9922,6 +9942,16 @@
     "supportedVersions": [ ],
     "reason": "Native index is not an MCP identity; clients use stable IDs."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#interpolationEpsilon()Ljava/util/Optional;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism://active/model/parameters/{parameterId}",
+    "operation": "interpolationEpsilon",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Derived parameter interpolation tolerance is projected when available on the parameter resource."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#isBlendShape()Z",
     "classification": "MCP_READ",
     "endpoint": "turboism://active/model/parameters/{parameterId}",
@@ -9972,6 +10002,26 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Typed parameter reset to default with expectedState CAS, native Undo, and transaction participation."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#setDecimalPlaces(I)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameters.write",
+    "operation": "set_decimal_places",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Typed parameter decimal precision write with expectedState CAS, native Undo, and readback verification."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#setDescription(Ljava/lang/String;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameters.write",
+    "operation": "set_description",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Typed parameter description write with expectedState CAS, native Undo, and readback verification."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#setValue(F)V",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.parameters.write",
@@ -9981,6 +10031,16 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Typed parameter value write with expectedState CAS, native Undo, and transaction participation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#snapEpsilon()Ljava/util/Optional;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism://active/model/parameters/{parameterId}",
+    "operation": "snapEpsilon",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Derived parameter snap epsilon tolerance is projected when available on the parameter resource."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#type()Ldev/turboism/sdk/cubism/model/ParameterType;",
     "classification": "MCP_READ",
@@ -10021,6 +10081,16 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Standalone native-Undo write isolated from turboism.transaction.execute because native parameter definition range updates commit their own Undo envelope."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#updateDefinition(Ldev/turboism/sdk/cubism/model/ParameterDefinition;Ldev/turboism/sdk/cubism/model/ParameterMetadata;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameters.update_definition",
+    "operation": "update_definition",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Typed parameter definition and precision/description metadata update with native Undo and readback verification."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations#invert(Ljava/util/List;)V",
     "classification": "MCP_WRITE_UNDOABLE",
@@ -10442,6 +10512,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bounded unique-display-ID structure projection and consistency checks. Native IDs are not GUIDs; exact host read admission remains authoritative."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterGroup#description()Ljava/util/Optional;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.parameters.write",
+    "operation": "set_group_description",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Parameter group description readback after group description writes."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterGroup#id()Ldev/turboism/sdk/cubism/id/ParameterGroupId;",
     "classification": "MCP_READ",
     "endpoint": "turboism.parameters.structure.read",
@@ -10501,6 +10581,16 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Sequential typed structure plan inside an owned SDK transaction, full structural/history CAS, created-ID discovery and per-step readback; exact native selector/group-undo admission required. removeGroup explicitly discloses all deleted descendant folders and parameters, not rig-preserving folder removal."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterGroup#setDescription(Ljava/lang/String;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameters.write",
+    "operation": "set_group_description",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Typed parameter group description write with expectedState CAS, native Undo, and readback verification."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterGroup#ui()Ldev/turboism/sdk/ui/appearance/model/ParameterGroupAppearance;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -10621,6 +10711,26 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Typed parameter creation with optional groupId placement, expectedState CAS, native Undo, and transaction participation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameters#create(Ldev/turboism/sdk/cubism/model/ParameterDefinition;Ldev/turboism/sdk/cubism/model/ParameterMetadata;)Ldev/turboism/sdk/cubism/model/Parameter;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameters.write",
+    "operation": "create",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Typed parameter creation with optional precision/description metadata, expectedState CAS, native Undo, and transaction participation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameters#create(Ldev/turboism/sdk/cubism/model/ParameterDefinition;Ljava/util/Optional;Ldev/turboism/sdk/cubism/model/ParameterMetadata;)Ldev/turboism/sdk/cubism/model/Parameter;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameters.write",
+    "operation": "create",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Typed parameter creation with optional groupId placement and precision/description metadata, expectedState CAS, native Undo, and transaction participation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameters#createMany(Ljava/util/List;)Ljava/util/List;",
     "classification": "MCP_WRITE_UNDOABLE",
