@@ -23,6 +23,7 @@ from typing import Any
 
 import host_validation_queue as queue
 from host_validation_evidence import checked_path, layout
+from hvq.common import read_json as _read_json
 from hvq.hostos import HostOs
 
 DAY = 86400
@@ -45,8 +46,7 @@ def read_json(path: Path) -> Any:
     checked_path(path)
     if path.stat().st_uid != os.getuid() or not path.is_file():
         raise queue.QueueError(f"unsafe metadata: {path}")
-    with path.open() as stream:
-        return json.load(stream)
+    return _read_json(path)
 
 
 def policy(root: Path) -> dict[str, Any]:

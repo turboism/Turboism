@@ -36,13 +36,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
 
 from materialize_verification_records import expand_ranges
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
+from turboism_dev.json_io import read_json as _read_json
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -429,7 +429,7 @@ class CommandTableError(Exception):
 
 def read_json(path: Path) -> dict:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return _read_json(path)
     except OSError as failure:
         raise CommandTableError(f"cannot read {path}: {failure}") from failure
     except ValueError as failure:
