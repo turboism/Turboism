@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "allowedBinaryRoots": [
+    "sdk",
+    "plugin"
+  ],
+  "forbiddenDottedExtras": [
+    "internal",
+    "persistence",
+    "compatibility",
+    "bootstrap",
+    "eventprocessor",
+    "graalhost"
+  ],
+  "dependencyScopes": {
+    "compileOnly": [":sdk"],
+    "annotationProcessor": [":event-processor"]
+  },
+  "externalComponents": {
+    ":plugins:turbo-mesh": [
+      "org.tinfour:TinfourCore:2.1.8"
+    ]
+  },
+  "boundaryExtras": {
+    ":plugins:selection-brush": {
+      "forbiddenSourceTokens": [
+        "java.awt",
+        "javax.swing",
+        "java.lang.reflect",
+        "dev.turboism.runtime",
+        "dev.turboism.mapping",
+        "VerifiedMemberResolver",
+        "ClassLoader",
+        "getDeclared"
+      ],
+      "contractTaskNames": [
+        "verifySelectionBrushJar"
+      ]
+    },
+    ":plugins:geometric-mesh-layout": {
+      "forbiddenSourceTokens": [
+        "java.lang.reflect",
+        "dev.turboism.runtime",
+        "dev.turboism.mapping",
+        "VerifiedMemberResolver",
+        "ClassLoader",
+        "getDeclared"
+      ],
+      "contractTaskNames": [
+        "verifyGeometricMeshLayoutJar"
+      ]
+    }
+  },
+  "subPackageSpecs": {
+    ":plugins:mcp": {
+      "rootPackage": "dev.turboism.plugin.mcp",
+      "allowedRootFiles": [
+        "McpPlugin.java",
+        "TurboismMcpBridge.java"
+      ],
+      "classifiedSubPackages": [
+        "support",
+        "geometry",
+        "transport",
+        "domain",
+        "ui"
+      ],
+      "rules": [
+        {
+          "sourcePrefix": "support/",
+          "forbiddenPrefixes": ["geometry/", "transport/", "domain/", "ui/"],
+          "message": "mcp.support must stay a leaf package without importing upper MCP sub-packages"
+        },
+        {
+          "sourcePrefix": "geometry/",
+          "forbiddenPrefixes": ["domain/", "transport/", "ui/"],
+          "message": "mcp.geometry must stay pure computation without importing domain, transport, or ui"
+        },
+        {
+          "sourcePrefix": "transport/",
+          "forbiddenPrefixes": ["ui/", "domain/"],
+          "message": "mcp.transport must not import ui or concrete domain write implementations"
+        },
+        {
+          "sourcePrefix": "domain/",
+          "forbiddenPrefixes": ["ui/"],
+          "message": "mcp.domain must not import ui"
+        }
+      ]
+    },
+    ":plugins:acp": {
+      "rootPackage": "dev.turboism.plugin.acp",
+      "allowedRootFiles": [
+        "TurboismAcpPlugin.java"
+      ],
+      "classifiedSubPackages": [
+        "support",
+        "protocol",
+        "session",
+        "ui"
+      ],
+      "rules": [
+        {
+          "sourcePrefix": "support/",
+          "forbiddenPrefixes": ["protocol/", "session/", "ui/"],
+          "message": "acp.support must stay a leaf package without importing upper ACP sub-packages"
+        },
+        {
+          "sourcePrefix": "protocol/",
+          "forbiddenPrefixes": ["session/", "ui/"],
+          "message": "acp.protocol must not import session or ui"
+        },
+        {
+          "sourcePrefix": "session/",
+          "forbiddenPrefixes": ["ui/"],
+          "message": "acp.session must not import ui"
+        }
+      ]
+    },
+    ":plugins:atlas-dalsoo-polygon": {
+      "rootPackage": "dev.turboism.plugin.atlasdalsoo",
+      "allowedRootFiles": [
+        "PolygonLayoutSettingsBinding.java",
+        "TextureAtlasDalsooPlugin.java",
+        "TextureAtlasPolygonAutoLayoutService.java"
+      ],
+      "classifiedSubPackages": [
+        "dalsoo",
+        "layout"
+      ],
+      "rules": [
+        {
+          "sourcePrefix": "dalsoo/",
+          "forbiddenPrefixes": ["layout/"],
+          "message": "atlasdalsoo.dalsoo must stay pure packing geometry without importing layout"
+        }
+      ]
+    },
+    ":plugins:clipmask-viewer": {
+      "rootPackage": "dev.turboism.plugin.clipmaskviewer",
+      "allowedRootFiles": [
+        "ClipMaskViewerPlugin.java"
+      ],
+      "classifiedSubPackages": [
+        "domain",
+        "ui"
+      ],
+      "rules": [
+        {
+          "sourcePrefix": "domain/",
+          "forbiddenPrefixes": ["ui/"],
+          "message": "clipmaskviewer.domain must not import ui"
+        }
+      ]
+    },
+    ":plugins:parameter-sync": {
+      "rootPackage": "dev.turboism.plugin.parametersync",
+      "allowedRootFiles": [
+        "ParameterSyncPlugin.java"
+      ],
+      "classifiedSubPackages": [
+        "domain",
+        "service",
+        "ui"
+      ],
+      "rules": [
+        {
+          "sourcePrefix": "domain/",
+          "forbiddenPrefixes": ["service/", "ui/"],
+          "message": "parametersync.domain must stay a leaf package without importing service or ui"
+        },
+        {
+          "sourcePrefix": "service/",
+          "forbiddenPrefixes": ["ui/"],
+          "message": "parametersync.service must not import ui"
+        }
+      ]
+    },
+    ":plugins:turbo-mesh": {
+      "rootPackage": "dev.turboism.plugin.turbomesh",
+      "allowedRootFiles": [
+        "TurboMeshPlacement.java",
+        "TurboMeshPlugin.java"
+      ],
+      "classifiedSubPackages": [
+        "algorithm",
+        "domain"
+      ],
+      "rules": [
+        {
+          "sourcePrefix": "domain/",
+          "forbiddenPrefixes": ["algorithm/"],
+          "message": "turbomesh.domain must not import algorithm"
+        },
+        {
+          "sourcePrefix": "domain/model/",
+          "forbiddenPrefixes": ["domain/", "algorithm/"],
+          "message": "turbomesh.domain.model must stay a leaf model package"
+        },
+        {
+          "sourcePrefix": "domain/features/",
+          "forbiddenPrefixes": ["domain/", "algorithm/"],
+          "message": "turbomesh.domain.features may only reference domain.model",
+          "allowedTargetPrefixes": ["domain/model/"]
+        },
+        {
+          "sourcePrefix": "domain/constraints/",
+          "forbiddenPrefixes": ["domain/", "algorithm/"],
+          "message": "turbomesh.domain.constraints may only reference domain.model and domain.features",
+          "allowedTargetPrefixes": ["domain/model/", "domain/features/"]
+        },
+        {
+          "sourcePrefix": "domain/regions/",
+          "forbiddenPrefixes": ["domain/", "algorithm/"],
+          "message": "turbomesh.domain.regions may only reference domain.model and domain.features",
+          "allowedTargetPrefixes": ["domain/model/", "domain/features/"]
+        },
+        {
+          "sourcePrefix": "domain/sampler/",
+          "forbiddenPrefixes": ["domain/", "algorithm/"],
+          "message": "turbomesh.domain.sampler may only reference domain.model and domain.features",
+          "allowedTargetPrefixes": ["domain/model/", "domain/features/"]
+        }
+      ]
+    }
+  },
+  "subPackageWaivers": {},
+  "permissionAuditWaivers": {}
+}
