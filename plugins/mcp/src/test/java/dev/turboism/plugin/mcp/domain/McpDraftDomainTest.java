@@ -890,6 +890,179 @@ final class McpDraftDomainTest {
     }
 
     @Test
+    void evaluatedDryRunPreviewRetainsInspectCaptureAcrossRollbackForCompare() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final AtomicReference<Double> modelAngle = new AtomicReference<>(0.0);
+        final McpCaptureStore captureStore = new McpCaptureStore();
+        final dev.turboism.plugin.mcp.geometry.McpMeshRasterizer.ViewTransform sharedTransform =
+                new dev.turboism.plugin.mcp.geometry.McpMeshRasterizer.ViewTransform(
+                        0.08,
+                        0.0,
+                        0.0,
+                        0.0,
+                        100.0,
+                        0.0,
+                        100.0,
+                        new dev.turboism.plugin.mcp.geometry.McpMeshRasterizer.ModelRoi(0.0, 0.0, 100.0, 100.0),
+                        8,
+                        8);
+        final Map<String, Object> stateBinding = Map.of(
+                "documentId", "doc-1",
+                "modelId", "model-1",
+                "historyGeneration", 1,
+                "historyRevision", 4,
+                "poseHash", "pose-hash-dry-run");
+        // Seed a pre-draft baseline capture in the same session.
+        final int[] baselinePixels = new int[64];
+        java.util.Arrays.fill(baselinePixels, 0xFF202020);
+        captureStore.put(
+                "session-a",
+                McpCaptureStore.ofCleanArgb(
+                        "baseline-inspect",
+                        "2026-01-01T00:00:00Z",
+                        McpVisualInspectDomain.INSPECT,
+                        stateBinding,
+                        8,
+                        8,
+                        "origin-top-left,x-right,y-down",
+                        McpCaptureStore.ALPHA_MODE_STRAIGHT_ARGB,
+                        sharedTransform,
+                        false,
+                        baselinePixels));
+
+        tools.register(
+                McpParameterDomain.PARAMETERS_WRITE,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> {
+                    modelAngle.set(22.0);
+                    return McpWriteResults.envelope(Map.of("ok", true, "value", 22.0));
+                });
+        tools.register(
+                McpVisualInspectDomain.INSPECT, McpOperationEffect.READ, true, McpVersionSupport.unscoped(), args -> {
+                    final int[] dryRunPixels = baselinePixels.clone();
+                    if (modelAngle.get() > 10.0) {
+                        dryRunPixels[3 * 8 + 3] = 0xFFFF3030;
+                        dryRunPixels[3 * 8 + 4] = 0xFFFF3030;
+                    }
+                    final String captureId = "dryrun-inspect-1";
+                    captureStore.put(
+                            McpRequestRegistry.currentSessionId(),
+                            McpCaptureStore.ofCleanArgb(
+                                    captureId,
+                                    "2026-01-01T00:00:01Z",
+                                    McpVisualInspectDomain.INSPECT,
+                                    stateBinding,
+                                    8,
+                                    8,
+                                    "origin-top-left,x-right,y-down",
+                                    McpCaptureStore.ALPHA_MODE_STRAIGHT_ARGB,
+                                    sharedTransform,
+                                    true,
+                                    dryRunPixels));
+                    return Map.of(
+                            "content",
+                            List.of(Map.of("type", "text", "text", "{\"ok\":true}")),
+                            "structuredContent",
+                            Map.of(
+                                    "ok",
+                                    true,
+                                    "captureId",
+                                    captureId,
+                                    "captureRetained",
+                                    true,
+                                    "observedAngle",
+                                    modelAngle.get()),
+                            "isError",
+                            false);
+                });
+
+        final McpDraftStore store = new McpDraftStore();
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        transactions.onDryRunRollback = () -> modelAngle.set(0.0);
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+        final McpToolCatalog compareCatalog = new McpCaptureCompareDomain(
+                        new dev.turboism.plugin.mcp.transport.McpExecutionBridge(
+                                dev.turboism.test.ui.FakeDirectUiScheduler.immediateWithUnsupportedLater()),
+                        captureStore)
+                .tools();
+
+        final Map<String, Object> created = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of("label", "DryRun Compare"))));
+        final String draftId = (String) created.get("draftId");
+        final long seq0 = ((Number) created.get("draftSequence")).longValue();
+
+        McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "set_angle",
+                                        "tool",
+                                        McpParameterDomain.PARAMETERS_WRITE,
+                                        "arguments",
+                                        Map.of(
+                                                "operations",
+                                                List.of(Map.of(
+                                                        "operation",
+                                                        "set_value",
+                                                        "parameterId",
+                                                        "ParamAngleX",
+                                                        "value",
+                                                        22.0)))))))));
+
+        final Map<String, Object> preview = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_PREVIEW,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "expectedDraftSequence",
+                                seq0 + 1,
+                                "mode",
+                                "EVALUATED_DRY_RUN",
+                                "readSteps",
+                                List.of(Map.of(
+                                        "id",
+                                        "inspect_preview",
+                                        "tool",
+                                        McpVisualInspectDomain.INSPECT,
+                                        "arguments",
+                                        Map.of("retainCapture", true)))))));
+        assertEquals(true, preview.get("ok"), preview.toString());
+        assertEquals(true, preview.get("rolledBack"));
+        assertEquals(0.0, modelAngle.get(), "dry-run preview must roll back model state");
+        final List<Object> readResults = array(preview.get("readSteps"));
+        final String candidateCaptureId =
+                (String) object(object(readResults.get(0)).get("output")).get("captureId");
+        assertEquals("dryrun-inspect-1", candidateCaptureId);
+
+        // Compare pre-draft baseline against post-rollback dry-run candidate in the same session.
+        final Map<String, Object> cmpResponse = McpRequestRegistry.inSession(
+                "session-a",
+                () -> compareCatalog.call(
+                        McpCaptureCompareDomain.COMPARE,
+                        Map.of("baselineCaptureId", "baseline-inspect", "candidateCaptureId", candidateCaptureId)));
+        assertEquals(Boolean.FALSE, cmpResponse.get("isError"), cmpResponse.toString());
+        final Map<String, Object> cmp = output(cmpResponse);
+        assertEquals(Boolean.TRUE, cmp.get("ok"));
+        assertEquals(2, cmp.get("changedPixels"));
+        assertEquals(2, cmp.get("colorChangedPixels"));
+        assertEquals(0, cmp.get("alphaChangedPixels"));
+        assertEquals(List.of(3, 3, 5, 4), cmp.get("changeBounds"));
+    }
+
+    @Test
     void evaluatedDryRunRejectsNonReadToolsAndMarksDraftUnusableOnRecoveryFailure() {
         final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
         final FakeToolSource tools = new FakeToolSource();
