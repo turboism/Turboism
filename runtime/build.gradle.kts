@@ -956,6 +956,11 @@ val legacyCubismEvidenceTest by
             )
             .forEach { name ->
                 providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+        // Explicit evidence input declaration required by CI coverage contract and shared default.
+        systemProperty(
+            "turboism.test.verificationDir",
+            providers.systemProperty("turboism.test.verificationDir").orElse(materializedVerificationDir.absolutePath).get(),
+        )
             }
         filter {
             legacyEvidenceTests.forEach { includeTestsMatching(it) }
