@@ -5,21 +5,25 @@ import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Publishes pre-built debug draw labels for {@code rendering/e.b} and {@code rendering/d.b}, plus
- * a canonical uniform-key resolver eliminating repeated {@code kotlin.Pair} allocations in
- * {@code GMaterial} on Cubism 5.3.x.
+ * Publishes pre-built debug draw labels for {@code rendering/e.b} and {@code rendering/d.b}, a
+ * canonical uniform-key resolver eliminating repeated {@code kotlin.Pair} allocations in
+ * {@code GMaterial} on Cubism 5.3.x, and event-driven flat renderer cache / sort-prep reuse slots.
  */
 public final class RenderPassTraversalBridge implements AutoCloseable {
 
@@ -34,6 +38,36 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
 
     /** Property key storing the canonical {@code BiFunction<Object, Object, Object>} uniform-key resolver. */
     public static final String UNIFORM_PAIR_PROPERTY = "turboism.render-pass.uniform-pair-resolver";
+
+    /** Property key storing the {@link AtomicLong} scene-graph topology/visibility epoch counter. */
+    public static final String TOPOLOGY_EPOCH_PROPERTY = "turboism.render-pass.topology-epoch";
+
+    /** Property key storing the {@link AtomicLong} draw-order/sorting-layer epoch counter. */
+    public static final String DRAW_ORDER_EPOCH_PROPERTY = "turboism.render-pass.draw-order-epoch";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#tryFillFromCache}. */
+    public static final String TRAVERSAL_LOOKUP_PROPERTY = "turboism.render-pass.traversal-lookup";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#storeSnapshot}. */
+    public static final String TRAVERSAL_STORE_PROPERTY = "turboism.render-pass.traversal-store";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#evict}. */
+    public static final String TRAVERSAL_EVICT_PROPERTY = "turboism.render-pass.traversal-evict";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#acquireTraversalStack}. */
+    public static final String STACK_ACQUIRE_PROPERTY = "turboism.render-pass.stack-acquire";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#releaseTraversalStack}. */
+    public static final String STACK_RELEASE_PROPERTY = "turboism.render-pass.stack-release";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#beginSortPrepCheck}. */
+    public static final String SORT_PREP_BEGIN_PROPERTY = "turboism.render-pass.sort-prep-begin";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#finishSortPrep}. */
+    public static final String SORT_PREP_FINISH_PROPERTY = "turboism.render-pass.sort-prep-finish";
+
+    /** Property key storing a {@code Supplier<Map<String, Long>>} diagnostic snapshot of cache metrics. */
+    public static final String RUNTIME_CACHE_STATS_PROPERTY = "turboism.render-pass.cache-stats";
 
     /** Maximum pre-cached mesh draw index covered without heap concatenation. */
     public static final int LABEL_CACHE_SIZE = 4096;
@@ -87,28 +121,80 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     private static final String[] POST_DRAW_LABELS = buildLabels(POST_DRAW_PREFIX);
 
     private final BiFunction<Object, Object, Object> uniformPairResolver;
+    private final RenderPassRuntimeCache runtimeCache;
+    private final MethodHandle traversalLookupHandle;
+    private final MethodHandle traversalStoreHandle;
+    private final MethodHandle traversalEvictHandle;
+    private final MethodHandle stackAcquireHandle;
+    private final MethodHandle stackReleaseHandle;
+    private final MethodHandle sortPrepBeginHandle;
+    private final MethodHandle sortPrepFinishHandle;
+    private final Supplier<Map<String, Long>> cacheStatsSupplier;
     private Properties installedProperties;
     private Object previousPreLabels;
     private Object previousPostLabels;
     private Object previousPairResolver;
+    private Object previousTopologyEpoch;
+    private Object previousDrawOrderEpoch;
+    private Object previousTraversalLookup;
+    private Object previousTraversalStore;
+    private Object previousTraversalEvict;
+    private Object previousStackAcquire;
+    private Object previousStackRelease;
+    private Object previousSortPrepBegin;
+    private Object previousSortPrepFinish;
+    private Object previousCacheStats;
     private boolean installed;
 
-    /** Creates a label-table bridge without a host loader. */
+    /** Creates a label-table bridge without a host loader (invalidation hooks inactive by default). */
     public RenderPassTraversalBridge() {
-        this(null);
+        this(null, null, false);
     }
 
     /**
-     * Creates a render-pass bridge with an optional host class loader for canonical uniform keys.
+     * Creates a render-pass bridge with an optional host class loader for canonical uniform keys
+     * (invalidation hooks inactive by default for standalone tests).
      *
      * @param hostLoader admitted host class loader, or {@code null} when uniform-key caching is unneeded
      */
     public RenderPassTraversalBridge(final ClassLoader hostLoader) {
-        this.uniformPairResolver = compileUniformPairResolver(hostLoader);
+        this(hostLoader, null, false);
     }
 
     /**
-     * Installs pre-built label tables and optional uniform-key resolver into {@link System#getProperties()}.
+     * Creates a render-pass bridge with an optional host class loader, externalized matrix getter,
+     * and explicit scene-graph invalidation hook activation state.
+     *
+     * @param hostLoader admitted host class loader, or {@code null} when unavailable
+     * @param matrixValuesMethod externalized {@code GMatrix44} float-array getter name, or {@code null}
+     * @param invalidationHooksActive whether all scene-graph and draw-order invalidation hooks are mounted
+     */
+    public RenderPassTraversalBridge(
+            final ClassLoader hostLoader, final String matrixValuesMethod, final boolean invalidationHooksActive) {
+        this.uniformPairResolver = compileUniformPairResolver(hostLoader);
+        this.runtimeCache = new RenderPassRuntimeCache(hostLoader, matrixValuesMethod, invalidationHooksActive);
+        this.traversalLookupHandle = runtimeCache.tryFillFromCacheHandle();
+        this.traversalStoreHandle = runtimeCache.storeSnapshotHandle();
+        this.traversalEvictHandle = runtimeCache.evictHandle();
+        this.stackAcquireHandle = runtimeCache.acquireTraversalStackHandle();
+        this.stackReleaseHandle = runtimeCache.releaseTraversalStackHandle();
+        this.sortPrepBeginHandle = runtimeCache.beginSortPrepCheckHandle();
+        this.sortPrepFinishHandle = runtimeCache.finishSortPrepHandle();
+        this.cacheStatsSupplier = runtimeCache::statsSnapshot;
+    }
+
+    /**
+     * Returns the backing event-driven runtime cache for diagnostics and tests.
+     *
+     * @return backing {@link RenderPassRuntimeCache} instance
+     */
+    public RenderPassRuntimeCache runtimeCache() {
+        return runtimeCache;
+    }
+
+    /**
+     * Installs pre-built label tables, optional uniform-key resolver, and runtime cache slots into
+     * {@link System#getProperties()}.
      */
     public synchronized void install() {
         if (installed) {
@@ -120,6 +206,17 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
         if (uniformPairResolver != null) {
             previousPairResolver = HostSlotRegistry.put(properties, UNIFORM_PAIR_PROPERTY, uniformPairResolver);
         }
+        previousTopologyEpoch = HostSlotRegistry.put(properties, TOPOLOGY_EPOCH_PROPERTY, runtimeCache.topologyEpoch());
+        previousDrawOrderEpoch =
+                HostSlotRegistry.put(properties, DRAW_ORDER_EPOCH_PROPERTY, runtimeCache.drawOrderEpoch());
+        previousTraversalLookup = HostSlotRegistry.put(properties, TRAVERSAL_LOOKUP_PROPERTY, traversalLookupHandle);
+        previousTraversalStore = HostSlotRegistry.put(properties, TRAVERSAL_STORE_PROPERTY, traversalStoreHandle);
+        previousTraversalEvict = HostSlotRegistry.put(properties, TRAVERSAL_EVICT_PROPERTY, traversalEvictHandle);
+        previousStackAcquire = HostSlotRegistry.put(properties, STACK_ACQUIRE_PROPERTY, stackAcquireHandle);
+        previousStackRelease = HostSlotRegistry.put(properties, STACK_RELEASE_PROPERTY, stackReleaseHandle);
+        previousSortPrepBegin = HostSlotRegistry.put(properties, SORT_PREP_BEGIN_PROPERTY, sortPrepBeginHandle);
+        previousSortPrepFinish = HostSlotRegistry.put(properties, SORT_PREP_FINISH_PROPERTY, sortPrepFinishHandle);
+        previousCacheStats = HostSlotRegistry.put(properties, RUNTIME_CACHE_STATS_PROPERTY, cacheStatsSupplier);
         installedProperties = properties;
         installed = true;
     }
@@ -136,11 +233,33 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
             if (uniformPairResolver != null) {
                 restoreOrRemove(properties, UNIFORM_PAIR_PROPERTY, uniformPairResolver, previousPairResolver);
             }
+            restoreOrRemove(properties, TOPOLOGY_EPOCH_PROPERTY, runtimeCache.topologyEpoch(), previousTopologyEpoch);
+            restoreOrRemove(
+                    properties, DRAW_ORDER_EPOCH_PROPERTY, runtimeCache.drawOrderEpoch(), previousDrawOrderEpoch);
+            restoreOrRemove(properties, TRAVERSAL_LOOKUP_PROPERTY, traversalLookupHandle, previousTraversalLookup);
+            restoreOrRemove(properties, TRAVERSAL_STORE_PROPERTY, traversalStoreHandle, previousTraversalStore);
+            restoreOrRemove(properties, TRAVERSAL_EVICT_PROPERTY, traversalEvictHandle, previousTraversalEvict);
+            restoreOrRemove(properties, STACK_ACQUIRE_PROPERTY, stackAcquireHandle, previousStackAcquire);
+            restoreOrRemove(properties, STACK_RELEASE_PROPERTY, stackReleaseHandle, previousStackRelease);
+            restoreOrRemove(properties, SORT_PREP_BEGIN_PROPERTY, sortPrepBeginHandle, previousSortPrepBegin);
+            restoreOrRemove(properties, SORT_PREP_FINISH_PROPERTY, sortPrepFinishHandle, previousSortPrepFinish);
+            restoreOrRemove(properties, RUNTIME_CACHE_STATS_PROPERTY, cacheStatsSupplier, previousCacheStats);
         }
+        runtimeCache.clearCaches();
         installedProperties = null;
         previousPreLabels = null;
         previousPostLabels = null;
         previousPairResolver = null;
+        previousTopologyEpoch = null;
+        previousDrawOrderEpoch = null;
+        previousTraversalLookup = null;
+        previousTraversalStore = null;
+        previousTraversalEvict = null;
+        previousStackAcquire = null;
+        previousStackRelease = null;
+        previousSortPrepBegin = null;
+        previousSortPrepFinish = null;
+        previousCacheStats = null;
         installed = false;
     }
 

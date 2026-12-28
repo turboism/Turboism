@@ -192,7 +192,7 @@ class PermissionCheckedSemanticCoverageTest {
         for (int i = 0; i < originalPrefix.size(); i++) {
             assertEquals(i, originalPrefix.get(i).ordinal(), "Ordinal changed for " + originalPrefix.get(i));
         }
-        assertEquals(140, CubismOperation.values().length);
+        assertEquals(157, CubismOperation.values().length);
 
         final Set<String> ids = new HashSet<>();
         for (final CubismOperation op : CubismOperation.values()) {

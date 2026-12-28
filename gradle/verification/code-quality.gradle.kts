@@ -140,7 +140,7 @@ tasks.register<Exec>("checkCodeQuality") {
         "scripts/test/shared-utils-guardrail-allowlist.json",
         "scripts/test/host-mapping-guardrail-allowlist.json",
         "scripts/test/adapter-reflection-guardrail-allowlist.json",
-        "scripts/python_sdk_template/_runtime.py",
+        fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
         "scripts/preview/host-validation-tasks.json",
         "scripts/compat_matrix/constants.py",
         "runtime/build.gradle.kts",

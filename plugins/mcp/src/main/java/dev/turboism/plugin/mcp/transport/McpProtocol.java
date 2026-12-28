@@ -53,13 +53,8 @@ public final class McpProtocol {
     public static final int DEFAULT_PAGE_SIZE = 256;
 
     private final McpToolDispatcher tools;
-    private static final String TOOL_NAME = "name";
-    private static final String PARAMS = "params";
     private static final String CALL = "tools/call";
-    private static final String METHOD = "method";
-    private static final char NAMESPACE_SEPARATOR = '.';
-    private static final char PORTABLE_SEPARATOR = '_';
-    private final Map<String, String> portableNames;
+    private final McpToolSurfaceProjector projector;
     private final McpResourceProvider resources;
     private final McpPromptProvider prompts;
     private final McpRequestRegistry requests;
@@ -84,14 +79,7 @@ public final class McpProtocol {
             final McpRequestRegistry requests,
             final McpEventBroker events) {
         this.tools = Objects.requireNonNull(tools, "tools");
-        final Map<String, String> aliases = new LinkedHashMap<>();
-        for (final var definition : tools.definitions()) {
-            final String name = (String) definition.get(TOOL_NAME);
-            final String alias = name.replace(NAMESPACE_SEPARATOR, PORTABLE_SEPARATOR);
-            if (aliases.putIfAbsent(alias, name) != null)
-                throw new IllegalArgumentException("Ambiguous portable tool name: " + alias);
-        }
-        portableNames = Map.copyOf(aliases);
+        this.projector = new McpToolSurfaceProjector(this.tools);
         this.resources = Objects.requireNonNull(resources, "resources");
         this.prompts = Objects.requireNonNull(prompts, "prompts");
         this.requests = Objects.requireNonNull(requests, "requests");
@@ -181,7 +169,27 @@ public final class McpProtocol {
      * @return the result
      */
     public Outcome handle(final Object message, final String sessionId, final boolean portable) {
+        return handle(message, sessionId, portable, McpSessionToolPolicy.DEFAULT, false);
+    }
+
+    /**
+     * Handles a JSON-RPC MCP message using an explicit session tool policy and read-only mode.
+     *
+     * @param message the decoded JSON-RPC message object
+     * @param sessionId the MCP session identifier
+     * @param portable whether portable underscore tool names are active
+     * @param policy the session tool exposure shape, capability scope, and strictness policy
+     * @param readOnly whether read-only filtering is active for this request
+     * @return the protocol handling outcome
+     */
+    public Outcome handle(
+            final Object message,
+            final String sessionId,
+            final boolean portable,
+            final McpSessionToolPolicy policy,
+            final boolean readOnly) {
         final String cursorScope = Objects.requireNonNull(sessionId, "sessionId");
+        final McpSessionToolPolicy effectivePolicy = policy == null ? McpSessionToolPolicy.DEFAULT : policy;
         if (!(message instanceof Map<?, ?> raw)) {
             return Outcome.response(200, error(null, -32600, "Invalid Request", null));
         }
@@ -227,7 +235,8 @@ public final class McpProtocol {
         }
 
         if (CALL.equals(method)) {
-            return handleToolCall(cursorScope, id, request.get("params"));
+            final Map<String, ?> resolved = resolveRequest(request, portable);
+            return handleToolCall(cursorScope, id, resolved.get("params"), effectivePolicy, readOnly, portable);
         }
 
         try (McpRequestRegistry.Scope ignored = requests.enter(cursorScope, id)) {
@@ -236,7 +245,7 @@ public final class McpProtocol {
                     switch (method) {
                         case "initialize" -> initialize(params);
                         case "ping" -> Map.of();
-                        case "tools/list" -> listTools(params, cursorScope, portable);
+                        case "tools/list" -> listTools(params, cursorScope, effectivePolicy, readOnly, portable);
                         case "resources/list" -> listResources(params, cursorScope);
                         case "resources/templates/list" -> listResourceTemplates(params, cursorScope);
                         case "resources/read" -> readResource(params);
@@ -272,7 +281,13 @@ public final class McpProtocol {
         }
     }
 
-    private Outcome handleToolCall(final String sessionId, final Object id, final Object rawParams) {
+    private Outcome handleToolCall(
+            final String sessionId,
+            final Object id,
+            final Object rawParams,
+            final McpSessionToolPolicy policy,
+            final boolean readOnly,
+            final boolean portable) {
         final Map<String, Object> params;
         final String name;
         final Map<String, Object> arguments;
@@ -291,6 +306,29 @@ public final class McpProtocol {
             return Outcome.response(200, error(id, -32602, "Invalid params", failure.getMessage()));
         }
 
+        if (McpToolSurfaceProjector.isMetaDiscoveryTool(name)) {
+            try (McpRequestRegistry.Scope ignored = requests.enter(sessionId, id)) {
+                final Map<String, Object> result = McpToolSurfaceProjector.CATALOG_LIST_OPERATIONS.equals(name)
+                        ? projector.listOperations(arguments, policy, readOnly)
+                        : projector.getOperation(arguments, policy, readOnly, portable);
+                return Outcome.response(200, success(id, result));
+            } catch (IllegalArgumentException failure) {
+                return Outcome.response(200, error(id, -32602, "Invalid params", failure.getMessage()));
+            } catch (java.util.concurrent.CancellationException failure) {
+                return Outcome.response(200, success(id, cancelledToolResult()));
+            } catch (RuntimeException failure) {
+                return Outcome.response(200, error(id, -32603, "Internal error", "request failed"));
+            }
+        }
+
+        if (McpToolSurfaceProjector.isCatalogCallTool(name) || projector.isFamilyTool(name)) {
+            try {
+                projector.rejectUnresolvedMetaOrFamilyCall(name, arguments, portable);
+            } catch (IllegalArgumentException failure) {
+                return Outcome.response(200, error(id, -32602, "Invalid params", failure.getMessage()));
+            }
+        }
+
         final McpRegisteredTool registration;
         try {
             registration = tools.registration(name);
@@ -298,9 +336,26 @@ public final class McpProtocol {
             return Outcome.response(200, error(id, -32602, "Invalid params", unknownTool.getMessage()));
         }
 
-        if (registration.effect() == McpOperationEffect.READ || tools.isReadOnlyCall(registration.name(), arguments)) {
+        final boolean readOnlyInvocation = registration.effect() == McpOperationEffect.READ
+                || tools.isReadOnlyCall(registration.name(), arguments);
+        if (readOnly && !readOnlyInvocation) {
+            return Outcome.response(200, readOnlyDenied(id, registration));
+        }
+        if (policy.scope() == McpCapabilityScope.READ_ONLY && !readOnlyInvocation) {
+            return Outcome.response(200, scopeDenied(id, registration, policy));
+        }
+        if (policy.strictScope() && !policy.scope().matches(registration)) {
+            return Outcome.response(200, scopeDenied(id, registration, policy));
+        }
+
+        if (readOnlyInvocation) {
             try (McpRequestRegistry.Scope ignored = requests.enter(sessionId, id)) {
-                return Outcome.response(200, success(id, tools.call(registration.name(), arguments)));
+                return Outcome.response(
+                        200,
+                        success(
+                                id,
+                                McpRequestRegistry.withToolPolicy(
+                                        policy, readOnly, () -> tools.call(registration.name(), arguments))));
             } catch (McpToolDispatcher.SchemaMismatchException failure) {
                 return Outcome.response(200, error(id, -32602, failure.getMessage(), null));
             } catch (IllegalArgumentException failure) {
@@ -330,7 +385,8 @@ public final class McpProtocol {
         Outcome outcome = null;
         boolean cacheable = false;
         try {
-            final Map<String, Object> result = tools.call(registration.name(), arguments);
+            final Map<String, Object> result = McpRequestRegistry.withToolPolicy(
+                    policy, readOnly, () -> tools.call(registration.name(), arguments));
             outcome = Outcome.response(200, success(responseId, result));
             cacheable = !isPreExecutionRejection(result);
             return outcome;
@@ -506,6 +562,50 @@ public final class McpProtocol {
         return error(null, -32700, "Parse error", detail);
     }
 
+    static Map<String, Object> invalidHeaderParams(final Object id, final String detail) {
+        return error(id, -32602, "Invalid params", detail);
+    }
+
+    private static Map<String, Object> readOnlyDenied(final Object id, final McpRegisteredTool registration) {
+        return error(
+                id,
+                -32001,
+                "Write tool denied in read-only mode",
+                linked(
+                        entry("code", "READ_ONLY_DENIED"),
+                        entry("tool", registration.name()),
+                        entry("domain", registration.domain()),
+                        entry("effect", registration.effect().name()),
+                        entry("readOnly", true),
+                        entry(
+                                "recovery",
+                                "This request is running in read-only mode. Reconnect with write access enabled "
+                                        + "to execute mutating tools.")));
+    }
+
+    private static Map<String, Object> scopeDenied(
+            final Object id, final McpRegisteredTool registration, final McpSessionToolPolicy policy) {
+        final String recovery = policy.scope() == McpCapabilityScope.READ_ONLY
+                ? "This session uses capability scope 'read_only', which blocks all mutating tools. "
+                        + "Reconnect with a writable X-Turboism-Tool-Scope (for example 'modeling', 'animation', "
+                        + "'authoring', or 'all') to execute writes."
+                : "This session enforces strict capability scope '"
+                        + policy.scope().wireName()
+                        + "'. Reconnect with an expanded X-Turboism-Tool-Scope (for example 'all') "
+                        + "or set X-Turboism-Strict-Scope: false to permit on-demand cross-domain calls.";
+        return error(
+                id,
+                -32602,
+                "Tool outside session capability scope",
+                linked(
+                        entry("code", "SCOPE_DENIED"),
+                        entry("tool", registration.name()),
+                        entry("domain", registration.domain()),
+                        entry("scope", policy.scope().wireName()),
+                        entry("strictScope", policy.strictScope()),
+                        entry("recovery", recovery)));
+    }
+
     private static Map<String, Object> resourceFailure(
             final Object id, final McpResourceProvider.ResourceFailureException failure) {
         return switch (failure.failureKind()) {
@@ -582,37 +682,26 @@ public final class McpProtocol {
 
     /** Authorization and dispatch must see the same registered name. Nested tool arguments retain their original values. */
     Map<String, ?> canonicalRequest(final Map<String, ?> request) {
-        if (!CALL.equals(request.get(METHOD))
-                || !(request.get(PARAMS) instanceof Map<?, ?> raw)
-                || !(raw.get(TOOL_NAME) instanceof String alias)) return request;
-        final String name = portableNames.get(alias);
-        if (name == null) return request;
-        final var params = stringMap(raw, PARAMS);
-        params.put(TOOL_NAME, name);
-        final var canonical = new LinkedHashMap<String, Object>(request);
-        canonical.put(PARAMS, params);
-        return canonical;
+        return resolveRequest(request, true);
     }
 
-    private static Map<String, Object> portableDefinition(final Map<String, Object> definition) {
-        final var copy = new LinkedHashMap<>(definition);
-        final String name = (String) definition.get(TOOL_NAME);
-        copy.put(TOOL_NAME, name.replace(NAMESPACE_SEPARATOR, PORTABLE_SEPARATOR));
-        return copy;
+    /**
+     * Resolves portable tool names and unwraps {@code turboism.family.<domain>} and
+     * {@code turboism.catalog.call} invocations into their underlying canonical tool name and
+     * arguments so transport security, host-lane routing, and write idempotency see the exact
+     * target operation.
+     */
+    Map<String, ?> resolveRequest(final Map<String, ?> request, final boolean portable) {
+        return projector.resolveRequest(request, portable);
     }
 
     private Map<String, Object> listTools(
-            final Map<String, Object> params, final String sessionId, final boolean portable) {
-        final var definitions = tools.definitions();
-        return page(
-                "tools",
-                portable
-                        ? definitions.stream()
-                                .map(McpProtocol::portableDefinition)
-                                .toList()
-                        : definitions,
-                params,
-                sessionId);
+            final Map<String, Object> params,
+            final String sessionId,
+            final McpSessionToolPolicy policy,
+            final boolean readOnly,
+            final boolean portable) {
+        return page("tools", projector.listDefinitions(policy, readOnly, portable), params, sessionId);
     }
 
     private Map<String, Object> listResources(final Map<String, Object> params, final String sessionId) {

@@ -251,4 +251,41 @@ final class SessionModelTextures
                 generation,
                 () -> delegate.generateRawImagesFromTextureAtlas(Objects.requireNonNull(targets, "targets")));
     }
+
+    @Override
+    public boolean supportsModelImageInputAuthoring() {
+        return host.guarded(generation, delegate::supportsModelImageInputAuthoring);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.ModelImageRelation switchModelImageRawSource(
+            final dev.turboism.sdk.cubism.id.ModelImageId modelImageId,
+            final dev.turboism.sdk.cubism.id.RawImageId rawImageId) {
+        return host.guarded(
+                generation,
+                () -> delegate.switchModelImageRawSource(
+                        Objects.requireNonNull(modelImageId, "modelImageId"),
+                        Objects.requireNonNull(rawImageId, "rawImageId")));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.ModelImageRelation updateModelImageLayerInputs(
+            final dev.turboism.sdk.cubism.id.ModelImageId modelImageId,
+            final dev.turboism.sdk.cubism.id.RawImageId rawImageId,
+            final List<dev.turboism.sdk.cubism.id.RawLayerId> layerIds) {
+        return host.guarded(
+                generation,
+                () -> delegate.updateModelImageLayerInputs(
+                        Objects.requireNonNull(modelImageId, "modelImageId"),
+                        Objects.requireNonNull(rawImageId, "rawImageId"),
+                        Objects.requireNonNull(layerIds, "layerIds")));
+    }
+
+    @Override
+    public void setModelImageMemo(final dev.turboism.sdk.cubism.id.ModelImageId modelImageId, final String memo) {
+        host.guardedVoid(
+                generation,
+                () -> delegate.setModelImageMemo(
+                        Objects.requireNonNull(modelImageId, "modelImageId"), Objects.requireNonNull(memo, "memo")));
+    }
 }

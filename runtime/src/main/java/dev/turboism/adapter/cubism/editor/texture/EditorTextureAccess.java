@@ -13,6 +13,7 @@ import dev.turboism.psd.PsdSessionBoundHost;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
+import dev.turboism.sdk.cubism.id.RawLayerId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
@@ -21,6 +22,7 @@ import dev.turboism.sdk.cubism.model.AtlasTexture;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import dev.turboism.sdk.cubism.model.ModelImageBinding;
 import dev.turboism.sdk.cubism.model.ModelImageGroup;
+import dev.turboism.sdk.cubism.model.ModelImageRelation;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.RawTexture;
 import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
@@ -64,6 +66,7 @@ public final class EditorTextureAccess {
     private final EditorTextureRegistrationBindingAccess registrationBindingAccess;
     private final EditorTextureLibraryAccess libraryAccess;
     private final EditorTextureModeAndAtlasRestoreAccess modeAndRestoreAccess;
+    private final EditorTextureModelImageInputAccess modelImageInputAccess;
 
     /**
      * Creates a new editor texture access instance.
@@ -187,6 +190,8 @@ public final class EditorTextureAccess {
                 resolver, modelGuard, authoringWriter, this.registrationBindingAccess::observeTextureInput);
         this.libraryAccess = new EditorTextureLibraryAccess(resolver, modelGuard, authoringWriter);
         this.modeAndRestoreAccess = new EditorTextureModeAndAtlasRestoreAccess(resolver, modelGuard, authoringWriter);
+        this.modelImageInputAccess =
+                new EditorTextureModelImageInputAccess(resolver, modelGuard, authoringWriter, this.relationAccess);
     }
 
     /**
@@ -493,6 +498,29 @@ public final class EditorTextureAccess {
         @Override
         public RawImagesFromAtlasResult generateRawImagesFromTextureAtlas(final List<ArtMeshId> targets) {
             return modeAndRestoreAccess.generateRawImagesFromTextureAtlas(identity, source, model, targets);
+        }
+
+        @Override
+        public boolean supportsModelImageInputAuthoring() {
+            return modelImageInputAccess.supportsModelImageInputAuthoring(identity, model);
+        }
+
+        @Override
+        public ModelImageRelation switchModelImageRawSource(
+                final ModelImageId modelImageId, final RawImageId rawImageId) {
+            return modelImageInputAccess.switchModelImageRawSource(identity, source, model, modelImageId, rawImageId);
+        }
+
+        @Override
+        public ModelImageRelation updateModelImageLayerInputs(
+                final ModelImageId modelImageId, final RawImageId rawImageId, final List<RawLayerId> layerIds) {
+            return modelImageInputAccess.updateModelImageLayerInputs(
+                    identity, source, model, modelImageId, rawImageId, layerIds);
+        }
+
+        @Override
+        public void setModelImageMemo(final ModelImageId modelImageId, final String memo) {
+            modelImageInputAccess.setModelImageMemo(identity, source, model, modelImageId, memo);
         }
     }
 }

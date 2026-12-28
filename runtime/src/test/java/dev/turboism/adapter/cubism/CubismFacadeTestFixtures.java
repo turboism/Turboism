@@ -1143,6 +1143,66 @@ final class CubismFacadeTestFixtures {
                 return new RawImagesFromAtlasResult(
                         List.of(new dev.turboism.sdk.cubism.id.RawImageId("raw-1")), "Restored", targets);
             }
+
+            @Override
+            public boolean supportsModelImageInputAuthoring() {
+                calls.add("supportsModelImageInputAuthoring");
+                return true;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ModelImageRelation switchModelImageRawSource(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId,
+                    final dev.turboism.sdk.cubism.id.RawImageId rawImageId) {
+                calls.add("switchModelImageRawSource:" + modelImageId.value() + ":" + rawImageId.value());
+                return new dev.turboism.sdk.cubism.model.ModelImageRelation(
+                        modelImageId,
+                        new dev.turboism.sdk.cubism.model.ModelImageEntry() {
+                            @Override
+                            public dev.turboism.sdk.cubism.id.ModelImageId id() {
+                                return modelImageId;
+                            }
+
+                            @Override
+                            public String name() {
+                                return "ModelImage";
+                            }
+
+                            @Override
+                            public int width() {
+                                return 256;
+                            }
+
+                            @Override
+                            public int height() {
+                                return 256;
+                            }
+                        },
+                        List.of(rawImageId),
+                        Optional.of(rawImageId),
+                        java.util.Map.of(),
+                        List.of());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ModelImageRelation updateModelImageLayerInputs(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId,
+                    final dev.turboism.sdk.cubism.id.RawImageId rawImageId,
+                    final List<dev.turboism.sdk.cubism.id.RawLayerId> layerIds) {
+                calls.add("updateModelImageLayerInputs:"
+                        + modelImageId.value()
+                        + ":"
+                        + rawImageId.value()
+                        + ":"
+                        + layerIds.size());
+                return switchModelImageRawSource(modelImageId, rawImageId);
+            }
+
+            @Override
+            public void setModelImageMemo(
+                    final dev.turboism.sdk.cubism.id.ModelImageId modelImageId, final String memo) {
+                calls.add("setModelImageMemo:" + modelImageId.value() + ":" + memo);
+            }
         };
     }
 

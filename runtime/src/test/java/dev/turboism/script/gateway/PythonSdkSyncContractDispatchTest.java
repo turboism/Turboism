@@ -647,7 +647,38 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
-            // 21. OwViewerLifecycleEvent.BeforeVeto
+            // 21. ShapeCopyPasteLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("shape-copy-paste-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Operation.BLEND_PASTE,
+                    Optional.of("blend"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("shape-copy-paste-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 22. AnimationParameterBookmarkLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(
+                    dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("animation-parameter-bookmark-vetoed");
+            try (var cb =
+                    dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.BeforeVeto.openCallback(
+                            dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Operation
+                                    .CREATE_LABEL,
+                            Optional.of("bm-1"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("animation-parameter-bookmark-vetoed"),
+                        cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 23. OwViewerLifecycleEvent.BeforeVeto
             testedVetoTypes.add(OwViewerLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("ow-viewer-vetoed");
             try (var cb = OwViewerLifecycleEvent.BeforeVeto.openCallback(
@@ -1107,6 +1138,12 @@ final class PythonSdkSyncContractDispatchTest {
                         List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
                         Optional.empty(),
                         Optional.empty()),
+                new dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Operation.BLEND_PASTE,
+                        Optional.of("blend")),
+                new dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Operation.CREATE_LABEL,
+                        Optional.of("bm-1")),
                 new OwViewerLifecycleEvent.Before(
                         OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, Optional.of("model.model3.json")));
     }

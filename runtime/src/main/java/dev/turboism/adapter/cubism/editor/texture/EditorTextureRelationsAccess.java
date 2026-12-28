@@ -76,6 +76,7 @@ final class EditorTextureRelationsAccess {
     private static final String MODEL_IMAGE_NAME = "cubism.editor-model.model-image.name";
     private static final String MODEL_IMAGE_WIDTH = "cubism.editor-model.model-image.width";
     private static final String MODEL_IMAGE_HEIGHT = "cubism.editor-model.model-image.height";
+    private static final String MODEL_IMAGE_MEMO = "cubism.editor-model.model-image.memo";
     private static final String MODEL_IMAGE_LINKED_RAW = "cubism.editor-model.model-image.linked-raw-image-guids";
     private static final String MODEL_IMAGE_INPUT_FILTER_ENV = "cubism.editor-model.model-image.input-filter-env";
     private static final String FILTER_ENV_CLASS = "cubism.editor-model.model-image-filter-env.class";
@@ -398,6 +399,12 @@ final class EditorTextureRelationsAccess {
         final String name = stringValue(resolver.invoke(MODEL_IMAGE_NAME, image), "model image name");
         final int width = dimension(resolver.invoke(MODEL_IMAGE_WIDTH, image), "model image width");
         final int height = dimension(resolver.invoke(MODEL_IMAGE_HEIGHT, image), "model image height");
+        final boolean canReadMemo = resolver.authorizesFeature(
+                EditorTextureRelationsSelectorContract.ADAPTER_SLICE_ID,
+                EditorTextureRelationsSelectorContract.CAPABILITY_ID,
+                Set.of(MODEL_IMAGE_MEMO));
+        final Object rawMemo = canReadMemo ? resolver.invoke(MODEL_IMAGE_MEMO, image) : null;
+        final String memo = rawMemo instanceof String value ? value : "";
         return new ModelImageEntry() {
             @Override
             public ModelImageId id() {
@@ -417,6 +424,11 @@ final class EditorTextureRelationsAccess {
             @Override
             public int height() {
                 return height;
+            }
+
+            @Override
+            public String memo() {
+                return memo;
             }
         };
     }

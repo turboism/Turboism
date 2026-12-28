@@ -167,6 +167,12 @@ public final class PermissionIds {
     /** Constant for turboism cubism external-app-link intercept. */
     public static final String TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT =
             "turboism.cubism.external-app-link.intercept";
+    /** Constant for turboism cubism shape-copy-paste intercept. */
+    public static final String TURBOISM_CUBISM_SHAPE_COPY_PASTE_INTERCEPT =
+            "turboism.cubism.shape-copy-paste.intercept";
+    /** Constant for turboism cubism animation-parameter-bookmark intercept. */
+    public static final String TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT =
+            "turboism.cubism.animation-parameter-bookmark.intercept";
     /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
     /** Constant for turboism MCP connection read. */
