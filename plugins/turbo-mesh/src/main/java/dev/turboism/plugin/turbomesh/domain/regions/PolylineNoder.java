@@ -85,8 +85,7 @@ final class PolylineNoder {
             }
         }
 
-        @SuppressWarnings("unchecked")
-        final List<double[]>[] splits = (List<double[]>[]) new List<?>[segmentCount];
+        final SplitPoints[] splits = new SplitPoints[segmentCount];
 
         if (segmentCount > 1) {
             final double cellSize = computeCellSize(ax, ay, bx, by, segmentCount);
@@ -221,8 +220,9 @@ final class PolylineNoder {
                 if (chain.isEmpty()) {
                     chain.add(new double[] {line.x(i), line.y(i)});
                 }
-                final List<double[]> points = splits[seg];
-                if (points != null) {
+                final SplitPoints splitBucket = splits[seg];
+                if (splitBucket != null) {
+                    final List<double[]> points = splitBucket.points();
                     if (points.size() > 1) {
                         final double sax = ax[seg];
                         final double say = ay[seg];
@@ -277,7 +277,7 @@ final class PolylineNoder {
             final double[] ayArr,
             final double[] bxArr,
             final double[] byArr,
-            final List<double[]>[] splits) {
+            final SplitPoints[] splits) {
         final double ax = axArr[firstIndex];
         final double ay = ayArr[firstIndex];
         final double bx = bxArr[firstIndex];
@@ -315,13 +315,13 @@ final class PolylineNoder {
         }
     }
 
-    private static void addSplit(final List<double[]>[] splits, final int index, final double[] point) {
-        List<double[]> list = splits[index];
-        if (list == null) {
-            list = new ArrayList<>(2);
-            splits[index] = list;
+    private static void addSplit(final SplitPoints[] splits, final int index, final double[] point) {
+        SplitPoints bucket = splits[index];
+        if (bucket == null) {
+            bucket = new SplitPoints();
+            splits[index] = bucket;
         }
-        list.add(point);
+        bucket.add(point);
     }
 
     /** True when the point lies inside the segment, excluding both endpoints. */
@@ -397,6 +397,19 @@ final class PolylineNoder {
             return Polyline.closedFromRepeated(xs, ys);
         }
         return new Polyline(xs, ys, false);
+    }
+
+    /** Lazily allocated per-segment split points, avoiding unchecked generic array creation. */
+    private static final class SplitPoints {
+        private final List<double[]> points = new ArrayList<>(2);
+
+        void add(final double[] point) {
+            points.add(point);
+        }
+
+        List<double[]> points() {
+            return points;
+        }
     }
 
     /** Lightweight primitive int list to avoid boxing overhead in spatial buckets. */
