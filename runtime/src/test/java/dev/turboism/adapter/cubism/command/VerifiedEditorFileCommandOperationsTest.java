@@ -1524,9 +1524,104 @@ class VerifiedEditorFileCommandOperationsTest {
         final long sizeQuality10 = Files.size(outDir60.resolve("seq_0000.png"));
         final long sizeQuality100 = Files.size(outDir15.resolve("seq_0000.png"));
         assertTrue(
-                sizeQuality10 < sizeQuality100,
-                "quality=10 (higher deflate compression) should be smaller than quality=100 (" + sizeQuality10 + " vs "
-                        + sizeQuality100 + ")");
+                sizeQuality100 < sizeQuality10,
+                "quality=100 (maximum deflate compression) should be smaller than quality=10 (" + sizeQuality100
+                        + " vs " + sizeQuality10 + ")");
+    }
+
+    @Test
+    void pngSequenceExportPreservesNonZeroStartFrameWhenResamplingFps() throws Exception {
+        // 30fps scene, frames 5..14 (10 frames) exported at 60fps -> 20 files numbered seq_0005.png..seq_0024.png.
+        final VideoExportFakeHost host60 = new VideoExportFakeHost(30.0, 20, List.of());
+        VideoExportFakeHost.resetMediaRecorders();
+        final Path outDir60 = Files.createDirectories(tempDir.resolve("png-offset-60fps"));
+        final EditorCommandResult res60 = host60.ops("5.3.05", false)
+                .execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                        outDir60.resolve("seq.png"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        true,
+                        Optional.of(new EditorPngSequenceExportOptions(64, 64, 60.0, 5, 14, true, 100, 4))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, res60.status());
+        assertFalse(Files.exists(outDir60.resolve("seq_0000.png")), "Must not drop startFrame=5 when resampling");
+        assertFalse(Files.exists(outDir60.resolve("seq_0004.png")));
+        for (int fileNumber = 5; fileNumber < 25; fileNumber++) {
+            assertTrue(
+                    Files.isRegularFile(outDir60.resolve(String.format(Locale.ROOT, "seq_%04d.png", fileNumber))),
+                    "Missing resampled frame " + fileNumber);
+        }
+        assertFalse(Files.exists(outDir60.resolve("seq_0025.png")));
+
+        // 30fps scene, frames 5..14 (10 frames) exported at 15fps -> 5 files numbered seq_0005.png..seq_0009.png.
+        final VideoExportFakeHost host15 = new VideoExportFakeHost(30.0, 20, List.of());
+        VideoExportFakeHost.resetMediaRecorders();
+        final Path outDir15 = Files.createDirectories(tempDir.resolve("png-offset-15fps"));
+        final EditorCommandResult res15 = host15.ops("5.3.05", false)
+                .execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                        outDir15.resolve("seq.png"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        true,
+                        Optional.of(new EditorPngSequenceExportOptions(64, 64, 15.0, 5, 14, true, 100, 4))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, res15.status());
+        final VideoExportFakeHost.FakeRenderCtx ctx15 = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+        assertNotNull(ctx15);
+        assertEquals(List.of(5, 7, 9, 11, 13), ctx15.renderedFrames);
+        assertFalse(Files.exists(outDir15.resolve("seq_0004.png")));
+        for (int fileNumber = 5; fileNumber < 10; fileNumber++) {
+            assertTrue(Files.isRegularFile(outDir15.resolve(String.format(Locale.ROOT, "seq_%04d.png", fileNumber))));
+        }
+        assertFalse(Files.exists(outDir15.resolve("seq_0010.png")));
+    }
+
+    @Test
+    void videoExportNonIntegralFpsRatio30To24RendersAllSceneFramesAndAlignsAudioDuration() throws Exception {
+        final Path wav = createSyntheticWav(tempDir.resolve("short-30to24.wav"), 0.5, 440.0);
+        final VideoExportFakeHost host = new VideoExportFakeHost(
+                30.0,
+                3,
+                List.of(new VideoExportFakeHost.FakeSoundTrack(
+                        true, false, true, true, 0, 0, 0, 3, false, 0.0f, 0.0, wav.toFile())));
+        VideoExportFakeHost.resetMediaRecorders();
+
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 24.0, 0, 2, false, 85, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("out-30to24.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+        try {
+            assertNull(staging.immediateResult());
+            assertEquals(3, VerifiedEditorFileCommandOperations.computeOutputFrameCount(3, 30.0, 24.0));
+            final VideoExportFakeHost.FakeRenderCtx ctx = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+            assertNotNull(ctx);
+            assertEquals(List.of(0, 1, 2), ctx.renderedFrames, "All 3 scene frames must be rendered for 30->24fps");
+
+            final List<String> cmd = VerifiedEditorFileCommandOperations.buildVideoEncodeCommand(
+                    staging.tempDir(),
+                    command.file(),
+                    staging.outputFps(),
+                    staging.sceneFps(),
+                    staging.startFrame(),
+                    staging.sceneTotalFrames(),
+                    staging.options(),
+                    staging.audioTracks());
+            assertEquals("24.000", cmd.get(cmd.indexOf("-framerate") + 1));
+            final String filterGraph = cmd.get(cmd.indexOf("-filter_complex") + 1);
+            assertTrue(
+                    filterGraph.contains("atrim=start=0.000000:duration=0.100000"),
+                    "Audio clip trim must still use sceneFps (3/30 = 0.1s): " + filterGraph);
+            assertTrue(
+                    filterGraph.contains("apad=whole_dur=0.125000,atrim=duration=0.125000"),
+                    "Output audio duration must match video stream duration (3/24 = 0.125s): " + filterGraph);
+        } finally {
+            deleteRecursively(staging.tempDir());
+        }
     }
 
     @Test

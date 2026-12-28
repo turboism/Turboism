@@ -2318,14 +2318,13 @@ final class VerifiedEditorFileCommandOperations {
             final String format = "%s_%0" + options.zeroPadDigits() + "d.png";
             final int outputFrameCount =
                     computeOutputFrameCount(bounds.sceneTotalFrames(), bounds.sceneFps(), bounds.outputFps());
-            final boolean resampled = !isSameFps(bounds.sceneFps(), bounds.outputFps());
             Path firstFrame = null;
             int lastSceneFrame = Integer.MIN_VALUE;
             Path lastFrameFile = null;
             for (int outputIndex = 0; outputIndex < outputFrameCount; outputIndex++) {
                 final int sceneFrame = mapOutputFrameToSceneFrame(
                         outputIndex, bounds.startFrame(), bounds.endFrame(), bounds.sceneFps(), bounds.outputFps());
-                final int fileNumber = resampled ? outputIndex : (bounds.startFrame() + outputIndex);
+                final int fileNumber = bounds.startFrame() + outputIndex;
                 final Path frameFile = outputDir.resolve(String.format(Locale.ROOT, format, baseName, fileNumber));
                 if (sceneFrame == lastSceneFrame && lastFrameFile != null) {
                     Files.copy(lastFrameFile, frameFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -2453,6 +2452,18 @@ final class VerifiedEditorFileCommandOperations {
     private static final double FPS_EQUALITY_EPSILON = 1e-9;
     static final int FILTER_COMPLEX_SCRIPT_THRESHOLD = 4096;
     private static final int ALOOP_MAX_SIZE_SAMPLES = Integer.MAX_VALUE;
+    private static final String PNG_FORMAT_NAME = "png";
+    private static final int PNG_QUALITY_MIN = 1;
+    private static final int PNG_QUALITY_MAX = 100;
+    private static final float IMAGEIO_MIN_COMPRESSION_QUALITY = 0.0f;
+    private static final float IMAGEIO_MAX_COMPRESSION_QUALITY = 1.0f;
+    private static final String FILTER_COMPLEX_SCRIPT_FILE_NAME = "filter_complex.txt";
+    private static final String DECIMAL_3_FORMAT = "%.3f";
+    private static final String DECIMAL_6_FORMAT = "%.6f";
+    private static final String VOLUME_DB_FORMAT = "%.3fdB";
+    private static final int DB_AMPLITUDE_DIVISOR = 20;
+    private static final String UNITY_LINEAR_GAIN_EXPRESSION = "1.0";
+    private static final double MILLIS_PER_SECOND = 1000.0;
 
     /** Breakpoint on a track's piecewise-linear volume envelope relative to the trimmed audio start. */
     record VolumeEnvelopePoint(double timeSec, double volumeDb) {}
@@ -2989,8 +3000,14 @@ final class VerifiedEditorFileCommandOperations {
         }
     }
 
+    /**
+     * Writes an ARGB {@link BufferedImage} as lossless PNG using {@code quality} in {@code [1, 100]}
+     * where {@code 100} (the default) requests maximum deflate compression (smallest output file,
+     * JDK {@code PNGImageWriter} {@code compressionQuality = 0.0f}) and {@code 1} requests minimum
+     * deflate compression (fastest encode, {@code compressionQuality = 1.0f}).
+     */
     static void writePngWithQuality(final BufferedImage image, final Path frameFile, final int quality) {
-        final Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("png");
+        final Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName(PNG_FORMAT_NAME);
         if (!writers.hasNext()) {
             throw new IllegalStateException("No PNG ImageWriter available");
         }
@@ -2999,7 +3016,11 @@ final class VerifiedEditorFileCommandOperations {
             final ImageWriteParam param = writer.getDefaultWriteParam();
             if (param.canWriteCompressed()) {
                 param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-                final float compressionQuality = Math.max(0.0f, Math.min(1.0f, (quality - 1) / 99.0f));
+                final float compressionQuality = Math.max(
+                        IMAGEIO_MIN_COMPRESSION_QUALITY,
+                        Math.min(
+                                IMAGEIO_MAX_COMPRESSION_QUALITY,
+                                (PNG_QUALITY_MAX - quality) / (float) (PNG_QUALITY_MAX - PNG_QUALITY_MIN)));
                 param.setCompressionQuality(compressionQuality);
             }
             try (ImageOutputStream ios = ImageIO.createImageOutputStream(frameFile.toFile())) {
@@ -3026,7 +3047,7 @@ final class VerifiedEditorFileCommandOperations {
             return clampedSceneFrames;
         }
         final double durationSec = clampedSceneFrames / sceneFps;
-        return Math.max(1, (int) Math.round(durationSec * outputFps));
+        return Math.max(1, (int) Math.ceil(durationSec * outputFps - FPS_EQUALITY_EPSILON));
     }
 
     static int mapOutputFrameToSceneFrame(
@@ -3101,7 +3122,7 @@ final class VerifiedEditorFileCommandOperations {
         cmd.add("ffmpeg");
         cmd.add("-y");
         cmd.add("-framerate");
-        cmd.add(String.format(Locale.ROOT, "%.3f", outputFps));
+        cmd.add(String.format(Locale.ROOT, DECIMAL_3_FORMAT, outputFps));
         cmd.add("-i");
         cmd.add(tempDir.resolve("frame_%06d.png").toString());
 
@@ -3111,9 +3132,12 @@ final class VerifiedEditorFileCommandOperations {
                 cmd.add("-i");
                 cmd.add(track.sourceFile().toAbsolutePath().normalize().toString());
             }
-            final String filterGraph = buildAudioFilterComplex(audioTracks, sceneFps, startFrame, sceneTotalFrames);
+            final int outputFrameCount = computeOutputFrameCount(sceneTotalFrames, sceneFps, outputFps);
+            final double outputDurationSec = outputFrameCount / outputFps;
+            final String filterGraph =
+                    buildAudioFilterComplex(audioTracks, sceneFps, startFrame, sceneTotalFrames, outputDurationSec);
             if (filterGraph.length() > FILTER_COMPLEX_SCRIPT_THRESHOLD) {
-                final Path scriptFile = tempDir.resolve("filter_complex.txt");
+                final Path scriptFile = tempDir.resolve(FILTER_COMPLEX_SCRIPT_FILE_NAME);
                 try {
                     Files.createDirectories(tempDir);
                     Files.writeString(scriptFile, filterGraph, StandardCharsets.UTF_8);
@@ -3186,8 +3210,16 @@ final class VerifiedEditorFileCommandOperations {
             final double fps,
             final int exportStartFrame,
             final int totalFrames) {
-        final double totalDurationSec = Math.max(1, totalFrames) / fps;
-        final String totalDurationFormatted = formatSeconds(totalDurationSec);
+        return buildAudioFilterComplex(audioTracks, fps, exportStartFrame, totalFrames, Math.max(1, totalFrames) / fps);
+    }
+
+    static String buildAudioFilterComplex(
+            final List<VideoAudioTrackSnapshot> audioTracks,
+            final double fps,
+            final int exportStartFrame,
+            final int totalFrames,
+            final double outputDurationSec) {
+        final String totalDurationFormatted = formatSeconds(outputDurationSec);
         final StringBuilder graph = new StringBuilder();
         for (int i = 0; i < audioTracks.size(); i++) {
             final VideoAudioTrackSnapshot track = audioTracks.get(i);
@@ -3195,7 +3227,7 @@ final class VerifiedEditorFileCommandOperations {
             final int offsetFrames = Math.max(0, track.internalOffsetFrames());
             final int clipFrames = Math.max(1, track.durationFrames());
             final int relStartFrames = track.startFrame() - exportStartFrame;
-            final long delayMs = relStartFrames > 0 ? Math.round((relStartFrames / fps) * 1000.0) : 0L;
+            final long delayMs = relStartFrames > 0 ? Math.round((relStartFrames / fps) * MILLIS_PER_SECOND) : 0L;
 
             graph.append('[').append(inputIdx).append(":a]");
             if (track.repeat()) {
@@ -3239,7 +3271,7 @@ final class VerifiedEditorFileCommandOperations {
                         .append(buildPiecewiseVolumeExpression(track.volumeEnvelope()))
                         .append('\'');
             } else {
-                graph.append(",volume=").append(String.format(Locale.ROOT, "%.3fdB", track.volumeDb()));
+                graph.append(",volume=").append(String.format(Locale.ROOT, VOLUME_DB_FORMAT, track.volumeDb()));
             }
             if (delayMs > 0L) {
                 graph.append(",adelay=").append(delayMs).append(":all=1");
@@ -3269,10 +3301,12 @@ final class VerifiedEditorFileCommandOperations {
 
     static String buildPiecewiseVolumeExpression(final List<VolumeEnvelopePoint> points) {
         if (points.isEmpty()) {
-            return "1.0";
+            return UNITY_LINEAR_GAIN_EXPRESSION;
         }
         if (points.size() == 1) {
-            return String.format(Locale.ROOT, "pow(10,(%.3f)/20)", points.get(0).volumeDb());
+            return "pow(10,("
+                    + String.format(Locale.ROOT, DECIMAL_3_FORMAT, points.get(0).volumeDb()) + ")/"
+                    + DB_AMPLITUDE_DIVISOR + ")";
         }
         final StringBuilder dbExpr = new StringBuilder();
         final int segmentCount = points.size() - 1;
@@ -3283,29 +3317,29 @@ final class VerifiedEditorFileCommandOperations {
             final double dt = p1.timeSec() - p0.timeSec();
             final double dDb = p1.volumeDb() - p0.volumeDb();
             if (dt <= 0.0 || Math.abs(dDb) <= VOLUME_CONSTANT_EPSILON_DB) {
-                dbExpr.append(String.format(Locale.ROOT, "%.3f", p0.volumeDb()));
+                dbExpr.append(String.format(Locale.ROOT, DECIMAL_3_FORMAT, p0.volumeDb()));
             } else {
                 final double slope = dDb / dt;
-                dbExpr.append(String.format(Locale.ROOT, "%.3f", p0.volumeDb()));
+                dbExpr.append(String.format(Locale.ROOT, DECIMAL_3_FORMAT, p0.volumeDb()));
                 if (slope >= 0.0) {
-                    dbExpr.append('+').append(String.format(Locale.ROOT, "%.6f", slope));
+                    dbExpr.append('+').append(String.format(Locale.ROOT, DECIMAL_6_FORMAT, slope));
                 } else {
-                    dbExpr.append(String.format(Locale.ROOT, "%.6f", slope));
+                    dbExpr.append(String.format(Locale.ROOT, DECIMAL_6_FORMAT, slope));
                 }
                 dbExpr.append("*(t-").append(formatSeconds(p0.timeSec())).append(')');
             }
             dbExpr.append(',');
         }
-        dbExpr.append(
-                String.format(Locale.ROOT, "%.3f", points.get(points.size() - 1).volumeDb()));
+        dbExpr.append(String.format(
+                Locale.ROOT, DECIMAL_3_FORMAT, points.get(points.size() - 1).volumeDb()));
         for (int i = 0; i < segmentCount; i++) {
             dbExpr.append(')');
         }
-        return "pow(10,(" + dbExpr + ")/20)";
+        return "pow(10,(" + dbExpr + ")/" + DB_AMPLITUDE_DIVISOR + ")";
     }
 
     private static String formatSeconds(final double seconds) {
-        return String.format(Locale.ROOT, "%.6f", Math.max(0.0, seconds));
+        return String.format(Locale.ROOT, DECIMAL_6_FORMAT, Math.max(0.0, seconds));
     }
 
     private static String stripExtension(final String fileName) {
