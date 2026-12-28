@@ -1831,6 +1831,85 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         finally:
             conn._shutdown_callback_executors()
 
+    def test_deferred_authoring_transaction_releases_callbacks_on_exception_and_commit_failure(
+        self,
+    ) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._cb_lock = threading.Lock()
+        conn._callbacks = {}
+        conn._callback_owners = {}
+        conn._next_cb_id = 1
+        conn._pending_releases = []
+        conn._release_lock = threading.Lock()
+        conn._default_owner_id = "plugin:tx-cb-test"
+        conn._active_phase = "enable"
+
+        # 1. Exception inside `with` block must release all callbacks recorded via record_call & record_overload
+        with (
+            self.assertRaisesRegex(RuntimeError, "boom inside tx"),
+            RT.DeferredAuthoringTransaction("Abort Tx", conn) as tx,
+        ):
+            tx.record_call(10, 1, (lambda x: x,))
+            tx.record_overload(
+                "dev.turboism.sdk.event.EventBus",
+                "subscribe",
+                2,
+                ({"$cls": "dev.turboism.sdk.cubism.event.SelectionChangedEvent"}, lambda e: None),
+            )
+            self.assertEqual(len(conn._callbacks), 2)
+            raise RuntimeError("boom inside tx")
+        self.assertEqual(
+            len(conn._callbacks),
+            0,
+            "All callbacks allocated during a deferred transaction must be released on exception exit",
+        )
+
+        # 2. Failure in commit_transaction_batch must also release all recorded callbacks
+        def failing_commit(label: str, ops: list[dict[str, Any]]) -> Any:
+            raise RuntimeError("host rejected batch")
+
+        conn.commit_transaction_batch = failing_commit  # type: ignore[method-assign]
+        with (
+            self.assertRaisesRegex(RuntimeError, "host rejected batch"),
+            RT.DeferredAuthoringTransaction("Commit Fail Tx", conn) as tx,
+        ):
+            tx.record_call(11, 1, (lambda x: x > 0,))
+            tx.record_overload(
+                "dev.turboism.sdk.event.EventBus",
+                "subscribe",
+                2,
+                ({"$cls": "dev.turboism.sdk.cubism.event.SelectionChangedEvent"}, lambda e: None),
+            )
+            self.assertEqual(len(conn._callbacks), 2)
+        self.assertEqual(
+            len(conn._callbacks),
+            0,
+            "All callbacks allocated during a deferred transaction must be released when commit fails",
+        )
+
+        # 3. Successful commit leaves non-relCbs callbacks live (registration ownership)
+        committed_ops: list[dict[str, Any]] = []
+
+        def succeeding_commit(label: str, ops: list[dict[str, Any]]) -> Any:
+            committed_ops.extend(ops)
+            return types.SimpleNamespace(outcome="COMMITTED", value=[None])
+
+        conn.commit_transaction_batch = succeeding_commit  # type: ignore[method-assign]
+        with RT.DeferredAuthoringTransaction("Commit OK Tx", conn) as tx:
+            tx.record_overload(
+                "dev.turboism.sdk.event.EventBus",
+                "subscribe",
+                2,
+                ({"$cls": "dev.turboism.sdk.cubism.event.SelectionChangedEvent"}, lambda e: None),
+            )
+            self.assertEqual(len(conn._callbacks), 1)
+        self.assertEqual(len(committed_ops), 1)
+        self.assertEqual(
+            len(conn._callbacks),
+            1,
+            "Successful commit must not prematurely release registration-owned callbacks",
+        )
+
     def test_send_frame_writes_header_and_payload_in_single_call_and_matches_wire_bytes(
         self,
     ) -> None:
