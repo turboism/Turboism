@@ -119,7 +119,7 @@ Single-point events report immutable facts, telemetry samples, state snapshots, 
 - **Telemetry / Diagnostics / Plugin-Defined**:
   - `PerformanceSampleEvent` (`dev.turboism.sdk.performance`)
   - `CubismLogBatchEvent` (`dev.turboism.sdk.runtime`)
-  - `PluginCustomEvent` (`dev.turboism.sdk.event`)
+  - `PluginCustomEvent` (`dev.turboism.sdk.event`) — contracted cross-plugin envelope event; declarative Java subscriptions must specify both non-blank `providerId` and `eventId` via `@SubscribeEvent(providerId = "...", eventId = "...")` (or subscribe imperatively via `EventBus.subscribeCustom(providerId, eventId, ...)`). Bare `@SubscribeEvent` subscriptions on `PluginCustomEvent`, partial/blank topic attributes, and topic attributes on non-`PluginCustomEvent` parameters are rejected at compile time by `SubscribeEventProcessor` and at runtime by `GeneratedSubscriberCatalogLoader` and `EntrypointSubscriberCatalog`.
 
 #### Value / Input Payload Carriers (Non-`EventBus`, 3 types)
 
@@ -151,6 +151,10 @@ These types are callback/payload carriers rather than `EventBus` events:
 6. **Permission Alignment**:
    - Observational `Before` events (including `CubismOperationLifecycleEvent.Before` and `ModelUpdateEvent.Before`) require only the corresponding read/observe permission (`turboism.cubism.model.observe`), never an intercept permission.
    - All runtime-owned events (including the 6 bridged domain events) are registered in `RuntimeEventContractCatalog` so plugins cannot forge them via `EventBus.publish`.
+7. **Declarative Custom Envelope Subscriptions (`PluginCustomEvent`)**:
+   - Java plugins declare custom topic subscriptions with `@SubscribeEvent(providerId = "...", eventId = "...")` on a `PluginCustomEvent` parameter, matching Python's `@subscribe_event(provider_id=..., event_id=...)`.
+   - `SubscribeEventProcessor` enforces at compile time that `providerId` and `eventId` are provided as a non-blank pair exclusively on `PluginCustomEvent` parameters, rejects bare `@SubscribeEvent` on `PluginCustomEvent`, and emits `EventSubscriberRegistrar.registerCustom(...)` in generated subscriber catalogs.
+   - Both `GeneratedSubscriberCatalogLoader` and the reflection fallback `EntrypointSubscriberCatalog` enforce the same rules before descriptor construction, and `RuntimeEventBroker.registerAnnotated` authorizes every custom descriptor through `PublicEventRouteCatalog.requireCustomSubscription`.
 
 ## 3. Rules for Adding New SDK Events
 
