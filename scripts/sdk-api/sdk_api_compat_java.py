@@ -113,7 +113,10 @@ class PythonConstantExceptionEntry:
     """One audited Python module constant value transition exception."""
 
     symbol: str
+    from_value: Any
     rationale: str
+    to_value: Any = None
+    to_non_literal: bool = False
 
 
 @dataclass(frozen=True)
@@ -153,8 +156,11 @@ class CompatPolicy:
     def is_python_stub_exception(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.python_stub_exceptions)
 
-    def is_python_constant_exception(self, symbol: str) -> bool:
-        return any(entry.symbol == symbol for entry in self.python_constant_exceptions)
+    def find_python_constant_exception(self, symbol: str) -> PythonConstantExceptionEntry | None:
+        for entry in self.python_constant_exceptions:
+            if entry.symbol == symbol:
+                return entry
+        return None
 
     def is_python_narrowing_exception(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.python_narrowing_exceptions)
@@ -406,6 +412,21 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
     if not isinstance(raw_py_const_exceptions, list):
         raise CompatPolicyError("compat policy 'python_constant_exceptions' must be a JSON array")
 
+    def _is_valid_const_literal(val: Any) -> bool:
+        if val is None or isinstance(val, (bool, int, float, str)):
+            return True
+        if isinstance(val, list):
+            return all(_is_valid_const_literal(elem) for elem in val)
+        return False
+
+    def _const_literals_equal(a: Any, b: Any) -> bool:
+        if type(a) is not type(b):
+            return False
+        if isinstance(a, list):
+            return len(a) == len(b) and all(_const_literals_equal(x, y) for x, y in zip(a, b))
+        return bool(a == b)
+
+    allowed_py_const_keys = {"symbol", "from", "to", "to_non_literal", "rationale"}
     py_const_entries: list[PythonConstantExceptionEntry] = []
     seen_py_const: set[str] = set()
     for idx, item in enumerate(raw_py_const_exceptions):
@@ -413,7 +434,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
             raise CompatPolicyError(
                 f"compat policy python_constant_exceptions[{idx}] must be a JSON object"
             )
-        unknown_keys = sorted(set(item.keys()) - allowed_py_stub_keys)
+        unknown_keys = sorted(set(item.keys()) - allowed_py_const_keys)
         if unknown_keys:
             raise CompatPolicyError(
                 f"compat policy python_constant_exceptions[{idx}] contains unknown key(s): {unknown_keys}"
@@ -429,13 +450,56 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
             )
         seen_py_const.add(symbol)
 
+        if "from" not in item:
+            raise CompatPolicyError(
+                f"compat policy python_constant_exceptions[{idx}] ({symbol!r}) requires 'from' baseline value"
+            )
+        from_val = item["from"]
+        if not _is_valid_const_literal(from_val):
+            raise CompatPolicyError(
+                f"compat policy python_constant_exceptions[{idx}] ({symbol!r}) 'from' must be a JSON literal"
+            )
+
+        has_to = "to" in item
+        to_non_literal = item.get("to_non_literal", False)
+        if not isinstance(to_non_literal, bool):
+            raise CompatPolicyError(
+                f"compat policy python_constant_exceptions[{idx}] ({symbol!r}) 'to_non_literal' must be a boolean"
+            )
+        if has_to and to_non_literal:
+            raise CompatPolicyError(
+                f"compat policy python_constant_exceptions[{idx}] ({symbol!r}) cannot specify both 'to' and 'to_non_literal': true"
+            )
+        if not has_to and not to_non_literal:
+            raise CompatPolicyError(
+                f"compat policy python_constant_exceptions[{idx}] ({symbol!r}) must specify either 'to' or 'to_non_literal': true"
+            )
+
+        to_val: Any = None
+        if has_to:
+            to_val = item["to"]
+            if not _is_valid_const_literal(to_val):
+                raise CompatPolicyError(
+                    f"compat policy python_constant_exceptions[{idx}] ({symbol!r}) 'to' must be a JSON literal"
+                )
+            if _const_literals_equal(from_val, to_val):
+                raise CompatPolicyError(
+                    f"compat policy python_constant_exceptions[{idx}] ({symbol!r}) 'from' and 'to' values must differ"
+                )
+
         rationale = item.get("rationale")
         if not isinstance(rationale, str) or not rationale.strip():
             raise CompatPolicyError(
                 f"compat policy python_constant_exceptions[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
             )
         py_const_entries.append(
-            PythonConstantExceptionEntry(symbol=symbol, rationale=rationale.strip())
+            PythonConstantExceptionEntry(
+                symbol=symbol,
+                from_value=from_val,
+                to_value=to_val,
+                to_non_literal=to_non_literal,
+                rationale=rationale.strip(),
+            )
         )
 
     raw_py_narrowing_pairs, _ = _parse_sealed_policy_entries(

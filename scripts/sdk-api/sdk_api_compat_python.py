@@ -1884,7 +1884,8 @@ def validate_python_compat_policy(
     for entry in policy.python_constant_exceptions:
         mod_name, sep, const_name = entry.symbol.rpartition(".")
         mod = current_modules.get(mod_name) if sep else None
-        if mod is None or const_name not in mod.get("constants", {}):
+        const_rec = mod.get("constants", {}).get(const_name) if mod is not None else None
+        if const_rec is None:
             violations.append(
                 CompatibilityViolation(
                     surface="python",
@@ -1896,6 +1897,42 @@ def validate_python_compat_policy(
                     ),
                     remediation=(
                         f"Remove the stale '{entry.symbol}' entry from "
+                        f"python_constant_exceptions in {policy_path_label}."
+                    ),
+                )
+            )
+        elif entry.to_non_literal:
+            if "value" in const_rec:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="python",
+                        code="PY_COMPAT_POLICY_INVALID",
+                        symbol=entry.symbol,
+                        message=(
+                            "python_constant_exceptions entry expects a non-literal constant "
+                            f"in the current Python SDK surface, but current value is {const_rec['value']!r}"
+                        ),
+                        remediation=(
+                            f"Update or remove the '{entry.symbol}' entry in "
+                            f"python_constant_exceptions in {policy_path_label}."
+                        ),
+                    )
+                )
+        elif "value" not in const_rec or not _literal_values_equal(
+            const_rec["value"], entry.to_value
+        ):
+            actual_repr = repr(const_rec["value"]) if "value" in const_rec else "<non-literal>"
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        f"python_constant_exceptions entry pins target value {entry.to_value!r}, "
+                        f"but current Python SDK surface value is {actual_repr}"
+                    ),
+                    remediation=(
+                        f"Audit the new value transition and update '{entry.symbol}' in "
                         f"python_constant_exceptions in {policy_path_label}."
                     ),
                 )
@@ -2035,38 +2072,45 @@ def check_python_compatibility(
                             remediation="Preserve the constant's public type.",
                         )
                     )
-                if (
-                    baseline_tracks_v3
-                    and "value" in old_consts[cname]
-                    and not (
-                        compat_policy is not None
-                        and compat_policy.is_python_constant_exception(f"{mod_name}.{cname}")
-                    )
-                ):
+                if baseline_tracks_v3 and "value" in old_consts[cname]:
                     old_val = old_consts[cname]["value"]
-                    if "value" not in new_consts[cname] or not _literal_values_equal(
-                        old_val, new_consts[cname]["value"]
-                    ):
-                        new_val_repr = (
-                            repr(new_consts[cname]["value"])
-                            if "value" in new_consts[cname]
-                            else "<non-literal>"
+                    has_new_val = "value" in new_consts[cname]
+                    new_val = new_consts[cname]["value"] if has_new_val else None
+                    if not has_new_val or not _literal_values_equal(old_val, new_val):
+                        const_exc = (
+                            compat_policy.find_python_constant_exception(f"{mod_name}.{cname}")
+                            if compat_policy is not None
+                            else None
                         )
-                        violations.append(
-                            CompatibilityViolation(
-                                surface="python",
-                                code="PY_CONSTANT_VALUE_CHANGED",
-                                symbol=f"{mod_name}.{cname}",
-                                message=(
-                                    f"module constant literal value changed from {old_val!r} "
-                                    f"to {new_val_repr}"
-                                ),
-                                remediation=(
-                                    "Preserve the constant's literal value or introduce a new "
-                                    "constant name for the new value."
-                                ),
+                        exc_matches = (
+                            const_exc is not None
+                            and _literal_values_equal(const_exc.from_value, old_val)
+                            and (
+                                (const_exc.to_non_literal and not has_new_val)
+                                or (
+                                    not const_exc.to_non_literal
+                                    and has_new_val
+                                    and _literal_values_equal(const_exc.to_value, new_val)
+                                )
                             )
                         )
+                        if not exc_matches:
+                            new_val_repr = repr(new_val) if has_new_val else "<non-literal>"
+                            violations.append(
+                                CompatibilityViolation(
+                                    surface="python",
+                                    code="PY_CONSTANT_VALUE_CHANGED",
+                                    symbol=f"{mod_name}.{cname}",
+                                    message=(
+                                        f"module constant literal value changed from {old_val!r} "
+                                        f"to {new_val_repr}"
+                                    ),
+                                    remediation=(
+                                        "Preserve the constant's literal value or introduce a new "
+                                        "constant name for the new value."
+                                    ),
+                                )
+                            )
 
         # 3. Module functions
         old_type_vars = old_mod.get("type_vars") or {}

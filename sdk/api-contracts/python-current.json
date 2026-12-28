@@ -100157,10 +100157,6 @@
           "annotation": "float",
           "value": 100.0
         },
-        "DEFAULT_MAX_PERMISSIONS": {
-          "annotation": "int",
-          "value": 100
-        },
         "DEFAULT_MAX_SIDECAR_VERSIONS": {
           "annotation": "int",
           "value": 100
@@ -100311,7 +100307,6 @@
         "DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH",
         "DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS",
         "DEFAULT_MAX_COMPRESSION_RATIO",
-        "DEFAULT_MAX_PERMISSIONS",
         "DEFAULT_MAX_SIDECAR_VERSIONS",
         "DEFAULT_NATIVE_EXTENSION_SUFFIXES",
         "DETERMINISTIC_ZIP_TIMESTAMP",

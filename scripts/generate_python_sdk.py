@@ -5744,6 +5744,7 @@ def render_pyproject_dist(
         "maxCompressedBytes",
         "maxUncompressedBytes",
         "maxEntries",
+        "maxPermissions",
         "admittedSchemaVersions",
         "allowedLanguages",
     )
@@ -5758,6 +5759,7 @@ def render_pyproject_dist(
     max_zip_bytes = int(python_contract["maxCompressedBytes"])
     max_uncompressed_bytes = int(python_contract["maxUncompressedBytes"])
     max_entries = int(python_contract["maxEntries"])
+    max_permissions = int(python_contract["maxPermissions"])
     allowed_schema_versions = tuple(int(ver) for ver in python_contract["admittedSchemaVersions"])
     allowed_languages = tuple(str(lang) for lang in python_contract["allowedLanguages"])
 
@@ -5778,11 +5780,10 @@ def render_pyproject_dist(
         f"MAX_ZIP_BYTES: int = {max_zip_bytes!r}",
         f"MAX_UNCOMPRESSED_BYTES: int = {max_uncompressed_bytes!r}",
         f"MAX_ENTRIES: int = {max_entries!r}",
+        f"MAX_PERMISSIONS: int = {max_permissions!r}",
         f"ALLOWED_SCHEMA_VERSIONS: tuple[int, ...] = {allowed_schema_versions!r}",
         f"ALLOWED_LANGUAGES: tuple[str, ...] = {allowed_languages!r}",
     ]
-    if "maxPermissions" in python_contract:
-        cli_data_lines.append(f"MAX_PERMISSIONS: int = {int(python_contract['maxPermissions'])!r}")
     if "maxCubismVersions" in python_contract:
         cli_data_lines.append(
             f"MAX_SIDECAR_VERSIONS: int = {int(python_contract['maxCubismVersions'])!r}"

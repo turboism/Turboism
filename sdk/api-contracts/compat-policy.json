@@ -189,6 +189,8 @@
   } ],
   "python_constant_exceptions": [ {
     "symbol": "turboism.plugin_cli.MAX_PERMISSIONS",
+    "from": 64,
+    "to_non_literal": true,
     "rationale": "Raised Python plugin permission limit from hardcoded 64 to contract-driven 100 (publish-contract.json artifacts.python.maxPermissions) so Python plugins can declare all canonical PermissionIds at parity with Java plugins and catalog v2."
   } ],
   "python_narrowing_exceptions": [ {

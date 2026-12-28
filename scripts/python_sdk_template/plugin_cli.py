@@ -70,7 +70,6 @@ EXCLUDED_DIR_NAMES = frozenset(
     }
 )
 
-DEFAULT_MAX_PERMISSIONS: int = 100
 DEFAULT_MAX_SIDECAR_VERSIONS: int = 100
 DEFAULT_MAX_COMPRESSION_RATIO: float = 100.0
 DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH: str = "META-INF/turboism/cubism-versions.json"
@@ -86,6 +85,7 @@ _REQUIRED_PYTHON_CONTRACT_KEYS = (
     "maxCompressedBytes",
     "maxUncompressedBytes",
     "maxEntries",
+    "maxPermissions",
     "admittedSchemaVersions",
     "allowedLanguages",
 )
@@ -307,7 +307,7 @@ try:
     ALLOWED_LANGUAGES: frozenset[str] = frozenset(
         str(lang).lower() for lang in _cli_data.ALLOWED_LANGUAGES
     )
-    _MAX_PERMISSIONS: int = int(getattr(_cli_data, "MAX_PERMISSIONS", DEFAULT_MAX_PERMISSIONS))
+    _MAX_PERMISSIONS: int = int(_cli_data.MAX_PERMISSIONS)
     MAX_SIDECAR_VERSIONS: int = int(
         getattr(_cli_data, "MAX_SIDECAR_VERSIONS", DEFAULT_MAX_SIDECAR_VERSIONS)
     )
@@ -340,7 +340,7 @@ except ImportError:
     MAX_ENTRIES = int(_contract["maxEntries"])
     ALLOWED_SCHEMA_VERSIONS = frozenset(int(ver) for ver in _contract["admittedSchemaVersions"])
     ALLOWED_LANGUAGES = frozenset(str(lang).lower() for lang in _contract["allowedLanguages"])
-    _MAX_PERMISSIONS = int(_contract.get("maxPermissions", DEFAULT_MAX_PERMISSIONS))
+    _MAX_PERMISSIONS = int(_contract["maxPermissions"])
     MAX_SIDECAR_VERSIONS = int(_contract.get("maxCubismVersions", DEFAULT_MAX_SIDECAR_VERSIONS))
     MAX_COMPRESSION_RATIO = float(
         _contract.get("maxCompressionRatio", DEFAULT_MAX_COMPRESSION_RATIO)
@@ -906,6 +906,7 @@ def _validate_manifest_dict(
                 )
             )
         else:
+            seen_permission_ids: set[str] = set()
             for idx, item in enumerate(permissions):
                 item_path = f"permissions[{idx}]"
                 if isinstance(item, str):
@@ -927,6 +928,16 @@ def _validate_manifest_dict(
                                     f"Unknown permission id '{perm_id}'",
                                 )
                             )
+                        elif perm_id in seen_permission_ids:
+                            issues.append(
+                                ValidationIssue(
+                                    "PLUGIN_META_DUPLICATE_PERMISSION",
+                                    item_path,
+                                    f"Duplicate permission id '{perm_id}'",
+                                )
+                            )
+                        else:
+                            seen_permission_ids.add(perm_id)
                 elif isinstance(item, dict):
                     perm_id = item.get("id")
                     if not isinstance(perm_id, str) or perm_id.strip() not in KNOWN_PERMISSION_IDS:
@@ -937,6 +948,18 @@ def _validate_manifest_dict(
                                 f"Unknown permission id {perm_id!r}",
                             )
                         )
+                    else:
+                        normalized_perm_id = perm_id.strip()
+                        if normalized_perm_id in seen_permission_ids:
+                            issues.append(
+                                ValidationIssue(
+                                    "PLUGIN_META_DUPLICATE_PERMISSION",
+                                    f"{item_path}.id",
+                                    f"Duplicate permission id '{normalized_perm_id}'",
+                                )
+                            )
+                        else:
+                            seen_permission_ids.add(normalized_perm_id)
                     scope = item.get("scope")
                     if scope is not None and (
                         not isinstance(scope, str) or scope not in ALLOWED_PERMISSION_SCOPES

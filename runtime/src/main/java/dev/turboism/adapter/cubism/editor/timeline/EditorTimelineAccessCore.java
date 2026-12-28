@@ -37,7 +37,6 @@ import java.util.function.Supplier;
  */
 final class EditorTimelineAccessCore implements AutoCloseable {
 
-    private static final String SET_VALUE_CURVE_FAST_PATH_ALIAS = "cubism.editor-model.attr-f.set-value-curve";
     private static final String SCENE_DOCUMENT_CURRENT_EDIT_MODE =
             "cubism.editor-model.scene-document.current-edit-mode";
     private static final String SCENE_DOCUMENT_COMPLETE_PACK = "cubism.editor-model.scene-document.complete-pack";

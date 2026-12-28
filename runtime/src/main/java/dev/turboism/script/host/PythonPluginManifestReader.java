@@ -20,6 +20,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -44,7 +45,9 @@ public final class PythonPluginManifestReader {
     /** Maximum allowed size in bytes of a Python plugin {@code plugin.json} manifest file. */
     public static final int MAX_MANIFEST_BYTES = 64 * 1024;
 
-    private static final int MAX_PERMISSIONS = 100;
+    /** Maximum number of permissions a Python plugin manifest may declare (parity with catalog v2). */
+    public static final int MAX_PERMISSIONS = 100;
+
     private static final String CANONICAL_FORMAT = "turboism.plugin.meta";
     private static final String DEFAULT_TURBOISM_API = "[0.70.0,1.0.0)";
     private static final String DEFAULT_LICENSE = "Unspecified";
@@ -207,6 +210,23 @@ public final class PythonPluginManifestReader {
 
         if (legacyV2) {
             normalizeLegacyV2(normalized);
+        }
+
+        final JsonNode normalizedPermissions = normalized.get("permissions");
+        if (normalizedPermissions != null && normalizedPermissions.isArray()) {
+            final Set<String> seenPermissionIds = new HashSet<>();
+            for (JsonNode item : normalizedPermissions) {
+                if (!item.isObject()) {
+                    continue;
+                }
+                final JsonNode id = item.get("id");
+                if (id != null && id.isTextual()) {
+                    final String permId = id.textValue().trim();
+                    if (!permId.isEmpty() && !seenPermissionIds.add(permId)) {
+                        throw new IllegalArgumentException("Duplicate permission id: " + permId);
+                    }
+                }
+            }
         }
         return normalized;
     }
