@@ -1780,6 +1780,94 @@ class McpAnimationDomainTest {
     }
 
     @Test
+    void readsAndWritesTrackGuideAndBezierForceFixSmoothHandleAcrossAnimationTools() {
+        final var fixture = new Fixture();
+
+        final var read = fixture.call("turboism.animation.read", Map.of("includeKeyframes", true));
+        assertEquals(Boolean.TRUE, read.get("ok"));
+        @SuppressWarnings("unchecked")
+        final var scenes = (List<Map<String, Object>>) read.get("scenes");
+        @SuppressWarnings("unchecked")
+        final var tracks = (List<Map<String, Object>>) scenes.get(0).get("tracks");
+        assertEquals(Boolean.FALSE, tracks.get(0).get("guide"));
+
+        final var setGuide = fixture.call(
+                "turboism.animation.scene.write",
+                Map.of(
+                        "operationId", "op-guide-1",
+                        "action", "setTrackProperties",
+                        "trackGuid", "track-1",
+                        "guide", true));
+        assertEquals(Boolean.TRUE, setGuide.get("ok"));
+        assertTrue(fixture.calls.contains("track.setGuide:true"));
+
+        final var setSmoothLock = fixture.call(
+                "turboism.animation.keyframe.write",
+                Map.of(
+                        "operationId", "op-smooth-lock-1",
+                        "action", "setForceFixSmoothHandle",
+                        "attributeGuid", "attr-1",
+                        "frame", 0,
+                        "forceFixSmoothHandle", true));
+        assertEquals(Boolean.TRUE, setSmoothLock.get("ok"));
+        assertTrue(fixture.calls.contains("attr.setForceFixSmoothHandle:0:true"));
+
+        final var batchWrite = fixture.call(
+                "turboism.animation.keyframe.batch_write",
+                Map.of(
+                        "operationId",
+                        "op-batch-smooth-1",
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "setForceFixSmoothHandle",
+                                "attributeGuid",
+                                "attr-1",
+                                "frame",
+                                10,
+                                "forceFixSmoothHandle",
+                                true))));
+        assertEquals(Boolean.TRUE, batchWrite.get("ok"));
+        assertTrue(fixture.calls.contains("scene.applyKeyframeBatch:1"));
+
+        final var applyTemplate = fixture.call(
+                "turboism.animation.template.apply",
+                Map.of(
+                        "operationId",
+                        "op-template-smooth-1",
+                        "sceneGuid",
+                        "scene-1",
+                        "targetTrackGuid",
+                        "track-1",
+                        "targetStartFrame",
+                        5,
+                        "replaceExisting",
+                        false,
+                        "template",
+                        Map.of(
+                                "startFrame",
+                                0,
+                                "endFrame",
+                                10,
+                                "rows",
+                                List.of(Map.of(
+                                        "attributeId",
+                                        "ParamAngleX",
+                                        "keyframes",
+                                        List.of(Map.of(
+                                                "frame",
+                                                0,
+                                                "value",
+                                                1.5,
+                                                "curveType",
+                                                "SMOOTH",
+                                                "forceFixSmoothHandle",
+                                                true)))))));
+        assertEquals(Boolean.TRUE, applyTemplate.get("ok"));
+        assertTrue(fixture.calls.contains("scene.applyTemplate:track-1:5:false"));
+    }
+
+    @Test
     void bookmarkReadAndCopyLabelsValidateInputAndOutputSchemas() {
         final var fixture = new Fixture();
         fixture.bookmarkService = new dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService() {
@@ -2090,6 +2178,11 @@ class McpAnimationDomainTest {
                     calls.add("attr.setFadeOutMillis:"
                             + (fadeOutMillis.isPresent() ? fadeOutMillis.getAsInt() : "clear"));
                 }
+
+                @Override
+                public void setForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
+                    calls.add("attr.setForceFixSmoothHandle:" + frame + ":" + forceFixSmoothHandle);
+                }
             };
             final AnimationTrack track = new AnimationTrack() {
                 @Override
@@ -2139,6 +2232,11 @@ class McpAnimationDomainTest {
 
                 @Override
                 public boolean repeat() {
+                    return false;
+                }
+
+                @Override
+                public boolean guide() {
                     return false;
                 }
 
@@ -2276,6 +2374,11 @@ class McpAnimationDomainTest {
                 @Override
                 public void setRepeat(final boolean repeat) {
                     calls.add("track.setRepeat:" + repeat);
+                }
+
+                @Override
+                public void setGuide(final boolean guide) {
+                    calls.add("track.setGuide:" + guide);
                 }
 
                 @Override

@@ -73,6 +73,9 @@
     "symbol": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation",
+    "rationale": "Open animation keyframe batch-operation hierarchy that grows as new host-verified keyframe, curve, and Bezier handle mutation primitives are supported; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.ui.PanelView",
     "rationale": "Declarative panel UI widget hierarchy that evolves as new host-rendered controls are added; callers switching on it must include a default branch."
   } ],

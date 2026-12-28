@@ -22,6 +22,7 @@ final class McpAnimationSchemas {
             "remove",
             "setCurveType",
             "setBezierHandles",
+            "setForceFixSmoothHandle",
             "applyEasingPreset",
             "tidyHandles",
             "applyFrameStep");
@@ -134,6 +135,7 @@ final class McpAnimationSchemas {
         input.put("editable", Map.of("type", "boolean"));
         input.put("muted", Map.of("type", "boolean"));
         input.put("repeat", Map.of("type", "boolean"));
+        input.put("guide", Map.of("type", "boolean"));
         input.put("soloSwitch", Map.of("type", "boolean"));
         input.put("workAreaReferenced", Map.of("type", "boolean"));
         input.put("timeRemapped", Map.of("type", "boolean"));
@@ -176,6 +178,7 @@ final class McpAnimationSchemas {
                                 "setBezierHandles",
                                 "setInHandle",
                                 "setOutHandle",
+                                "setForceFixSmoothHandle",
                                 "record",
                                 "setAttributeProperties",
                                 "setFade")));
@@ -197,6 +200,7 @@ final class McpAnimationSchemas {
         input.put("curveType", Map.of("enum", CURVE_TYPES));
         input.put("inHandle", handleSchema());
         input.put("outHandle", handleSchema());
+        input.put("forceFixSmoothHandle", Map.of("type", "boolean"));
         input.put("active", Map.of("type", "boolean"));
         input.put("editable", Map.of("type", "boolean"));
         input.put("fadeInMillis", nullable(integer(0, Integer.MAX_VALUE)));
@@ -231,6 +235,7 @@ final class McpAnimationSchemas {
         opProps.put("stepFrames", integer(2, Integer.MAX_VALUE));
         opProps.put("inHandle", handleSchema());
         opProps.put("outHandle", handleSchema());
+        opProps.put("forceFixSmoothHandle", Map.of("type", "boolean"));
         var input = new LinkedHashMap<String, Object>();
         input.put("operationId", text(128));
         input.put("sceneGuid", text(256));
@@ -717,6 +722,7 @@ final class McpAnimationSchemas {
         kfProps.put("curveType", nullable(Map.of("enum", CURVE_TYPES)));
         kfProps.put("inHandle", nullable(handleSchema()));
         kfProps.put("outHandle", nullable(handleSchema()));
+        kfProps.put("forceFixSmoothHandle", nullable(Map.of("type", "boolean")));
         var props = new LinkedHashMap<String, Object>();
         props.put("attributeId", text(256));
         props.put("keyframes", Map.of("type", "array", "items", object(kfProps, List.of("frame"))));
