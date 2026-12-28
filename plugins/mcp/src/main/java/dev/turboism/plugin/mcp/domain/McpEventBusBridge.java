@@ -4,17 +4,20 @@ import dev.turboism.plugin.mcp.domain.session.McpDiagnosticsDomain;
 import dev.turboism.plugin.mcp.domain.session.McpExternalAppLinkDomain;
 import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
 import dev.turboism.plugin.mcp.domain.session.McpParameterDomain;
+import dev.turboism.plugin.mcp.domain.session.McpPluginDevDomain;
 import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
 import dev.turboism.plugin.mcp.transport.McpEventBroker;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -67,6 +70,10 @@ public final class McpEventBusBridge implements AutoCloseable {
 
     private static final Set<String> EXTERNAL_APP_RESOURCES = Set.of(McpExternalAppLinkDomain.STATUS_RESOURCE);
 
+    private static final Set<String> PLUGIN_CATALOG_RESOURCES = Set.of(McpPluginDevDomain.CATALOG_RESOURCE);
+
+    private static final Set<String> OW_VIEWER_RESOURCES = Set.of(McpProductionDomainCatalog.ACTIVE_DOCUMENT);
+
     private final List<Registration> registrations;
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -117,6 +124,17 @@ public final class McpEventBusBridge implements AutoCloseable {
                         broker.publishResourceUpdated(EXTERNAL_APP_RESOURCES);
                     }
                 });
+        final Registration pluginLifecycleReg = eventBus.subscribe(PluginLifecycleEvent.class, event -> {
+            if (event.phase() == PluginLifecycleEvent.Phase.LOAD
+                    || event.phase() == PluginLifecycleEvent.Phase.UNLOAD) {
+                broker.publishResourceUpdated(PLUGIN_CATALOG_RESOURCES);
+            }
+        });
+        final Registration owViewerLifecycleReg = eventBus.subscribe(OwViewerLifecycleEvent.After.class, event -> {
+            if (event.succeeded()) {
+                broker.publishResourceUpdated(OW_VIEWER_RESOURCES);
+            }
+        });
         return new McpEventBusBridge(List.of(
                 documentReg,
                 historyReg,
@@ -124,7 +142,9 @@ public final class McpEventBusBridge implements AutoCloseable {
                 selectionReg,
                 atlasReg,
                 externalAppReg,
-                externalAppLifecycleReg));
+                externalAppLifecycleReg,
+                pluginLifecycleReg,
+                owViewerLifecycleReg));
     }
 
     @Override

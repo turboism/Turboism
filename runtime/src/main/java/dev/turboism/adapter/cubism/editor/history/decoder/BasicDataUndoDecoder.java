@@ -41,7 +41,9 @@ final class BasicDataUndoDecoder {
     private static final String BASIC_LABEL_COLOR = "cubism.editor-history.semantic.basic-data.label-color";
 
     private static final String BASIC_AFFECTER_CLASS = "cubism.editor-history.semantic.basic-data.affecter.class";
+    private static final String BASIC_AFFECTER_ID = "cubism.editor-history.semantic.basic-data.affecter.id";
     private static final String BASIC_DEFORMER_CLASS = "cubism.editor-history.semantic.basic-data.deformer.class";
+    private static final String BASIC_DEFORMER_ID = "cubism.editor-history.semantic.basic-data.deformer.id";
 
     private static final String BASIC_DRAWABLE_CLASS = "cubism.editor-history.semantic.basic-data.drawable.class";
     private static final String BASIC_DRAWABLE_ID = "cubism.editor-history.semantic.basic-data.drawable.id";
@@ -194,8 +196,11 @@ final class BasicDataUndoDecoder {
     private static final String TOPOLOGY_ORIGINAL = "cubism.editor-history.semantic.art-mesh-topology.original";
     private static final String TOPOLOGY_POSITIONS = "cubism.editor-history.semantic.art-mesh-topology.positions";
     private static final String TOPOLOGY_INDICES = "cubism.editor-history.semantic.art-mesh-topology.indices";
+    private static final String TOPOLOGY_UVS = "cubism.editor-history.semantic.art-mesh-topology.uvs";
+    private static final String TOPOLOGY_CULLING = "cubism.editor-history.semantic.art-mesh-topology.culling";
     private static final String LIVE_MESH_POSITIONS = "cubism.editor-model.art-mesh-source.positions";
     private static final String LIVE_MESH_INDICES = "cubism.editor-model.art-mesh-source.indices";
+    private static final String LIVE_MESH_UVS = "cubism.editor-model.art-mesh-source.uvs";
 
     private static final String BRUSH_UNDO_CLASS = "cubism.editor-history.semantic.art-path-brush-undo.class";
     private static final String BRUSH_UNDO_ORIGINAL = "cubism.editor-history.semantic.art-path-brush-undo.original";
@@ -323,8 +328,14 @@ final class BasicDataUndoDecoder {
             "cubism.editor-history.semantic.track-form-animation.original";
     private static final String TRACK_FORM_ANIM_SET =
             "cubism.editor-history.semantic.track-form-animation.form-animation-set";
+    private static final String TRACK_FORM_ANIM_EDIT_EFFECT =
+            "cubism.editor-history.semantic.track-form-animation.form-edit-effect";
     private static final String LIVE_TRACK_MODEL_CLASS = "cubism.editor-model.track-model.class";
     private static final String LIVE_TRACK_FORM_ANIM_SET = "cubism.editor-model.track-model.form-animation-set";
+    private static final String LIVE_TRACK_FORM_EDIT = "cubism.editor-model.track-model.form-edit";
+    private static final String FORM_EDIT_APPLY = "cubism.editor-model.effect-form-edit.apply-edit-result";
+    private static final String FORM_EDIT_LOCAL = "cubism.editor-model.effect-form-edit.local-form-animation";
+    private static final String FORM_EDIT_FLATTEN = "cubism.editor-model.effect-form-edit.flatten-view";
     private static final String FORM_ANIM_SET_MAP = "cubism.editor-model.form-animation-set.form-map";
     private static final String FORM_KEY_FORMS_KEYFRAMES = "cubism.editor-model.form-key-forms.keyframes";
 
@@ -538,8 +549,18 @@ final class BasicDataUndoDecoder {
                             LIVE_ART_PATH_CLOSED,
                             BasicDataValueCodec.BOOLEAN)));
 
-    private static final List<BasicDataFieldDescriptor> WARP_FIELDS = concat(
+    private static final List<BasicDataFieldDescriptor> DEFORMER_FIELDS = concat(
             BASE_CONTROLLABLE_FIELDS,
+            List.of(field(
+                    "id", "id", BASIC_DEFORMER_ID, LIVE_CONTROLLABLE_ID, BasicDataValueCodec.ID, Set.of(ID_VALUE))));
+
+    private static final List<BasicDataFieldDescriptor> AFFECTER_FIELDS = concat(
+            BASE_CONTROLLABLE_FIELDS,
+            List.of(field(
+                    "id", "id", BASIC_AFFECTER_ID, LIVE_CONTROLLABLE_ID, BasicDataValueCodec.ID, Set.of(ID_VALUE))));
+
+    private static final List<BasicDataFieldDescriptor> WARP_FIELDS = concat(
+            DEFORMER_FIELDS,
             List.of(
                     field("col", "col", BASIC_WARP_COL, LIVE_WARP_COL, BasicDataValueCodec.INTEGER),
                     field("row", "row", BASIC_WARP_ROW, LIVE_WARP_ROW, BasicDataValueCodec.INTEGER),
@@ -551,7 +572,7 @@ final class BasicDataUndoDecoder {
                             BasicDataValueCodec.BOOLEAN)));
 
     private static final List<BasicDataFieldDescriptor> ROTATION_FIELDS = concat(
-            BASE_CONTROLLABLE_FIELDS,
+            DEFORMER_FIELDS,
             List.of(
                     field(
                             "baseAngle",
@@ -635,7 +656,7 @@ final class BasicDataUndoDecoder {
                             BasicDataValueCodec.ENUM)));
 
     private static final List<BasicDataFieldDescriptor> GLUE_FIELDS = concat(
-            BASE_CONTROLLABLE_FIELDS,
+            AFFECTER_FIELDS,
             List.of(
                     field(
                             "drawableA",
@@ -1081,8 +1102,8 @@ final class BasicDataUndoDecoder {
             basicControllableHandler(
                     BASIC_ALIAS_CLASS, ModelTargetProjection.TYPE_ALIAS, ALIAS_HANDLER_REQUIRED_ALIASES, ALIAS_FIELDS),
             basicControllableHandler(BASIC_DRAWABLE_CLASS, null, DRAWABLE_BASIC_DATA_ALIASES, DRAWABLE_FIELDS),
-            basicControllableHandler(BASIC_DEFORMER_CLASS, null, DEFORMER_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
-            basicControllableHandler(BASIC_AFFECTER_CLASS, null, AFFECTER_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
+            basicControllableHandler(BASIC_DEFORMER_CLASS, null, DEFORMER_BASIC_DATA_ALIASES, DEFORMER_FIELDS),
+            basicControllableHandler(BASIC_AFFECTER_CLASS, null, AFFECTER_BASIC_DATA_ALIASES, AFFECTER_FIELDS),
             basicControllableHandler(BASIC_CLASS, null, CORE_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
             new PayloadHandler(
                     BRUSH_UNDO_CLASS, BRUSH_HANDLER_REQUIRED_ALIASES, BasicDataUndoDecoder::decodeArtPathBrush),
@@ -1385,19 +1406,41 @@ final class BasicDataUndoDecoder {
         } else {
             afterSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, postState.holder());
         }
+        final List<HistoryChange> changes = new ArrayList<>();
         final String beforeSummary = formAnimationSummary(resolver, handles, beforeSet);
         final String afterSummary = formAnimationSummary(resolver, handles, afterSet);
-        if (beforeSummary.equals(afterSummary)) {
+        addChangeIfDifferent(changes, "formAnimation", beforeSummary, afterSummary);
+        if (hasPair(resolver, postState.useLivePost(), LIVE_TRACK_FORM_EDIT, TRACK_FORM_ANIM_EDIT_EFFECT)
+                && resolver.hasAlias(FORM_EDIT_APPLY)
+                && resolver.hasAlias(FORM_EDIT_LOCAL)
+                && resolver.hasAlias(FORM_EDIT_FLATTEN)) {
+            final Object beforeEffect = readMember(resolver, handles, TRACK_FORM_ANIM_EDIT_EFFECT, undo);
+            final Object afterEffect;
+            if (postState.useLivePost()) {
+                if (handles.liveTrackModelClass == null) {
+                    throw HistoryDecoderCallSites.missing(LIVE_TRACK_MODEL_CLASS);
+                }
+                if (handles.liveTrackModelClass.isInstance(source)) {
+                    if (handles.liveTrackFormEdit == null) {
+                        throw HistoryDecoderCallSites.missing(LIVE_TRACK_FORM_EDIT);
+                    }
+                    afterEffect = handles.liveTrackFormEdit.invoke(source);
+                } else {
+                    afterEffect = null;
+                }
+            } else {
+                afterEffect = readMember(resolver, handles, TRACK_FORM_ANIM_EDIT_EFFECT, postState.holder());
+            }
+            addChangeIfDifferent(
+                    changes,
+                    "formEditEffect",
+                    formatFormEditEffect(handles, beforeEffect),
+                    formatFormEditEffect(handles, afterEffect));
+        }
+        if (changes.isEmpty()) {
             return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_UNCHANGED);
         }
-        final HistoryChange change = new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of("formAnimation"),
-                Optional.of(beforeSummary),
-                Optional.of(afterSummary),
-                OBJECT_CONTEXT);
-        return finalizeDetail(historyTarget, label, List.of(change), context);
+        return finalizeDetail(historyTarget, label, changes, context);
     }
 
     private static NativeHistoryDecodeResult decodeTopology(
@@ -1436,17 +1479,39 @@ final class BasicDataUndoDecoder {
                 || !(afterIdx instanceof int[] aIdx)) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
-        if (Arrays.equals(bPos, aPos) && Arrays.equals(bIdx, aIdx)) {
+        final List<HistoryChange> changes = new ArrayList<>();
+        if (!Arrays.equals(bPos, aPos) || !Arrays.equals(bIdx, aIdx)) {
+            changes.add(new HistoryChange(
+                    HistoryChange.Operation.SET,
+                    Optional.of(0),
+                    Optional.of("meshTopology"),
+                    Optional.of(topologySummary(bPos.length, bIdx.length)),
+                    Optional.of(topologySummary(aPos.length, aIdx.length)),
+                    OBJECT_CONTEXT));
+        }
+        if (hasPair(resolver, useLivePost, LIVE_MESH_UVS, TOPOLOGY_UVS)) {
+            final Object beforeUvs = readMember(resolver, handles, TOPOLOGY_UVS, undo);
+            final Object afterUvs = readPost(resolver, handles, useLivePost, LIVE_MESH_UVS, TOPOLOGY_UVS, postHolder);
+            if (beforeUvs instanceof float[] bUvs && afterUvs instanceof float[] aUvs) {
+                if (!Arrays.equals(bUvs, aUvs)) {
+                    addChangeIfDifferent(changes, "uvs", formatFloatArraySummary(bUvs), formatFloatArraySummary(aUvs));
+                }
+            } else if ((beforeUvs == null || beforeUvs instanceof float[])
+                    && (afterUvs == null || afterUvs instanceof float[])) {
+                addChangeIfDifferent(
+                        changes, "uvs", formatFloatArraySummary(beforeUvs), formatFloatArraySummary(afterUvs));
+            }
+        }
+        if (hasPair(resolver, useLivePost, LIVE_CULLING, TOPOLOGY_CULLING)) {
+            final Object beforeCulling = readMember(resolver, handles, TOPOLOGY_CULLING, undo);
+            final Object afterCulling =
+                    readPost(resolver, handles, useLivePost, LIVE_CULLING, TOPOLOGY_CULLING, postHolder);
+            compareBoolean(changes, "culling", beforeCulling, afterCulling);
+        }
+        if (changes.isEmpty()) {
             return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_UNCHANGED);
         }
-        final HistoryChange change = new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of("meshTopology"),
-                Optional.of(topologySummary(bPos.length, bIdx.length)),
-                Optional.of(topologySummary(aPos.length, aIdx.length)),
-                OBJECT_CONTEXT);
-        return finalizeDetail(historyTarget, label, List.of(change), context);
+        return finalizeDetail(historyTarget, label, changes, context);
     }
 
     private static PostState resolvePostState(
@@ -2005,6 +2070,34 @@ final class BasicDataUndoDecoder {
         return encodeSummaryParts(parts);
     }
 
+    private static String formatFormEditEffect(final HistoryDecoderCallSites handles, final Object effect) {
+        if (effect == null) {
+            return "";
+        }
+        if (handles.formEditApply == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_APPLY);
+        }
+        if (handles.formEditLocal == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_LOCAL);
+        }
+        if (handles.formEditFlatten == null) {
+            throw HistoryDecoderCallSites.missing(FORM_EDIT_FLATTEN);
+        }
+        final Object applyRaw = handles.formEditApply.invoke(effect);
+        final Object localRaw = handles.formEditLocal.invoke(effect);
+        final Object flattenRaw = handles.formEditFlatten.invoke(effect);
+        if (!(applyRaw instanceof Boolean apply)
+                || !(localRaw instanceof Boolean local)
+                || !(flattenRaw instanceof Boolean flatten)) {
+            return "";
+        }
+        return HistoryVocabulary.encodeValueToken(
+                "FORM_EDIT_EFFECT_SUMMARY",
+                HistoryVocabulary.encodeBoolean(apply),
+                HistoryVocabulary.encodeBoolean(local),
+                HistoryVocabulary.encodeBoolean(flatten));
+    }
+
     private static String formatTextureInput(final HistoryDecoderCallSites handles, final Object texInput) {
         if (texInput == null) {
             return "";
@@ -2082,19 +2175,17 @@ final class BasicDataUndoDecoder {
         manifest.put(
                 BASIC_AFFECTER_CLASS,
                 coverageOf(
-                        BASE_CONTROLLABLE_FIELDS,
+                        AFFECTER_FIELDS,
                         Map.of(
                                 "originalData", "Covariant target reference to live affecter source",
-                                "guid", "Immutable internal GUID identity",
-                                "id", "Abstract base field overridden on concrete affecter subclasses")));
+                                "guid", "Immutable internal GUID identity")));
         manifest.put(
                 BASIC_DEFORMER_CLASS,
                 coverageOf(
-                        BASE_CONTROLLABLE_FIELDS,
+                        DEFORMER_FIELDS,
                         Map.of(
                                 "originalData", "Covariant target reference to live deformer source",
-                                "guid", "Immutable internal GUID identity",
-                                "id", "Abstract base field owned by deformer hierarchy")));
+                                "guid", "Immutable internal GUID identity")));
         manifest.put(
                 BASIC_DRAWABLE_CLASS,
                 coverageOf(
@@ -2149,16 +2240,12 @@ final class BasicDataUndoDecoder {
         manifest.put(
                 TOPOLOGY_CLASS,
                 new PayloadFieldCoverage(
-                        Set.of("positions", "indices"),
+                        Set.of("positions", "indices", "uvs", "culling"),
                         Map.of(
                                 "originalData",
                                 "Target reference to live ArtMesh source",
                                 "editableMesh",
-                                "Internal editor mesh helper buffer",
-                                "uvs",
-                                "Texture UV array paired with topology snapshot",
-                                "culling",
-                                "Culling flag already decoded by ArtMeshBasicData_forUndo")));
+                                "Internal editor mesh helper buffer")));
         manifest.put(
                 BRUSH_UNDO_CLASS,
                 coverageOf(
@@ -2192,12 +2279,8 @@ final class BasicDataUndoDecoder {
         manifest.put(
                 TRACK_FORM_ANIM_CLASS,
                 new PayloadFieldCoverage(
-                        Set.of("formAnimationSet"),
-                        Map.of(
-                                "originalData",
-                                "Target reference to live track source",
-                                "formEditEffect",
-                                "Internal form-edit effect reference")));
+                        Set.of("formAnimationSet", "formEditEffect"),
+                        Map.of("originalData", "Target reference to live track source")));
         return Collections.unmodifiableMap(manifest);
     }
 

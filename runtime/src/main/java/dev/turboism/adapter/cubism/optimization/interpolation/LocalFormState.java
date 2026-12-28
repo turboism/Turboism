@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -75,7 +77,7 @@ final class LocalFormState {
             default -> throw new IllegalArgumentException("form");
         };
         var fields = new ArrayList<java.lang.reflect.Field>();
-        for (final Class<?> c : ReflectAccess.hierarchy(form)) {
+        for (final Class<?> c : HostHandleBinder.hierarchy(form)) {
             if (c == Object.class) {
                 break;
             }
@@ -105,19 +107,20 @@ final class LocalFormState {
         }
         multiply = objectGetter(form, "getMultiplyColor");
         screen = objectGetter(form, "getScreenColor");
-        Class<?> color = ReflectAccess.publicMethod(form, "getMultiplyColor").getReturnType();
+        Class<?> color = HostHandleBinder.publicMethod(form, hostSymbol("drawableForm.getMultiplyColor"))
+                .getReturnType();
         channels = new MethodHandle[4];
         int i = 0;
         for (String name : List.of("getA", "getR", "getG", "getB"))
             channels[i++] = MethodHandles.publicLookup()
-                    .unreflect(ReflectAccess.publicMethod(color, name))
+                    .unreflect(HostHandleBinder.publicMethod(color, name))
                     .asType(MethodType.methodType(float.class, Object.class));
         width = slots.length + 8;
     }
 
     private static MethodHandle objectGetter(Class<?> c, String method) throws ReflectiveOperationException {
         return MethodHandles.publicLookup()
-                .unreflect(ReflectAccess.publicMethod(c, method))
+                .unreflect(HostHandleBinder.publicMethod(c, method))
                 .asType(MethodType.methodType(Object.class, Object.class));
     }
     /** Distinct forms must not share mutable colors; coordinates are checked by the bridge. */

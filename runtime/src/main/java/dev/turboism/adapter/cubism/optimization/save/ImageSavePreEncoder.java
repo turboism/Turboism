@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -461,18 +462,18 @@ public final class ImageSavePreEncoder {
     private static SaveHandles buildHandles(final ClassLoader loader) {
         try {
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final Class<?> modelSourceClass = Class.forName(MODEL_SOURCE_CLASS, false, loader);
-            final Class<?> textureManagerClass = Class.forName(TEXTURE_MANAGER_CLASS, false, loader);
-            final Class<?> textureAtlasClass = Class.forName(TEXTURE_ATLAS_CLASS, false, loader);
-            final Class<?> modelImageClass = Class.forName(MODEL_IMAGE_CLASS, false, loader);
-            final Class<?> textureGroupClass = Class.forName(TEXTURE_GROUP_CLASS, false, loader);
-            final Class<?> textureImageClass = Class.forName(TEXTURE_IMAGE_CLASS, false, loader);
-            final Class<?> wrapperClass = Class.forName(LAYERED_WRAPPER_CLASS, false, loader);
-            final Class<?> layeredClass = Class.forName(LAYERED_IMAGE_CLASS, false, loader);
-            final Class<?> layerSetClass = Class.forName(LAYER_SET_CLASS, false, loader);
-            final Class<?> layerClass = Class.forName(LAYER_CLASS, false, loader);
-            final Class<?> resourceClass = Class.forName(IMAGE_RESOURCE_CLASS, false, loader);
-            final Class<?> writableClass = Class.forName(WRITABLE_IMAGE_CLASS, false, loader);
+            final Class<?> modelSourceClass = HostClassCache.load(loader, MODEL_SOURCE_CLASS, false);
+            final Class<?> textureManagerClass = HostClassCache.load(loader, TEXTURE_MANAGER_CLASS, false);
+            final Class<?> textureAtlasClass = HostClassCache.load(loader, TEXTURE_ATLAS_CLASS, false);
+            final Class<?> modelImageClass = HostClassCache.load(loader, MODEL_IMAGE_CLASS, false);
+            final Class<?> textureGroupClass = HostClassCache.load(loader, TEXTURE_GROUP_CLASS, false);
+            final Class<?> textureImageClass = HostClassCache.load(loader, TEXTURE_IMAGE_CLASS, false);
+            final Class<?> wrapperClass = HostClassCache.load(loader, LAYERED_WRAPPER_CLASS, false);
+            final Class<?> layeredClass = HostClassCache.load(loader, LAYERED_IMAGE_CLASS, false);
+            final Class<?> layerSetClass = HostClassCache.load(loader, LAYER_SET_CLASS, false);
+            final Class<?> layerClass = HostClassCache.load(loader, LAYER_CLASS, false);
+            final Class<?> resourceClass = HostClassCache.load(loader, IMAGE_RESOURCE_CLASS, false);
+            final Class<?> writableClass = HostClassCache.load(loader, WRITABLE_IMAGE_CLASS, false);
 
             return new SaveHandles(
                     loader,
@@ -487,7 +488,7 @@ public final class ImageSavePreEncoder {
                             lookup,
                             textureGroupClass,
                             "getChildren",
-                            Class.forName("com.live2d.type.CArrayList", false, loader)),
+                            HostClassCache.load(loader, "com.live2d.type.CArrayList", false)),
                     findOptionalVirtual(lookup, textureImageClass, "getImageResource", resourceClass),
                     findOptionalVirtual(lookup, textureManagerClass, "getRawImages", List.class),
                     findOptionalVirtual(lookup, wrapperClass, "getImage", layeredClass),

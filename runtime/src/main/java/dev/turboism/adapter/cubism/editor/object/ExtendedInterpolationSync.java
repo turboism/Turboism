@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.editor.object;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.reflect.Method;
@@ -17,12 +19,15 @@ public final class ExtendedInterpolationSync {
             "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension";
     private static final String EXTENSIONS_ALIAS = "cubism.editor-model.parameter-controllable-source.extensions";
     private static final String EXTENSION_CLASS_ALIAS = "cubism.editor-model.extended-interpolation.class";
-    private static final String GET_EXTENSIONS_METHOD = "getExtensions";
-    private static final String GET_MORPH_TARGET_SET_METHOD = "getExtendedKeyformMorphTargetSet";
+    private static final String GET_EXTENSIONS_METHOD = hostSymbol("controllableSource.getExtensions");
+    private static final String GET_MORPH_TARGET_SET_METHOD =
+            hostSymbol("extendedInterpolation.getExtendedKeyformMorphTargetSet");
     private static final String CHANGE_SETTING_METHOD = "changeSetting";
-    private static final String SETUP_FORM_STRUCTURE_METHOD = "setupFormStructure";
-    private static final String UPDATE_INTERPOLATED_FORMS_METHOD = "updateInterpolatedForms";
-    private static final String GET_HANDLER_METHOD = "getHandler";
+    private static final String SETUP_FORM_STRUCTURE_METHOD =
+            hostSymbol("extendedKeyFormMorphTargetSet.setupFormStructure");
+    private static final String UPDATE_INTERPOLATED_FORMS_METHOD =
+            hostSymbol("extendedKeyFormMorphTargetSet.updateInterpolatedForms");
+    private static final String GET_HANDLER_METHOD = hostSymbol("cModelSource.getHandler");
     private static final String RECORD_UNDO_METHOD =
             OptimizationDeformHostNames.EXTENDED_INTERPOLATION_HANDLER_RECORD_UNDO;
 
@@ -145,12 +150,12 @@ public final class ExtendedInterpolationSync {
         }
         recordExtensionUndo(extension, groupUndo, label);
         try {
-            final Method getMorphSet = ReflectAccess.publicMethod(extension.getClass(), GET_MORPH_TARGET_SET_METHOD);
-            final Object morphSet = getMorphSet.invoke(extension);
+            final Method getMorphSet = HostHandleBinder.publicMethod(extension.getClass(), GET_MORPH_TARGET_SET_METHOD);
+            final Object morphSet = HostHandleBinder.invokeMethod(getMorphSet, extension);
             if (morphSet != null) {
                 final Method changeSetting = findTwoArgMethod(morphSet.getClass(), CHANGE_SETTING_METHOD);
                 if (changeSetting != null) {
-                    changeSetting.invoke(morphSet, sourceGuid, targetGuid);
+                    HostHandleBinder.invokeMethod(changeSetting, morphSet, sourceGuid, targetGuid);
                 }
             }
         } catch (final Throwable failure) {
@@ -161,16 +166,16 @@ public final class ExtendedInterpolationSync {
 
     private static void rebuildExtension(final Object extension) {
         try {
-            final Method setup = ReflectAccess.publicMethod(
+            final Method setup = HostHandleBinder.publicMethod(
                     extension.getClass(), SETUP_FORM_STRUCTURE_METHOD, boolean.class, boolean.class);
-            setup.invoke(extension, Boolean.FALSE, Boolean.FALSE);
+            HostHandleBinder.invokeMethod(setup, extension, Boolean.FALSE, Boolean.FALSE);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
         try {
-            final Method update =
-                    ReflectAccess.publicMethod(extension.getClass(), UPDATE_INTERPOLATED_FORMS_METHOD, boolean.class);
-            update.invoke(extension, Boolean.TRUE);
+            final Method update = HostHandleBinder.publicMethod(
+                    extension.getClass(), UPDATE_INTERPOLATED_FORMS_METHOD, boolean.class);
+            HostHandleBinder.invokeMethod(update, extension, Boolean.TRUE);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
@@ -181,8 +186,8 @@ public final class ExtendedInterpolationSync {
             return;
         }
         try {
-            final Method getHandler = ReflectAccess.publicMethod(extension.getClass(), GET_HANDLER_METHOD);
-            final Object handler = getHandler.invoke(extension);
+            final Method getHandler = HostHandleBinder.publicMethod(extension.getClass(), GET_HANDLER_METHOD);
+            final Object handler = HostHandleBinder.invokeMethod(getHandler, extension);
             if (handler == null) {
                 return;
             }
@@ -192,7 +197,7 @@ public final class ExtendedInterpolationSync {
                 }
                 final Class<?>[] params = method.getParameterTypes();
                 if (params[0].isInstance(groupUndo) && params[1] == String.class && params[2] == boolean.class) {
-                    method.invoke(handler, groupUndo, label, Boolean.FALSE);
+                    HostHandleBinder.invokeMethod(method, handler, groupUndo, label, Boolean.FALSE);
                     return;
                 }
             }
@@ -233,8 +238,8 @@ public final class ExtendedInterpolationSync {
         }
         try {
             final Method getExtensions =
-                    ReflectAccess.publicMethod(controllableSource.getClass(), GET_EXTENSIONS_METHOD);
-            final Object result = getExtensions.invoke(controllableSource);
+                    HostHandleBinder.publicMethod(controllableSource.getClass(), GET_EXTENSIONS_METHOD);
+            final Object result = HostHandleBinder.invokeMethod(getExtensions, controllableSource);
             if (!(result instanceof List<?> extensions)) {
                 return null;
             }

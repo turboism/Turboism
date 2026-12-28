@@ -19,6 +19,7 @@ import dev.turboism.plugin.mcp.domain.common.McpGuideResources;
 import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.domain.common.McpPromptCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpResourceCatalog;
+import dev.turboism.plugin.mcp.domain.common.McpServerLauncherDefaults;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
@@ -58,6 +59,7 @@ import dev.turboism.plugin.mcp.domain.session.McpParameterControllerDomain;
 import dev.turboism.plugin.mcp.domain.session.McpParameterDomain;
 import dev.turboism.plugin.mcp.domain.session.McpParameterInterpolationDomain;
 import dev.turboism.plugin.mcp.domain.session.McpParameterStructureDomain;
+import dev.turboism.plugin.mcp.domain.session.McpPluginDevDomain;
 import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
 import dev.turboism.plugin.mcp.domain.session.McpPsdRoundTripDomain;
 import dev.turboism.plugin.mcp.domain.session.McpReferenceDomain;
@@ -101,10 +103,11 @@ import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.event.EventBus;
-import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.runtime.PluginCatalogService;
+import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
@@ -112,10 +115,8 @@ import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -212,16 +213,23 @@ public final class McpServerLauncher {
             final UserFileAccessService userFiles = context.userFiles();
             stage.enter("context.eventBus()");
             final EventBus eventBus = optionalEventBus(context);
+            stage.enter("context.services().find(PluginCatalogService.class)");
+            final PluginCatalogService pluginCatalog =
+                    context.services().find(PluginCatalogService.class).orElseGet(PluginCatalogService::unavailable);
+            stage.enter("context.services().find(PluginDevReloadService.class)");
+            final PluginDevReloadService pluginDevReload = context.services()
+                    .find(PluginDevReloadService.class)
+                    .orElseGet(PluginDevReloadService::unavailable);
             stage.enter("context.paths().stateDir()");
             final Path stateDir = context.paths().stateDir();
             stage.enter("port property");
             final int defaultPort = settings != null ? settings.port() : McpHttpServer.DEFAULT_PORT;
-            final int port =
-                    integerProperty(PORT_PROPERTY, defaultPort, McpHttpServer.MIN_PORT, McpHttpServer.MAX_PORT);
+            final int port = McpServerLauncherDefaults.integerProperty(
+                    PORT_PROPERTY, defaultPort, McpHttpServer.MIN_PORT, McpHttpServer.MAX_PORT);
             stage.enter("requests-per-minute property");
             final int defaultRequestsPerMinute =
                     settings != null ? settings.requestsPerMinute() : McpHttpServer.DEFAULT_REQUESTS_PER_MINUTE;
-            final int requestsPerMinute = integerProperty(
+            final int requestsPerMinute = McpServerLauncherDefaults.integerProperty(
                     REQUESTS_PER_MINUTE_PROPERTY,
                     defaultRequestsPerMinute,
                     McpHttpServer.MIN_REQUESTS_PER_MINUTE,
@@ -229,12 +237,13 @@ public final class McpServerLauncher {
             stage.enter("require-auth-for-read property");
             final boolean defaultRequireAuth =
                     settings != null ? settings.requireAuthForRead() : McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ;
-            final boolean requireAuthForRead = booleanProperty(REQUIRE_AUTH_FOR_READ_PROPERTY, defaultRequireAuth);
+            final boolean requireAuthForRead =
+                    McpServerLauncherDefaults.booleanProperty(REQUIRE_AUTH_FOR_READ_PROPERTY, defaultRequireAuth);
             stage.enter("session-idle-timeout property");
             final int defaultIdleMinutes = settings != null
                     ? settings.sessionIdleTimeoutMinutes()
                     : McpHttpServer.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES;
-            final int sessionIdleTimeoutMinutes = integerProperty(
+            final int sessionIdleTimeoutMinutes = McpServerLauncherDefaults.integerProperty(
                     SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY,
                     defaultIdleMinutes,
                     McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
@@ -242,9 +251,10 @@ public final class McpServerLauncher {
             stage.enter("auto-port-fallback property");
             final boolean defaultAutoPortFallback =
                     settings != null ? settings.autoPortFallback() : McpHttpServer.DEFAULT_AUTO_PORT_FALLBACK;
-            final boolean autoPortFallback = booleanProperty(AUTO_PORT_FALLBACK_PROPERTY, defaultAutoPortFallback);
+            final boolean autoPortFallback =
+                    McpServerLauncherDefaults.booleanProperty(AUTO_PORT_FALLBACK_PROPERTY, defaultAutoPortFallback);
             stage.enter("max-port-probe-count property");
-            final int maxPortProbeCount = integerProperty(
+            final int maxPortProbeCount = McpServerLauncherDefaults.integerProperty(
                     MAX_PORT_PROBE_COUNT_PROPERTY,
                     McpHttpServer.DEFAULT_MAX_PORT_PROBE_COUNT,
                     McpHttpServer.MIN_MAX_PORT_PROBE_COUNT,
@@ -276,6 +286,8 @@ public final class McpServerLauncher {
                             autoMeshAlgorithms,
                             meshEdit,
                             eventBus,
+                            pluginCatalog,
+                            pluginDevReload,
                             autoPortFallback,
                             maxPortProbeCount),
                     stage);
@@ -485,6 +497,8 @@ public final class McpServerLauncher {
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
+        final McpPluginDevDomain pluginDev =
+                new McpPluginDevDomain(checked.pluginCatalog(), checked.pluginDevReload(), fileGrants, execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
         final McpDiagnosticsDomain diagnostics = new McpDiagnosticsDomain(
                 checked.cubism(),
@@ -566,7 +580,8 @@ public final class McpServerLauncher {
                         fileGrants.tools(),
                         head3d.tools(),
                         documentFiles.tools(),
-                        references.tools()),
+                        references.tools(),
+                        pluginDev.tools()),
                 authoringTransactions,
                 execution,
                 catalog -> runtimeDiagnostics.observe(references.protect(McpToolCatalog.combine(
@@ -580,6 +595,7 @@ public final class McpServerLauncher {
                 parameterResources,
                 historyCommands.resources(),
                 externalAppLink.resources(),
+                pluginDev.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();
         final McpRequestRegistry requests = new McpRequestRegistry();
@@ -665,30 +681,6 @@ public final class McpServerLauncher {
         }
     }
 
-    private static boolean booleanProperty(final String name, final boolean defaultValue) {
-        final String configured = System.getProperty(name);
-        if (configured == null || configured.isBlank()) return defaultValue;
-        final String normalized = configured.strip().toLowerCase(Locale.ROOT);
-        if ("true".equals(normalized)) return true;
-        if ("false".equals(normalized)) return false;
-        throw new IllegalArgumentException(name + " must be true or false");
-    }
-
-    private static int integerProperty(
-            final String name, final int defaultValue, final int minimum, final int maximum) {
-        final String configured = System.getProperty(name);
-        if (configured == null || configured.isBlank()) return defaultValue;
-        try {
-            final int value = Integer.parseInt(configured.strip());
-            if (value < minimum || value > maximum) {
-                throw new IllegalArgumentException(name + " must be between " + minimum + " and " + maximum);
-            }
-            return value;
-        } catch (NumberFormatException failure) {
-            throw new IllegalArgumentException(name + " must be an integer", failure);
-        }
-    }
-
     /** Dependencies required to assemble the MCP domain graph and launch {@link McpHttpServer}. */
     public record Dependencies(
             PluginLogger logger,
@@ -715,11 +707,101 @@ public final class McpServerLauncher {
             AutoMeshAlgorithmRegistry autoMeshAlgorithms,
             MeshEditService meshEdit,
             EventBus eventBus,
+            PluginCatalogService pluginCatalog,
+            PluginDevReloadService pluginDevReload,
             boolean autoPortFallback,
             int maxPortProbeCount) {
 
         /**
-         * Creates a {@code Dependencies} instance with default port fallback settings.
+         * Creates a {@code Dependencies} instance without plugin dev services.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         * @param userFiles user file access service
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         * @param objectMirror object mirror relation service
+         * @param artMeshMirror ArtMesh mirror service
+         * @param autoMeshAlgorithms auto-mesh algorithm registry
+         * @param meshEdit mesh edit service
+         * @param eventBus host event bus
+         * @param autoPortFallback whether consecutive fallback ports are probed on bind conflicts
+         * @param maxPortProbeCount maximum number of consecutive fallback ports to probe
+         */
+        public Dependencies(
+                final PluginLogger logger,
+                final ModelObjectService modelObjects,
+                final ModelHierarchyQueryService hierarchyQuery,
+                final SelectionQueryService selectionQuery,
+                final CubismReadCapabilityService read,
+                final CubismClipMaskService clipMasks,
+                final CubismFacade cubism,
+                final CubismHistory history,
+                final WorkspaceService workspace,
+                final WorkspaceLayoutService workspaceLayout,
+                final DiagnosticReport diagnostics,
+                final EditorCommandService editorCommands,
+                final UiScheduler uiScheduler,
+                final Path stateDir,
+                final int port,
+                final int requestsPerMinute,
+                final boolean requireAuthForRead,
+                final UserFileAccessService userFiles,
+                final int sessionIdleTimeoutMinutes,
+                final ObjectMirrorRelationService objectMirror,
+                final ArtMeshMirrorService artMeshMirror,
+                final AutoMeshAlgorithmRegistry autoMeshAlgorithms,
+                final MeshEditService meshEdit,
+                final EventBus eventBus,
+                final boolean autoPortFallback,
+                final int maxPortProbeCount) {
+            this(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    autoMeshAlgorithms,
+                    meshEdit,
+                    eventBus,
+                    PluginCatalogService.unavailable(),
+                    PluginDevReloadService.unavailable(),
+                    autoPortFallback,
+                    maxPortProbeCount);
+        }
+
+        /**
+         * Creates a {@code Dependencies} instance without plugin dev services and with default port fallback settings.
          *
          * @param logger plugin logger
          * @param modelObjects model object service
@@ -796,6 +878,8 @@ public final class McpServerLauncher {
                     autoMeshAlgorithms,
                     meshEdit,
                     eventBus,
+                    PluginCatalogService.unavailable(),
+                    PluginDevReloadService.unavailable(),
                     McpHttpServer.DEFAULT_AUTO_PORT_FALLBACK,
                     McpHttpServer.DEFAULT_MAX_PORT_PROBE_COUNT);
         }
@@ -910,6 +994,48 @@ public final class McpServerLauncher {
                     autoMeshAlgorithms,
                     meshEdit,
                     bus,
+                    pluginCatalog,
+                    pluginDevReload,
+                    autoPortFallback,
+                    maxPortProbeCount);
+        }
+
+        /**
+         * Returns a copy of these dependencies with the given plugin catalog and dev reload services.
+         *
+         * @param catalog plugin catalog service
+         * @param devReload plugin dev reload service
+         * @return updated dependencies
+         */
+        public Dependencies withPluginDevServices(
+                final PluginCatalogService catalog, final PluginDevReloadService devReload) {
+            return new Dependencies(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    autoMeshAlgorithms,
+                    meshEdit,
+                    eventBus,
+                    catalog,
+                    devReload,
                     autoPortFallback,
                     maxPortProbeCount);
         }
@@ -947,6 +1073,8 @@ public final class McpServerLauncher {
                     autoMeshAlgorithms,
                     meshEdit,
                     eventBus,
+                    pluginCatalog,
+                    pluginDevReload,
                     fallback,
                     probeCount);
         }
@@ -1265,17 +1393,7 @@ public final class McpServerLauncher {
          * @return empty diagnostic report
          */
         public static DiagnosticReport emptyDiagnostics() {
-            return new DiagnosticReport() {
-                @Override
-                public Instant createdAt() {
-                    return null;
-                }
-
-                @Override
-                public List<Problem> problems() {
-                    return List.of();
-                }
-            };
+            return McpServerLauncherDefaults.emptyDiagnostics();
         }
 
         /**
@@ -1284,32 +1402,7 @@ public final class McpServerLauncher {
          * @return unavailable Cubism facade
          */
         public static CubismFacade unavailableCubism() {
-            return new CubismFacade() {
-                @Override
-                public dev.turboism.sdk.cubism.CubismRuntimeSnapshot runtime() {
-                    return null;
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.ProjectSnapshot> activeProject() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot> activeDocument() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.ModelSnapshot> activeModel() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public boolean isHostPresent() {
-                    return false;
-                }
-            };
+            return McpServerLauncherDefaults.unavailableCubism();
         }
 
         /**
@@ -1318,18 +1411,7 @@ public final class McpServerLauncher {
          * @return no-op event bus
          */
         public static EventBus noopEventBus() {
-            return new EventBus() {
-                @Override
-                public <T extends TurboismEvent> Registration subscribe(
-                        final Class<T> type, final Consumer<T> listener) {
-                    return () -> {};
-                }
-
-                @Override
-                public <T extends TurboismEvent> void publish(final T event) {
-                    // No-op when no host EventBus is supplied.
-                }
-            };
+            return McpServerLauncherDefaults.noopEventBus();
         }
 
         /**
@@ -1359,6 +1441,8 @@ public final class McpServerLauncher {
          * @param autoMeshAlgorithms auto-mesh algorithm registry
          * @param meshEdit mesh edit service
          * @param eventBus host event bus
+         * @param pluginCatalog host plugin catalog and preflight service
+         * @param pluginDevReload host plugin hot-reload and enablement service
          * @param autoPortFallback whether consecutive fallback ports are probed on bind conflicts
          * @param maxPortProbeCount maximum number of consecutive fallback ports to probe
          */
@@ -1381,6 +1465,8 @@ public final class McpServerLauncher {
             autoMeshAlgorithms = Objects.requireNonNull(autoMeshAlgorithms, "autoMeshAlgorithms");
             meshEdit = Objects.requireNonNull(meshEdit, "meshEdit");
             eventBus = Objects.requireNonNull(eventBus, "eventBus");
+            pluginCatalog = Objects.requireNonNull(pluginCatalog, "pluginCatalog");
+            pluginDevReload = Objects.requireNonNull(pluginDevReload, "pluginDevReload");
             uiScheduler = Objects.requireNonNull(uiScheduler, "uiScheduler");
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
                     .toAbsolutePath()

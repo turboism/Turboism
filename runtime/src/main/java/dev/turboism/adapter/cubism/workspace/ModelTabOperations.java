@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.workspace;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.mapping.verification.ProjectWorkspaceAliases;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
@@ -68,10 +69,10 @@ final class ModelTabOperations {
                 var front = MethodHandleCache.method(type, FRONT);
                 if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != active)
                     return false;
-                select.invoke(controller, view);
+                HostHandleBinder.invokeMethod(select, controller, view);
                 if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != target)
                     return false;
-                front.invoke(controller);
+                HostHandleBinder.invokeMethod(front, controller);
                 return resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) == target;
             }
             if (action != ModelTabAction.CLOSE_CLEAN || active != target) return false;
@@ -86,7 +87,7 @@ final class ModelTabOperations {
                     MethodHandleCache.method(view.getClass(), OWNER).getReturnType());
             if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != target
                     || !Boolean.FALSE.equals(read(content, DIRTY))) return false;
-            close.invoke(controller, target);
+            HostHandleBinder.invokeMethod(close, controller, target);
             return true;
         } catch (ReflectiveOperationException failure) {
             return false;
@@ -100,6 +101,6 @@ final class ModelTabOperations {
     }
 
     private static Object read(Object receiver, String method) throws ReflectiveOperationException {
-        return MethodHandleCache.method(receiver.getClass(), method).invoke(receiver);
+        return HostHandleBinder.invokeMethod(MethodHandleCache.method(receiver.getClass(), method), receiver);
     }
 }

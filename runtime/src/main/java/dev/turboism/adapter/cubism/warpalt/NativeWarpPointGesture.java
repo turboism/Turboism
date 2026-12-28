@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.warpalt;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.event.MouseEvent;
@@ -224,27 +227,28 @@ final class NativeWarpPointGesture {
 
         InputHandles(Class<?> viewType) throws ReflectiveOperationException {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
-            Class<?> componentPoint = Class.forName(CPOINT_CLASS, false, viewType.getClassLoader());
-            Constructor<?> cPointCtor = ReflectAccess.publicConstructor(componentPoint, int.class, int.class);
-            ReflectAccess.open(cPointCtor);
+            Class<?> componentPoint = HostClassCache.load(viewType.getClassLoader(), CPOINT_CLASS, false);
+            Constructor<?> cPointCtor = HostHandleBinder.publicConstructor(componentPoint, int.class, int.class);
+            HostHandleBinder.open(cPointCtor);
             pointCtor = lookup.unreflectConstructor(cPointCtor)
                     .asType(MethodType.methodType(Object.class, int.class, int.class));
 
-            Method camMethod = ReflectAccess.publicMethod(viewType, "getCameraManager");
-            ReflectAccess.open(camMethod);
+            Method camMethod = HostHandleBinder.publicMethod(viewType, hostSymbol("viewContext.getCameraManager"));
+            HostHandleBinder.open(camMethod);
             Class<?> cameraType = camMethod.getReturnType();
             getCameraManager = lookup.unreflect(camMethod).asType(MethodType.methodType(Object.class, Object.class));
 
-            Method toDocMethod = ReflectAccess.publicMethod(cameraType, "componentToDocument", componentPoint);
-            ReflectAccess.open(toDocMethod);
+            Method toDocMethod = HostHandleBinder.publicMethod(
+                    cameraType, hostSymbol("cameraManager.componentToDocument"), componentPoint);
+            HostHandleBinder.open(toDocMethod);
             Class<?> vecType = toDocMethod.getReturnType();
             componentToDocument = lookup.unreflect(toDocMethod)
                     .asType(MethodType.methodType(Object.class, Object.class, Object.class));
 
-            Method xMethod = ReflectAccess.publicMethod(vecType, "getX");
-            Method yMethod = ReflectAccess.publicMethod(vecType, "getY");
-            ReflectAccess.open(xMethod);
-            ReflectAccess.open(yMethod);
+            Method xMethod = HostHandleBinder.publicMethod(vecType, hostSymbol("gVector2.getX"));
+            Method yMethod = HostHandleBinder.publicMethod(vecType, hostSymbol("gVector2.getY"));
+            HostHandleBinder.open(xMethod);
+            HostHandleBinder.open(yMethod);
             vecX = lookup.unreflect(xMethod).asType(MethodType.methodType(float.class, Object.class));
             vecY = lookup.unreflect(yMethod).asType(MethodType.methodType(float.class, Object.class));
         }

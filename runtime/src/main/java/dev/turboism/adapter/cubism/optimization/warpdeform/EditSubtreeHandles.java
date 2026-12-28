@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
@@ -917,7 +916,8 @@ final class EditSubtreeHandles {
         }
         try {
             return java.lang.reflect.Modifier.isAbstract(
-                    ReflectAccess.publicMethod(owner, methodName).getModifiers());
+                    dev.turboism.core.reflect.HostHandleBinder.publicMethod(owner, methodName)
+                            .getModifiers());
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return false;
@@ -930,7 +930,8 @@ final class EditSubtreeHandles {
             return null;
         }
         try {
-            final java.lang.reflect.Method method = ReflectAccess.publicMethod(owner, name);
+            final java.lang.reflect.Method method =
+                    dev.turboism.core.reflect.HostHandleBinder.publicMethod(owner, name);
             return HostHandles.virtual(method, shape);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);

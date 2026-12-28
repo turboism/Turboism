@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.plugin.mcp.domain.McpEventBusBridge;
 import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
 import dev.turboism.sdk.cubism.DocumentKind;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.test.event.RecordingEventBus;
 import java.util.Optional;
@@ -48,6 +49,39 @@ class McpEventBusBridgeTest {
             assertTrue(
                     frame.data().contains("notifications/resources/updated"),
                     () -> "a successful document After must push a resource update, but saw " + frame.data());
+        } catch (ExecutionException failure) {
+            throw new AssertionError("the pending SSE read failed", failure);
+        } finally {
+            reader.shutdownNow();
+        }
+    }
+
+    @Test
+    void owViewerAfterOnlyPushesResourceNotificationsWhenSucceeded() throws Exception {
+        final RecordingEventBus eventBus = new RecordingEventBus();
+        final ExecutorService reader = Executors.newSingleThreadExecutor();
+        try (McpEventBroker broker = new McpEventBroker();
+                McpEventBusBridge bridge = McpEventBusBridge.attach(eventBus, broker)) {
+            broker.subscribe("session-ow", McpProductionDomainCatalog.ACTIVE_DOCUMENT);
+            final McpEventBroker.StreamHandle stream =
+                    ((McpEventBroker.OpenResult.Opened) broker.openStream("session-ow", OptionalLong.empty())).handle();
+            final Future<McpEventBroker.StreamFrame> pending = reader.submit(stream::take);
+
+            eventBus.publish(new OwViewerLifecycleEvent.After(
+                    OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, false, Optional.of("model.model3.json")));
+            assertThrows(
+                    TimeoutException.class,
+                    () -> pending.get(250L, TimeUnit.MILLISECONDS),
+                    "a failed OwViewerLifecycleEvent.After must not push resource notifications");
+
+            eventBus.publish(new OwViewerLifecycleEvent.After(
+                    OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, true, Optional.of("model.model3.json")));
+            final McpEventBroker.StreamFrame frame = pending.get(5, TimeUnit.SECONDS);
+            assertEquals(McpEventBroker.FrameKind.EVENT, frame.kind());
+            assertTrue(
+                    frame.data().contains("notifications/resources/updated"),
+                    () -> "a successful OwViewerLifecycleEvent.After must push a resource update, but saw "
+                            + frame.data());
         } catch (ExecutionException failure) {
             throw new AssertionError("the pending SSE read failed", failure);
         } finally {

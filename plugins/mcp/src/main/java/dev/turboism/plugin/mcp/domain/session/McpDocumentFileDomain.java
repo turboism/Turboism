@@ -247,7 +247,7 @@ public final class McpDocumentFileDomain {
                 EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
                 CAN3_EXTENSIONS,
                 "authorized_import_scene_from_animation",
-                "Typed READ grant scene import from .can3 on Cubism 5.0.03+; no Undo.");
+                "Typed READ grant scene import from .can3 on Cubism 5.0.03+ with optional scene filtering, tag suffixing, tab opening, and single animation Undo group.");
         var exportAsTemplate = fileTool(
                 EXPORT_AS_TEMPLATE,
                 EditorFileCommand.EXPORT_AS_TEMPLATE,
@@ -623,6 +623,22 @@ public final class McpDocumentFileDomain {
                         : EditorModelPartPackageImportOptions.ConflictPolicy.MERGE_COMPATIBLE;
                 yield Optional.of(new EditorModelPartPackageImportOptions(targetParentPartId, policy));
             }
+            case IMPORT_SCENE_FROM_ANIMATION -> {
+                boolean hasSceneNames = args.containsKey("sceneNames") && args.get("sceneNames") != null;
+                boolean hasSceneGuids = args.containsKey("sceneGuids") && args.get("sceneGuids") != null;
+                boolean hasTagSuffix = args.containsKey("tagSuffix") && args.get("tagSuffix") != null;
+                boolean hasOpenImportedScenes =
+                        args.containsKey("openImportedScenes") && args.get("openImportedScenes") != null;
+                if (!hasSceneNames && !hasSceneGuids && !hasTagSuffix && !hasOpenImportedScenes) {
+                    yield Optional.empty();
+                }
+                List<String> sceneNames = hasSceneNames ? stringListArg(args, "sceneNames") : List.of();
+                List<String> sceneGuids = hasSceneGuids ? stringListArg(args, "sceneGuids") : List.of();
+                Optional<String> tagSuffix =
+                        hasTagSuffix ? Optional.of((String) args.get("tagSuffix")) : Optional.empty();
+                boolean openImportedScenes = booleanArg(args, "openImportedScenes", false);
+                yield Optional.of(new EditorSceneImportOptions(sceneNames, sceneGuids, tagSuffix, openImportedScenes));
+            }
             default -> Optional.empty();
         };
     }
@@ -686,6 +702,21 @@ public final class McpDocumentFileDomain {
 
     private static double doubleArg(Map<String, Object> map, String key, double defaultValue) {
         return map.containsKey(key) ? ((Number) map.get(key)).doubleValue() : defaultValue;
+    }
+
+    private static List<String> stringListArg(Map<String, Object> map, String key) {
+        Object raw = map.get(key);
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException(key + " must be a list of strings");
+        }
+        List<String> result = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof String text)) {
+                throw new IllegalArgumentException(key + " entries must be strings");
+            }
+            result.add(text);
+        }
+        return List.copyOf(result);
     }
 
     private Map<String, Object> conflictOrError(Map<String, Object> args) {
