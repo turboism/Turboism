@@ -446,7 +446,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 73)
+                self.assertEqual(len(perm_consts), 75)
                 self.assertEqual(
                     PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                     "turboism.cubism.model.read",
@@ -3844,6 +3844,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 "turboism.cubism.psd-replace.intercept",
                 "turboism.cubism.animation-resource.intercept",
                 "turboism.cubism.parameter-structure.intercept",
+                "turboism.cubism.shape-copy-paste.intercept",
+                "turboism.cubism.animation-parameter-bookmark.intercept",
                 "turboism.cubism.backup.intercept",
                 "turboism.cubism.export.intercept",
                 "turboism.cubism.external-app-link.intercept",
@@ -4772,34 +4774,38 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 f"Expected os.startfile finding, got {startfile_findings}",
             )
 
-            runtime_src = (ROOT / "scripts" / "python_sdk_template" / "_runtime.py").read_text(
-                encoding="utf-8"
-            )
-            runtime_tree = ast.parse(runtime_src, filename="_runtime.py")
             runtime_sets: dict[str, set[str]] = {}
-            for node in runtime_tree.body:
-                target_name: str | None = None
-                value_node: ast.AST | None = None
-                if (
-                    isinstance(node, ast.Assign)
-                    and len(node.targets) == 1
-                    and isinstance(node.targets[0], ast.Name)
-                ):
-                    target_name = node.targets[0].id
-                    value_node = node.value
-                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                    target_name = node.target.id
-                    value_node = node.value
-                if (
-                    target_name in ("_SUBPROCESS_AUDIT_EVENTS", "_NETWORK_AUDIT_EVENTS")
-                    and isinstance(value_node, ast.Call)
-                    and value_node.args
-                ):
-                    runtime_sets[target_name] = set(ast.literal_eval(value_node.args[0]))
-                elif target_name == "_FS_MUTATION_EVENT_SPEC" and isinstance(value_node, ast.Dict):
-                    runtime_sets[target_name] = {
-                        ast.literal_eval(k) for k in value_node.keys if k is not None
-                    }
+            for runtime_file in sorted(
+                (ROOT / "scripts" / "python_sdk_template").glob("_runtime*.py")
+            ):
+                runtime_tree = ast.parse(
+                    runtime_file.read_text(encoding="utf-8"), filename=runtime_file.name
+                )
+                for node in runtime_tree.body:
+                    target_name: str | None = None
+                    value_node: ast.AST | None = None
+                    if (
+                        isinstance(node, ast.Assign)
+                        and len(node.targets) == 1
+                        and isinstance(node.targets[0], ast.Name)
+                    ):
+                        target_name = node.targets[0].id
+                        value_node = node.value
+                    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                        target_name = node.target.id
+                        value_node = node.value
+                    if (
+                        target_name in ("_SUBPROCESS_AUDIT_EVENTS", "_NETWORK_AUDIT_EVENTS")
+                        and isinstance(value_node, ast.Call)
+                        and value_node.args
+                    ):
+                        runtime_sets[target_name] = set(ast.literal_eval(value_node.args[0]))
+                    elif target_name == "_FS_MUTATION_EVENT_SPEC" and isinstance(
+                        value_node, ast.Dict
+                    ):
+                        runtime_sets[target_name] = {
+                            ast.literal_eval(k) for k in value_node.keys if k is not None
+                        }
 
             self.assertIn("_SUBPROCESS_AUDIT_EVENTS", runtime_sets)
             self.assertIn("_NETWORK_AUDIT_EVENTS", runtime_sets)
@@ -4852,8 +4858,14 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     )
 
             # 4. Deeply nested lambda (~200 KB) must not escape with MemoryError in validate or package.
+            # Give the AST scanner a generous wall-clock budget here so heavy parallel CI load cannot
+            # preempt the parser stack-overflow check with PYTHON_AST_TIMEOUT before MemoryError fires.
             deep_lambda_src = "x = " + ("lambda: " * 25000) + "0\n"
-            with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.object(cli, "_AST_SCAN_FILE_TIMEOUT_SECONDS", 60.0),
+                mock.patch.object(cli, "_AST_SCAN_TOTAL_TIMEOUT_SECONDS", 120.0),
+                tempfile.TemporaryDirectory() as tmp,
+            ):
                 tmp_path = Path(tmp)
                 plugin_dir = tmp_path / "deep-lambda-plugin"
                 cli.init_project(

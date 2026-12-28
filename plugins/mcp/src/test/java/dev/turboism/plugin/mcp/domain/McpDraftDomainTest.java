@@ -1109,6 +1109,97 @@ final class McpDraftDomainTest {
         assertTrue(store.get(draftId, "session-a").stale());
     }
 
+    @Test
+    void draftStageAndPublishRejectOutOfScopeChildWritesUnderStrictScopeWithZeroWrites() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final AtomicInteger animWrites = new AtomicInteger();
+        tools.register(
+                "turboism.animation.keyframe.write",
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> {
+                    animWrites.incrementAndGet();
+                    return McpDomainSupport.envelope(Map.of("ok", true));
+                });
+        final McpDraftStore store = new McpDraftStore();
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final dev.turboism.plugin.mcp.transport.McpSessionToolPolicy modelingStrict =
+                new dev.turboism.plugin.mcp.transport.McpSessionToolPolicy(
+                        dev.turboism.plugin.mcp.transport.McpToolShape.GROUPED,
+                        dev.turboism.plugin.mcp.transport.McpCapabilityScope.MODELING,
+                        true);
+
+        final Map<String, Object> created = McpRequestRegistry.inSession(
+                "session-strict",
+                () -> McpRequestRegistry.withToolPolicy(
+                        modelingStrict,
+                        false,
+                        () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of("label", "Strict Draft")))));
+        assertEquals(true, created.get("ok"), created.toString());
+        final String draftId = (String) created.get("draftId");
+
+        // Staging an out-of-scope animation write under MODELING + strictScope=true must fail with SCOPE_DENIED.
+        final Map<String, Object> deniedStage = McpRequestRegistry.inSession(
+                "session-strict",
+                () -> McpRequestRegistry.withToolPolicy(
+                        modelingStrict,
+                        false,
+                        () -> output(domain.call(
+                                McpDraftDomain.DRAFT_STAGE,
+                                Map.of(
+                                        "draftId",
+                                        draftId,
+                                        "steps",
+                                        List.of(Map.of(
+                                                "id",
+                                                "s1",
+                                                "tool",
+                                                "turboism.animation.keyframe.write",
+                                                "arguments",
+                                                Map.of())))))));
+        assertEquals(false, deniedStage.get("ok"), deniedStage.toString());
+        assertEquals("SCOPE_DENIED", deniedStage.get("code"));
+        assertTrue(store.get(draftId, "session-strict").steps().isEmpty());
+        assertEquals(0, animWrites.get());
+
+        // Even if an out-of-scope step was previously staged under non-strict policy, publishing under
+        // strictScope=true must reject BEFORE starting any transaction, with zero writes.
+        final Map<String, Object> stagedNonStrict = McpRequestRegistry.inSession(
+                "session-strict",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "s1",
+                                        "tool",
+                                        "turboism.animation.keyframe.write",
+                                        "arguments",
+                                        Map.of()))))));
+        assertEquals(true, stagedNonStrict.get("ok"), stagedNonStrict.toString());
+
+        final Map<String, Object> deniedPublish = McpRequestRegistry.inSession(
+                "session-strict",
+                () -> McpRequestRegistry.withToolPolicy(
+                        modelingStrict,
+                        false,
+                        () -> output(domain.call(McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draftId)))));
+        assertEquals(false, deniedPublish.get("ok"), deniedPublish.toString());
+        assertEquals("SCOPE_DENIED", deniedPublish.get("code"));
+        assertEquals("REJECTED_REQUEST", deniedPublish.get("outcome"));
+        assertEquals(0, transactions.executions.get());
+        assertEquals(0, animWrites.get());
+    }
+
     private static final class FakeToolSource implements McpTransactionDomain.ToolSource {
         private final Map<String, McpTransactionDomain.ToolDescriptor> descriptors = new LinkedHashMap<>();
         private final Map<String, Function<Map<String, Object>, Map<String, Object>>> handlers = new LinkedHashMap<>();

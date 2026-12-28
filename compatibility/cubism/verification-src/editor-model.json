@@ -97629,6 +97629,126 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.parameter_group_set_description"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.model-image.memo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberName": "getMemo",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.model_image_memo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.model-image.set-memo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberName": "setMemo",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.model_image_set_memo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.model-image.reset",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberName": "reset",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.model_image_reset"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.layer-input-data.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/textureInput/inputFilter/CLayerInputData",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/resources/CLayer;Lcom/live2d/type/CAffine;Lcom/live2d/graphics/filter/concreteFilter/clip/AClip;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.constructor.layer_input_data_create"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -99725,7 +99845,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -101823,7 +101947,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -103922,7 +104050,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -106022,7 +106154,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -108218,7 +108354,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -110419,7 +110559,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -112620,7 +112764,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -114961,7 +115109,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -117302,7 +117454,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -119737,7 +119893,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -122180,7 +122340,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -124623,7 +124787,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -127066,7 +127234,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     },
     {
@@ -129509,7 +129681,11 @@
         2634,
         2635,
         2636,
-        2637
+        2637,
+        2638,
+        2639,
+        2640,
+        2641
       ]
     }
   ],

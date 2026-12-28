@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 import re
@@ -26,6 +27,8 @@ from sdk_api_compat_bridge import (  # noqa: E402
     BridgeContractError,
     check_bridge_wire_compatibility,
     load_bridge_contract,
+    load_java_package_sources,
+    load_python_runtime_sources,
     parse_bridge_contract,
     validate_bridge_wire_contract,
 )
@@ -4009,12 +4012,29 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
 
 
 class BridgeWireContractCompatibilityTest(unittest.TestCase):
-    def _load_repo_bridge_inputs(self) -> tuple[dict, str, str, str]:
+    def _load_repo_bridge_inputs(self) -> tuple[dict, list[str], str, str]:
         contract = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
-        runtime_src = (ROOT / PYTHON_RUNTIME_REL).read_text(encoding="utf-8")
-        host_src = (ROOT / PYTHON_HOST_MANAGER_REL).read_text(encoding="utf-8")
-        gateway_src = (ROOT / PYTHON_GATEWAY_SESSION_REL).read_text(encoding="utf-8")
+        runtime_src = load_python_runtime_sources(ROOT / PYTHON_RUNTIME_REL)
+        host_src = load_java_package_sources(ROOT / PYTHON_HOST_MANAGER_REL)
+        gateway_src = load_java_package_sources(ROOT / PYTHON_GATEWAY_SESSION_REL)
         return contract, runtime_src, host_src, gateway_src
+
+    @staticmethod
+    def _replace_runtime_source(
+        runtime_sources: list[str], old: str, new: str, count: int = -1
+    ) -> list[str]:
+        if count < 0:
+            return [src.replace(old, new) for src in runtime_sources]
+        remaining = count
+        out: list[str] = []
+        for src in runtime_sources:
+            if remaining > 0 and old in src:
+                replaced = src.replace(old, new, remaining)
+                remaining -= src.count(old)
+                out.append(replaced)
+            else:
+                out.append(src)
+        return out
 
     def test_repo_bridge_wire_contract_matches_live_sources(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
@@ -4044,7 +4064,9 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
 
     def test_bridge_contract_tolerates_non_object_handle_overload_return_type(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
-        sig_pattern = re.compile(r"\bprivate\s+[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\(")
+        sig_pattern = re.compile(
+            r"(?:\b(?:private|public|protected)\s+)?[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\("
+        )
         for return_type in ("InvokeResponse", "Object"):
             mutated_gateway_src, count = sig_pattern.subn(
                 f"private {return_type} handleOverloadInternal(",
@@ -4064,7 +4086,7 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
 
         # 1. Removing a wire tag in Python _runtime.py
-        mutated_py_tags = runtime_src.replace('"$cbm",', "")
+        mutated_py_tags = self._replace_runtime_source(runtime_src, '"$cbm",', "")
         py_tag_violations = validate_bridge_wire_contract(
             contract,
             runtime_source=mutated_py_tags,
@@ -4084,12 +4106,8 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", {v.code for v in java_tag_violations})
 
         # 3. Renaming a subscribeDescriptor payload field in Python _runtime.py
-        mutated_py_payload = runtime_src.replace(
-            '"failureBoundary": entry["failure_boundary"]',
-            '"failureZone": entry["failure_boundary"]',
-        )
-        # Handle subscript assignment syntax in _runtime.py
-        mutated_py_payload = runtime_src.replace(
+        mutated_py_payload = self._replace_runtime_source(
+            runtime_src,
             'descriptor_payload["failureBoundary"]',
             'descriptor_payload["failureZone"]',
         )
@@ -4158,21 +4176,31 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
 
     def test_cli_blocks_mutated_bridge_runtime_source(self) -> None:
         contract_text = (ROOT / PYTHON_BRIDGE_CONTRACT_REL).read_text(encoding="utf-8")
-        runtime_src = (ROOT / PYTHON_RUNTIME_REL).read_text(encoding="utf-8")
-        host_src = (ROOT / PYTHON_HOST_MANAGER_REL).read_text(encoding="utf-8")
-        gateway_src = (ROOT / PYTHON_GATEWAY_SESSION_REL).read_text(encoding="utf-8")
+        runtime_dir = (ROOT / PYTHON_RUNTIME_REL).parent
+        java_dirs = (
+            (ROOT / PYTHON_HOST_MANAGER_REL).parent,
+            (ROOT / PYTHON_GATEWAY_SESSION_REL).parent,
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
-            for rel, content in (
-                (PYTHON_BRIDGE_CONTRACT_REL, contract_text),
-                (PYTHON_RUNTIME_REL, runtime_src.replace('"$cbm",', "")),
-                (PYTHON_HOST_MANAGER_REL, host_src),
-                (PYTHON_GATEWAY_SESSION_REL, gateway_src),
-            ):
-                p = tmp_root / rel
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(content, encoding="utf-8")
+            contract_dest = tmp_root / PYTHON_BRIDGE_CONTRACT_REL
+            contract_dest.parent.mkdir(parents=True, exist_ok=True)
+            contract_dest.write_text(contract_text, encoding="utf-8")
+
+            for py_file in sorted(runtime_dir.glob("_runtime*.py")):
+                rel = py_file.relative_to(ROOT)
+                dest = tmp_root / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                content = py_file.read_text(encoding="utf-8").replace('"$cbm",', "")
+                dest.write_text(content, encoding="utf-8")
+
+            for java_dir in java_dirs:
+                for java_file in sorted(java_dir.glob("*.java")):
+                    rel = java_file.relative_to(ROOT)
+                    dest = tmp_root / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(java_file.read_text(encoding="utf-8"), encoding="utf-8")
 
             out = io.StringIO()
             err = io.StringIO()
@@ -4368,8 +4396,8 @@ class EventBefore(SdkRecord, Event):
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
 
         # 1. Renaming a runtime frame in Python _runtime.py
-        mutated_py_frame = runtime_src.replace(
-            'self.request("STREAM_READ",', 'self.request("STREAM_FETCH",'
+        mutated_py_frame = self._replace_runtime_source(
+            runtime_src, 'self.request("STREAM_READ",', 'self.request("STREAM_FETCH",'
         )
         v = validate_bridge_wire_contract(
             contract,
@@ -4392,7 +4420,9 @@ class EventBefore(SdkRecord, Event):
         self.assertIn("BRIDGE_RUNTIME_FRAMES_MISMATCH", {item.code for item in v})
 
         # 3. Removing a required field from a runtime frame in Python _runtime.py
-        mutated_py_field = runtime_src.replace('"elapsedNs": max(0, int(elapsed_ns)),', "")
+        mutated_py_field = self._replace_runtime_source(
+            runtime_src, '"elapsedNs": max(0, int(elapsed_ns)),', ""
+        )
         v = validate_bridge_wire_contract(
             contract,
             runtime_source=mutated_py_field,
@@ -4412,8 +4442,8 @@ class EventBefore(SdkRecord, Event):
         self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
 
         # 5. Drifting an envelope key in Python _runtime.py
-        mutated_py_env = runtime_src.replace(
-            'frame["shmAck"] = shm_ack', 'frame["shmSeq"] = shm_ack'
+        mutated_py_env = self._replace_runtime_source(
+            runtime_src, 'frame["shmAck"] = shm_ack', 'frame["shmSeq"] = shm_ack'
         )
         v = validate_bridge_wire_contract(
             contract,
@@ -4452,8 +4482,8 @@ class EventBefore(SdkRecord, Event):
 
         # 7. Drifting a snake_case exception field in Java PythonSdkGatewaySession.java
         mutated_java_exc = gateway_src.replace(
-            'fields.put("committed_reference", toWire(ex.committedReference()));',
-            'fields.put("committedRef", toWire(ex.committedReference()));',
+            'fields.put("committed_reference", session.toWire(ex.committedReference()));',
+            'fields.put("committedRef", session.toWire(ex.committedReference()));',
         )
         v = validate_bridge_wire_contract(
             contract,
@@ -4466,7 +4496,7 @@ class EventBefore(SdkRecord, Event):
         # 8. Removing a nested exception subclass branch (EditCancelledException)
         mutated_java_exc_type = gateway_src.replace(
             "if (failure instanceof EditCancelledException cancelled) {\n"
-            '                    fields.put("source", toWire(cancelled.source()));\n'
+            '                    fields.put("source", session.toWire(cancelled.source()));\n'
             "                }",
             "",
         )
@@ -4585,14 +4615,14 @@ class EventBefore(SdkRecord, Event):
 
     def test_bridge_contract_fail_closed_java_map_of_and_send_frame(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
-        anchor = 'active.worker.sendFrame(Map.of("t", "CANCEL", "execId", id.value()));'
+        anchor = 'active.worker().sendFrame(Map.of("t", "CANCEL", "execId", id.value()));'
         self.assertIn(anchor, host_src)
 
         # 1. Reordered Map.of("execId", "x", "t", "SNEAK") must be detected as undeclared frame
         reordered_host = host_src.replace(
             anchor,
             anchor
-            + '\n                    active.worker.sendFrame(Map.of("execId", "x", "t", "SNEAK"));',
+            + '\n                    active.worker().sendFrame(Map.of("execId", "x", "t", "SNEAK"));',
             1,
         )
         v = validate_bridge_wire_contract(
@@ -4606,7 +4636,7 @@ class EventBefore(SdkRecord, Event):
         # 2. Map.of with nested call/commas and undeclared field must be caught
         nested_comma_host = host_src.replace(
             anchor,
-            'active.worker.sendFrame(Map.of("execId", String.join(",", "a", "b"), "t", "CANCEL", "extra", "1"));',
+            'active.worker().sendFrame(Map.of("execId", String.join(",", "a", "b"), "t", "CANCEL", "extra", "1"));',
             1,
         )
         v = validate_bridge_wire_contract(
@@ -4619,9 +4649,9 @@ class EventBefore(SdkRecord, Event):
 
         # 3. Unclassified dynamic sendFrame(...) / Map.of(...) must fail closed
         for injected in (
-            'active.worker.sendFrame(Map.of("t", dynamicType));',
-            "active.worker.sendFrame(buildSneakFrame());",
-            "active.worker.sendFrame(unknownMapVar);",
+            'active.worker().sendFrame(Map.of("t", dynamicType));',
+            "active.worker().sendFrame(buildSneakFrame());",
+            "active.worker().sendFrame(unknownMapVar);",
         ):
             mutated_host = host_src.replace(anchor, anchor + "\n" + injected, 1)
             v = validate_bridge_wire_contract(
@@ -4639,7 +4669,7 @@ class EventBefore(SdkRecord, Event):
     def test_bridge_contract_fail_closed_python_non_literal_sends(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
         anchor = 'self.send_frame({"t": "BYE"})'
-        self.assertIn(anchor, runtime_src)
+        self.assertTrue(any(anchor in src for src in runtime_src))
 
         for injected in (
             'sneak = {}\n                    sneak["t"] = "SNEAK"\n                    self.send_frame(sneak)',
@@ -4649,8 +4679,8 @@ class EventBefore(SdkRecord, Event):
             'self.request(dynamic_op, {"x": 1})',
             'self.request("INV", build_inv_body())',
         ):
-            mutated_py = runtime_src.replace(
-                anchor, anchor + "\n                    " + injected, 1
+            mutated_py = self._replace_runtime_source(
+                runtime_src, anchor, anchor + "\n                    " + injected, 1
             )
             v = validate_bridge_wire_contract(
                 contract,
@@ -4743,7 +4773,7 @@ class EventBefore(SdkRecord, Event):
         # 3. Trailing else branch in encodeExceptionFields must fail closed
         else_target = (
             "if (failure instanceof EditCancelledException cancelled) {\n"
-            '                    fields.put("source", toWire(cancelled.source()));\n'
+            '                    fields.put("source", session.toWire(cancelled.source()));\n'
             "                }"
         )
         self.assertIn(else_target, gateway_src)
@@ -4912,6 +4942,55 @@ class EventBefore(SdkRecord, Event):
                 ("PY_COMPAT_POLICY_INVALID", "turboism._runtime.SdkObject.close"),
             ],
         )
+
+    def test_python_runtime_submodule_loader_fails_closed_on_missing_or_unexpected_submodule(
+        self,
+    ) -> None:
+        from sdk_api_compat_bridge import (
+            PYTHON_RUNTIME_SUBMODULE_FILENAMES,
+            resolve_python_runtime_files,
+        )
+
+        # Ensure the shared manifest matches _runtime.py's _SUBMODULES tuple exactly.
+        runtime_path = ROOT / PYTHON_RUNTIME_REL
+        runtime_tree = ast.parse(runtime_path.read_text(encoding="utf-8"))
+        submodules_tuple: tuple[str, ...] | None = None
+        for node in runtime_tree.body:
+            if (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "_SUBMODULES"
+                and isinstance(node.value, ast.Tuple)
+            ):
+                submodules_tuple = tuple(
+                    f"{elt.value}.py"
+                    for elt in node.value.elts
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                )
+                break
+        self.assertEqual(submodules_tuple, PYTHON_RUNTIME_SUBMODULE_FILENAMES)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            (tmp_dir / "_runtime.py").write_text('"""Runtime facade."""\n', encoding="utf-8")
+            for name in PYTHON_RUNTIME_SUBMODULE_FILENAMES:
+                if name != "_runtime_sandbox.py":
+                    (tmp_dir / name).write_text('"""Submodule."""\n', encoding="utf-8")
+            with self.assertRaises(FileNotFoundError) as ctx:
+                load_python_runtime_sources(tmp_dir / "_runtime.py")
+            self.assertIn("_runtime_sandbox.py", str(ctx.exception))
+
+            (tmp_dir / "_runtime_sandbox.py").write_text('"""Sandbox."""\n', encoding="utf-8")
+            loaded = resolve_python_runtime_files(tmp_dir / "_runtime.py")
+            self.assertEqual(
+                [p.name for p in loaded],
+                ["_runtime.py", *PYTHON_RUNTIME_SUBMODULE_FILENAMES],
+            )
+
+            (tmp_dir / "_runtime_extra.py").write_text('"""Extra."""\n', encoding="utf-8")
+            with self.assertRaises(ValueError) as extra_ctx:
+                resolve_python_runtime_files(tmp_dir / "_runtime.py")
+            self.assertIn("_runtime_extra.py", str(extra_ctx.exception))
 
 
 if __name__ == "__main__":

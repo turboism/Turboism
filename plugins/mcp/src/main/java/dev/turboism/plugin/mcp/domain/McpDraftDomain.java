@@ -496,6 +496,14 @@ public final class McpDraftDomain {
                 new ArrayList<>(draft.steps().size() + readPlans.size());
         combinedPlans.addAll(draft.steps());
         combinedPlans.addAll(readPlans);
+        for (final McpTransactionDomain.StepPlan step : combinedPlans) {
+            if (!McpTransactionDomain.isPermittedByPolicy(step.tool(), step.descriptor())) {
+                return envelope(errorPayload(
+                        "SCOPE_DENIED",
+                        "Staged step '" + step.id() + "' (" + step.tool()
+                                + ") is denied by active session tool policy"));
+            }
+        }
 
         final String effectiveLabel =
                 draft.label() != null ? draft.label() : "MCP Draft Dry-Run #" + draft.draftSequence();
@@ -741,6 +749,20 @@ public final class McpDraftDomain {
                         List.of(),
                         null,
                         "mcp.draft.precondition_failed"));
+            }
+
+            for (final McpTransactionDomain.StepPlan step : draft.steps()) {
+                if (!McpTransactionDomain.isPermittedByPolicy(step.tool(), step.descriptor())) {
+                    return envelope(publishError(
+                            "REJECTED_REQUEST",
+                            "SCOPE_DENIED",
+                            "Staged step '" + step.id() + "' (" + step.tool()
+                                    + ") is denied by active session tool policy",
+                            draft,
+                            List.of(),
+                            null,
+                            "mcp.transaction.scope_denied"));
+                }
             }
 
             final String effectiveLabel = overrideLabel != null
@@ -1178,6 +1200,7 @@ public final class McpDraftDomain {
         return switch (diagnosticId) {
             case "mcp.transaction.tool_unknown" -> "TOOL_UNKNOWN";
             case "mcp.transaction.tool_not_eligible" -> "TOOL_NOT_ELIGIBLE";
+            case "mcp.transaction.scope_denied" -> "SCOPE_DENIED";
             case "mcp.transaction.input_schema_mismatch" -> "INPUT_SCHEMA_MISMATCH";
             case "mcp.transaction.invalid_reference" -> "INVALID_REFERENCE";
             case "mcp.transaction.reference_schema_incompatible" -> "REFERENCE_SCHEMA_INCOMPATIBLE";

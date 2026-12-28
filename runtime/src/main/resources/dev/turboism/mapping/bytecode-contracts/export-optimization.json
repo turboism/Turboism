@@ -14,6 +14,14 @@
         "safetyMargin": 0
       },
       "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+        "method": "getTargetDeformerGuid",
+        "descriptor": "()Lcom/live2d/type/CDeformerGuid;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "method": "getTargetDeformerGuid",
+        "descriptor": "()Lcom/live2d/type/CDeformerGuid;"
+      }, {
         "owner": "com/live2d/util/c/b",
         "method": "a",
         "descriptor": "(Ljava/lang/Object;)V"

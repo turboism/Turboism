@@ -77,6 +77,7 @@ public final class McpExecutionBridge {
         final McpRequestRegistry.Cancellation cancellation = McpRequestRegistry.currentCancellation();
         final Runnable markHostSubmitted = McpRequestRegistry.currentHostSubmissionMarker();
         final String sessionId = McpRequestRegistry.currentSessionId();
+        final McpRequestRegistry.ToolPolicyGuard policyGuard = McpRequestRegistry.currentToolPolicyGuard();
         final Supplier<T> guarded = McpWriteAdmission.capture(invocation);
         final CompletableFuture<T> result = new CompletableFuture<>();
         final AtomicInteger state = new AtomicInteger();
@@ -89,7 +90,12 @@ public final class McpExecutionBridge {
                 result.cancel(false);
             } else {
                 markHostSubmitted.run();
-                complete(result, () -> McpRequestRegistry.inSession(sessionId, guarded));
+                complete(
+                        result,
+                        () -> McpRequestRegistry.inSession(
+                                sessionId,
+                                () -> McpRequestRegistry.withToolPolicy(
+                                        policyGuard.policy(), policyGuard.readOnly(), guarded)));
             }
         });
         try {
