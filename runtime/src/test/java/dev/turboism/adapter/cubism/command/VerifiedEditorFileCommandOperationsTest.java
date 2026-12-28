@@ -33,6 +33,7 @@ import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
+import dev.turboism.sdk.cubism.command.EditorSceneImportOptions;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -394,6 +395,159 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(List.of(preExistingDoc), host.sceneDoc.content.sceneDocs);
         assertEquals(1, host.sceneDoc.content.deletedScenes.size());
         assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
+        assertFalse(host.sceneDoc.editMode.isEditing());
+        assertEquals(1, host.sceneDoc.editMode.cancelCount);
+        assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
+    }
+
+    @Test
+    void importSceneFromAnimationSupportsFilteringTagSuffixOpenFlagAndCompositeUndoRedo() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        var ops = host.ops("5.3.05");
+
+        Path threeScenes = tempDir.resolve("three-named.can3");
+        Files.writeString(threeScenes, "THREE_NAMED_SCENES");
+
+        // 1) Selective filtering by sceneNames + sceneGuids, tagSuffix, openImportedScenes=true
+        var options = new EditorSceneImportOptions(List.of("Intro"), List.of("guid-idle"), Optional.of("v2"), true);
+        var result = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                threeScenes,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(options)));
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertEquals(2, host.sceneDoc.content.addedScenes.size());
+        assertEquals(List.of(true, true), host.sceneDoc.content.addedOpenFlags);
+        assertEquals("Intro", host.sceneDoc.content.addedScenes.get(0).getSceneName());
+        assertEquals("v2", host.sceneDoc.content.addedScenes.get(0).getTag());
+        assertEquals("Idle", host.sceneDoc.content.addedScenes.get(1).getSceneName());
+        assertEquals("BaseTag v2", host.sceneDoc.content.addedScenes.get(1).getTag());
+        assertEquals(1, host.sceneDoc.content.completePack.updateManager.updatedContents.size());
+        assertEquals(1, host.sceneDoc.content.lastModifiedUpdates);
+        assertFalse(host.sceneDoc.editMode.isEditing());
+        assertEquals(1, host.sceneDoc.editMode.committedGroups.size());
+
+        // Single Undo removes both scenes in reverse order and refreshes
+        var firstDoc = host.sceneDoc.content.sceneDocs.get(0);
+        var secondDoc = host.sceneDoc.content.sceneDocs.get(1);
+        var group = host.sceneDoc.editMode.committedGroups.get(0);
+        group.undo();
+        assertTrue(host.sceneDoc.content.sceneDocs.isEmpty());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertEquals(List.of(secondDoc, firstDoc), host.sceneDoc.content.deletedScenes);
+        assertEquals(2, host.sceneDoc.content.completePack.updateManager.updatedContents.size());
+        assertEquals(2, host.sceneDoc.content.lastModifiedUpdates);
+
+        // Single Redo re-adds both copied scenes with openImportedScenes=true and refreshes
+        group.redo();
+        assertEquals(2, host.sceneDoc.content.sceneDocs.size());
+        assertEquals(2, host.sceneDoc.content.addedScenes.size());
+        assertEquals(List.of(true, true, true, true), host.sceneDoc.content.addedOpenFlags);
+        assertEquals("v2", host.sceneDoc.content.addedScenes.get(0).getTag());
+        assertEquals("BaseTag v2", host.sceneDoc.content.addedScenes.get(1).getTag());
+        assertEquals(3, host.sceneDoc.content.completePack.updateManager.updatedContents.size());
+        assertEquals(3, host.sceneDoc.content.lastModifiedUpdates);
+
+        // Second Undo cleanly deletes the re-added scene docs
+        group.undo();
+        assertTrue(host.sceneDoc.content.sceneDocs.isEmpty());
+        assertEquals(4, host.sceneDoc.content.deletedScenes.size());
+    }
+
+    @Test
+    void importSceneFromAnimationRejectsUnmatchedFiltersAndRollsBackOnUndoFailures() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        var ops = host.ops("5.3.05");
+
+        Path threeScenes = tempDir.resolve("three-named-failures.can3");
+        Files.writeString(threeScenes, "THREE_NAMED_SCENES");
+
+        // Zero-match filter -> FAILED with zero side effects
+        var zeroMatch = new EditorSceneImportOptions(List.of("MissingScene"), List.of(), Optional.empty(), false);
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                                threeScenes,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false,
+                                Optional.of(zeroMatch)))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
+
+        // Partial-unmatched explicit filter -> FAILED with zero side effects
+        var partialUnmatched =
+                new EditorSceneImportOptions(List.of("Intro", "DoesNotExist"), List.of(), Optional.empty(), false);
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                                threeScenes,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false,
+                                Optional.of(partialUnmatched)))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
+
+        // Already editing -> INVALID_STATE without mutation
+        host.sceneDoc.editMode.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, threeScenes))
+                        .status());
+        host.sceneDoc.editMode.editing = false;
+
+        // beginEdit returns null -> FAILED with zero mutation
+        host.sceneDoc.editMode.returnNullOnBegin = true;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, threeScenes))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        host.sceneDoc.editMode.returnNullOnBegin = false;
+
+        // GroupUndo.addEdit returns false -> rolls back added scenes and cancels open edit
+        host.sceneDoc.editMode.rejectAddOnNextGroup = true;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, threeScenes))
+                        .status());
+        assertTrue(host.sceneDoc.content.sceneDocs.isEmpty());
+        assertFalse(host.sceneDoc.editMode.isEditing());
+        assertEquals(1, host.sceneDoc.editMode.cancelCount);
+        host.sceneDoc.editMode.rejectAddOnNextGroup = false;
+
+        // endEdit returns false -> rolls back added scenes and cancels open edit
+        host.sceneDoc.editMode.endResult = false;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, threeScenes))
+                        .status());
+        assertTrue(host.sceneDoc.content.sceneDocs.isEmpty());
+        assertFalse(host.sceneDoc.editMode.isEditing());
+        assertEquals(2, host.sceneDoc.editMode.cancelCount);
+        assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
+        host.sceneDoc.editMode.endResult = true;
+
+        // Blank tagSuffix normalizes to no-op and default openImportedScenes=false
+        var blankSuffix = new EditorSceneImportOptions(List.of("Outro"), List.of(), Optional.of("   "), false);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                                threeScenes,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false,
+                                Optional.of(blankSuffix)))
+                        .status());
+        assertEquals(1, host.sceneDoc.content.addedScenes.size());
+        assertEquals("   ", host.sceneDoc.content.addedScenes.get(0).getTag());
+        assertEquals(false, host.sceneDoc.content.addedOpenFlags.get(host.sceneDoc.content.addedOpenFlags.size() - 1));
     }
 
     @Test
@@ -3947,6 +4101,72 @@ class VerifiedEditorFileCommandOperationsTest {
                         "resetAllViewContext",
                         "()V"));
             }
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.SCENE_SOURCE_SCENE_NAME,
+                    FakeSceneSource.class,
+                    "getSceneName",
+                    "()Ljava/lang/String;"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.SCENE_SOURCE_GUID,
+                    FakeSceneSource.class,
+                    "getGuid",
+                    "()" + EditorTestFixtures.type(FakeGuid.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.SCENE_SOURCE_TAG,
+                    FakeSceneSource.class,
+                    "getTag",
+                    "()Ljava/lang/String;"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.SCENE_SOURCE_SET_TAG,
+                    FakeSceneSource.class,
+                    "setTag",
+                    "(Ljava/lang/String;)V"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.FILE_GUID_VALUE,
+                    FakeGuid.class,
+                    "value",
+                    "()Ljava/lang/String;"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.FILE_SCENE_DOC_EDIT_MODE,
+                    FakeSceneDoc.class,
+                    "editMode",
+                    "()" + EditorTestFixtures.type(FakeEditMode.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.FILE_SCENE_EDIT_MODE_IS_EDITING,
+                    FakeEditMode.class,
+                    "isEditing",
+                    "()Z"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.FILE_SCENE_EDIT_MODE_BEGIN_EDIT,
+                    FakeEditMode.class,
+                    "begin",
+                    "(Ljava/lang/String;)" + EditorTestFixtures.type(FakeGroupUndo.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.FILE_SCENE_EDIT_MODE_END_EDIT,
+                    FakeEditMode.class,
+                    "end",
+                    "(ZLjava/lang/Object;)Z"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.FILE_GROUP_UNDO_ADD_EDIT,
+                    FakeGroupUndo.class,
+                    "add",
+                    "(" + EditorTestFixtures.type(FakeUndo.class) + "Z)Z"));
+            s.add(StaticSelector.field(
+                    VerifiedEditorFileCommandOperations.FILE_UNDO_FACTORY_INSTANCE,
+                    EditorTestFixtures.internal(FakeAnimationUndoFactory.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeAnimationUndoFactory.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.FILE_UNDO_FACTORY_CREATE,
+                    FakeAnimationUndoFactory.class,
+                    "create",
+                    "(Ljava/lang/String;Z"
+                            + EditorTestFixtures.type(FakeFunction0.class)
+                            + EditorTestFixtures.type(FakeFunction0.class)
+                            + EditorTestFixtures.type(FakeAction.class)
+                            + ")"
+                            + EditorTestFixtures.type(FakeSimpleAnimationUndo.class)));
             if (version.compareTo("5.0.03") >= 0) {
                 s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.SERIALIZE_GET_XML_FROM_FILE,
@@ -4890,11 +5110,64 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
+        public static final class FakeSimpleAnimationUndo extends FakeUndo {
+            final String label;
+            final boolean flag;
+            private final FakeFunction0 redoAction;
+            private final FakeFunction0 undoAction;
+            private final FakeAction updatedAction;
+
+            public FakeSimpleAnimationUndo(
+                    final String label,
+                    final boolean flag,
+                    final FakeFunction0 redoAction,
+                    final FakeFunction0 undoAction,
+                    final FakeAction updatedAction) {
+                this.label = label;
+                this.flag = flag;
+                this.redoAction = redoAction;
+                this.undoAction = undoAction;
+                this.updatedAction = updatedAction;
+            }
+
+            @Override
+            public void undo() {
+                undoAction.invoke();
+                if (updatedAction != null) {
+                    updatedAction.invoke(Boolean.FALSE);
+                }
+            }
+
+            public void redo() {
+                redoAction.invoke();
+                if (updatedAction != null) {
+                    updatedAction.invoke(Boolean.TRUE);
+                }
+            }
+        }
+
+        public static final class FakeAnimationUndoFactory {
+            public static final FakeAnimationUndoFactory INSTANCE = new FakeAnimationUndoFactory();
+
+            public FakeSimpleAnimationUndo create(
+                    final String label,
+                    final boolean flag,
+                    final FakeFunction0 redoAction,
+                    final FakeFunction0 undoAction,
+                    final FakeAction updatedAction) {
+                return new FakeSimpleAnimationUndo(label, flag, redoAction, undoAction, updatedAction);
+            }
+        }
+
         public static final class FakeGroupUndo extends FakeUndo {
             static List<FakeLambdaUndo> sink = new ArrayList<>();
             private final List<FakeUndo> edits = new ArrayList<>();
+            boolean rejectNextAdd;
 
             public boolean add(final FakeUndo undo, final boolean merge) {
+                if (rejectNextAdd) {
+                    return false;
+                }
                 if (undo instanceof FakeLambdaUndo lu) {
                     sink.add(lu);
                 }
@@ -4907,14 +5180,56 @@ class VerifiedEditorFileCommandOperationsTest {
                     edits.get(i).undo();
                 }
             }
+
+            public void redo() {
+                for (final FakeUndo edit : edits) {
+                    if (edit instanceof FakeSimpleAnimationUndo su) {
+                        su.redo();
+                    } else if (edit instanceof FakeLambdaUndo lu) {
+                        lu.redo();
+                    }
+                }
+            }
         }
 
         public static final class FakeEditMode {
+            boolean editing;
+            boolean returnNullOnBegin;
+            boolean rejectAddOnNextGroup;
+            boolean endResult = true;
+            final List<FakeGroupUndo> committedGroups = new ArrayList<>();
+            int cancelCount;
+            FakeGroupUndo activeGroup;
+
+            public boolean isEditing() {
+                return editing;
+            }
+
             public FakeGroupUndo begin(final String label) {
-                return new FakeGroupUndo();
+                if (returnNullOnBegin) {
+                    return null;
+                }
+                editing = true;
+                activeGroup = new FakeGroupUndo();
+                activeGroup.rejectNextAdd = rejectAddOnNextGroup;
+                return activeGroup;
             }
 
             public boolean end(final boolean aborted, final Object ignored) {
+                if (aborted) {
+                    editing = false;
+                    activeGroup = null;
+                    cancelCount++;
+                    return true;
+                }
+                if (!endResult) {
+                    return false;
+                }
+                editing = false;
+                if (activeGroup != null) {
+                    committedGroups.add(activeGroup);
+                    activeGroup = null;
+                }
                 return true;
             }
         }
@@ -5053,6 +5368,7 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeAnimationContent {
             final List<FakeSceneSource> addedScenes = new ArrayList<>();
+            final List<Boolean> addedOpenFlags = new ArrayList<>();
             final List<FakeSceneDoc> sceneDocs = new ArrayList<>();
             final List<FakeSceneDoc> deletedScenes = new ArrayList<>();
             final FakeCompletePack completePack = new FakeCompletePack();
@@ -5067,6 +5383,7 @@ class VerifiedEditorFileCommandOperationsTest {
                     throw new IllegalStateException("simulated mid-loop addScene failure");
                 }
                 addedScenes.add(scene);
+                addedOpenFlags.add(select);
                 FakeSceneDoc doc = new FakeSceneDoc(scene.tracks);
                 doc.attachedSceneSource = scene;
                 sceneDocs.add(doc);
@@ -5174,6 +5491,12 @@ class VerifiedEditorFileCommandOperationsTest {
                     failing.failDeepCopy = true;
                     return new FakeAnimation(List.of(new FakeSceneSource(List.of()), failing));
                 }
+                if ("THREE_NAMED_SCENES".equals(doc.payload)) {
+                    return new FakeAnimation(List.of(
+                            new FakeSceneSource(List.of(), "Intro", "guid-intro", ""),
+                            new FakeSceneSource(List.of(), "Idle", "guid-idle", "BaseTag"),
+                            new FakeSceneSource(List.of(), "Outro", "guid-outro", "   ")));
+                }
                 return new FakeAnimation(List.of(new FakeSceneSource(List.of())));
             }
         }
@@ -5181,11 +5504,21 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeSceneSource {
             final List<Object> tracks;
             final FakeMovieInfo movieInfo = new FakeMovieInfo();
+            final String sceneName;
+            final FakeGuid guid;
+            String tag;
             boolean rebound;
             boolean failDeepCopy;
 
             FakeSceneSource(List<?> tracks) {
+                this(tracks, "Scene1", "scene-guid-default", "");
+            }
+
+            FakeSceneSource(List<?> tracks, String sceneName, String guid, String tag) {
                 this.tracks = List.copyOf(tracks);
+                this.sceneName = sceneName;
+                this.guid = new FakeGuid(guid);
+                this.tag = tag;
             }
 
             public List<Object> allTracks() {
@@ -5196,12 +5529,28 @@ class VerifiedEditorFileCommandOperationsTest {
                 return movieInfo;
             }
 
+            public String getSceneName() {
+                return sceneName;
+            }
+
+            public FakeGuid getGuid() {
+                return guid;
+            }
+
+            public String getTag() {
+                return tag;
+            }
+
+            public void setTag(String tag) {
+                this.tag = tag;
+            }
+
             public FakeSceneSource deepCopy(FakeCopyParam copyParam) {
                 Objects.requireNonNull(copyParam, "copyParam");
                 if (failDeepCopy) {
                     throw new IllegalStateException("simulated deepCopy failure");
                 }
-                FakeSceneSource copy = new FakeSceneSource(tracks);
+                FakeSceneSource copy = new FakeSceneSource(tracks, sceneName, "copy-" + guid.value, tag);
                 copy.rebound = this.rebound;
                 return copy;
             }
