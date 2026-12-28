@@ -34,7 +34,8 @@ final class ProjectedTrackParameterControllers {
             if (!NativeParameterControllerBridge.isParamCtrlSupportedTrack(track.core.resolver, track.trackSource)) {
                 return Optional.empty();
             }
-            return Optional.of(new ScopedParameterControllers(track.core, track.sceneSource, track.trackSource));
+            return Optional.of(new ScopedParameterControllers(
+                    track.core, track.fileContent, track.sceneSource, track.trackSource));
         });
     }
 
@@ -205,14 +206,23 @@ final class ProjectedTrackParameterControllers {
 
     private static final class ScopedParameterControllers implements ParameterControllers {
         private final EditorTimelineAccessCore core;
+        private final Object fileContent;
         private final Object sceneSource;
         private final Object trackSource;
 
         ScopedParameterControllers(
-                final EditorTimelineAccessCore core, final Object sceneSource, final Object trackSource) {
+                final EditorTimelineAccessCore core,
+                final Object fileContent,
+                final Object sceneSource,
+                final Object trackSource) {
             this.core = core;
+            this.fileContent = fileContent;
             this.sceneSource = sceneSource;
             this.trackSource = trackSource;
+        }
+
+        private dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime sceneRuntime() {
+            return core.sceneParameterControllerRuntime(fileContent, sceneSource);
         }
 
         @Override
@@ -237,13 +247,7 @@ final class ProjectedTrackParameterControllers {
         public String upsertPoint(final PointSpec spec) {
             core.requireParameterControllerWriteAuthorization();
             return NativeParameterControllerBridge.upsertPointForTrack(
-                    core.resolver,
-                    core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
-                    core.identity(),
-                    trackSource,
-                    core.model(),
-                    spec);
+                    core.resolver, core.modelGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), spec);
         }
 
         @Override
@@ -252,7 +256,7 @@ final class ProjectedTrackParameterControllers {
             NativeParameterControllerBridge.movePointForTrack(
                     core.resolver,
                     core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     trackSource,
                     core.model(),
@@ -266,7 +270,7 @@ final class ProjectedTrackParameterControllers {
             NativeParameterControllerBridge.removePointForTrack(
                     core.resolver,
                     core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     trackSource,
                     core.model(),
@@ -279,7 +283,7 @@ final class ProjectedTrackParameterControllers {
             NativeParameterControllerBridge.upsertControllerForTrack(
                     core.resolver,
                     core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     sceneSource,
                     trackSource,
@@ -293,7 +297,7 @@ final class ProjectedTrackParameterControllers {
             NativeParameterControllerBridge.removeControllerForTrack(
                     core.resolver,
                     core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     sceneSource,
                     trackSource,
@@ -314,13 +318,7 @@ final class ProjectedTrackParameterControllers {
         public void importJson(final String json) {
             core.requireParameterControllerWriteAuthorization();
             NativeParameterControllerBridge.importJsonForTrack(
-                    core.resolver,
-                    core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
-                    core.identity(),
-                    trackSource,
-                    core.model(),
-                    json);
+                    core.resolver, core.modelGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), json);
         }
 
         @Override
@@ -329,7 +327,7 @@ final class ProjectedTrackParameterControllers {
             return NativeParameterControllerBridge.convertToLineControllerForTrack(
                     core.resolver,
                     core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     sceneSource,
                     trackSource,
@@ -344,7 +342,7 @@ final class ProjectedTrackParameterControllers {
             return NativeParameterControllerBridge.splitLineControllerForTrack(
                     core.resolver,
                     core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     sceneSource,
                     trackSource,
@@ -358,7 +356,7 @@ final class ProjectedTrackParameterControllers {
             return NativeParameterControllerBridge.reverseLineControllerDirectionForTrack(
                     core.resolver,
                     core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     sceneSource,
                     trackSource,
@@ -381,7 +379,7 @@ final class ProjectedTrackParameterControllers {
             NativeParameterControllerBridge.setCalculationOrderForScene(
                     core.resolver,
                     core.modelGuard(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     sceneSource,
                     core.model(),
@@ -395,10 +393,11 @@ final class ProjectedTrackParameterControllers {
                     core.resolver,
                     core.modelGuard(),
                     core.authoringCoordinator(),
-                    core.physicsAuthoringRuntime(),
+                    sceneRuntime(),
                     core.identity(),
                     sceneSource,
-                    core.model());
+                    core.model(),
+                    () -> core.refreshAndMarkSceneDocumentForSource(fileContent, sceneSource));
         }
     }
 }
