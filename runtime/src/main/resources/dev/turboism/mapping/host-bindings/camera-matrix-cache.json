@@ -4,16 +4,16 @@
   "supportedSince": "5.0.00",
   "classes": {
     "camera": {
-      "default": "com/live2d/graphics3d/GCamera"
+      "default": "@graphics3d.GCamera"
     },
     "transform": {
-      "default": "com/live2d/graphics3d/component/GTransform"
+      "default": "@graphics3d.component.GTransform"
     },
     "entity": {
-      "default": "com/live2d/graphics3d/entity/GEntity"
+      "default": "@graphics3d.entity.GEntity"
     },
     "vector3": {
-      "default": "com/live2d/graphics3d/type/GVector3"
+      "default": "@graphics3d.type.GVector3"
     }
   },
   "bindings": {

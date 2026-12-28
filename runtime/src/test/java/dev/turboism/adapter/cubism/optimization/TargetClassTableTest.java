@@ -64,7 +64,6 @@ class TargetClassTableTest {
             "shader-uniform",
             "skipped-frame-upload-elision",
             "startup-suppression",
-            "temporary-motion-sync",
             "texture-upload-preparation",
             "uniform-location-lifecycle",
             "warp-alt-mirror",
