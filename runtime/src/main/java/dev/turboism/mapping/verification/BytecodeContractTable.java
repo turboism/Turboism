@@ -521,6 +521,7 @@ public final class BytecodeContractTable {
          * @param hostSlots the host slots
          * @param scratchSlots the scratch slots
          * @param expectedShape the expected shape
+         * @param expectedShapeSha256 optional 64-character lowercase SHA-256 hex digest of the expected shape
          */
         public MethodOverride {
             requiredAccess =
@@ -650,6 +651,7 @@ public final class BytecodeContractTable {
          * @param hostSlots the host slots
          * @param scratchSlots the scratch slots
          * @param expectedShape the expected shape
+         * @param expectedShapeSha256 optional 64-character lowercase SHA-256 hex digest of the expected shape
          * @param overrides the overrides
          * @param unsupportedVersions the unsupported versions
          */
