@@ -1,7 +1,8 @@
-package dev.turboism.pluginmanagement;
+package dev.turboism.pluginmanagement.catalog;
 
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -74,7 +75,14 @@ public final class RuntimePluginDevReloadService implements PluginDevReloadServi
         return management.setEnabledForDev(normalized, enabled, callerPluginId);
     }
 
-    static boolean isProtectedPlugin(final String targetPluginId, final String callerPluginId) {
+    /**
+     * Returns whether the given target plugin is protected from remote dev reload or enablement changes.
+     *
+     * @param targetPluginId candidate target plugin id
+     * @param callerPluginId authenticated calling plugin id
+     * @return {@code true} if the target is protected
+     */
+    public static boolean isProtectedPlugin(final String targetPluginId, final String callerPluginId) {
         if (targetPluginId == null) {
             return false;
         }

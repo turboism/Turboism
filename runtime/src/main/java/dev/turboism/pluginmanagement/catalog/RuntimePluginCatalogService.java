@@ -1,4 +1,4 @@
-package dev.turboism.pluginmanagement;
+package dev.turboism.pluginmanagement.catalog;
 
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.plugin.PluginHotReloadPort;
@@ -7,6 +7,7 @@ import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.LocalPluginJarPreparer;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.script.host.PythonHostConfiguration;
 import dev.turboism.script.host.PythonInterpreterPreflight;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -156,17 +157,16 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
     }
 
     private PackageInspectionResult inspectPythonZip(final Path zipPath) {
-        final PythonPluginZipInstaller.InspectionResult inspection = PythonPluginZipInstaller.inspectZip(zipPath);
-        if (!inspection.valid() || inspection.value() == null) {
+        final RuntimePluginManagementService.PythonZipInspection inspection = management.inspectPythonZip(zipPath);
+        if (!inspection.valid() || inspection.descriptor() == null) {
             final String code = inspection.code() == null || inspection.code().isBlank()
                     ? "PYTHON_PLUGIN_ZIP_INVALID"
                     : inspection.code();
             return rejected(
                     "python", code, sanitizeMessage(inspection.message(), zipPath, "Invalid Python plugin ZIP."));
         }
-        final PythonPluginZipInstaller.ValidatedPythonZip validated = inspection.value();
-        final PluginDescriptor descriptor = validated.descriptor();
-        final InspectedDescriptor summary = toInspectedDescriptor(descriptor, "python", validated.requiresPython());
+        final PluginDescriptor descriptor = inspection.descriptor();
+        final InspectedDescriptor summary = toInspectedDescriptor(descriptor, "python", inspection.requiresPython());
         final List<String> errors = new ArrayList<>();
         final boolean apiCompatible = checkApiCompatibility(descriptor.turboismApi(), errors);
         final List<DependencyStatus> deps = evaluateDependencies(descriptor, errors);
@@ -421,10 +421,7 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
         if (core) {
             return "java";
         }
-        return management
-                .installedArchiveFor(pluginId)
-                .map(path -> PythonPluginZipInstaller.isPythonPluginDirectory(path) ? "python" : "java")
-                .orElse("java");
+        return management.runtimeKindFor(pluginId);
     }
 
     private static InspectedDescriptor toInspectedDescriptor(

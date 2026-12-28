@@ -19,6 +19,7 @@ import dev.turboism.pluginmanagement.lifecycle.PluginBatchLifecycleCoordinator;
 import dev.turboism.pluginmanagement.lifecycle.PluginMetadataProjection;
 import dev.turboism.pluginmanagement.lifecycle.RestrictedModeLifecycleCoordinator;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.update.UpdateFileSupport;
 import java.io.IOException;
@@ -300,21 +301,89 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         return marketService;
     }
 
-    PluginHotReloadPort hotReloadPort() {
+    /** Protected MCP bridge plugin ID that cannot be hot-reloaded or disabled remotely. */
+    public static final String MCP_PLUGIN_ID = "dev.turboism.plugin.mcp";
+
+    /**
+     * Returns whether the given target plugin is protected from remote dev reload or enablement changes.
+     *
+     * @param targetPluginId candidate target plugin id
+     * @param callerPluginId authenticated calling plugin id
+     * @return {@code true} if the target is protected
+     */
+    public static boolean isProtectedDevPlugin(final String targetPluginId, final String callerPluginId) {
+        if (targetPluginId == null) {
+            return false;
+        }
+        return MCP_PLUGIN_ID.equals(targetPluginId)
+                || (callerPluginId != null && callerPluginId.equals(targetPluginId));
+    }
+
+    /**
+     * Offline inspection outcome for a candidate Python plugin ZIP archive.
+     *
+     * @param valid whether the archive passed offline validation
+     * @param code machine-readable status or error code
+     * @param message diagnostic summary message
+     * @param descriptor validated descriptor when {@code valid} is {@code true}, otherwise {@code null}
+     * @param requiresPython optional Python interpreter constraint declared by the archive
+     */
+    public record PythonZipInspection(
+            boolean valid, String code, String message, PluginDescriptor descriptor, Optional<String> requiresPython) {}
+
+    /**
+     * Returns the configured hot-reload port, or {@code null} when hot reload is unavailable.
+     *
+     * @return hot-reload port or {@code null}
+     */
+    public PluginHotReloadPort hotReloadPort() {
         return hotReloadCoordinator;
     }
 
-    Optional<Path> installedArchiveFor(final String pluginId) {
-        return installedArchive(pluginId);
+    /**
+     * Returns the runtime kind ({@code "python"} or {@code "java"}) for an installed plugin.
+     *
+     * @param pluginId installed plugin identifier
+     * @return {@code "python"} if installed as a Python plugin directory, otherwise {@code "java"}
+     */
+    public String runtimeKindFor(final String pluginId) {
+        return installedArchive(pluginId)
+                .map(path -> PythonPluginZipInstaller.isPythonPluginDirectory(path) ? "python" : "java")
+                .orElse("java");
     }
 
-    dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome setEnabledForDev(
+    /**
+     * Performs zero-execution offline inspection of a candidate Python plugin ZIP archive.
+     *
+     * @param zipPath path to the candidate ZIP archive
+     * @return offline inspection result
+     */
+    public PythonZipInspection inspectPythonZip(final Path zipPath) {
+        final PythonPluginZipInstaller.InspectionResult result = PythonPluginZipInstaller.inspectZip(zipPath);
+        final PythonPluginZipInstaller.ValidatedPythonZip validated = result.value();
+        return new PythonZipInspection(
+                result.valid(),
+                result.code(),
+                result.message(),
+                validated != null ? validated.descriptor() : null,
+                validated != null ? validated.requiresPython() : Optional.empty());
+    }
+
+    /**
+     * Enables or disables a plugin on behalf of a protected dev-reload caller.
+     *
+     * @param pluginId target plugin identifier
+     * @param enabled desired enabled state
+     * @param protectedCallerId calling plugin identifier protected against self-modification
+     * @return structured dev-reload outcome
+     */
+    public dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome setEnabledForDev(
             final String pluginId, final boolean enabled, final String protectedCallerId) {
         if (CORE_PLUGIN_ID.equals(pluginId)) {
             return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
                     "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be modified.");
         }
-        if (RuntimePluginDevReloadService.isProtectedPlugin(pluginId, protectedCallerId)) {
+        if (isProtectedDevPlugin(pluginId, protectedCallerId)) {
             return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
                     "PLUGIN_SELF_PROTECTED", "Protected bridge or calling plugin cannot be modified remotely.");
         }
@@ -330,7 +399,14 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 result.accepted(), result.code(), false, generation, Optional.of(pluginId), version, result.message());
     }
 
-    dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome hotReloadLocalPackage(
+    /**
+     * Validates and immediately hot-reloads a local JAR or Python ZIP package without falling back to restart staging.
+     *
+     * @param packagePath local package archive path
+     * @param protectedCallerId calling plugin identifier protected against self-modification
+     * @return structured dev-reload outcome
+     */
+    public dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome hotReloadLocalPackage(
             final Path packagePath, final String protectedCallerId) {
         if (!isSupportedLocalPackagePath(packagePath)
                 || !Files.isRegularFile(packagePath, LinkOption.NOFOLLOW_LINKS)
@@ -374,7 +450,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
                                 "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be hot-reloaded.");
                     }
-                    if (RuntimePluginDevReloadService.isProtectedPlugin(pluginId, protectedCallerId)) {
+                    if (isProtectedDevPlugin(pluginId, protectedCallerId)) {
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
                                 "PLUGIN_SELF_PROTECTED",
                                 "Protected bridge or calling plugin cannot be hot-reloaded remotely.");
@@ -392,7 +468,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                                 "Plugin requires Turboism API "
                                         + prepared.descriptor().turboismApi());
                     }
-                    final LocalDependencyCheck depCheck = checkLocalRequiredDependencies(prepared.descriptor());
+                    final LocalDependencyCheck depCheck =
+                            LocalDependencyCheck.evaluate(prepared.descriptor(), plugins());
                     if (!depCheck.satisfied()) {
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
                                 depCheck.rejection().code(),
@@ -480,7 +557,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
                                 "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be hot-reloaded.");
                     }
-                    if (RuntimePluginDevReloadService.isProtectedPlugin(pluginId, protectedCallerId)) {
+                    if (isProtectedDevPlugin(pluginId, protectedCallerId)) {
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
                                 "PLUGIN_SELF_PROTECTED",
                                 "Protected bridge or calling plugin cannot be hot-reloaded remotely.");
@@ -492,7 +569,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                                 "Plugin requires Turboism API "
                                         + prepared.descriptor().turboismApi());
                     }
-                    final LocalDependencyCheck depCheck = checkLocalRequiredDependencies(prepared.descriptor());
+                    final LocalDependencyCheck depCheck =
+                            LocalDependencyCheck.evaluate(prepared.descriptor(), plugins());
                     if (!depCheck.satisfied()) {
                         return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
                                 depCheck.rejection().code(),

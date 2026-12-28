@@ -235,9 +235,9 @@ final class KernelPluginContextFactory implements AutoCloseable {
                                 services.dependencies().permissions(),
                                 services.dependencies().cubismAuditSink(),
                                 services.dependencies().clock()));
-                pluginCatalogService = new dev.turboism.pluginmanagement.RuntimePluginCatalogService(
+                pluginCatalogService = new dev.turboism.pluginmanagement.catalog.RuntimePluginCatalogService(
                         requestedDescriptor.id(), permissionChecker, management);
-                pluginDevReloadService = new dev.turboism.pluginmanagement.RuntimePluginDevReloadService(
+                pluginDevReloadService = new dev.turboism.pluginmanagement.catalog.RuntimePluginDevReloadService(
                         requestedDescriptor.id(), permissionChecker, management);
             } else {
                 pluginCatalogService = null;
