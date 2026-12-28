@@ -17,16 +17,16 @@ Turboism keeps structural dependency inventories strictly separate from function
 
 | Artifact | Question Answered | Granularity | Authority |
 | --- | --- | --- | --- |
-| `docs/architecture/dependency-inventory.json` | Which modules and `:runtime` packages import each other statically? | 50 Gradle nodes (40 plugins), 93 non-test edges, 36 `:runtime` top packages | `checkDependencyInventory`, `checkModuleBoundaries` |
+| `docs/architecture/dependency-inventory.json` | Which modules and `:runtime` packages import each other statically? | Gradle configurations and `:runtime` packages | `checkDependencyInventory`, `checkModuleBoundaries` |
 | `docs/architecture/design-matrix.json` | How does changing or operating Design Parameter $DP_j$ affect Functional Requirement $FR_i$ at runtime? | 5 constraints (`C1`–`C5`), 17 `FR`/`DP` pairs, 4 `PV`s, 3 peer submatrices | `checkAxiomaticDesignMatrix` + interaction tests |
 
-Reconciled structural figures:
+See `structuralBaseline` in `design-matrix.json` for current counts.
+`checkAxiomaticDesignMatrix` checks them against the inventory and project list.
 
-- **50 Gradle graph nodes** in `settings.gradle.kts` (40 `:plugins:*` modules and 10 framework/test modules; 49 declare outgoing project edges and `:sdk` is the sink).
-- **93 non-test configuration edges** (including `annotationProcessor :event-processor` and `compileOnly :sdk`) and **99 test-only configuration edges**.
-- **0 non-test module cycles** and **0 direct production edges between plugins** (`:plugins:atlas-*` share 3 test-only edges).
-- **0 `:runtime` leaf-package cycles**.
-- **36 `:runtime` top-level packages**, **160 top-level edges**, and **0 top-level package cycles** (the former nine-package top-level SCC was eliminated by enforcing acyclic `core`, `config`, `automesh`, and `ui` layering in `checkModuleBoundaries`).
+- `directProductionPluginEdges` counts edges between `:plugins:*` paths, including `pluginShared` dependencies on `:plugins:shared:*` libraries.
+  These libraries do not represent deployable plugins.
+- The production module graph and both `:runtime` package graphs must remain acyclic.
+  `checkModuleBoundaries` enforces the layering rules that removed the former nine-package cycle.
 
 Static package acyclicity enforces compilation order only; functional independence remains governed by `design-matrix.json` and behavioral interaction tests.
 
@@ -158,7 +158,7 @@ Three operational hotspots dominate implementation entropy (Axiom 2 Information 
 
 1. **Multi-writer `config.json` entropy (`PV3` × `DP4`/`DP16`)**: Java installers, Windows scripts, and runtime services all mutate launcher and install metadata. Consolidate schema ownership and atomic merge rules to prevent drift across upgrade channels.
 2. **Constructor and adapter concentration (`DP3`/`DP17`)**: `CorePluginContext` aggregates 31+ service slots and 19 constructors, while `dev.turboism.adapter.cubism.optimization` concentrates stateful host bridges. Keep policy out of wiring constructors and isolate each bridge behind `ReviewedHostContract` kill switches.
-3. **Configuration Cache coupling on `PV1`**: `build.gradle.kts` and `gradle/gates.txt` evaluate process-wide gates across all 50 Gradle nodes. Isolate task inputs and avoid configuration-time I/O so `PV1` remains cacheable and deterministic.
+3. **Configuration Cache coupling on `PV1`**: `build.gradle.kts` and `gradle/gates.txt` evaluate process-wide gates across all Gradle projects. Isolate task inputs and avoid configuration-time I/O so `PV1` remains cacheable and deterministic.
 
 ## 8. Recorded Exceptions and Follow-Up Items
 
