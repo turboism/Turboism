@@ -13072,6 +13072,24 @@
               "has_default": true,
               "order": 0,
               "value": null
+            },
+            "parameter_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "reflect_rot_deformer_position": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "skip_setup_culling": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -51459,6 +51477,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_force_fix_smooth_handle": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "force_fix_smooth_handle"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_in_handle": [
               {
                 "is_async": false,
@@ -54005,6 +54044,14 @@
                 "return_annotation": "AnimationCurveType | None"
               }
             ],
+            "force_fix_smooth_handle": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
             "frame": [
               {
                 "is_async": false,
@@ -54117,6 +54164,49 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "out_handle"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  },
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_type"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "out_handle"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "force_fix_smooth_handle"
                   }
                 ],
                 "return_annotation": "AnimationKeyframe"
@@ -54375,6 +54465,42 @@
             },
             "curve_type": {
               "annotation": "AnimationCurveType",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetForceFixSmoothHandle": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "force_fix_smooth_handle": {
+              "annotation": "bool",
               "has_default": true,
               "order": 2,
               "value": null
@@ -56508,6 +56634,14 @@
                 "return_annotation": "str"
               }
             ],
+            "guide": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "internal_offset": [
               {
                 "is_async": false,
@@ -56756,6 +56890,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "effect"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_guide": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "guide"
                   }
                 ],
                 "return_annotation": "None"
@@ -81656,6 +81805,9 @@
         "SetCurveType": {
           "annotation": null
         },
+        "SetForceFixSmoothHandle": {
+          "annotation": null
+        },
         "SetPoint": {
           "annotation": null
         },
@@ -82026,6 +82178,7 @@
         "SdkRecord",
         "SetBezierHandles",
         "SetCurveType",
+        "SetForceFixSmoothHandle",
         "SetPoint",
         "SetScalar",
         "Setting",
@@ -86443,6 +86596,21 @@
                 "return_annotation": "PhysicsSimulatorService.SimulationResult"
               }
             ],
+            "simulate_transient": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.TransientSimulationRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "PhysicsSimulatorService.TransientSimulationResult"
+              }
+            ],
             "unavailable": [
               {
                 "is_async": false,
@@ -87912,6 +88080,95 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "PhysicsSimulatorService.ReleaseResponseMetric": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "half_mirror_error": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "input_parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "last_second_span": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "max_root_step": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "max_tip_step": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "mirrored_tip_span": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "ramp_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "sampled_negative_trace": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "sampled_positive_trace": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "scenario": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "settle_seconds": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "PhysicsSimulatorService.SceneGroupBlendMode": {
           "bases": [
             "SdkEnum"
@@ -88378,6 +88635,339 @@
             ]
           }
         },
+        "PhysicsSimulatorService.TransientChannelMetric": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "last_second_span": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 13,
+              "value": null
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "peak_negative": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "peak_positive": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "peak_ratio": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "residual_after2s_stop": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "residual_passed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 15,
+              "value": null
+            },
+            "sampled_trace": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 16,
+              "value": null
+            },
+            "saturation_passed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 14,
+              "value": null
+            },
+            "saturation_time_ratio": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "scenario": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "settle_seconds": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "type": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "vertex_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.TransientSimulationRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "DEFAULT_DECAY_FRAMES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 17,
+              "value": 180
+            },
+            "DEFAULT_EXCITATION_FRAMES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 16,
+              "value": 240
+            },
+            "DEFAULT_MAX_RESIDUAL_AFTER_2S_PERCENT": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 19,
+              "value": 5.0
+            },
+            "DEFAULT_MAX_SATURATION_TIME_RATIO": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 18,
+              "value": 0.05000000074505806
+            },
+            "DEFAULT_MAX_TOTAL_FRAMES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 21,
+              "value": 24000
+            },
+            "DEFAULT_TRACE_SAMPLE_INTERVAL": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 20,
+              "value": 6
+            },
+            "DEFAULT_WARMUP_FRAMES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 15,
+              "value": 120
+            },
+            "HARD_MAX_TOTAL_FRAMES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 22,
+              "value": 60000
+            },
+            "MODE_RELEASE_RESPONSE": {
+              "annotation": "ClassVar[str]",
+              "has_default": false,
+              "order": 14,
+              "value": "release_response"
+            },
+            "MODE_TRANSIENT": {
+              "annotation": "ClassVar[str]",
+              "has_default": false,
+              "order": 13,
+              "value": "transient"
+            },
+            "apply_to_live_outputs": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "decay_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "excitation_amplitude": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "excitation_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "include_trace": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "max_residual_after2s_percent": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "max_saturation_time_ratio": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "max_total_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "mode": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scenarios": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "trace_sample_interval": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "warmup_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSimulatorService.TransientSimulationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "channels": {
+              "annotation": "list[PhysicsSimulatorService.TransientChannelMetric]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "effective_fps": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "passed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "release_responses": {
+              "annotation": "list[PhysicsSimulatorService.ReleaseResponseMetric]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "total_steps": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "violations": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "PhysicsSimulatorService.Unavailable": {
           "bases": [
             "SdkEnum",
@@ -88704,6 +89294,21 @@
                 "return_annotation": "PhysicsSimulatorService.SimulationResult"
               }
             ],
+            "simulate_transient": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.TransientSimulationRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "PhysicsSimulatorService.TransientSimulationResult"
+              }
+            ],
             "update_preset": [
               {
                 "is_async": false,
@@ -89009,6 +89614,9 @@
         "RandomPoseUpdateRequest": {
           "annotation": null
         },
+        "ReleaseResponseMetric": {
+          "annotation": null
+        },
         "SceneGroupBlendMode": {
           "annotation": null
         },
@@ -89031,6 +89639,15 @@
           "annotation": null
         },
         "SimulatorWindowState": {
+          "annotation": null
+        },
+        "TransientChannelMetric": {
+          "annotation": null
+        },
+        "TransientSimulationRequest": {
+          "annotation": null
+        },
+        "TransientSimulationResult": {
           "annotation": null
         },
         "WindowControlRequest": {
@@ -89072,6 +89689,7 @@
         "RandomPoseParameterEntry",
         "RandomPosePresetEntry",
         "RandomPoseUpdateRequest",
+        "ReleaseResponseMetric",
         "SceneGroupBlendMode",
         "SceneGroupEntry",
         "SceneGroupItemEntry",
@@ -89084,6 +89702,9 @@
         "SimulationResult",
         "SimulatorTab",
         "SimulatorWindowState",
+        "TransientChannelMetric",
+        "TransientSimulationRequest",
+        "TransientSimulationResult",
         "WindowControlRequest"
       ],
       "functions": {}

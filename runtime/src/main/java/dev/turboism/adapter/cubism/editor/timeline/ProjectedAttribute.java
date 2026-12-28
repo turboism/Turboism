@@ -560,6 +560,50 @@ final class ProjectedAttribute implements AnimationAttribute {
     }
 
     @Override
+    public void setForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
+        EditorHostThread.dispatch("Cubism animation bezier smooth-handle lock write", () -> {
+            setForceFixSmoothHandleOnEdt(frame, forceFixSmoothHandle);
+            return null;
+        });
+    }
+
+    private void setForceFixSmoothHandleOnEdt(final int frame, final boolean forceFixSmoothHandle) {
+        if (kind != AnimationAttributeKind.FLOAT) {
+            throw new IllegalArgumentException("bezier smooth-handle lock only applies to float attributes");
+        }
+        requireWritableAttribute();
+        final Object sequence = core.mutableSequence(attribute);
+        if (sequence == null) {
+            throw new IllegalStateException("Editor animation attribute sequence is not mutable.");
+        }
+        final Object existingPoint = core.handles().mutableSequencePoint().invoke(sequence, frame);
+        if (existingPoint == null) {
+            throw new IllegalArgumentException("No keyframe exists at frame " + frame);
+        }
+        core.requireInstance(
+                "cubism.editor-model.bezier-point.class", existingPoint, "Editor animation bezier point is invalid.");
+        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+        core.write(
+                sceneDocument,
+                attribute,
+                "Turboism: Set Animation Bezier Smooth-Handle Lock",
+                attributeMutation(() -> {
+                    final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
+                    if (point == null) {
+                        throw new IllegalStateException(
+                                "Keyframe disappeared before bezier smooth-handle lock write at frame " + frame);
+                    }
+                    core.requireInstance(
+                            "cubism.editor-model.bezier-point.class",
+                            point,
+                            "Editor animation bezier point is invalid.");
+                    core.handles().bezierPointSetForceFixSmoothHandle().invoke(point, forceFixSmoothHandle);
+                    core.handles().mutableSequenceForceUpdate().invoke(sequence);
+                }),
+                () -> matchesForceFixSmoothHandle(sequence, frame, forceFixSmoothHandle));
+    }
+
+    @Override
     public void recordKeyframe(final int frame, final AnimationCurveType curveType) {
         EditorHostThread.dispatch("Cubism animation keyframe write", () -> {
             recordKeyframeOnEdt(frame, curveType);
@@ -697,6 +741,10 @@ final class ProjectedAttribute implements AnimationAttribute {
             final AnimationBezierHandle inHandle,
             final AnimationBezierHandle outHandle) {
         return ProjectedAttributeKeyframeSupport.of(this).matchesBezierHandles(sequence, frame, inHandle, outHandle);
+    }
+
+    boolean matchesForceFixSmoothHandle(final Object sequence, final int frame, final boolean expected) {
+        return ProjectedAttributeKeyframeSupport.of(this).matchesForceFixSmoothHandle(sequence, frame, expected);
     }
 
     private void replaceKeys(final List<KeyData> keys, final boolean replace) {
