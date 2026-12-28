@@ -1316,8 +1316,8 @@ private fun checkEditorRootPackageRatchet(root: Project, state: BoundaryState) {
     }
 }
 
-private val maxBootstrapRootFiles = 50
-private val maxBootstrapRootFileLines = 1000
+private val maxBootstrapRootFiles = 48
+private val maxBootstrapRootFileLines = 985
 
 private fun checkBootstrapRootPackageRatchet(root: Project, state: BoundaryState) {
     val bootstrapRoot = root.file("bootstrap/src/main/java/dev/turboism/bootstrap")
