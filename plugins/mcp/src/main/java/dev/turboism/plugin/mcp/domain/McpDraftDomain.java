@@ -1720,42 +1720,8 @@ public final class McpDraftDomain {
                                 entry("changes", immutableMap(entry("type", "array"), entry("items", change))))),
                 entry("required", List.of("id", "tool", "effect", "mutatesState", "targets", "changes")),
                 entry("additionalProperties", false));
-        final Map<String, Object> executedStep = immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("id", immutableMap(entry("type", "string"))),
-                                entry("tool", immutableMap(entry("type", "string"))),
-                                entry("output", immutableMap(entry("type", "object"))),
-                                entry("diagnosticId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("id", "tool", "output")),
-                entry("additionalProperties", false));
-        final Map<String, Object> history = immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("availability", immutableMap(entry("type", "string"))),
-                                entry("generation", immutableMap(entry("type", "integer"))),
-                                entry("revision", immutableMap(entry("type", "integer"))),
-                                entry("position", immutableMap(entry("type", "integer"))),
-                                entry("canUndo", immutableMap(entry("type", "boolean"))),
-                                entry("canRedo", immutableMap(entry("type", "boolean"))))),
-                entry("required", List.of("availability", "generation", "revision", "position", "canUndo", "canRedo")),
-                entry("additionalProperties", false));
-        final Map<String, Object> receipt = immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("transactionId", immutableMap(entry("type", "string"))),
-                                entry("label", immutableMap(entry("type", "string"))),
-                                entry("historyBefore", history),
-                                entry("historyAfter", history),
-                                entry("historyEntryId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("transactionId", "label", "historyBefore", "historyAfter")),
-                entry("additionalProperties", false));
+        final Map<String, Object> executedStep = McpTransactionDomain.executedStepOutputSchema();
+        final Map<String, Object> receipt = McpTransactionDomain.receiptOutputSchema();
         final Map<String, Object> summary = immutableMap(
                 entry("type", "object"),
                 entry(
@@ -1818,42 +1784,6 @@ public final class McpDraftDomain {
     }
 
     private static Map<String, Object> publishOutputSchema() {
-        final Map<String, Object> history = immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("availability", immutableMap(entry("type", "string"))),
-                                entry("generation", immutableMap(entry("type", "integer"))),
-                                entry("revision", immutableMap(entry("type", "integer"))),
-                                entry("position", immutableMap(entry("type", "integer"))),
-                                entry("canUndo", immutableMap(entry("type", "boolean"))),
-                                entry("canRedo", immutableMap(entry("type", "boolean"))))),
-                entry("required", List.of("availability", "generation", "revision", "position", "canUndo", "canRedo")),
-                entry("additionalProperties", false));
-        final Map<String, Object> receipt = immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("transactionId", immutableMap(entry("type", "string"))),
-                                entry("label", immutableMap(entry("type", "string"))),
-                                entry("historyBefore", history),
-                                entry("historyAfter", history),
-                                entry("historyEntryId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("transactionId", "label", "historyBefore", "historyAfter")),
-                entry("additionalProperties", false));
-        final Map<String, Object> step = immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("id", immutableMap(entry("type", "string"))),
-                                entry("tool", immutableMap(entry("type", "string"))),
-                                entry("output", immutableMap(entry("type", "object"))),
-                                entry("diagnosticId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("id", "tool", "output")),
-                entry("additionalProperties", false));
         return immutableMap(
                 entry("type", "object"),
                 entry(
@@ -1868,8 +1798,12 @@ public final class McpDraftDomain {
                                 entry("expectedDraftSequence", immutableMap(entry("type", "integer"))),
                                 entry("baseState", McpExpectedState.schema()),
                                 entry("postState", McpExpectedState.schema()),
-                                entry("steps", immutableMap(entry("type", "array"), entry("items", step))),
-                                entry("receipt", receipt),
+                                entry(
+                                        "steps",
+                                        immutableMap(
+                                                entry("type", "array"),
+                                                entry("items", McpTransactionDomain.executedStepOutputSchema()))),
+                                entry("receipt", McpTransactionDomain.receiptOutputSchema()),
                                 entry("diagnosticId", immutableMap(entry("type", "string"))))),
                 entry("required", List.of("ok", "outcome", "steps")),
                 entry("additionalProperties", false));

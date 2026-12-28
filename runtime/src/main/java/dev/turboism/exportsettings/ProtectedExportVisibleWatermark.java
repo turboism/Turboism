@@ -9,8 +9,10 @@ import java.awt.font.FontRenderContext;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,6 +81,10 @@ final class ProtectedExportVisibleWatermark {
     private static final int DEFAULT_RGB = 0xE02424;
     private static final int OPAQUE_WHITE_RGB = 0xFFFFFF;
     private static final int PLACEMENT_CAP_PER_PAGE = 4_000;
+    private static final long WORKSPACE_FIXED_OVERHEAD_BYTES = 64L * 1024L;
+    private static final int DEFAULT_UNLOADED_DIMENSION = 2048;
+    private static final long DEFAULT_UNLOADED_PAGE_BYTES =
+            estimateWorkspaceBytes(DEFAULT_UNLOADED_DIMENSION, DEFAULT_UNLOADED_DIMENSION);
     private static final String HASH_PREFIX = "#";
     private static final List<String> CJK_FALLBACK_FONTS = List.of(
             "Microsoft YaHei",
@@ -131,8 +137,29 @@ final class ProtectedExportVisibleWatermark {
             final String hexColor,
             final int opacityPercent)
             throws IOException {
+        return applyToPages(
+                moc,
+                texturePages,
+                text,
+                hexColor,
+                opacityPercent,
+                ProtectedExportPageExecutor.defaultBudget(),
+                ProtectedExportPageExecutor.defaultWorkerCount());
+    }
+
+    /** Test seam accepting explicit byte budget and worker concurrency bounds. */
+    static ApplyResult applyToPages(
+            final Moc3Binary moc,
+            final List<ProtectedExportTexturePage> texturePages,
+            final String text,
+            final String hexColor,
+            final int opacityPercent,
+            final ProtectedExportPageExecutor.PageByteBudget budget,
+            final int maxWorkers)
+            throws IOException {
         Objects.requireNonNull(moc, "moc");
         Objects.requireNonNull(texturePages, "texturePages");
+        Objects.requireNonNull(budget, "budget");
         final String cleanText = text == null ? "" : text.strip();
         if (cleanText.isEmpty() || texturePages.isEmpty()) {
             return new ApplyResult(0, 0, texturePages.size());
@@ -165,44 +192,81 @@ final class ProtectedExportVisibleWatermark {
             }
         }
 
+        final StampCache stampCache = new StampCache(cleanText);
+        final List<Integer> placementsPerPage = ProtectedExportPageExecutor.executePages(
+                texturePages.size(),
+                page -> estimatePageWorkingSetBytes(texturePages.get(page)),
+                PageWorkspace::new,
+                (page, workspace) -> {
+                    final ProtectedExportTexturePage texPage = texturePages.get(page);
+                    if (texPage == null || !texPage.ensureLoaded()) {
+                        return 0;
+                    }
+                    final int placements = applyToPagePixels(
+                            texPage.argb(),
+                            texPage.width(),
+                            texPage.height(),
+                            meshesByPage.getOrDefault(page, List.of()),
+                            uvBegins,
+                            idxBegins,
+                            idxCounts,
+                            uvs,
+                            indices,
+                            cleanText,
+                            rgb,
+                            targetAlpha,
+                            workspace,
+                            stampCache);
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedIOException("Visible watermarking cancelled on page " + page);
+                    }
+                    return placements;
+                },
+                budget,
+                maxWorkers);
+
         int pagesWatermarked = 0;
         int totalPlacements = 0;
         int pagesSkipped = 0;
 
-        for (int page = 0; page < texturePages.size(); page++) {
-            final ProtectedExportTexturePage texPage = texturePages.get(page);
-            if (texPage == null || !texPage.ensureLoaded()) {
-                pagesSkipped++;
-                continue;
-            }
-            final int width = texPage.width();
-            final int height = texPage.height();
-            final int[] pixels = texPage.argb();
-            final List<Integer> pageMeshes = meshesByPage.getOrDefault(page, List.of());
-
-            final int placements = applyToPagePixels(
-                    pixels,
-                    width,
-                    height,
-                    pageMeshes,
-                    uvBegins,
-                    idxBegins,
-                    idxCounts,
-                    uvs,
-                    indices,
-                    cleanText,
-                    rgb,
-                    targetAlpha);
+        for (int page = 0; page < placementsPerPage.size(); page++) {
+            final int placements = placementsPerPage.get(page);
             if (placements <= 0) {
                 pagesSkipped++;
                 continue;
             }
-
-            texPage.markDirty();
+            texturePages.get(page).markDirty();
             pagesWatermarked++;
             totalPlacements += placements;
         }
         return new ApplyResult(pagesWatermarked, totalPlacements, pagesSkipped);
+    }
+
+    private static long estimatePageWorkingSetBytes(final ProtectedExportTexturePage texPage) {
+        if (texPage == null) {
+            return 0L;
+        }
+        if (texPage.isLoaded()) {
+            return estimateWorkspaceBytes(texPage.width(), texPage.height());
+        }
+        return DEFAULT_UNLOADED_PAGE_BYTES;
+    }
+
+    private static long estimateWorkspaceBytes(final int width, final int height) {
+        if (width <= 0 || height <= 0) {
+            return 0L;
+        }
+        final long pixels = (long) width * height;
+        final long coarseW = (width + COARSE_CELL_PX - 1L) / COARSE_CELL_PX;
+        final long coarseH = (height + COARSE_CELL_PX - 1L) / COARSE_CELL_PX;
+        // boolean[] forbidden + byte[] distSq
+        final long fullPageMaskBytes = pixels * 2L;
+        // byte[] occupied + int[] prefix
+        final long coarseGridBytes = coarseW * coarseH + (coarseW + 1L) * (coarseH + 1L) * Integer.BYTES;
+        // byte[] rowVDist + int[] parabolaV + double[] parabolaZ
+        final long distanceTransformScratchBytes =
+                (long) width + (long) width * Integer.BYTES + (width + 1L) * Double.BYTES;
+        return fullPageMaskBytes + coarseGridBytes + distanceTransformScratchBytes + WORKSPACE_FIXED_OVERHEAD_BYTES;
     }
 
     /** Normalizes a hex color string to uppercase {@code #RRGGBB}, or returns {@code fallback} when invalid. */
@@ -257,24 +321,57 @@ final class ProtectedExportVisibleWatermark {
             final String text,
             final int rgb,
             final int targetAlpha) {
-        final boolean[] forbidden =
-                buildForbiddenMask(pixels, width, height, pageMeshes, uvBegins, idxBegins, idxCounts, uvs, indices);
-        final byte[] distSq = Moc3UvMaskUtils.cappedSquaredDistanceTransform(forbidden, width, height, SAFE_MARGIN_SQ);
+        return applyToPagePixels(
+                pixels,
+                width,
+                height,
+                pageMeshes,
+                uvBegins,
+                idxBegins,
+                idxCounts,
+                uvs,
+                indices,
+                text,
+                rgb,
+                targetAlpha,
+                new PageWorkspace(),
+                new StampCache(text));
+    }
+
+    static int applyToPagePixels(
+            final int[] pixels,
+            final int width,
+            final int height,
+            final List<Integer> pageMeshes,
+            final int[] uvBegins,
+            final int[] idxBegins,
+            final int[] idxCounts,
+            final float[] uvs,
+            final int[] indices,
+            final String text,
+            final int rgb,
+            final int targetAlpha,
+            final PageWorkspace workspace,
+            final StampCache stampCache) {
+        final boolean[] forbidden = buildForbiddenMask(
+                pixels, width, height, pageMeshes, uvBegins, idxBegins, idxCounts, uvs, indices, workspace);
+        final byte[] distSq = Moc3UvMaskUtils.cappedSquaredDistanceTransform(
+                forbidden, width, height, SAFE_MARGIN_SQ, workspace.distanceTransform);
 
         final int coarseW = width / COARSE_CELL_PX;
         final int coarseH = height / COARSE_CELL_PX;
         if (coarseW <= 0 || coarseH <= 0) {
             return 0;
         }
-        final byte[] occupied = buildCoarseOccupancy(distSq, width, height, coarseW, coarseH);
+        final byte[] occupied = buildCoarseOccupancy(distSq, width, height, coarseW, coarseH, workspace);
         final List<Integer> fontTiers = computeFontTiers(Math.min(width, height));
 
         int placedCount = 0;
         for (int fontSize : fontTiers) {
-            if (placedCount >= PLACEMENT_CAP_PER_PAGE) {
+            if (placedCount >= PLACEMENT_CAP_PER_PAGE || Thread.currentThread().isInterrupted()) {
                 break;
             }
-            final TextStamp horizontal = renderStamp(text, fontSize, false);
+            final TextStamp horizontal = stampCache.get(fontSize, false);
             if (horizontal != null) {
                 placedCount += fillOrientation(
                         pixels,
@@ -287,12 +384,13 @@ final class ProtectedExportVisibleWatermark {
                         horizontal,
                         rgb,
                         targetAlpha,
-                        placedCount);
+                        placedCount,
+                        workspace);
             }
-            if (placedCount >= PLACEMENT_CAP_PER_PAGE) {
+            if (placedCount >= PLACEMENT_CAP_PER_PAGE || Thread.currentThread().isInterrupted()) {
                 break;
             }
-            final TextStamp vertical = renderStamp(text, fontSize, true);
+            final TextStamp vertical = stampCache.get(fontSize, true);
             if (vertical != null) {
                 placedCount += fillOrientation(
                         pixels,
@@ -305,7 +403,8 @@ final class ProtectedExportVisibleWatermark {
                         vertical,
                         rgb,
                         targetAlpha,
-                        placedCount);
+                        placedCount,
+                        workspace);
             }
         }
         return placedCount;
@@ -320,12 +419,12 @@ final class ProtectedExportVisibleWatermark {
             final int[] idxBegins,
             final int[] idxCounts,
             final float[] uvs,
-            final int[] indices) {
-        final boolean[] forbidden = new boolean[width * height];
-        for (int i = 0; i < pixels.length; i++) {
-            if (((pixels[i] >>> ALPHA_SHIFT) & BYTE_MASK) > 0) {
-                forbidden[i] = true;
-            }
+            final int[] indices,
+            final PageWorkspace workspace) {
+        final int pixelCount = width * height;
+        final boolean[] forbidden = workspace.ensureForbidden(pixelCount);
+        for (int i = 0; i < pixelCount; i++) {
+            forbidden[i] = ((pixels[i] >>> ALPHA_SHIFT) & BYTE_MASK) > 0;
         }
         for (int meshIndex : pageMeshes) {
             Moc3UvMaskUtils.rasterizeMeshTriangles(
@@ -346,8 +445,13 @@ final class ProtectedExportVisibleWatermark {
     }
 
     private static byte[] buildCoarseOccupancy(
-            final byte[] distSq, final int width, final int height, final int coarseW, final int coarseH) {
-        final byte[] occupied = new byte[coarseW * coarseH];
+            final byte[] distSq,
+            final int width,
+            final int height,
+            final int coarseW,
+            final int coarseH,
+            final PageWorkspace workspace) {
+        final byte[] occupied = workspace.ensureOccupied(coarseW * coarseH);
         for (int cy = 0; cy < coarseH; cy++) {
             final int py0 = cy * COARSE_CELL_PX;
             final int py1 = py0 + COARSE_CELL_PX;
@@ -399,7 +503,8 @@ final class ProtectedExportVisibleWatermark {
             final TextStamp stamp,
             final int rgb,
             final int targetAlpha,
-            final int existingPlacements) {
+            final int existingPlacements,
+            final PageWorkspace workspace) {
         final int padX = Math.max(MIN_PAD_X_PX, stamp.fontSize / PAD_X_FONT_DIVISOR);
         final int padY = Math.max(MIN_PAD_Y_PX, stamp.fontSize / PAD_Y_FONT_DIVISOR);
         final int boxPxW = stamp.width + (stamp.vertical ? padY : padX);
@@ -412,7 +517,7 @@ final class ProtectedExportVisibleWatermark {
 
         // Build one summed-area table per pass so blocked regions reject in O(1).
         final int stride = coarseW + 1;
-        final int[] prefix = buildPrefixSum(occupied, coarseW, coarseH);
+        final int[] prefix = buildPrefixSum(occupied, coarseW, coarseH, workspace);
 
         int placed = 0;
         final int maxCy = coarseH - boxCellsH;
@@ -443,13 +548,16 @@ final class ProtectedExportVisibleWatermark {
         return placed;
     }
 
-    private static int[] buildPrefixSum(final byte[] occupied, final int coarseW, final int coarseH) {
+    private static int[] buildPrefixSum(
+            final byte[] occupied, final int coarseW, final int coarseH, final PageWorkspace workspace) {
         final int stride = coarseW + 1;
-        final int[] prefix = new int[stride * (coarseH + 1)];
+        final int[] prefix = workspace.ensurePrefix(stride * (coarseH + 1));
+        Arrays.fill(prefix, 0, stride, 0);
         for (int y = 0; y < coarseH; y++) {
             final int occRow = y * coarseW;
             final int prevRow = y * stride;
             final int currRow = (y + 1) * stride;
+            prefix[currRow] = 0;
             int rowSum = 0;
             for (int x = 0; x < coarseW; x++) {
                 rowSum += occupied[occRow + x];
@@ -619,4 +727,64 @@ final class ProtectedExportVisibleWatermark {
     }
 
     private record TextStamp(int width, int height, int fontSize, boolean vertical, byte[] alpha) {}
+
+    /** Batch-scoped cache avoiding duplicate Java2D font rasterization across concurrent pages. */
+    static final class StampCache {
+        private final String text;
+        private final Map<Long, TextStamp> stamps = new HashMap<>();
+
+        StampCache(final String text) {
+            this.text = text;
+        }
+
+        synchronized TextStamp get(final int fontSize, final boolean vertical) {
+            final long key = (((long) fontSize) << 1) | (vertical ? 1L : 0L);
+            if (stamps.containsKey(key)) {
+                return stamps.get(key);
+            }
+            final TextStamp rendered = renderStamp(text, fontSize, vertical);
+            stamps.put(key, rendered);
+            return rendered;
+        }
+    }
+
+    /** Reusable per-worker buffers for full-page forbidden masks, distance transforms, and prefix sums. */
+    static final class PageWorkspace {
+        private static final boolean[] EMPTY_BOOLEANS = new boolean[0];
+        private static final byte[] EMPTY_BYTES = new byte[0];
+        private static final int[] EMPTY_INTS = new int[0];
+
+        boolean[] forbidden = EMPTY_BOOLEANS;
+        final Moc3UvMaskUtils.DistanceTransformWorkspace distanceTransform =
+                new Moc3UvMaskUtils.DistanceTransformWorkspace();
+        byte[] occupied = EMPTY_BYTES;
+        int[] prefix = EMPTY_INTS;
+        private int forbiddenAllocations;
+
+        boolean[] ensureForbidden(final int pixelCount) {
+            if (forbidden.length < pixelCount) {
+                forbidden = new boolean[pixelCount];
+                forbiddenAllocations++;
+            }
+            return forbidden;
+        }
+
+        byte[] ensureOccupied(final int cellCount) {
+            if (occupied.length < cellCount) {
+                occupied = new byte[cellCount];
+            }
+            return occupied;
+        }
+
+        int[] ensurePrefix(final int prefixSize) {
+            if (prefix.length < prefixSize) {
+                prefix = new int[prefixSize];
+            }
+            return prefix;
+        }
+
+        int forbiddenAllocations() {
+            return forbiddenAllocations;
+        }
+    }
 }
