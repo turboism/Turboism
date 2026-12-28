@@ -69,8 +69,16 @@ final class GatewayCallbackLifecycle {
 
     CallCallbackContext pushContext(final CallCallbackContext context) {
         final CallCallbackContext previous = activeCallCallbackContext.get();
-        activeCallCallbackContext.set(context);
+        if (context == null) {
+            activeCallCallbackContext.remove();
+        } else {
+            activeCallCallbackContext.set(context);
+        }
         return previous;
+    }
+
+    void clearContext() {
+        activeCallCallbackContext.remove();
     }
 
     void restoreContext(final CallCallbackContext previous) {
@@ -82,20 +90,31 @@ final class GatewayCallbackLifecycle {
     }
 
     <T> T withCallCallbackContext(final CallCallbackContext context, final Callable<T> action) throws Exception {
-        if (context == null) {
+        final CallCallbackContext previous = activeCallCallbackContext.get();
+        if (previous == context) {
             return action.call();
         }
-        final CallCallbackContext previous = activeCallCallbackContext.get();
-        activeCallCallbackContext.set(context);
+        if (context == null) {
+            activeCallCallbackContext.remove();
+        } else {
+            activeCallCallbackContext.set(context);
+        }
         try {
             return action.call();
         } finally {
-            if (previous == null) {
-                activeCallCallbackContext.remove();
-            } else {
-                activeCallCallbackContext.set(previous);
-            }
+            restoreContext(previous);
         }
+    }
+
+    record CallExecutionContext(HandleCapabilityScope capabilityScope, CallCallbackContext callbackContext) {}
+
+    <T> T withExecutionContext(final CallExecutionContext executionContext, final Callable<T> action) throws Exception {
+        if (executionContext == null) {
+            return action.call();
+        }
+        return withCallCallbackContext(
+                executionContext.callbackContext(),
+                () -> session.withCapabilityScope(executionContext.capabilityScope(), action));
     }
 
     Object createCallbackProxy(
@@ -239,7 +258,7 @@ final class GatewayCallbackLifecycle {
         return found == null ? List.of() : List.copyOf(found);
     }
 
-    private static LinkedHashSet<Integer> collectWireCallbackIds(final Object wireValue, LinkedHashSet<Integer> out) {
+    static LinkedHashSet<Integer> collectWireCallbackIds(final Object wireValue, LinkedHashSet<Integer> out) {
         if (wireValue instanceof Map<?, ?> map) {
             if (map.get("$cb") instanceof Number cbNum) {
                 if (out == null) {
@@ -359,7 +378,11 @@ final class GatewayCallbackLifecycle {
             return lazyCallbackIds != null ? lazyCallbackIds.resolve() : List.of();
         }
 
-        void registerOutputStream(final GatewayCallbackOutputStream stream) {
+        synchronized boolean isTrackedByRegistration() {
+            return trackedByRegistration;
+        }
+
+        synchronized void registerOutputStream(final GatewayCallbackOutputStream stream) {
             if (outputStreams == null) {
                 outputStreams = new ArrayList<>(1);
             }
@@ -367,23 +390,39 @@ final class GatewayCallbackLifecycle {
         }
 
         void flushOutputStreams() throws IOException {
-            if (outputStreams == null || outputStreams.isEmpty()) {
-                return;
+            final List<GatewayCallbackOutputStream> toFlush;
+            synchronized (this) {
+                if (outputStreams == null || outputStreams.isEmpty()) {
+                    return;
+                }
+                toFlush = outputStreams;
+                outputStreams = null;
             }
-            for (GatewayCallbackOutputStream stream : outputStreams) {
+            for (GatewayCallbackOutputStream stream : toFlush) {
                 stream.flushBufferedOnly();
             }
-            outputStreams.clear();
         }
 
         void registerCleanable(final ArmedCleanable cleanable) {
-            if (pendingCleanables == null) {
-                pendingCleanables = new ArrayList<>(2);
+            final boolean alreadyTracked;
+            synchronized (this) {
+                alreadyTracked = trackedByRegistration;
+                if (!alreadyTracked) {
+                    if (pendingCleanables == null) {
+                        pendingCleanables = new ArrayList<>(2);
+                    }
+                    pendingCleanables.add(cleanable);
+                }
             }
-            pendingCleanables.add(cleanable);
+            if (alreadyTracked) {
+                cleanable.disarm();
+            }
         }
 
-        void recordDeferredProxy(final Object proxy, final List<Integer> proxyCallbackIds) {
+        synchronized void recordDeferredProxy(final Object proxy, final List<Integer> proxyCallbackIds) {
+            if (trackedByRegistration) {
+                return;
+            }
             if (deferredProxies == null) {
                 deferredProxies = new ArrayList<>(2);
             }
@@ -392,36 +431,57 @@ final class GatewayCallbackLifecycle {
 
         void armDeferredCleanables(
                 final AtomicBoolean sessionClosed, final PythonSdkGatewaySession.CallbackSender callbackSender) {
-            if (deferredProxies == null || deferredProxies.isEmpty()) {
-                return;
+            final List<DeferredProxyRegistration> toArm;
+            synchronized (this) {
+                if (deferredProxies == null || deferredProxies.isEmpty()) {
+                    return;
+                }
+                toArm = List.copyOf(deferredProxies);
+                deferredProxies.clear();
             }
-            for (DeferredProxyRegistration registration : deferredProxies) {
+            for (DeferredProxyRegistration registration : toArm) {
                 final AtomicBoolean active = new AtomicBoolean(true);
                 CALLBACK_PROXY_CLEANER.register(
                         registration.proxy(),
                         new CallbackProxyCleanerAction(
                                 active, sessionClosed, callbackSender, registration.callbackIds()));
             }
-            deferredProxies.clear();
         }
 
         void markTrackedByRegistration() {
-            trackedByRegistration = true;
-            if (deferredProxies != null) {
-                deferredProxies.clear();
+            final List<ArmedCleanable> toDisarm;
+            synchronized (this) {
+                trackedByRegistration = true;
+                if (deferredProxies != null) {
+                    deferredProxies.clear();
+                }
+                if (pendingCleanables != null && !pendingCleanables.isEmpty()) {
+                    toDisarm = List.copyOf(pendingCleanables);
+                    pendingCleanables.clear();
+                } else {
+                    toDisarm = List.of();
+                }
             }
-            disarmPendingCleanables();
+            for (ArmedCleanable cleanable : toDisarm) {
+                cleanable.disarm();
+            }
         }
 
         void disarmPendingCleanables() {
-            if (deferredProxies != null) {
-                deferredProxies.clear();
-            }
-            if (pendingCleanables != null) {
-                for (ArmedCleanable cleanable : pendingCleanables) {
-                    cleanable.disarm();
+            final List<ArmedCleanable> toDisarm;
+            synchronized (this) {
+                if (deferredProxies != null) {
+                    deferredProxies.clear();
                 }
-                pendingCleanables.clear();
+                if (pendingCleanables != null && !pendingCleanables.isEmpty()) {
+                    toDisarm = List.copyOf(pendingCleanables);
+                    pendingCleanables.clear();
+                } else {
+                    toDisarm = List.of();
+                }
+            }
+            for (ArmedCleanable cleanable : toDisarm) {
+                cleanable.disarm();
             }
         }
     }
@@ -483,7 +543,7 @@ final class GatewayCallbackLifecycle {
             this.args = args;
         }
 
-        List<Integer> resolve() {
+        synchronized List<Integer> resolve() {
             if (resolved == null) {
                 resolved = extractWireCallbackIds(args);
             }

@@ -657,6 +657,9 @@ final class GatewayWireCodec {
             }
             return out;
         }
+        if (javaValue instanceof GatewayTransactionBatchExecutor.BatchResultList batchResultList) {
+            return session.transactionBatchExecutor().encodeBatchResultList(batchResultList);
+        }
         if (javaValue instanceof PluginCustomEvent customEvent) {
             return GatewayHostPathAndCustomEventCodec.encodeCustomEvent(customEvent, reservedWireTags);
         }
