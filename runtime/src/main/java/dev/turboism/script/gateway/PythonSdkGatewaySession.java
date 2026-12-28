@@ -5,6 +5,7 @@ import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeEventContractCatalog;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.SdkBoundaryProxyHandle;
@@ -185,12 +186,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final Set<String> RESERVED_WIRE_TAGS = Set.of(
             "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream",
             "$p");
-    private static final ClassValue<Boolean> ENUM_SERIALIZE_AS_HANDLE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> declaringClass) {
-            return computeSerializeEnumAsHandle(declaringClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Boolean> ENUM_SERIALIZE_AS_HANDLE =
+            ReflectCaches.perClass(PythonSdkGatewaySession::computeSerializeEnumAsHandle);
 
     private final String ownerId;
     private final PluginContext effectiveContext;
