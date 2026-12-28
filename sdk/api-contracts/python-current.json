@@ -34467,6 +34467,33 @@
           },
           "is_dataclass": true,
           "methods": {
+            "from_scene": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "base_name"
+                  },
+                  {
+                    "annotation": "set[RuntimeAnimationAssetKind] | list[RuntimeAnimationAssetKind]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kinds"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.AnimationScene",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene"
+                  }
+                ],
+                "return_annotation": "RuntimeAnimationExportSettings"
+              }
+            ],
             "motion_only": [
               {
                 "is_async": false,
@@ -34477,6 +34504,25 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "base_name"
+                  }
+                ],
+                "return_annotation": "RuntimeAnimationExportSettings"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "base_name"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.AnimationScene",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene"
                   }
                 ],
                 "return_annotation": "RuntimeAnimationExportSettings"
@@ -50405,6 +50451,52 @@
                 "params": [],
                 "return_annotation": "list[AnimationScene]"
               }
+            ],
+            "set_smooth_curve_legacy_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "smooth_curve_legacy_mode"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_target_version": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationTargetVersion",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_version"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "smooth_curve_legacy_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "target_version": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTargetVersion"
+              }
             ]
           }
         },
@@ -51608,6 +51700,33 @@
             ]
           }
         },
+        "AnimationFrameIndexType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ONE_INDEX": {
+              "annotation": "AnimationFrameIndexType",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationFrameIndexType",
+                "ONE_INDEX"
+              ]
+            },
+            "ZERO_INDEX": {
+              "annotation": "AnimationFrameIndexType",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationFrameIndexType",
+                "ZERO_INDEX"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "AnimationIntervalCapabilities": {
           "bases": [
             "SdkRecord"
@@ -52787,6 +52906,22 @@
                 "return_annotation": "AnimationTemplateApplyResult"
               }
             ],
+            "background": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Color"
+              }
+            ],
+            "bezier_restricted": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "capture_template": [
               {
                 "is_async": false,
@@ -52846,6 +52981,14 @@
                 "return_annotation": "int"
               }
             ],
+            "duration_lock": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "export_motion_file": [
               {
                 "is_async": false,
@@ -52854,12 +52997,36 @@
                 "return_annotation": "bool"
               }
             ],
+            "fade_in_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "fade_out_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
             "fix_aspect": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "bool"
+              }
+            ],
+            "frame_index_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationFrameIndexType"
               }
             ],
             "frames_per_second": [
@@ -53055,6 +53222,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_background": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "background"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_bezier_restricted": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "bezier_restricted"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_default_curve_type": [
               {
                 "is_async": false,
@@ -53100,6 +53297,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_duration_lock": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "duration_lock"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_export_motion_file": [
               {
                 "is_async": false,
@@ -53115,6 +53327,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_fade_in_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "fade_in_millis"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_fade_out_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "fade_out_millis"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_fix_aspect": [
               {
                 "is_async": false,
@@ -53125,6 +53367,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "fix_aspect"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_frame_index_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationFrameIndexType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame_index_type"
                   }
                 ],
                 "return_annotation": "None"
@@ -53301,6 +53558,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_target_version": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationTargetVersion",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_version"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_width": [
               {
                 "is_async": false,
@@ -53351,6 +53623,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str | None"
+              }
+            ],
+            "target_version": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTargetVersion"
               }
             ],
             "tracks": [
@@ -53485,6 +53765,60 @@
             }
           },
           "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTargetVersion": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "FOR_AE_PLUGIN": {
+              "annotation": "AnimationTargetVersion",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTargetVersion",
+                "FOR_AE_PLUGIN"
+              ]
+            },
+            "FOR_MOVIE": {
+              "annotation": "AnimationTargetVersion",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTargetVersion",
+                "FOR_MOVIE"
+              ]
+            },
+            "FOR_SDK": {
+              "annotation": "AnimationTargetVersion",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTargetVersion",
+                "FOR_SDK"
+              ]
+            },
+            "FOR_UNITY_SDK": {
+              "annotation": "AnimationTargetVersion",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTargetVersion",
+                "FOR_UNITY_SDK"
+              ]
+            },
+            "UNSELECTED": {
+              "annotation": "AnimationTargetVersion",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTargetVersion",
+                "UNSELECTED"
+              ]
+            }
+          },
+          "is_dataclass": false,
           "methods": {}
         },
         "AnimationTemplate": {
@@ -77836,6 +78170,7 @@
         "AnimationFormPoint",
         "AnimationFormScope",
         "AnimationFormState",
+        "AnimationFrameIndexType",
         "AnimationIntervalCapabilities",
         "AnimationKeyframe",
         "AnimationKeyframeBatchOperation",
@@ -77849,6 +78184,7 @@
         "AnimationResourceTree",
         "AnimationScene",
         "AnimationSceneTrackSettings",
+        "AnimationTargetVersion",
         "AnimationTemplate",
         "AnimationTemplateApplyResult",
         "AnimationTemplateRow",
