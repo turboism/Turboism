@@ -63,7 +63,7 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        final Registration previous;
+        final Registration toClose;
         synchronized (this) {
             if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
                 throw new IllegalStateException("Mirror relation coordinator already belongs to another broker.");
@@ -79,13 +79,13 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
             final Registration next = value.subscribeInternal(
                     owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
             if (closed.get()) {
-                next.close();
-                return;
+                toClose = next;
+            } else {
+                toClose = projectFileSubscription.getAndSet(next);
             }
-            previous = projectFileSubscription.getAndSet(next);
         }
-        if (previous != null) {
-            previous.close();
+        if (toClose != null) {
+            toClose.close();
         }
     }
 
@@ -396,35 +396,39 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (addedRules.isEmpty()) {
             return;
         }
-        final Map<String, OwnedRelation> map = relationsByModel.get(modelGuid);
-        if (map == null) {
-            return;
+        final MirrorRelationListener listener;
+        final List<MirrorParameterRule> finalized;
+        synchronized (mutationLock) {
+            if (closed.get()) {
+                return;
+            }
+            final Map<String, OwnedRelation> map = relationsByModel.get(modelGuid);
+            if (map == null) {
+                return;
+            }
+            final OwnedRelation current = map.get(relationId);
+            if (current == null) {
+                return;
+            }
+            final Map<String, MirrorParameterRule> merged = new LinkedHashMap<>();
+            for (final MirrorParameterRule existing : current.definition().parameterRules()) {
+                merged.put(existing.sourceParameterId(), existing);
+            }
+            for (final MirrorParameterRule added : addedRules) {
+                merged.putIfAbsent(added.sourceParameterId(), added);
+            }
+            finalized = List.copyOf(merged.values());
+            final MirrorRelationDefinition updated = current.definition().withParameterRules(finalized);
+            final OwnedRelation updatedOwned = new OwnedRelation(
+                    current.pluginId(), updated, current.listener(), current.registrationToken(), current.onRetired());
+            if (!map.replace(relationId, current, updatedOwned)) {
+                return;
+            }
+            listener = current.listener();
         }
-        final OwnedRelation current = map.get(relationId);
-        if (current == null) {
-            return;
-        }
-        final Map<String, MirrorParameterRule> merged = new LinkedHashMap<>();
-        for (final MirrorParameterRule existing : current.definition().parameterRules()) {
-            merged.put(existing.sourceParameterId(), existing);
-        }
-        for (final MirrorParameterRule added : addedRules) {
-            merged.putIfAbsent(added.sourceParameterId(), added);
-        }
-        final List<MirrorParameterRule> finalized = List.copyOf(merged.values());
-        final MirrorRelationDefinition updated = current.definition().withParameterRules(finalized);
-        map.replace(
-                relationId,
-                current,
-                new OwnedRelation(
-                        current.pluginId(),
-                        updated,
-                        current.listener(),
-                        current.registrationToken(),
-                        current.onRetired()));
-        if (current.listener() != null) {
+        if (listener != null) {
             try {
-                current.listener().onParametersAutoMapped(relationId, finalized);
+                listener.onParametersAutoMapped(relationId, finalized);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
             }
@@ -462,7 +466,7 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
 
     /** Notifies the owning relation listener of a blocked simultaneous edit with per-relation debouncing. */
     void notifySimultaneousEditBlocked(final MirrorConflictEvent event) {
-        final String key = event.modelGuid() + ':' + event.relationId();
+        final String key = conflictDebounceKey(event.modelGuid(), event.relationId());
         final long now = System.currentTimeMillis();
         final Long previous = lastConflictNotifyMs.get(key);
         if (previous != null && now - previous < CONFLICT_DEBOUNCE_MILLIS) {
@@ -555,13 +559,20 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
             }
             recomputeRelationFlags();
         }
+        for (final OwnedRelation owned : retired) {
+            lastConflictNotifyMs.remove(conflictDebounceKey(
+                    owned.definition().modelGuid(), owned.definition().relationId()));
+        }
         retireAll(retired);
     }
 
     @Override
     public void close() {
-        closed.set(true);
-        final Registration subscription = projectFileSubscription.getAndSet(null);
+        final Registration subscription;
+        synchronized (this) {
+            closed.set(true);
+            subscription = projectFileSubscription.getAndSet(null);
+        }
         if (subscription != null) {
             subscription.close();
         }
@@ -577,6 +588,10 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         }
         lastConflictNotifyMs.clear();
         retireAll(retired);
+    }
+
+    private static String conflictDebounceKey(final String modelGuid, final String relationId) {
+        return modelGuid + ':' + relationId;
     }
 
     private static void retireAll(final Collection<OwnedRelation> retired) {
