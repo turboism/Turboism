@@ -342,8 +342,8 @@ public final class NativeHistoryOperations {
 
     /**
      * Preserves a single-subject morph-keyform creation operation when a {@code GroupUndo} pairs
-     * the form-list {@code ADD} leaf with companion {@code BLEND_SHAPE_BINDING} {@code SET}
-     * updates (such as {@code targetSet.createUndo(label)} from {@code EditorArtMeshMorphUndo}).
+     * the form-list {@code ADD} leaf with companion {@code BLEND_SHAPE_BINDING} {@code ADD} or
+     * {@code MORPH_TARGET} {@code ADD}/{@code SET baseParameterMap} leaves.
      */
     private static Optional<CubismOperation> preserveSingleSubjectMorphCreation(
             final List<HistoryEntryDetail> leaves, final List<CubismOperation> leafOperations) {

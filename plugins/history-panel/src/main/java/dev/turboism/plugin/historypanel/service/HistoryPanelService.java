@@ -564,8 +564,7 @@ public final class HistoryPanelService {
                 || (change.operation() != HistoryChange.Operation.MOVE
                         && ((change.context().kind() == HistoryEditContext.Kind.UNKNOWN
                                         && detail.group().isEmpty())
-                                || (change.context().kind() == HistoryEditContext.Kind.KEYFORM
-                                        && change.context().coordinates().isEmpty())))) {
+                                || isIncompleteKeyformContext(change.context())))) {
             return Optional.empty();
         }
         final HistoryTarget target = detail.targets().get(0);
@@ -1078,8 +1077,7 @@ public final class HistoryPanelService {
         if (change.operation() != HistoryChange.Operation.MOVE
                 && ((change.context().kind() == HistoryEditContext.Kind.UNKNOWN
                                 && detail.group().isEmpty())
-                        || (change.context().kind() == HistoryEditContext.Kind.KEYFORM
-                                && change.context().coordinates().isEmpty()))) {
+                        || isIncompleteKeyformContext(change.context()))) {
             return Optional.empty();
         }
         if (isVertexMoveChange(change, detail.targets())) {
@@ -1089,6 +1087,12 @@ public final class HistoryPanelService {
             return Optional.of(localization.text(CONTROL_POINT_EDIT_KEY));
         }
         return detailed ? richAction(change) : conciseRichAction(change);
+    }
+
+    private static boolean isIncompleteKeyformContext(final HistoryEditContext context) {
+        return (context.kind() == HistoryEditContext.Kind.KEYFORM
+                        || context.kind() == HistoryEditContext.Kind.MORPH_KEYFORM)
+                && context.coordinates().isEmpty();
     }
 
     private static boolean isVertexMoveChange(final HistoryChange change, final List<HistoryTarget> targets) {

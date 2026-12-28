@@ -3147,6 +3147,70 @@ class HistoryPanelServiceTest {
         assertEquals(Optional.empty(), HistoryPanelService.decodeToggleEntryId("other.id"));
     }
 
+    @Test
+    void partialMorphKeyformWithoutCoordinatesFallsBackWhileFullMorphKeyformRendersContext() {
+        final HistoryTarget namedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("Face"));
+        final HistoryEditContext incompleteMorph =
+                new HistoryEditContext(HistoryEditContext.Kind.MORPH_KEYFORM, Optional.of("morph-empty"), List.of());
+        final HistoryEditContext completeMorph = new HistoryEditContext(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                Optional.of("morph-1"),
+                List.of(new HistoryParameterCoordinate(
+                        new HistoryTarget("PARAMETER", Optional.of("ParamBlend"), Optional.of("Blend")), "1.0")));
+
+        final HistoryEntry partialEntry = new HistoryEntry(
+                0,
+                "Partial morph edit",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("morph-partial")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Partial morph edit",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(namedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of("1.0"),
+                                Optional.of("0.5"),
+                                incompleteMorph)),
+                        Optional.empty(),
+                        Optional.of("history.keyform-coordinates-incomplete")));
+        final HistoryEntry fullEntry = new HistoryEntry(
+                1,
+                "Full morph edit",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("morph-full")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Full morph edit",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(namedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of("1.0"),
+                                Optional.of("0.5"),
+                                completeMorph)),
+                        Optional.empty(),
+                        Optional.empty()));
+
+        final PanelView view = render(available(1, 2, 2, List.of(partialEntry, fullEntry), true, false));
+        final List<PanelView.Toggle> rows = toggles(view);
+        assertEquals(2, rows.size());
+        assertTrue(
+                rows.get(0).label().contains("history.entry.fallback.keyform-coordinates-incomplete"),
+                rows.get(0).label());
+        assertFalse(rows.get(0).label().contains("1.0"), rows.get(0).label());
+        assertTrue(rows.get(1).label().contains("Blend=1.0"), rows.get(1).label());
+    }
+
     private static List<PanelView.Toggle> toggles(final PanelView view) {
         final List<PanelView.Toggle> result = new ArrayList<>();
         collectToggles(view, result);
