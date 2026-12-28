@@ -43,6 +43,7 @@ public final class PluginClassReferences {
      * @param bytes the class file bytes, which are not parsed here
      * @param forbiddenDottedRoots {@code dev.turboism} segments a dotted payload may not name
      * @param allowedRoots {@code dev/turboism} segments a binary reference may name
+     * @return violation messages in needle-occurrence order
      */
     public static List<String> scan(
             String relativePath, byte[] bytes, Set<String> forbiddenDottedRoots, Set<String> allowedRoots) {
@@ -72,10 +73,13 @@ public final class PluginClassReferences {
     }
 
     /**
-     * True for the bytes a binary class name may contain beyond a package separator.
+     * Returns {@code true} for the bytes a binary class name may contain beyond a package separator.
      *
      * <p>Shared with the persistence-kernel and admission-policy bytecode scans, which read a
      * {@code dev/turboism/<segment>} reference the same way.
+     *
+     * @param value single raw byte from a class file
+     * @return {@code true} if {@code value} is an ASCII letter, digit, {@code _}, or {@code $}
      */
     public static boolean isBinaryNameByte(byte value) {
         return (value >= 'a' && value <= 'z')
@@ -86,10 +90,15 @@ public final class PluginClassReferences {
     }
 
     /**
-     * The first index at or after {@code from} where {@code needle} occurs, or {@code -1}.
+     * Returns the first index at or after {@code from} where {@code needle} occurs, or {@code -1}.
      *
      * <p>Shared with the persistence-kernel and admission-policy bytecode scans: their needles are
      * ASCII prefixes, and a class file is not a text format, so this stays a raw byte search.
+     *
+     * @param haystack raw bytes to search
+     * @param needle byte sequence to locate
+     * @param from non-negative starting offset in {@code haystack}
+     * @return first matching byte index at or after {@code from}, or {@code -1} if absent
      */
     public static int indexOfNeedle(byte[] haystack, byte[] needle, int from) {
         if (haystack.length < needle.length) {

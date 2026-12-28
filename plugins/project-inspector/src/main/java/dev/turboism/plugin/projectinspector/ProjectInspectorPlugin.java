@@ -48,6 +48,7 @@ public final class ProjectInspectorPlugin implements TurboismPlugin {
     private boolean enabled;
     private long generation;
 
+    /** Creates the project inspector plugin using the default Swing UI access implementation. */
     public ProjectInspectorPlugin() {
         this(new SwingUiAccess());
     }

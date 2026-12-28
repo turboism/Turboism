@@ -4264,6 +4264,23 @@ class EventBefore(SdkRecord, Event):
         )
         self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
 
+        # 6b. Drifting direct-write RES envelope key in Java MessagePackCodec.java
+        codec_src = (
+            ROOT / "runtime/src/main/java/dev/turboism/script/msgpack/MessagePackCodec.java"
+        ).read_text(encoding="utf-8")
+        mutated_codec = codec_src.replace(
+            'preencodeFixStr("relCbs")', 'preencodeFixStr("relCallbacks")'
+        )
+        v = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+            codec_source=mutated_codec,
+        )
+        self.assertIn("BRIDGE_ENVELOPE_FIELDS_MISMATCH", {item.code for item in v})
+        self.assertIn("BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH", {item.code for item in v})
+
         # 7. Drifting a snake_case exception field in Java PythonSdkGatewaySession.java
         mutated_java_exc = gateway_src.replace(
             'fields.put("committed_reference", toWire(ex.committedReference()));',
