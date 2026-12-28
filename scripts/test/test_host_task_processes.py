@@ -3,12 +3,12 @@
 
 import importlib.util
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 FILE = Path(__file__).resolve().parents[1] / "preview/host-task-processes.py"
@@ -146,15 +146,23 @@ class TaskProcesses(unittest.TestCase):
                 self.process(pid, uid=os.getuid())
                 original = Path.read_bytes
 
-                def denied(path):
-                    if path == directory / "environ":
-                        fields = [next_state, "1"] + ["0"] * 17 + [str(next_start)]
-                        (directory / "stat").write_text("10 (test process) " + " ".join(fields))
-                        (directory / "status").write_text(
-                            f"Uid:\t{next_uid}\t{next_uid}\t{next_uid}\t{next_uid}\n"
+                def denied(
+                    path,
+                    *,
+                    _directory=directory,
+                    _next_state=next_state,
+                    _next_start=next_start,
+                    _next_uid=next_uid,
+                    _original=original,
+                ):
+                    if path == _directory / "environ":
+                        fields = [_next_state, "1"] + ["0"] * 17 + [str(_next_start)]
+                        (_directory / "stat").write_text("10 (test process) " + " ".join(fields))
+                        (_directory / "status").write_text(
+                            f"Uid:\t{_next_uid}\t{_next_uid}\t{_next_uid}\t{_next_uid}\n"
                         )
                         raise PermissionError(13, "denied")
-                    return original(path)
+                    return _original(path)
 
                 with (
                     mock.patch.object(Path, "read_bytes", denied),

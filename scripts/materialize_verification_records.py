@@ -19,8 +19,8 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import re
 import os
+import re
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path

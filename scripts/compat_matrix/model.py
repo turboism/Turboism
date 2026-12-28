@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 from turboism_dev.versions import cubism_version_key
 
@@ -27,7 +27,6 @@ from .extract import (
     index_official_timeline,
     load_campaign,
     load_capabilities,
-    load_target_classes,
     load_commands,
     load_contract_gates,
     load_monotonicity_exceptions,
@@ -36,8 +35,9 @@ from .extract import (
     load_reviewed_versions,
     load_runtime_gates,
     load_sdk_boundary_capabilities,
-    load_version_boundaries,
+    load_target_classes,
     load_verified_selector_versions,
+    load_version_boundaries,
     parse_sdk_annotations,
     task_base,
 )

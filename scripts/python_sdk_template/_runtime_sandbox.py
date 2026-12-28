@@ -251,11 +251,12 @@ def _apply_linux_landlock(
         if abi >= 4:
             handled_net = _LANDLOCK_ACCESS_NET_BIND_TCP | _LANDLOCK_ACCESS_NET_CONNECT_TCP
         else:
-            sys.__stderr__.write(
-                f"[turboism-python] SECURITY WARNING: Linux Landlock ABI v{abi} < v4 does not restrict TCP "
-                "connections; relying on PEP 578 audit hook for network isolation.\n"
-            )
-            sys.__stderr__.flush()
+            if sys.__stderr__ is not None:
+                sys.__stderr__.write(
+                    f"[turboism-python] SECURITY WARNING: Linux Landlock ABI v{abi} < v4 does not restrict TCP "
+                    "connections; relying on PEP 578 audit hook for network isolation.\n"
+                )
+                sys.__stderr__.flush()
 
     ruleset_attr = _LandlockRulesetAttr(
         handled_access_fs=handled_fs, handled_access_net=handled_net
@@ -428,10 +429,11 @@ def _install_runtime_sandbox(
                 else:
                     os_confined = True
             except (OSError, AttributeError, RuntimeError) as exc:
-                sys.__stderr__.write(
-                    f"[turboism-python] Linux Landlock confinement failed: {exc}\n"
-                )
-                sys.__stderr__.flush()
+                if sys.__stderr__ is not None:
+                    sys.__stderr__.write(
+                        f"[turboism-python] Linux Landlock confinement failed: {exc}\n"
+                    )
+                    sys.__stderr__.flush()
                 if fail_closed:
                     raise RuntimeError(
                         f"Linux Landlock confinement failed under fail-closed policy: {exc}"
@@ -825,6 +827,6 @@ def _install_runtime_sandbox(
     for _native_mod_name in (os.name, "posix", "nt"):
         _native_os_mod = sys.modules.get(_native_mod_name)
         if _native_os_mod is not None and hasattr(_native_os_mod, "open"):
-            _native_os_mod.open = _guarded_os_open
+            _native_os_mod.open = _guarded_os_open  # type: ignore[attr-defined]
     sys.addaudithook(_turboism_audit_hook)
     return (os_confined, active_backend)

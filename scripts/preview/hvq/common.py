@@ -12,11 +12,12 @@ import contextlib
 import hashlib
 import json
 import os
-from pathlib import Path
 import sqlite3
 import stat
-from typing import Any, Iterator
 import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
 from hvq.hostos import HostOs
 
@@ -248,7 +249,7 @@ class FileLock:
         self.path = path
         self.fd: int | None = None
 
-    def acquire(self) -> "FileLock":
+    def acquire(self) -> FileLock:
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != _current_uid():
@@ -268,7 +269,7 @@ class FileLock:
             os.close(self.fd)
             self.fd = None
 
-    def __enter__(self) -> "FileLock":
+    def __enter__(self) -> FileLock:
         return self.acquire()
 
     def __exit__(self, *_: Any) -> None:

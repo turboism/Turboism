@@ -9,9 +9,11 @@ import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Structural mapping from an exactly decoded native history entry to a semantic operation.
@@ -203,12 +205,56 @@ public final class NativeHistoryOperations {
         if (matchesPair(current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_ALIAS_PROPERTIES)) {
             return CubismOperation.UPDATE_ALIAS_PROPERTIES;
         }
+        if (PARAMETER_DEFINITION_FAMILY.contains(current) && PARAMETER_DEFINITION_FAMILY.contains(next)) {
+            return CubismOperation.UPDATE_PARAMETER_DEFINITION;
+        }
+        if (PARAMETER_GROUP_FAMILY.contains(current) && PARAMETER_GROUP_FAMILY.contains(next)) {
+            return CubismOperation.MANAGE_PARAMETER_GROUPS;
+        }
+        if (DEFORM_PATH_FAMILY.contains(current) && DEFORM_PATH_FAMILY.contains(next)) {
+            return CubismOperation.UPDATE_DEFORM_PATH;
+        }
+        if ((DEFORM_PATH_FAMILY.contains(current) && next == CubismOperation.UPDATE_DEFORMER_PROPERTIES)
+                || (current == CubismOperation.UPDATE_DEFORMER_PROPERTIES && DEFORM_PATH_FAMILY.contains(next))) {
+            return CubismOperation.UPDATE_DEFORMER_PROPERTIES;
+        }
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.CREATE_ANIMATION_PARAMETER_BOOKMARK,
+                CubismOperation.UPDATE_ANIMATION_SCENE)) {
+            return CubismOperation.UPDATE_ANIMATION_SCENE;
+        }
+        if (MORPH_KEYFORM_FAMILY.contains(current) && MORPH_KEYFORM_FAMILY.contains(next)) {
+            return CubismOperation.UPDATE_BLEND_SHAPE_BINDING;
+        }
         if ((current == CubismOperation.UPDATE_MODEL_TEXTURES && next == CubismOperation.BIND_MODEL_IMAGE)
                 || (current == CubismOperation.BIND_MODEL_IMAGE && next == CubismOperation.UPDATE_MODEL_TEXTURES)) {
             return CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT;
         }
         return null;
     }
+
+    private static final Set<CubismOperation> PARAMETER_DEFINITION_FAMILY = EnumSet.of(
+            CubismOperation.UPDATE_PARAMETER_DEFINITION,
+            CubismOperation.SET_PARAMETER_DESCRIPTION,
+            CubismOperation.SET_PARAMETER_DECIMAL_PLACES,
+            CubismOperation.COMBINE_PARAMETER,
+            CubismOperation.UNCOMBINE_PARAMETER);
+
+    private static final Set<CubismOperation> PARAMETER_GROUP_FAMILY = EnumSet.of(
+            CubismOperation.MANAGE_PARAMETER_GROUPS,
+            CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION,
+            CubismOperation.RENAME_PARAMETER_GROUP);
+
+    private static final Set<CubismOperation> DEFORM_PATH_FAMILY = EnumSet.of(
+            CubismOperation.CREATE_DEFORM_PATH, CubismOperation.UPDATE_DEFORM_PATH, CubismOperation.DELETE_DEFORM_PATH);
+
+    private static final Set<CubismOperation> MORPH_KEYFORM_FAMILY = EnumSet.of(
+            CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+            CubismOperation.CREATE_DRAWABLE_MORPH_KEYFORM,
+            CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+            CubismOperation.CREATE_ROTATION_MORPH_KEYFORM);
 
     private static boolean matchesPair(
             final CubismOperation left,

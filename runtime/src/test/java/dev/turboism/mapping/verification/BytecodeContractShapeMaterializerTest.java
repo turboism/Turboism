@@ -101,9 +101,11 @@ final class BytecodeContractShapeMaterializerTest {
             }
         };
 
-        // First run materializes expectedShape and merges 5.0.00..5.0.01 into a single range override
+        // First run materializes expectedShapeSha256 into runtime contract and full expectedShape
+        // into test shape fixtures, merging 5.0.00..5.0.01 into a single range override.
+        final Path shapesDir = tempDir.resolve("shapes");
         final var firstReport =
-                BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, inventories, resolver);
+                BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, shapesDir, inventories, resolver);
         assertEquals(1, firstReport.contractsProcessed());
         assertEquals(1, firstReport.contractsUpdated());
         assertEquals(1, firstReport.methodsMaterialized());
@@ -111,20 +113,27 @@ final class BytecodeContractShapeMaterializerTest {
         assertEquals(1, firstReport.methodsSkipped());
 
         final String materializedJson = Files.readString(contractFile, StandardCharsets.UTF_8);
+        assertFalse(
+                materializedJson.contains("\"expectedShape\""),
+                "Runtime contract must not retain raw expectedShape arrays");
+        assertTrue(
+                materializedJson.contains("\"expectedShapeSha256\""),
+                "Runtime contract must declare expectedShapeSha256");
+
+        final List<String> v1Shape = List.of("access:1", "op:4", "op:172");
+        final List<String> v2Shape = List.of("access:1", "op:5", "op:172");
+        final String v1Digest = BytecodeContractTable.digestShape(v1Shape);
+        final String v2Digest = BytecodeContractTable.digestShape(v2Shape);
+
         final BytecodeContractTable.BytecodeContract parsed =
                 BytecodeContractTable.parse(materializedJson, "shape-sample.json");
         final var compute = parsed.method("compute");
         assertTrue(compute.hasExpectedShape());
-        assertEquals(List.of("access:1", "op:5", "op:172"), compute.expectedShape());
-        assertEquals(
-                List.of("access:1", "op:4", "op:172"),
-                compute.forVersion("5.0.00", resolver).expectedShape());
-        assertEquals(
-                List.of("access:1", "op:4", "op:172"),
-                compute.forVersion("5.0.01", resolver).expectedShape());
-        assertEquals(
-                List.of("access:1", "op:5", "op:172"),
-                compute.forVersion("5.1.00", resolver).expectedShape());
+        assertTrue(compute.expectedShape().isEmpty());
+        assertEquals(v2Digest, compute.effectiveExpectedShapeSha256());
+        assertEquals(v1Digest, compute.forVersion("5.0.00", resolver).effectiveExpectedShapeSha256());
+        assertEquals(v1Digest, compute.forVersion("5.0.01", resolver).effectiveExpectedShapeSha256());
+        assertEquals(v2Digest, compute.forVersion("5.1.00", resolver).effectiveExpectedShapeSha256());
         // Existing referencedFields override on 5.0.00..5.0.01 must be preserved!
         assertEquals(
                 1, compute.forVersion("5.0.00", resolver).referencedFields().size());
@@ -132,17 +141,29 @@ final class BytecodeContractShapeMaterializerTest {
                 "legacy",
                 compute.forVersion("5.0.00", resolver).referencedFields().get(0).name());
 
+        // Test shape fixture must hold the full token arrays and matching range override
+        final Path fixtureFile = shapesDir.resolve("shape-sample.json");
+        assertTrue(Files.isRegularFile(fixtureFile), "Expected shape fixture file: " + fixtureFile);
+        final String fixtureJson = Files.readString(fixtureFile, StandardCharsets.UTF_8);
+        final BytecodeContractShapeFixtures.ContractShapeFixture fixture =
+                BytecodeContractShapeFixtures.load(fixtureFile);
+        assertEquals("shape-sample", fixture.contractId());
+        assertEquals(v1Shape, fixture.resolveExpectedShape("compute", "5.0.00"));
+        assertEquals(v1Shape, fixture.resolveExpectedShape("compute", "5.0.01"));
+        assertEquals(v2Shape, fixture.resolveExpectedShape("compute", "5.1.00"));
+
         // Verifier must pass on all 5 synthetic versions with zero missingExpectedShapeEntries
         final var verifyResult = BytecodeContractJarVerifier.verifyInventories(
-                inventories, List.of(contractFile), Set.of("shape-sample#wildcardSkipped"), resolver);
+                inventories, List.of(contractFile), shapesDir, Set.of("shape-sample#wildcardSkipped"), resolver);
         assertTrue(verifyResult.isSuccess(), verifyResult.formatFailureSummary());
         assertTrue(verifyResult.missingExpectedShapeEntries().isEmpty());
 
         // Second run must be completely idempotent (0 contracts updated)
         final var secondReport =
-                BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, inventories, resolver);
+                BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, shapesDir, inventories, resolver);
         assertEquals(0, secondReport.contractsUpdated());
         assertEquals(materializedJson, Files.readString(contractFile, StandardCharsets.UTF_8));
+        assertEquals(fixtureJson, Files.readString(fixtureFile, StandardCharsets.UTF_8));
         assertFalse(materializedJson.isBlank());
     }
 

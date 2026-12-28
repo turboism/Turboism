@@ -195,6 +195,7 @@ val generatePythonSdkBindings by
         dependsOn(":sdk:classes")
         inputs.files(
             rootProject.file("scripts/generate_python_sdk.py"),
+            fileTree(rootProject.file("scripts/python_sdk_gen")) { include("**/*.py") },
             rootProject.file("scripts/python-sdk-read-only-manifest.json"),
             rootProject.file("scripts/python-sdk-static-permission-manifest.json"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
@@ -202,6 +203,9 @@ val generatePythonSdkBindings by
             fileTree(sdkSourceDir) { include("**/*.java") },
             fileTree(rootProject.file("scripts/python_sdk_template")) { include("_runtime*.py") },
             rootProject.file("scripts/python_sdk_template/plugin_cli.py"),
+            fileTree(rootProject.file("scripts/python_sdk_template")) {
+                include("_plugin_cli_*.py")
+            },
             rootProject.file(
                 "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"
             ),
@@ -537,6 +541,11 @@ val hostTableArtifactTest by
             ) {
                 include("*.json")
             },
+            rootProject.fileTree(
+                "runtime/src/test/resources/dev/turboism/mapping/bytecode-contract-shapes"
+            ) {
+                include("*.json")
+            },
             rootProject.fileTree("runtime/src/main/resources/dev/turboism/mapping/host-bindings") {
                 include("*.json")
             },
@@ -608,6 +617,11 @@ val reviewedCubismArtifactTest by
             },
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts"
+            ) {
+                include("*.json")
+            },
+            rootProject.fileTree(
+                "runtime/src/test/resources/dev/turboism/mapping/bytecode-contract-shapes"
             ) {
                 include("*.json")
             },

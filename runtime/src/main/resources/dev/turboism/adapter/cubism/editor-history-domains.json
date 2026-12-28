@@ -771,7 +771,7 @@
     "targetType": "DEFORM_PATH",
     "property": "controller",
     "valueKind": "TEXT",
-    "operation": "UPDATE_DEFORMER_PROPERTIES"
+    "operation": "UPDATE_DEFORM_PATH"
   }, {
     "targetType": "BLEND_SHAPE_BINDING",
     "property": "binding",
@@ -802,6 +802,11 @@
     "property": "scene",
     "valueKind": "TEXT",
     "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "ANIMATION_SCENE",
+    "property": "parameterBookmark",
+    "valueKind": "TEXT",
+    "operation": "CREATE_ANIMATION_PARAMETER_BOOKMARK"
   }, {
     "targetType": "ANIMATION_TRACK",
     "property": "track",

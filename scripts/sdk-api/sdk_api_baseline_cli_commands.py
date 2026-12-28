@@ -10,9 +10,9 @@ import re
 from pathlib import Path
 
 from sdk_api_baseline import (
-    BaselineError,
     GENERATOR_VERSION,
     SCHEMA_VERSION,
+    BaselineError,
     canonical_dump,
     sha256_bytes,
 )

@@ -62,7 +62,7 @@ jobs:
       - name: Install pinned lint and architecture tools
         run: |
           python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
-          "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9'
+          "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9' 'mypy==2.4.1'
           printf '%s\n' "$RUNNER_TEMP/ci-tools-venv/bin" >> "$GITHUB_PATH"
           npm install --global '@ast-grep/cli@0.51.4'
 

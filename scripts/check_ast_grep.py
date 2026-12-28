@@ -18,9 +18,34 @@ if _SCRIPTS_DIR not in sys.path:
 from turboism_dev.plugin_sources import iter_plugin_main_java_files
 
 AST_GREP_CONFIG = "tooling/ast-grep/sgconfig.yml"
+AST_GREP_RULES_DIR = "tooling/ast-grep/rules"
 IGNORE_ALLOWLIST_PATH = "tooling/ast-grep/ignore-allowlist.json"
+TIMER_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/timer-guardrail-allowlist.json"
 STRING_ALIAS_DISPATCH_RATCHET_PATH = "tooling/ast-grep/runtime-string-alias-dispatch-ratchet.json"
 RUNTIME_MAIN_JAVA_ROOT = "runtime/src/main/java"
+TIMER_RULE_IDS = frozenset(
+    {
+        "no-fixed-delay-polling",
+        "no-java-util-timer",
+        "no-repeating-swing-timer",
+        "no-self-rescheduling-timer",
+        "no-sleep-polling-loop",
+    }
+)
+REQUIRED_TIMER_RULE_FILES = (
+    "core/*/src/main/java/**/*.java",
+    "runtime/src/tooling/java/**/*.java",
+)
+# Files that trigger an AST timer rule (e.g. UiScheduler.runOnUiThreadLater) without matching
+# check_code_quality.py's regex FORBIDDEN_TIMER_PATTERN, so they exist only in ignore-allowlist.json.
+AST_ONLY_TIMER_ALLOWLIST_FILES = frozenset(
+    {
+        "sdk/src/main/java/dev/turboism/sdk/ui/ConditionalCanvasHint.java",
+    }
+)
+_YAML_TOP_LEVEL_KEY_RE = re.compile(r"^([A-Za-z0-9_-]+)\s*:(.*)$")
+_YAML_LIST_ITEM_RE = re.compile(r"^\s+-\s+(.*)$")
+_YAML_BLOCK_SCALAR_RE = re.compile(r"^[>|][+-]?\d*$")
 _STRING_ALIAS_OPS = (
     r"(?:invoke|invokeStatic|readField|writeField|readStaticField"
     r"|isInstance|isExactInstance|construct|newInstance)"
@@ -41,6 +66,7 @@ CORE_STATIC_JAVA_ROOTS = (
     "sdk/src/main/java",
     "bootstrap/src/main/java",
     "runtime/src/main/java",
+    "runtime/src/tooling/java",
 )
 
 
@@ -244,6 +270,12 @@ def check_ignore_ratchet(root: Path = ROOT) -> list[str]:
         rel_file, rule_id = key
         actual = observed.get(key, 0)
         expected = allowed.get(key, 0)
+        if expected > 0 and not (root / rel_file).is_file():
+            errors.append(
+                f"stale ast-grep-ignore allowlist entry points to missing file: "
+                f"{rel_file} [{rule_id}]; remove from {IGNORE_ALLOWLIST_PATH}"
+            )
+            continue
         if expected == 0:
             errors.append(
                 f"unregistered ast-grep-ignore exemption ({actual}x) for rule '{rule_id}' in "
@@ -259,6 +291,168 @@ def check_ignore_ratchet(root: Path = ROOT) -> list[str]:
                 f"ast-grep-ignore count dropped below ratchet for rule '{rule_id}' in {rel_file}: "
                 f"observed={actual}, allowed={expected}; tighten or remove entry in "
                 f"{IGNORE_ALLOWLIST_PATH}"
+            )
+    return errors
+
+
+def _parse_rule_yaml_top_level(
+    text: str, rel_path: str
+) -> tuple[dict[str, str], dict[str, list[str]], list[str]]:
+    """Parse top-level keys and list items from an ast-grep rule YAML without external deps."""
+    scalars: dict[str, str] = {}
+    lists: dict[str, list[str]] = {}
+    errors: list[str] = []
+    current_key: str | None = None
+    in_block_scalar = False
+
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        if raw_line.startswith("\t"):
+            errors.append(f"{rel_path}:{line_no}: tab indentation is disallowed in rule YAML")
+            continue
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        if indent == 0:
+            in_block_scalar = False
+            match = _YAML_TOP_LEVEL_KEY_RE.match(raw_line)
+            if match is None:
+                errors.append(f"{rel_path}:{line_no}: malformed top-level YAML entry")
+                current_key = None
+                continue
+            key = match.group(1)
+            raw_value = match.group(2).strip()
+            if " #" in raw_value:
+                raw_value = raw_value.split(" #", 1)[0].strip()
+            current_key = key
+            scalars[key] = raw_value
+            if _YAML_BLOCK_SCALAR_RE.match(raw_value):
+                in_block_scalar = True
+            elif key in ("files", "ignores"):
+                lists.setdefault(key, [])
+                if raw_value.startswith("[") and raw_value.endswith("]"):
+                    inner = raw_value[1:-1].strip()
+                    if inner:
+                        lists[key].extend(
+                            item.strip().strip("'\"") for item in inner.split(",") if item.strip()
+                        )
+        elif not in_block_scalar and current_key in ("files", "ignores"):
+            item_match = _YAML_LIST_ITEM_RE.match(raw_line)
+            if item_match is not None:
+                value = item_match.group(1).strip()
+                if " #" in value:
+                    value = value.split(" #", 1)[0].strip()
+                value = value.strip("'\"")
+                if value:
+                    lists.setdefault(current_key, []).append(value)
+
+    return scalars, lists, errors
+
+
+def check_timer_rule_manifests(root: Path = ROOT) -> list[str]:
+    """Verify timer ast-grep rule YAMLs are valid, cover all production roots, and ban ignores."""
+    rules_dir = root / AST_GREP_RULES_DIR
+    if not rules_dir.is_dir():
+        return [f"missing ast-grep rules directory: {AST_GREP_RULES_DIR}"]
+
+    errors: list[str] = []
+    for rule_id in sorted(TIMER_RULE_IDS):
+        rel_path = f"{AST_GREP_RULES_DIR}/{rule_id}.yml"
+        rule_path = root / rel_path
+        if not rule_path.is_file():
+            errors.append(f"missing timer ast-grep rule manifest: {rel_path}")
+            continue
+        try:
+            text = rule_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            errors.append(f"failed to read timer ast-grep rule manifest {rel_path}: {error}")
+            continue
+
+        scalars, lists, parse_errors = _parse_rule_yaml_top_level(text, rel_path)
+        if parse_errors:
+            errors.extend(parse_errors)
+            continue
+
+        declared_id = scalars.get("id", "").strip("'\"")
+        if declared_id != rule_id:
+            errors.append(
+                f"{rel_path}: rule id mismatch (expected '{rule_id}', found '{declared_id}')"
+            )
+        if "rule" not in scalars:
+            errors.append(f"{rel_path}: missing required 'rule:' block")
+        if "ignores" in scalars:
+            errors.append(
+                f"timer ast-grep rule '{rule_id}' must not declare whole-file 'ignores:' in "
+                f"{rel_path}; use line-level ast-grep-ignore directives registered in "
+                f"{IGNORE_ALLOWLIST_PATH}"
+            )
+        files = lists.get("files", [])
+        if not files:
+            errors.append(f"{rel_path}: missing or empty 'files:' list")
+            continue
+        for required_glob in REQUIRED_TIMER_RULE_FILES:
+            if required_glob not in files:
+                errors.append(
+                    f"{rel_path}: 'files:' must include '{required_glob}' for full production coverage"
+                )
+    return errors
+
+
+def _load_timer_guardrail_allowlist(root: Path) -> tuple[set[str], list[str]]:
+    manifest_path = root / TIMER_GUARDRAIL_ALLOWLIST_PATH
+    if not manifest_path.is_file():
+        return set(), [f"missing timer guardrail allowlist: {TIMER_GUARDRAIL_ALLOWLIST_PATH}"]
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        return set(), [
+            f"invalid timer guardrail allowlist {TIMER_GUARDRAIL_ALLOWLIST_PATH}: {error}"
+        ]
+    if not isinstance(payload, dict) or not isinstance(payload.get("entries"), dict):
+        return set(), [f"{TIMER_GUARDRAIL_ALLOWLIST_PATH}: entries must be an object"]
+
+    entries: set[str] = set()
+    errors: list[str] = []
+    for rel_file, meta in payload["entries"].items():
+        if not isinstance(rel_file, str) or not rel_file.strip():
+            errors.append(f"{TIMER_GUARDRAIL_ALLOWLIST_PATH}: entry key must be a non-empty string")
+            continue
+        if not isinstance(meta, dict):
+            errors.append(
+                f"{TIMER_GUARDRAIL_ALLOWLIST_PATH}: entries[{rel_file!r}] must be an object"
+            )
+            continue
+        entries.add(rel_file.strip())
+    return entries, errors
+
+
+def check_timer_allowlist_consistency(
+    root: Path = ROOT,
+    ast_only_exceptions: frozenset[str] = AST_ONLY_TIMER_ALLOWLIST_FILES,
+) -> list[str]:
+    """Verify AST timer ignore entries align with scripts/test/timer-guardrail-allowlist.json."""
+    allowed, ignore_errors = _load_ignore_allowlist(root)
+    if ignore_errors:
+        return ignore_errors
+    timer_files, timer_errors = _load_timer_guardrail_allowlist(root)
+    if timer_errors:
+        return timer_errors
+
+    errors: list[str] = []
+    for rel_file, rule_id in sorted(allowed):
+        if rule_id not in TIMER_RULE_IDS:
+            continue
+        if rel_file not in timer_files and rel_file not in ast_only_exceptions:
+            errors.append(
+                f"orphaned AST timer ignore for '{rule_id}' in {rel_file}: not registered in "
+                f"{TIMER_GUARDRAIL_ALLOWLIST_PATH} (register there or declare an explicit AST-only exception)"
+            )
+    for rel_file in sorted(ast_only_exceptions):
+        if rel_file in timer_files:
+            errors.append(
+                f"redundant AST-only timer exception for {rel_file}: already registered in "
+                f"{TIMER_GUARDRAIL_ALLOWLIST_PATH}"
             )
     return errors
 
@@ -409,7 +603,12 @@ def main() -> int:
         result = subprocess.run([executable, *args], cwd=ROOT, check=False)
         if result.returncode != 0:
             return result.returncode
-    ratchet_errors = check_ignore_ratchet(ROOT) + check_string_alias_dispatch_ratchet(ROOT)
+    ratchet_errors = (
+        check_timer_rule_manifests(ROOT)
+        + check_ignore_ratchet(ROOT)
+        + check_timer_allowlist_consistency(ROOT)
+        + check_string_alias_dispatch_ratchet(ROOT)
+    )
     if ratchet_errors:
         for error in ratchet_errors:
             print(f"checkArchitectureRules: {error}", file=sys.stderr)

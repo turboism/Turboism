@@ -3,6 +3,7 @@ package dev.turboism.mapping.schema;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.core.schema.AbstractJsonValidator;
 import dev.turboism.core.schema.SchemaValidationError;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,6 +42,7 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             "hostSlots",
             "scratchSlots",
             "expectedShape",
+            "expectedShapeSha256",
             "overrides");
     private static final Set<String> ALLOWED_OVERRIDE_FIELDS = Set.of(
             "owner",
@@ -52,7 +54,8 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             "referencedCallees",
             "hostSlots",
             "scratchSlots",
-            "expectedShape");
+            "expectedShape",
+            "expectedShapeSha256");
     private static final Set<String> ALLOWED_ACCESS_FLAGS = Set.of(
             "public",
             "private",
@@ -294,6 +297,11 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                 && !node.get("expectedShape").isEmpty()) {
             return false;
         }
+        if (node.has("expectedShapeSha256")
+                && node.get("expectedShapeSha256").isTextual()
+                && !node.get("expectedShapeSha256").asText().isBlank()) {
+            return false;
+        }
         return true;
     }
 
@@ -381,8 +389,26 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
         if (node.has("scratchSlots") && !node.get("scratchSlots").isNull()) {
             validateScratchSlots(node.get("scratchSlots"), path + ".scratchSlots", errors, source);
         }
+        List<String> validExpectedShape = null;
         if (node.has("expectedShape") && !node.get("expectedShape").isNull()) {
-            validateExpectedShape(node.get("expectedShape"), path + ".expectedShape", errors, source);
+            validExpectedShape =
+                    validateExpectedShape(node.get("expectedShape"), path + ".expectedShape", errors, source);
+        }
+        String validExpectedShapeSha256 = null;
+        if (node.has("expectedShapeSha256") && !node.get("expectedShapeSha256").isNull()) {
+            validExpectedShapeSha256 = validateExpectedShapeSha256(
+                    node.get("expectedShapeSha256"), path + ".expectedShapeSha256", errors, source);
+        }
+        if (validExpectedShape != null && validExpectedShapeSha256 != null) {
+            final String computed = BytecodeContractTable.digestShape(validExpectedShape);
+            if (!computed.equals(validExpectedShapeSha256)) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_SHAPE",
+                        "expectedShapeSha256 does not match digest of expectedShape (declared="
+                                + validExpectedShapeSha256 + ", computed=" + computed + ")",
+                        path + ".expectedShapeSha256",
+                        source));
+            }
         }
         if (!isOverride && node.has("overrides") && !node.get("overrides").isNull()) {
             final JsonNode overrides = node.get("overrides");
@@ -683,7 +709,7 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
         }
     }
 
-    private void validateExpectedShape(
+    private List<String> validateExpectedShape(
             final JsonNode node, final String path, final List<SchemaValidationError> errors, final String source) {
         if (!node.isArray() || node.isEmpty()) {
             errors.add(error(
@@ -691,8 +717,10 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                     "expectedShape must be a non-empty array of instruction tokens",
                     path,
                     source));
-            return;
+            return null;
         }
+        final List<String> tokens = new ArrayList<>(node.size());
+        boolean allValid = true;
         for (int i = 0; i < node.size(); i++) {
             final JsonNode token = node.get(i);
             if (!token.isTextual() || token.asText().isBlank()) {
@@ -701,8 +729,25 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                         "expectedShape tokens must be non-blank strings",
                         path + "[" + i + "]",
                         source));
+                allValid = false;
+            } else {
+                tokens.add(token.asText());
             }
         }
+        return allValid ? tokens : null;
+    }
+
+    private String validateExpectedShapeSha256(
+            final JsonNode node, final String path, final List<SchemaValidationError> errors, final String source) {
+        if (!node.isTextual() || !BytecodeContractTable.isValidShapeSha256(node.asText())) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_SHAPE",
+                    "expectedShapeSha256 must be a 64-character lowercase hexadecimal SHA-256 string",
+                    path,
+                    source));
+            return null;
+        }
+        return node.asText();
     }
 
     private void validateOptionalVersionBoundaries(

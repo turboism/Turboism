@@ -434,6 +434,7 @@ public final class FrameworkUpdateDownloader {
         private CompletableFuture<Downloaded> start() {
             synchronized (control) {
                 try {
+                    // ast-grep-ignore: no-self-rescheduling-timer (single-shot download session deadline timeout)
                     timeout = timer.schedule(() -> stop(true), deadline.toNanos(), TimeUnit.NANOSECONDS);
                     worker = io.submit(this::run);
                 } catch (RuntimeException failure) {
@@ -1228,6 +1229,7 @@ public final class FrameworkUpdateDownloader {
                 final ActiveTransfer transfer = registerTransfer(opened);
                 final long requestEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(REQUEST_DEADLINE_SECONDS);
                 final ScheduledFuture<?> requestTimeout =
+                        // ast-grep-ignore: no-self-rescheduling-timer (single-shot range request deadline timeout)
                         timer.schedule(() -> stop(true), REQUEST_DEADLINE_SECONDS, TimeUnit.SECONDS);
                 boolean streamedAnyBytes = false;
                 boolean completedCleanly = false;
@@ -1362,6 +1364,7 @@ public final class FrameworkUpdateDownloader {
                 final ActiveTransfer transfer = registerTransfer(opened);
                 final long requestEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(REQUEST_DEADLINE_SECONDS);
                 final ScheduledFuture<?> requestTimeout =
+                        // ast-grep-ignore: no-self-rescheduling-timer (single-shot resource request deadline timeout)
                         timer.schedule(() -> stop(true), REQUEST_DEADLINE_SECONDS, TimeUnit.SECONDS);
                 boolean completedCleanly = false;
                 try {
@@ -1484,6 +1487,7 @@ public final class FrameworkUpdateDownloader {
         private void backoff(final long millis) throws IOException, InterruptedException {
             active();
             final long clampedMillis = Math.min(MAX_RETRY_DELAY_MILLIS, millis);
+            // ast-grep-ignore: no-self-rescheduling-timer (bounded retry backoff timer for update downloads)
             final Future<?> wait = timer.schedule(() -> {}, clampedMillis, TimeUnit.MILLISECONDS);
             try {
                 wait.get(clampedMillis + RETRY_WAIT_GRACE_MILLIS, TimeUnit.MILLISECONDS);

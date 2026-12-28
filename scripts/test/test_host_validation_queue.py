@@ -7,27 +7,27 @@ import concurrent.futures
 import contextlib
 import fcntl
 import io
+import json
 import multiprocessing
 import os
-from pathlib import Path
+import signal
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
-import unittest
-import json
-import signal
 import time
+import unittest
 import uuid
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "preview"))
-import host_validation_queue as queue
-import hvq.worker
-import host_validation_disposition as disposition
-import host_validation_retention as retention
 import host_validation as cli
+import host_validation_disposition as disposition
+import host_validation_queue as queue
+import host_validation_retention as retention
+import hvq.worker
 
 
 class IsolatedBackend:
@@ -2054,7 +2054,7 @@ class WorkerTest(StoreFixture, unittest.TestCase):
         ]
         self.assertEqual([job["job_id"] for job in jobs], [row["jobId"] for row in intervals])
         self.assertEqual(20, len(intervals) - 1)
-        for before, after in zip(intervals, intervals[1:]):
+        for before, after in zip(intervals, intervals[1:], strict=False):
             self.assertGreaterEqual(after["start"], before["end"])
             self.assertLessEqual(after["start"] - before["end"], 5)
         self.assertTrue(all(job["state"] == "failed" for job in self.store.jobs()))
@@ -2777,18 +2777,27 @@ class OrphanDispositionTest(StoreFixture, unittest.TestCase):
             original = target.stat().st_ino
             real_flock, raced, replacements = fcntl.flock, [], []
 
-            def race(fd, operation, *, _target=target, _original=original):
+            def race(
+                fd,
+                operation,
+                *,
+                _target=target,
+                _original=original,
+                _raced=raced,
+                _replacements=replacements,
+                _real_flock=real_flock,
+            ):
                 if (
-                    not raced
+                    not _raced
                     and operation == fcntl.LOCK_EX | fcntl.LOCK_NB
                     and os.fstat(fd).st_ino == _original
                 ):
-                    raced.append(True)
+                    _raced.append(True)
                     _target.unlink()
                     replacement = os.open(_target, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
-                    replacements.append(replacement)
-                    real_flock(replacement, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return real_flock(fd, operation)
+                    _replacements.append(replacement)
+                    _real_flock(replacement, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return _real_flock(fd, operation)
 
             try:
                 with mock.patch.object(fcntl, "flock", side_effect=race):

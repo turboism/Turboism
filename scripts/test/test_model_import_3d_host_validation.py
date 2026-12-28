@@ -4,21 +4,21 @@
 import argparse
 import copy
 import hashlib
-import importlib.util
 import importlib
-from functools import lru_cache
+import importlib.util
+import io
 import json
 import os
 import shutil
-from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
-import io
 import zipfile
-import tarfile
+from functools import lru_cache
+from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 PROBE = ROOT / "validation/model-import-3d-host-probe"
@@ -328,7 +328,7 @@ def pixel_entries():
         (
             tarfile.REGTYPE,
             data,
-            "state/dev.turboism.validation.model-import-3d/pixel-sampling/%s.png" % pose,
+            f"state/dev.turboism.validation.model-import-3d/pixel-sampling/{pose}.png",
         )
         for pose, data in frames.items()
     ]
@@ -847,8 +847,8 @@ class ProtocolTest(unittest.TestCase):
                     (tarfile.REGTYPE, b"cmo3", prefix + "persistence/mi3d-cube-model.cmo3")
                 )
 
-            def run(rows):
-                return self._archive_main(rows, expected_mode=mode, cube_transport=True)[0]
+            def run(rows, *, _mode=mode):
+                return self._archive_main(rows, expected_mode=_mode, cube_transport=True)[0]
 
             self.assertEqual(run(entries), 0)
             self.assertEqual(run(entries[:-1]), 1)

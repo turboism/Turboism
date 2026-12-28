@@ -1,10 +1,11 @@
 """Deterministic, frozen release notes. No translation service or moving publish baseline."""
 
 from __future__ import annotations
+
 import json
 import re
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from turboism_dev.paths import COMPATIBILITY_MATRIX
@@ -114,7 +115,7 @@ def select_context(github, root, receipt, cutoff=None):
     # Only invoked while preparing a candidate, never while verifying/publishing it.
     from . import nightly
 
-    cutoff_time = timestamp(cutoff) if cutoff else datetime.now(timezone.utc)
+    cutoff_time = timestamp(cutoff) if cutoff else datetime.now(UTC)
     published = [
         r
         for r in nightly.list_releases(github)
@@ -428,8 +429,8 @@ def render_synthetic_beta_qa(receipt, base_version):
 
 def resolve_beta_locales(root, receipt, *, allow_synthetic_qa_fallback=False):
     from .candidate import _load_script
-    from .versions import framework_version
     from .channels import resolve_version
+    from .versions import framework_version
 
     base = framework_version(root)
     resolve_version(base, "beta", receipt["version"])
