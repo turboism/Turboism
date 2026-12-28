@@ -422,6 +422,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_APPLY,
+                        dev.turboism.sdk.cubism.model.PhysicsSettings.class,
                         () -> live.applyPreset(request),
                         Objects::nonNull);
             }
@@ -445,6 +446,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_OUTPUT_SCALE,
+                        OutputAdjustmentResult.class,
                         () -> live.adjustOutputScale(request),
                         result -> result != null && result.available());
             }
@@ -457,6 +459,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_JSON_IMPORT,
+                        PhysicsJsonImportResult.class,
                         () -> live.importPhysicsJson(jsonBytes),
                         result -> result != null && result.imported());
             }
@@ -476,6 +479,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_RESET_FPS,
+                        Integer.class,
                         live::resetCalculationFps,
                         fps -> fps != null && fps > 0);
             }
@@ -520,6 +524,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_CLEAN_PARAMETERS,
+                        Integer.class,
                         live::cleanInvalidParameters,
                         removed -> removed != null && removed > 0);
             }
@@ -615,6 +620,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService delegate,
                     final CubismOperation operation,
                     final String subjectId,
+                    final Class<T> resultType,
                     final Supplier<T> invocation,
                     final Predicate<T> confirmedPredicate) {
                 if (delegate
@@ -623,8 +629,11 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                                 .VetoGuardedPhysicsSimulator) {
                     return dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsWriteCoordinator
                             .withDeferredSemanticWrapper(
-                                    admitted -> () ->
-                                            runSemanticWithOutcome(operation, subjectId, admitted, confirmedPredicate),
+                                    admitted -> runSemanticWithOutcome(
+                                            operation,
+                                            subjectId,
+                                            () -> resultType.cast(admitted.get()),
+                                            confirmedPredicate),
                                     invocation);
                 }
                 return runSemanticWithOutcome(operation, subjectId, invocation, confirmedPredicate);

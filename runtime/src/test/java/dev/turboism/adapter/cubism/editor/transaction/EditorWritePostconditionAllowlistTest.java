@@ -98,6 +98,7 @@ class EditorWritePostconditionAllowlistTest {
             "NativeParameterControllerBridge#cubism.model.parameter-controller.upsert",
             "NativeParameterControllerBridge#cubism.model.parameter-controller.upsert-point",
             "NativePhysicsBridge#cubism.model.physics.replace",
+            "NativePhysicsPresetStore#physics.applyPreset",
             "NativePhysicsSimulationEngine#physics.adjustOutputScale",
             "NativePhysicsSimulationEngine#physics.cleanInvalidParameters",
             "NativePhysicsSimulationEngine#physics.importJson",

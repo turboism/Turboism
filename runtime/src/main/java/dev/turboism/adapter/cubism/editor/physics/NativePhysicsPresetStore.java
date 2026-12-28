@@ -473,10 +473,9 @@ final class NativePhysicsPresetStore {
 
     private static Object newNativeList(final ClassLoader loader, final List<Object> values) {
         final Object list = newInstance(type(loader, ARRAY_LIST_CLASS), new Class<?>[0]);
-        // Reflectively constructed host ArrayList is populated as List<Object>.
-        @SuppressWarnings("unchecked")
-        final List<Object> target = (List<Object>) list;
-        target.addAll(values);
+        for (final Object value : values) {
+            invoke(list, "add", value);
+        }
         return list;
     }
 

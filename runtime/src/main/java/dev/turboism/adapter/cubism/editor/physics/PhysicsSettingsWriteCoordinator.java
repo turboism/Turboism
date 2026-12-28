@@ -16,8 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 
 /**
  * Unified write coordinator for native model physics-settings mutations.
@@ -58,7 +59,7 @@ public final class PhysicsSettingsWriteCoordinator {
      * @return the result returned by {@code action}
      */
     public static <T> T withDeferredSemanticWrapper(
-            final UnaryOperator<Supplier<T>> wrapper, final Supplier<T> action) {
+            final Function<Supplier<Object>, Object> wrapper, final Supplier<T> action) {
         Objects.requireNonNull(wrapper, "wrapper");
         Objects.requireNonNull(action, "action");
         final DeferredSemanticScope previous = DEFERRED_SEMANTIC_SCOPE.get();
@@ -121,7 +122,13 @@ public final class PhysicsSettingsWriteCoordinator {
             }
         };
         if (scope != null) {
-            return scope.wrap(admittedExecution);
+            final AtomicReference<T> resultRef = new AtomicReference<>();
+            scope.wrap(() -> {
+                final T result = admittedExecution.get();
+                resultRef.set(result);
+                return result;
+            });
+            return resultRef.get();
         }
         return admittedExecution.get();
     }
@@ -216,10 +223,10 @@ public final class PhysicsSettingsWriteCoordinator {
     }
 
     private static final class DeferredSemanticScope {
-        private final UnaryOperator<?> wrapper;
+        private final Function<Supplier<Object>, Object> wrapper;
         private boolean claimed;
 
-        private DeferredSemanticScope(final UnaryOperator<?> wrapper) {
+        private DeferredSemanticScope(final Function<Supplier<Object>, Object> wrapper) {
             this.wrapper = wrapper;
         }
 
@@ -231,10 +238,11 @@ public final class PhysicsSettingsWriteCoordinator {
             return true;
         }
 
-        // The scope is created and consumed within a single typed call stack in withDeferredSemanticWrapper.
-        @SuppressWarnings("unchecked")
-        private <T> T wrap(final Supplier<T> action) {
-            return ((UnaryOperator<Supplier<T>>) wrapper).apply(action).get();
+        private void wrap(final Supplier<Object> action) {
+            final Object unused = wrapper.apply(action);
+            if (unused == null) {
+                return;
+            }
         }
     }
 }

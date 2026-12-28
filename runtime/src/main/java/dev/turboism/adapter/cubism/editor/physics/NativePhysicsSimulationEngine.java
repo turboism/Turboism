@@ -29,11 +29,11 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.io.File;
@@ -109,7 +109,6 @@ final class NativePhysicsSimulationEngine {
     private static final String SET_INPUTS = "setInputs";
     private static final String SET_OUTPUTS = "setOutputs";
     private static final String PARAMETER_SOURCE_GET = "get";
-    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private static final String OP_ADJUST_OUTPUT_SCALE = "physics.adjustOutputScale";
     private static final String LABEL_ADJUST_OUTPUT_SCALE = "Adjust Physics Output Scale";
@@ -645,7 +644,7 @@ final class NativePhysicsSimulationEngine {
         int groupCount = fallbackGroupCount;
         int settingFps = fallbackFps;
         try {
-            final JsonNode root = JSON_MAPPER.readTree(jsonBytes);
+            final JsonNode root = RuntimeJson.standard().readTree(jsonBytes);
             if (root != null && root.isObject()) {
                 final JsonNode physicsSettings = root.get("PhysicsSettings");
                 if (physicsSettings != null && physicsSettings.isArray()) {
