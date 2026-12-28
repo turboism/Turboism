@@ -11,15 +11,19 @@ import importlib.util
 import inspect
 import io
 import json
+import os
 import pkgutil
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import types
 import unittest
+import warnings
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -273,6 +277,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
 
                 from turboism._runtime import (
                     _GENERATED_CLASSES,
+                    ClosableSdkObject,
                     SdkEnum,
                     SdkException,
                     SdkObject,
@@ -312,8 +317,16 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertTrue(issubclass(RotationDeformer, Deformer))
                 self.assertTrue(issubclass(Part, PartAppearanceAccess))
                 self.assertTrue(issubclass(CanvasHintHandle, Registration))
+                self.assertTrue(issubclass(Registration, ClosableSdkObject))
+                self.assertTrue(issubclass(CanvasHintHandle, ClosableSdkObject))
+                self.assertTrue(issubclass(ClosableSdkObject, SdkObject))
                 self.assertIs(CanvasHintHandle.close, Registration.close)
-                self.assertIsNot(CanvasHintHandle.close, SdkObject.close)
+                self.assertIsNot(CanvasHintHandle.close, ClosableSdkObject.close)
+                self.assertFalse(hasattr(SdkObject, "close"))
+                self.assertFalse(hasattr(SdkObject, "__enter__"))
+                self.assertFalse(hasattr(SdkObject, "__exit__"))
+                self.assertFalse(issubclass(Deformer, ClosableSdkObject))
+                self.assertFalse(issubclass(Part, ClosableSdkObject))
                 self.assertTrue(issubclass(EditSessionException, CubismServiceException))
                 self.assertTrue(issubclass(EditCancelledException, EditSessionException))
                 self.assertTrue(issubclass(EditCancelledException, CubismServiceException))
@@ -642,10 +655,11 @@ class GeneratePythonSdkTest(unittest.TestCase):
             "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
             pyi_code,
         )
-        # Runtime .py keeps *args dispatch
-        self.assertIn("def __init__(self, *args: Any) -> None:", py_code)
-        self.assertIn("def lookup(self, *args: Any) -> Any:", py_code)
-        self.assertIn("def parse(*args: Any) -> Any:", py_code)
+        # Runtime .py uses *args/**kwargs dispatch with _bind_overload_args metadata
+        self.assertIn("def __init__(self, *args: Any, **kwargs: Any) -> None:", py_code)
+        self.assertIn("def lookup(self, *args: Any, **kwargs: Any) -> Any:", py_code)
+        self.assertIn("def parse(*args: Any, **kwargs: Any) -> Any:", py_code)
+        self.assertIn("_bind_overload_args(", py_code)
 
         # .pyi has no collapsed *args stubs
         self.assertNotIn("*args", pyi_code)
@@ -832,7 +846,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
 
             # Secondary collision avoids failure_factory and preserves original Java name "failure"
             self.assertIn(
-                "    def failure_factory_2(*args: Any) -> Any:\n"
+                "    def failure_factory_2(*args: Any, **kwargs: Any) -> Any:\n"
+                "        if kwargs:\n"
+                "            args = _bind_overload_args(\"DoubleCollision.failure_factory_2\", ((('code',), 1), (('code', 'msg'), 2)), args, kwargs)\n"
                 '        return _invoke_overload("dev.turboism.sdk.script.DoubleCollision", "failure", None, args, read_only=False, return_type="dev.turboism.sdk.script.DoubleCollision")',
                 script_py,
             )
@@ -897,7 +913,11 @@ class GeneratePythonSdkTest(unittest.TestCase):
             stub_runtime.SdkEnumValue = lambda t, n: (t, n)
             stub_runtime.SdkException = type("SdkException", (Exception,), {})
             stub_runtime.SdkObject = type("SdkObject", (), {})
+            stub_runtime.ClosableSdkObject = type(
+                "ClosableSdkObject", (stub_runtime.SdkObject,), {}
+            )
             stub_runtime.SdkRecord = type("SdkRecord", (), {})
+            stub_runtime._bind_overload_args = lambda _sym, _ov, a, _kw: a
             stub_runtime._extract_handle = lambda h: h
             stub_runtime._invoke_overload = lambda *a, **_kw: a
             stub_runtime._invoke_static = lambda *a, **_kw: a
@@ -3729,23 +3749,43 @@ class PluginCliAndWheelTests(unittest.TestCase):
         try:
             spec.loader.exec_module(cli)
             self.assertEqual(cli.MAX_MANIFEST_BYTES, contract_py["maxDescriptorBytes"])
-            self.assertEqual(cli.MAX_SIDECAR_VERSIONS, 100)
+            self.assertEqual(cli.MAX_SIDECAR_VERSIONS, contract_py["maxCubismVersions"])
+            self.assertEqual(cli.MAX_SIDECAR_VERSIONS, 256)
             self.assertEqual(cli.MAX_ZIP_BYTES, contract_py["maxCompressedBytes"])
             self.assertEqual(cli.MAX_UNCOMPRESSED_BYTES, contract_py["maxUncompressedBytes"])
             self.assertEqual(cli.MAX_ENTRIES, contract_py["maxEntries"])
+            self.assertEqual(cli.MAX_COMPRESSION_RATIO, float(contract_py["maxCompressionRatio"]))
             self.assertEqual(cli.MAX_COMPRESSION_RATIO, 100.0)
+            self.assertFalse(hasattr(cli, "CUBISM_SIDECAR_FALLBACK_PATH"))
+            # Deprecated DEFAULT_* constants remain exported for Python SDK API backward
+            # compatibility, while runtime values come strictly from publish-contract.json.
+            self.assertEqual(cli.DEFAULT_MAX_SIDECAR_VERSIONS, 100)
+            self.assertEqual(cli.DEFAULT_MAX_COMPRESSION_RATIO, 100.0)
             self.assertEqual(
-                cli.CUBISM_SIDECAR_FALLBACK_PATH, "META-INF/turboism/cubism-versions.json"
+                cli.DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH,
+                "META-INF/turboism/cubism-versions.json",
             )
             self.assertEqual(
-                cli.DISALLOWED_ARCHIVE_EXTENSIONS,
+                cli.DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS,
                 frozenset({".pyc", ".pyo", ".whl", ".egg"}),
+            )
+            self.assertEqual(
+                cli.DEFAULT_NATIVE_EXTENSION_SUFFIXES,
+                (".so", ".pyd", ".dll", ".dylib"),
+            )
+            self.assertNotEqual(cli.MAX_SIDECAR_VERSIONS, cli.DEFAULT_MAX_SIDECAR_VERSIONS)
+            self.assertNotIn("cubismSidecarFallbackPath", contract_py)
+            self.assertEqual(
+                cli.DISALLOWED_ARCHIVE_EXTENSIONS,
+                frozenset(contract_py["disallowedArchiveExtensions"]),
             )
             self.assertEqual(
                 cli.EXCLUDED_FILE_SUFFIXES,
                 frozenset({".pyc", ".pyo", ".whl", ".egg"}),
             )
-            self.assertEqual(cli.NATIVE_EXTENSION_SUFFIXES, (".so", ".pyd", ".dll", ".dylib"))
+            self.assertEqual(
+                cli.NATIVE_EXTENSION_SUFFIXES, tuple(contract_py["nativeExtensionSuffixes"])
+            )
             self.assertEqual(
                 cli.ALLOWED_SCHEMA_VERSIONS, frozenset(contract_py["admittedSchemaVersions"])
             )
@@ -3765,6 +3805,21 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 )
                 with self.assertRaisesRegex(ValueError, "missing artifacts.python keys"):
                     cli._load_python_publish_contract(incomplete_json)
+
+                for required_key in (
+                    "maxCubismVersions",
+                    "maxCompressionRatio",
+                    "disallowedArchiveExtensions",
+                    "nativeExtensionSuffixes",
+                ):
+                    partial_py = dict(contract_py)
+                    partial_py.pop(required_key, None)
+                    partial_json = Path(bad_tmp) / f"missing-{required_key}.json"
+                    partial_json.write_text(
+                        json.dumps({"artifacts": {"python": partial_py}}), encoding="utf-8"
+                    )
+                    with self.assertRaisesRegex(ValueError, required_key):
+                        cli._load_python_publish_contract(partial_json)
 
             # Fallback permission table and direct-source loader must both match permission-ids.txt 100%.
             self.assertEqual(cli._FALLBACK_PERMISSION_IDS, expected_perms)
@@ -3813,10 +3868,49 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 self.assertEqual(ns["MAX_ZIP_BYTES"], contract_py["maxCompressedBytes"])
                 self.assertEqual(ns["MAX_UNCOMPRESSED_BYTES"], contract_py["maxUncompressedBytes"])
                 self.assertEqual(ns["MAX_ENTRIES"], contract_py["maxEntries"])
+                self.assertEqual(ns["MAX_SIDECAR_VERSIONS"], contract_py["maxCubismVersions"])
+                self.assertEqual(
+                    ns["MAX_COMPRESSION_RATIO"], float(contract_py["maxCompressionRatio"])
+                )
+                self.assertEqual(
+                    ns["DISALLOWED_ARCHIVE_EXTENSIONS"],
+                    tuple(contract_py["disallowedArchiveExtensions"]),
+                )
+                self.assertEqual(
+                    ns["NATIVE_EXTENSION_SUFFIXES"], tuple(contract_py["nativeExtensionSuffixes"])
+                )
+                self.assertNotIn("CUBISM_SIDECAR_FALLBACK_PATH", ns)
                 self.assertEqual(
                     ns["ALLOWED_SCHEMA_VERSIONS"], tuple(contract_py["admittedSchemaVersions"])
                 )
                 self.assertEqual(ns["ALLOWED_LANGUAGES"], tuple(contract_py["allowedLanguages"]))
+                ast_rules_path = ROOT / "scripts" / "python_sdk_template" / "python-ast-rules.json"
+                expected_ast_rules = json.loads(ast_rules_path.read_text(encoding="utf-8"))
+                self.assertEqual(ns["PYTHON_AST_RULES"], expected_ast_rules)
+                self.assertEqual(cli._PYTHON_AST_RULES, expected_ast_rules)
+
+            # Malformed or incomplete python-ast-rules.json must fail loudly.
+            with tempfile.TemporaryDirectory() as bad_rules_tmp:
+                bad_rules = Path(bad_rules_tmp) / "bad-rules.json"
+                bad_rules.write_text("{invalid", encoding="utf-8")
+                with self.assertRaises(json.JSONDecodeError):
+                    cli._load_python_ast_rules(bad_rules)
+
+                incomplete_rules = Path(bad_rules_tmp) / "incomplete-rules.json"
+                incomplete_rules.write_text(
+                    json.dumps(
+                        {
+                            "format": "turboism.python.ast-rules",
+                            "schemaVersion": 1,
+                            "quotas": {"maxPythonFiles": 10},
+                            "capabilities": {},
+                            "rules": {},
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(ValueError, "missing quotas keys"):
+                    cli._load_python_ast_rules(incomplete_rules)
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -3862,11 +3956,17 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 zip_codes = {i.code for i in cli.validate_zip(missing_zip)}
                 self.assertIn("CUBISM_SIDECAR_MISSING", zip_codes)
 
-                # Providing META-INF/turboism/cubism-versions.json fallback passes both dir and zip.
+                # Providing META-INF/turboism/cubism-versions.json without root cubism-versions.json
+                # must be rejected with an actionable migration error in both dir and zip.
                 fallback_path = plugin_dir / "META-INF" / "turboism" / "cubism-versions.json"
                 fallback_path.parent.mkdir(parents=True, exist_ok=True)
                 fallback_path.write_bytes(sidecar_bytes)
-                self.assertEqual(cli.validate_directory(plugin_dir), [])
+                dir_issues = cli.validate_directory(plugin_dir)
+                self.assertIn("CUBISM_SIDECAR_MISPLACED", {i.code for i in dir_issues})
+                self.assertTrue(
+                    any("cubism-versions.json" in i.message for i in dir_issues),
+                    dir_issues,
+                )
 
                 fallback_zip = tmp_path / "fallback-sidecar.zip"
                 with zipfile.ZipFile(fallback_zip, "w") as zf:
@@ -3874,30 +3974,51 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     zf.writestr("main.py", (plugin_dir / "main.py").read_bytes())
                     zf.writestr("vendor/", b"")
                     zf.writestr("META-INF/turboism/cubism-versions.json", sidecar_bytes)
-                self.assertEqual(cli.validate_zip(fallback_zip), [])
+                zip_issues = cli.validate_zip(fallback_zip)
+                self.assertIn("CUBISM_SIDECAR_MISPLACED", {i.code for i in zip_issues})
+                self.assertTrue(
+                    any("cubism-versions.json" in i.message for i in zip_issues),
+                    zip_issues,
+                )
 
-                # Boundary: 100 versions passes, 101 versions fails.
-                ok_100 = json.dumps(
+                # Clean up misplaced sidecar and restore root cubism-versions.json for boundary tests.
+                fallback_path.unlink()
+                root_sidecar = plugin_dir / "cubism-versions.json"
+
+                # Boundary: 256 versions passes, 257 versions fails.
+                ok_256 = json.dumps(
                     {
                         "format": "turboism.plugin-cubism-versions/v1",
                         "plugin": "com.example.cubism-req",
-                        "supportedVersions": [f"5.{i}.00" for i in range(100)],
+                        "supportedVersions": [f"5.{i // 100}.{i % 100:02d}" for i in range(256)],
                     }
                 ).encode("utf-8")
-                fallback_path.write_bytes(ok_100)
+                root_sidecar.write_bytes(ok_256)
                 self.assertEqual(cli.validate_directory(plugin_dir), [])
 
-                bad_101 = json.dumps(
+                bad_257 = json.dumps(
                     {
                         "format": "turboism.plugin-cubism-versions/v1",
                         "plugin": "com.example.cubism-req",
-                        "supportedVersions": [f"5.{i}.00" for i in range(101)],
+                        "supportedVersions": [f"5.{i // 100}.{i % 100:02d}" for i in range(257)],
                     }
                 ).encode("utf-8")
-                fallback_path.write_bytes(bad_101)
+                root_sidecar.write_bytes(bad_257)
                 self.assertIn(
                     "CUBISM_SIDECAR_TOO_MANY_VERSIONS",
                     {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+
+                # Boundary: compression ratio > 100:1 is rejected by validate_zip.
+                bomb_zip = tmp_path / "ratio-bomb.zip"
+                with zipfile.ZipFile(bomb_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    zf.writestr("plugin.json", (plugin_dir / "plugin.json").read_bytes())
+                    zf.writestr("main.py", (plugin_dir / "main.py").read_bytes())
+                    zf.writestr("cubism-versions.json", sidecar_bytes)
+                    zf.writestr("bomb.txt", b"A" * (256 * 1024))
+                self.assertIn(
+                    "ARCHIVE_COMPRESSION_RATIO",
+                    {i.code for i in cli.validate_zip(bomb_zip)},
                 )
         finally:
             sys.modules.pop(spec.name, None)
@@ -4028,6 +4149,613 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     "ARCHIVE_COMPRESSION_RATIO",
                     {i.code for i in cli.validate_zip(bomb_zip)},
                 )
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_python_ast_quotas_and_encoding_preflight(self) -> None:
+        import contextlib
+        import io
+        import json
+        import zipfile
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_ast_quota_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "quota-plugin"
+                cli.init_project(
+                    plugin_dir,
+                    plugin_id="com.example.quota-plugin",
+                    name="Quota Plugin",
+                    description="Quota preflight test plugin.",
+                    module_path="main.py",
+                    class_name="QuotaPlugin",
+                    author="Tester",
+                    license_name="MIT",
+                    requires_cubism=False,
+                    ui="none",
+                    requires_python=">=3.10",
+                    vendor_dir="vendor",
+                    turboism_api="[0.70.19,)",
+                    category="workflow",
+                )
+
+                # 1. Single .py file exceeding 2 MiB blocks both validate and package.
+                oversized = plugin_dir / "huge.py"
+                oversized.write_bytes(b"#" * (cli._MAX_PYTHON_FILE_BYTES + 1))
+                dir_codes = {i.code for i in cli.validate_directory(plugin_dir)}
+                self.assertIn("PYTHON_SOURCE_FILE_TOO_LARGE", dir_codes)
+                with self.assertRaisesRegex(ValueError, "PYTHON_SOURCE_FILE_TOO_LARGE"):
+                    cli.package_plugin(plugin_dir, output=tmp_path / "huge.zip", skip_vendor=True)
+                oversized.unlink()
+
+                # 2. Invalid UTF-8 in non-entry .py blocks directory and .zip validation.
+                bad_utf8 = plugin_dir / "bad_utf8.py"
+                bad_utf8.write_bytes(b"\xff\xfe\xfa\n")
+                self.assertIn(
+                    "PYTHON_SOURCE_INVALID_UTF8",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+                bad_zip = tmp_path / "bad_utf8.zip"
+                with zipfile.ZipFile(bad_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    zf.writestr("plugin.json", (plugin_dir / "plugin.json").read_bytes())
+                    zf.writestr("main.py", (plugin_dir / "main.py").read_bytes())
+                    zf.writestr("bad_utf8.py", b"\xff\xfe\xfa\n")
+                    zf.writestr("vendor/", b"")
+                self.assertIn(
+                    "PYTHON_SOURCE_INVALID_UTF8",
+                    {i.code for i in cli.validate_zip(bad_zip)},
+                )
+                bad_utf8.unlink()
+
+                # 3. Excessive AST/delimiter nesting depth (>128) blocks validation and fails closed.
+                deep_py = plugin_dir / "deep.py"
+                deep_py.write_text("(" * 140 + "1" + ")" * 140 + "\n", encoding="utf-8")
+                stdout_buf = io.StringIO()
+                with contextlib.redirect_stdout(stdout_buf):
+                    rc = cli.main(["validate", "--json", str(plugin_dir)])
+                self.assertEqual(rc, 1)
+                payload = json.loads(stdout_buf.getvalue())
+                self.assertFalse(payload["valid"])
+                self.assertIn("PYTHON_AST_DEPTH_EXCEEDED", {i["code"] for i in payload["issues"]})
+                self.assertEqual(payload["astAudit"]["riskLevel"], "high")
+                self.assertIn(
+                    "dynamic_loading_or_reflection", payload["astAudit"]["undeclaredCapabilities"]
+                )
+                deep_py.unlink()
+
+                # 4. First-party vs vendored file count & byte quotas via _audit_python_sources.
+                manifest_default = json.loads(
+                    (plugin_dir / "plugin.json").read_text(encoding="utf-8")
+                )
+                # 513 first-party .py files exceeds MAX_PYTHON_FILES (512).
+                many_fp = {f"m{i}.py": b"x = 1\n" for i in range(cli._MAX_PYTHON_FILES + 1)}
+                fp_issues, _ = cli._audit_python_sources(manifest_default, many_fp)
+                self.assertIn("PYTHON_SOURCE_TOO_MANY_FILES", {i.code for i in fp_issues})
+
+                # 520 vendored .py files is allowed (under 1024) and NOT counted against first-party 512.
+                manifest_custom = dict(manifest_default)
+                manifest_custom["python"] = {"requiresPython": ">=3.10", "vendorDir": "deps/py"}
+                ok_vendored = {
+                    "main.py": b"x = 1\n",
+                    **{f"deps/py/v{i}.py": b"y = 2\n" for i in range(520)},
+                }
+                v_ok_issues, v_ok_report = cli._audit_python_sources(manifest_custom, ok_vendored)
+                self.assertEqual([i for i in v_ok_issues if cli.is_blocking_issue(i)], [])
+                self.assertEqual(v_ok_report["firstPartyFileCount"], 1)
+                self.assertEqual(v_ok_report["vendoredFileCount"], 520)
+
+                # 1025 vendored .py files exceeds MAX_VENDORED_PYTHON_FILES (1024).
+                too_many_vendored = {
+                    f"deps/py/v{i}.py": b"y = 2\n"
+                    for i in range(cli._MAX_VENDORED_PYTHON_FILES + 1)
+                }
+                v_many_issues, _ = cli._audit_python_sources(manifest_custom, too_many_vendored)
+                self.assertIn("PYTHON_VENDORED_TOO_MANY_FILES", {i.code for i in v_many_issues})
+
+                # Total first-party bytes > 16 MiB exceeds MAX_TOTAL_PYTHON_BYTES.
+                chunk = b"#" * (2 * 1024 * 1024)
+                fp_big = {f"big{i}.py": chunk for i in range(9)}
+                fp_big_issues, _ = cli._audit_python_sources(manifest_default, fp_big)
+                self.assertIn("PYTHON_SOURCE_TOO_LARGE", {i.code for i in fp_big_issues})
+
+                # Total vendored bytes > 32 MiB exceeds MAX_TOTAL_VENDORED_PYTHON_BYTES.
+                v_big = {f"vendor/big{i}.py": chunk for i in range(17)}
+                v_big_issues, _ = cli._audit_python_sources(manifest_default, v_big)
+                self.assertIn("PYTHON_VENDORED_TOO_LARGE", {i.code for i in v_big_issues})
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_python_ast_capability_audit_strict_preflight_and_remediation(self) -> None:
+        import contextlib
+        import io
+        import json
+        import os
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_ast_cap_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "audit-plugin"
+                cli.init_project(
+                    plugin_dir,
+                    plugin_id="com.example.audit-plugin",
+                    name="Audit Plugin",
+                    description="AST capability audit test plugin.",
+                    module_path="main.py",
+                    class_name="AuditPlugin",
+                    author="Tester",
+                    license_name="MIT",
+                    requires_cubism=False,
+                    ui="none",
+                    requires_python=">=3.10",
+                    vendor_dir="vendor",
+                    turboism_api="[0.70.19,)",
+                    category="workflow",
+                )
+
+                # Side-effect sentinel: static scanning MUST NEVER execute plugin code.
+                sentinel = tmp_path / "must_not_exist.txt"
+                (plugin_dir / "main.py").write_text(
+                    (
+                        "import subprocess as sp\n"
+                        "import socket\n"
+                        "import ctypes\n"
+                        "from pathlib import Path\n"
+                        "\n"
+                        f'Path({str(sentinel)!r}).write_text("EXECUTED")\n'
+                        "\n"
+                        "class AuditPlugin:\n"
+                        "    def enable(self):\n"
+                        "        sp.run(['echo', 'hi'])\n"
+                        "        socket.create_connection(('example.com', 443))\n"
+                        "        ctypes.CDLL('libc.so.6')\n"
+                        "        eval('1 + 1')\n"
+                        "        return ''.__class__.__mro__[1].__subclasses__()\n"
+                    ),
+                    encoding="utf-8",
+                )
+
+                # Default validate reports warnings + structured astAudit and does not execute code.
+                stdout_buf = io.StringIO()
+                with contextlib.redirect_stdout(stdout_buf):
+                    rc = cli.main(["validate", "--json", str(plugin_dir)])
+                self.assertEqual(rc, 0)
+                self.assertFalse(sentinel.exists(), "Static AST scanner must never execute plugin")
+                payload = json.loads(stdout_buf.getvalue())
+                self.assertTrue(payload["valid"])
+                audit = payload["astAudit"]
+                self.assertEqual(audit["status"], "python-ast")
+                self.assertEqual(audit["riskLevel"], "high")
+                self.assertEqual(
+                    audit["undeclaredCapabilities"],
+                    [
+                        "dynamic_loading_or_reflection",
+                        "filesystem_io",
+                        "native_or_unsafe",
+                        "network_io",
+                        "process_execution",
+                    ],
+                )
+                warn_messages = "\n".join(w["message"] for w in payload["warnings"])
+                self.assertIn("turboism.process.run", warn_messages)
+                self.assertIn("turboism.network.fetch", warn_messages)
+                self.assertIn("turboism.host.unsafe", warn_messages)
+                self.assertIn("turboism.file.write", warn_messages)
+                self.assertIn("manual maintainer security review", warn_messages)
+
+                # --strict-preflight turns undeclared capabilities into blocking errors on validate and package.
+                strict_buf = io.StringIO()
+                with contextlib.redirect_stdout(strict_buf):
+                    strict_rc = cli.main(
+                        ["validate", "--strict-preflight", "--json", str(plugin_dir)]
+                    )
+                self.assertEqual(strict_rc, 1)
+                strict_payload = json.loads(strict_buf.getvalue())
+                self.assertFalse(strict_payload["valid"])
+                self.assertTrue(
+                    any(
+                        i["code"] == "PYTHON_AST_UNDECLARED_CAPABILITY"
+                        for i in strict_payload["issues"]
+                    )
+                )
+                with self.assertRaisesRegex(ValueError, "PYTHON_AST_UNDECLARED_CAPABILITY"):
+                    cli.package_plugin(
+                        plugin_dir,
+                        output=tmp_path / "blocked.zip",
+                        skip_vendor=True,
+                        strict_preflight=True,
+                    )
+
+                # Declaring permissions for socket + benign getattr/CJK/magic methods passes --strict-preflight.
+                (plugin_dir / "main.py").write_text(
+                    (
+                        "# import subprocess; eval('comment')\n"
+                        "import socket\n"
+                        "\n"
+                        "class AuditPlugin:\n"
+                        "    def __repr__(self) -> str:\n"
+                        "        return 'AuditPlugin'\n"
+                        "    def fetch(self, obj):\n"
+                        "        计算 = getattr(obj, 'host', 'example.com')\n"
+                        "        return socket.create_connection((计算, 443))\n"
+                    ),
+                    encoding="utf-8",
+                )
+                manifest_path = plugin_dir / "plugin.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest["permissions"].append(
+                    {
+                        "id": "turboism.network.fetch",
+                        "scope": "application",
+                        "reason": "Connect to remote endpoint.",
+                    }
+                )
+                manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+                ok_buf = io.StringIO()
+                with contextlib.redirect_stdout(ok_buf):
+                    ok_rc = cli.main(["validate", "--strict-preflight", "--json", str(plugin_dir)])
+                self.assertEqual(ok_rc, 0)
+                ok_payload = json.loads(ok_buf.getvalue())
+                self.assertTrue(ok_payload["valid"])
+                self.assertEqual(ok_payload["astAudit"]["riskLevel"], "medium")
+                self.assertEqual(ok_payload["astAudit"]["undeclaredCapabilities"], [])
+
+                # Pure Python environment without Node.js on PATH runs validate and package cleanly.
+                no_node_env = {k: v for k, v in os.environ.items() if k != "PATH"}
+                no_node_env["PATH"] = ""
+                pkg_out = tmp_path / "pure-python.zip"
+                proc_pkg = subprocess.run(
+                    [
+                        sys.executable,
+                        str(cli_path),
+                        "package",
+                        str(plugin_dir),
+                        "--skip-vendor",
+                        "--strict-preflight",
+                        "-o",
+                        str(pkg_out),
+                    ],
+                    env=no_node_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc_pkg.returncode, 0, proc_pkg.stderr)
+                self.assertTrue(pkg_out.is_file())
+
+                proc_val = subprocess.run(
+                    [
+                        sys.executable,
+                        str(cli_path),
+                        "validate",
+                        "--strict-preflight",
+                        "--json",
+                        str(pkg_out),
+                    ],
+                    env=no_node_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc_val.returncode, 0, proc_val.stderr)
+                zip_payload = json.loads(proc_val.stdout)
+                self.assertTrue(zip_payload["valid"])
+                self.assertEqual(zip_payload["astAudit"]["riskLevel"], "medium")
+                self.assertEqual(zip_payload["astAudit"]["undeclaredCapabilities"], [])
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_python_ast_security_parity_bypass_and_hardening(self) -> None:
+        import ast
+        import contextlib
+        import copy
+        import io
+        import json
+        import time
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_ast_hardening_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+
+            # 1. Path.open("w") and aliased Path instance .open("w") must require turboism.file.write.
+            read_only_perms = frozenset({"turboism.file.read"})
+            read_write_perms = frozenset({"turboism.file.read", "turboism.file.write"})
+
+            for snippet in (
+                'from pathlib import Path\nPath("a").open("w")\n',
+                'from pathlib import Path\np = Path("a")\np.open("w")\n',
+                'import pathlib\np = pathlib.Path("a") / "sub"\np.open(mode="a")\n',
+                'from pathlib import Path\nPath("a").open("r")\nPath("b").open("w")\n',
+            ):
+                findings, depth_err, syntax_err, timeout_err = cli._scan_python_source_ast(
+                    snippet, "main.py", read_only_perms
+                )
+                self.assertIsNone(depth_err)
+                self.assertIsNone(syntax_err)
+                self.assertIsNone(timeout_err)
+                open_findings = [f for f in findings if f["symbol"] == "pathlib.Path.open"]
+                self.assertTrue(open_findings, f"Expected pathlib.Path.open finding for: {snippet}")
+                self.assertIn("turboism.file.write", open_findings[0]["requiredPermissions"])
+                self.assertFalse(open_findings[0]["declaredPermissionMatched"])
+
+            # Unknown mode on Path.open requires both read and write.
+            unknown_findings, _, _, _ = cli._scan_python_source_ast(
+                'from pathlib import Path\ndef f(m):\n    Path("a").open(m)\n',
+                "main.py",
+                read_only_perms,
+            )
+            unknown_open = [f for f in unknown_findings if f["symbol"] == "pathlib.Path.open"]
+            self.assertEqual(len(unknown_open), 1)
+            self.assertEqual(
+                set(unknown_open[0]["requiredPermissions"]),
+                {"turboism.file.read", "turboism.file.write"},
+            )
+            self.assertFalse(unknown_open[0]["declaredPermissionMatched"])
+
+            # Explicit read-only Path.open("r") is satisfied by turboism.file.read alone.
+            ro_findings, _, _, _ = cli._scan_python_source_ast(
+                'from pathlib import Path\np = Path("a")\np.open("r")\n',
+                "main.py",
+                read_only_perms,
+            )
+            ro_open = [f for f in ro_findings if f["symbol"] == "pathlib.Path.open"]
+            self.assertEqual(len(ro_open), 1)
+            self.assertEqual(ro_open[0]["requiredPermissions"], ["turboism.file.read"])
+            self.assertTrue(ro_open[0]["declaredPermissionMatched"])
+
+            # 2. extraSensitiveBuiltins bypasses must be flagged.
+            for bypass in (
+                'globals()["__builtins__"]["eval"]("1")\n',
+                'type("X", (), {})\n',
+                "locals()\n",
+                "vars()\n",
+                "dir()\n",
+                "object.__subclasses__()\n",
+                "import builtins\nbuiltins.globals()\n",
+            ):
+                b_findings, _, _, _ = cli._scan_python_source_ast(bypass, "main.py", frozenset())
+                self.assertTrue(
+                    any(
+                        f["category"] == "dynamic_loading_or_reflection"
+                        and "turboism.host.unsafe" in f["requiredPermissions"]
+                        for f in b_findings
+                    ),
+                    f"Expected dynamic_loading_or_reflection finding for bypass: {bypass!r}, got {b_findings}",
+                )
+
+            # Bare reference to open (callback/alias) requires read+write.
+            bare_open_findings, _, _, _ = cli._scan_python_source_ast(
+                'fn = open\nfn("x", "w")\n', "main.py", read_only_perms
+            )
+            self.assertTrue(
+                any(
+                    f["category"] == "filesystem_io"
+                    and "turboism.file.write" in f["requiredPermissions"]
+                    and not f["declaredPermissionMatched"]
+                    for f in bare_open_findings
+                ),
+                f"Expected file.write finding for bare open alias, got {bare_open_findings}",
+            )
+
+            # 3. os.startfile detection and parity against _runtime.py audit event maps.
+            startfile_findings, _, _, _ = cli._scan_python_source_ast(
+                'import os\nos.startfile("calc.exe")\n', "main.py", frozenset()
+            )
+            self.assertTrue(
+                any(
+                    f["category"] == "process_execution"
+                    and f["symbol"] == "os.startfile"
+                    and f["requiredPermissions"] == ["turboism.process.run"]
+                    for f in startfile_findings
+                ),
+                f"Expected os.startfile finding, got {startfile_findings}",
+            )
+
+            runtime_src = (ROOT / "scripts" / "python_sdk_template" / "_runtime.py").read_text(
+                encoding="utf-8"
+            )
+            runtime_tree = ast.parse(runtime_src, filename="_runtime.py")
+            runtime_sets: dict[str, set[str]] = {}
+            for node in runtime_tree.body:
+                target_name: str | None = None
+                value_node: ast.AST | None = None
+                if (
+                    isinstance(node, ast.Assign)
+                    and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                ):
+                    target_name = node.targets[0].id
+                    value_node = node.value
+                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    target_name = node.target.id
+                    value_node = node.value
+                if (
+                    target_name in ("_SUBPROCESS_AUDIT_EVENTS", "_NETWORK_AUDIT_EVENTS")
+                    and isinstance(value_node, ast.Call)
+                    and value_node.args
+                ):
+                    runtime_sets[target_name] = set(ast.literal_eval(value_node.args[0]))
+                elif target_name == "_FS_MUTATION_EVENT_SPEC" and isinstance(value_node, ast.Dict):
+                    runtime_sets[target_name] = {
+                        ast.literal_eval(k) for k in value_node.keys if k is not None
+                    }
+
+            self.assertIn("_SUBPROCESS_AUDIT_EVENTS", runtime_sets)
+            self.assertIn("_NETWORK_AUDIT_EVENTS", runtime_sets)
+            self.assertIn("_FS_MUTATION_EVENT_SPEC", runtime_sets)
+
+            rules = cli._PYTHON_AST_RULES["rules"]
+            os_proc_attrs = set(rules["osProcessAttrs"])
+            proc_mods = set(rules["processModules"])
+            net_mods = set(rules["networkModules"])
+            os_write_attrs = set(rules["osWriteAttrs"])
+            shutil_write_attrs = set(rules["shutilWriteAttrs"])
+
+            for evt in runtime_sets["_SUBPROCESS_AUDIT_EVENTS"]:
+                mod, attr = evt.split(".", 1)
+                if mod == "os":
+                    self.assertTrue(
+                        attr in os_proc_attrs or any(a.startswith(attr) for a in os_proc_attrs),
+                        f"Runtime subprocess audit event {evt!r} missing from osProcessAttrs",
+                    )
+                else:
+                    self.assertIn(
+                        mod,
+                        proc_mods,
+                        f"Runtime subprocess audit event {evt!r} missing from processModules",
+                    )
+
+            for evt in runtime_sets["_NETWORK_AUDIT_EVENTS"]:
+                parts = evt.split(".")
+                self.assertTrue(
+                    any(
+                        ".".join(parts[:i]).lower() in {m.lower() for m in net_mods}
+                        for i in range(1, len(parts) + 1)
+                    ),
+                    f"Runtime network audit event {evt!r} missing from networkModules",
+                )
+
+            for evt in runtime_sets["_FS_MUTATION_EVENT_SPEC"]:
+                mod, attr = evt.split(".", 1)
+                if mod == "os":
+                    self.assertIn(
+                        attr,
+                        os_write_attrs,
+                        f"Runtime FS mutation event {evt!r} missing from osWriteAttrs",
+                    )
+                elif mod == "shutil":
+                    self.assertIn(
+                        attr,
+                        shutil_write_attrs,
+                        f"Runtime FS mutation event {evt!r} missing from shutilWriteAttrs",
+                    )
+
+            # 4. Deeply nested lambda (~200 KB) must not escape with MemoryError in validate or package.
+            deep_lambda_src = "x = " + ("lambda: " * 25000) + "0\n"
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "deep-lambda-plugin"
+                cli.init_project(
+                    plugin_dir,
+                    plugin_id="com.example.deep-lambda",
+                    name="Deep Lambda Plugin",
+                    description="Deep lambda parser stack overflow test.",
+                    module_path="main.py",
+                    class_name="DeepLambdaPlugin",
+                    author="Tester",
+                    license_name="MIT",
+                    requires_cubism=False,
+                    ui="none",
+                    requires_python=">=3.10",
+                    vendor_dir="vendor",
+                    turboism_api="[0.70.19,)",
+                    category="workflow",
+                )
+                (plugin_dir / "helper.py").write_text(deep_lambda_src, encoding="utf-8")
+
+                val_buf = io.StringIO()
+                with contextlib.redirect_stdout(val_buf):
+                    val_rc = cli.main(["validate", "--json", str(plugin_dir)])
+                self.assertEqual(val_rc, 1)
+                val_payload = json.loads(val_buf.getvalue())
+                self.assertFalse(val_payload["valid"])
+                self.assertTrue(
+                    any(i["code"] == "PYTHON_AST_DEPTH_EXCEEDED" for i in val_payload["issues"]),
+                    val_payload["issues"],
+                )
+                with self.assertRaisesRegex(ValueError, "PYTHON_AST_DEPTH_EXCEEDED"):
+                    cli.package_plugin(
+                        plugin_dir,
+                        output=tmp_path / "deep.zip",
+                        skip_vendor=True,
+                    )
+
+                # Also verify entry file itself with deep lambda does not escape with MemoryError.
+                (plugin_dir / "helper.py").unlink()
+                (plugin_dir / "main.py").write_text(deep_lambda_src, encoding="utf-8")
+                entry_issues = cli.validate_directory(plugin_dir)
+                self.assertTrue(
+                    any(i.code == "PYTHON_AST_DEPTH_EXCEEDED" for i in entry_issues),
+                    entry_issues,
+                )
+
+            # 5. AST scan timeout fails closed with PYTHON_AST_TIMEOUT.
+            timeout_issues, timeout_report = cli._audit_python_sources(
+                {"permissions": []},
+                {"main.py": b"x = 1\n"},
+                max_scan_seconds=-1.0,
+            )
+            self.assertTrue(
+                any(
+                    i.code == "PYTHON_AST_TIMEOUT" and i.severity == "error" for i in timeout_issues
+                ),
+                timeout_issues,
+            )
+            self.assertEqual(timeout_report["riskLevel"], "high")
+            self.assertIn("dynamic_loading_or_reflection", timeout_report["undeclaredCapabilities"])
+
+            _, _, _, per_file_timeout = cli._scan_python_source_ast(
+                "x = 1\n", "main.py", read_write_perms, deadline=time.monotonic() - 1.0
+            )
+            self.assertIsNotNone(per_file_timeout)
+
+            # 6. Nested key/type validation rejects missing nested keys and bad types with ValueError (never KeyError).
+            valid_doc = copy.deepcopy(cli._PYTHON_AST_RULES)
+            bad_mutations: list[tuple[str, object]] = []
+
+            doc_missing_cat = copy.deepcopy(valid_doc)
+            del doc_missing_cat["capabilities"]["categories"]["processExecution"]
+            bad_mutations.append(
+                ("missing capabilities.categories.processExecution", doc_missing_cat)
+            )
+
+            doc_missing_perm = copy.deepcopy(valid_doc)
+            del doc_missing_perm["capabilities"]["permissions"]["fileWrite"]
+            bad_mutations.append(("missing capabilities.permissions.fileWrite", doc_missing_perm))
+
+            doc_missing_risk = copy.deepcopy(valid_doc)
+            del doc_missing_risk["capabilities"]["riskLevels"]["high"]
+            bad_mutations.append(("missing capabilities.riskLevels.high", doc_missing_risk))
+
+            doc_bool_quota = copy.deepcopy(valid_doc)
+            doc_bool_quota["quotas"]["maxAstDepth"] = True
+            bad_mutations.append(("bool quotas.maxAstDepth", doc_bool_quota))
+
+            doc_bad_rule_list = copy.deepcopy(valid_doc)
+            doc_bad_rule_list["rules"]["osProcessAttrs"] = "system"
+            bad_mutations.append(("non-list rules.osProcessAttrs", doc_bad_rule_list))
+
+            doc_bad_rec_perms = copy.deepcopy(valid_doc)
+            doc_bad_rec_perms["capabilities"]["recommendedPermissionsByCategory"] = {
+                "process_execution": 123
+            }
+            bad_mutations.append(("invalid recommendedPermissionsByCategory", doc_bad_rec_perms))
+
+            for label, bad_doc in bad_mutations:
+                with self.assertRaises(
+                    ValueError, msg=f"plugin_cli validator failed to reject {label}"
+                ):
+                    cli._validate_python_ast_rules_doc(bad_doc, label)
+                with self.assertRaises(
+                    ValueError, msg=f"generator validator failed to reject {label}"
+                ):
+                    gen._validate_python_ast_rules_document(bad_doc, Path(label))
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -4389,6 +5117,73 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 self.assertFalse(cli.is_valid_version_range("[1.0.0,2147483648.0.0)"))
                 self.assertFalse(cli.is_valid_version_range("2147483648.0.0"))
                 self.assertTrue(cli.is_valid_version_range("[1.0.0,2147483647.0.0)"))
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_turboism_api_schema_matrix(self) -> None:
+        import json
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_api_matrix_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                plugin_dir = Path(tmp) / "api-matrix"
+                plugin_dir.mkdir(parents=True)
+                (plugin_dir / "main.py").write_text("def init(ctx):\n    pass\n", encoding="utf-8")
+
+                cases: list[tuple[str, object]] = [
+                    ("omitted", ...),
+                    ("null", None),
+                    ("blank", "   "),
+                    ("non-string", 123),
+                    ("valid", "[0.70.17,)"),
+                ]
+                for schema_version in (2, 3, 4, 5):
+                    for case_name, api_val in cases:
+                        manifest: dict[str, object] = {
+                            "schemaVersion": schema_version,
+                            "id": f"com.example.cli-v{schema_version}-{case_name}",
+                            "name": f"CLI Matrix V{schema_version} {case_name}",
+                            "version": "1.0.0",
+                            "language": "py",
+                            "entry": "main.py",
+                            "environment": {"requiresCubism": False},
+                        }
+                        if schema_version >= 3:
+                            manifest["category"] = "workflow"
+                        if api_val is not ...:
+                            manifest["turboismApi"] = api_val
+
+                        (plugin_dir / "plugin.json").write_text(
+                            json.dumps(manifest), encoding="utf-8"
+                        )
+                        issues = cli.validate_directory(plugin_dir)
+                        label = f"v{schema_version}/{case_name}"
+                        expect_accept = case_name == "valid" or (
+                            schema_version == 2 and case_name in ("omitted", "null")
+                        )
+                        if expect_accept:
+                            self.assertEqual(issues, [], f"{label}: unexpected issues {issues}")
+                        else:
+                            api_issues = [i for i in issues if i.path == "turboismApi"]
+                            self.assertTrue(
+                                api_issues,
+                                f"{label}: expected turboismApi issue, got {issues}",
+                            )
+                            expected_code = (
+                                "PLUGIN_META_MISSING"
+                                if case_name in ("omitted", "null")
+                                else "PLUGIN_META_BAD_VERSION_RANGE"
+                            )
+                            self.assertIn(
+                                expected_code,
+                                {i.code for i in api_issues},
+                                f"{label}: expected {expected_code}, got {api_issues}",
+                            )
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -5712,6 +6507,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         )
 
         expected_public_symbols = {
+            "ClosableSdkObject",
             "DeferredAuthoringTransaction",
             "SdkEnum",
             "SdkEnumValue",
@@ -5755,13 +6551,1217 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         self.assertTrue(set(py_all).isdisjoint(excluded_internal_symbols))
         self.assertNotIn("DemoPlugin", py_all)
 
-        # Root __init__.pyi must explicitly re-export all 14 public symbols with `X as X`.
+        # Root __init__.pyi must explicitly re-export all public symbols with `X as X`.
         for symbol in sorted(expected_public_symbols):
             self.assertIn(f"    {symbol} as {symbol},", pyi_code)
 
         # Existing `from turboism import <SubmoduleSymbol>` compatibility remains intact.
         self.assertIn("from turboism.plugin import *", py_code)
         self.assertIn("import turboism.plugin as plugin", py_code)
+
+    def test_collect_record_promoted_properties_direct_transitive_and_guardrails(self) -> None:
+        grandparent = _make_class(
+            "dev/turboism/sdk/demo/RootContract",
+            super_name=None,
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(ACC_PUBLIC, "id", "()Ljava/lang/String;", Attributes()),
+                MethodInfo(ACC_PUBLIC, "nonColliding", "()Ljava/lang/String;", Attributes()),
+                MethodInfo(
+                    ACC_PUBLIC, "withParam", "(Ljava/lang/String;)Ljava/lang/String;", Attributes()
+                ),
+                MethodInfo(ACC_PUBLIC, "sideEffect", "()V", Attributes()),
+                MethodInfo(
+                    ACC_PUBLIC | ACC_STATIC,
+                    "factory",
+                    "(Ljava/lang/String;)Ldev/turboism/sdk/demo/RootContract;",
+                    Attributes(),
+                ),
+            ],
+        )
+        parent = _make_class(
+            "dev/turboism/sdk/demo/ChildContract",
+            super_name=None,
+            interfaces=[grandparent.name],
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(ACC_PUBLIC, "kind", "()Ljava/lang/String;", Attributes()),
+            ],
+        )
+        rec = _make_class(
+            "dev/turboism/sdk/demo/Before",
+            interfaces=[parent.name],
+            access=ACC_PUBLIC | ACC_FINAL,
+            is_record=True,
+            record_components=[
+                ("id", "Ljava/lang/String;"),
+                ("kind", "Ljava/lang/String;"),
+                ("withParam", "Ljava/lang/String;"),
+                ("sideEffect", "Ljava/lang/String;"),
+                ("factory", "Ljava/lang/String;"),
+            ],
+        )
+        proxy = _make_class(
+            "dev/turboism/sdk/demo/BeforeVeto",
+            interfaces=[parent.name],
+            access=ACC_PUBLIC | ACC_FINAL,
+            methods=[
+                MethodInfo(ACC_PUBLIC, "id", "()Ljava/lang/String;", Attributes()),
+                MethodInfo(ACC_PUBLIC, "kind", "()Ljava/lang/String;", Attributes()),
+                MethodInfo(ACC_PUBLIC, "veto", "(Ljava/lang/String;)V", Attributes()),
+            ],
+        )
+        rec_override = _make_class(
+            "dev/turboism/sdk/demo/After",
+            interfaces=[parent.name],
+            access=ACC_PUBLIC | ACC_FINAL,
+            is_record=True,
+            record_components=[("id", "Ljava/lang/String;")],
+            methods=[
+                MethodInfo(ACC_PUBLIC, "kind", "()Ljava/lang/String;", Attributes()),
+            ],
+        )
+
+        classes = [grandparent, parent, rec, proxy, rec_override]
+        admitted_by_name = {c.name: c for c in classes}
+        kinds = gen._classify_admitted_classes(classes)
+        members_by_owner: dict[str, list[gen.AdmittedMember]] = {}
+        mid = 1
+        for c in classes:
+            owner_members: list[gen.AdmittedMember] = []
+            for m in c.methods:
+                if m.name == "<init>":
+                    continue
+                params, ret = gen.parse_method_descriptor(m.descriptor)
+                owner_binary = c.name.replace("/", ".")
+                owner_members.append(
+                    gen.AdmittedMember(
+                        method_id=mid,
+                        owner_internal=c.name,
+                        owner_binary=owner_binary,
+                        owner_java=owner_binary.replace("$", "."),
+                        owner_is_interface=bool(c.access & ACC_INTERFACE),
+                        name=m.name,
+                        snake_name=gen.to_snake_case(m.name),
+                        descriptor=m.descriptor,
+                        is_static=bool(m.access & ACC_STATIC),
+                        is_constructor=False,
+                        params=params,
+                        param_names=tuple(f"arg_{i}" for i in range(len(params))),
+                        return_type=ret,
+                        requires_ui_thread=False,
+                        param_type_descriptors=tuple(p.descriptor for p in params),
+                    )
+                )
+                mid += 1
+            members_by_owner[c.name] = owner_members
+
+        promoted = gen.collect_record_promoted_properties(
+            classes, admitted_by_name, kinds, members_by_owner
+        )
+        self.assertEqual(promoted.get(grandparent.name), {"id"})
+        self.assertEqual(promoted.get(parent.name), {"kind"})
+        self.assertEqual(promoted.get(proxy.name), {"id", "kind"})
+        self.assertEqual(promoted.get(rec_override.name), {"kind"})
+        self.assertNotIn(rec.name, promoted)
+
+    def test_zero_record_interface_collisions_and_no_override_ignores_contract_guard(self) -> None:
+        from sdk_api_compat_python import (
+            extract_python_package_surface,
+            find_record_interface_method_collisions,
+        )
+
+        committed_surface = json.loads(
+            (ROOT / "sdk/api-contracts/python-current.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            find_record_interface_method_collisions(committed_surface),
+            [],
+            "Committed sdk/api-contracts/python-current.json must have zero record-field vs "
+            "ancestor interface-method collisions",
+        )
+
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+            generated_root = pkg_out / "turboism"
+
+            generated_surface = extract_python_package_surface(generated_root)
+            self.assertEqual(
+                find_record_interface_method_collisions(generated_surface),
+                [],
+                "Generated Python SDK must have zero record-field vs ancestor interface-method collisions",
+            )
+
+            offending_files: list[str] = []
+            for path in sorted(generated_root.rglob("*")):
+                if path.suffix in (".py", ".pyi"):
+                    text = path.read_text(encoding="utf-8")
+                    if "reportIncompatibleMethodOverride" in text:
+                        offending_files.append(str(path.relative_to(generated_root)))
+            self.assertEqual(
+                offending_files,
+                [],
+                f"Generated SDK files must not contain reportIncompatibleMethodOverride: {offending_files}",
+            )
+
+    def test_polymorphic_lifecycle_events_and_model_object_snapshot_runtime_and_mypy(self) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pkg_out = tmp_path / "pkg"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+
+            # 1. Runtime polymorphism across 3 lifecycle event families (Before/BeforeVeto/On/After)
+            #    plus ModelObjectSnapshot, verifying RPC dispatch and read-only enforcement.
+            runtime_check = tmp_path / "poly_runtime_check.py"
+            runtime_check.write_text(
+                """
+import dataclasses
+import sys
+from unittest import mock
+
+from turboism import SdkObject
+from turboism.action import ActionRegistry
+from turboism.cubism import ArtMeshSnapshot, ModelObjectSnapshot
+from turboism.cubism.event import (
+    AuthoringTransactionLifecycleEvent,
+    EditSessionLifecycleEvent,
+    ModelObjectLifecycleEvent,
+)
+from turboism.cubism.model import Canvas
+
+
+class _StubConn:
+    def enqueue_release(self, _handle_id: int) -> None:
+        pass
+
+
+_STUB_CONN = _StubConn()
+
+
+def _make_proxy(cls, handle_id: int):
+    obj = cls.__new__(cls)
+    SdkObject.__init__(obj, handle_id, connection=_STUB_CONN)
+    return obj
+
+
+def read_edit_session(event: EditSessionLifecycleEvent) -> tuple[object, object, str]:
+    return (event.kind, event.document, event.plugin_id)
+
+
+def read_authoring_tx(event: AuthoringTransactionLifecycleEvent) -> tuple[object, str, str]:
+    return (event.kind, event.label, event.plugin_id)
+
+
+def read_model_obj(event: ModelObjectLifecycleEvent) -> tuple[object, object, object]:
+    return (event.operation, event.kind, event.target)
+
+
+def read_snapshot(item: ModelObjectSnapshot) -> tuple[str, str]:
+    return (item.id, item.name)
+
+
+# --- 1. EditSessionLifecycleEvent (Before, BeforeVeto, On, After) ---
+es_before = EditSessionLifecycleEvent.Before(
+    kind="BEGIN", document="doc-1", plugin_id="plug.es"
+)
+es_on = EditSessionLifecycleEvent.On(
+    kind="BEGIN", document="doc-1", plugin_id="plug.es"
+)
+es_after = EditSessionLifecycleEvent.After(
+    kind="BEGIN", document="doc-1", plugin_id="plug.es", succeeded=True
+)
+es_veto = _make_proxy(EditSessionLifecycleEvent.BeforeVeto, 101)
+es_calls = []
+def _es_invoke(method_id, args, *, read_only=False, return_type=""):
+    es_calls.append((method_id, args, read_only))
+    return ["BEGIN", "doc-1", "plug.es"][(len(es_calls) - 1) % 3]
+
+with mock.patch.object(es_veto, "_invoke", side_effect=_es_invoke):
+    assert read_edit_session(es_before) == ("BEGIN", "doc-1", "plug.es")
+    assert read_edit_session(es_veto) == ("BEGIN", "doc-1", "plug.es")
+    assert read_edit_session(es_on) == ("BEGIN", "doc-1", "plug.es")
+    assert read_edit_session(es_after) == ("BEGIN", "doc-1", "plug.es")
+    # Second read must hit RPC again (no stale caching)
+    assert read_edit_session(es_veto) == ("BEGIN", "doc-1", "plug.es")
+    assert len(es_calls) == 6
+    assert all(args == () for _, args, _ in es_calls)
+
+# --- 2. AuthoringTransactionLifecycleEvent (Before, BeforeVeto, On, After) ---
+tx_before = AuthoringTransactionLifecycleEvent.Before(
+    kind="EXECUTE", plugin_id="plug.tx", label="Move", transaction_id="tx-1"
+)
+tx_on = AuthoringTransactionLifecycleEvent.On(
+    kind="EXECUTE", plugin_id="plug.tx", label="Move", transaction_id="tx-1", outcome="COMMITTED"
+)
+tx_after = AuthoringTransactionLifecycleEvent.After(
+    kind="EXECUTE", plugin_id="plug.tx", label="Move", transaction_id="tx-1",
+    succeeded=True, outcome="COMMITTED",
+)
+tx_veto = _make_proxy(AuthoringTransactionLifecycleEvent.BeforeVeto, 102)
+tx_calls = []
+def _tx_invoke(method_id, args, *, read_only=False, return_type=""):
+    tx_calls.append((method_id, args, read_only))
+    return ["EXECUTE", "Move", "plug.tx"][len(tx_calls) - 1]
+
+with mock.patch.object(tx_veto, "_invoke", side_effect=_tx_invoke):
+    assert read_authoring_tx(tx_before) == ("EXECUTE", "Move", "plug.tx")
+    assert read_authoring_tx(tx_veto) == ("EXECUTE", "Move", "plug.tx")
+    assert read_authoring_tx(tx_on) == ("EXECUTE", "Move", "plug.tx")
+    assert read_authoring_tx(tx_after) == ("EXECUTE", "Move", "plug.tx")
+    assert len(tx_calls) == 3
+
+# --- 3. ModelObjectLifecycleEvent (Before, BeforeVeto, On, After) ---
+mo_before = ModelObjectLifecycleEvent.Before(
+    operation="CREATE", kind="ART_MESH", target="mesh-1", parent="part-1", delete_policy=None
+)
+mo_on = ModelObjectLifecycleEvent.On(
+    operation="CREATE", kind="ART_MESH", target="mesh-1", parent="part-1", delete_policy=None
+)
+mo_after = ModelObjectLifecycleEvent.After(
+    operation="CREATE", kind="ART_MESH", target="mesh-1", parent="part-1", delete_policy=None,
+    succeeded=True,
+)
+mo_veto = _make_proxy(ModelObjectLifecycleEvent.BeforeVeto, 103)
+mo_calls = []
+def _mo_invoke(method_id, args, *, read_only=False, return_type=""):
+    mo_calls.append((method_id, args, read_only))
+    return ["CREATE", "ART_MESH", "mesh-1"][len(mo_calls) - 1]
+
+with mock.patch.object(mo_veto, "_invoke", side_effect=_mo_invoke):
+    assert read_model_obj(mo_before) == ("CREATE", "ART_MESH", "mesh-1")
+    assert read_model_obj(mo_veto) == ("CREATE", "ART_MESH", "mesh-1")
+    assert read_model_obj(mo_on) == ("CREATE", "ART_MESH", "mesh-1")
+    assert read_model_obj(mo_after) == ("CREATE", "ART_MESH", "mesh-1")
+    assert len(mo_calls) == 3
+
+# --- 4. ModelObjectSnapshot (record + remote proxy) ---
+snap_rec = ArtMeshSnapshot(id="m-1", name="Hair")
+snap_proxy = _make_proxy(ModelObjectSnapshot, 104)
+snap_calls = []
+def _snap_invoke(method_id, args, *, read_only=False, return_type=""):
+    snap_calls.append((method_id, args, read_only))
+    return ["m-2", "Face"][len(snap_calls) - 1]
+
+with mock.patch.object(snap_proxy, "_invoke", side_effect=_snap_invoke):
+    assert read_snapshot(snap_rec) == ("m-1", "Hair")
+    assert read_snapshot(snap_proxy) == ("m-2", "Face")
+    assert len(snap_calls) == 2
+
+# --- 5. Read-only contract on both records and proxies ---
+for obj, attr in ((es_before, "kind"), (es_veto, "kind"), (snap_rec, "id"), (snap_proxy, "id")):
+    try:
+        setattr(obj, attr, "mutated")
+    except (AttributeError, dataclasses.FrozenInstanceError):
+        pass
+    else:
+        raise AssertionError(f"Expected read-only failure setting {attr} on {type(obj)}")
+
+# --- 6. Parameterized/side-effect methods remain methods ---
+assert callable(es_veto.cancel)
+assert isinstance(ActionRegistry.Action.id, property)
+assert isinstance(Canvas.width_pixels, property)
+print("POLY_RUNTIME_OK")
+""",
+                encoding="utf-8",
+            )
+            env = dict(sys.modules["os"].environ, PYTHONPATH=str(pkg_out))
+            proc = subprocess.run(
+                [sys.executable, str(runtime_check)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"Polymorphic runtime check failed:\nstdout={proc.stdout}\nstderr={proc.stderr}",
+            )
+            self.assertIn("POLY_RUNTIME_OK", proc.stdout)
+
+            # 2. Static type-checking under mypy --strict when mypy is installed
+            import shutil
+
+            mypy_bin = shutil.which("mypy")
+            if mypy_bin:
+                mypy_check = tmp_path / "poly_mypy_check.py"
+                mypy_check.write_text(
+                    """
+from turboism.action import ActionRegistry
+from turboism.cubism import ArtMeshSnapshot, ModelObjectSnapshot
+from turboism.cubism.event import (
+    AuthoringTransactionLifecycleEvent,
+    EditSessionLifecycleEvent,
+    ModelObjectLifecycleEvent,
+)
+from turboism.cubism.model import Canvas
+
+
+def handle_edit(event: EditSessionLifecycleEvent) -> tuple[object, object, str]:
+    return (event.kind, event.document, event.plugin_id)
+
+
+def handle_tx(event: AuthoringTransactionLifecycleEvent) -> tuple[object, str, str]:
+    return (event.kind, event.label, event.plugin_id)
+
+
+def handle_model_obj(event: ModelObjectLifecycleEvent) -> tuple[object, object, object]:
+    return (event.operation, event.kind, event.target)
+
+
+def handle_snapshot(item: ModelObjectSnapshot) -> tuple[str, str]:
+    return (item.id, item.name)
+
+
+def handle_action(action: ActionRegistry.Action) -> tuple[str, str]:
+    return (action.id, action.label)
+
+
+def handle_canvas(canvas: Canvas) -> tuple[float, float]:
+    return (canvas.width_pixels, canvas.height_pixels)
+
+
+def verify_all(
+    es_b: EditSessionLifecycleEvent.Before,
+    es_v: EditSessionLifecycleEvent.BeforeVeto,
+    es_o: EditSessionLifecycleEvent.On,
+    es_a: EditSessionLifecycleEvent.After,
+    tx_b: AuthoringTransactionLifecycleEvent.Before,
+    tx_v: AuthoringTransactionLifecycleEvent.BeforeVeto,
+    tx_o: AuthoringTransactionLifecycleEvent.On,
+    tx_a: AuthoringTransactionLifecycleEvent.After,
+    mo_b: ModelObjectLifecycleEvent.Before,
+    mo_v: ModelObjectLifecycleEvent.BeforeVeto,
+    mo_o: ModelObjectLifecycleEvent.On,
+    mo_a: ModelObjectLifecycleEvent.After,
+    snap_r: ArtMeshSnapshot,
+    snap_p: ModelObjectSnapshot,
+) -> None:
+    handle_edit(es_b)
+    handle_edit(es_v)
+    handle_edit(es_o)
+    handle_edit(es_a)
+    handle_tx(tx_b)
+    handle_tx(tx_v)
+    handle_tx(tx_o)
+    handle_tx(tx_a)
+    handle_model_obj(mo_b)
+    handle_model_obj(mo_v)
+    handle_model_obj(mo_o)
+    handle_model_obj(mo_a)
+    handle_snapshot(snap_r)
+    handle_snapshot(snap_p)
+""",
+                    encoding="utf-8",
+                )
+                mypy_env = dict(sys.modules["os"].environ, MYPYPATH=str(pkg_out))
+                mypy_proc = subprocess.run(
+                    [
+                        mypy_bin,
+                        "--strict",
+                        "--follow-imports=silent",
+                        "--cache-dir",
+                        str(tmp_path / ".mypy_cache"),
+                        str(mypy_check),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=mypy_env,
+                    check=False,
+                )
+                error_lines = [line for line in mypy_proc.stdout.splitlines() if ": error:" in line]
+                consumer_errors = [line for line in error_lines if str(mypy_check) in line]
+                event_stub_errors = [
+                    line
+                    for line in error_lines
+                    if "turboism/cubism/event/__init__.pyi" in line or "ModelObjectSnapshot" in line
+                ]
+                self.assertEqual(
+                    consumer_errors,
+                    [],
+                    "mypy --strict failed on polymorphic handlers:\n" + "\n".join(consumer_errors),
+                )
+                self.assertEqual(
+                    event_stub_errors,
+                    [],
+                    "mypy --strict failed on lifecycle event / snapshot stubs:\n"
+                    + "\n".join(event_stub_errors),
+                )
+
+    def test_overload_kwargs_binding_mixed_errors_disambiguation_and_bake_motion_sync_alignment(
+        self,
+    ) -> None:
+        from sdk_api_compat_python import extract_python_package_surface
+
+        event_bus = _make_class("dev/turboism/sdk/event/EventBus")
+        action_outer = _make_class("dev/turboism/sdk/action/ActionRegistry")
+        action_cls = _make_class("dev/turboism/sdk/action/ActionRegistry$Action")
+        cmd_svc = _make_class("dev/turboism/sdk/cubism/command/EditorCommandService")
+        anim_attr = _make_class("dev/turboism/sdk/cubism/model/AnimationAttribute")
+        mesh_ed = _make_class("dev/turboism/sdk/cubism/mesh/MeshEditor")
+        cubism_model = _make_class("dev/turboism/sdk/cubism/model/CubismModel")
+        ms_settings = _make_class("dev/turboism/sdk/cubism/model/MotionSyncSettings")
+        ms_bake_req = _make_class(
+            "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest",
+            is_record=True,
+            record_components=[("settingId", "Ljava/lang/String;")],
+        )
+        ms_user_req = _make_class(
+            "dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest",
+            is_record=True,
+            record_components=[("settingId", "Ljava/lang/String;")],
+        )
+        ms_bake_res = _make_class(
+            "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult",
+            is_record=True,
+            record_components=[("ok", "Z")],
+        )
+        ctor_cls = _make_class("dev/turboism/sdk/event/OverloadedWidget")
+
+        admitted = [
+            event_bus,
+            action_outer,
+            action_cls,
+            cmd_svc,
+            anim_attr,
+            mesh_ed,
+            cubism_model,
+            ms_settings,
+            ms_bake_req,
+            ms_user_req,
+            ms_bake_res,
+            ctor_cls,
+        ]
+        members_by_owner = {
+            ctor_cls.name: [
+                _make_member(
+                    1,
+                    ctor_cls.name,
+                    "<init>",
+                    "(Ljava/lang/String;)V",
+                    is_constructor=True,
+                    param_names=["label"],
+                ),
+                _make_member(
+                    2,
+                    ctor_cls.name,
+                    "<init>",
+                    "(Ljava/lang/String;I)V",
+                    is_constructor=True,
+                    param_names=["label", "width"],
+                ),
+            ],
+            event_bus.name: [
+                _make_member(
+                    10,
+                    event_bus.name,
+                    "subscribe",
+                    "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["type", "priority", "thread_affinity", "listener"],
+                ),
+                _make_member(
+                    11,
+                    event_bus.name,
+                    "subscribe",
+                    "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["type", "priority", "listener"],
+                ),
+                _make_member(
+                    12,
+                    event_bus.name,
+                    "subscribe",
+                    "(Ljava/lang/Class;ILjava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["type", "thread_affinity", "listener"],
+                ),
+                _make_member(
+                    13,
+                    event_bus.name,
+                    "subscribe",
+                    "(Ljava/lang/Class;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["type", "listener"],
+                ),
+                _make_member(
+                    14,
+                    event_bus.name,
+                    "subscribeCustom",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=[
+                        "provider_id",
+                        "event_id",
+                        "priority",
+                        "thread_affinity",
+                        "listener",
+                    ],
+                ),
+                _make_member(
+                    15,
+                    event_bus.name,
+                    "subscribeCustom",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["provider_id", "event_id", "priority", "listener"],
+                ),
+                _make_member(
+                    16,
+                    event_bus.name,
+                    "subscribeCustom",
+                    "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["provider_id", "event_id", "thread_affinity", "listener"],
+                ),
+                _make_member(
+                    17,
+                    event_bus.name,
+                    "subscribeCustom",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                    param_names=["provider_id", "event_id", "listener"],
+                ),
+            ],
+            action_cls.name: [
+                _make_member(
+                    20,
+                    action_cls.name,
+                    "of",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ldev/turboism/sdk/action/ActionRegistry$Action;",
+                    is_static=True,
+                    param_names=["id", "label", "default_shortcut", "handler"],
+                ),
+                _make_member(
+                    21,
+                    action_cls.name,
+                    "of",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ldev/turboism/sdk/action/ActionRegistry$Action;",
+                    is_static=True,
+                    param_names=["id", "label", "handler"],
+                ),
+            ],
+            cmd_svc.name: [
+                _make_member(
+                    30,
+                    cmd_svc.name,
+                    "execute",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    param_names=["command"],
+                ),
+                _make_member(
+                    31,
+                    cmd_svc.name,
+                    "execute",
+                    "(I)Ljava/lang/Object;",
+                    param_names=["request"],
+                ),
+                _make_member(
+                    32,
+                    cmd_svc.name,
+                    "execute",
+                    "(D)Ljava/lang/Object;",
+                    param_names=["request"],
+                ),
+            ],
+            anim_attr.name: [
+                _make_member(
+                    40,
+                    anim_attr.name,
+                    "setKeyframe",
+                    "(ID)V",
+                    param_names=["frame", "value"],
+                ),
+                _make_member(
+                    41,
+                    anim_attr.name,
+                    "setKeyframe",
+                    "(IDLjava/lang/String;)V",
+                    param_names=["frame", "value", "curve_type"],
+                ),
+                _make_member(
+                    42,
+                    anim_attr.name,
+                    "setKeyframe",
+                    "(IDD)V",
+                    param_names=["frame", "x", "y"],
+                ),
+            ],
+            mesh_ed.name: [
+                _make_member(
+                    50,
+                    mesh_ed.name,
+                    "select",
+                    "(Ljava/lang/Object;)V",
+                    param_names=["selection"],
+                ),
+                _make_member(
+                    51,
+                    mesh_ed.name,
+                    "select",
+                    "(Ljava/lang/Object;Ljava/lang/String;)V",
+                    param_names=["selection", "mode"],
+                ),
+            ],
+            cubism_model.name: [
+                _make_member(
+                    60,
+                    cubism_model.name,
+                    "bakeMotionSync",
+                    "(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult;",
+                    param_names=["request"],
+                ),
+            ],
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            all_members = [m for ms in members_by_owner.values() for m in ms]
+            gen.render_python_sdk_package(admitted, all_members, {}, pkg_out)
+
+            # Verify CubismModel.bake_motion_sync stub & runtime alignment has zero divergences.
+            surface = extract_python_package_surface(pkg_out / "turboism")
+            self.assertEqual(surface.get("stub_divergences", []), [])
+            model_pyi = (pkg_out / "turboism/cubism/model/__init__.pyi").read_text(encoding="utf-8")
+            self.assertIn(
+                "def bake_motion_sync(self, request: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
+                model_pyi,
+            )
+            self.assertNotIn("arg_0", model_pyi)
+
+            saved_mods = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_mods):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(pkg_out))
+            try:
+                rt = importlib.import_module("turboism._runtime")
+                ev_mod = importlib.import_module("turboism.event")
+                act_mod = importlib.import_module("turboism.action")
+                cmd_mod = importlib.import_module("turboism.cubism.command")
+                mdl_mod = importlib.import_module("turboism.cubism.model")
+                mesh_mod = importlib.import_module("turboism.cubism.mesh")
+
+                recorded: list[tuple[str, str, Any, tuple[Any, ...]]] = []
+
+                class _FakeConn:
+                    def enqueue_release(self, _hid: int) -> None:
+                        pass
+
+                    def invoke_overload(
+                        self,
+                        *,
+                        owner: str,
+                        member: str,
+                        handle_id: Any,
+                        args: tuple[Any, ...],
+                    ) -> Any:
+                        recorded.append((owner, member, handle_id, args))
+                        return 99 if member == "<init>" else ("ok", member, args)
+
+                conn = _FakeConn()
+                rt._THREAD_STATE.connection = conn
+                try:
+                    # 1. Overloaded constructor: positional, pure keyword, mixed
+                    w1 = ev_mod.OverloadedWidget("alpha")
+                    self.assertEqual(w1._handle_id, 99)
+                    w2 = ev_mod.OverloadedWidget(width=200, label="beta")
+                    self.assertEqual(w2._handle_id, 99)
+                    w3 = ev_mod.OverloadedWidget("gamma", width=300)
+                    self.assertEqual(w3._handle_id, 99)
+                    self.assertEqual(
+                        [r[3] for r in recorded[-3:]],
+                        [("alpha",), ("beta", 200), ("gamma", 300)],
+                    )
+
+                    # 2. EventBus.subscribe: positional, pure keyword, mixed, and same-trailing-name disambiguation
+                    bus = ev_mod.EventBus(1, conn)
+                    bus.subscribe("Ev", "fn")
+                    bus.subscribe(listener="fn", type="Ev")
+                    bus.subscribe(type="Ev", priority="HIGH", listener="fn")
+                    bus.subscribe(type="Ev", thread_affinity="EDT", listener="fn")
+                    bus.subscribe(listener="fn", thread_affinity="EDT", priority="HIGH", type="Ev")
+                    bus.subscribe("Ev", "HIGH", listener="fn")
+                    self.assertEqual(
+                        [r[3] for r in recorded[-6:]],
+                        [
+                            ("Ev", "fn"),
+                            ("Ev", "fn"),
+                            ("Ev", "HIGH", "fn"),
+                            ("Ev", "EDT", "fn"),
+                            ("Ev", "HIGH", "EDT", "fn"),
+                            ("Ev", "HIGH", "fn"),
+                        ],
+                    )
+
+                    # 3. EventBus.subscribe_custom: positional, pure keyword, mixed
+                    bus.subscribe_custom("p", "e", "fn")
+                    bus.subscribe_custom(listener="fn", event_id="e", provider_id="p")
+                    bus.subscribe_custom("p", "e", thread_affinity="EDT", listener="fn")
+                    self.assertEqual(
+                        [r[3] for r in recorded[-3:]],
+                        [
+                            ("p", "e", "fn"),
+                            ("p", "e", "fn"),
+                            ("p", "e", "EDT", "fn"),
+                        ],
+                    )
+
+                    # 4. ActionRegistry.Action.of (static method): positional, pure keyword, mixed
+                    act_mod.ActionRegistry.Action.of("a.id", "Label", "cb")
+                    act_mod.ActionRegistry.Action.of(handler="cb", label="Label", id="a.id")
+                    act_mod.ActionRegistry.Action.of(
+                        "a.id", "Label", handler="cb", default_shortcut="Ctrl+K"
+                    )
+                    self.assertEqual(
+                        [r[3] for r in recorded[-3:]],
+                        [
+                            ("a.id", "Label", "cb"),
+                            ("a.id", "Label", "cb"),
+                            ("a.id", "Label", "Ctrl+K", "cb"),
+                        ],
+                    )
+
+                    # 5. EditorCommandService.execute: same-arity shared 'request' param name
+                    svc = cmd_mod.EditorCommandService(2, conn)
+                    svc.execute("cmd-obj")
+                    svc.execute(command="cmd-obj")
+                    svc.execute(request=42)
+                    svc.execute(request=3.14)
+                    self.assertEqual(
+                        [r[3] for r in recorded[-4:]],
+                        [("cmd-obj",), ("cmd-obj",), (42,), (3.14,)],
+                    )
+
+                    # 6. AnimationAttribute.set_keyframe: same-arity different param names
+                    attr = mdl_mod.AnimationAttribute(3, conn)
+                    attr.set_keyframe(10, 0.5)
+                    attr.set_keyframe(value=0.5, frame=10)
+                    attr.set_keyframe(10, curve_type="LINEAR", value=0.5)
+                    attr.set_keyframe(frame=10, y=2.0, x=1.0)
+                    self.assertEqual(
+                        [r[3] for r in recorded[-4:]],
+                        [(10, 0.5), (10, 0.5), (10, 0.5, "LINEAR"), (10, 1.0, 2.0)],
+                    )
+
+                    # 7. MeshEditor.select: positional, pure keyword, mixed
+                    editor = mesh_mod.MeshEditor(4, conn)
+                    editor.select("verts")
+                    editor.select(selection="verts")
+                    editor.select("verts", mode="ADD")
+                    editor.select(mode="ADD", selection="verts")
+                    self.assertEqual(
+                        [r[3] for r in recorded[-4:]],
+                        [("verts",), ("verts",), ("verts", "ADD"), ("verts", "ADD")],
+                    )
+
+                    # 8. Fast path: pure positional call must NOT invoke _bind_overload_args
+                    bind_calls: list[str] = []
+                    real_bind = ev_mod._bind_overload_args
+
+                    def _spy_bind(
+                        symbol: str,
+                        overloads: tuple[tuple[tuple[str, ...], int], ...],
+                        args: tuple[Any, ...],
+                        kwargs: dict[str, Any],
+                    ) -> tuple[Any, ...]:
+                        bind_calls.append(symbol)
+                        return real_bind(symbol, overloads, args, kwargs)
+
+                    ev_mod._bind_overload_args = _spy_bind
+                    try:
+                        bus.subscribe("Ev", "fn")
+                        self.assertEqual(bind_calls, [])
+                        bus.subscribe("Ev", listener="fn")
+                        self.assertEqual(bind_calls, ["EventBus.subscribe"])
+                    finally:
+                        ev_mod._bind_overload_args = real_bind
+
+                    # 9. Diagnostic TypeError cases
+                    with self.assertRaisesRegex(TypeError, "unexpected keyword argument.*'bogus'"):
+                        bus.subscribe(type="Ev", bogus=1)
+
+                    with self.assertRaisesRegex(TypeError, "multiple values for argument.*'type'"):
+                        bus.subscribe("Ev", type="Ev", listener="fn")
+
+                    with self.assertRaisesRegex(
+                        TypeError, "multiple values for argument.*'selection'"
+                    ):
+                        editor.select("verts", selection="verts")
+
+                    with self.assertRaisesRegex(TypeError, "no matching overload"):
+                        attr.set_keyframe(frame=10, value=0.5, x=1.0)
+
+                    with self.assertRaisesRegex(TypeError, "no matching overload"):
+                        bus.subscribe(type="Ev")
+
+                    with self.assertRaisesRegex(TypeError, "ambiguous across overloads"):
+                        rt._bind_overload_args(
+                            "Demo.ambig",
+                            ((("a", "b"), 2), (("b", "a"), 2)),
+                            (),
+                            {"a": 1, "b": 2},
+                        )
+                finally:
+                    rt._THREAD_STATE.connection = None
+            finally:
+                sys.path.remove(str(pkg_out))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_mods)
+
+
+class ClosableSdkObjectTest(unittest.TestCase):
+    """Tests for ClosableSdkObject hierarchy, context-manager typing, and close() error handling."""
+
+    @staticmethod
+    def _load_runtime_module() -> types.ModuleType:
+        runtime_path = ROOT / "scripts" / "python_sdk_template" / "_runtime.py"
+        spec = importlib.util.spec_from_file_location("test_closable_runtime", runtime_path)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["test_closable_runtime"] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_runtime_closable_context_manager_and_exception_propagation(self) -> None:
+        rt = self._load_runtime_module()
+
+        self.assertTrue(issubclass(rt.ClosableSdkObject, rt.SdkObject))
+        self.assertFalse(hasattr(rt.SdkObject, "close"))
+        self.assertFalse(hasattr(rt.SdkObject, "__enter__"))
+        self.assertFalse(hasattr(rt.SdkObject, "__exit__"))
+
+        class _NonClosableModel(rt.SdkObject):
+            __turboism_type__ = "dev.turboism.sdk.cubism.model.CubismModel"
+
+        class _FakeConn:
+            def __init__(self) -> None:
+                self.closed_calls: list[tuple[str, str, int, tuple[Any, ...]]] = []
+                self.close_error: Exception | None = None
+                self.released: list[int] = []
+
+            def enqueue_release(self, handle_id: int) -> None:
+                self.released.append(handle_id)
+
+            def invoke_overload(
+                self, owner: str, member: str, handle_id: int, args: tuple[Any, ...]
+            ) -> Any:
+                self.closed_calls.append((owner, member, handle_id, args))
+                if member == "close" and self.close_error is not None:
+                    raise self.close_error
+                return None
+
+        class _ClosableRegistration(rt.ClosableSdkObject):
+            __turboism_type__ = "dev.turboism.sdk.plugin.Registration"
+
+        conn = _FakeConn()
+
+        # Non-closable SdkObject must not be usable as a context manager.
+        model = _NonClosableModel(1, conn)
+        with self.assertRaises(TypeError):
+            with model:  # type: ignore[attr-defined]
+                pass
+
+        # ClosableSdkObject __enter__ returns the exact concrete subclass instance and closes on exit.
+        reg = _ClosableRegistration(2, conn)
+        with reg as entered:
+            self.assertIs(entered, reg)
+            self.assertIsInstance(entered, _ClosableRegistration)
+        self.assertEqual(
+            conn.closed_calls,
+            [("dev.turboism.sdk.plugin.Registration", "close", 2, ())],
+        )
+
+        # Normal exit: close() exception must propagate instead of being silently suppressed.
+        conn.close_error = RuntimeError("host close failed")
+        reg_fail = _ClosableRegistration(3, conn)
+        with self.assertRaisesRegex(RuntimeError, "host close failed"):
+            with reg_fail:
+                pass
+
+        # Abnormal exit: original body exception must propagate while preserving close failure info.
+        reg_both = _ClosableRegistration(4, conn)
+        with self.assertRaises(ValueError) as ctx_err:
+            with reg_both:
+                raise ValueError("body failure")
+        self.assertEqual(str(ctx_err.exception), "body failure")
+        if hasattr(ctx_err.exception, "__notes__"):
+            self.assertTrue(
+                any("host close failed" in note for note in ctx_err.exception.__notes__),
+                f"Expected close error note in {ctx_err.exception.__notes__!r}",
+            )
+
+        # Fallback path when exc has no add_note (Python 3.10 compatibility): emits ResourceWarning.
+        reg_warn = _ClosableRegistration(5, conn)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            reg_warn.__exit__(ValueError, object(), None)
+        self.assertTrue(
+            any(
+                issubclass(w.category, ResourceWarning) and "host close failed" in str(w.message)
+                for w in caught
+            ),
+            f"Expected ResourceWarning with close failure details, got {caught!r}",
+        )
+
+    def test_uncommitted_tx_handle_close_preserved_on_closable_sdk_object(self) -> None:
+        rt = self._load_runtime_module()
+
+        class _ClosableHandle(rt.ClosableSdkObject):
+            __turboism_type__ = "dev.turboism.sdk.plugin.Registration"
+
+        recorded: list[dict[str, Any]] = []
+
+        class _FakeRecorder:
+            _conn = None
+
+            def record_overload(
+                self,
+                *,
+                owner: str,
+                member: str,
+                handle_id: Any,
+                args: tuple[Any, ...],
+                return_type: str = "",
+            ) -> None:
+                recorded.append(
+                    {
+                        "owner": owner,
+                        "member": member,
+                        "handle_id": handle_id,
+                        "args": args,
+                        "return_type": return_type,
+                    }
+                )
+
+        recorder = _FakeRecorder()
+        pending = _ClosableHandle._create_pending(7, recorder)
+
+        # Outside its authoring_transaction block, closing must raise UNCOMMITTED_TX_HANDLE.
+        with self.assertRaises(rt.SdkException) as err_ctx:
+            pending.close()
+        self.assertEqual(err_ctx.exception.code, "UNCOMMITTED_TX_HANDLE")
+
+        # Inside its authoring_transaction block, closing records the overload with $tx_ref.
+        prev = getattr(rt._THREAD_STATE, "tx_recorder", None)
+        rt._THREAD_STATE.tx_recorder = recorder
+        try:
+            with pending as entered:
+                self.assertIs(entered, pending)
+        finally:
+            rt._THREAD_STATE.tx_recorder = prev
+
+        self.assertEqual(
+            recorded,
+            [
+                {
+                    "owner": "dev.turboism.sdk.plugin.Registration",
+                    "member": "close",
+                    "handle_id": {"$tx_ref": 7},
+                    "args": (),
+                    "return_type": "",
+                }
+            ],
+        )
+
+    def test_generator_emits_closable_base_mro_and_mypy_preserves_subclass_types(self) -> None:
+        non_closable = _make_class(
+            name="dev/turboism/sdk/plugin/PlainService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="serviceName",
+                    descriptor="()Ljava/lang/String;",
+                    attributes=Attributes(),
+                )
+            ],
+        )
+        closable_root = _make_class(
+            name="dev/turboism/sdk/plugin/DemoHandle",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            interfaces=["java/lang/AutoCloseable"],
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="token",
+                    descriptor="()Ljava/lang/String;",
+                    attributes=Attributes(),
+                ),
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="close",
+                    descriptor="()V",
+                    attributes=Attributes(),
+                ),
+            ],
+        )
+        closable_child = _make_class(
+            name="dev/turboism/sdk/plugin/SpecialHandle",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            interfaces=["dev/turboism/sdk/plugin/DemoHandle"],
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="specialId",
+                    descriptor="()I",
+                    attributes=Attributes(),
+                ),
+            ],
+        )
+        closable_mixed = _make_class(
+            name="dev/turboism/sdk/plugin/ClosableService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            interfaces=["dev/turboism/sdk/plugin/PlainService", "java/io/Closeable"],
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="close",
+                    descriptor="()V",
+                    attributes=Attributes(),
+                ),
+            ],
+        )
+
+        admitted = [non_closable, closable_root, closable_child, closable_mixed]
+
+        def _make_member(
+            method_id: int,
+            owner: str,
+            name: str,
+            snake_name: str,
+            ret_desc: str,
+            *,
+            is_read_only: bool,
+        ) -> gen.AdmittedMember:
+            bname = owner.replace("/", ".")
+            return gen.AdmittedMember(
+                method_id=method_id,
+                owner_internal=owner,
+                owner_binary=bname,
+                owner_java=bname,
+                owner_is_interface=True,
+                name=name,
+                snake_name=snake_name,
+                descriptor=f"(){ret_desc}",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=gen.parse_type(ret_desc, 0)[0],
+                requires_ui_thread=False,
+                is_read_only=is_read_only,
+            )
+
+        members = [
+            _make_member(
+                1,
+                non_closable.name,
+                "serviceName",
+                "service_name",
+                "Ljava/lang/String;",
+                is_read_only=True,
+            ),
+            _make_member(
+                2,
+                closable_root.name,
+                "token",
+                "token",
+                "Ljava/lang/String;",
+                is_read_only=True,
+            ),
+            _make_member(3, closable_root.name, "close", "close", "V", is_read_only=False),
+            _make_member(4, closable_child.name, "specialId", "special_id", "I", is_read_only=True),
+            _make_member(5, closable_mixed.name, "close", "close", "V", is_read_only=False),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(admitted, members, {}, pkg_out)
+
+            plugin_py = (pkg_out / "turboism" / "plugin" / "__init__.py").read_text(
+                encoding="utf-8"
+            )
+            plugin_pyi = (pkg_out / "turboism" / "plugin" / "__init__.pyi").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("class PlainService(SdkObject):", plugin_py)
+            self.assertIn("class DemoHandle(ClosableSdkObject):", plugin_py)
+            self.assertIn("class SpecialHandle(DemoHandle):", plugin_py)
+            self.assertIn("class ClosableService(PlainService, ClosableSdkObject):", plugin_py)
+            self.assertIn("class PlainService(SdkObject):", plugin_pyi)
+            self.assertIn("class DemoHandle(ClosableSdkObject):", plugin_pyi)
+            self.assertIn("class SpecialHandle(DemoHandle):", plugin_pyi)
+            self.assertIn("class ClosableService(PlainService, ClosableSdkObject):", plugin_pyi)
+
+            # Verify runtime import & MRO in an isolated subprocess.
+            mro_check = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        f"import sys; sys.path.insert(0, {str(pkg_out)!r}); "
+                        "from turboism import ClosableSdkObject, SdkObject; "
+                        "from turboism.plugin import PlainService, DemoHandle, SpecialHandle, ClosableService; "
+                        "assert not issubclass(PlainService, ClosableSdkObject); "
+                        "assert issubclass(DemoHandle, ClosableSdkObject) and issubclass(DemoHandle, SdkObject); "
+                        "assert issubclass(SpecialHandle, ClosableSdkObject) and issubclass(SpecialHandle, DemoHandle); "
+                        "assert issubclass(ClosableService, PlainService) and issubclass(ClosableService, ClosableSdkObject)"
+                    ),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(mro_check.returncode, 0, mro_check.stderr)
+
+            mypy_bin = shutil.which("mypy")
+            if mypy_bin is None:
+                self.skipTest("mypy is not installed in this environment")
+
+            check_file = Path(tmp) / "type_check.py"
+            check_file.write_text(
+                "from turboism.plugin import ClosableService, DemoHandle, PlainService, SpecialHandle\n"
+                "\n"
+                "def check_valid(h: DemoHandle, s: SpecialHandle, cs: ClosableService) -> None:\n"
+                "    with h as entered_h:\n"
+                "        reveal_type(entered_h)\n"
+                "        entered_h.token()\n"
+                "        entered_h.nonexistent_method()\n"
+                "    with s as entered_s:\n"
+                "        reveal_type(entered_s)\n"
+                "        entered_s.special_id()\n"
+                "    with cs as entered_cs:\n"
+                "        reveal_type(entered_cs)\n"
+                "        entered_cs.service_name()\n"
+                "\n"
+                "def check_invalid(p: PlainService) -> None:\n"
+                "    with p:\n"
+                "        pass\n",
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["MYPYPATH"] = str(pkg_out)
+            res = subprocess.run(
+                [mypy_bin, "--no-error-summary", "--follow-imports=silent", str(check_file)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            out = res.stdout + "\n" + res.stderr
+            self.assertIn('Revealed type is "turboism.plugin.DemoHandle"', out)
+            self.assertIn('Revealed type is "turboism.plugin.SpecialHandle"', out)
+            self.assertIn('Revealed type is "turboism.plugin.ClosableService"', out)
+            self.assertIn('"DemoHandle" has no attribute "nonexistent_method"', out)
+            self.assertIn('"PlainService" has no attribute "__enter__"', out)
+            self.assertIn('"PlainService" has no attribute "__exit__"', out)
 
 
 if __name__ == "__main__":

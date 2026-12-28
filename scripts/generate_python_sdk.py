@@ -70,7 +70,7 @@ LEGACY_PYTHON_COMPAT_RECORDS: frozenset[str] = frozenset(
 # wrapper and GeneratedSdkDispatcher.java still dispatch only admitted overloads.
 LEGACY_PYTHON_COMPAT_PYI_OVERLOADS: dict[tuple[str, str], tuple[str, ...]] = {
     ("dev/turboism/sdk/cubism/model/CubismModel", "bake_motion_sync"): (
-        "def bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
+        "def bake_motion_sync(self, request: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
     ),
 }
 # Zero-component Java records originally emitted as non-dataclass proxy classes
@@ -1791,12 +1791,8 @@ def _starts_with_camel_verb(method_name: str, verb: str) -> bool:
     return False
 
 
-def _is_pure_memory_builder_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
-    """Return True when cls is a concrete nested *Builder class that holds no closeable host session."""
-    if not cls.name.endswith("$Builder"):
-        return False
-    if cls.is_record or (cls.access & (ACC_INTERFACE | ACC_ENUM)):
-        return False
+def _is_closable_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
+    """Return True when cls transitively implements ``AutoCloseable`` or ``Closeable``."""
     visited: set[str] = set()
     queue: list[str] = list(cls.interfaces)
     if cls.super_name:
@@ -1807,13 +1803,22 @@ def _is_pure_memory_builder_class(cls: ClassInfo, by_name: dict[str, ClassInfo])
             continue
         visited.add(cur)
         if cur in _CLOSABLE_INTERNAL_NAMES:
-            return False
+            return True
         info = by_name.get(cur)
         if info is not None:
             queue.extend(info.interfaces)
             if info.super_name:
                 queue.append(info.super_name)
-    return True
+    return False
+
+
+def _is_pure_memory_builder_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
+    """Return True when cls is a concrete nested *Builder class that holds no closeable host session."""
+    if not cls.name.endswith("$Builder"):
+        return False
+    if cls.is_record or (cls.access & (ACC_INTERFACE | ACC_ENUM)):
+        return False
+    return not _is_closable_class(cls, by_name)
 
 
 def _is_pure_memory_builder_method(
@@ -3176,6 +3181,21 @@ def deduplicate_overloads(
     return [by_param_types[k] for k in seen_order]
 
 
+def _build_overload_bind_metadata(
+    deduped: list[tuple[list[tuple[str, str]], str, list[AdmittedMember]]],
+) -> tuple[tuple[tuple[str, ...], int], ...]:
+    """Build deterministic deduplicated ``(param_names, required_count)`` metadata for runtime kwargs binding."""
+    seen: set[tuple[tuple[str, ...], int]] = set()
+    entries: list[tuple[tuple[str, ...], int]] = []
+    for typed_param_list, _ret, _sources in deduped:
+        pnames = tuple(pn for pn, _ in typed_param_list)
+        entry = (pnames, len(pnames))
+        if entry not in seen:
+            seen.add(entry)
+            entries.append(entry)
+    return tuple(entries)
+
+
 _PRIMITIVE_TYPE_HINTS: dict[str, str] = {
     "V": "None",
     "Z": "bool",
@@ -3555,6 +3575,7 @@ def validate_c3_mro(
     admitted_classes: list[ClassInfo],
     emitted_bases: dict[str, list[str]],
     kinds: dict[str, str],
+    closable_names: set[str] | None = None,
 ) -> dict[str, list[str]]:
     """Validate Python C3 Method Resolution Order at generation time for every admitted class."""
     root_for_kind = {
@@ -3564,7 +3585,9 @@ def validate_c3_mro(
         "obj": "__SdkObject__",
     }
     cache: dict[str, list[str]] = {root: [root] for root in root_for_kind.values()}
+    cache["__ClosableSdkObject__"] = ["__ClosableSdkObject__", "__SdkObject__"]
     visiting: set[str] = set()
+    resolved_closable = closable_names or set()
 
     def c3_merge(seqs: list[list[str]], target: str) -> list[str]:
         work = [list(s) for s in seqs if s]
@@ -3591,10 +3614,21 @@ def validate_c3_mro(
         if name in visiting:
             raise ValueError(f"Inheritance cycle detected involving {name}")
         visiting.add(name)
-        if kinds[name] in ("enum", "rec"):
-            bases = [root_for_kind[kinds[name]], *emitted_bases.get(name, [])]
+        kind = kinds[name]
+        if kind in ("enum", "rec"):
+            bases = [root_for_kind[kind], *emitted_bases.get(name, [])]
+        elif kind == "obj":
+            raw_bases = emitted_bases.get(name, [])
+            is_closable = name in resolved_closable
+            if raw_bases:
+                if is_closable and not any(b in resolved_closable for b in raw_bases):
+                    bases = [*raw_bases, "__ClosableSdkObject__"]
+                else:
+                    bases = list(raw_bases)
+            else:
+                bases = ["__ClosableSdkObject__"] if is_closable else ["__SdkObject__"]
         else:
-            bases = emitted_bases.get(name) or [root_for_kind[kinds[name]]]
+            bases = emitted_bases.get(name) or [root_for_kind[kind]]
         seqs = [linearize(b) for b in bases] + [list(bases)]
         mro = [name, *c3_merge(seqs, name)]
         visiting.remove(name)
@@ -3835,10 +3869,11 @@ both plugin entrypoints and standalone automation scripts:
 - Event subscriptions: ``subscribe_event()``, ``register_event_subscribers()``
 - Async futures, host streams, and shared numerical buffers: ``SdkFuture``,
   ``SdkInputStream``, ``SharedArrayView``
-- SDK proxy and value base types: ``SdkObject``, ``SdkRecord``, ``SdkEnum``,
-  ``SdkEnumValue``, ``SdkException``"""
+- SDK proxy and value base types: ``SdkObject``, ``ClosableSdkObject``, ``SdkRecord``,
+  ``SdkEnum``, ``SdkEnumValue``, ``SdkException``"""
 
 _ROOT_PUBLIC_BASE_EXPORTS: tuple[str, ...] = (
+    "ClosableSdkObject",
     "SdkEnum",
     "SdkEnumValue",
     "SdkException",
@@ -4141,6 +4176,7 @@ def render_python_sdk_package(
     output_dir: Path,
     *,
     javadoc_catalog: dict[str, Any] | None = None,
+    all_by_name: dict[str, ClassInfo] | None = None,
 ) -> None:
     """Render the complete ``turboism`` Python SDK package + ``.pyi`` stubs + embedded worker runtime."""
     pkg_root = output_dir / "turboism"
@@ -4156,10 +4192,19 @@ def render_python_sdk_package(
             members_by_owner[m.owner_internal].append(m)
 
     admitted_by_name = {c.name: c for c in admitted_classes}
+    lookup_by_name = all_by_name if all_by_name is not None else admitted_by_name
     kinds = _classify_admitted_classes(admitted_classes)
+    closable_names = {
+        c.name
+        for c in admitted_classes
+        if kinds[c.name] == "obj" and _is_closable_class(c, lookup_by_name)
+    }
     emitted_bases = compute_emitted_bases(admitted_classes, admitted_by_name, kinds)
-    validate_c3_mro(admitted_classes, emitted_bases, kinds)
+    validate_c3_mro(admitted_classes, emitted_bases, kinds, closable_names=closable_names)
     sdk_type_index = build_sdk_type_index(admitted_classes)
+    promoted_properties = collect_record_promoted_properties(
+        admitted_classes, admitted_by_name, kinds, members_by_owner
+    )
     for cls in admitted_classes:
         if "$" in cls.name:
             outer = cls.name.rsplit("$", 1)[0]
@@ -4210,6 +4255,8 @@ def render_python_sdk_package(
             emitted_bases,
             sdk_type_index=sdk_type_index,
             javadoc_catalog=javadoc_catalog,
+            promoted_properties=promoted_properties,
+            closable_names=closable_names,
         )
         (mod_dir / "__init__.py").write_text(py_code, encoding="utf-8")
         (mod_dir / "__init__.pyi").write_text(pyi_code, encoding="utf-8")
@@ -4342,28 +4389,130 @@ def _resolve_base_expr(
     return qual
 
 
-def _collect_record_inherited_method_names(
+def _collect_admitted_ancestors(
+    cls: ClassInfo,
+    admitted_by_name: dict[str, ClassInfo],
+) -> set[str]:
+    """Collect all admitted direct and transitive ancestor interfaces and superclasses of ``cls``."""
+    ancestors: set[str] = set()
+    queue: list[str] = [i for i in cls.interfaces if i in admitted_by_name]
+    if cls.super_name and cls.super_name in admitted_by_name:
+        queue.append(cls.super_name)
+    while queue:
+        anc_name = queue.pop(0)
+        if anc_name in ancestors:
+            continue
+        ancestors.add(anc_name)
+        anc_cls = admitted_by_name[anc_name]
+        for parent_iface in anc_cls.interfaces:
+            if parent_iface in admitted_by_name and parent_iface not in ancestors:
+                queue.append(parent_iface)
+        if (
+            anc_cls.super_name
+            and anc_cls.super_name in admitted_by_name
+            and anc_cls.super_name not in ancestors
+        ):
+            queue.append(anc_cls.super_name)
+    return ancestors
+
+
+def _is_zero_arg_instance_accessor_group(overloads: list[AdmittedMember]) -> bool:
+    """Return True if ``overloads`` is a single non-static, zero-arg, non-void instance method."""
+    if len(overloads) != 1:
+        return False
+    m = overloads[0]
+    if m.is_static or m.is_constructor or m.is_field_getter:
+        return False
+    if len(m.params) != 0:
+        return False
+    return m.return_type.descriptor != "V"
+
+
+def collect_record_promoted_properties(
+    admitted_classes: list[ClassInfo],
+    admitted_by_name: dict[str, ClassInfo],
+    kinds: dict[str, str],
+    members_by_owner: dict[str, list[AdmittedMember]],
+) -> dict[str, set[str]]:
+    """Collect ``owner_internal -> {snake_name}`` methods to emit as read-only ``@property``.
+
+    Whenever an admitted ``SdkRecord`` declares a record component whose Python ``snake_name``
+    matches a zero-arg instance accessor method declared on any direct or transitive admitted
+    ancestor interface, that accessor is promoted to a read-only ``@property`` on:
+      - the declaring ancestor interface(s),
+      - every admitted non-record subtype (e.g. ``BeforeVeto`` proxies, sub-interfaces) declaring
+        a matching zero-arg instance accessor, and
+      - any admitted record declaring a non-component zero-arg override of that accessor.
+
+    Parameterized methods, static factory methods, void methods, and methods without a colliding
+    admitted record component are never promoted.
+    """
+    grouped_by_owner: dict[str, dict[str, list[AdmittedMember]]] = {}
+    for cls in admitted_classes:
+        grouped: dict[str, list[AdmittedMember]] = defaultdict(list)
+        for m in members_by_owner.get(cls.name, []):
+            if m.is_constructor or m.is_field_getter:
+                continue
+            grouped[m.snake_name].append(m)
+        grouped_by_owner[cls.name] = grouped
+
+    ancestors_by_class: dict[str, set[str]] = {
+        cls.name: _collect_admitted_ancestors(cls, admitted_by_name) for cls in admitted_classes
+    }
+
+    promoted_by_ancestor: dict[str, set[str]] = defaultdict(set)
+    for cls in admitted_classes:
+        if kinds.get(cls.name) != "rec":
+            continue
+        rec_fields = {to_snake_case(comp.name) for comp in cls.attributes.record_components}
+        if not rec_fields:
+            continue
+        for anc_name in ancestors_by_class[cls.name]:
+            anc_grouped = grouped_by_owner.get(anc_name, {})
+            for snake_name in rec_fields:
+                ovs = anc_grouped.get(snake_name)
+                if ovs and _is_zero_arg_instance_accessor_group(ovs):
+                    promoted_by_ancestor[anc_name].add(snake_name)
+
+    if not promoted_by_ancestor:
+        return {}
+
+    promoted_by_owner: dict[str, set[str]] = defaultdict(set)
+    for cls in admitted_classes:
+        candidate_names: set[str] = set(promoted_by_ancestor.get(cls.name, ()))
+        for anc_name in ancestors_by_class[cls.name]:
+            if anc_name in promoted_by_ancestor:
+                candidate_names.update(promoted_by_ancestor[anc_name])
+        if not candidate_names:
+            continue
+        rec_fields = (
+            {to_snake_case(comp.name) for comp in cls.attributes.record_components}
+            if kinds.get(cls.name) == "rec"
+            else set()
+        )
+        cls_grouped = grouped_by_owner.get(cls.name, {})
+        for snake_name in candidate_names:
+            if snake_name in rec_fields:
+                continue
+            ovs = cls_grouped.get(snake_name)
+            if ovs and _is_zero_arg_instance_accessor_group(ovs):
+                promoted_by_owner[cls.name].add(snake_name)
+
+    return dict(promoted_by_owner)
+
+
+def _collect_record_inherited_static_method_names(
     cls: ClassInfo,
     admitted_by_name: dict[str, ClassInfo],
     members_by_owner: dict[str, list[AdmittedMember]],
 ) -> set[str]:
-    """Collect Python snake_case names of non-static methods declared on admitted ancestor interfaces."""
+    """Collect Python snake_case names of static factory methods declared on admitted ancestor interfaces."""
     names: set[str] = set()
-    visited_ifaces: set[str] = set()
-    queue = [i for i in cls.interfaces if i in admitted_by_name]
-    while queue:
-        iface_name = queue.pop(0)
-        if iface_name in visited_ifaces:
-            continue
-        visited_ifaces.add(iface_name)
+    for iface_name in _collect_admitted_ancestors(cls, admitted_by_name):
         for m in members_by_owner.get(iface_name, []):
-            if m.is_constructor or m.is_field_getter:
+            if m.is_constructor or m.is_field_getter or not m.is_static:
                 continue
             names.add(m.snake_name)
-        iface_cls = admitted_by_name[iface_name]
-        for parent_iface in iface_cls.interfaces:
-            if parent_iface in admitted_by_name and parent_iface not in visited_ifaces:
-                queue.append(parent_iface)
     return names
 
 
@@ -4385,9 +4534,17 @@ def render_class_def(
     pyi_type_vars: dict[str, str] | None = None,
     deferred_class_name: str | None = None,
     javadoc_catalog: dict[str, Any] | None = None,
+    promoted_properties: dict[str, set[str]] | None = None,
+    closable_names: set[str] | None = None,
 ) -> tuple[list[str], list[str], list[ClassInfo]]:
     if sdk_type_index is None:
         sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
+    if closable_names is None:
+        closable_names = {
+            c.name
+            for c in admitted_by_name.values()
+            if kinds.get(c.name) == "obj" and _is_closable_class(c, admitted_by_name)
+        }
     current_mod_key = current_mod
     py_lines: list[str] = []
     pyi_lines: list[str] = []
@@ -4568,13 +4725,13 @@ def render_class_def(
                     ),
                 ]
             )
-            inherited_iface_method_names = _collect_record_inherited_method_names(
+            inherited_static_method_names = _collect_record_inherited_static_method_names(
                 cls, admitted_by_name, members_by_owner
             )
         else:
             py_base_list = "SdkRecord"
             pyi_base_list = "SdkRecord"
-            inherited_iface_method_names = set()
+            inherited_static_method_names = set()
         comps = cls.attributes.record_components
         rec_type_params = parse_class_type_params(cls.attributes.signature) or None
         py_lines.append(f"{indent}@dataclass(frozen=True)")
@@ -4601,10 +4758,8 @@ def render_class_def(
                 type_var_bounds=rec_type_params,
             )
             py_lines.append(f"{indent}    {sc}: Any = None")
-            if sc in inherited_iface_method_names:
-                pyi_lines.append(
-                    f"{indent}    {sc}: {hint} = ...  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleMethodOverride]"
-                )
+            if sc in inherited_static_method_names:
+                pyi_lines.append(f"{indent}    {sc}: {hint} = ...  # type: ignore[assignment]")
             else:
                 pyi_lines.append(f"{indent}    {sc}: {hint} = ...")
         if cls_deprecated:
@@ -4627,8 +4782,9 @@ def render_class_def(
             py_lines.append(f"{indent}    pass")
     else:
         raw_bases = emitted_bases.get(cls.name, [])
+        is_closable_obj = (not is_exc) and (cls.name in closable_names)
         if raw_bases:
-            py_base_list = ", ".join(
+            py_base_parts = [
                 _resolve_base_expr(
                     b,
                     current_mod,
@@ -4638,8 +4794,8 @@ def render_class_def(
                     cross_mod_aliases,
                 )
                 for b in raw_bases
-            )
-            pyi_base_list = ", ".join(
+            ]
+            pyi_base_parts = [
                 _resolve_base_expr(
                     b,
                     current_mod,
@@ -4649,9 +4805,18 @@ def render_class_def(
                     cross_mod_aliases,
                 )
                 for b in raw_bases
-            )
+            ]
+            if is_closable_obj and not any(b in closable_names for b in raw_bases):
+                py_base_parts.append("ClosableSdkObject")
+                pyi_base_parts.append("ClosableSdkObject")
+            py_base_list = ", ".join(py_base_parts)
+            pyi_base_list = ", ".join(pyi_base_parts)
         else:
-            py_base_list = "SdkException" if is_exc else "SdkObject"
+            py_base_list = (
+                "SdkException"
+                if is_exc
+                else ("ClosableSdkObject" if is_closable_obj else "SdkObject")
+            )
             pyi_base_list = py_base_list
         generic_cls_spec = _PYI_GENERIC_SDK_CLASSES.get(cls.name)
         if generic_cls_spec is not None:
@@ -4754,6 +4919,8 @@ def render_class_def(
                 pyi_imports=pyi_imports,
                 pyi_type_vars=pyi_type_vars,
                 javadoc_catalog=javadoc_catalog,
+                promoted_properties=promoted_properties,
+                closable_names=closable_names,
             )
             pyi_lines.extend(c_pyi)
             deferred_py_classes.append(child)
@@ -4774,6 +4941,8 @@ def render_class_def(
                 pyi_imports=pyi_imports,
                 pyi_type_vars=pyi_type_vars,
                 javadoc_catalog=javadoc_catalog,
+                promoted_properties=promoted_properties,
+                closable_names=closable_names,
             )
             py_lines.extend(c_py)
             pyi_lines.extend(c_pyi)
@@ -4952,17 +5121,24 @@ def render_class_def(
                     overloads, admitted_by_name, javadoc_catalog
                 )
                 warn_call = _overloaded_deprecation_call(overloads, cls_py_qual)
-                py_lines.append(f"{indent}    def __init__(self, *args: Any) -> None:")
+                deduped = deduplicate_overloads(
+                    overloads, sdk_type_index, current_mod_key, pyi_imports
+                )
+                ov_meta = _build_overload_bind_metadata(deduped)
+                py_lines.append(
+                    f"{indent}    def __init__(self, *args: Any, **kwargs: Any) -> None:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.__init__", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
                     f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})'
                 )
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
-                deduped = deduplicate_overloads(
-                    overloads, sdk_type_index, current_mod_key, pyi_imports
-                )
                 for typed_param_list, _ret, source_members in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
@@ -5058,6 +5234,12 @@ def render_class_def(
                     pyi_lines.append(f"{indent}    @staticmethod")
                     pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
+                is_promoted_property = (
+                    promoted_properties is not None
+                    and emitted_name in promoted_properties.get(cls.name, ())
+                    and len(m.params) == 0
+                    and not legacy_pyi_overloads
+                )
                 custom_payload_param = _CUSTOM_EVENT_PAYLOAD_PARAM_METHODS.get(
                     (cls.name, emitted_name)
                 )
@@ -5077,6 +5259,8 @@ def render_class_def(
                     for pn in m.param_names
                 ]
                 arg_tuple = ", ".join(encoded_args) + ("," if len(encoded_args) == 1 else "")
+                if is_promoted_property:
+                    py_lines.append(f"{indent}    @property")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
                 py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
                 if warn_call:
@@ -5108,6 +5292,8 @@ def render_class_def(
                 if legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                 pyi_dep = _member_pyi_deprecated(m, f"{cls_py_qual}.{emitted_name}", raw_mdoc)
+                if is_promoted_property:
+                    pyi_lines.append(f"{indent}    @property")
                 if pyi_dep:
                     pyi_lines.append(f"{indent}    {pyi_dep}")
                 _append_pyi_def(
@@ -5138,10 +5324,17 @@ def render_class_def(
                 overloads, admitted_by_name, javadoc_catalog
             )
             warn_call = _overloaded_deprecation_call(overloads, f"{cls_py_qual}.{emitted_name}")
+            ov_meta = _build_overload_bind_metadata(deduped)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
-                py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
+                py_lines.append(
+                    f"{indent}    def {emitted_name}(*args: Any, **kwargs: Any) -> Any:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.{emitted_name}", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
@@ -5169,8 +5362,14 @@ def render_class_def(
                     pyi_lines.append(f"{indent}    @staticmethod")
                     pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
-                py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
+                py_lines.append(
+                    f"{indent}    def {emitted_name}(self, *args: Any, **kwargs: Any) -> Any:"
+                )
                 py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
+                py_lines.append(f"{indent}        if kwargs:")
+                py_lines.append(
+                    f'{indent}            args = _bind_overload_args("{cls_py_qual}.{emitted_name}", {ov_meta!r}, args, kwargs)'
+                )
                 if warn_call:
                     py_lines.append(f"{indent}        {warn_call}")
                 py_lines.append(
@@ -5233,9 +5432,21 @@ def render_module_files(
     emitted_bases: dict[str, list[str]],
     sdk_type_index: dict[str, tuple[str, str]] | None = None,
     javadoc_catalog: dict[str, Any] | None = None,
+    promoted_properties: dict[str, set[str]] | None = None,
+    closable_names: set[str] | None = None,
 ) -> tuple[str, str]:
     if sdk_type_index is None:
         sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
+    if promoted_properties is None:
+        promoted_properties = collect_record_promoted_properties(
+            list(admitted_by_name.values()), admitted_by_name, kinds, members_by_owner
+        )
+    if closable_names is None:
+        closable_names = {
+            c.name
+            for c in admitted_by_name.values()
+            if kinds.get(c.name) == "obj" and _is_closable_class(c, admitted_by_name)
+        }
 
     def collect_subtree(c: ClassInfo) -> list[ClassInfo]:
         out = [c]
@@ -5256,6 +5467,7 @@ def render_module_files(
         "from typing import Any, Callable, ClassVar, Final, Sequence",
         "",
         "from turboism._runtime import (",
+        "    ClosableSdkObject,",
         "    SdkEnum,",
         "    SdkEnumValue,",
         "    SdkException,",
@@ -5294,7 +5506,7 @@ def render_module_files(
         )
     else:
         pyi_lines.append(
-            "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord"
+            "from turboism._runtime import ClosableSdkObject, SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord"
         )
 
     # Collect explicit cross-module base imports needed by top-level or nested classes in this module
@@ -5382,6 +5594,8 @@ def render_module_files(
                 pyi_type_vars=pyi_type_vars,
                 deferred_class_name=tmp_name,
                 javadoc_catalog=javadoc_catalog,
+                promoted_properties=promoted_properties,
+                closable_names=closable_names,
             )
             body_py_lines.extend(d_py)
             body_py_lines.append(f'{tmp_name}.__name__ = "{simple}"')
@@ -5410,6 +5624,8 @@ def render_module_files(
             pyi_imports=pyi_imports,
             pyi_type_vars=pyi_type_vars,
             javadoc_catalog=javadoc_catalog,
+            promoted_properties=promoted_properties,
+            closable_names=closable_names,
         )
         body_py_lines.extend(c_py)
         body_py_lines.append("")
@@ -5438,6 +5654,9 @@ def render_module_files(
         for tv_name, bound_expr in sorted(pyi_type_vars.items()):
             pyi_lines.append(f'{tv_name} = TypeVar("{tv_name}", bound="{bound_expr}")')
 
+    if any("_bind_overload_args(" in line for line in body_py_lines):
+        idx = py_lines.index("    _extract_handle,")
+        py_lines.insert(idx, "    _bind_overload_args,")
     if any("_SdkDeprecatedConstant(" in line for line in body_py_lines):
         idx = py_lines.index("    register_generated_class,")
         py_lines.insert(idx, "    _SdkDeprecatedConstant,")
@@ -5636,6 +5855,140 @@ def build_pure_python_wheel(
     return wheel_path
 
 
+def _validate_python_ast_rules_document(data: object, source_path: Path) -> None:
+    """Validate top-level and nested schema/types of python-ast-rules.json before embedding."""
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): root must be object"
+        )
+    if data.get("format") != "turboism.python.ast-rules" or data.get("schemaVersion") != 1:
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): unexpected format/schemaVersion"
+        )
+    quotas = data.get("quotas")
+    capabilities = data.get("capabilities")
+    rules = data.get("rules")
+    if (
+        not isinstance(quotas, dict)
+        or not isinstance(capabilities, dict)
+        or not isinstance(rules, dict)
+    ):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): missing quotas/capabilities/rules"
+        )
+
+    def _is_pos_int(val: object) -> bool:
+        return isinstance(val, int) and not isinstance(val, bool) and val > 0
+
+    def _is_str_list(val: object, *, non_empty: bool = False) -> bool:
+        return (
+            isinstance(val, list)
+            and (not non_empty or len(val) > 0)
+            and all(isinstance(item, str) and bool(item) for item in val)
+        )
+
+    for key in (
+        "maxPythonFileBytes",
+        "maxTotalPythonBytes",
+        "maxPythonFiles",
+        "maxVendoredPythonFiles",
+        "maxTotalVendoredPythonBytes",
+        "maxAstDepth",
+    ):
+        if key not in quotas or not _is_pos_int(quotas[key]):
+            raise ValueError(
+                f"Malformed Python AST rules document ({source_path}): invalid quotas.{key}"
+            )
+    if (
+        not isinstance(quotas.get("defaultVendorDir"), str)
+        or not quotas["defaultVendorDir"].strip()
+    ):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid quotas.defaultVendorDir"
+        )
+    if not _is_str_list(quotas.get("pythonSourceExtensions"), non_empty=True):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid quotas.pythonSourceExtensions"
+        )
+
+    nested_str_dicts: tuple[tuple[str, tuple[str, ...]], ...] = (
+        (
+            "categories",
+            (
+                "processExecution",
+                "networkIo",
+                "filesystemIo",
+                "nativeOrUnsafe",
+                "dynamicLoadingOrReflection",
+            ),
+        ),
+        ("riskLevels", ("low", "medium", "high")),
+        ("permissions", ("processRun", "networkFetch", "fileRead", "fileWrite", "hostUnsafe")),
+    )
+    for section_key, required_subkeys in nested_str_dicts:
+        section = capabilities.get(section_key)
+        if not isinstance(section, dict):
+            raise ValueError(
+                f"Malformed Python AST rules document ({source_path}): missing capabilities.{section_key}"
+            )
+        for subkey in required_subkeys:
+            if not isinstance(section.get(subkey), str) or not section[subkey]:
+                raise ValueError(
+                    f"Malformed Python AST rules document ({source_path}): invalid capabilities.{section_key}.{subkey}"
+                )
+    if not _is_str_list(capabilities.get("highRiskCategories")):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid capabilities.highRiskCategories"
+        )
+    if not _is_str_list(capabilities.get("undeclaredHighRiskCategories")):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid capabilities.undeclaredHighRiskCategories"
+        )
+    if not _is_pos_int(capabilities.get("undeclaredHighRiskCountThreshold")):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid capabilities.undeclaredHighRiskCountThreshold"
+        )
+    rec_perms = capabilities.get("recommendedPermissionsByCategory")
+    if not isinstance(rec_perms, dict) or any(
+        not isinstance(k, str) or not _is_str_list(v) for k, v in rec_perms.items()
+    ):
+        raise ValueError(
+            f"Malformed Python AST rules document ({source_path}): invalid capabilities.recommendedPermissionsByCategory"
+        )
+
+    for key in (
+        "processModules",
+        "osLikeModules",
+        "ioLikeModules",
+        "ioOpenAttrs",
+        "asyncioProcessAttrs",
+        "tempfileWriteAttrs",
+        "osProcessAttrs",
+        "networkModules",
+        "nativeUnsafeModules",
+        "dynamicModules",
+        "dynamicBuiltins",
+        "reflectionBuiltins",
+        "sensitiveDunderAttrs",
+        "extraSensitiveBuiltins",
+        "osWriteAttrs",
+        "osReadAttrs",
+        "shutilWriteAttrs",
+        "pathlibWriteMethods",
+        "pathlibReadMethods",
+        "sensitiveWildcardExtraModules",
+    ):
+        if key not in rules or not _is_str_list(rules[key]):
+            raise ValueError(
+                f"Malformed Python AST rules document ({source_path}): invalid rules.{key}"
+            )
+    for key in ("maxAliasPasses", "maxAliasHops"):
+        if key not in rules or not _is_pos_int(rules[key]):
+            raise ValueError(
+                f"Malformed Python AST rules document ({source_path}): invalid rules.{key}"
+            )
+
+
 def render_pyproject_dist(
     dist_dir: Path,
     package_source_dir: Path,
@@ -5687,6 +6040,10 @@ def render_pyproject_dist(
         "maxCompressedBytes",
         "maxUncompressedBytes",
         "maxEntries",
+        "maxCubismVersions",
+        "maxCompressionRatio",
+        "disallowedArchiveExtensions",
+        "nativeExtensionSuffixes",
         "admittedSchemaVersions",
         "allowedLanguages",
     )
@@ -5701,6 +6058,10 @@ def render_pyproject_dist(
     max_zip_bytes = int(python_contract["maxCompressedBytes"])
     max_uncompressed_bytes = int(python_contract["maxUncompressedBytes"])
     max_entries = int(python_contract["maxEntries"])
+    max_sidecar_versions = int(python_contract["maxCubismVersions"])
+    max_compression_ratio = float(python_contract["maxCompressionRatio"])
+    disallowed_exts = tuple(str(ext) for ext in python_contract["disallowedArchiveExtensions"])
+    native_exts = tuple(str(ext) for ext in python_contract["nativeExtensionSuffixes"])
     allowed_schema_versions = tuple(int(ver) for ver in python_contract["admittedSchemaVersions"])
     allowed_languages = tuple(str(lang) for lang in python_contract["allowedLanguages"])
 
@@ -5721,30 +6082,19 @@ def render_pyproject_dist(
         f"MAX_ZIP_BYTES: int = {max_zip_bytes!r}",
         f"MAX_UNCOMPRESSED_BYTES: int = {max_uncompressed_bytes!r}",
         f"MAX_ENTRIES: int = {max_entries!r}",
+        f"MAX_SIDECAR_VERSIONS: int = {max_sidecar_versions!r}",
+        f"MAX_COMPRESSION_RATIO: float = {max_compression_ratio!r}",
+        f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_exts!r}",
+        f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_exts!r}",
         f"ALLOWED_SCHEMA_VERSIONS: tuple[int, ...] = {allowed_schema_versions!r}",
         f"ALLOWED_LANGUAGES: tuple[str, ...] = {allowed_languages!r}",
     ]
-    if "maxCubismVersions" in python_contract:
-        cli_data_lines.append(
-            f"MAX_SIDECAR_VERSIONS: int = {int(python_contract['maxCubismVersions'])!r}"
-        )
-    if "maxCompressionRatio" in python_contract:
-        cli_data_lines.append(
-            f"MAX_COMPRESSION_RATIO: float = {float(python_contract['maxCompressionRatio'])!r}"
-        )
-    if "cubismSidecarFallbackPath" in python_contract:
-        cli_data_lines.append(
-            "CUBISM_SIDECAR_FALLBACK_PATH: str = "
-            f"{str(python_contract['cubismSidecarFallbackPath'])!r}"
-        )
-    if "disallowedArchiveExtensions" in python_contract:
-        disallowed_exts = tuple(str(ext) for ext in python_contract["disallowedArchiveExtensions"])
-        cli_data_lines.append(
-            f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_exts!r}"
-        )
-    if "nativeExtensionSuffixes" in python_contract:
-        native_exts = tuple(str(ext) for ext in python_contract["nativeExtensionSuffixes"])
-        cli_data_lines.append(f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_exts!r}")
+    ast_rules_path = ROOT / "scripts/python_sdk_template/python-ast-rules.json"
+    if not ast_rules_path.is_file():
+        raise FileNotFoundError(f"Missing shared Python AST rules: {ast_rules_path}")
+    ast_rules_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
+    _validate_python_ast_rules_document(ast_rules_doc, ast_rules_path)
+    cli_data_lines.append(f"PYTHON_AST_RULES: dict[str, object] = {ast_rules_doc!r}")
     cli_data_lines.append("")
     (src_pkg / "_plugin_cli_data.py").write_text("\n".join(cli_data_lines), encoding="utf-8")
 
@@ -5929,6 +6279,7 @@ def main() -> int:
         constants_by_owner,
         args.python_output_dir,
         javadoc_catalog=javadoc_catalog,
+        all_by_name=by_name,
     )
     if args.pypi_dist_dir is not None:
         render_pyproject_dist(args.pypi_dist_dir, args.python_output_dir, args.version)

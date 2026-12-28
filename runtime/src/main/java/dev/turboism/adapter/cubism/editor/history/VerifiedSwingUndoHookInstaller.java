@@ -1,8 +1,5 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -13,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
 /**
@@ -54,26 +50,36 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             Set.of(BOOLEAN_NO_ARGS_DESC, BOOLEAN_ARG_BOOLEAN_DESC);
     private static final String BOOLEAN_DESC = "Z";
 
-    private final Instrumentation instrumentation;
-    private final ClassLoader hostClassLoader;
-    private final List<String> ownerInternalNames;
-    private final SwingUndoTransformer transformer;
-    private final AtomicBoolean installed = new AtomicBoolean(false);
-    private volatile boolean transformerRegistered;
-    private List<Class<?>> transformedClasses = List.of();
-    private BiConsumer<Object, Object> publishedReceiver;
-    private Map<String, Long> stagedBeforeCounts = Map.of();
+    private static final HistoryHookLifecycle.Messages LIFECYCLE_MESSAGES = new HistoryHookLifecycle.Messages(
+            "Swing undo hook installation failed",
+            "Swing undo callback slot is already owned by another installation",
+            "Swing undo target class is not modifiable: ",
+            "Swing undo hook retransformation failed: ",
+            "Swing undo target class was not patched: ",
+            "Swing undo hook cleanup failed");
+
+    private final HistoryHookLifecycle<BiConsumer<Object, Object>> lifecycle;
 
     private VerifiedSwingUndoHookInstaller(
             final Instrumentation instrumentation,
             final ClassLoader hostClassLoader,
             final List<SwingUndoTransformer.ClassTarget> classTargets) {
-        this.instrumentation = instrumentation;
-        this.hostClassLoader = hostClassLoader;
-        this.ownerInternalNames = classTargets.stream()
-                .map(SwingUndoTransformer.ClassTarget::ownerInternalName)
-                .toList();
-        this.transformer = new SwingUndoTransformer(classTargets, hostClassLoader, CALLBACK_KEY);
+        final SwingUndoTransformer transformer = new SwingUndoTransformer(classTargets, hostClassLoader, CALLBACK_KEY);
+        final List<HistoryHookLifecycle.Target> targets = new ArrayList<>(classTargets.size());
+        for (int index = 0; index < classTargets.size(); index++) {
+            final String owner = classTargets.get(index).ownerInternalName();
+            targets.add(new HistoryHookLifecycle.Target(
+                    owner, index == 0, () -> transformer.successfulTransformationCount(owner)));
+        }
+        this.lifecycle = new HistoryHookLifecycle<>(
+                instrumentation,
+                hostClassLoader,
+                CALLBACK_KEY,
+                List.of(transformer),
+                targets,
+                HistoryHookLifecycle.RestoreMode.FILTERED_FALLBACK,
+                HistoryHookLifecycle.InlineFailureFormat.JOINED_TARGETS,
+                LIFECYCLE_MESSAGES);
     }
 
     /**
@@ -418,178 +424,21 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
      * @throws Exception if retransformation is unavailable or fails
      */
     public synchronized void install(final BiConsumer<Object, Object> receiver) throws Exception {
-        Objects.requireNonNull(receiver, "receiver");
-        if (!installed.compareAndSet(false, true)) {
-            return;
-        }
-        if (!instrumentation.isRetransformClassesSupported()) {
-            installed.set(false);
-            throw new IllegalStateException("Class retransformation is unavailable.");
-        }
-        try {
-            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
-                @Override
-                public Instrumentation instrumentation() {
-                    return instrumentation;
-                }
-
-                @Override
-                public List<Class<?>> prepareAndRegister() {
-                    return VerifiedSwingUndoHookInstaller.this.prepareAndRegister(receiver);
-                }
-
-                @Override
-                public void finishAfterRetransform() {
-                    VerifiedSwingUndoHookInstaller.this.finishAfterRetransform();
-                }
-
-                @Override
-                public void weave() {
-                    VerifiedSwingUndoHookInstaller.this.weaveInline(receiver);
-                }
-
-                @Override
-                public void resetAfterBatchRollback() {
-                    VerifiedSwingUndoHookInstaller.this.close();
-                }
-            });
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            try {
-                close();
-            } catch (Throwable cleanupFailure) {
-                FatalErrors.rethrowIfFatal(cleanupFailure);
-                failure.addSuppressed(cleanupFailure);
-            }
-            if (failure instanceof Exception exception) {
-                throw exception;
-            }
-            throw new IllegalStateException("Swing undo hook installation failed", failure);
-        }
-    }
-
-    private synchronized List<Class<?>> prepareAndRegister(final BiConsumer<Object, Object> receiver) {
-        installed.set(true);
-        if (HostSlotRegistry.putIfAbsent(CALLBACK_KEY, receiver) != null) {
-            throw new IllegalStateException("Swing undo callback slot is already owned by another installation");
-        }
-        publishedReceiver = receiver;
-        instrumentation.addTransformer(transformer, true);
-        transformerRegistered = true;
-        final List<Class<?>> loadedClasses = new ArrayList<>(ownerInternalNames.size());
-        final Map<String, Long> beforeCounts = new LinkedHashMap<>(ownerInternalNames.size());
-        for (int index = 0; index < ownerInternalNames.size(); index++) {
-            final String owner = ownerInternalNames.get(index);
-            final boolean requiredPrimary = index == 0;
-            final String binaryName = owner.replace('/', '.');
-            try {
-                final Class<?> loaded = Class.forName(binaryName, false, hostClassLoader);
-                if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
-                    throw new IllegalStateException("Swing undo target class is not modifiable: " + binaryName);
-                }
-                loadedClasses.add(loaded);
-                beforeCounts.put(owner, transformer.successfulTransformationCount(owner));
-            } catch (ClassNotFoundException missing) {
-                if (requiredPrimary) {
-                    throw new IllegalStateException("Swing undo hook retransformation failed: " + binaryName, missing);
-                }
-            } catch (Exception failure) {
-                throw new IllegalStateException("Swing undo hook retransformation failed: " + binaryName, failure);
-            }
-        }
-        transformedClasses = List.copyOf(loadedClasses);
-        stagedBeforeCounts = Map.copyOf(beforeCounts);
-        return transformedClasses;
-    }
-
-    private synchronized void finishAfterRetransform() {
-        for (final Map.Entry<String, Long> entry : stagedBeforeCounts.entrySet()) {
-            final String owner = entry.getKey();
-            if (transformer.successfulTransformationCount(owner) <= entry.getValue()) {
-                throw new IllegalStateException("Swing undo target class was not patched: " + owner.replace('/', '.'));
-            }
-        }
-    }
-
-    private synchronized void weaveInline(final BiConsumer<Object, Object> receiver) {
-        final List<Class<?>> targets = prepareAndRegister(receiver);
-        try {
-            if (!targets.isEmpty()) {
-                BatchRetransform.retransformWithFallback(instrumentation, targets);
-            }
-            finishAfterRetransform();
-        } catch (Exception failure) {
-            throw new IllegalStateException(
-                    "Swing undo hook retransformation failed: " + String.join(",", retransformedClassNames()), failure);
-        }
+        lifecycle.install(receiver);
     }
 
     /** {@return whether the hook is currently installed} */
     public synchronized boolean isInstalled() {
-        return installed.get();
+        return lifecycle.isInstalled();
     }
 
     /** {@return the binary names of classes retransformed by this installer} */
     public synchronized List<String> retransformedClassNames() {
-        if (transformedClasses.isEmpty()) {
-            return List.of();
-        }
-        return transformedClasses.stream().map(Class::getName).toList();
+        return lifecycle.retransformedClassNames();
     }
 
     @Override
     public synchronized void close() {
-        if (!installed.compareAndSet(true, false)) {
-            return;
-        }
-        Throwable failure = null;
-        if (transformerRegistered) {
-            transformerRegistered = false;
-            try {
-                instrumentation.removeTransformer(transformer);
-            } catch (Throwable removalFailure) {
-                FatalErrors.rethrowIfFatal(removalFailure);
-                failure = appendFailure(failure, removalFailure);
-            }
-        }
-        if (publishedReceiver != null) {
-            HostSlotRegistry.remove(CALLBACK_KEY, publishedReceiver);
-            publishedReceiver = null;
-        }
-        final List<Class<?>> toRestore = transformedClasses.stream()
-                .filter(instrumentation::isModifiableClass)
-                .toList();
-        transformedClasses = List.of();
-        stagedBeforeCounts = Map.of();
-        if (!toRestore.isEmpty()) {
-            if (failure == null && BatchRetransform.isRestoreBatchActive()) {
-                BatchRetransform.restoreOrDefer(
-                        instrumentation,
-                        toRestore,
-                        null,
-                        restorationFailure ->
-                                new IllegalStateException("Swing undo hook cleanup failed", restorationFailure));
-                return;
-            }
-            try {
-                BatchRetransform.retransformWithFallback(instrumentation, toRestore);
-            } catch (Throwable restorationFailure) {
-                FatalErrors.rethrowIfFatal(restorationFailure);
-                failure = appendFailure(failure, restorationFailure);
-            }
-        }
-        if (failure != null) {
-            throw new IllegalStateException("Swing undo hook cleanup failed", failure);
-        }
-    }
-
-    private static Throwable appendFailure(final Throwable first, final Throwable next) {
-        if (first == null) {
-            return next;
-        }
-        if (first != next) {
-            first.addSuppressed(next);
-        }
-        return first;
+        lifecycle.close();
     }
 }

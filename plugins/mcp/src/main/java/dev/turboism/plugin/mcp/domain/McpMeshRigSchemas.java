@@ -1,70 +1,11 @@
 package dev.turboism.plugin.mcp.domain;
 
-import static dev.turboism.plugin.mcp.support.McpSchemas.*;
-
-import java.util.*;
+import java.util.Map;
 
 final class McpMeshRigSchemas {
     static Map<String, Object> definition() {
-        var fields = new LinkedHashMap<String, Object>();
-        for (String field : List.of("documentId", "modelId", "objectId")) fields.put(field, text(4096));
-        for (String field : List.of("snapshotId", "operationId")) fields.put(field, text(128));
-        var anchor = object(Map.of(
-                "vertexIndex",
-                Map.of("type", "integer", "minimum", 0, "maximum", 4095),
-                "dx",
-                Map.of("type", "number"),
-                "dy",
-                Map.of("type", "number")));
-        var anchors = Map.of("type", "array", "minItems", 1, "maxItems", 16, "items", anchor);
-        var axisItem = new LinkedHashMap<>(
-                object(Map.of("parameterGuid", text(4096), "negativeAnchors", anchors, "positiveAnchors", anchors)));
-        axisItem.put("required", List.of("parameterGuid"));
-        fields.put(
-                "axes",
-                Map.of("type", "array", "minItems", 1, "maxItems", 3, "items", Collections.unmodifiableMap(axisItem)));
-        fields.put("policy", Map.of("const", "REPLACE_POSITIONS_FROM_DEFAULT"));
-        var direction =
-                object(Map.of("parameterGuid", text(4096), "side", Map.of("enum", List.of("NEGATIVE", "POSITIVE"))));
-        fields.put(
-                "cornerCorrections",
-                Map.of(
-                        "type",
-                        "array",
-                        "minItems",
-                        0,
-                        "maxItems",
-                        20,
-                        "items",
-                        object(Map.of(
-                                "directions",
-                                Map.of("type", "array", "minItems", 2, "maxItems", 3, "items", direction),
-                                "anchors",
-                                anchors))));
-        var input = new LinkedHashMap<>(object(fields));
-        input.put(
-                "required",
-                fields.keySet().stream()
-                        .filter(k -> !k.equals("cornerCorrections"))
-                        .toList());
-
-        var success = object(Map.of(
-                "ok",
-                Map.of("const", true),
-                "applied",
-                Map.of("const", false),
-                "policy",
-                Map.of("const", "REPLACE_POSITIONS_FROM_DEFAULT"),
-                "cornerCorrectionCount",
-                Map.of("type", "integer", "minimum", 0, "maximum", 20),
-                "writeTool",
-                Map.of("const", McpKeyformWriteDomain.WRITE),
-                "writeRequest",
-                McpKeyformWriteSchemas.input(),
-                "limitations",
-                Map.of("type", "array", "items", text(256), "maxItems", 8)));
-        var error = object(Map.of(
-                "ok", Map.of("const", false), "error", object(Map.of("code", text(128), "message", text(1024)))));
+        var fields = McpRigSupport.landmarkInputFields("vertexIndex", "REPLACE_POSITIONS_FROM_DEFAULT");
+        var input = McpRigSupport.landmarkInputSchema(fields);
         return Map.of(
                 "name",
                 McpMeshRigDomain.PLAN,
@@ -75,7 +16,7 @@ final class McpMeshRigSchemas {
                 "inputSchema",
                 input,
                 "outputSchema",
-                Map.of("oneOf", List.of(success, error)),
+                McpRigSupport.rigOutputSchema(Map.of("const", "REPLACE_POSITIONS_FROM_DEFAULT")),
                 "annotations",
                 Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
     }

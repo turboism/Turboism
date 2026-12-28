@@ -6,9 +6,10 @@
 #
 # - Uses Python standard library only (zero external package downloads).
 # - Uses only first-party actions/checkout pinned to a 40-character commit SHA.
-# - Checks out with fetch-depth: 0 and persist-credentials: false so Git can
-#   inspect every commit in the pull request (base..head) or push range without
-#   failing on pre-existing historical commits.
+# - Checks out with fetch-depth: 0, filter: blob:none, and
+#   persist-credentials: false so Git can inspect every commit in the pull
+#   request (base..head) or push range without downloading historical file blobs
+#   or failing on pre-existing historical commits.
 # - Never prints secret values, commit diffs, or commit message bodies; reports
 #   only the offending commit SHA and matched rule name.
 
@@ -26,10 +27,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Check out repository (full history)
+      - name: Check out repository (full history, blobless)
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - name: Check commits for disallowed AI identities and co-author trailers

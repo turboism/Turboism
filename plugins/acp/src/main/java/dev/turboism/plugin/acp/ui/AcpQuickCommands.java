@@ -42,9 +42,6 @@ public final class AcpQuickCommands {
     private static final String INVALID = "quick.invalid";
     private static final String UNAVAILABLE = "quick.unavailable";
     private static final String FAILED = "status.settings-save-failed";
-    private static final String NAME_FIELD = "name";
-    private static final String PROMPT_FIELD = "prompt";
-    private static final String BODY_SUFFIX = ".body";
     private static final String EMPTY = "";
     private static final String DISABLE_HTML = "html.disable";
     private static final int GAP = 8;
