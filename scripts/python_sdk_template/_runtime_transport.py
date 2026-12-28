@@ -72,7 +72,7 @@ class _OwnerCallbackMailbox:
 
     def __init__(self, owner_key: str) -> None:
         self.owner_key = owner_key
-        self.queue: deque[dict[str, Any]] = deque()
+        self.queue: deque[tuple[dict[str, Any], tuple[Any, str | None, str | None]]] = deque()
         self.scheduled = False
 
 
@@ -1065,8 +1065,9 @@ class BridgeConnection:
                 f"({capacity}); dropped frame for callback {cb_id}"
             )
             with contextlib.suppress(Exception):
-                print(drop_msg, file=sys.__stderr__)
-                sys.__stderr__.flush()
+                if sys.__stderr__ is not None:
+                    print(drop_msg, file=sys.__stderr__)
+                    sys.__stderr__.flush()
             if event_type is not None:
                 self._send_callback_diagnostic(
                     cb_id=cb_id,
@@ -1297,6 +1298,7 @@ class BridgeConnection:
             _THREAD_STATE.sync_callback_stack = sync_cb_stack
         pushed_sync_cb = not one_way and isinstance(req_id, int) and not isinstance(req_id, bool)
         if pushed_sync_cb:
+            assert isinstance(req_id, int)
             sync_cb_stack.append(int(req_id))
         started_ns = time.perf_counter_ns() if one_way else 0
         try:
@@ -1352,6 +1354,7 @@ class BridgeConnection:
                         slow_routes = getattr(self, "_slow_routes", None)
                         had_slow_streak = slow_routes is not None and route_id in slow_routes
                         if had_slow_streak:
+                            assert slow_routes is not None
                             slow_routes.discard(route_id)
                             cb_routes = getattr(self, "_callback_routes", None)
                             if isinstance(cb_routes, dict):
@@ -1376,8 +1379,9 @@ class BridgeConnection:
                 self._send_sync_callback_error(req_id, f"{type(exc).__name__}: {exc}")
             else:
                 elapsed_ns = time.perf_counter_ns() - started_ns
-                traceback.print_exc(file=sys.__stderr__)
-                sys.__stderr__.flush()
+                if sys.__stderr__ is not None:
+                    traceback.print_exc(file=sys.__stderr__)
+                    sys.__stderr__.flush()
                 if event_type is not None:
                     self._send_callback_diagnostic(
                         cb_id=cb_id,

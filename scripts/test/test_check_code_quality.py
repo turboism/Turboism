@@ -2011,6 +2011,47 @@ def case_python_runtime_docstrings(root: Path) -> None:
 
     write(
         root,
+        "scripts/python_sdk_template/plugin_cli.py",
+        '"""Plugin CLI."""\n\ndef cli_undocumented() -> None:\n    pass\n',
+    )
+    write(
+        root,
+        "scripts/generate_python_sdk.py",
+        '"""Generator."""\n\ndef gen_undocumented() -> None:\n    pass\n',
+    )
+    write(
+        root,
+        "scripts/python_sdk_gen/helper.py",
+        '"""Helper."""\n\nclass HelperUndocumented:\n    pass\n',
+    )
+    expanded_bad = run(root, "python-runtime-docstrings")
+    assert expanded_bad.returncode == 1, "undocumented plugin_cli / generator symbols must fail"
+    assert "undocumented public Python runtime callable cli_undocumented" in expanded_bad.stdout
+    assert "undocumented public Python runtime callable gen_undocumented" in expanded_bad.stdout
+    assert "undocumented public Python runtime class HelperUndocumented" in expanded_bad.stdout
+
+    write(
+        root,
+        "scripts/python_sdk_template/plugin_cli.py",
+        '"""Plugin CLI."""\n\ndef cli_documented() -> None:\n    """Documented CLI fn."""\n    pass\n',
+    )
+    write(
+        root,
+        "scripts/generate_python_sdk.py",
+        '"""Generator."""\n\ndef gen_documented() -> None:\n    """Documented gen fn."""\n    pass\n',
+    )
+    write(
+        root,
+        "scripts/python_sdk_gen/helper.py",
+        '"""Helper."""\n\nclass HelperDocumented:\n    """Documented helper class."""\n    pass\n',
+    )
+    expanded_good = run(root, "python-runtime-docstrings")
+    assert expanded_good.returncode == 0, (
+        f"documented runtime, plugin_cli, and generator modules must pass, got:\n{expanded_good.stdout}"
+    )
+
+    write(
+        root,
         "scripts/python_sdk_template/_runtime.py",
         '"""Runtime facade."""\n_SUBMODULES = ("_runtime_wire", "_runtime_sandbox")\n',
     )

@@ -583,14 +583,14 @@ def cluster_report(graphs, versions, fams):
             shallow.setdefault(shallow_fingerprint(g, roots), []).append(v)
             sizes[v] = len(m_done)
 
-        def emit(clusters):
+        def emit(clusters, _missing=missing):
             out = []
             for members in sorted(clusters.values(), key=lambda x: x[0]):
                 out.append(
                     {
                         "rep": members[0],
                         "members": members,
-                        "missingRoots": {v: missing[v] for v in members if v in missing},
+                        "missingRoots": {v: _missing[v] for v in members if v in _missing},
                     }
                 )
             return out

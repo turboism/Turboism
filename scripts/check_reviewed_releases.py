@@ -15,25 +15,26 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import generate_reviewed_releases as generated
+from materialize_verification_records import check_records, render_records
+from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
 from turboism_dev import class_pins
 from turboism_dev.json_io import dump_json, read_json
 from turboism_dev.paths import COMPATIBILITY_MATRIX, repo_root
 from turboism_dev.plugin_sources import plugin_main_java_roots, plugin_main_roots
 from turboism_dev.versions import (
-    reviewed_range_versions,
+    compact_to_dotted as _compact_to_dotted,
+)
+from turboism_dev.versions import (
     cubism_version_key,
     dotted_to_compact,
-    compact_to_dotted as _compact_to_dotted,
     missing_higher,
     parse_cubism_version,
+    reviewed_range_versions,
 )
-from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
-import generate_reviewed_releases as generated
-from materialize_verification_records import render_records, check_records
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "preview"))
 from host_validation_static_gates import TASK_REQUIRED_CAPABILITIES
-
 
 ROOT = repo_root()
 RELEASES = Path(SOURCE_RELATIVE)
@@ -739,7 +740,7 @@ def r2_collect_verification_records(
                 )
             )
         known = [v for v in sorted(by_version, key=parse_dotted) if v in admitted]
-        for older, newer in zip(known, known[1:]):
+        for older, newer in zip(known, known[1:], strict=False):
             if parse_dotted(older)[0] != parse_dotted(newer)[0]:
                 continue
             old_caps, old_aliases = by_version[older]
@@ -1030,7 +1031,7 @@ def r3_collect_sites(root: Path) -> dict[tuple[str, str, str], int]:
     ``kind`` is ``collection`` for collection literals and ``file`` for the
     per-file residual set.
     """
-    from generate_reviewed_releases import HOST, TABLE, RANGE_OUTPUTS
+    from generate_reviewed_releases import HOST, RANGE_OUTPUTS, TABLE
 
     generated_paths = {path.as_posix() for path in (HOST, TABLE, *RANGE_OUTPUTS)}
     admitted = admitted_versions(root)

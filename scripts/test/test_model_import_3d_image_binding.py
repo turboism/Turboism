@@ -4,11 +4,11 @@
 import copy
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 
@@ -81,8 +81,8 @@ def attach(r):
 
     def commit():
         live["seq"] += 1
-        live["entries"] = live["entries"][: live["position"]] + ["n5a-%d" % live["seq"]]
-        live["entryIds"] = live["entryIds"][: live["position"]] + ["n5a-e-%d" % live["seq"]]
+        live["entries"] = live["entries"][: live["position"]] + [f"n5a-{live['seq']}"]
+        live["entryIds"] = live["entryIds"][: live["position"]] + [f"n5a-e-{live['seq']}"]
         live["position"] += 1
         live["rev"] += 1
         return snap()
@@ -140,7 +140,7 @@ def attach(r):
     setup = []
     for i in range(1, 6):
         before, after = snap(), commit()
-        setup.append(dict(id="createMI3D_N5A_%d" % i, historyBefore=before, historyAfter=after))
+        setup.append(dict(id=f"createMI3D_N5A_{i}", historyBefore=before, historyAfter=after))
     reason = (
         "Core evaluated data is unavailable: Verified Core structural selector "
         "failed safely: cubism.core.model.get-canvas-info (RESOLUTION)."
@@ -263,9 +263,7 @@ def attach(r):
         finallyRestored=True,
         # The host assigns opaque object ids distinct from the logical display
         # names given to create (real r9 handle: ArtMeshMI3DN5A1 for MI3D_N5A_1).
-        fixtureMeshes=[
-            {"name": "MI3D_N5A_%d" % i, "id": "ArtMeshMI3DN5A%d" % i} for i in range(1, 6)
-        ],
+        fixtureMeshes=[{"name": f"MI3D_N5A_{i}", "id": f"ArtMeshMI3DN5A{i}"} for i in range(1, 6)],
         checks=[dict(id=i, actual=True, status="PASS", evidenceKind="EXACT_HOST") for i in CHECKS],
         samples=[registration, undo, redo, rebind, share] + rejections + [counters],
         setupMutations=setup,

@@ -14125,6 +14125,12 @@
         "template": 16
       }
     ],
+    "cubism.editor-model.art-path-source.set-div-num": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 16
+      }
+    ],
     "cubism.editor-model.art-path-line-alignment.value-of": [
       {
         "versions": "5.0.00-5.3.05",

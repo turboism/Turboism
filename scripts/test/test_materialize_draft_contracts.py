@@ -16,6 +16,7 @@ from materialize_draft_contracts import (
     load_evidence,
     render,
 )
+
 from scripts.test.reviewed_releases_fixture import table
 
 
@@ -29,8 +30,8 @@ class DraftDeclarationDiagnosticTest(unittest.TestCase):
                 root = Path(directory)
                 version, alias = "9.9.99", "cubism.fixture.new-selector"
 
-                def put(relative, value):
-                    path = root / relative
+                def put(relative, value, *, _root=root):
+                    path = _root / relative
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(json.dumps(value), encoding="utf-8")
 

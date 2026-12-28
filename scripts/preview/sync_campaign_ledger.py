@@ -18,9 +18,9 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 from typing import Any
 
 import host_validation_queue as queue

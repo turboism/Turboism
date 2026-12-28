@@ -141,6 +141,10 @@ tasks.register<Exec>("checkCodeQuality") {
         "scripts/test/host-mapping-guardrail-allowlist.json",
         "scripts/test/adapter-reflection-guardrail-allowlist.json",
         fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
+        "scripts/python_sdk_template/plugin_cli.py",
+        fileTree("scripts/python_sdk_template") { include("_plugin_cli_*.py") },
+        "scripts/generate_python_sdk.py",
+        fileTree("scripts/python_sdk_gen") { include("**/*.py") },
         "scripts/preview/host-validation-tasks.json",
         "scripts/compat_matrix/constants.py",
         "runtime/build.gradle.kts",
@@ -534,6 +538,25 @@ tasks.register<Exec>("formatPython") {
         "Formats active Python directories (scripts/, packaging/, plugins/, testing/) with pinned ruff."
     workingDir(rootDir)
     commandLine("python3", "scripts/check_python_lint.py", "--format")
+}
+
+/*
+ * Static typecheck gate for the Python SDK generator, runtime bridge, and turboism-plugin CLI.
+ * Fails closed when mypy is absent or does not match the pinned version.
+ */
+tasks.register<Exec>("checkPythonTypecheck") {
+    group = "verification"
+    description =
+        "Typechecks scripts/generate_python_sdk.py, scripts/python_sdk_gen/, and scripts/python_sdk_template/ with pinned mypy."
+    workingDir(rootDir)
+    inputs.files(
+        "scripts/check_python_typecheck.py",
+        "scripts/generate_python_sdk.py",
+        fileTree("scripts/python_sdk_gen") { include("**/*.py") },
+        fileTree("scripts/python_sdk_template") { include("**/*.py") },
+    )
+    VerificationStamps.apply(this)
+    commandLine("python3", "scripts/check_python_typecheck.py")
 }
 
 tasks.register<Exec>("checkFormattingCoverage") {
