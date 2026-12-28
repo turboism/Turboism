@@ -140,14 +140,8 @@ final class GatewayInvocationDispatcher {
         if (receiver instanceof EventBus bus && "publishCustom".equals(memberName) && args.length == 2) {
             final HandleCapabilityScope callScope = invocationPermissions.checkReceiverPermissions(
                     receiver, receiverScope, memberName, args.length, false);
-            final EventBus effectiveBus = eventBusBridge.effectiveEventBus(bus);
-            return invocationPermissions.withCapabilityScope(callScope, () -> {
-                final String eventId = wireCodec.fromWire(args[0], String.class);
-                final Map<String, ?> payload =
-                        GatewayHostPathAndCustomEventCodec.decodeCustomEventPayload(args[1], reservedWireTags);
-                effectiveBus.publishCustom(eventId, payload);
-                return new PythonSdkGatewaySession.InvokeResponse(null, List.of());
-            });
+            invokePublishCustomEvent(eventBusBridge.effectiveEventBus(bus), callScope, args);
+            return new PythonSdkGatewaySession.InvokeResponse(null, List.of());
         }
         if (receiver instanceof EventBus bus
                 && "subscribeCustom".equals(memberName)
@@ -243,7 +237,11 @@ final class GatewayInvocationDispatcher {
                 : new GatewayCallbackLifecycle.CallCallbackContext(lazyCallbackIds, callScopedOneShot);
         try {
             final GatewayCallbackLifecycle.CallCallbackContext previousCallbackContext =
-                    callbackContext != null ? callbackLifecycle.pushContext(callbackContext) : null;
+                    callbackLifecycle.currentContext();
+            final boolean callbackContextChanged = previousCallbackContext != callbackContext;
+            if (callbackContextChanged) {
+                callbackLifecycle.pushContext(callbackContext);
+            }
             try {
                 final HandleCapabilityScope callScope = receiver == null
                         ? invocationPermissions.checkStaticCallPermissions(
@@ -258,32 +256,19 @@ final class GatewayInvocationDispatcher {
                         eventBusBridge.enforceEventBusSubscribeType(args[0]);
                     }
                     if ("publishCustom".equals(member) && args.length == 2) {
-                        final HandleCapabilityScope previousScope = invocationPermissions.currentCapabilityScope();
-                        final boolean scopeChanged = !Objects.equals(previousScope, callScope);
-                        final Runnable scopeObserver =
-                                scopeChanged ? invocationPermissions.capabilityScopeMutationObserver() : null;
-                        if (scopeChanged) {
-                            invocationPermissions.setActiveCapabilityScope(callScope, scopeObserver);
-                        }
-                        try {
-                            final String eventId = wireCodec.fromWire(args[0], String.class);
-                            final Map<String, ?> payload = GatewayHostPathAndCustomEventCodec.decodeCustomEventPayload(
-                                    args[1], reservedWireTags);
-                            bus.publishCustom(eventId, payload);
-                            return new PythonSdkGatewaySession.InvokeResponse(null, List.of());
-                        } finally {
-                            if (scopeChanged) {
-                                invocationPermissions.setActiveCapabilityScope(previousScope, scopeObserver);
-                            }
-                        }
+                        invokePublishCustomEvent(bus, callScope, args);
+                        return new PythonSdkGatewaySession.InvokeResponse(null, List.of());
                     }
                 }
                 final GatewaySyncCallbackCoordinator.SyncCallbackTurn scopedTurn =
                         syncCoordinator.findScopedEventTurn(receiver);
                 if (scopedTurn != null) {
+                    final GatewayCallbackLifecycle.CallExecutionContext executionContext =
+                            new GatewayCallbackLifecycle.CallExecutionContext(callScope, callbackContext);
                     final Object raw = scopedTurn.executeOnOwnerThread(
-                            () -> invocationPermissions.withCapabilityScope(
-                                    callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, session)),
+                            () -> callbackLifecycle.withExecutionContext(
+                                    executionContext,
+                                    () -> dispatcher.invoke(methodId, effectiveReceiver, args, session)),
                             callbackTimeout);
                     sessionRegistrations.untrackIfExplicitClose(receiver, member);
                     return finalizeInvokeResponseInScope(raw, callbackContext, callScope);
@@ -294,8 +279,10 @@ final class GatewayInvocationDispatcher {
                             methodId, receiver, effectiveReceiver, member, args, callbackContext, callScope);
                 }
                 if (dispatcher.requiresUiThread(methodId) && !syncCoordinator.isActiveUiTurn()) {
-                    final Callable<Object> call = () -> invocationPermissions.withCapabilityScope(
-                            callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, session));
+                    final GatewayCallbackLifecycle.CallExecutionContext executionContext =
+                            new GatewayCallbackLifecycle.CallExecutionContext(callScope, callbackContext);
+                    final Callable<Object> call = () -> callbackLifecycle.withExecutionContext(
+                            executionContext, () -> dispatcher.invoke(methodId, effectiveReceiver, args, session));
                     final Object raw;
                     if (syncCoordinator.hasActiveEdtCallbacks()) {
                         if (!dispatcher.isReadOnly(methodId)) {
@@ -319,7 +306,7 @@ final class GatewayInvocationDispatcher {
                 return invokeDirectInScope(
                         methodId, receiver, effectiveReceiver, member, args, callbackContext, callScope);
             } finally {
-                if (callbackContext != null) {
+                if (callbackContextChanged) {
                     callbackLifecycle.restoreContext(previousCallbackContext);
                 }
             }
@@ -332,6 +319,26 @@ final class GatewayInvocationDispatcher {
                 sessionRegistrations.notifyReleaseCallbacks(lazyCallbackIds.resolve());
             }
             throw failure;
+        }
+    }
+
+    void invokePublishCustomEvent(
+            final EventBus effectiveBus, final HandleCapabilityScope callScope, final Object[] args) throws Exception {
+        final HandleCapabilityScope previousScope = invocationPermissions.currentCapabilityScope();
+        final boolean scopeChanged = !Objects.equals(previousScope, callScope);
+        final Runnable scopeObserver = scopeChanged ? invocationPermissions.capabilityScopeMutationObserver() : null;
+        if (scopeChanged) {
+            invocationPermissions.setActiveCapabilityScope(callScope, scopeObserver);
+        }
+        try {
+            final String eventId = wireCodec.fromWire(args[0], String.class);
+            final Map<String, ?> payload =
+                    GatewayHostPathAndCustomEventCodec.decodeCustomEventPayload(args[1], reservedWireTags);
+            effectiveBus.publishCustom(eventId, payload);
+        } finally {
+            if (scopeChanged) {
+                invocationPermissions.setActiveCapabilityScope(previousScope, scopeObserver);
+            }
         }
     }
 
@@ -449,14 +456,16 @@ final class GatewayInvocationDispatcher {
                 "No matching SDK overload for " + ownerBinaryName + "#" + memberName + "/" + args.length);
     }
 
-    private PythonSdkGatewaySession.InvokeResponse finalizeInvokeResponse(
+    PythonSdkGatewaySession.InvokeResponse finalizeInvokeResponse(
             final Object raw, final GatewayCallbackLifecycle.CallCallbackContext callbackContext) throws Exception {
         if (callbackContext != null) {
             callbackContext.flushOutputStreams();
         }
         final Object wireValue = wireCodec.toWire(raw);
         final List<Integer> releasedCallbacks;
-        if (callbackContext != null && callbackContext.callScopedOneShot && !callbackContext.trackedByRegistration) {
+        if (callbackContext != null
+                && callbackContext.callScopedOneShot
+                && !callbackContext.isTrackedByRegistration()) {
             if (!(raw instanceof CompletionStage<?>)) {
                 callbackContext.disarmPendingCleanables();
                 releasedCallbacks = callbackContext.resolveCallbackIds();

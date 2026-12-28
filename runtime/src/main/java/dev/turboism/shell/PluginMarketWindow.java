@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -55,6 +56,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
@@ -73,6 +75,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
@@ -162,6 +165,9 @@ final class PluginMarketWindow {
     private ActionFeedback actionFeedback;
     private JPanel detailContainer;
     private JEditorPane readmePane;
+    private JEditorPane changelogPane;
+    private JTabbedPane detailTabs;
+    private int selectedDetailTabIndex;
     private CatalogPlugin selectedPlugin;
     private MarketSnapshot snapshot;
     private boolean catalogLoading;
@@ -169,13 +175,17 @@ final class PluginMarketWindow {
     private String catalogLoadErrorDetail;
     private long refreshGeneration;
     private long detailGeneration;
+    private long changelogGeneration;
     private long windowGeneration;
     private CompletableFuture<?> pendingReadme;
+    private CompletableFuture<?> pendingChangelog;
     private DownloadControl currentDownload;
     private BiPredicate<CatalogPlugin, CatalogRelease> permissionConfirmer;
     private BiPredicate<CatalogPlugin, InstallPlan> dependencyInstallConfirmer;
     private RollbackConfirmer rollbackConfirmer;
     private BiFunction<String, String, CompletionStage<List<String>>> rollbackDependentsChecker;
+    private Function<List<BulkUpdatePreviewDialog.UpdateItem>, Optional<List<BulkUpdatePreviewDialog.UpdateItem>>>
+            bulkUpdatePreviewConfirmer;
     private final Map<String, PluginOperationPhase> operationPhases = new HashMap<>();
     private final Deque<QueuedOperation> operationQueue = new ArrayDeque<>();
     private QueuedOperation currentOperation;
@@ -192,7 +202,15 @@ final class PluginMarketWindow {
                     return size() > MAX_README_CACHE_SIZE;
                 }
             };
+    private final Map<ReadmeCacheKey, Optional<String>> changelogMarkdownCache =
+            new LinkedHashMap<>(MAX_README_CACHE_SIZE, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<ReadmeCacheKey, Optional<String>> eldest) {
+                    return size() > MAX_README_CACHE_SIZE;
+                }
+            };
     private ReadmeCacheKey displayedReadmeKey;
+    private ReadmeCacheKey displayedChangelogKey;
 
     PluginMarketWindow(
             final PluginLocalization i18n,
@@ -253,6 +271,13 @@ final class PluginMarketWindow {
         this.rollbackDependentsChecker = Objects.requireNonNull(checker, "checker");
     }
 
+    /** Test seam to replace the interactive bulk update preview confirmation dialog. */
+    void setBulkUpdatePreviewConfirmer(
+            final Function<List<BulkUpdatePreviewDialog.UpdateItem>, Optional<List<BulkUpdatePreviewDialog.UpdateItem>>>
+                    confirmer) {
+        this.bulkUpdatePreviewConfirmer = Objects.requireNonNull(confirmer, "confirmer");
+    }
+
     /** Returns the current operation lifecycle phase for the given plugin ID. */
     PluginOperationPhase operationPhase(final String pluginId) {
         return operationPhases.getOrDefault(pluginId, PluginOperationPhase.IDLE);
@@ -288,11 +313,15 @@ final class PluginMarketWindow {
         CoreDialogs.onEdt(() -> {
             refreshGeneration++;
             detailGeneration++;
+            changelogGeneration++;
             windowGeneration++;
             operationPhases.clear();
             displayedReadmeKey = null;
+            displayedChangelogKey = null;
             readmeMarkdownCache.clear();
+            changelogMarkdownCache.clear();
             if (pendingReadme != null) pendingReadme.cancel(false);
+            if (pendingChangelog != null) pendingChangelog.cancel(false);
             cancelAllQueuedOperations();
             if (dialog != null) {
                 dialog.dispose();
@@ -427,6 +456,19 @@ final class PluginMarketWindow {
         readmePane.setEditable(false);
         readmePane.setCaretPosition(0);
         readmePane.addHyperlinkListener(event -> {
+            if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
+                final String target = event.getURL() != null ? event.getURL().toExternalForm() : event.getDescription();
+                if (target != null && !target.isBlank()) {
+                    openUrl(target);
+                }
+            }
+        });
+
+        changelogPane = new JEditorPane("text/html", "");
+        changelogPane.setName("market.detail.changelog");
+        changelogPane.setEditable(false);
+        changelogPane.setCaretPosition(0);
+        changelogPane.addHyperlinkListener(event -> {
             if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
                 final String target = event.getURL() != null ? event.getURL().toExternalForm() : event.getDescription();
                 if (target != null && !target.isBlank()) {
@@ -925,7 +967,8 @@ final class PluginMarketWindow {
         if (snapshot == null || activeBulkBatch != null) {
             return;
         }
-        final List<UpdateCandidate> updates = new ArrayList<>();
+        final List<BulkUpdatePreviewDialog.UpdateItem> previewItems = new ArrayList<>();
+        final Map<String, UpdateCandidate> candidatesById = new HashMap<>();
         for (CatalogPlugin plugin : snapshot.catalog().plugins()) {
             final PluginMarketStatus st = snapshot.statuses().get(plugin.id());
             if (st != null
@@ -933,25 +976,42 @@ final class PluginMarketWindow {
                     && st.targetRelease().isPresent()
                     && !isPluginBusy(plugin.id())) {
                 final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(plugin, currentLocale);
-                updates.add(new UpdateCandidate(plugin, loc, st.targetRelease().get()));
+                final CatalogRelease release = st.targetRelease().get();
+                candidatesById.put(plugin.id(), new UpdateCandidate(plugin, loc, release));
+                previewItems.add(new BulkUpdatePreviewDialog.UpdateItem(
+                        plugin,
+                        loc.name(),
+                        st.installedVersion().orElse(""),
+                        release,
+                        MARKET_BASE_URL + plugin.slug()));
             }
         }
-        if (updates.isEmpty()) {
+        if (previewItems.isEmpty()) {
             if (actionFeedback != null) {
                 actionFeedback.showIdle(i18n.text("market.bulk.no-updates"));
             }
             return;
         }
-        final List<PluginMarketReasonView.BulkPermissionItem> permissionItems = updates.stream()
-                .filter(item -> !item.plugin().isOfficial()
-                        && !item.release().permissions().isEmpty())
-                .map(item -> new PluginMarketReasonView.BulkPermissionItem(
-                        item.localized().name(),
-                        item.release().version(),
-                        item.release(),
-                        MARKET_BASE_URL + item.plugin().slug()))
+        final Function<List<BulkUpdatePreviewDialog.UpdateItem>, Optional<List<BulkUpdatePreviewDialog.UpdateItem>>>
+                confirmer = bulkUpdatePreviewConfirmer != null
+                        ? bulkUpdatePreviewConfirmer
+                        : items -> BulkUpdatePreviewDialog.show(
+                                dialog,
+                                i18n,
+                                marketService,
+                                snapshot.catalog().catalogVersion(),
+                                currentLocale,
+                                items,
+                                this::openUrl);
+        final Optional<List<BulkUpdatePreviewDialog.UpdateItem>> confirmed = confirmer.apply(previewItems);
+        if (confirmed.isEmpty() || confirmed.get().isEmpty()) {
+            return;
+        }
+        final List<UpdateCandidate> updates = confirmed.get().stream()
+                .map(item -> candidatesById.get(item.plugin().id()))
+                .filter(Objects::nonNull)
                 .toList();
-        if (!permissionItems.isEmpty() && !confirmBulkPermissions(permissionItems)) {
+        if (updates.isEmpty()) {
             return;
         }
         final int cappedCount = Math.min(updates.size(), MAX_OPERATION_QUEUE_SIZE - operationQueue.size());
@@ -1226,12 +1286,20 @@ final class PluginMarketWindow {
     }
 
     private void updateDetailPane(final CatalogPlugin plugin) {
+        final String previousPluginId = selectedPlugin != null ? selectedPlugin.id() : null;
         selectedPlugin = plugin;
+        if (plugin == null || !plugin.id().equals(previousPluginId)) {
+            selectedDetailTabIndex = 0;
+        }
         final long generation = ++detailGeneration;
+        changelogGeneration++;
         if (pendingReadme != null) pendingReadme.cancel(false);
+        if (pendingChangelog != null) pendingChangelog.cancel(false);
         detailContainer.removeAll();
         if (plugin == null) {
             displayedReadmeKey = null;
+            displayedChangelogKey = null;
+            detailTabs = null;
             detailContainer.add(createDetailEmptyView(resolveDetailEmptyState()), BorderLayout.CENTER);
             detailContainer.revalidate();
             detailContainer.repaint();
@@ -1535,10 +1603,131 @@ final class PluginMarketWindow {
         readmeSection.add(readmeHeader, BorderLayout.NORTH);
         readmeSection.add(readmeScroll, BorderLayout.CENTER);
 
+        // Changelog Section
+        final JPanel changelogHeader = new JPanel(new BorderLayout(8, 0));
+        changelogHeader.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, ShellThemeTokens.borderColor(dark)),
+                BorderFactory.createEmptyBorder(8, 14, 6, 14)));
+        final JLabel changelogTitle = new JLabel(i18n.text("market.details.changelog") + " — v" + targetRel.version());
+        changelogTitle.setFont(changelogTitle.getFont().deriveFont(Font.BOLD, 12f));
+        changelogHeader.add(changelogTitle, BorderLayout.WEST);
+        final String releaseUrl = targetRel.releaseUrl();
+        if (isSafeHttpUrl(releaseUrl)) {
+            final JButton openReleaseLink = new JButton(i18n.text("market.changelog.open-release"));
+            openReleaseLink.setName("market.action.open-release");
+            openReleaseLink.setBorderPainted(false);
+            openReleaseLink.setContentAreaFilled(false);
+            openReleaseLink.setFocusPainted(false);
+            openReleaseLink.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            openReleaseLink.setForeground(ShellThemeTokens.linkForeground(dark));
+            openReleaseLink.addActionListener(e -> openUrl(releaseUrl));
+            changelogHeader.add(openReleaseLink, BorderLayout.EAST);
+        }
+
+        final JScrollPane changelogScroll = new JScrollPane(changelogPane);
+        changelogScroll.setBorder(BorderFactory.createEmptyBorder());
+        final JPanel changelogSection = new JPanel(new BorderLayout());
+        changelogSection.add(changelogHeader, BorderLayout.NORTH);
+        changelogSection.add(changelogScroll, BorderLayout.CENTER);
+
+        detailTabs = new JTabbedPane();
+        detailTabs.setName("market.detail.tabs");
+        detailTabs.addTab(i18n.text("plugins.details.readme"), readmeSection);
+        detailTabs.addTab(i18n.text("market.details.changelog"), changelogSection);
+        if (status.type() == StatusType.UPDATE_AVAILABLE) {
+            detailTabs.setForegroundAt(1, ShellThemeTokens.primaryActionBackground(dark));
+        }
+        final int targetTabIndex = selectedDetailTabIndex == 1 ? 1 : 0;
+        detailTabs.setSelectedIndex(targetTabIndex);
+        detailTabs.addChangeListener(ignored -> {
+            selectedDetailTabIndex = detailTabs.getSelectedIndex();
+            if (selectedDetailTabIndex == 1) {
+                loadChangelogForDetail(generation, plugin, targetRel, pluginBusy);
+            }
+        });
+        if (targetTabIndex == 1) {
+            loadChangelogForDetail(generation, plugin, targetRel, pluginBusy);
+        }
+
         detailContainer.add(topStack, BorderLayout.NORTH);
-        detailContainer.add(readmeSection, BorderLayout.CENTER);
+        detailContainer.add(detailTabs, BorderLayout.CENTER);
         detailContainer.revalidate();
         detailContainer.repaint();
+    }
+
+    private void loadChangelogForDetail(
+            final long detailGen,
+            final CatalogPlugin plugin,
+            final CatalogRelease targetRel,
+            final boolean pluginBusy) {
+        if (changelogPane == null) {
+            return;
+        }
+        final ReadmeCacheKey changelogKey =
+                new ReadmeCacheKey(plugin.id(), targetRel.version(), currentLocale.toLanguageTag());
+        final Optional<String> cached = changelogMarkdownCache.get(changelogKey);
+        if (cached != null) {
+            if (!changelogKey.equals(displayedChangelogKey)) {
+                renderChangelogResult(targetRel, cached);
+                displayedChangelogKey = changelogKey;
+            }
+            return;
+        }
+        if (pluginBusy) {
+            if (!changelogKey.equals(displayedChangelogKey)) {
+                displayedChangelogKey = null;
+                changelogPane.setText(
+                        renderMarkdownHtml(changelogPane, i18n.text("market.readme.operation-in-progress")));
+                changelogPane.setCaretPosition(0);
+            }
+            return;
+        }
+        final long cg = ++changelogGeneration;
+        if (pendingChangelog != null) {
+            pendingChangelog.cancel(false);
+        }
+        displayedChangelogKey = null;
+        changelogPane.setText(renderMarkdownHtml(changelogPane, i18n.text("market.changelog.loading")));
+        changelogPane.setCaretPosition(0);
+        final long catalogVersion = snapshot != null ? snapshot.catalog().catalogVersion() : 0L;
+        final CompletableFuture<Optional<String>> request = marketService
+                .loadChangelog(catalogVersion, plugin, targetRel, currentLocale)
+                .toCompletableFuture();
+        pendingChangelog = request;
+        request.whenComplete((result, failure) -> CoreDialogs.onEdt(() -> {
+            if (detailGen != detailGeneration || cg != changelogGeneration) {
+                return;
+            }
+            final Optional<String> resolved = failure == null && result != null ? result : Optional.empty();
+            if (failure == null) {
+                changelogMarkdownCache.put(changelogKey, resolved);
+            }
+            displayedChangelogKey = changelogKey;
+            renderChangelogResult(targetRel, resolved);
+        }));
+    }
+
+    private void renderChangelogResult(final CatalogRelease targetRel, final Optional<String> changelog) {
+        if (changelog.isPresent() && !changelog.get().isBlank()) {
+            changelogPane.setText(renderMarkdownHtml(changelogPane, changelog.get()));
+            changelogPane.setCaretPosition(0);
+            return;
+        }
+        final StringBuilder fallback = new StringBuilder("> ").append(i18n.text("market.changelog.unavailable"));
+        final String releaseUrl = targetRel.releaseUrl();
+        if (isSafeHttpUrl(releaseUrl)) {
+            fallback.append("\n\n[")
+                    .append(i18n.text("market.changelog.open-release"))
+                    .append("](")
+                    .append(releaseUrl)
+                    .append(")");
+        }
+        changelogPane.setText(renderMarkdownHtml(changelogPane, fallback.toString()));
+        changelogPane.setCaretPosition(0);
+    }
+
+    private static boolean isSafeHttpUrl(final String url) {
+        return url != null && !url.isBlank() && (url.startsWith("https://") || url.startsWith("http://"));
     }
 
     private JComponent createPermissionsSection(
@@ -1976,11 +2165,15 @@ final class PluginMarketWindow {
     }
 
     private String renderReadmeHtml(final String markdown) {
-        final Color fg = readmePane != null && readmePane.getForeground() != null
-                ? readmePane.getForeground()
+        return renderMarkdownHtml(readmePane, markdown);
+    }
+
+    private static String renderMarkdownHtml(final JEditorPane pane, final String markdown) {
+        final Color fg = pane != null && pane.getForeground() != null
+                ? pane.getForeground()
                 : Objects.requireNonNullElse(UIManager.getColor("EditorPane.foreground"), Color.BLACK);
-        final Color bg = readmePane != null && readmePane.getBackground() != null
-                ? readmePane.getBackground()
+        final Color bg = pane != null && pane.getBackground() != null
+                ? pane.getBackground()
                 : Objects.requireNonNullElse(UIManager.getColor("EditorPane.background"), Color.WHITE);
         return PluginReadmeRenderer.render(markdown, fg, bg);
     }
