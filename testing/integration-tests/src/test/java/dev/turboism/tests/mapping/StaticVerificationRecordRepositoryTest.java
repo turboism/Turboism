@@ -351,7 +351,7 @@ class StaticVerificationRecordRepositoryTest {
                         ProtectedExportVerificationManifest.RECORD_5_2_03
                                 .artifact()
                                 .sha256(),
-                        207,
+                        213,
                         ProtectedExportVerificationManifest.cubism52Aliases(),
                         VerifiedProtectedExportHostOperations.requiredAliasesFor("5.2.03"),
                         VerifiedProtectedExportHostOperations.methodAliasesUsedFor("5.2.03"),
@@ -376,7 +376,7 @@ class StaticVerificationRecordRepositoryTest {
                         ProtectedExportVerificationManifest.RECORD_5_3_02
                                 .artifact()
                                 .sha256(),
-                        223,
+                        229,
                         ProtectedExportVerificationManifest.REQUIRED_ALIASES,
                         VerifiedProtectedExportHostOperations.REQUIRED_ALIASES,
                         VerifiedProtectedExportHostOperations.methodAliasesUsed(),
