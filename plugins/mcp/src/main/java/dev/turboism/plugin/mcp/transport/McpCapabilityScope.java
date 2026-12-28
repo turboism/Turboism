@@ -26,6 +26,12 @@ public enum McpCapabilityScope {
     private static final Set<String> FOUNDATION_DOMAINS =
             Set.of("capabilities", "documents", "history", "mcp", "transaction", "validation");
 
+    /**
+     * Domains intentionally restricted to {@link #ALL} (plus {@link #READ_ONLY} for their
+     * {@link McpOperationEffect#READ} operations) rather than widened into narrower workflow scopes.
+     */
+    private static final Set<String> ALL_ONLY_EXEMPT_DOMAINS = Set.of("editor_commands", "external_app");
+
     private static final Set<String> MODELING_DOMAINS = Set.of(
             "art_paths",
             "assets",
@@ -161,6 +167,23 @@ public enum McpCapabilityScope {
             }
         }
         return Collections.unmodifiableSet(matched);
+    }
+
+    /**
+     * Reports whether the supplied normalized tool domain is explicitly classified by at least one
+     * named capability scope ({@link #MODELING}, {@link #ANIMATION}, or {@link #AUTHORING}) or
+     * explicitly exempted as {@link #ALL}-only.
+     *
+     * @param domain normalized tool domain prefix
+     * @return {@code true} if the domain is classified or explicitly exempted
+     */
+    public static boolean isClassifiedDomain(final String domain) {
+        Objects.requireNonNull(domain, "domain");
+        return FOUNDATION_DOMAINS.contains(domain)
+                || MODELING_DOMAINS.contains(domain)
+                || ANIMATION_DOMAINS.contains(domain)
+                || AUTHORING_DOMAINS.contains(domain)
+                || ALL_ONLY_EXEMPT_DOMAINS.contains(domain);
     }
 
     /**

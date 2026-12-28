@@ -13,10 +13,17 @@ import dev.turboism.plugin.mcp.domain.McpPromptCatalog;
 import dev.turboism.plugin.mcp.domain.McpResourceCatalog;
 import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.plugin.mcp.domain.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.McpTransactionDomain;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
 import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
@@ -563,6 +570,319 @@ final class McpToolShapeAndScopeTest {
         assertTrue(McpSessionToolPolicy.parseStrictScope("true"));
         assertFalse(McpSessionToolPolicy.parseStrictScope("false"));
         assertThrows(IllegalArgumentException.class, () -> McpSessionToolPolicy.parseStrictScope("yes"));
+    }
+
+    @Test
+    void nestedTransactionExecuteEnforcesStrictScopeAndReadOnlyAcrossUiThreadWithZeroWrites() {
+        final ExecutorService uiExecutor = Executors.newSingleThreadExecutor();
+        try {
+            final dev.turboism.sdk.ui.UiScheduler asyncUiScheduler = new dev.turboism.sdk.ui.UiScheduler() {
+                @Override
+                public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable action) {
+                    final Future<?> future = uiExecutor.submit(action);
+                    return () -> future.cancel(false);
+                }
+
+                @Override
+                public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                        final Runnable action, final Duration delay) {
+                    throw new UnsupportedOperationException("runOnUiThreadLater not used in test");
+                }
+            };
+            final McpExecutionBridge execution = new McpExecutionBridge(asyncUiScheduler);
+            final AtomicInteger modelWrites = new AtomicInteger();
+            final AtomicInteger animWrites = new AtomicInteger();
+            final AtomicInteger txExecutions = new AtomicInteger();
+
+            final AuthoringTransactionService txService = new AuthoringTransactionService() {
+                @Override
+                public <T> AuthoringTransactionResult<T> execute(
+                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                    txExecutions.incrementAndGet();
+                    final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                            "tx-1",
+                            options.label(),
+                            HistorySnapshot.unavailable(),
+                            HistorySnapshot.unavailable(),
+                            java.util.Optional.of("tx-1"));
+                    try {
+                        return AuthoringTransactionResult.committed(work.run(), receipt);
+                    } catch (Exception failure) {
+                        return AuthoringTransactionResult.rolledBack(receipt, "tx.failed");
+                    }
+                }
+            };
+
+            final McpToolCatalog base = McpToolCatalog.of(List.of(
+                    countingWriteTool(
+                            "turboism.model_objects.write", McpExecutionAffinity.UI_THREAD, execution, modelWrites),
+                    countingWriteTool(
+                            "turboism.animation.keyframe.write",
+                            McpExecutionAffinity.UI_THREAD,
+                            execution,
+                            animWrites)));
+            final McpToolCatalog catalog = McpTransactionDomain.attach(base, txService, execution, c -> c);
+            final McpProtocol protocol =
+                    McpProtocol.forCatalogs(catalog, McpResourceCatalog.empty(), McpPromptCatalog.defaults());
+
+            final McpSessionToolPolicy animationStrict =
+                    new McpSessionToolPolicy(McpToolShape.GROUPED, McpCapabilityScope.ANIMATION, true);
+
+            // Out-of-scope child write inside turboism.transaction.execute must be denied with zero writes.
+            final McpProtocol.Outcome deniedTx = protocol.handle(
+                    toolCallRequest(
+                            1,
+                            McpTransactionDomain.TRANSACTION_EXECUTE,
+                            Map.of(
+                                    "label",
+                                    "Bypass Attempt",
+                                    "steps",
+                                    List.of(Map.of(
+                                            "id",
+                                            "s1",
+                                            "tool",
+                                            "turboism.model_objects.write",
+                                            "arguments",
+                                            Map.of("value", "nope"))))),
+                    "s-tx-strict",
+                    false,
+                    animationStrict,
+                    false);
+            final Map<String, Object> deniedContent = structured(deniedTx);
+            assertEquals(false, deniedContent.get("ok"), deniedContent.toString());
+            assertEquals("REJECTED_REQUEST", deniedContent.get("outcome"));
+            assertEquals("mcp.transaction.scope_denied", deniedContent.get("diagnosticId"));
+            assertEquals(0, txExecutions.get());
+            assertEquals(0, modelWrites.get());
+
+            // Defense-in-depth: direct callRaw under strict scope also rejects out-of-scope child tools.
+            assertThrows(
+                    SecurityException.class,
+                    () -> McpRequestRegistry.withToolPolicy(
+                            animationStrict,
+                            false,
+                            () -> catalog.callRaw("turboism.model_objects.write", Map.of("value", "nope"))));
+            assertEquals(0, modelWrites.get());
+
+            // In-scope child write inside turboism.transaction.execute succeeds under ANIMATION + strictScope=true.
+            final McpProtocol.Outcome allowedTx = protocol.handle(
+                    toolCallRequest(
+                            2,
+                            McpTransactionDomain.TRANSACTION_EXECUTE,
+                            Map.of(
+                                    "label",
+                                    "Valid Anim Tx",
+                                    "steps",
+                                    List.of(Map.of(
+                                            "id",
+                                            "s1",
+                                            "tool",
+                                            "turboism.animation.keyframe.write",
+                                            "arguments",
+                                            Map.of("value", "ok"))))),
+                    "s-tx-strict",
+                    false,
+                    animationStrict,
+                    false);
+            final Map<String, Object> allowedContent = structured(allowedTx);
+            assertEquals(true, allowedContent.get("ok"), allowedContent.toString());
+            assertEquals(1, txExecutions.get());
+            assertEquals(1, animWrites.get());
+            assertEquals(0, modelWrites.get());
+        } finally {
+            uiExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void readOnlyScopeWithoutStrictScopeAndProtocolReadOnlyAlwaysRejectWrites() throws Exception {
+        final McpExecutionBridge execution = new McpExecutionBridge(FakeDirectUiScheduler.direct());
+        final AtomicInteger writes = new AtomicInteger();
+        final McpToolCatalog catalog = McpToolCatalog.of(List.of(
+                tool("turboism.model_objects.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                countingWriteTool("turboism.model_objects.write", McpExecutionAffinity.UI_THREAD, execution, writes)));
+        final McpProtocol protocol =
+                McpProtocol.forCatalogs(catalog, McpResourceCatalog.empty(), McpPromptCatalog.defaults());
+
+        // scope=READ_ONLY with strictScope=false MUST still reject writes (direct, family, catalog.call).
+        final McpSessionToolPolicy readOnlyNonStrict =
+                new McpSessionToolPolicy(McpToolShape.GROUPED, McpCapabilityScope.READ_ONLY, false);
+
+        final McpProtocol.Outcome readAllowed = protocol.handle(
+                toolCallRequest(1, "turboism.model_objects.read", Map.of()),
+                "s-ro-scope",
+                false,
+                readOnlyNonStrict,
+                false);
+        assertEquals(true, structured(readAllowed).get("ok"));
+
+        final McpProtocol.Outcome directDenied = protocol.handle(
+                toolCallRequest(2, "turboism.model_objects.write", Map.of("value", "blocked")),
+                "s-ro-scope",
+                false,
+                readOnlyNonStrict,
+                false);
+        assertEquals("SCOPE_DENIED", object(error(directDenied).get("data")).get("code"));
+
+        final McpProtocol.Outcome catalogCallDenied = protocol.handle(
+                toolCallRequest(
+                        3,
+                        "turboism.catalog.call",
+                        Map.of("operation", "turboism.model_objects.write", "arguments", Map.of("value", "blocked"))),
+                "s-ro-scope",
+                false,
+                readOnlyNonStrict,
+                false);
+        assertEquals(
+                "SCOPE_DENIED", object(error(catalogCallDenied).get("data")).get("code"));
+
+        // Protocol-level readOnly=true MUST also reject writes even with DEFAULT policy (ALL, strictScope=false).
+        final McpProtocol.Outcome protocolReadOnlyDenied = protocol.handle(
+                toolCallRequest(4, "turboism.model_objects.write", Map.of("value", "blocked")),
+                "s-ro-flag",
+                false,
+                McpSessionToolPolicy.DEFAULT,
+                true);
+        assertEquals(-32001, ((Number) error(protocolReadOnlyDenied).get("code")).intValue());
+        assertEquals(
+                "READ_ONLY_DENIED",
+                object(error(protocolReadOnlyDenied).get("data")).get("code"));
+        assertEquals(0, writes.get());
+
+        // HTTP-level verification: X-Turboism-Tool-Scope: read_only without X-Turboism-Strict-Scope rejects writes.
+        final McpHttpServer server = McpHttpServer.start(
+                new McpHttpServer.TransportConfig(new CapturingLogger(), stateDir, 0, 2400, false, 30),
+                () -> new McpHttpServer.Surface(
+                        protocol,
+                        catalog,
+                        new McpSessionRegistry(),
+                        new McpConnectionHistory(),
+                        new McpEventBroker(),
+                        List.of(),
+                        List.of()),
+                new McpHttpServer.StartupStage());
+        try {
+            final HttpClient client = HttpClient.newHttpClient();
+            final URI endpoint = server.endpoint();
+            final String token = bearer(server);
+            final String sessionId =
+                    initializeAndReady(client, endpoint, Map.of(McpProtocolConstants.TOOL_SCOPE_HEADER, "read_only"));
+
+            final HttpResponse<byte[]> writeResp = post(
+                    client,
+                    endpoint,
+                    sessionHeaders(sessionId, token, Map.of()),
+                    toolCallRequest(5, "turboism.model_objects.write", Map.of("value", "blocked")));
+            assertEquals(200, writeResp.statusCode());
+            assertEquals(
+                    "SCOPE_DENIED", object(errorBody(writeResp).get("data")).get("code"));
+            assertEquals(0, writes.get());
+        } finally {
+            server.close();
+        }
+    }
+
+    @Test
+    void getOperationRejectsOutOfScopeToolsUnderStrictScopeAndNegativeMetaOrFamilyCallsFailClosed() {
+        final McpExecutionBridge execution = new McpExecutionBridge(FakeDirectUiScheduler.direct());
+        final AtomicInteger writes = new AtomicInteger();
+        final McpToolCatalog catalog = McpToolCatalog.of(List.of(
+                tool("turboism.model_objects.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                countingWriteTool("turboism.model_objects.write", McpExecutionAffinity.UI_THREAD, execution, writes),
+                countingWriteTool(
+                        "turboism.animation.keyframe.write", McpExecutionAffinity.UI_THREAD, execution, writes)));
+        final McpProtocol protocol =
+                McpProtocol.forCatalogs(catalog, McpResourceCatalog.empty(), McpPromptCatalog.defaults());
+
+        final McpSessionToolPolicy modelingStrict =
+                new McpSessionToolPolicy(McpToolShape.MINIMAL, McpCapabilityScope.MODELING, true);
+        final McpSessionToolPolicy modelingNonStrict =
+                new McpSessionToolPolicy(McpToolShape.MINIMAL, McpCapabilityScope.MODELING, false);
+
+        // Under strictScope=true, get_operation MUST reject out-of-scope tools without leaking schemas.
+        final McpProtocol.Outcome deniedSchema = protocol.handle(
+                toolCallRequest(
+                        1, "turboism.catalog.get_operation", Map.of("name", "turboism.animation.keyframe.write")),
+                "s-schema",
+                false,
+                modelingStrict,
+                false);
+        assertEquals(true, result(deniedSchema).get("isError"));
+        final Map<String, Object> deniedStruct = structured(deniedSchema);
+        assertEquals(false, deniedStruct.get("ok"));
+        assertEquals("SCOPE_DENIED", object(deniedStruct.get("error")).get("code"));
+        assertFalse(deniedStruct.containsKey("inputSchema"));
+        assertFalse(deniedStruct.containsKey("outputSchema"));
+        assertFalse(deniedStruct.containsKey("annotations"));
+
+        // Under strictScope=false, get_operation still returns schema with inScope=false.
+        final McpProtocol.Outcome allowedSchema = protocol.handle(
+                toolCallRequest(
+                        2, "turboism.catalog.get_operation", Map.of("name", "turboism.animation.keyframe.write")),
+                "s-schema",
+                false,
+                modelingNonStrict,
+                false);
+        final Map<String, Object> allowedStruct = structured(allowedSchema);
+        assertEquals(true, allowedStruct.get("ok"));
+        assertEquals(false, allowedStruct.get("inScope"));
+        assertNotNull(allowedStruct.get("inputSchema"));
+
+        // Negative security tests: catalog.call targeting meta tools, family tools, and unknown tools.
+        for (final String forbiddenTarget : List.of(
+                "turboism.catalog.call",
+                "turboism.catalog.list_operations",
+                "turboism.catalog.get_operation",
+                "turboism.family.model_objects",
+                "turboism.nonexistent.write")) {
+            final McpProtocol.Outcome neg = protocol.handle(
+                    toolCallRequest(
+                            10, "turboism.catalog.call", Map.of("operation", forbiddenTarget, "arguments", Map.of())),
+                    "s-neg",
+                    false,
+                    McpSessionToolPolicy.DEFAULT,
+                    false);
+            assertEquals(
+                    -32602, ((Number) error(neg).get("code")).intValue(), "Expected -32602 for " + forbiddenTarget);
+        }
+
+        // Negative test: family tool with unknown op.
+        final McpProtocol.Outcome unknownOp = protocol.handle(
+                toolCallRequest(
+                        11, "turboism.family.model_objects", Map.of("op", "does_not_exist", "request", Map.of())),
+                "s-neg",
+                false,
+                McpSessionToolPolicy.DEFAULT,
+                false);
+        assertEquals(-32602, ((Number) error(unknownOp).get("code")).intValue());
+        assertTrue(String.valueOf(error(unknownOp).get("data")).contains("Unknown op"));
+        assertEquals(0, writes.get());
+    }
+
+    @Test
+    void everyProductionMcpDomainIsClassifiedByCapabilityScope() throws Exception {
+        final McpHttpServer server = McpServerLauncher.start(productionDependencies());
+        try {
+            final HttpClient client = HttpClient.newHttpClient();
+            final URI endpoint = server.endpoint();
+            final String sessionId = initializeAndReady(client, endpoint, Map.of());
+            final List<Map<String, Object>> allTools = listedToolsBody(
+                    post(client, endpoint, sessionHeaders(sessionId, null, Map.of()), listToolsRequest(1)));
+            assertFalse(allTools.isEmpty());
+
+            final List<String> unclassifiedDomains = allTools.stream()
+                    .map(t -> McpRegisteredTool.domainOf((String) t.get("name")))
+                    .distinct()
+                    .filter(domain -> !McpCapabilityScope.isClassifiedDomain(domain))
+                    .sorted()
+                    .toList();
+            assertEquals(
+                    List.of(),
+                    unclassifiedDomains,
+                    "Every production MCP domain must be classified in McpCapabilityScope");
+        } finally {
+            server.close();
+        }
     }
 
     private McpServerLauncher.Dependencies productionDependencies() {

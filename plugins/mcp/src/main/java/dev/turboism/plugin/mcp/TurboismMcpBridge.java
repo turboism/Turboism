@@ -164,6 +164,10 @@ public final class TurboismMcpBridge {
     /**
      * Parses bridge CLI arguments while preserving backward-compatible positional ordering.
      *
+     * <p>A blank first positional argument falls back to the embedded default state directory while
+     * still advancing the positional slot so a second positional argument binds to {@code accessFile},
+     * matching legacy {@code stateDirOf}/{@code ACCESS_FILE_INDEX} behavior.</p>
+     *
      * @param arguments raw command-line arguments
      * @return validated bridge options
      * @throws IllegalArgumentException if an unknown flag or invalid option value is supplied
@@ -179,10 +183,7 @@ public final class TurboismMcpBridge {
 
         if (arguments != null) {
             for (final String raw : arguments) {
-                if (raw == null || raw.isBlank()) {
-                    continue;
-                }
-                if (raw.startsWith("--")) {
+                if (raw != null && raw.startsWith("--")) {
                     if (PORTABLE_NAMES.equals(raw)) {
                         portable = true;
                     } else if (raw.startsWith(TOOL_SHAPE_PREFIX)) {
@@ -197,14 +198,20 @@ public final class TurboismMcpBridge {
                         throw new IllegalArgumentException("Unknown option: " + raw);
                     }
                 } else {
+                    final boolean blank = raw == null || raw.isBlank();
                     if (positionalCount == 0) {
-                        stateDir = Path.of(raw);
+                        if (!blank) {
+                            stateDir = Path.of(raw);
+                        }
+                        positionalCount++;
                     } else if (positionalCount == 1) {
-                        accessFile = Path.of(raw);
-                    } else {
+                        if (!blank) {
+                            accessFile = Path.of(raw);
+                        }
+                        positionalCount++;
+                    } else if (!blank) {
                         throw new IllegalArgumentException("Unexpected positional argument: " + raw);
                     }
-                    positionalCount++;
                 }
             }
         }
@@ -214,6 +221,10 @@ public final class TurboismMcpBridge {
         return new Options(stateDir, accessFile, portable, shape, scope, strict);
     }
 
+    // Note: TurboismMcpBridge is published verbatim as a standalone single-file Java program
+    // launched via `java TurboismMcpBridge.java` with only java.base + java.net.http, so wire
+    // shape/scope literals and header names stay self-contained and are parity-tested against
+    // McpToolShape, McpCapabilityScope, and McpProtocolConstants in McpStdioBridgeTest.
     private static String validateToolShape(final String raw) {
         final String normalized = raw.strip().toLowerCase(Locale.ROOT);
         if ("minimal".equals(normalized) || "grouped".equals(normalized) || "flat".equals(normalized)) {

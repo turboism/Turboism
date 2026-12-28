@@ -320,6 +320,12 @@ final class McpToolSurfaceProjector {
                     "READ_ONLY_FILTERED", "Operation " + resolved + " is unavailable in read-only mode.");
         }
         final boolean inScope = policy.scope().matches(entry.registration());
+        if (policy.strictScope() && !inScope) {
+            return toolErrorEnvelope(
+                    "SCOPE_DENIED",
+                    "Operation " + resolved + " is outside strict session capability scope '"
+                            + policy.scope().wireName() + "'.");
+        }
         final Map<String, Object> def = entry.definition();
         final LinkedHashMap<String, Object> output = linked(
                 entry("ok", true),

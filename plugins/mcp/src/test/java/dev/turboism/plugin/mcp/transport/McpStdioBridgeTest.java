@@ -271,4 +271,41 @@ final class McpStdioBridgeTest {
                 IllegalArgumentException.class,
                 () -> TurboismMcpBridge.parseArguments(new String[] {"--unknown-flag"}));
     }
+
+    @Test
+    void bridgePreservesLegacyBlankFirstPositionalStateDirAndMatchesProtocolConstants() {
+        assertEquals(
+                dev.turboism.plugin.mcp.support.McpProtocolConstants.PORTABLE_HEADER,
+                TurboismMcpBridge.PORTABLE_HEADER);
+        assertEquals(
+                dev.turboism.plugin.mcp.support.McpProtocolConstants.TOOL_SHAPE_HEADER,
+                TurboismMcpBridge.TOOL_SHAPE_HEADER);
+        assertEquals(
+                dev.turboism.plugin.mcp.support.McpProtocolConstants.TOOL_SCOPE_HEADER,
+                TurboismMcpBridge.TOOL_SCOPE_HEADER);
+        assertEquals(
+                dev.turboism.plugin.mcp.support.McpProtocolConstants.STRICT_SCOPE_HEADER,
+                TurboismMcpBridge.STRICT_SCOPE_HEADER);
+
+        for (final McpToolShape shape : McpToolShape.values()) {
+            final TurboismMcpBridge.Options parsed =
+                    TurboismMcpBridge.parseArguments(new String[] {"--tool-shape=" + shape.wireName()});
+            assertEquals(shape.wireName(), parsed.toolShape());
+        }
+        for (final McpCapabilityScope scope : McpCapabilityScope.values()) {
+            final TurboismMcpBridge.Options parsed =
+                    TurboismMcpBridge.parseArguments(new String[] {"--tool-scope=" + scope.wireName()});
+            assertEquals(scope.wireName(), parsed.toolScope());
+        }
+
+        // Legacy blank first positional argument falls back to embedded default stateDir while
+        // keeping the second positional argument bound to accessFile.
+        final Path access = stateDir.resolve("project-access");
+        final TurboismMcpBridge.Options blankStateDir = TurboismMcpBridge.parseArguments(
+                new String[] {"", access.toString(), "--portable-tool-names", "--tool-shape=grouped"});
+        assertEquals(Path.of("__TURBOISM_STATE_DIR__"), blankStateDir.stateDir());
+        assertEquals(access, blankStateDir.accessFile());
+        assertTrue(blankStateDir.portableNames());
+        assertEquals("grouped", blankStateDir.toolShape());
+    }
 }

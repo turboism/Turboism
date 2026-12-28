@@ -336,13 +336,26 @@ public final class McpProtocol {
             return Outcome.response(200, error(id, -32602, "Invalid params", unknownTool.getMessage()));
         }
 
+        final boolean readOnlyInvocation = registration.effect() == McpOperationEffect.READ
+                || tools.isReadOnlyCall(registration.name(), arguments);
+        if (readOnly && !readOnlyInvocation) {
+            return Outcome.response(200, readOnlyDenied(id, registration));
+        }
+        if (policy.scope() == McpCapabilityScope.READ_ONLY && !readOnlyInvocation) {
+            return Outcome.response(200, scopeDenied(id, registration, policy));
+        }
         if (policy.strictScope() && !policy.scope().matches(registration)) {
             return Outcome.response(200, scopeDenied(id, registration, policy));
         }
 
-        if (registration.effect() == McpOperationEffect.READ || tools.isReadOnlyCall(registration.name(), arguments)) {
+        if (readOnlyInvocation) {
             try (McpRequestRegistry.Scope ignored = requests.enter(sessionId, id)) {
-                return Outcome.response(200, success(id, tools.call(registration.name(), arguments)));
+                return Outcome.response(
+                        200,
+                        success(
+                                id,
+                                McpRequestRegistry.withToolPolicy(
+                                        policy, readOnly, () -> tools.call(registration.name(), arguments))));
             } catch (McpToolDispatcher.SchemaMismatchException failure) {
                 return Outcome.response(200, error(id, -32602, failure.getMessage(), null));
             } catch (IllegalArgumentException failure) {
@@ -372,7 +385,8 @@ public final class McpProtocol {
         Outcome outcome = null;
         boolean cacheable = false;
         try {
-            final Map<String, Object> result = tools.call(registration.name(), arguments);
+            final Map<String, Object> result = McpRequestRegistry.withToolPolicy(
+                    policy, readOnly, () -> tools.call(registration.name(), arguments));
             outcome = Outcome.response(200, success(responseId, result));
             cacheable = !isPreExecutionRejection(result);
             return outcome;
@@ -552,8 +566,33 @@ public final class McpProtocol {
         return error(id, -32602, "Invalid params", detail);
     }
 
+    private static Map<String, Object> readOnlyDenied(final Object id, final McpRegisteredTool registration) {
+        return error(
+                id,
+                -32001,
+                "Write tool denied in read-only mode",
+                linked(
+                        entry("code", "READ_ONLY_DENIED"),
+                        entry("tool", registration.name()),
+                        entry("domain", registration.domain()),
+                        entry("effect", registration.effect().name()),
+                        entry("readOnly", true),
+                        entry(
+                                "recovery",
+                                "This request is running in read-only mode. Reconnect with write access enabled "
+                                        + "to execute mutating tools.")));
+    }
+
     private static Map<String, Object> scopeDenied(
             final Object id, final McpRegisteredTool registration, final McpSessionToolPolicy policy) {
+        final String recovery = policy.scope() == McpCapabilityScope.READ_ONLY
+                ? "This session uses capability scope 'read_only', which blocks all mutating tools. "
+                        + "Reconnect with a writable X-Turboism-Tool-Scope (for example 'modeling', 'animation', "
+                        + "'authoring', or 'all') to execute writes."
+                : "This session enforces strict capability scope '"
+                        + policy.scope().wireName()
+                        + "'. Reconnect with an expanded X-Turboism-Tool-Scope (for example 'all') "
+                        + "or set X-Turboism-Strict-Scope: false to permit on-demand cross-domain calls.";
         return error(
                 id,
                 -32602,
@@ -563,13 +602,8 @@ public final class McpProtocol {
                         entry("tool", registration.name()),
                         entry("domain", registration.domain()),
                         entry("scope", policy.scope().wireName()),
-                        entry("strictScope", true),
-                        entry(
-                                "recovery",
-                                "This session enforces strict capability scope '"
-                                        + policy.scope().wireName()
-                                        + "'. Reconnect with an expanded X-Turboism-Tool-Scope (for example 'all') "
-                                        + "or set X-Turboism-Strict-Scope: false to permit on-demand cross-domain calls.")));
+                        entry("strictScope", policy.strictScope()),
+                        entry("recovery", recovery)));
     }
 
     private static Map<String, Object> resourceFailure(

@@ -337,7 +337,13 @@ public final class McpRegisteredTool {
         return capabilityScopes.contains(Objects.requireNonNull(scope, "scope"));
     }
 
-    static String domainOf(final String toolName) {
+    /**
+     * Derives the normalized tool domain prefix from a canonical MCP tool name.
+     *
+     * @param toolName canonical MCP tool name (for example {@code turboism.model_objects.read})
+     * @return the normalized domain prefix
+     */
+    public static String domainOf(final String toolName) {
         final String trimmed = Objects.requireNonNull(toolName, "toolName").strip();
         final String remainder =
                 trimmed.startsWith(NAMESPACE_PREFIX) ? trimmed.substring(NAMESPACE_PREFIX.length()) : trimmed;
