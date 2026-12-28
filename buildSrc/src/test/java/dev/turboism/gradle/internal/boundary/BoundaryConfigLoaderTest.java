@@ -26,7 +26,7 @@ class BoundaryConfigLoaderTest {
         assertEquals(1, ratchets.schemaVersion());
         assertEquals(1000, ratchets.defaultMaxFileLines());
         assertEquals(36, ratchets.runtimeTopPackages().size());
-        assertEquals(48, ratchets.deployablePlugins().size());
+        assertEquals(49, ratchets.deployablePlugins().size());
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "cubismSubPackages".equals(r.id())
                         && Integer.valueOf(2000).equals(r.maxFileLines())
