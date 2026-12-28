@@ -873,6 +873,18 @@ def main() -> None:
                     "final class SubPackageLongFileOk {\n" + ("    // line\n" * 1005) + "}\n",
                 ),
                 (
+                    "adapter/cubism/CubismRootFacadeOk.java",
+                    "package dev.turboism.adapter.cubism;\n\nfinal class CubismRootFacadeOk {}\n",
+                ),
+                (
+                    "adapter/cubism/permission/PermissionFixtureOk.java",
+                    "package dev.turboism.adapter.cubism.permission;\n\nfinal class PermissionFixtureOk {}\n",
+                ),
+                (
+                    "adapter/cubism/workspace/WorkspaceFixtureOk.java",
+                    "package dev.turboism.adapter.cubism.workspace;\n\nfinal class WorkspaceFixtureOk {}\n",
+                ),
+                (
                     "script/gateway/GatewayUsesShmOk.java",
                     "package dev.turboism.script.gateway;\n\n"
                     "import dev.turboism.script.shm.SharedMemoryArena;\n\n"
@@ -988,6 +1000,44 @@ def main() -> None:
                 ),
             ),
             expected="Editor root package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/editor/OversizedRootFacade.java has 1004 lines (limit: 1000)",
+        ),
+        lambda: run_gradle(
+            "cubism-root-file-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=tuple(
+                (
+                    f"adapter/cubism/CubismRootFile{i:02d}.java",
+                    f"package dev.turboism.adapter.cubism;\n\nfinal class CubismRootFile{i:02d} {{}}\n",
+                )
+                for i in range(21)
+            ),
+            expected="Cubism root package file-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism contains 21 direct .java files (limit: 20)",
+        ),
+        lambda: run_gradle(
+            "cubism-root-line-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/OversizedCubismRootFacade.java",
+                    "package dev.turboism.adapter.cubism;\n\n"
+                    "final class OversizedCubismRootFacade {\n" + ("    // line\n" * 1000) + "}\n",
+                ),
+            ),
+            expected="Cubism root package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/OversizedCubismRootFacade.java has 1004 lines (limit: 1000)",
+        ),
+        lambda: run_gradle(
+            "cubism-sub-package-line-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/command/OversizedSubPackageMonolith.java",
+                    "package dev.turboism.adapter.cubism.command;\n\n"
+                    "final class OversizedSubPackageMonolith {\n"
+                    + ("    // line\n" * 2950)
+                    + "}\n",
+                ),
+            ),
+            expected="Cubism sub-package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/command/OversizedSubPackageMonolith.java has 2954 lines (limit: 2950)",
         ),
     ]
     with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as executor:

@@ -11,11 +11,11 @@ import dev.turboism.adapter.HostVerificationEvidence;
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.NativeLabelColorAuthoring;
-import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.editor.history.NativeEditIngressSessionTest;
 import dev.turboism.adapter.cubism.editor.history.NativeUndoIngressObserverTest;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest;
+import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
 import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
@@ -1680,9 +1680,9 @@ class HostSessionTest {
 
     static RuntimeHostAdapters adaptersWithClip(final String sessionId) {
         RuntimeHostAdapters safe = adapters(sessionId);
-        dev.turboism.adapter.cubism.ClipMaskReadAdapter clipMask =
-                dev.turboism.adapter.cubism.ClipMaskReadAdapter.Impl.connected(
-                        new dev.turboism.adapter.cubism.ClipMaskReadAdapter.HostOperations() {
+        dev.turboism.adapter.cubism.workspace.ClipMaskReadAdapter clipMask =
+                dev.turboism.adapter.cubism.workspace.ClipMaskReadAdapter.Impl.connected(
+                        new dev.turboism.adapter.cubism.workspace.ClipMaskReadAdapter.HostOperations() {
                             @Override
                             public String hostVersion() {
                                 return "5.3.02";

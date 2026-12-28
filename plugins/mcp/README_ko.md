@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.42` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 220 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 221 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -323,8 +323,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.meshes.apply_auto_mesh_preset` | 단일 네이티브 Undo 단계에서 명명된 네이티브 `MeshGeneratePreset`을 ArtMesh의 저장된 `MeshGenerateSetting`에 적용합니다. |
 | `turboism.authoring.meshes.algorithms_inspect` | `AutoMeshAlgorithmRegistry`에 등록된 AutoMesh 알고리즘과 파라미터, 프리셋, 현재 선택 상태를 조회합니다. |
 | `turboism.authoring.meshes.algorithms_configure` | 세션 내에서 등록된 AutoMesh 알고리즘 선택, 프리셋 선택 또는 알고리즘 파라미터 값을 업데이트합니다. |
-| `turboism.authoring.meshes.edit_snapshot` | 명시적 `artMeshId` 또는 활성 `MeshEditService` 세션의 정점·엣지 토폴로지를 읽습니다. |
+| `turboism.authoring.meshes.edit_snapshot` | 명시적 `artMeshId`의 정점·엣지 토폴로지 또는 페이지 분할된 `vertices`/`triangles`/`outline` 섹션과 낙관적 동시성 `state` 토큰을 읽거나, `artMeshId` 생략 시 활성 `MeshEditService` 세션을 읽습니다. |
 | `turboism.authoring.meshes.edit_points_edges` | 네이티브 Undo와 함께 ArtMesh 또는 활성 메시 편집 세션에 `add_points`, `move_points`, `delete_points`, `add_edges`, `delete_edges`를 적용합니다. |
+| `turboism.authoring.meshes.topology_edit` | 단일 네이티브 Undo 트랜잭션에서 ArtMesh에 리그 보존 로컬 메시 토폴로지 편집(`knife`, `subdivide`, `merge`, `connect`, `delete_with_fill`, `local_retriangulate`)을 적용하며, 낙관적 `expectedState`, `dryRun` 미리보기, 기본/일반/모프 키폼 전체 볼록성 검증 및 Glue 바인딩 마이그레이션을 지원합니다. |
 | `turboism.authoring.skinning.inspect` | 스키닝 워크플로우를 위해 ArtMesh 식별자, 부모 우선 연결 회전 체인 후보 및 기존 Glue 식별자를 나열합니다. |
 | `turboism.authoring.skinning.apply` | 네이티브 Undo와 함께 연결된 Rotation 디포머 체인을 따라 단일 ArtMesh에 네이티브 스키닝을 적용합니다. |
 | `turboism.authoring.skinning.apply_from_deform_path` | 네이티브 Undo와 함께 ArtMesh 변형 경로에서 Rotation 디포머 체인을 생성하고 네이티브 스키닝을 적용합니다. |
@@ -483,7 +484,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 220개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 221개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |

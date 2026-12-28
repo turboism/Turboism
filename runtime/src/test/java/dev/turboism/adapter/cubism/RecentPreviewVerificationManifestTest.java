@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism;
 
-import static dev.turboism.adapter.cubism.RecentPreviewHostFixture.panelResolver;
-import static dev.turboism.adapter.cubism.RecentPreviewHostFixture.projectResolver;
+import static dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture.panelResolver;
+import static dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture.projectResolver;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.workspace.RecentPreviewHostFixture;
 import dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest;
 import dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest;
 import dev.turboism.mapping.verification.RecentPreviewVerificationManifest;
