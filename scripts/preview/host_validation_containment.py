@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import hashlib
 import json
 import os
 import re
@@ -43,12 +44,6 @@ try:  # POSIX descriptor helper; absent on Windows.
     import fcntl
 except ImportError:  # pragma: no cover - platform dependent
     fcntl = None  # type: ignore[assignment]
-
-_PREVIEW_DIR = str(Path(__file__).resolve().parent)
-if _PREVIEW_DIR not in sys.path:
-    sys.path.insert(0, _PREVIEW_DIR)
-from hvq.common import atomic_write_json as _atomic_write_json  # noqa: E402
-from hvq.common import digest_json as _sha256_json  # noqa: E402
 
 SCHEMA_VERSION = 1
 _SCOPE_PREFIX = "turboism-queue-"
@@ -1356,6 +1351,37 @@ def _write_cgroup_kill(fd: int) -> None:
         raise OSError(errno.EIO, "short cgroup.kill write")
 
 
+def _atomic_write_json(path: Path, value: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
+    fd = os.open(
+        str(temporary),
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | _CLOEXEC,
+        0o600,
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            fd = -1
+            json.dump(value, stream, ensure_ascii=False, sort_keys=True, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        if _DIRECTORY:
+            directory_fd = os.open(str(path.parent), os.O_RDONLY | _DIRECTORY | _CLOEXEC)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+
 def _mark_start_failure(path: Path, metadata: dict[str, Any], reason: str) -> None:
     metadata.update(
         {"state": "UNKNOWN", "cleanup": "unknown", "failureReason": reason, "failedAt": _utc_now()}
@@ -1364,6 +1390,13 @@ def _mark_start_failure(path: Path, metadata: dict[str, Any], reason: str) -> No
         _atomic_write_json(path, metadata)
     except OSError:
         pass
+
+
+def _sha256_json(value: Any) -> str:
+    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _utc_now() -> str:
