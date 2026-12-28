@@ -289,6 +289,8 @@ public final class McpServerLauncher {
         final McpMotionSyncDomain motionSync = new McpMotionSyncDomain(
                 checked.userFiles(), fileGrants, execution, storedAuthoring::context, checked.cubism()::motionSync);
         final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
+        final McpGeometryValidationDomain geometryValidation = new McpGeometryValidationDomain(
+                authoringSnapshots, execution, storedAuthoring::context, checked.cubism(), render);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
                 checked.editorCommands(),
@@ -409,6 +411,7 @@ public final class McpServerLauncher {
                         effectParameterGroups.tools(),
                         motionSync.tools(),
                         validation.tools(),
+                        McpToolCatalog.of(List.of(geometryValidation.intervalScanTool())),
                         meshGeometry.tools(),
                         autoMeshAlgorithms.tools(),
                         meshEdit.tools(),
