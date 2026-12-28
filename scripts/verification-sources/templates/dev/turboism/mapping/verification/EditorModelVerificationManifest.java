@@ -1304,10 +1304,13 @@ public final class EditorModelVerificationManifest {
                                                                                                             .PLAYBACK_REQUIRED_ALIASES,
                                                                                                     union(
                                                                                                             union(
+                                                                                                                    union(
+                                                                                                                            EditorAnimationSceneOperationSelectorContract
+                                                                                                                                    .SCENE_EDIT_REQUIRED_ALIASES,
+                                                                                                                            EditorAnimationSceneOperationSelectorContract
+                                                                                                                                    .LOOP_MOTION_EDIT_ASSIST_EXTENSION_ALIASES),
                                                                                                                     EditorAnimationSceneOperationSelectorContract
-                                                                                                                            .SCENE_EDIT_REQUIRED_ALIASES,
-                                                                                                                    EditorAnimationSceneOperationSelectorContract
-                                                                                                                            .LOOP_MOTION_EDIT_ASSIST_EXTENSION_ALIASES),
+                                                                                                                            .DURATION_LOCK_EXTENSION_ALIASES),
                                                                                                             EditorAnimationSceneOperationSelectorContract
                                                                                                                     .EVAL_REQUIRED_ALIASES)))),
                                                                             union(
@@ -1930,12 +1933,23 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.animation-file-content.delete-scene",
                                 "cubism.editor-model.animation-file-content.scene-docs",
                                 "cubism.editor-model.animation-file-content.set-current-scene-doc",
+                                "cubism.editor-model.anim-target-version.for-ae-plugin",
+                                "cubism.editor-model.anim-target-version.for-movie",
+                                "cubism.editor-model.anim-target-version.for-sdk",
+                                "cubism.editor-model.anim-target-version.for-unity-sdk",
+                                "cubism.editor-model.anim-target-version.unselected",
                                 "cubism.editor-model.animation.class",
                                 "cubism.editor-model.animation.current-scene",
                                 "cubism.editor-model.animation.name",
                                 "cubism.editor-model.animation.raw-scenes",
                                 "cubism.editor-model.animation.scenes",
                                 "cubism.editor-model.animation.set-current-scene",
+                                "cubism.editor-model.animation.set-smooth-curve-legacy-mode",
+                                "cubism.editor-model.animation.set-target-version",
+                                "cubism.editor-model.animation.smooth-curve-legacy-mode",
+                                "cubism.editor-model.animation.target-version",
+                                "cubism.editor-model.frame-index-type.one-index",
+                                "cubism.editor-model.frame-index-type.zero-index",
                                 "cubism.editor-model.effect-parts-visible.class",
                                 "cubism.editor-model.lambda-undo.create",
                                 "cubism.editor-model.app-controller.art-path-enable-check",
@@ -2462,13 +2476,23 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.morph-target.keyform-guid",
                                 "cubism.editor-model.morph-target.owner",
                                 "cubism.editor-model.morph-target.parameter-guid",
+                                "cubism.editor-model.movie-info.background",
+                                "cubism.editor-model.movie-info.bezier-restricted",
                                 "cubism.editor-model.movie-info.class",
                                 "cubism.editor-model.movie-info.duration",
+                                "cubism.editor-model.movie-info.fade-in-msec",
+                                "cubism.editor-model.movie-info.fade-out-msec",
                                 "cubism.editor-model.movie-info.fps",
+                                "cubism.editor-model.movie-info.frame-index-type",
                                 "cubism.editor-model.movie-info.height",
                                 "cubism.editor-model.movie-info.loop-motion",
+                                "cubism.editor-model.movie-info.set-background",
+                                "cubism.editor-model.movie-info.set-bezier-restricted",
                                 "cubism.editor-model.movie-info.set-duration",
+                                "cubism.editor-model.movie-info.set-fade-in-msec",
+                                "cubism.editor-model.movie-info.set-fade-out-msec",
                                 "cubism.editor-model.movie-info.set-fps",
+                                "cubism.editor-model.movie-info.set-frame-index-type",
                                 "cubism.editor-model.movie-info.set-height",
                                 "cubism.editor-model.movie-info.set-loop-motion",
                                 "cubism.editor-model.movie-info.set-start-frame",
@@ -2774,6 +2798,7 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.scene-source.set-marker",
                                 "cubism.editor-model.scene-source.set-scene-name",
                                 "cubism.editor-model.scene-source.set-tag",
+                                "cubism.editor-model.scene-source.set-target-version",
                                 "cubism.editor-model.scene-source.tag",
                                 "cubism.editor-model.scene-time.frame",
                                 "cubism.editor-model.scene-time.set-frame",
@@ -3661,6 +3686,7 @@ public final class EditorModelVerificationManifest {
                 EditorAliasSelectorContract.REQUIRED_ALIASES,
                 EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES,
                 EditorParameterControllerGroupBlendSelectorContract.REQUIRED_ALIASES,
+                EditorAnimationSceneOperationSelectorContract.DURATION_LOCK_EXTENSION_ALIASES,
                 Set.of(
                         "cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition",
                         "cubism.editor-history.semantic.basic-data.part.clip-guid-list",
@@ -4351,6 +4377,7 @@ public final class EditorModelVerificationManifest {
         values.removeAll(EditorObjectReadSelectorContract.OFFSCREEN_STATISTICS_ALIASES);
         values.addAll(EditorPartOpacityReadSelectorContract.REQUIRED_ALIASES);
         values.removeAll(PART_INSPECTOR_5302_ONLY_ALIASES);
+        values.removeAll(EditorAnimationSceneOperationSelectorContract.DURATION_LOCK_EXTENSION_ALIASES);
         values.addAll(EditorPartInspectorIdWriteSelectorContract.REQUIRED_ALIASES);
         values.addAll(PART_NAME_ADDITIVE_ALIASES);
         values.addAll(Set.of(

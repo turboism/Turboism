@@ -156,15 +156,16 @@ public final class RuntimeConfigRepository {
     }
 
     /**
-     * Adds all specified plugin IDs to the persisted disable list in a single atomic config update,
-     * preserving sorted order and rejecting any invalid ID before writing.
+     * Adds or removes all specified plugin IDs from the persisted disable list in a single atomic
+     * config update, preserving sorted order and rejecting any invalid ID before writing.
      *
-     * @param pluginIds dotted lowercase plugin IDs to disable
+     * @param pluginIds dotted lowercase plugin IDs to enable or disable
+     * @param enabled true to remove the IDs from the disable list, false to add them
      * @throws NullPointerException if {@code pluginIds} is null
      * @throws IllegalArgumentException if any plugin ID is null or malformed
      * @throws IllegalStateException if the resulting document fails validation or cannot be written
      */
-    public void disablePlugins(final Collection<String> pluginIds) {
+    public void setPluginsEnabled(final Collection<String> pluginIds, final boolean enabled) {
         Objects.requireNonNull(pluginIds, "pluginIds");
         final Set<String> validated = new LinkedHashSet<>();
         for (final String pluginId : pluginIds) {
@@ -177,11 +178,28 @@ public final class RuntimeConfigRepository {
         update(root -> {
             final Set<String> ids = new HashSet<>();
             root.path(RuntimeConfigKeys.DISABLED_PLUGINS).forEach(value -> ids.add(value.textValue()));
-            ids.addAll(validated);
+            if (enabled) {
+                ids.removeAll(validated);
+            } else {
+                ids.addAll(validated);
+            }
             final ArrayNode values = root.putArray(RuntimeConfigKeys.DISABLED_PLUGINS);
             ids.stream().sorted().forEach(values::add);
             return root;
         });
+    }
+
+    /**
+     * Adds all specified plugin IDs to the persisted disable list in a single atomic config update,
+     * preserving sorted order and rejecting any invalid ID before writing.
+     *
+     * @param pluginIds dotted lowercase plugin IDs to disable
+     * @throws NullPointerException if {@code pluginIds} is null
+     * @throws IllegalArgumentException if any plugin ID is null or malformed
+     * @throws IllegalStateException if the resulting document fails validation or cannot be written
+     */
+    public void disablePlugins(final Collection<String> pluginIds) {
+        setPluginsEnabled(pluginIds, false);
     }
 
     /**

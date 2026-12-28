@@ -15804,6 +15804,150 @@
         "versions": "5.3.00-5.3.05",
         "template": 8
       }
+    ],
+    "cubism.editor-model.movie-info.fade-in-msec": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.set-fade-in-msec": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.fade-out-msec": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.set-fade-out-msec": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.bezier-restricted": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.set-bezier-restricted": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.background": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.set-background": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.frame-index-type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.set-frame-index-type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-source.set-target-version": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.animation.target-version": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.animation.set-target-version": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.animation.smooth-curve-legacy-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.animation.set-smooth-curve-legacy-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.anim-target-version.unselected": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.anim-target-version.for-movie": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.anim-target-version.for-unity-sdk": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.anim-target-version.for-sdk": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.anim-target-version.for-ae-plugin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.frame-index-type.zero-index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.frame-index-type.one-index": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.duration-lock": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.movie-info.set-duration-lock": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 10
+      }
     ]
   },
   "envelopes": [

@@ -666,10 +666,55 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
+    public enum HostAnimTargetVersion {
+        UNSELECTED,
+        FOR_MOVIE,
+        FOR_UNITY_SDK,
+        FOR_SDK,
+        FOR_AE_PLUGIN
+    }
+
+    public enum HostFrameIndexType {
+        ZERO_INDEX,
+        ONE_INDEX
+    }
+
+    public static final class HostColor {
+        private final int r;
+        private final int g;
+        private final int b;
+        private final int a;
+
+        public HostColor(final float r, final float g, final float b, final float a) {
+            this.r = Math.round(r * 255.0F);
+            this.g = Math.round(g * 255.0F);
+            this.b = Math.round(b * 255.0F);
+            this.a = Math.round(a * 255.0F);
+        }
+
+        public float getRed() {
+            return r / 255.0F;
+        }
+
+        public float getGreen() {
+            return g / 255.0F;
+        }
+
+        public float getBlue() {
+            return b / 255.0F;
+        }
+
+        public float getAlpha() {
+            return a / 255.0F;
+        }
+    }
+
     public static final class Animation {
         final String name;
         final List<SceneSource> scenes;
         SceneSource currentScene;
+        HostAnimTargetVersion targetVersion = HostAnimTargetVersion.FOR_SDK;
+        boolean smoothCurveLegacyMode;
 
         Animation(final ModelSource linked, final java.io.File linkedFile, final String name) {
             this.name = name;
@@ -695,6 +740,22 @@ public final class EditorDocumentTestFixtures {
 
         public void setCurrentScene(final SceneSource scene) {
             currentScene = scene;
+        }
+
+        public HostAnimTargetVersion targetVersion() {
+            return targetVersion;
+        }
+
+        public void setTargetVersion(final HostAnimTargetVersion targetVersion) {
+            this.targetVersion = targetVersion;
+        }
+
+        public boolean isSmoothCurveLegacyMode() {
+            return smoothCurveLegacyMode;
+        }
+
+        public void setSmoothCurveLegacyMode(final boolean smoothCurveLegacyMode) {
+            this.smoothCurveLegacyMode = smoothCurveLegacyMode;
         }
 
         static SceneSource sceneOne(final ModelSource linked, final java.io.File linkedFile) {
@@ -837,6 +898,7 @@ public final class EditorDocumentTestFixtures {
         boolean fixAspect;
         boolean exportMotionFile = true;
         boolean loopMotionEditAssist;
+        HostAnimTargetVersion targetVersion = HostAnimTargetVersion.FOR_SDK;
 
         public SceneSource(final Animation animation, final String sceneName) {
             this(
@@ -960,6 +1022,14 @@ public final class EditorDocumentTestFixtures {
             this.loopMotionEditAssist = loopMotionEditAssist;
         }
 
+        public HostAnimTargetVersion targetVersion() {
+            return targetVersion;
+        }
+
+        public void setTargetVersion(final HostAnimTargetVersion targetVersion) {
+            this.targetVersion = targetVersion;
+        }
+
         public String sceneName() {
             return sceneName;
         }
@@ -1010,7 +1080,9 @@ public final class EditorDocumentTestFixtures {
                 lockMarker,
                 fixAspect,
                 exportMotionFile,
-                loopMotionEditAssist
+                loopMotionEditAssist,
+                targetVersion,
+                movieInfo.snapshot()
             };
         }
 
@@ -1026,6 +1098,8 @@ public final class EditorDocumentTestFixtures {
             this.fixAspect = (Boolean) arr[6];
             this.exportMotionFile = (Boolean) arr[7];
             this.loopMotionEditAssist = (Boolean) arr[8];
+            this.targetVersion = (HostAnimTargetVersion) arr[9];
+            this.movieInfo.restore(arr[10]);
         }
     }
 
@@ -1038,6 +1112,12 @@ public final class EditorDocumentTestFixtures {
         boolean loopMotion;
         int workspaceStart;
         int workspaceEnd;
+        int fadeInMsec = 500;
+        int fadeOutMsec = 500;
+        boolean bezierRestricted = true;
+        HostColor backgroundColor = new HostColor(0.2F, 0.4F, 0.6F, 1.0F);
+        HostFrameIndexType frameIndexType = HostFrameIndexType.ZERO_INDEX;
+        boolean durationLock;
 
         MovieInfo(
                 final int startFrame,
@@ -1126,8 +1206,71 @@ public final class EditorDocumentTestFixtures {
             return new GVector2(width / 2.0F, height / 2.0F);
         }
 
+        public int fadeInMsec() {
+            return fadeInMsec;
+        }
+
+        public void setFadeInMsec(final int fadeInMsec) {
+            this.fadeInMsec = fadeInMsec;
+        }
+
+        public int fadeOutMsec() {
+            return fadeOutMsec;
+        }
+
+        public void setFadeOutMsec(final int fadeOutMsec) {
+            this.fadeOutMsec = fadeOutMsec;
+        }
+
+        public boolean isBezierRestricted() {
+            return bezierRestricted;
+        }
+
+        public void setBezierRestricted(final boolean bezierRestricted) {
+            this.bezierRestricted = bezierRestricted;
+        }
+
+        public HostColor backgroundColor() {
+            return backgroundColor;
+        }
+
+        public void setBackgroundColor(final HostColor backgroundColor) {
+            this.backgroundColor = backgroundColor;
+        }
+
+        public HostFrameIndexType frameIndexType() {
+            return frameIndexType;
+        }
+
+        public void setFrameIndexType(final HostFrameIndexType frameIndexType) {
+            this.frameIndexType = frameIndexType;
+        }
+
+        public boolean isDurationLock() {
+            return durationLock;
+        }
+
+        public void setDurationLock(final boolean durationLock) {
+            this.durationLock = durationLock;
+        }
+
         Object snapshot() {
-            return new Object[] {startFrame, duration, fps, width, height, loopMotion, workspaceStart, workspaceEnd};
+            return new Object[] {
+                startFrame,
+                duration,
+                fps,
+                width,
+                height,
+                loopMotion,
+                workspaceStart,
+                workspaceEnd,
+                fadeInMsec,
+                fadeOutMsec,
+                bezierRestricted,
+                backgroundColor,
+                frameIndexType,
+                durationLock
+            };
         }
 
         void restore(final Object snap) {
@@ -1140,6 +1283,12 @@ public final class EditorDocumentTestFixtures {
             this.loopMotion = (Boolean) arr[5];
             this.workspaceStart = (Integer) arr[6];
             this.workspaceEnd = (Integer) arr[7];
+            this.fadeInMsec = (Integer) arr[8];
+            this.fadeOutMsec = (Integer) arr[9];
+            this.bezierRestricted = (Boolean) arr[10];
+            this.backgroundColor = (HostColor) arr[11];
+            this.frameIndexType = (HostFrameIndexType) arr[12];
+            this.durationLock = (Boolean) arr[13];
         }
     }
 

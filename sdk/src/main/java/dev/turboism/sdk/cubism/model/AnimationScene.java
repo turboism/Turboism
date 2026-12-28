@@ -355,6 +355,189 @@ public interface AnimationScene {
     }
 
     /**
+     * Default fade-in duration in milliseconds configured on this scene.
+     *
+     * @return non-negative fade-in duration in milliseconds
+     * @throws UnsupportedOperationException when scene fade metadata lacks exact verified host evidence
+     */
+    default int fadeInMillis() {
+        throw new UnsupportedOperationException(
+                "Animation scene fade-in duration access is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the default fade-in duration in milliseconds on this scene in one host undo step.
+     *
+     * @param fadeInMillis non-negative fade-in duration in milliseconds
+     * @throws IllegalArgumentException when {@code fadeInMillis < 0}
+     * @throws UnsupportedOperationException when scene fade metadata writes lack exact verified host evidence
+     */
+    default void setFadeInMillis(final int fadeInMillis) {
+        if (fadeInMillis < 0) {
+            throw new IllegalArgumentException("fadeInMillis must be >= 0");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene fade-in duration writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Default fade-out duration in milliseconds configured on this scene.
+     *
+     * @return non-negative fade-out duration in milliseconds
+     * @throws UnsupportedOperationException when scene fade metadata lacks exact verified host evidence
+     */
+    default int fadeOutMillis() {
+        throw new UnsupportedOperationException(
+                "Animation scene fade-out duration access is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the default fade-out duration in milliseconds on this scene in one host undo step.
+     *
+     * @param fadeOutMillis non-negative fade-out duration in milliseconds
+     * @throws IllegalArgumentException when {@code fadeOutMillis < 0}
+     * @throws UnsupportedOperationException when scene fade metadata writes lack exact verified host evidence
+     */
+    default void setFadeOutMillis(final int fadeOutMillis) {
+        if (fadeOutMillis < 0) {
+            throw new IllegalArgumentException("fadeOutMillis must be >= 0");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene fade-out duration writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Whether Bezier handles on this scene are restricted to each segment's time interval.
+     *
+     * @return {@code true} if Bezier handles are restricted
+     * @throws UnsupportedOperationException when scene Bezier restriction controls lack exact verified host evidence
+     */
+    default boolean bezierRestricted() {
+        throw new UnsupportedOperationException(
+                "Animation scene Bezier restriction access is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets whether Bezier handles on this scene are restricted in one host undo step.
+     *
+     * @param bezierRestricted {@code true} to restrict Bezier handles
+     * @throws UnsupportedOperationException when scene Bezier restriction controls lack exact verified host evidence
+     */
+    default void setBezierRestricted(final boolean bezierRestricted) {
+        throw new UnsupportedOperationException(
+                "Animation scene Bezier restriction writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Canvas background color configured on this scene.
+     *
+     * @return immutable RGBA background color
+     * @throws UnsupportedOperationException when scene background color access lacks exact verified host evidence
+     */
+    default Color background() {
+        throw new UnsupportedOperationException(
+                "Animation scene background color access is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the canvas background color on this scene in one host undo step.
+     *
+     * @param background non-null RGBA color with channels in {@code [0.0, 1.0]}
+     * @throws NullPointerException when {@code background} is {@code null}
+     * @throws IllegalArgumentException when any RGBA channel is outside {@code [0.0, 1.0]}
+     * @throws UnsupportedOperationException when scene background color writes lack exact verified host evidence
+     */
+    default void setBackground(final Color background) {
+        java.util.Objects.requireNonNull(background, "background");
+        if (background.red() < 0.0f
+                || background.red() > 1.0f
+                || background.green() < 0.0f
+                || background.green() > 1.0f
+                || background.blue() < 0.0f
+                || background.blue() > 1.0f
+                || background.alpha() < 0.0f
+                || background.alpha() > 1.0f) {
+            throw new IllegalArgumentException("background color channels must be in [0.0, 1.0]");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene background color writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Frame index base ({@code 0}-based or {@code 1}-based) configured on this scene.
+     *
+     * @return the frame index type
+     * @throws UnsupportedOperationException when scene frame index type access lacks exact verified host evidence
+     */
+    default AnimationFrameIndexType frameIndexType() {
+        throw new UnsupportedOperationException(
+                "Animation scene frame index type access is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the frame index base on this scene in one host undo step.
+     *
+     * @param frameIndexType non-null frame index type
+     * @throws NullPointerException when {@code frameIndexType} is {@code null}
+     * @throws UnsupportedOperationException when scene frame index type writes lack exact verified host evidence
+     */
+    default void setFrameIndexType(final AnimationFrameIndexType frameIndexType) {
+        java.util.Objects.requireNonNull(frameIndexType, "frameIndexType");
+        throw new UnsupportedOperationException(
+                "Animation scene frame index type writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Target export environment configured on this scene.
+     *
+     * @return the scene target version
+     * @throws UnsupportedOperationException when scene target version access lacks exact verified host evidence
+     */
+    default AnimationTargetVersion targetVersion() {
+        throw new UnsupportedOperationException(
+                "Animation scene target version access is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Sets the target export environment on this scene in one host undo step.
+     *
+     * @param targetVersion non-null animation target version
+     * @throws NullPointerException when {@code targetVersion} is {@code null}
+     * @throws UnsupportedOperationException when scene target version writes lack exact verified host evidence
+     */
+    default void setTargetVersion(final AnimationTargetVersion targetVersion) {
+        java.util.Objects.requireNonNull(targetVersion, "targetVersion");
+        throw new UnsupportedOperationException(
+                "Animation scene target version writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Whether scene duration is locked against automatic changes (Cubism Editor 5.3.00+).
+     *
+     * @return {@code true} if duration lock is enabled
+     * @throws UnsupportedOperationException when the host version or capability contract does not
+     *         support duration lock
+     */
+    @CubismEditor(from = "5.3.00")
+    default boolean durationLock() {
+        throw new UnsupportedOperationException(
+                "Animation scene duration lock requires Cubism Editor 5.3.00 or later.");
+    }
+
+    /**
+     * Sets whether scene duration is locked in one host undo step (Cubism Editor 5.3.00+).
+     *
+     * @param durationLock {@code true} to lock scene duration
+     * @throws UnsupportedOperationException when the host version or capability contract does not
+     *         support duration lock
+     */
+    @CubismEditor(from = "5.3.00")
+    default void setDurationLock(final boolean durationLock) {
+        throw new UnsupportedOperationException(
+                "Animation scene duration lock requires Cubism Editor 5.3.00 or later.");
+    }
+
+    /**
      * Renames this scene in one host undo step.
      *
      * @throws IllegalArgumentException when the name is blank
