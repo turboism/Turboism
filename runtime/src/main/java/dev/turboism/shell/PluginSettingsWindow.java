@@ -259,7 +259,7 @@ final class PluginSettingsWindow {
         modal.add(pluginPanel, BorderLayout.CENTER);
         modal.add(footer, BorderLayout.SOUTH);
 
-        final Rectangle usable = CoreDialogs.usableBounds();
+        final Rectangle usable = CoreDialogs.usableBounds(effectiveOwner);
         final int fittedWidth = Math.min(MODAL_DIALOG_WIDTH, usable.width);
         final int fittedHeight = Math.min(MODAL_DIALOG_HEIGHT, usable.height);
         modal.setSize(fittedWidth, fittedHeight);
