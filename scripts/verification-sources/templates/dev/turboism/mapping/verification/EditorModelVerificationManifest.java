@@ -609,6 +609,7 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.PARAMETER_SET_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.PARAMETER_SNAPSHOT_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.ANIMATION_PARAMETER_BOOKMARK_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.WARP_BEZIER_EXTENSION_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.MESH_GENERATE_SETTING_DOMAIN_REQUIRED_ALIASES,
