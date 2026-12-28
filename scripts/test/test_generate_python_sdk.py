@@ -3833,6 +3833,33 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     ns["ALLOWED_SCHEMA_VERSIONS"], tuple(contract_py["admittedSchemaVersions"])
                 )
                 self.assertEqual(ns["ALLOWED_LANGUAGES"], tuple(contract_py["allowedLanguages"]))
+                ast_rules_path = ROOT / "scripts" / "python_sdk_template" / "python-ast-rules.json"
+                expected_ast_rules = json.loads(ast_rules_path.read_text(encoding="utf-8"))
+                self.assertEqual(ns["PYTHON_AST_RULES"], expected_ast_rules)
+                self.assertEqual(cli._PYTHON_AST_RULES, expected_ast_rules)
+
+            # Malformed or incomplete python-ast-rules.json must fail loudly.
+            with tempfile.TemporaryDirectory() as bad_rules_tmp:
+                bad_rules = Path(bad_rules_tmp) / "bad-rules.json"
+                bad_rules.write_text("{invalid", encoding="utf-8")
+                with self.assertRaises(json.JSONDecodeError):
+                    cli._load_python_ast_rules(bad_rules)
+
+                incomplete_rules = Path(bad_rules_tmp) / "incomplete-rules.json"
+                incomplete_rules.write_text(
+                    json.dumps(
+                        {
+                            "format": "turboism.python.ast-rules",
+                            "schemaVersion": 1,
+                            "quotas": {"maxPythonFiles": 10},
+                            "capabilities": {},
+                            "rules": {},
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(ValueError, "missing quotas keys"):
+                    cli._load_python_ast_rules(incomplete_rules)
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -4044,6 +4071,613 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     "ARCHIVE_COMPRESSION_RATIO",
                     {i.code for i in cli.validate_zip(bomb_zip)},
                 )
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_python_ast_quotas_and_encoding_preflight(self) -> None:
+        import contextlib
+        import io
+        import json
+        import zipfile
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_ast_quota_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "quota-plugin"
+                cli.init_project(
+                    plugin_dir,
+                    plugin_id="com.example.quota-plugin",
+                    name="Quota Plugin",
+                    description="Quota preflight test plugin.",
+                    module_path="main.py",
+                    class_name="QuotaPlugin",
+                    author="Tester",
+                    license_name="MIT",
+                    requires_cubism=False,
+                    ui="none",
+                    requires_python=">=3.10",
+                    vendor_dir="vendor",
+                    turboism_api="[0.70.19,)",
+                    category="workflow",
+                )
+
+                # 1. Single .py file exceeding 2 MiB blocks both validate and package.
+                oversized = plugin_dir / "huge.py"
+                oversized.write_bytes(b"#" * (cli._MAX_PYTHON_FILE_BYTES + 1))
+                dir_codes = {i.code for i in cli.validate_directory(plugin_dir)}
+                self.assertIn("PYTHON_SOURCE_FILE_TOO_LARGE", dir_codes)
+                with self.assertRaisesRegex(ValueError, "PYTHON_SOURCE_FILE_TOO_LARGE"):
+                    cli.package_plugin(plugin_dir, output=tmp_path / "huge.zip", skip_vendor=True)
+                oversized.unlink()
+
+                # 2. Invalid UTF-8 in non-entry .py blocks directory and .zip validation.
+                bad_utf8 = plugin_dir / "bad_utf8.py"
+                bad_utf8.write_bytes(b"\xff\xfe\xfa\n")
+                self.assertIn(
+                    "PYTHON_SOURCE_INVALID_UTF8",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+                bad_zip = tmp_path / "bad_utf8.zip"
+                with zipfile.ZipFile(bad_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    zf.writestr("plugin.json", (plugin_dir / "plugin.json").read_bytes())
+                    zf.writestr("main.py", (plugin_dir / "main.py").read_bytes())
+                    zf.writestr("bad_utf8.py", b"\xff\xfe\xfa\n")
+                    zf.writestr("vendor/", b"")
+                self.assertIn(
+                    "PYTHON_SOURCE_INVALID_UTF8",
+                    {i.code for i in cli.validate_zip(bad_zip)},
+                )
+                bad_utf8.unlink()
+
+                # 3. Excessive AST/delimiter nesting depth (>128) blocks validation and fails closed.
+                deep_py = plugin_dir / "deep.py"
+                deep_py.write_text("(" * 140 + "1" + ")" * 140 + "\n", encoding="utf-8")
+                stdout_buf = io.StringIO()
+                with contextlib.redirect_stdout(stdout_buf):
+                    rc = cli.main(["validate", "--json", str(plugin_dir)])
+                self.assertEqual(rc, 1)
+                payload = json.loads(stdout_buf.getvalue())
+                self.assertFalse(payload["valid"])
+                self.assertIn("PYTHON_AST_DEPTH_EXCEEDED", {i["code"] for i in payload["issues"]})
+                self.assertEqual(payload["astAudit"]["riskLevel"], "high")
+                self.assertIn(
+                    "dynamic_loading_or_reflection", payload["astAudit"]["undeclaredCapabilities"]
+                )
+                deep_py.unlink()
+
+                # 4. First-party vs vendored file count & byte quotas via _audit_python_sources.
+                manifest_default = json.loads(
+                    (plugin_dir / "plugin.json").read_text(encoding="utf-8")
+                )
+                # 513 first-party .py files exceeds MAX_PYTHON_FILES (512).
+                many_fp = {f"m{i}.py": b"x = 1\n" for i in range(cli._MAX_PYTHON_FILES + 1)}
+                fp_issues, _ = cli._audit_python_sources(manifest_default, many_fp)
+                self.assertIn("PYTHON_SOURCE_TOO_MANY_FILES", {i.code for i in fp_issues})
+
+                # 520 vendored .py files is allowed (under 1024) and NOT counted against first-party 512.
+                manifest_custom = dict(manifest_default)
+                manifest_custom["python"] = {"requiresPython": ">=3.10", "vendorDir": "deps/py"}
+                ok_vendored = {
+                    "main.py": b"x = 1\n",
+                    **{f"deps/py/v{i}.py": b"y = 2\n" for i in range(520)},
+                }
+                v_ok_issues, v_ok_report = cli._audit_python_sources(manifest_custom, ok_vendored)
+                self.assertEqual([i for i in v_ok_issues if cli.is_blocking_issue(i)], [])
+                self.assertEqual(v_ok_report["firstPartyFileCount"], 1)
+                self.assertEqual(v_ok_report["vendoredFileCount"], 520)
+
+                # 1025 vendored .py files exceeds MAX_VENDORED_PYTHON_FILES (1024).
+                too_many_vendored = {
+                    f"deps/py/v{i}.py": b"y = 2\n"
+                    for i in range(cli._MAX_VENDORED_PYTHON_FILES + 1)
+                }
+                v_many_issues, _ = cli._audit_python_sources(manifest_custom, too_many_vendored)
+                self.assertIn("PYTHON_VENDORED_TOO_MANY_FILES", {i.code for i in v_many_issues})
+
+                # Total first-party bytes > 16 MiB exceeds MAX_TOTAL_PYTHON_BYTES.
+                chunk = b"#" * (2 * 1024 * 1024)
+                fp_big = {f"big{i}.py": chunk for i in range(9)}
+                fp_big_issues, _ = cli._audit_python_sources(manifest_default, fp_big)
+                self.assertIn("PYTHON_SOURCE_TOO_LARGE", {i.code for i in fp_big_issues})
+
+                # Total vendored bytes > 32 MiB exceeds MAX_TOTAL_VENDORED_PYTHON_BYTES.
+                v_big = {f"vendor/big{i}.py": chunk for i in range(17)}
+                v_big_issues, _ = cli._audit_python_sources(manifest_default, v_big)
+                self.assertIn("PYTHON_VENDORED_TOO_LARGE", {i.code for i in v_big_issues})
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_python_ast_capability_audit_strict_preflight_and_remediation(self) -> None:
+        import contextlib
+        import io
+        import json
+        import os
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_ast_cap_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "audit-plugin"
+                cli.init_project(
+                    plugin_dir,
+                    plugin_id="com.example.audit-plugin",
+                    name="Audit Plugin",
+                    description="AST capability audit test plugin.",
+                    module_path="main.py",
+                    class_name="AuditPlugin",
+                    author="Tester",
+                    license_name="MIT",
+                    requires_cubism=False,
+                    ui="none",
+                    requires_python=">=3.10",
+                    vendor_dir="vendor",
+                    turboism_api="[0.70.19,)",
+                    category="workflow",
+                )
+
+                # Side-effect sentinel: static scanning MUST NEVER execute plugin code.
+                sentinel = tmp_path / "must_not_exist.txt"
+                (plugin_dir / "main.py").write_text(
+                    (
+                        "import subprocess as sp\n"
+                        "import socket\n"
+                        "import ctypes\n"
+                        "from pathlib import Path\n"
+                        "\n"
+                        f'Path({str(sentinel)!r}).write_text("EXECUTED")\n'
+                        "\n"
+                        "class AuditPlugin:\n"
+                        "    def enable(self):\n"
+                        "        sp.run(['echo', 'hi'])\n"
+                        "        socket.create_connection(('example.com', 443))\n"
+                        "        ctypes.CDLL('libc.so.6')\n"
+                        "        eval('1 + 1')\n"
+                        "        return ''.__class__.__mro__[1].__subclasses__()\n"
+                    ),
+                    encoding="utf-8",
+                )
+
+                # Default validate reports warnings + structured astAudit and does not execute code.
+                stdout_buf = io.StringIO()
+                with contextlib.redirect_stdout(stdout_buf):
+                    rc = cli.main(["validate", "--json", str(plugin_dir)])
+                self.assertEqual(rc, 0)
+                self.assertFalse(sentinel.exists(), "Static AST scanner must never execute plugin")
+                payload = json.loads(stdout_buf.getvalue())
+                self.assertTrue(payload["valid"])
+                audit = payload["astAudit"]
+                self.assertEqual(audit["status"], "python-ast")
+                self.assertEqual(audit["riskLevel"], "high")
+                self.assertEqual(
+                    audit["undeclaredCapabilities"],
+                    [
+                        "dynamic_loading_or_reflection",
+                        "filesystem_io",
+                        "native_or_unsafe",
+                        "network_io",
+                        "process_execution",
+                    ],
+                )
+                warn_messages = "\n".join(w["message"] for w in payload["warnings"])
+                self.assertIn("turboism.process.run", warn_messages)
+                self.assertIn("turboism.network.fetch", warn_messages)
+                self.assertIn("turboism.host.unsafe", warn_messages)
+                self.assertIn("turboism.file.write", warn_messages)
+                self.assertIn("manual maintainer security review", warn_messages)
+
+                # --strict-preflight turns undeclared capabilities into blocking errors on validate and package.
+                strict_buf = io.StringIO()
+                with contextlib.redirect_stdout(strict_buf):
+                    strict_rc = cli.main(
+                        ["validate", "--strict-preflight", "--json", str(plugin_dir)]
+                    )
+                self.assertEqual(strict_rc, 1)
+                strict_payload = json.loads(strict_buf.getvalue())
+                self.assertFalse(strict_payload["valid"])
+                self.assertTrue(
+                    any(
+                        i["code"] == "PYTHON_AST_UNDECLARED_CAPABILITY"
+                        for i in strict_payload["issues"]
+                    )
+                )
+                with self.assertRaisesRegex(ValueError, "PYTHON_AST_UNDECLARED_CAPABILITY"):
+                    cli.package_plugin(
+                        plugin_dir,
+                        output=tmp_path / "blocked.zip",
+                        skip_vendor=True,
+                        strict_preflight=True,
+                    )
+
+                # Declaring permissions for socket + benign getattr/CJK/magic methods passes --strict-preflight.
+                (plugin_dir / "main.py").write_text(
+                    (
+                        "# import subprocess; eval('comment')\n"
+                        "import socket\n"
+                        "\n"
+                        "class AuditPlugin:\n"
+                        "    def __repr__(self) -> str:\n"
+                        "        return 'AuditPlugin'\n"
+                        "    def fetch(self, obj):\n"
+                        "        计算 = getattr(obj, 'host', 'example.com')\n"
+                        "        return socket.create_connection((计算, 443))\n"
+                    ),
+                    encoding="utf-8",
+                )
+                manifest_path = plugin_dir / "plugin.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest["permissions"].append(
+                    {
+                        "id": "turboism.network.fetch",
+                        "scope": "application",
+                        "reason": "Connect to remote endpoint.",
+                    }
+                )
+                manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+                ok_buf = io.StringIO()
+                with contextlib.redirect_stdout(ok_buf):
+                    ok_rc = cli.main(["validate", "--strict-preflight", "--json", str(plugin_dir)])
+                self.assertEqual(ok_rc, 0)
+                ok_payload = json.loads(ok_buf.getvalue())
+                self.assertTrue(ok_payload["valid"])
+                self.assertEqual(ok_payload["astAudit"]["riskLevel"], "medium")
+                self.assertEqual(ok_payload["astAudit"]["undeclaredCapabilities"], [])
+
+                # Pure Python environment without Node.js on PATH runs validate and package cleanly.
+                no_node_env = {k: v for k, v in os.environ.items() if k != "PATH"}
+                no_node_env["PATH"] = ""
+                pkg_out = tmp_path / "pure-python.zip"
+                proc_pkg = subprocess.run(
+                    [
+                        sys.executable,
+                        str(cli_path),
+                        "package",
+                        str(plugin_dir),
+                        "--skip-vendor",
+                        "--strict-preflight",
+                        "-o",
+                        str(pkg_out),
+                    ],
+                    env=no_node_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc_pkg.returncode, 0, proc_pkg.stderr)
+                self.assertTrue(pkg_out.is_file())
+
+                proc_val = subprocess.run(
+                    [
+                        sys.executable,
+                        str(cli_path),
+                        "validate",
+                        "--strict-preflight",
+                        "--json",
+                        str(pkg_out),
+                    ],
+                    env=no_node_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc_val.returncode, 0, proc_val.stderr)
+                zip_payload = json.loads(proc_val.stdout)
+                self.assertTrue(zip_payload["valid"])
+                self.assertEqual(zip_payload["astAudit"]["riskLevel"], "medium")
+                self.assertEqual(zip_payload["astAudit"]["undeclaredCapabilities"], [])
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_python_ast_security_parity_bypass_and_hardening(self) -> None:
+        import ast
+        import contextlib
+        import copy
+        import io
+        import json
+        import time
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_ast_hardening_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+
+            # 1. Path.open("w") and aliased Path instance .open("w") must require turboism.file.write.
+            read_only_perms = frozenset({"turboism.file.read"})
+            read_write_perms = frozenset({"turboism.file.read", "turboism.file.write"})
+
+            for snippet in (
+                'from pathlib import Path\nPath("a").open("w")\n',
+                'from pathlib import Path\np = Path("a")\np.open("w")\n',
+                'import pathlib\np = pathlib.Path("a") / "sub"\np.open(mode="a")\n',
+                'from pathlib import Path\nPath("a").open("r")\nPath("b").open("w")\n',
+            ):
+                findings, depth_err, syntax_err, timeout_err = cli._scan_python_source_ast(
+                    snippet, "main.py", read_only_perms
+                )
+                self.assertIsNone(depth_err)
+                self.assertIsNone(syntax_err)
+                self.assertIsNone(timeout_err)
+                open_findings = [f for f in findings if f["symbol"] == "pathlib.Path.open"]
+                self.assertTrue(open_findings, f"Expected pathlib.Path.open finding for: {snippet}")
+                self.assertIn("turboism.file.write", open_findings[0]["requiredPermissions"])
+                self.assertFalse(open_findings[0]["declaredPermissionMatched"])
+
+            # Unknown mode on Path.open requires both read and write.
+            unknown_findings, _, _, _ = cli._scan_python_source_ast(
+                'from pathlib import Path\ndef f(m):\n    Path("a").open(m)\n',
+                "main.py",
+                read_only_perms,
+            )
+            unknown_open = [f for f in unknown_findings if f["symbol"] == "pathlib.Path.open"]
+            self.assertEqual(len(unknown_open), 1)
+            self.assertEqual(
+                set(unknown_open[0]["requiredPermissions"]),
+                {"turboism.file.read", "turboism.file.write"},
+            )
+            self.assertFalse(unknown_open[0]["declaredPermissionMatched"])
+
+            # Explicit read-only Path.open("r") is satisfied by turboism.file.read alone.
+            ro_findings, _, _, _ = cli._scan_python_source_ast(
+                'from pathlib import Path\np = Path("a")\np.open("r")\n',
+                "main.py",
+                read_only_perms,
+            )
+            ro_open = [f for f in ro_findings if f["symbol"] == "pathlib.Path.open"]
+            self.assertEqual(len(ro_open), 1)
+            self.assertEqual(ro_open[0]["requiredPermissions"], ["turboism.file.read"])
+            self.assertTrue(ro_open[0]["declaredPermissionMatched"])
+
+            # 2. extraSensitiveBuiltins bypasses must be flagged.
+            for bypass in (
+                'globals()["__builtins__"]["eval"]("1")\n',
+                'type("X", (), {})\n',
+                "locals()\n",
+                "vars()\n",
+                "dir()\n",
+                "object.__subclasses__()\n",
+                "import builtins\nbuiltins.globals()\n",
+            ):
+                b_findings, _, _, _ = cli._scan_python_source_ast(bypass, "main.py", frozenset())
+                self.assertTrue(
+                    any(
+                        f["category"] == "dynamic_loading_or_reflection"
+                        and "turboism.host.unsafe" in f["requiredPermissions"]
+                        for f in b_findings
+                    ),
+                    f"Expected dynamic_loading_or_reflection finding for bypass: {bypass!r}, got {b_findings}",
+                )
+
+            # Bare reference to open (callback/alias) requires read+write.
+            bare_open_findings, _, _, _ = cli._scan_python_source_ast(
+                'fn = open\nfn("x", "w")\n', "main.py", read_only_perms
+            )
+            self.assertTrue(
+                any(
+                    f["category"] == "filesystem_io"
+                    and "turboism.file.write" in f["requiredPermissions"]
+                    and not f["declaredPermissionMatched"]
+                    for f in bare_open_findings
+                ),
+                f"Expected file.write finding for bare open alias, got {bare_open_findings}",
+            )
+
+            # 3. os.startfile detection and parity against _runtime.py audit event maps.
+            startfile_findings, _, _, _ = cli._scan_python_source_ast(
+                'import os\nos.startfile("calc.exe")\n', "main.py", frozenset()
+            )
+            self.assertTrue(
+                any(
+                    f["category"] == "process_execution"
+                    and f["symbol"] == "os.startfile"
+                    and f["requiredPermissions"] == ["turboism.process.run"]
+                    for f in startfile_findings
+                ),
+                f"Expected os.startfile finding, got {startfile_findings}",
+            )
+
+            runtime_src = (ROOT / "scripts" / "python_sdk_template" / "_runtime.py").read_text(
+                encoding="utf-8"
+            )
+            runtime_tree = ast.parse(runtime_src, filename="_runtime.py")
+            runtime_sets: dict[str, set[str]] = {}
+            for node in runtime_tree.body:
+                target_name: str | None = None
+                value_node: ast.AST | None = None
+                if (
+                    isinstance(node, ast.Assign)
+                    and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                ):
+                    target_name = node.targets[0].id
+                    value_node = node.value
+                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    target_name = node.target.id
+                    value_node = node.value
+                if (
+                    target_name in ("_SUBPROCESS_AUDIT_EVENTS", "_NETWORK_AUDIT_EVENTS")
+                    and isinstance(value_node, ast.Call)
+                    and value_node.args
+                ):
+                    runtime_sets[target_name] = set(ast.literal_eval(value_node.args[0]))
+                elif target_name == "_FS_MUTATION_EVENT_SPEC" and isinstance(value_node, ast.Dict):
+                    runtime_sets[target_name] = {
+                        ast.literal_eval(k) for k in value_node.keys if k is not None
+                    }
+
+            self.assertIn("_SUBPROCESS_AUDIT_EVENTS", runtime_sets)
+            self.assertIn("_NETWORK_AUDIT_EVENTS", runtime_sets)
+            self.assertIn("_FS_MUTATION_EVENT_SPEC", runtime_sets)
+
+            rules = cli._PYTHON_AST_RULES["rules"]
+            os_proc_attrs = set(rules["osProcessAttrs"])
+            proc_mods = set(rules["processModules"])
+            net_mods = set(rules["networkModules"])
+            os_write_attrs = set(rules["osWriteAttrs"])
+            shutil_write_attrs = set(rules["shutilWriteAttrs"])
+
+            for evt in runtime_sets["_SUBPROCESS_AUDIT_EVENTS"]:
+                mod, attr = evt.split(".", 1)
+                if mod == "os":
+                    self.assertTrue(
+                        attr in os_proc_attrs or any(a.startswith(attr) for a in os_proc_attrs),
+                        f"Runtime subprocess audit event {evt!r} missing from osProcessAttrs",
+                    )
+                else:
+                    self.assertIn(
+                        mod,
+                        proc_mods,
+                        f"Runtime subprocess audit event {evt!r} missing from processModules",
+                    )
+
+            for evt in runtime_sets["_NETWORK_AUDIT_EVENTS"]:
+                parts = evt.split(".")
+                self.assertTrue(
+                    any(
+                        ".".join(parts[:i]).lower() in {m.lower() for m in net_mods}
+                        for i in range(1, len(parts) + 1)
+                    ),
+                    f"Runtime network audit event {evt!r} missing from networkModules",
+                )
+
+            for evt in runtime_sets["_FS_MUTATION_EVENT_SPEC"]:
+                mod, attr = evt.split(".", 1)
+                if mod == "os":
+                    self.assertIn(
+                        attr,
+                        os_write_attrs,
+                        f"Runtime FS mutation event {evt!r} missing from osWriteAttrs",
+                    )
+                elif mod == "shutil":
+                    self.assertIn(
+                        attr,
+                        shutil_write_attrs,
+                        f"Runtime FS mutation event {evt!r} missing from shutilWriteAttrs",
+                    )
+
+            # 4. Deeply nested lambda (~200 KB) must not escape with MemoryError in validate or package.
+            deep_lambda_src = "x = " + ("lambda: " * 25000) + "0\n"
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                plugin_dir = tmp_path / "deep-lambda-plugin"
+                cli.init_project(
+                    plugin_dir,
+                    plugin_id="com.example.deep-lambda",
+                    name="Deep Lambda Plugin",
+                    description="Deep lambda parser stack overflow test.",
+                    module_path="main.py",
+                    class_name="DeepLambdaPlugin",
+                    author="Tester",
+                    license_name="MIT",
+                    requires_cubism=False,
+                    ui="none",
+                    requires_python=">=3.10",
+                    vendor_dir="vendor",
+                    turboism_api="[0.70.19,)",
+                    category="workflow",
+                )
+                (plugin_dir / "helper.py").write_text(deep_lambda_src, encoding="utf-8")
+
+                val_buf = io.StringIO()
+                with contextlib.redirect_stdout(val_buf):
+                    val_rc = cli.main(["validate", "--json", str(plugin_dir)])
+                self.assertEqual(val_rc, 1)
+                val_payload = json.loads(val_buf.getvalue())
+                self.assertFalse(val_payload["valid"])
+                self.assertTrue(
+                    any(i["code"] == "PYTHON_AST_DEPTH_EXCEEDED" for i in val_payload["issues"]),
+                    val_payload["issues"],
+                )
+                with self.assertRaisesRegex(ValueError, "PYTHON_AST_DEPTH_EXCEEDED"):
+                    cli.package_plugin(
+                        plugin_dir,
+                        output=tmp_path / "deep.zip",
+                        skip_vendor=True,
+                    )
+
+                # Also verify entry file itself with deep lambda does not escape with MemoryError.
+                (plugin_dir / "helper.py").unlink()
+                (plugin_dir / "main.py").write_text(deep_lambda_src, encoding="utf-8")
+                entry_issues = cli.validate_directory(plugin_dir)
+                self.assertTrue(
+                    any(i.code == "PYTHON_AST_DEPTH_EXCEEDED" for i in entry_issues),
+                    entry_issues,
+                )
+
+            # 5. AST scan timeout fails closed with PYTHON_AST_TIMEOUT.
+            timeout_issues, timeout_report = cli._audit_python_sources(
+                {"permissions": []},
+                {"main.py": b"x = 1\n"},
+                max_scan_seconds=-1.0,
+            )
+            self.assertTrue(
+                any(
+                    i.code == "PYTHON_AST_TIMEOUT" and i.severity == "error" for i in timeout_issues
+                ),
+                timeout_issues,
+            )
+            self.assertEqual(timeout_report["riskLevel"], "high")
+            self.assertIn("dynamic_loading_or_reflection", timeout_report["undeclaredCapabilities"])
+
+            _, _, _, per_file_timeout = cli._scan_python_source_ast(
+                "x = 1\n", "main.py", read_write_perms, deadline=time.monotonic() - 1.0
+            )
+            self.assertIsNotNone(per_file_timeout)
+
+            # 6. Nested key/type validation rejects missing nested keys and bad types with ValueError (never KeyError).
+            valid_doc = copy.deepcopy(cli._PYTHON_AST_RULES)
+            bad_mutations: list[tuple[str, object]] = []
+
+            doc_missing_cat = copy.deepcopy(valid_doc)
+            del doc_missing_cat["capabilities"]["categories"]["processExecution"]
+            bad_mutations.append(
+                ("missing capabilities.categories.processExecution", doc_missing_cat)
+            )
+
+            doc_missing_perm = copy.deepcopy(valid_doc)
+            del doc_missing_perm["capabilities"]["permissions"]["fileWrite"]
+            bad_mutations.append(("missing capabilities.permissions.fileWrite", doc_missing_perm))
+
+            doc_missing_risk = copy.deepcopy(valid_doc)
+            del doc_missing_risk["capabilities"]["riskLevels"]["high"]
+            bad_mutations.append(("missing capabilities.riskLevels.high", doc_missing_risk))
+
+            doc_bool_quota = copy.deepcopy(valid_doc)
+            doc_bool_quota["quotas"]["maxAstDepth"] = True
+            bad_mutations.append(("bool quotas.maxAstDepth", doc_bool_quota))
+
+            doc_bad_rule_list = copy.deepcopy(valid_doc)
+            doc_bad_rule_list["rules"]["osProcessAttrs"] = "system"
+            bad_mutations.append(("non-list rules.osProcessAttrs", doc_bad_rule_list))
+
+            doc_bad_rec_perms = copy.deepcopy(valid_doc)
+            doc_bad_rec_perms["capabilities"]["recommendedPermissionsByCategory"] = {
+                "process_execution": 123
+            }
+            bad_mutations.append(("invalid recommendedPermissionsByCategory", doc_bad_rec_perms))
+
+            for label, bad_doc in bad_mutations:
+                with self.assertRaises(
+                    ValueError, msg=f"plugin_cli validator failed to reject {label}"
+                ):
+                    cli._validate_python_ast_rules_doc(bad_doc, label)
+                with self.assertRaises(
+                    ValueError, msg=f"generator validator failed to reject {label}"
+                ):
+                    gen._validate_python_ast_rules_document(bad_doc, Path(label))
         finally:
             sys.modules.pop(spec.name, None)
 
