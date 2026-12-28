@@ -5,7 +5,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalHostGuid;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
@@ -112,7 +112,7 @@ final class SwingSceneBlendingUndoDecoder {
             final VerifiedMemberResolver resolver, final Optional<Object> settingsObj) {
         return settingsObj
                 .flatMap(s -> invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_GUID_ALIAS, s))
-                .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+                .flatMap(v -> optionalHostGuid(resolver, v, MAX_ID_LENGTH));
     }
 
     private static Optional<String> settingsSummary(

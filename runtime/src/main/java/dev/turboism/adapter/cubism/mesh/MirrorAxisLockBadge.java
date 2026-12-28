@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
@@ -15,7 +17,7 @@ public final class MirrorAxisLockBadge {
     /** Sort order. */
     public static final int SORT_ORDER = 96;
 
-    private static final String COMPONENT_ROOT = "getObjectsOnComponent";
+    private static final String COMPONENT_ROOT = hostSymbol("gSceneGraph.getObjectsOnComponent");
     private static final MethodType COMPONENT_ROOT_TYPE = MethodType.methodType(Object.class, Object.class);
     private static final ReflectCaches.PerClassCache<Optional<ComponentLayer>> COMPONENT_LAYERS =
             ReflectCaches.perClass(graphType -> {
@@ -23,7 +25,7 @@ public final class MirrorAxisLockBadge {
                 MirrorAxisImage.Host images = MirrorAxisImage.Host.tryResolve(loader);
                 if (images == null) return Optional.empty();
                 try {
-                    var method = ReflectAccess.open(ReflectAccess.publicMethod(graphType, COMPONENT_ROOT));
+                    var method = HostHandleBinder.open(HostHandleBinder.publicMethod(graphType, COMPONENT_ROOT));
                     var root = MethodHandles.lookup().unreflect(method).asType(COMPONENT_ROOT_TYPE);
                     return Optional.of(new ComponentLayer(root, MirrorAxisImage.sortingLayer(loader), images));
                 } catch (ReflectiveOperationException unavailable) {

@@ -1,6 +1,5 @@
 package dev.turboism.mapping.verification;
 
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -316,7 +315,8 @@ public final class VerifiedConstructorCallSite implements AutoCloseable {
 
     private static Constructor<?> freshDeclaredConstructorCopy(final Constructor<?> resolved) {
         final Class<?>[] expectedTypes = resolved.getParameterTypes();
-        for (final Constructor<?> candidate : ReflectAccess.declaredConstructors(resolved.getDeclaringClass())) {
+        for (final Constructor<?> candidate :
+                dev.turboism.core.reflect.HostHandleBinder.declaredConstructors(resolved.getDeclaringClass())) {
             if (candidate.getParameterCount() == expectedTypes.length
                     && Arrays.equals(candidate.getParameterTypes(), expectedTypes)) {
                 return candidate;

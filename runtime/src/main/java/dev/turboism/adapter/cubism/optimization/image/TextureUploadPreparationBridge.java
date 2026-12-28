@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Method;
@@ -67,7 +67,7 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
         if (!profileClass.getName().equals("com.jogamp.opengl.GLProfile"))
             throw new IllegalArgumentException("unattested profile class");
         this.profileClass = profileClass;
-        desktopProfile = ReflectAccess.publicMethod(profileClass, "isGL2GL3");
+        desktopProfile = HostHandleBinder.publicMethod(profileClass, "isGL2GL3");
     }
 
     /**
@@ -157,7 +157,7 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
     private boolean isDesktopProfile(final Object profile) throws ReflectiveOperationException {
         final ProfileDecision cached = lastProfile;
         if (cached != null && cached.profile() == profile) return cached.desktop();
-        final boolean desktop = Boolean.TRUE.equals(desktopProfile.invoke(profile));
+        final boolean desktop = Boolean.TRUE.equals(HostHandleBinder.invokeMethod(desktopProfile, profile));
         lastProfile = new ProfileDecision(profile, desktop);
         return desktop;
     }

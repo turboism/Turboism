@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.File;
@@ -168,7 +168,7 @@ public final class CubismModelIdentity {
     }
 
     private static MethodHandle resolveNoArgHandle(final Class<?> type, final String name) {
-        final Method method = ReflectAccess.optionalPublicMethod(type, name);
+        final Method method = HostHandleBinder.optionalPublicMethod(type, name);
         if (method == null || Modifier.isStatic(method.getModifiers()) || method.getReturnType() == void.class) {
             return MISSING_METHOD;
         }

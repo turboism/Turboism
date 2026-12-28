@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
@@ -421,7 +422,7 @@ public final class NativeProjectLifecycleBridge {
         if (target == null) return Optional.empty();
         try {
             final Method method = MethodHandleCache.method(target.getClass(), methodName);
-            return Optional.ofNullable(method.invoke(target));
+            return Optional.ofNullable(HostHandleBinder.invokeMethod(method, target));
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return Optional.empty();
         }

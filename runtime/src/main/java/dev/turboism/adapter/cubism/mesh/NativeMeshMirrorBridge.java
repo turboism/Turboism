@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.mesh;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mesh.MeshDeletion;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
@@ -973,7 +974,7 @@ public final class NativeMeshMirrorBridge {
                     if (mirroredTarget == null) continue;
                     final Method move = movePointMethod(counterpart.getClass(), mirroredTarget.getClass());
                     if (move == null) continue;
-                    move.invoke(counterpart, mirroredTarget, weight);
+                    HostHandleBinder.invokeMethod(move, counterpart, mirroredTarget, weight);
                     moved++;
                 }
             }
@@ -1429,7 +1430,7 @@ public final class NativeMeshMirrorBridge {
         try {
             Method begin = declaredMethod(owner.getClass(), HOST_BEGIN_UNDO_GROUP_BEGIN, String.class);
             if (begin == null) begin = declaredMethod(owner.getClass(), "beginEdit", String.class);
-            return begin == null ? null : begin.invoke(owner, label);
+            return begin == null ? null : HostHandleBinder.invokeMethod(begin, owner, label);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
         }
@@ -1445,7 +1446,7 @@ public final class NativeMeshMirrorBridge {
         final Method snapshot =
                 declaredMethod(actionPack.getClass(), HOST_SNAPSHOT_MESHES_FOR_UNDO_SNAPSHOT, String.class);
         if (snapshot == null) throw new NoSuchMethodException("mesh snapshot helper");
-        snapshot.invoke(actionPack, label);
+        HostHandleBinder.invokeMethod(snapshot, actionPack, label);
     }
 
     /** Commits the current host edit with the same explicit arguments used by native actions. */
@@ -1463,18 +1464,18 @@ public final class NativeMeshMirrorBridge {
         final Method commit =
                 findMethod(owner.getClass(), HOST_END_UNDO_GROUP_COMMIT, boolean.class, boolean.class, null);
         if (commit != null) {
-            commit.invoke(owner, cancelled, revert, null);
+            HostHandleBinder.invokeMethod(commit, owner, cancelled, revert, null);
             return;
         }
         final Method end = findMethod(owner.getClass(), "endEdit", boolean.class, null);
         if (end == null) throw new NoSuchMethodException("mesh edit commit");
-        final Object ended = end.invoke(owner, cancelled, null);
+        final Object ended = HostHandleBinder.invokeMethod(end, owner, cancelled, null);
         if (!revert || !Boolean.TRUE.equals(ended)) return;
         final Object undoManager = call(owner, "getUndoManager", NO_PARAMS);
         if (undoManager == null) throw new NoSuchMethodException("mesh undo manager");
         final Method undo = declaredMethod(undoManager.getClass(), "revert");
         if (undo == null) throw new NoSuchMethodException("mesh undo revert");
-        undo.invoke(undoManager);
+        HostHandleBinder.invokeMethod(undo, undoManager);
     }
 
     static boolean canAddPoint(final Object mesh) {

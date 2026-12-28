@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.42` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 227 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 233 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -263,6 +263,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.templates.apply` | 在独立原生 Undo 组中将 Cubism 模型模板应用到当前建模文档（需 Cubism `5.1.00+`）。 |
 | `turboism.external_app.read` | 读取 Cubism `5.1.00+` 外部应用 WebSocket 服务器状态、活动会话与已授权客户端摘要（令牌脱敏）。 |
 | `turboism.external_app.write` | 启停或重启 Cubism `5.1.00+` 外部应用 WebSocket 服务器并管理客户端授权条目（`set_auth`、`revoke_auth`、`save_auth`、`clear_old_auth`、`reset_auth`）。 |
+| `turboism.plugins.list` | 列出已安装插件的运行状态、活动世代、`hotReloadSafe` 标志及路径脱敏的诊断信息。 |
+| `turboism.plugins.details` | 读取指定 `pluginId` 的完整元数据、权限、能力、依赖及脱敏诊断。 |
+| `turboism.plugins.dev_contract` | 返回机器可读的宿主插件开发契约（SDK/宿主版本、权限 ID、服务类型、热重载前置条件）。 |
+| `turboism.plugins.inspect_package` | 通过 `turboism.files.grant` 签发的 `READ` `grantId` 执行零执行离线 JAR/ZIP 包预检（不落盘解压）。 |
+| `turboism.plugins.hot_reload` | 对用户授权的 `.jar`/`.zip` 包执行受控热重载（`EXTERNAL_SIDE_EFFECT`，需 Bearer 且只读模式禁止，拒绝核心/自身/不安全插件）。 |
+| `turboism.plugins.set_enabled` | 在运行时切换非核心、非自身插件的启用状态（`EXTERNAL_SIDE_EFFECT`，需 Bearer 且只读模式禁止）。 |
 | `turboism.ow.hit_areas` | 在 OWViewer 中列出、检查、创建、重命名、重绑与删除绑定到模型 Drawable ID 的原生 HitArea 条目。 |
 | `turboism.ow.motions` | 在 OWViewer 中管理、导入（经文件授权）、分组、配置淡入淡出/循环/音频设置、删除与预览 `.motion3.json` 动作及 UserData 事件。 |
 | `turboism.ow.user_data` | 在 OWViewer 中列出已加载的 `.userdata3.json` 条目、经授权导入或卸载 UserData。 |
@@ -413,6 +419,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/runtime-diagnostics` | 最近的、有界且已净化的 MCP 运行时结果。 |
 | `turboism://host/editor-commands` | 当前可用的受支持 Editor 命令和类型化请求架构。 |
 | `turboism://external-app/status` | Cubism 5.1.00+ 外部应用程序 WebSocket 服务器实时状态、活动会话与已授权客户端摘要（令牌已脱敏）。 |
+| `turboism://plugins/catalog` | 已安装插件目录实时快照（路径脱敏，由 `PluginLifecycleEvent` 事件驱动推送更新）。 |
+| `turboism://plugins/dev-contract` | 机器可读的宿主插件开发契约（SDK/宿主版本、权限 ID、服务类型与热重载前置条件）。 |
 | `turboism://guides/modeling-reference` | 内置 Live2D Cubism 建模层级、命名规范、五官/头体绑定、物理模拟与 MCP 执行指南（`text/markdown`）。 |
 | `turboism://guides/advanced-rigging-reference` | 内置 Live2D 进阶绑定指南，涵盖变形器规划、反转蒙版、头部精修、胸部与衣物物理、胶水辅助、面部微动与验证（`text/markdown`）。 |
 | `turboism://guides/face-head-refinement-reference` | 内置面部与头部精修指南，涵盖原画图层栈、下巴线反转蒙版、姿态阴影交接、鼻梁对齐、四角纠偏、闭眼检查、高密度口型网格与眼部件镜像（`text/markdown`）。 |
@@ -453,7 +461,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 227 个类型化工具工作流。 |
+| `mcp.tools` | 发布 233 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -486,6 +494,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.process.run` | `application` | 允许类型化的外部应用程序设置命令。 |
 | `turboism.mcp.connection.publish` | `application` | 通过进程内运行时交换，将当前回环端点发布给已获权限批准的自动化插件。 |
 | `turboism.action.register` | `application` | 注册打开本地 MCP 连接窗口的操作。 |
+| `turboism.plugin.lifecycle.observe` | `application` | 订阅 `PluginLifecycleEvent`，在无轮询的情况下推送 `turboism://plugins/catalog` 的 `notifications/resources/updated` 更新通知。 |
+| `turboism.plugin.catalog.read` | `application` | 读取已安装插件目录、插件详细元数据与机器可读的宿主插件开发契约（不暴露宿主路径）。 |
+| `turboism.plugin.package.inspect` | `application` | 通过用户授权文件句柄执行零执行离线 JAR/ZIP 插件包预检。 |
+| `turboism.plugin.dev.reload` | `application` | 通过用户授权文件句柄对非核心、非自身开发插件执行受控热重载与启停切换。 |
 | `turboism.config.plugin.read` | `application` | 读取 MCP 服务器偏好设置。 |
 | `turboism.config.plugin.write` | `application` | 保存 MCP 服务器偏好设置变更。 |
 | `turboism.ui.settings.contribute` | `application` | 向插件设置添加 MCP 服务器控制项。 |

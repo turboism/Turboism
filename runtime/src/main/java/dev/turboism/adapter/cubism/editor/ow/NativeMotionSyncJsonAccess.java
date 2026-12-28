@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import java.io.File;
 import java.io.IOException;
@@ -64,8 +64,8 @@ public final class NativeMotionSyncJsonAccess {
             final Class<?> codecClass = loadHostClass(profile.jsonCodecClass(), hostLoader);
             final Object singleton = readStaticField(codecClass, profile.jsonCodecSingletonField());
             final Method formatMethod =
-                    ReflectAccess.publicMethod(codecClass, profile.jsonCodecFormatMethod(), List.class);
-            final Object formatted = formatMethod.invoke(singleton, nativeSources);
+                    HostHandleBinder.publicMethod(codecClass, profile.jsonCodecFormatMethod(), List.class);
+            final Object formatted = HostHandleBinder.invokeMethod(formatMethod, singleton, nativeSources);
             return validateFormattedMotionSyncJson(formatted);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Failed to format standalone .motionsync3.json via host codec.", failure);
@@ -156,15 +156,16 @@ public final class NativeMotionSyncJsonAccess {
                 final Class<?> loggerHolderClass = loadHostClass(profile.jsonParseLoggerHolderClass(), hostLoader);
                 final Object loggerHolder = readStaticField(loggerHolderClass, profile.jsonParseLoggerHolderField());
                 final Method loggerGetter =
-                        ReflectAccess.publicMethod(loggerHolderClass, profile.jsonParseLoggerGetter());
-                final Object logger = loggerGetter.invoke(loggerHolder);
-                final Method parseMethod = ReflectAccess.publicMethod(
+                        HostHandleBinder.publicMethod(loggerHolderClass, profile.jsonParseLoggerGetter());
+                final Object logger = HostHandleBinder.invokeMethod(loggerGetter, loggerHolder);
+                final Method parseMethod = HostHandleBinder.publicMethod(
                         codecClass, profile.jsonCodecParseMethod(), File.class, loggerType, boolean.class);
-                rawResult = parseMethod.invoke(singleton, jsonFile.toFile(), logger, Boolean.FALSE);
+                rawResult =
+                        HostHandleBinder.invokeMethod(parseMethod, singleton, jsonFile.toFile(), logger, Boolean.FALSE);
             } else {
-                final Method parseMethod = ReflectAccess.publicMethod(
+                final Method parseMethod = HostHandleBinder.publicMethod(
                         codecClass, profile.jsonCodecParseMethod(), File.class, boolean.class);
-                rawResult = parseMethod.invoke(singleton, jsonFile.toFile(), Boolean.FALSE);
+                rawResult = HostHandleBinder.invokeMethod(parseMethod, singleton, jsonFile.toFile(), Boolean.FALSE);
             }
             if (!(rawResult instanceof List<?> parsed)) {
                 throw new IllegalArgumentException(
@@ -203,7 +204,7 @@ public final class NativeMotionSyncJsonAccess {
 
     private static Object readStaticField(final Class<?> owner, final String fieldName)
             throws ReflectiveOperationException {
-        final Field field = ReflectAccess.declaredField(owner, fieldName);
+        final Field field = HostHandleBinder.declaredField(owner, fieldName);
         field.setAccessible(true);
         return field.get(null);
     }

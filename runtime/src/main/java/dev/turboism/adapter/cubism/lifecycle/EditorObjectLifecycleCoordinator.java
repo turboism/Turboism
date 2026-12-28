@@ -11,6 +11,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
     private final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
     private final EditorClipboardLifecycleCoordinator clipboardEvents = new EditorClipboardLifecycleCoordinator();
     private final ExportLifecycleCoordinator exportLifecycle = new ExportLifecycleCoordinator();
+    private final OwViewerLifecycleEvents owViewerEvents = new OwViewerLifecycleEvents();
 
     /** Creates a new {@code EditorObjectLifecycleCoordinator} instance. */
     public EditorObjectLifecycleCoordinator() {
@@ -75,6 +76,11 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return exportLifecycle;
     }
 
+    /** @return the shared publisher for this editor session's OW viewer lifecycle. */
+    public OwViewerLifecycleEvents owViewerEvents() {
+        return owViewerEvents;
+    }
+
     /**
      * Attaches the session event broker to every migrated editor-object family.
      *
@@ -88,6 +94,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         historyEvents.attachEventBroker(value);
         clipboardEvents.attachEventBroker(value);
         exportLifecycle.attachEventBroker(value);
+        owViewerEvents.attachEventBroker(value);
     }
 
     @Override

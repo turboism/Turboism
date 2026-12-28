@@ -31,6 +31,7 @@ import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -248,6 +249,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT);
         }
+        if (subscriptionType == OwViewerLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_OW_VIEWER_INTERCEPT);
+        }
         if (subscriptionType == MirrorRelationLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT);
         }
@@ -308,7 +312,8 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, AnimationResourceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationParameterBookmarkLifecycleEvent.class)
                 || covers(subscriptionType, ShapeCopyPasteLifecycleEvent.class)
-                || covers(subscriptionType, ParameterStructureLifecycleEvent.class)) {
+                || covers(subscriptionType, ParameterStructureLifecycleEvent.class)
+                || covers(subscriptionType, OwViewerLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         if (subscriptionType.isAssignableFrom(SelectionChangedEvent.class)) {

@@ -1,5 +1,6 @@
 package dev.turboism.ui.toolbar;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -250,15 +251,13 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             if (app == null) {
                 return false;
             }
-            final Object pack = dev.turboism.core.reflect.MethodHandleCache.method(
-                            app.getClass(), APP_COMPLETE_PACK_METHOD)
-                    .invoke(app);
+            final Object pack = HostHandleBinder.invokeMethod(
+                    dev.turboism.core.reflect.MethodHandleCache.method(app.getClass(), APP_COMPLETE_PACK_METHOD), app);
             if (pack == null) {
                 return false;
             }
-            final Object documents = dev.turboism.core.reflect.MethodHandleCache.method(
-                            pack.getClass(), PACK_ALL_DOCS_METHOD)
-                    .invoke(pack);
+            final Object documents = HostHandleBinder.invokeMethod(
+                    dev.turboism.core.reflect.MethodHandleCache.method(pack.getClass(), PACK_ALL_DOCS_METHOD), pack);
             return documents instanceof java.util.List<?> list && !list.isEmpty();
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // Preserve dock state when document-list reflection is unavailable in non-Cubism hosts.

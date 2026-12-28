@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -497,35 +496,38 @@ final class TemporaryDeformHostBindings {
     static Object invokePublic(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = ReflectAccess.publicMethod(target.getClass(), methodName, paramTypes);
+        final Method method =
+                dev.turboism.core.reflect.HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes);
         return invokeMethod(method, target, args);
     }
 
     static Object invokePublicStatic(
             final Class<?> type, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = ReflectAccess.publicMethod(type, methodName, paramTypes);
+        final Method method = dev.turboism.core.reflect.HostHandleBinder.publicMethod(type, methodName, paramTypes);
         return invokeMethod(method, null, args);
     }
 
     static Object invokeDeclared(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = ReflectAccess.declaredMethod(target.getClass(), methodName, paramTypes);
+        final Method method = dev.turboism.core.reflect.HostHandleBinder.declaredMethodMember(
+                target.getClass(), methodName, paramTypes);
         return invokeMethod(method, target, args);
     }
 
     static Object invokeDeclaredStatic(
             final Class<?> type, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = ReflectAccess.declaredMethod(type, methodName, paramTypes);
+        final Method method =
+                dev.turboism.core.reflect.HostHandleBinder.declaredMethodMember(type, methodName, paramTypes);
         return invokeMethod(method, null, args);
     }
 
     static Object invokeMethod(final Method method, final Object target, final Object... args)
             throws ReflectiveOperationException {
         try {
-            return method.invoke(target, args);
+            return dev.turboism.core.reflect.HostHandleBinder.invokeMethod(method, target, args);
         } catch (InvocationTargetException wrapped) {
             throw wrapThrowable(wrapped.getCause() != null ? wrapped.getCause() : wrapped);
         }
@@ -533,16 +535,16 @@ final class TemporaryDeformHostBindings {
 
     static Object constructPublic(final Class<?> type, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Constructor<?> ctor = ReflectAccess.publicConstructor(type, paramTypes);
+        final Constructor<?> ctor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(type, paramTypes);
         try {
-            return ctor.newInstance(args);
+            return dev.turboism.core.reflect.HostHandleBinder.newInstance(ctor, args);
         } catch (InvocationTargetException wrapped) {
             throw wrapThrowable(wrapped.getCause() != null ? wrapped.getCause() : wrapped);
         }
     }
 
     static Object readFieldUp(final Object target, final String fieldName) throws ReflectiveOperationException {
-        final Field field = ReflectAccess.findField(target.getClass(), fieldName);
+        final Field field = dev.turboism.core.reflect.HostHandleBinder.findField(target.getClass(), fieldName);
         if (field == null) {
             throw new NoSuchFieldException(target.getClass().getName() + "." + fieldName);
         }
@@ -551,13 +553,13 @@ final class TemporaryDeformHostBindings {
 
     static void writeDeclaredField(final Object target, final String fieldName, final Object value)
             throws ReflectiveOperationException {
-        final Field field = ReflectAccess.declaredField(target.getClass(), fieldName);
+        final Field field = dev.turboism.core.reflect.HostHandleBinder.declaredField(target.getClass(), fieldName);
         field.set(target, value);
     }
 
     static Object readStaticFieldReflect(final Class<?> type, final String fieldName)
             throws ReflectiveOperationException {
-        final Field field = ReflectAccess.findField(type, fieldName);
+        final Field field = dev.turboism.core.reflect.HostHandleBinder.findField(type, fieldName);
         if (field == null) {
             throw new NoSuchFieldException(type.getName() + "." + fieldName);
         }
@@ -565,17 +567,17 @@ final class TemporaryDeformHostBindings {
     }
 
     static Method findDeclaredZeroArgByReturnTypeName(final Class<?> type, final String returnTypeName) {
-        for (final Method method : ReflectAccess.declaredMethods(type)) {
+        for (final Method method : dev.turboism.core.reflect.HostHandleBinder.declaredMethods(type)) {
             if (method.getParameterCount() == 0
                     && returnTypeName.equals(method.getReturnType().getName())) {
-                return ReflectAccess.open(method);
+                return dev.turboism.core.reflect.HostHandleBinder.open(method);
             }
         }
         return null;
     }
 
     static Method findPublicMethodByNameAndArity(final Class<?> type, final String name, final int arity) {
-        for (final Method method : ReflectAccess.publicMethods(type)) {
+        for (final Method method : dev.turboism.core.reflect.HostHandleBinder.publicMethods(type)) {
             if (method.getName().equals(name) && method.getParameterCount() == arity) {
                 return method;
             }

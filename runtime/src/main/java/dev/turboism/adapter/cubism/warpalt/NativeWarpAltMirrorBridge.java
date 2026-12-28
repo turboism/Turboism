@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.warpalt;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -702,14 +702,14 @@ public final class NativeWarpAltMirrorBridge {
     private static Object invoke(
             final Object target, final String name, final Class<?>[] parameterTypes, final Object... args)
             throws ReflectiveOperationException {
-        Method method = ReflectAccess.publicMethod(target.getClass(), name, parameterTypes);
+        Method method = HostHandleBinder.publicMethod(target.getClass(), name, parameterTypes);
         try {
-            return method.invoke(target, args);
+            return HostHandleBinder.invokeMethod(method, target, args);
         } catch (IllegalAccessException accessFailure) {
             // Host event/action classes are package-private; the method itself is
             // public but the declaring class is not accessible without override.
-            ReflectAccess.open(method);
-            return method.invoke(target, args);
+            HostHandleBinder.open(method);
+            return HostHandleBinder.invokeMethod(method, target, args);
         }
     }
 

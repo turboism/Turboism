@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.reflect.Field;
@@ -90,10 +92,10 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         png = field(resourceClass, "imageFileBuf");
         resourceType = field(resourceClass, "type");
         defaultType = field(resourceClass, "DEFAULT_COLOR_TYPE");
-        pixels = ReflectAccess.publicMethod(imageClass, "getIntBuffer");
-        width = ReflectAccess.publicMethod(imageClass, "getWidth");
-        height = ReflectAccess.publicMethod(imageClass, "getHeight");
-        imageType = ReflectAccess.publicMethod(imageClass, "getType");
+        pixels = HostHandleBinder.publicMethod(imageClass, hostSymbol("writableImage.getIntBuffer"));
+        width = HostHandleBinder.publicMethod(imageClass, hostSymbol("cImage.getWidth"));
+        height = HostHandleBinder.publicMethod(imageClass, hostSymbol("cImage.getHeight"));
+        imageType = HostHandleBinder.publicMethod(imageClass, hostSymbol("writableImage.getType"));
     }
 
     /**
@@ -131,11 +133,13 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
                     || currentImage.getClass() != imageClass
                     || (archiveImage != null && archiveImage != currentImage)) return null;
             final Object format = defaultType.get(null);
-            if (format == null || resourceType.get(resource) != format || imageType.invoke(currentImage) != format)
-                return null;
+            if (format == null
+                    || resourceType.get(resource) != format
+                    || HostHandleBinder.invokeMethod(imageType, currentImage) != format) return null;
             final byte[] encoded = (byte[]) png.get(resource);
-            final int[] argb = (int[]) pixels.invoke(currentImage);
-            final int w = (int) width.invoke(currentImage), h = (int) height.invoke(currentImage);
+            final int[] argb = (int[]) HostHandleBinder.invokeMethod(pixels, currentImage);
+            final int w = (int) HostHandleBinder.invokeMethod(width, currentImage),
+                    h = (int) HostHandleBinder.invokeMethod(height, currentImage);
             if (archiveImage == null) {
                 decoded.increment();
                 cache.remember(resource, currentImage, encoded, w, h, argb);
@@ -201,7 +205,7 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
     }
 
     private static Field field(final Class<?> owner, final String name) throws ReflectiveOperationException {
-        final Field field = ReflectAccess.declaredField(owner, name);
+        final Field field = HostHandleBinder.declaredField(owner, name);
         if (!field.trySetAccessible()) throw new IllegalAccessException("image archive field unavailable: " + name);
         return field;
     }

@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -212,7 +215,7 @@ public final class NativeFormLookupBridge {
         final MethodHandle owner, forms, extended, guid;
 
         private static Class<?> host(String name, ClassLoader loader, Path artifact) throws Exception {
-            Class<?> type = Class.forName(name, false, loader);
+            Class<?> type = HostClassCache.load(loader, name, false);
             if (type.getClassLoader() != loader
                     || !Path.of(type.getProtectionDomain()
                                     .getCodeSource()
@@ -242,13 +245,15 @@ public final class NativeFormLookupBridge {
             formType = host("com.live2d.cubism.doc.model.ACForm", loader, artifact);
             guidType = host("com.live2d.type.CFormGuid", loader, artifact);
             var lookup = MethodHandles.publicLookup();
-            owner = lookup.unreflect(ReflectAccess.publicMethod(extension, "getOwner"))
+            owner = lookup.unreflect(HostHandleBinder.publicMethod(extension, hostSymbol("extension.getOwner")))
                     .asType(MethodType.methodType(Object.class, Object.class));
-            forms = lookup.unreflect(ReflectAccess.publicMethod(sourceType, "getKeyforms"))
+            forms = lookup.unreflect(
+                            HostHandleBinder.publicMethod(sourceType, hostSymbol("controllableSource.getKeyforms")))
                     .asType(MethodType.methodType(List.class, Object.class));
-            extended = lookup.unreflect(ReflectAccess.publicMethod(extension, "getNormalExtendedKeyforms"))
+            extended = lookup.unreflect(HostHandleBinder.publicMethod(
+                            extension, hostSymbol("extendedInterpolation.getNormalExtendedKeyforms")))
                     .asType(MethodType.methodType(List.class, Object.class));
-            guid = lookup.unreflect(ReflectAccess.publicMethod(formType, "getGuid"))
+            guid = lookup.unreflect(HostHandleBinder.publicMethod(formType, hostSymbol("form.getGuid")))
                     .asType(MethodType.methodType(Object.class, Object.class));
         }
     }

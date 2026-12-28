@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.Dialog;
@@ -39,7 +41,7 @@ public final class TextureAtlasLoading {
     private static final String COUNT = "loading.count";
     private static final String LOG_COMPONENT = "texture-atlas-loading";
     private static final String DISPLAY_FAILURE = "Could not display texture atlas loading progress";
-    private static final String SET_PREVIEW_METHOD = "setPreviewImg$cubism";
+    private static final String SET_PREVIEW_METHOD = hostSymbol("atlasEditLayer.setPreviewImgCubism");
     private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
     private static final int VERTICAL_PADDING = 18;
     private static final int HORIZONTAL_PADDING = 24;
@@ -57,7 +59,7 @@ public final class TextureAtlasLoading {
             ReflectCaches.perClass(layerClass -> {
                 try {
                     final Class<?> writableClass = layerClass.getClassLoader().loadClass(WRITABLE_IMAGE_CLASS);
-                    final Method setter = ReflectAccess.publicMethod(layerClass, SET_PREVIEW_METHOD, writableClass);
+                    final Method setter = HostHandleBinder.publicMethod(layerClass, SET_PREVIEW_METHOD, writableClass);
                     return Optional.of(MethodHandles.lookup().unreflect(setter).asType(SET_PREVIEW_TYPE));
                 } catch (ReflectiveOperationException
                         | LinkageError

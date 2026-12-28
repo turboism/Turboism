@@ -1,7 +1,7 @@
 package dev.turboism.ui.appearance.control;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
-import dev.turboism.core.reflect.ReflectHandles;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.Objects;
@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@link NativeBridgeReflection#invoke(Object, String)}, {@link #declaredZeroArg} keeps the declared
  * exact-class scope the deformer-tree row source used, {@link #staticOneArg} keeps the verified static
  * panel accessor, {@link #intArg} keeps the single-{@code int} tree call, and {@link #fieldReader}
- * keeps the null-tolerant field read of {@link dev.turboism.core.reflect.ReflectAccess#readField}.</p>
+ * keeps the null-tolerant field read of {@link dev.turboism.core.reflect.HostHandleBinder#readField}.</p>
  *
  * <p>Entries live on the host {@link Class} through {@link ClassValue}, so a host loader that goes
  * away takes its entries with it: no timers, no polling threads and no manual eviction. Misses are
@@ -164,35 +164,35 @@ final class NativeBridgeMemberCache {
         private Optional<MethodHandle> zeroArg(final String name) {
             return zeroArgMembers.computeIfAbsent(name, member -> {
                 COLD_RESOLUTIONS.incrementAndGet();
-                return adapted(ReflectHandles.optionalMethod(owner, member), RECEIVER_CALL);
+                return adapted(HostHandleBinder.optionalMethod(owner, member), RECEIVER_CALL);
             });
         }
 
         private Optional<MethodHandle> declaredZeroArg(final String name) {
             return declaredZeroArgMembers.computeIfAbsent(name, member -> {
                 COLD_RESOLUTIONS.incrementAndGet();
-                return adapted(ReflectHandles.optionalDeclaredMethod(owner, member), RECEIVER_CALL);
+                return adapted(HostHandleBinder.optionalDeclaredMethod(owner, member), RECEIVER_CALL);
             });
         }
 
         private Optional<MethodHandle> staticOneArg(final String name) {
             return staticOneArgMembers.computeIfAbsent(name, member -> {
                 COLD_RESOLUTIONS.incrementAndGet();
-                return adapted(ReflectHandles.optionalMethod(owner, member, owner), RECEIVER_CALL);
+                return adapted(HostHandleBinder.optionalMethod(owner, member, owner), RECEIVER_CALL);
             });
         }
 
         private Optional<MethodHandle> intArg(final String name) {
             return intArgMembers.computeIfAbsent(name, member -> {
                 COLD_RESOLUTIONS.incrementAndGet();
-                return adapted(ReflectHandles.optionalMethod(owner, member, int.class), INT_CALL);
+                return adapted(HostHandleBinder.optionalMethod(owner, member, int.class), INT_CALL);
             });
         }
 
         private Optional<MethodHandle> fieldReader(final String name) {
             return fieldReaders.computeIfAbsent(name, field -> {
                 COLD_RESOLUTIONS.incrementAndGet();
-                return adapted(ReflectHandles.optionalDeclaredFieldGetterUp(owner, field), RECEIVER_CALL);
+                return adapted(HostHandleBinder.optionalDeclaredFieldGetterUp(owner, field), RECEIVER_CALL);
             });
         }
     }

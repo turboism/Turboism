@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.DeferredGlFrameState;
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -132,7 +133,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
                 accessors(loader),
                 DeferredGlErrorReporter.resolveContextHandle(loader),
                 DeferredGlErrorAccessors.resolve(loader));
-        supportedGlType = Class.forName("jogamp.opengl.gl4.GL4bcImpl", false, loader);
+        supportedGlType = HostClassCache.load(loader, "jogamp.opengl.gl4.GL4bcImpl", false);
     }
 
     private UniformLocationHookBridge(MethodHandle[] accessors) {

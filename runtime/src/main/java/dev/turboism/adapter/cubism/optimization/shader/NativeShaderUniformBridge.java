@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
-import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -1268,7 +1268,7 @@ public final class NativeShaderUniformBridge {
     private static MethodHandle unreflectHandle(
             final Class<?> type, final String name, final MethodType exactType, final Class<?>... args) {
         try {
-            return ReflectHandles.method(type, name, args).asType(exactType);
+            return HostHandleBinder.method(type, name, args).asType(exactType);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(failure);
         }

@@ -19,6 +19,7 @@ import dev.turboism.pluginmanagement.lifecycle.PluginBatchLifecycleCoordinator;
 import dev.turboism.pluginmanagement.lifecycle.PluginMetadataProjection;
 import dev.turboism.pluginmanagement.lifecycle.RestrictedModeLifecycleCoordinator;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.update.UpdateFileSupport;
 import java.io.IOException;
@@ -343,6 +344,383 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
      */
     public PluginMarketService marketService() {
         return marketService;
+    }
+
+    /** Protected MCP bridge plugin ID that cannot be hot-reloaded or disabled remotely. */
+    public static final String MCP_PLUGIN_ID = "dev.turboism.plugin.mcp";
+
+    /**
+     * Returns whether the given target plugin is protected from remote dev reload or enablement changes.
+     *
+     * @param targetPluginId candidate target plugin id
+     * @param callerPluginId authenticated calling plugin id
+     * @return {@code true} if the target is protected
+     */
+    public static boolean isProtectedDevPlugin(final String targetPluginId, final String callerPluginId) {
+        if (targetPluginId == null) {
+            return false;
+        }
+        return MCP_PLUGIN_ID.equals(targetPluginId)
+                || (callerPluginId != null && callerPluginId.equals(targetPluginId));
+    }
+
+    /**
+     * Offline inspection outcome for a candidate Python plugin ZIP archive.
+     *
+     * @param valid whether the archive passed offline validation
+     * @param code machine-readable status or error code
+     * @param message diagnostic summary message
+     * @param descriptor validated descriptor when {@code valid} is {@code true}, otherwise {@code null}
+     * @param requiresPython optional Python interpreter constraint declared by the archive
+     */
+    public record PythonZipInspection(
+            boolean valid, String code, String message, PluginDescriptor descriptor, Optional<String> requiresPython) {}
+
+    /**
+     * Returns the configured hot-reload port, or {@code null} when hot reload is unavailable.
+     *
+     * @return hot-reload port or {@code null}
+     */
+    public PluginHotReloadPort hotReloadPort() {
+        return hotReloadCoordinator;
+    }
+
+    /**
+     * Returns the runtime kind ({@code "python"} or {@code "java"}) for an installed plugin.
+     *
+     * @param pluginId installed plugin identifier
+     * @return {@code "python"} if installed as a Python plugin directory, otherwise {@code "java"}
+     */
+    public String runtimeKindFor(final String pluginId) {
+        return installedArchive(pluginId)
+                .map(path -> PythonPluginZipInstaller.isPythonPluginDirectory(path) ? "python" : "java")
+                .orElse("java");
+    }
+
+    /**
+     * Performs zero-execution offline inspection of a candidate Python plugin ZIP archive.
+     *
+     * @param zipPath path to the candidate ZIP archive
+     * @return offline inspection result
+     */
+    public PythonZipInspection inspectPythonZip(final Path zipPath) {
+        final PythonPluginZipInstaller.InspectionResult result = PythonPluginZipInstaller.inspectZip(zipPath);
+        final PythonPluginZipInstaller.ValidatedPythonZip validated = result.value();
+        return new PythonZipInspection(
+                result.valid(),
+                result.code(),
+                result.message(),
+                validated != null ? validated.descriptor() : null,
+                validated != null ? validated.requiresPython() : Optional.empty());
+    }
+
+    /**
+     * Enables or disables a plugin on behalf of a protected dev-reload caller.
+     *
+     * @param pluginId target plugin identifier
+     * @param enabled desired enabled state
+     * @param protectedCallerId calling plugin identifier protected against self-modification
+     * @return structured dev-reload outcome
+     */
+    public dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome setEnabledForDev(
+            final String pluginId, final boolean enabled, final String protectedCallerId) {
+        if (CORE_PLUGIN_ID.equals(pluginId)) {
+            return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                    "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be modified.");
+        }
+        if (isProtectedDevPlugin(pluginId, protectedCallerId)) {
+            return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                    "PLUGIN_SELF_PROTECTED", "Protected bridge or calling plugin cannot be modified remotely.");
+        }
+        final OperationResult result = setEnabled(pluginId, enabled);
+        final java.util.OptionalLong generation = hotReloadCoordinator == null
+                ? java.util.OptionalLong.empty()
+                : hotReloadCoordinator.activeGeneration(pluginId);
+        final Optional<String> version = plugins().stream()
+                .filter(info -> info.id().equals(pluginId))
+                .map(PluginInfo::version)
+                .findFirst();
+        return new dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome(
+                result.accepted(), result.code(), false, generation, Optional.of(pluginId), version, result.message());
+    }
+
+    /**
+     * Validates and immediately hot-reloads a local JAR or Python ZIP package without falling back to restart staging.
+     *
+     * @param packagePath local package archive path
+     * @param protectedCallerId calling plugin identifier protected against self-modification
+     * @return structured dev-reload outcome
+     */
+    public dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome hotReloadLocalPackage(
+            final Path packagePath, final String protectedCallerId) {
+        if (!isSupportedLocalPackagePath(packagePath)
+                || !Files.isRegularFile(packagePath, LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(packagePath)) {
+            return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                    "PLUGIN_UNSUPPORTED_PACKAGE_FORMAT", "Only regular .jar and .zip plugin packages are supported.");
+        }
+        if (PythonPluginZipInstaller.isZipFile(packagePath)) {
+            return hotReloadPythonZip(packagePath, protectedCallerId);
+        }
+        return hotReloadJavaJar(packagePath, protectedCallerId);
+    }
+
+    private dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome hotReloadJavaJar(
+            final Path jarPath, final String protectedCallerId) {
+        synchronized (PluginUpdateGate.rootLock(home)) {
+            synchronized (mutationLock) {
+                if (pending.recoveryRequired()) {
+                    return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                            "PLUGIN_PENDING_RECOVERY_REQUIRED",
+                            "Plugin changes are blocked until the pending operations journal is recovered.");
+                }
+                final PluginHotReloadPort coordinator = this.hotReloadCoordinator;
+                if (coordinator == null) {
+                    return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                            "HOT_RELOAD_UNAVAILABLE", "Hot reload is not available in this runtime.");
+                }
+                final Path stagingRoot = home.resolve("state/runtime/plugin-management");
+                final Path packagesDir = stagingRoot.resolve("packages");
+                final LocalPluginJarPreparer.Preparation prep =
+                        new LocalPluginJarPreparer().prepare(jarPath, packagesDir);
+                if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
+                    return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                            rejected.code(), "Plugin package was rejected during validation.");
+                }
+                final PreparedPluginJar prepared = ((LocalPluginJarPreparer.Prepared) prep).value();
+                final String pluginId = prepared.descriptor().id();
+                final String version = prepared.descriptor().version();
+                try {
+                    if (CORE_PLUGIN_ID.equals(pluginId)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be hot-reloaded.");
+                    }
+                    if (isProtectedDevPlugin(pluginId, protectedCallerId)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "PLUGIN_SELF_PROTECTED",
+                                "Protected bridge or calling plugin cannot be hot-reloaded remotely.");
+                    }
+                    final VersionRange apiRange;
+                    try {
+                        apiRange = VersionRange.parse(prepared.descriptor().turboismApi());
+                    } catch (IllegalArgumentException invalid) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "PLUGIN_META_BAD_VERSION_RANGE", "Plugin declares an invalid Turboism API range.");
+                    }
+                    if (!apiRange.contains(FrameworkBuildInfo.current().apiVersion())) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "TURBOISM_API_INCOMPATIBLE",
+                                "Plugin requires Turboism API "
+                                        + prepared.descriptor().turboismApi());
+                    }
+                    final LocalDependencyCheck depCheck =
+                            LocalDependencyCheck.evaluate(prepared.descriptor(), plugins());
+                    if (!depCheck.satisfied()) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                depCheck.rejection().code(),
+                                depCheck.rejection().message());
+                    }
+                    if (depCheck.requiresRestartForDependency()
+                            || hasPendingOperation(pluginId)
+                            || !pending.canHotApply(pluginId, false)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "PLUGIN_PENDING_CONFLICT",
+                                "Plugin or dependency has pending operations requiring restart.");
+                    }
+                    if (!prepared.descriptor().hotReload() || !coordinator.isHotReloadSafe(prepared.stagedJar())) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "HOT_RELOAD_UNSAFE", "Plugin package is not admitted for hot reload.");
+                    }
+                    InstalledPluginResolver.ResolvedInstallation resolved;
+                    try {
+                        resolved = InstalledPluginResolver.resolve(confinedFiles, pluginsDirectory, pluginId);
+                    } catch (IOException | RuntimeException resolutionFailure) {
+                        resolved = null;
+                    }
+                    if (resolved == null || resolved.hasOtherArtifactType(false)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "HOT_RELOAD_ARTIFACT_CONFLICT", "Installed artifact layout prevents safe hot reload.");
+                    }
+                    final Path canonicalTarget = pluginsDirectory.resolve(pluginId + ".jar");
+                    final Optional<Path> existingJar = resolved.singleTargetFor(false);
+                    final Path targetPath = existingJar.orElse(canonicalTarget);
+                    final boolean targetExists = existingJar.isPresent();
+                    Files.createDirectories(pluginsDirectory);
+                    final PluginHotReloadPort.HotReloadResult hotResult;
+                    if (targetExists && coordinator.isLoaded(pluginId)) {
+                        hotResult = coordinator.hotReplace(pluginId, prepared.stagedJar(), targetPath);
+                    } else if (targetExists) {
+                        UpdateFileSupport.copyAtomic(prepared.stagedJar(), targetPath);
+                        hotResult = coordinator.hotLoad(targetPath);
+                    } else {
+                        UpdateFileSupport.copyAtomic(prepared.stagedJar(), targetPath);
+                        hotResult = coordinator.hotLoad(targetPath);
+                        if (!hotResult.succeeded()) {
+                            Files.deleteIfExists(targetPath);
+                        }
+                    }
+                    installedSummaryCache.clear();
+                    return toDevReloadOutcome(coordinator, pluginId, version, hotResult);
+                } catch (IOException | RuntimeException failure) {
+                    return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                            "HOT_RELOAD_FAILED", "Hot reload failed safely without applying replacement.");
+                } finally {
+                    pending.discardIfUnreferenced(prepared.stagedJar());
+                }
+            }
+        }
+    }
+
+    private dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome hotReloadPythonZip(
+            final Path zipPath, final String protectedCallerId) {
+        synchronized (PluginUpdateGate.rootLock(home)) {
+            synchronized (mutationLock) {
+                if (pending.recoveryRequired()) {
+                    return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                            "PLUGIN_PENDING_RECOVERY_REQUIRED",
+                            "Plugin changes are blocked until the pending operations journal is recovered.");
+                }
+                final PluginHotReloadPort coordinator = this.hotReloadCoordinator;
+                if (coordinator == null) {
+                    return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                            "HOT_RELOAD_UNAVAILABLE", "Hot reload is not available in this runtime.");
+                }
+                final Path stagingRoot = home.resolve("state/runtime/plugin-management");
+                final Path packagesDir = stagingRoot.resolve("packages");
+                final PythonPluginZipInstaller.PreparationResult prep =
+                        PythonPluginZipInstaller.prepareZip(zipPath, packagesDir, home);
+                if (!prep.accepted() || prep.prepared() == null) {
+                    return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                            prep.code(), "Python plugin package was rejected during validation.");
+                }
+                final PreparedPluginJar prepared = prep.prepared();
+                final String pluginId = prepared.descriptor().id();
+                final String version = prepared.descriptor().version();
+                Path extractTempDir = null;
+                try {
+                    if (CORE_PLUGIN_ID.equals(pluginId)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be hot-reloaded.");
+                    }
+                    if (isProtectedDevPlugin(pluginId, protectedCallerId)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "PLUGIN_SELF_PROTECTED",
+                                "Protected bridge or calling plugin cannot be hot-reloaded remotely.");
+                    }
+                    if (!VersionRange.parse(prepared.descriptor().turboismApi())
+                            .contains(FrameworkBuildInfo.current().apiVersion())) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "TURBOISM_API_INCOMPATIBLE",
+                                "Plugin requires Turboism API "
+                                        + prepared.descriptor().turboismApi());
+                    }
+                    final LocalDependencyCheck depCheck =
+                            LocalDependencyCheck.evaluate(prepared.descriptor(), plugins());
+                    if (!depCheck.satisfied()) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                depCheck.rejection().code(),
+                                depCheck.rejection().message());
+                    }
+                    if (depCheck.requiresRestartForDependency()
+                            || hasPendingOperation(pluginId)
+                            || !pending.canHotApply(pluginId, true)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "PLUGIN_PENDING_CONFLICT",
+                                "Plugin or dependency has pending operations requiring restart.");
+                    }
+                    if (!prepared.descriptor().hotReload()) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "HOT_RELOAD_UNSAFE", "Plugin package is not admitted for hot reload.");
+                    }
+                    InstalledPluginResolver.ResolvedInstallation resolved;
+                    try {
+                        resolved = InstalledPluginResolver.resolve(confinedFiles, pluginsDirectory, pluginId);
+                    } catch (IOException | RuntimeException resolutionFailure) {
+                        resolved = null;
+                    }
+                    if (resolved == null || resolved.hasOtherArtifactType(true)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "HOT_RELOAD_ARTIFACT_CONFLICT", "Installed artifact layout prevents safe hot reload.");
+                    }
+                    final Path canonicalDir =
+                            pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId));
+                    final Optional<Path> existingPythonDir = resolved.singleTargetFor(true);
+                    final Path targetDir = existingPythonDir.orElse(canonicalDir);
+                    final boolean targetExists = existingPythonDir.isPresent();
+                    Files.createDirectories(stagingRoot);
+                    extractTempDir = Files.createTempDirectory(stagingRoot, ".py-hot-extract-");
+                    final Path candidateRoot =
+                            PythonPluginZipInstaller.extractToDirectory(prepared.stagedJar(), extractTempDir);
+                    if (!coordinator.isHotReloadSafe(candidateRoot)) {
+                        return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                                "HOT_RELOAD_UNSAFE", "Python plugin package is not admitted for hot reload.");
+                    }
+                    Files.createDirectories(pluginsDirectory);
+                    final PluginHotReloadPort.HotReloadResult hotResult;
+                    if (targetExists && coordinator.isLoaded(pluginId)) {
+                        hotResult = coordinator.hotReplace(pluginId, candidateRoot, targetDir);
+                    } else if (targetExists) {
+                        UpdateFileSupport.replaceDirectoryAtomic(candidateRoot, targetDir);
+                        hotResult = coordinator.hotLoad(targetDir);
+                    } else {
+                        UpdateFileSupport.replaceDirectoryAtomic(candidateRoot, targetDir);
+                        hotResult = coordinator.hotLoad(targetDir);
+                        if (!hotResult.succeeded()) {
+                            UpdateFileSupport.deleteDirectoryTree(targetDir);
+                        }
+                    }
+                    installedSummaryCache.clear();
+                    return toDevReloadOutcome(coordinator, pluginId, version, hotResult);
+                } catch (IOException | RuntimeException failure) {
+                    return dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome.rejected(
+                            "HOT_RELOAD_FAILED", "Python plugin hot reload failed safely.");
+                } finally {
+                    if (extractTempDir != null) {
+                        try {
+                            UpdateFileSupport.deleteDirectoryTree(extractTempDir);
+                        } catch (IOException ignored) {
+                            // Best-effort cleanup of temporary extraction directory.
+                        }
+                    }
+                    pending.discardIfUnreferenced(prepared.stagedJar());
+                }
+            }
+        }
+    }
+
+    private static dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome toDevReloadOutcome(
+            final PluginHotReloadPort coordinator,
+            final String pluginId,
+            final String version,
+            final PluginHotReloadPort.HotReloadResult hotResult) {
+        final java.util.OptionalLong generation = coordinator.activeGeneration(pluginId);
+        if (hotResult.succeeded()) {
+            return new dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome(
+                    true,
+                    "PLUGIN_HOT_APPLIED",
+                    false,
+                    generation,
+                    Optional.of(pluginId),
+                    Optional.of(version),
+                    "Plugin " + pluginId + " (" + version + ") was hot-reloaded immediately.");
+        }
+        if (hotResult.rolledBack()) {
+            return new dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome(
+                    false,
+                    "PLUGIN_HOT_UPDATE_ROLLED_BACK",
+                    true,
+                    generation,
+                    Optional.of(pluginId),
+                    Optional.of(version),
+                    "Plugin " + pluginId + " (" + version + ") failed to start; previous generation restored.");
+        }
+        final String safeMessage = "ROLLBACK_FAILED".equals(hotResult.code())
+                ? "Hot reload and automatic rollback failed; manual recovery may be required."
+                : (hotResult.message() != null && !hotResult.message().isBlank()
+                        ? hotResult.message()
+                        : "Hot reload was rejected (" + hotResult.code() + ").");
+        return new dev.turboism.sdk.runtime.PluginDevReloadService.HotReloadOutcome(
+                false, hotResult.code(), false, generation, Optional.of(pluginId), Optional.of(version), safeMessage);
     }
 
     /**

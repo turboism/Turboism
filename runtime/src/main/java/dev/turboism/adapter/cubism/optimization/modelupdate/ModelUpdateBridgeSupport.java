@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -180,7 +181,7 @@ public final class ModelUpdateBridgeSupport {
         final Map<D, MethodHandle> handles = new HashMap<>();
         for (final D dep : dependencies) {
             final String descriptor = descriptorOf.apply(dep);
-            final Class<?> owner = Class.forName(HostHandles.toBinaryName(ownerOf.apply(dep)), false, loader);
+            final Class<?> owner = HostClassCache.load(loader, HostHandles.toBinaryName(ownerOf.apply(dep)), false);
             final Method method = findVerifiedMethod(owner, nameOf.apply(dep), descriptor, loader);
             handles.put(dep, HostHandles.virtual(method, invokedType(descriptor, loader)));
         }

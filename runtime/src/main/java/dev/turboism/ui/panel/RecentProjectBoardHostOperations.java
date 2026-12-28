@@ -1,7 +1,9 @@
 package dev.turboism.ui.panel;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -94,7 +96,7 @@ public final class RecentProjectBoardHostOperations {
         }
         final Object pack;
         try {
-            pack = MethodHandleCache.method(app.getClass(), "getCompletePack").invoke(app);
+            pack = HostHandleBinder.invokeMethod(MethodHandleCache.method(app.getClass(), "getCompletePack"), app);
         } catch (ReflectiveOperationException failure) {
             return false;
         }
@@ -102,11 +104,11 @@ public final class RecentProjectBoardHostOperations {
             return false;
         }
         try {
-            final java.lang.reflect.Method action =
-                    ReflectAccess.publicMethod(pack.getClass(), "actionPerformed", String.class, Map.class);
+            final java.lang.reflect.Method action = HostHandleBinder.publicMethod(
+                    pack.getClass(), hostSymbol("appCtrl.actionPerformed"), String.class, Map.class);
             final Runnable dispatch = () -> {
                 try {
-                    action.invoke(pack, "CMD_NEW_ANIMATION", Map.of());
+                    HostHandleBinder.invokeMethod(action, pack, "CMD_NEW_ANIMATION", Map.of());
                 } catch (ReflectiveOperationException failure) {
                     throw new IllegalStateException("Cubism New Animation action failed", failure);
                 }

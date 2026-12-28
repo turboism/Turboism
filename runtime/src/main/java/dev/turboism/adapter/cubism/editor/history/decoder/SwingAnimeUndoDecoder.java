@@ -6,6 +6,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalHostId;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
@@ -87,7 +88,7 @@ final class SwingAnimeUndoDecoder {
         final Optional<Object> attr = readField(resolver, ATTR_TARGET, edit);
         final Optional<String> id = attr.flatMap(
                         a -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS, a))
-                .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+                .flatMap(v -> optionalHostId(resolver, v, MAX_ID_LENGTH));
         final Optional<String> name = attr.flatMap(
                         a -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_NAME_ALIAS, a))
                 .flatMap(v -> optionalText(v, MAX_ID_LENGTH));

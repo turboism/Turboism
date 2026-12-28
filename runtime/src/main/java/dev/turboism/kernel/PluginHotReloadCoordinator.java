@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.jar.JarFile;
 
@@ -514,6 +515,22 @@ public final class PluginHotReloadCoordinator implements PluginHotReloadPort {
     @Override
     public boolean isLoaded(final String pluginId) {
         return findLoaded(pluginId).isPresent();
+    }
+
+    /**
+     * Returns the monotonic generation number of the currently loaded plugin generation.
+     *
+     * @param pluginId unique plugin identifier
+     * @return active generation number, or empty if not currently loaded
+     */
+    @Override
+    public OptionalLong activeGeneration(final String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return OptionalLong.empty();
+        }
+        return findLoaded(pluginId)
+                .map(entry -> OptionalLong.of(entry.eventOwner().key().generation()))
+                .orElseGet(OptionalLong::empty);
     }
 
     /**

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.composite;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Color;
@@ -71,7 +72,7 @@ public final class CanvasCompositeElisionBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when the reviewed class is absent
      */
     public CanvasCompositeElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        glPanel = Class.forName(CanvasCompositeElisionTarget.GL_PANEL_OWNER.replace('/', '.'), false, loader);
+        glPanel = HostClassCache.load(loader, CanvasCompositeElisionTarget.GL_PANEL_OWNER.replace('/', '.'), false);
     }
 
     /** Occupies the consult/gate/stats slots; refuses to replace another installation. */

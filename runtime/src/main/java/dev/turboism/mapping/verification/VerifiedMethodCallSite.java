@@ -1,6 +1,5 @@
 package dev.turboism.mapping.verification;
 
-import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -551,7 +550,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
     }
 
     static Method freshDeclaredMethodCopy(final Method resolved) {
-        for (final Method candidate : ReflectAccess.declaredMethods(resolved.getDeclaringClass())) {
+        for (final Method candidate :
+                dev.turboism.core.reflect.HostHandleBinder.declaredMethods(resolved.getDeclaringClass())) {
             if (candidate.equals(resolved) && candidate.getReturnType().equals(resolved.getReturnType())) {
                 return candidate;
             }

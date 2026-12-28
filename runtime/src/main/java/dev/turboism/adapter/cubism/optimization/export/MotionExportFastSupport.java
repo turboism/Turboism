@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -572,7 +572,7 @@ public final class MotionExportFastSupport {
         static JsonicFallback create(final Class<?> jsonClass) {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Field proto = ReflectAccess.publicField(jsonClass, JSONIC_PROTOTYPE_FIELD);
+                final Field proto = HostHandleBinder.publicField(jsonClass, JSONIC_PROTOTYPE_FIELD);
                 final MethodHandle decode = lookup.findStatic(
                         jsonClass, JSONIC_DECODE_METHOD, MethodType.methodType(Object.class, String.class));
                 final MethodHandle encode = lookup.findStatic(

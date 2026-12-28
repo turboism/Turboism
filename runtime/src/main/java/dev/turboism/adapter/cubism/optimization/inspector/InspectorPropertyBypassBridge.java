@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -264,7 +263,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
         private static Target resolveTarget(final Class<?> setterType) throws ReflectiveOperationException {
             final MethodHandle direct = drawableGetter(setterType);
             if (direct != null) return new Target(List.of(direct));
-            for (final Field field : ReflectAccess.declaredFieldsUp(setterType)) {
+            for (final Field field : dev.turboism.core.reflect.HostHandleBinder.declaredFieldsUp(setterType)) {
                 if (Modifier.isStatic(field.getModifiers())) continue;
                 final MethodHandle inner = drawableGetter(field.getType());
                 if (inner == null) continue;

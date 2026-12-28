@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.optimization.readback;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.EventQueue;
@@ -708,8 +708,8 @@ public final class AsyncReadbackBridge {
 
         private static Methods resolveMethods(final Class<?> type) {
             try {
-                final Method bindBuffer = ReflectAccess.publicMethod(type, "glBindBuffer", int.class, int.class);
-                final Method readPixelsIntoClient = ReflectAccess.publicMethod(
+                final Method bindBuffer = HostHandleBinder.publicMethod(type, "glBindBuffer", int.class, int.class);
+                final Method readPixelsIntoClient = HostHandleBinder.publicMethod(
                         type,
                         "glReadPixels",
                         int.class,
@@ -719,7 +719,7 @@ public final class AsyncReadbackBridge {
                         int.class,
                         int.class,
                         Buffer.class);
-                final Method readPixelsIntoBuffer = ReflectAccess.publicMethod(
+                final Method readPixelsIntoBuffer = HostHandleBinder.publicMethod(
                         type,
                         "glReadPixels",
                         int.class,
@@ -729,17 +729,18 @@ public final class AsyncReadbackBridge {
                         int.class,
                         int.class,
                         long.class);
-                final Method mapBuffer = ReflectAccess.publicMethod(type, "glMapBuffer", int.class, int.class);
-                final Method unmapBuffer = ReflectAccess.publicMethod(type, "glUnmapBuffer", int.class);
+                final Method mapBuffer = HostHandleBinder.publicMethod(type, "glMapBuffer", int.class, int.class);
+                final Method unmapBuffer = HostHandleBinder.publicMethod(type, "glUnmapBuffer", int.class);
                 final Method genBuffers =
-                        ReflectAccess.publicMethod(type, "glGenBuffers", int.class, int[].class, int.class);
-                final Method bufferData = ReflectAccess.publicMethod(
+                        HostHandleBinder.publicMethod(type, "glGenBuffers", int.class, int[].class, int.class);
+                final Method bufferData = HostHandleBinder.publicMethod(
                         type, "glBufferData", int.class, long.class, Buffer.class, int.class);
                 final Method deleteBuffers =
-                        ReflectAccess.publicMethod(type, "glDeleteBuffers", int.class, int[].class, int.class);
+                        HostHandleBinder.publicMethod(type, "glDeleteBuffers", int.class, int[].class, int.class);
                 Method getIntegerv;
                 try {
-                    getIntegerv = ReflectAccess.publicMethod(type, "glGetIntegerv", int.class, int[].class, int.class);
+                    getIntegerv =
+                            HostHandleBinder.publicMethod(type, "glGetIntegerv", int.class, int[].class, int.class);
                 } catch (final NoSuchMethodException absent) {
                     getIntegerv = null;
                 }
@@ -760,7 +761,7 @@ public final class AsyncReadbackBridge {
 
         private static void call(final Method method, final Object receiver, final Object... arguments) {
             try {
-                method.invoke(receiver, arguments);
+                HostHandleBinder.invokeMethod(method, receiver, arguments);
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("readback GL call failed", failure);
             }
@@ -805,7 +806,7 @@ public final class AsyncReadbackBridge {
 
         static ByteBuffer mapBuffer(final Object gl, final int target) {
             try {
-                return (ByteBuffer) methods(gl).mapBuffer().invoke(gl, target, GL_READ_ONLY);
+                return (ByteBuffer) HostHandleBinder.invokeMethod(methods(gl).mapBuffer(), gl, target, GL_READ_ONLY);
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("readback map failed", failure);
             }

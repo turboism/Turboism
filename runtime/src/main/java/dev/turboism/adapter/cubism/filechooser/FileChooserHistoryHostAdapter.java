@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.filechooser;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -128,7 +128,7 @@ public final class FileChooserHistoryHostAdapter {
     private static Object readFieldDeep(final Object target, final String name) {
         try {
             final Field field = MethodHandleCache.declaredFieldUp(target.getClass(), name);
-            ReflectAccess.open(field);
+            HostHandleBinder.open(field);
             return field.get(target);
         } catch (NoSuchFieldException absent) {
             throw new IllegalStateException(
@@ -142,7 +142,7 @@ public final class FileChooserHistoryHostAdapter {
     private static void writeFieldDeep(final Object target, final String name, final Object value) {
         try {
             final Field field = MethodHandleCache.declaredFieldUp(target.getClass(), name);
-            ReflectAccess.open(field);
+            HostHandleBinder.open(field);
             field.set(target, value);
         } catch (NoSuchFieldException absent) {
             throw new IllegalStateException(
@@ -160,7 +160,7 @@ public final class FileChooserHistoryHostAdapter {
         }
         try {
             final Method method = MethodHandleCache.method(target.getClass(), name, types);
-            return method.invoke(target, argument);
+            return HostHandleBinder.invokeMethod(method, target, argument);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
                     "cannot invoke " + name + " on " + target.getClass().getName(), failure);
@@ -173,7 +173,7 @@ public final class FileChooserHistoryHostAdapter {
         }
         try {
             final Method method = MethodHandleCache.method(target.getClass(), name);
-            return method.invoke(target);
+            return HostHandleBinder.invokeMethod(method, target);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
                     "cannot invoke " + name + " on " + target.getClass().getName(), failure);

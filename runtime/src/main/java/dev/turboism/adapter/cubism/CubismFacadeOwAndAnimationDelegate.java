@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
@@ -72,7 +74,13 @@ final class CubismFacadeOwAndAnimationDelegate {
             public MotionSnapshot importMotion(final String groupName, final java.nio.file.Path sourceFile) {
                 facade.requireOwWrite(OW_MOTIONS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.importMotion(groupName, sourceFile);
-                return live.importMotion(groupName, sourceFile);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.IMPORT_OW_MOTION,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        groupName,
+                        "Import OW Motion",
+                        () -> live.importMotion(groupName, sourceFile));
             }
 
             @Override
@@ -83,28 +91,52 @@ final class CubismFacadeOwAndAnimationDelegate {
                 Objects.requireNonNull(sourceFile, "sourceFile");
                 if (!facade.source.isHostPresent()) return unavailable.importMotion(groupName, sourceFile);
                 final java.nio.file.Path resolved = facade.resolveOwReadSource(sourceFile);
-                return live.importMotion(groupName, resolved);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.IMPORT_OW_MOTION,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        groupName,
+                        "Import OW Motion",
+                        () -> live.importMotion(groupName, resolved));
             }
 
             @Override
             public MotionSnapshot assignGroup(final String motionId, final String targetGroupName) {
                 facade.requireOwWrite(OW_MOTIONS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.assignGroup(motionId, targetGroupName);
-                return live.assignGroup(motionId, targetGroupName);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.ASSIGN_OW_MOTION_GROUP,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Assign OW Motion Group",
+                        () -> live.assignGroup(motionId, targetGroupName));
             }
 
             @Override
             public MotionSnapshot updateMotionSettings(final MotionSettingsUpdateRequest request) {
                 facade.requireOwWrite(OW_MOTIONS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.updateMotionSettings(request);
-                return live.updateMotionSettings(request);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.UPDATE_OW_MOTION_SETTINGS,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        null,
+                        "Update OW Motion Settings",
+                        () -> live.updateMotionSettings(request));
             }
 
             @Override
             public MotionSnapshot bindAudio(final String motionId, final java.nio.file.Path audioFile) {
                 facade.requireOwWrite(OW_MOTIONS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.bindAudio(motionId, audioFile);
-                return live.bindAudio(motionId, audioFile);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.BIND_OW_MOTION_AUDIO,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Bind OW Motion Audio",
+                        () -> live.bindAudio(motionId, audioFile));
             }
 
             @Override
@@ -114,35 +146,65 @@ final class CubismFacadeOwAndAnimationDelegate {
                 Objects.requireNonNull(audioFile, "audioFile");
                 if (!facade.source.isHostPresent()) return unavailable.bindAudio(motionId, audioFile);
                 final java.nio.file.Path resolved = facade.resolveOwReadSource(audioFile);
-                return live.bindAudio(motionId, resolved);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.BIND_OW_MOTION_AUDIO,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Bind OW Motion Audio",
+                        () -> live.bindAudio(motionId, resolved));
             }
 
             @Override
             public MotionSnapshot clearAudio(final String motionId) {
                 facade.requireOwWrite(OW_MOTIONS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.clearAudio(motionId);
-                return live.clearAudio(motionId);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.CLEAR_OW_MOTION_AUDIO,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Clear OW Motion Audio",
+                        () -> live.clearAudio(motionId));
             }
 
             @Override
             public List<MotionSnapshot> deleteMotion(final String motionId) {
                 facade.requireOwWrite(OW_MOTIONS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.deleteMotion(motionId);
-                return live.deleteMotion(motionId);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.DELETE_OW_MOTION,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Delete OW Motion",
+                        () -> live.deleteMotion(motionId));
             }
 
             @Override
             public MotionPreviewState previewPlay(final String motionId) {
                 facade.requireOwWrite(OW_MOTIONS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.previewPlay(motionId);
-                return live.previewPlay(motionId);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.PLAY_OW_MOTION_PREVIEW,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        motionId,
+                        "Play OW Motion Preview",
+                        () -> live.previewPlay(motionId));
             }
 
             @Override
             public MotionPreviewState previewStop() {
                 facade.requireOwWrite(OW_MOTIONS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.previewStop();
-                return live.previewStop();
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.STOP_OW_MOTION_PREVIEW,
+                        CubismOperation.MANAGE_OW_MOTIONS,
+                        null,
+                        "Stop OW Motion Preview",
+                        live::previewStop);
             }
 
             @Override
@@ -183,7 +245,13 @@ final class CubismFacadeOwAndAnimationDelegate {
             public UserDataSnapshot importUserData(final java.nio.file.Path sourceFile) {
                 facade.requireOwWrite(OW_USER_DATA_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.importUserData(sourceFile);
-                return live.importUserData(sourceFile);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.IMPORT_OW_USER_DATA,
+                        CubismOperation.MANAGE_OW_USER_DATA,
+                        CubismFacadeAdapters.pathFileName(sourceFile),
+                        "Import OW User Data",
+                        () -> live.importUserData(sourceFile));
             }
 
             @Override
@@ -193,14 +261,26 @@ final class CubismFacadeOwAndAnimationDelegate {
                 Objects.requireNonNull(sourceFile, "sourceFile");
                 if (!facade.source.isHostPresent()) return unavailable.importUserData(sourceFile);
                 final java.nio.file.Path resolved = facade.resolveOwReadSource(sourceFile);
-                return live.importUserData(resolved);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.IMPORT_OW_USER_DATA,
+                        CubismOperation.MANAGE_OW_USER_DATA,
+                        CubismFacadeAdapters.pathFileName(resolved),
+                        "Import OW User Data",
+                        () -> live.importUserData(resolved));
             }
 
             @Override
             public UserDataSnapshot unloadUserData() {
                 facade.requireOwWrite(OW_USER_DATA_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.unloadUserData();
-                return live.unloadUserData();
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.UNLOAD_OW_USER_DATA,
+                        CubismOperation.MANAGE_OW_USER_DATA,
+                        null,
+                        "Unload OW User Data",
+                        live::unloadUserData);
             }
         };
     }
@@ -390,7 +470,13 @@ final class CubismFacadeOwAndAnimationDelegate {
             public PhysicsApplyResult applyPhysicsToModel(final float deltaTimeSeconds) {
                 facade.requireOwWrite(OW_MODEL_SETTINGS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.applyPhysicsToModel(deltaTimeSeconds);
-                return live.applyPhysicsToModel(deltaTimeSeconds);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.APPLY_OW_PHYSICS_TO_MODEL,
+                        CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                        "dt:" + deltaTimeSeconds,
+                        "Apply OW Physics To Model",
+                        () -> live.applyPhysicsToModel(deltaTimeSeconds));
             }
 
             @Override
@@ -404,7 +490,13 @@ final class CubismFacadeOwAndAnimationDelegate {
             public ModelSettingsSnapshot updateModelSettings(final ModelSettingsUpdateRequest request) {
                 facade.requireOwWrite(OW_MODEL_SETTINGS_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.updateModelSettings(request);
-                return live.updateModelSettings(request);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.UPDATE_OW_MODEL_SETTINGS,
+                        CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                        null,
+                        "Update OW Model Settings",
+                        () -> live.updateModelSettings(request));
             }
 
             @Override
@@ -422,12 +514,25 @@ final class CubismFacadeOwAndAnimationDelegate {
                     facade.requireFileRead(OW_MODEL_SETTINGS_WRITE);
                 }
                 if (!facade.source.isHostPresent()) return unavailable.updateTextureSettings(request);
+                final String subjectId = request.textureIndex() == null ? null : "texture:" + request.textureIndex();
                 if (request.replacementTexture() != null) {
                     final java.nio.file.Path resolved = facade.resolveOwReadSource(request.replacementTexture());
-                    return facade.editorBridgeServices.updateTextureSettingsResolved(
-                            live, request.mipmapEnabled(), request.textureIndex(), resolved);
+                    return CubismFacadeAdapters.runOwWrite(
+                            facade,
+                            Operation.UPDATE_OW_TEXTURE_SETTINGS,
+                            CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                            subjectId,
+                            "Update OW Texture Settings",
+                            () -> facade.editorBridgeServices.updateTextureSettingsResolved(
+                                    live, request.mipmapEnabled(), request.textureIndex(), resolved));
                 }
-                return live.updateTextureSettings(request);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.UPDATE_OW_TEXTURE_SETTINGS,
+                        CubismOperation.UPDATE_OW_MODEL_SETTINGS,
+                        subjectId,
+                        "Update OW Texture Settings",
+                        () -> live.updateTextureSettings(request));
             }
         };
     }
@@ -592,20 +697,32 @@ final class CubismFacadeOwAndAnimationDelegate {
             public ProjectStateSnapshot saveProject() {
                 facade.requireOwWrite(OW_PROJECT_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.saveProject();
-                return live.saveProject();
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.SAVE_OW_PROJECT,
+                        CubismOperation.UPDATE_OW_PROJECT,
+                        null,
+                        "Save OW Project",
+                        live::saveProject);
             }
 
             @Override
             public ProjectStateSnapshot saveProjectAs(final java.nio.file.Path targetFile) {
                 facade.requireOwWrite(OW_PROJECT_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return facade.runProgrammaticExport(
-                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
-                        null,
-                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
-                        OW_PROJECT_SAVE_AS,
-                        () -> live.saveProjectAs(targetFile),
-                        result -> result != null && result.projectLoaded());
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.SAVE_OW_PROJECT_AS,
+                        CubismOperation.UPDATE_OW_PROJECT,
+                        CubismFacadeAdapters.pathFileName(targetFile),
+                        "Save OW Project As",
+                        () -> facade.runProgrammaticExport(
+                                ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                                null,
+                                ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                                OW_PROJECT_SAVE_AS,
+                                () -> live.saveProjectAs(targetFile),
+                                result -> result != null && result.projectLoaded()));
             }
 
             @Override
@@ -615,20 +732,32 @@ final class CubismFacadeOwAndAnimationDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = facade.resolveOwWriteTarget(targetFile);
-                return facade.runProgrammaticExport(
-                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
-                        null,
-                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
-                        OW_PROJECT_SAVE_AS,
-                        () -> live.saveProjectAs(resolvedTarget),
-                        result -> result != null && result.projectLoaded());
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.SAVE_OW_PROJECT_AS,
+                        CubismOperation.UPDATE_OW_PROJECT,
+                        CubismFacadeAdapters.pathFileName(resolvedTarget),
+                        "Save OW Project As",
+                        () -> facade.runProgrammaticExport(
+                                ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                                null,
+                                ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                                OW_PROJECT_SAVE_AS,
+                                () -> live.saveProjectAs(resolvedTarget),
+                                result -> result != null && result.projectLoaded()));
             }
 
             @Override
             public ProjectStateSnapshot setDirty(final boolean dirty) {
                 facade.requireOwWrite(OW_PROJECT_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.setDirty(dirty);
-                return live.setDirty(dirty);
+                return CubismFacadeAdapters.runOwWrite(
+                        facade,
+                        Operation.SET_OW_PROJECT_DIRTY,
+                        CubismOperation.UPDATE_OW_PROJECT,
+                        "dirty:" + dirty,
+                        "Set OW Project Dirty",
+                        () -> live.setDirty(dirty));
             }
         };
     }

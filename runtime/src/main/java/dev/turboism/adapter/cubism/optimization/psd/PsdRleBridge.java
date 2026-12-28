@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -242,18 +243,18 @@ public final class PsdRleBridge {
             }
             try {
                 final Class<?> readerClass = psdReader.getClass();
-                final Field wrapperDataReader = ReflectAccess.declaredField(readerClass, READER_WRAPPER_FIELD);
+                final Field wrapperDataReader = HostHandleBinder.declaredField(readerClass, READER_WRAPPER_FIELD);
                 wrapperDataReader.setAccessible(true);
 
                 final Class<?> dataReaderClass = wrapperDataReader.getType();
-                final Field streamBytes = ReflectAccess.declaredField(dataReaderClass, STREAM_BYTES_FIELD);
+                final Field streamBytes = HostHandleBinder.declaredField(dataReaderClass, STREAM_BYTES_FIELD);
                 streamBytes.setAccessible(true);
-                final Field streamPos = ReflectAccess.declaredField(dataReaderClass, STREAM_POS_FIELD);
+                final Field streamPos = HostHandleBinder.declaredField(dataReaderClass, STREAM_POS_FIELD);
                 streamPos.setAccessible(true);
 
-                final Class<?> resultClass = Class.forName(RESULT_CLASS, false, loader);
+                final Class<?> resultClass = HostClassCache.load(loader, RESULT_CLASS, false);
                 final Constructor<?> resultCtor =
-                        ReflectAccess.publicConstructor(resultClass, int[].class, int[].class);
+                        HostHandleBinder.publicConstructor(resultClass, int[].class, int[].class);
                 final MethodHandle newResult = MethodHandles.publicLookup().unreflectConstructor(resultCtor);
 
                 final Handles created = new Handles(loader, wrapperDataReader, streamBytes, streamPos, newResult);

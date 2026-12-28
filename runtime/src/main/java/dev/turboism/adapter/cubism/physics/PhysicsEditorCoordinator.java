@@ -1,12 +1,14 @@
 package dev.turboism.adapter.cubism.physics;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterOverview;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterPanelSurface;
 import dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.sdk.cubism.ProjectContentKind;
@@ -73,7 +75,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     private static final String DIAGNOSTIC_COMPONENT = "physics-editor";
     private static final String TABLE_MODEL_PROPERTY = "model";
     private static final String SELECTION_MODEL_PROPERTY = "selectionModel";
-    private static final String GUID_UUID_GETTER = "getUuidString";
+    private static final String GUID_UUID_GETTER = hostSymbol("guid.getUuidString");
     private static final String SOURCES_GETTER = "getSources";
     private static final String ENABLE_GETTER = "getEnable";
     private static final String ENABLE_SETTER = "setEnable";
@@ -1853,7 +1855,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             return text;
         }
         // Prefer Guid.getUuidString() because Guid.toString() embeds a copy-mutable debug counter.
-        final Object uuid = ReflectAccess.tryInvokeZeroArg(value, GUID_UUID_GETTER);
+        final Object uuid = HostHandleBinder.tryInvokeZeroArg(value, GUID_UUID_GETTER);
         if (uuid instanceof String text && !text.isBlank()) {
             return text;
         }
@@ -2040,8 +2042,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     private static Object invoke(final Object target, final String name, final Object... arguments) throws Exception {
         final Method method = method(target.getClass(), name, arguments.length);
-        ReflectAccess.open(method);
-        return method.invoke(target, arguments);
+        HostHandleBinder.open(method);
+        return HostHandleBinder.invokeMethod(method, target, arguments);
     }
 
     private static Method method(final Class<?> type, final String name, final int parameterCount)
@@ -2052,7 +2054,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     /** Fail-closed field read: an absent or unopenable field stays a reflective failure. */
     private static Object field(final Object target, final String name) throws Exception {
-        final Field field = ReflectAccess.findField(target == null ? null : target.getClass(), name);
+        final Field field = HostHandleBinder.findField(target == null ? null : target.getClass(), name);
         if (field == null) throw new NoSuchFieldException(name);
         return field.get(target);
     }

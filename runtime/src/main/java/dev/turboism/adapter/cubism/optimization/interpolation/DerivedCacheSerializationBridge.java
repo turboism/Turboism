@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 
 /** Serializer-thread projection; never clears or replaces any live cache. */
@@ -36,7 +37,7 @@ public final class DerivedCacheSerializationBridge {
                     if (!NativeMeshInterpolationBridge.isAdmittedHostArtifact(path)) {
                         return java.util.Optional.empty();
                     }
-                    Class<?> list = Class.forName("com.live2d.type.CArrayList", false, owner.getClassLoader());
+                    Class<?> list = HostClassCache.load(owner.getClassLoader(), "com.live2d.type.CArrayList", false);
                     if (list.getClassLoader() != owner.getClassLoader()
                             || !java.nio.file.Path.of(list.getProtectionDomain()
                                             .getCodeSource()

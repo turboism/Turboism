@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -29,9 +30,9 @@ public record DeferredGlErrorAccessors(
      */
     public static DeferredGlErrorAccessors resolve(final ClassLoader loader) {
         try {
-            final Class<?> gl = Class.forName("com.jogamp.opengl.GL", false, loader);
-            final Class<?> logClass = Class.forName(OptimizationCommonHostNames.LOG_CLASS, false, loader);
-            final Class<?> exception = Class.forName("com.jogamp.opengl.GLException", false, loader);
+            final Class<?> gl = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
+            final Class<?> logClass = HostClassCache.load(loader, OptimizationCommonHostNames.LOG_CLASS, false);
+            final Class<?> exception = HostClassCache.load(loader, "com.jogamp.opengl.GLException", false);
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             return new DeferredGlErrorAccessors(
                     lookup.findVirtual(gl, "glGetError", MethodType.methodType(int.class))

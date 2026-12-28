@@ -2422,7 +2422,7 @@ def case_host_mapping_allows_descriptors_gc_anchors_and_display_strings(root: Pa
         '        a.merge("f.c", 1, Integer::sum);\n'
         "    }\n"
         "    Object descriptors(Class<?> cls, Object shape) {\n"
-        '        return HostHandles.getter(cls, "getCount", "I", shape);\n'
+        '        return HostHandles.getter(cls, hostSymbol("sample.count"), "I", shape);\n'
         "    }\n"
         "    public void visitFieldInsn(int op, String owner, String name, String desc) {\n"
         '        visitFieldInsn(180, "com/live2d/cubism/CEAppCtrl", "enabled", BOOL_DESC);\n'
@@ -2567,8 +2567,9 @@ def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_refle
         root,
         "runtime/src/main/java/dev/turboism/adapter/cubism/sample/CleanBridge.java",
         "package dev.turboism.adapter.cubism.sample;\n"
+        "import dev.turboism.core.reflect.HostClassCache;\n"
+        "import dev.turboism.core.reflect.HostHandleBinder;\n"
         "import dev.turboism.core.reflect.HostSlotRegistry;\n"
-        "import dev.turboism.core.reflect.ReflectAccess;\n"
         "import dev.turboism.core.reflect.ReflectCaches;\n"
         "import java.util.Map;\n"
         "import java.util.WeakHashMap;\n"
@@ -2579,7 +2580,8 @@ def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_refle
         "    private static final Map<ClassLoader, ThreadPoolExecutor> POOLS = new WeakHashMap<>();\n"
         "    private static final ReflectCaches.PerClassCache<String> CACHE = ReflectCaches.perClass(Class::getName);\n"
         "    void ok(Class<?> c) throws Exception {\n"
-        '        ReflectAccess.declaredField(c, "instance");\n'
+        '        HostHandleBinder.declaredField(c, "instance");\n'
+        '        HostClassCache.load(c.getClassLoader(), "java.lang.String", false);\n'
         '        HostSlotRegistry.put("k", "v");\n'
         "    }\n"
         "}\n",
@@ -2837,7 +2839,7 @@ def _extract_public_string_param_methods(java_source: str, strip_comments) -> di
 
 
 def case_core_reflect_public_signatures_synced_with_guardrail(_root: Path) -> None:
-    """Fail closed if ReflectAccess/ReflectHandles/HostClassCache add untracked String entries."""
+    """Fail closed if ReflectAccess/HostHandleBinder/HostClassCache add untracked String entries."""
     repo_root = CHECKER.parent.parent.parent
     spec = importlib.util.spec_from_file_location("check_code_quality_sig_sync", CHECKER)
     assert spec is not None and spec.loader is not None
@@ -2849,8 +2851,8 @@ def case_core_reflect_public_signatures_synced_with_guardrail(_root: Path) -> No
         (reflect_dir / "ReflectAccess.java").read_text(encoding="utf-8"),
         checker._strip_java_comments,
     )
-    handles_methods = _extract_public_string_param_methods(
-        (reflect_dir / "ReflectHandles.java").read_text(encoding="utf-8"),
+    binder_methods = _extract_public_string_param_methods(
+        (reflect_dir / "HostHandleBinder.java").read_text(encoding="utf-8"),
         checker._strip_java_comments,
     )
     cache_methods = _extract_public_string_param_methods(
@@ -2865,19 +2867,21 @@ def case_core_reflect_public_signatures_synced_with_guardrail(_root: Path) -> No
         f"extra={sorted(set(checker.HOST_REFLECT_ACCESS_MEMBER_METHODS) - expected_access)}"
     )
 
-    expected_handles = {name for name, idxs in handles_methods.items() if 1 in idxs}
-    tracked_handles = set(checker.HOST_REFLECT_HANDLES_MEMBER_METHODS) | set(
-        checker.HOST_REFLECT_HANDLES_CLASS_METHODS
+    expected_binder = {name for name, idxs in binder_methods.items() if 1 in idxs}
+    tracked_binder = (
+        set(checker.HOST_HANDLE_BINDER_MEMBER_METHODS)
+        | set(checker.HOST_REFLECT_HANDLES_CLASS_METHODS)
+        | set(checker.HOST_HANDLE_BINDER_DESCRIPTOR_METHODS)
     )
-    assert expected_handles == tracked_handles, (
-        f"ReflectHandles public String-arg1 methods drifted from check_code_quality.py: "
-        f"missing={sorted(expected_handles - tracked_handles)}, "
-        f"extra={sorted(tracked_handles - expected_handles)}"
+    assert expected_binder == tracked_binder, (
+        f"HostHandleBinder public String-arg1 methods drifted from check_code_quality.py: "
+        f"missing={sorted(expected_binder - tracked_binder)}, "
+        f"extra={sorted(tracked_binder - expected_binder)}"
     )
 
-    expected_cache = {name for name, idxs in cache_methods.items() if 0 in idxs}
+    expected_cache = {name for name, idxs in cache_methods.items() if 0 in idxs or 1 in idxs}
     assert expected_cache == set(checker.HOST_CLASS_CACHE_LOAD_METHODS), (
-        f"HostClassCache public String-arg0 methods drifted from check_code_quality.py: "
+        f"HostClassCache public String load methods drifted from check_code_quality.py: "
         f"missing={sorted(expected_cache - set(checker.HOST_CLASS_CACHE_LOAD_METHODS))}, "
         f"extra={sorted(set(checker.HOST_CLASS_CACHE_LOAD_METHODS) - expected_cache)}"
     )
@@ -2886,15 +2890,142 @@ def case_core_reflect_public_signatures_synced_with_guardrail(_root: Path) -> No
     for method_name in checker.HOST_REFLECT_ACCESS_MEMBER_METHODS:
         hits = checker._find_hardcoded_host_mappings(f'ReflectAccess.{method_name}(c, "a");')
         assert hits, f"ReflectAccess.{method_name} must catch hardcoded obfuscated member"
-    for method_name in checker.HOST_REFLECT_HANDLES_MEMBER_METHODS:
-        hits = checker._find_hardcoded_host_mappings(f'ReflectHandles.{method_name}(c, "a");')
-        assert hits, f"ReflectHandles.{method_name} must catch hardcoded obfuscated member"
+    for method_name in checker.HOST_HANDLE_BINDER_MEMBER_METHODS:
+        hits = checker._find_hardcoded_host_mappings(f'HostHandleBinder.{method_name}(c, "a");')
+        assert hits, f"HostHandleBinder.{method_name} must catch hardcoded obfuscated member"
     for method_name in checker.HOST_REFLECT_HANDLES_CLASS_METHODS:
-        hits = checker._find_hardcoded_host_mappings(f'ReflectHandles.{method_name}(c, "a.b");')
-        assert hits, f"ReflectHandles.{method_name} must catch hardcoded obfuscated class"
+        hits = checker._find_hardcoded_host_mappings(f'HostHandleBinder.{method_name}(c, "a.b");')
+        assert hits, f"HostHandleBinder.{method_name} must catch hardcoded obfuscated class"
     for method_name in checker.HOST_CLASS_CACHE_LOAD_METHODS:
         hits = checker._find_hardcoded_host_mappings(f'cache.{method_name}("a.b.c");')
         assert hits, f"HostClassCache.{method_name} must catch hardcoded obfuscated class"
+        static_hits = checker._find_hardcoded_host_mappings(
+            f'HostClassCache.{method_name}(cl, "a.b.c", false);'
+        )
+        assert static_hits, (
+            f"HostClassCache.{method_name}(cl, ...) must catch hardcoded obfuscated class"
+        )
+
+
+def case_host_mapping_rejects_long_host_members_and_kotlin_synthetics(root: Path) -> None:
+    """host-mapping-externalization rejects >=3-char host member literals and Kotlin $ synthetics."""
+    bad_samples = [
+        (
+            "runtime/src/main/java/dev/turboism/sample/LongHostMemberDirectBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.HostHandleBinder;\n"
+            "final class LongHostMemberDirectBad {\n"
+            '    Object m(Class<?> c) throws Exception { return HostHandleBinder.publicMethod(c, "getTextureAtlases"); }\n'
+            "}\n",
+            "hardcoded host reflection member 'getTextureAtlases'",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/LongHostMemberConstBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.HostHandleBinder;\n"
+            "final class LongHostMemberConstBad {\n"
+            '    private static final String M = "setSortingLayer";\n'
+            "    Object m(Class<?> c) { return HostHandleBinder.optionalPublicMethod(c, M); }\n"
+            "}\n",
+            "hardcoded host reflection member 'setSortingLayer' via constant M",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/KotlinSyntheticMemberBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.HostHandleBinder;\n"
+            "final class KotlinSyntheticMemberBad {\n"
+            '    Object m(Class<?> c) throws Exception { return HostHandleBinder.declaredMethodMember(c, "findSerializer$core"); }\n'
+            "}\n",
+            "hardcoded Kotlin synthetic host member 'findSerializer$core'",
+        ),
+    ]
+    for rel_path, content, expected in bad_samples:
+        write(root, rel_path, content)
+        res = run(root, "host-mapping-externalization")
+        assert res.returncode == 1, f"{rel_path} must fail, got:\n{res.stdout}"
+        assert expected in res.stdout, f"expected {expected!r} in:\n{res.stdout}"
+        (root / rel_path).unlink()
+
+    # Standard JDK/library members and hostSymbol(...) lookups must pass.
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/sample/LongHostMemberOk.java",
+        "package dev.turboism.sample;\n"
+        "import dev.turboism.core.reflect.HostHandleBinder;\n"
+        "final class LongHostMemberOk {\n"
+        "    Object ok(Class<?> c) throws Exception {\n"
+        '        HostHandleBinder.publicMethod(c, "getName");\n'
+        '        return HostHandleBinder.publicMethod(c, hostSymbol("textureManager.getTextureAtlases"));\n'
+        "    }\n"
+        "    static String hostSymbol(String k) { return k; }\n"
+        "}\n",
+    )
+    ok = run(root, "host-mapping-externalization")
+    assert ok.returncode == 0, (
+        f"standard library and hostSymbol lookups must pass, got:\n{ok.stdout}"
+    )
+
+
+def case_adapter_reflection_guardrail_rejects_legacy_facades_class_for_name_and_reflective_invoke(
+    root: Path,
+) -> None:
+    """adapter-reflection-guardrail blocks legacy facades, Class.forName, Method.invoke, and Constructor.newInstance."""
+    samples = [
+        (
+            "LegacyReflectAccessBad.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "import dev.turboism.core.reflect.ReflectAccess;\n"
+            "final class LegacyReflectAccessBad {\n"
+            '    Object m(Class<?> c) throws Exception { return ReflectAccess.publicMethod(c, "getName"); }\n'
+            "}\n",
+            "legacy reflection facade",
+        ),
+        (
+            "LegacyReflectHandlesBad.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "import dev.turboism.core.reflect.ReflectHandles;\n"
+            "final class LegacyReflectHandlesBad {\n"
+            '    Object m(Class<?> c) { return ReflectHandles.zeroArgMember(c, "getName"); }\n'
+            "}\n",
+            "legacy reflection facade",
+        ),
+        (
+            "RawClassForNameBad.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class RawClassForNameBad {\n"
+            '    Class<?> load(ClassLoader cl) throws Exception { return Class.forName("java.lang.String", false, cl); }\n'
+            "}\n",
+            "direct Class.forName(...)",
+        ),
+        (
+            "ReflectiveMethodInvokeBad.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "import java.lang.reflect.Method;\n"
+            "final class ReflectiveMethodInvokeBad {\n"
+            "    Object call(Method target, Object receiver) throws Exception { return target.invoke(receiver); }\n"
+            "}\n",
+            "direct Method.invoke(...)",
+        ),
+        (
+            "ReflectiveCtorNewInstanceBad.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "import java.lang.reflect.Constructor;\n"
+            "final class ReflectiveCtorNewInstanceBad {\n"
+            "    Object create(Constructor<?> ctor) throws Exception { return ctor.newInstance(); }\n"
+            "}\n",
+            "direct Constructor.newInstance(...)",
+        ),
+    ]
+    for filename, content, expected_snippet in samples:
+        rel_path = f"runtime/src/main/java/dev/turboism/adapter/cubism/sample/{filename}"
+        write(root, rel_path, content)
+        res = run(root, "adapter-reflection-guardrail")
+        assert res.returncode == 1, f"{filename} must be rejected, got:\n{res.stdout}"
+        assert expected_snippet in res.stdout, f"expected {expected_snippet!r} in:\n{res.stdout}"
+        assert "HostHandleBinder" in res.stdout or "HostClassCache" in res.stdout, (
+            f"expected HostHandleBinder/HostClassCache guidance in:\n{res.stdout}"
+        )
+        (root / rel_path).unlink()
 
 
 def case_protected_api_declarations(root: Path) -> None:
@@ -3304,10 +3435,12 @@ CASES = (
     case_host_mapping_allowlist_ceilings_and_stale_rejection,
     case_host_mapping_scans_nested_shared_plugin_sources,
     case_host_mapping_rejects_core_reflect_apis_and_externalized_version_branches,
+    case_host_mapping_rejects_long_host_members_and_kotlin_synthetics,
     case_adapter_reflection_guardrail_rejects_all_five_primitives,
     case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps,
     case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection,
     case_adapter_reflection_guardrail_scans_all_production_and_plugin_roots_except_core_reflect,
+    case_adapter_reflection_guardrail_rejects_legacy_facades_class_for_name_and_reflective_invoke,
     case_core_reflect_public_signatures_synced_with_guardrail,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
     case_shared_utils_rejects_unexempted_duplication,

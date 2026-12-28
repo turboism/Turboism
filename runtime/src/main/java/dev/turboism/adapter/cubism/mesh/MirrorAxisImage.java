@@ -2,7 +2,8 @@ package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
@@ -53,7 +54,7 @@ public final class MirrorAxisImage {
      * @throws java.lang.ReflectiveOperationException if an error occurs
      */
     public static Object sortingLayer(ClassLoader loader) throws ReflectiveOperationException {
-        return ReflectAccess.publicField(Class.forName(LAYER_ENUM_CLASS, false, loader), OVERLAY_LAYER_FIELD)
+        return HostHandleBinder.publicField(HostClassCache.load(loader, LAYER_ENUM_CLASS, false), OVERLAY_LAYER_FIELD)
                 .get(null);
     }
 
@@ -137,26 +138,27 @@ public final class MirrorAxisImage {
 
         private Host(ClassLoader loader) throws ReflectiveOperationException {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
-            Class<?> resourceClass = Class.forName("com.live2d.graphics.CImageResource", false, loader);
-            Constructor<?> rCtor = ReflectAccess.publicConstructor(resourceClass, BufferedImage.class, boolean.class);
-            ReflectAccess.open(rCtor);
+            Class<?> resourceClass = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
+            Constructor<?> rCtor =
+                    HostHandleBinder.publicConstructor(resourceClass, BufferedImage.class, boolean.class);
+            HostHandleBinder.open(rCtor);
             resourceCtor = lookup.unreflectConstructor(rCtor)
                     .asType(MethodType.methodType(Object.class, BufferedImage.class, boolean.class));
 
-            Class<?> affineClass = Class.forName("com.live2d.type.CAffine", false, loader);
-            Class<?> texture2DClass = Class.forName("com.live2d.graphics3d.texture.GTexture2D", false, loader);
+            Class<?> affineClass = HostClassCache.load(loader, "com.live2d.type.CAffine", false);
+            Class<?> texture2DClass = HostClassCache.load(loader, "com.live2d.graphics3d.texture.GTexture2D", false);
             Constructor<?> tCtor =
-                    ReflectAccess.publicConstructor(texture2DClass, resourceClass, affineClass, boolean.class);
-            ReflectAccess.open(tCtor);
+                    HostHandleBinder.publicConstructor(texture2DClass, resourceClass, affineClass, boolean.class);
+            HostHandleBinder.open(tCtor);
             textureCtor = lookup.unreflectConstructor(tCtor)
                     .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class));
 
-            Class<?> textureClass = Class.forName("com.live2d.graphics3d.texture.GTexture", false, loader);
+            Class<?> textureClass = HostClassCache.load(loader, "com.live2d.graphics3d.texture.GTexture", false);
             MethodHandle rawFilterMode = unreflect(lookup, textureClass, "getFilterMode");
             Class<?> filterModeClass = rawFilterMode.type().returnType();
             getFilterMode = rawFilterMode.asType(OBJECT_GETTER_TYPE);
-            Class<?> minFilterClass = Class.forName("com.live2d.graphics3d.texture.MinFilter", false, loader);
-            Class<?> magFilterClass = Class.forName("com.live2d.graphics3d.texture.MagFilter", false, loader);
+            Class<?> minFilterClass = HostClassCache.load(loader, "com.live2d.graphics3d.texture.MinFilter", false);
+            Class<?> magFilterClass = HostClassCache.load(loader, "com.live2d.graphics3d.texture.MagFilter", false);
             setMinFilter = unreflect(lookup, filterModeClass, "setMinFilter", minFilterClass)
                     .asType(MethodType.methodType(void.class, Object.class, Object.class));
             setMagFilter = unreflect(lookup, filterModeClass, "setMagFilter", magFilterClass)
@@ -164,22 +166,23 @@ public final class MirrorAxisImage {
             setPreload = unreflect(lookup, textureClass, "setPreload", boolean.class)
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class));
             reinitTexture = unreflect(lookup, textureClass, "reinitTexture").asType(VOID_OBJECT_TYPE);
-            minFilterLinear =
-                    ReflectAccess.publicField(minFilterClass, "LINEAR").get(null);
-            magFilterLinear =
-                    ReflectAccess.publicField(magFilterClass, "LINEAR").get(null);
+            minFilterLinear = HostHandleBinder.publicField(minFilterClass, hostSymbol("minFilter.linear"))
+                    .get(null);
+            magFilterLinear = HostHandleBinder.publicField(magFilterClass, hostSymbol("magFilter.linear"))
+                    .get(null);
 
-            Class<?> rectClass = Class.forName("com.live2d.graphics3d.type.GRectF", false, loader);
+            Class<?> rectClass = HostClassCache.load(loader, "com.live2d.graphics3d.type.GRectF", false);
             Constructor<?> rectC =
-                    ReflectAccess.publicConstructor(rectClass, float.class, float.class, float.class, float.class);
-            ReflectAccess.open(rectC);
+                    HostHandleBinder.publicConstructor(rectClass, float.class, float.class, float.class, float.class);
+            HostHandleBinder.open(rectC);
             rectCtor = lookup.unreflectConstructor(rectC)
                     .asType(MethodType.methodType(Object.class, float.class, float.class, float.class, float.class));
 
-            Class<?> imageEntityClass = Class.forName("com.live2d.graphics3d.geometry.GImageEntity", false, loader);
-            Constructor<?> ieCtor = ReflectAccess.publicConstructor(
+            Class<?> imageEntityClass =
+                    HostClassCache.load(loader, "com.live2d.graphics3d.geometry.GImageEntity", false);
+            Constructor<?> ieCtor = HostHandleBinder.publicConstructor(
                     imageEntityClass, String.class, textureClass, boolean.class, rectClass);
-            ReflectAccess.open(ieCtor);
+            HostHandleBinder.open(ieCtor);
             imageEntityCtor = lookup.unreflectConstructor(ieCtor)
                     .asType(MethodType.methodType(
                             Object.class, String.class, Object.class, boolean.class, Object.class));
@@ -187,13 +190,13 @@ public final class MirrorAxisImage {
             MethodHandle rawMeshRenderer = unreflect(lookup, imageEntityClass, "getMeshRenderer");
             Class<?> rendererClass = rawMeshRenderer.type().returnType();
             getMeshRenderer = rawMeshRenderer.asType(OBJECT_GETTER_TYPE);
-            Class<?> layerClass = Class.forName(LAYER_BASE_CLASS, false, loader);
+            Class<?> layerClass = HostClassCache.load(loader, LAYER_BASE_CLASS, false);
             setSortingLayer = unreflect(lookup, rendererClass, "setSortingLayer", layerClass)
                     .asType(MethodType.methodType(void.class, Object.class, Object.class));
             setOrderInLayer = unreflect(lookup, rendererClass, "setOrderInLayer", int.class)
                     .asType(MethodType.methodType(void.class, Object.class, int.class));
 
-            Class<?> entityClass = Class.forName("com.live2d.graphics3d.entity.GEntity", false, loader);
+            Class<?> entityClass = HostClassCache.load(loader, "com.live2d.graphics3d.entity.GEntity", false);
             MethodHandle rawTransform = unreflect(lookup, entityClass, "getTransform");
             Class<?> transformClass = rawTransform.type().returnType();
             getTransform = rawTransform.asType(OBJECT_GETTER_TYPE);
@@ -212,7 +215,8 @@ public final class MirrorAxisImage {
             setEnabled = unreflect(lookup, entityClass, "setEnabled", boolean.class)
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class));
 
-            Class<?> sceneGraphClass = Class.forName("com.live2d.graphics3d.sceneGraph.GSceneGraph", false, loader);
+            Class<?> sceneGraphClass =
+                    HostClassCache.load(loader, "com.live2d.graphics3d.sceneGraph.GSceneGraph", false);
             setVolatile = unreflect(lookup, sceneGraphClass, "setVolatile", entityClass)
                     .asType(MethodType.methodType(void.class, Object.class, Object.class));
         }
@@ -258,8 +262,8 @@ public final class MirrorAxisImage {
         private static MethodHandle unreflect(
                 MethodHandles.Lookup lookup, Class<?> owner, String name, Class<?>... params)
                 throws ReflectiveOperationException {
-            Method method = ReflectAccess.publicMethod(owner, name, params);
-            ReflectAccess.open(method);
+            Method method = HostHandleBinder.publicMethod(owner, name, params);
+            HostHandleBinder.open(method);
             return lookup.unreflect(method);
         }
     }

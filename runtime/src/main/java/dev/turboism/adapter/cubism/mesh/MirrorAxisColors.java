@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import java.awt.Color;
 import java.lang.reflect.Constructor;
@@ -71,7 +71,7 @@ public final class MirrorAxisColors {
 
     private static final ReflectCaches.PerClassCache<Constructor<?>> HOST_COLOR_CTOR = ReflectCaches.perClass(type -> {
         try {
-            return ReflectAccess.publicConstructor(type, int.class, int.class, int.class);
+            return HostHandleBinder.publicConstructor(type, int.class, int.class, int.class);
         } catch (NoSuchMethodException failure) {
             return null;
         }
@@ -98,7 +98,7 @@ public final class MirrorAxisColors {
             return template;
         }
         try {
-            return constructor.newInstance(red, green, blue);
+            return HostHandleBinder.newInstance(constructor, red, green, blue);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return template;
         }

@@ -1,5 +1,6 @@
 package dev.turboism.ui.resource;
 
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -85,7 +86,7 @@ public final class CubismNativeIconResolver implements AutoCloseable {
             final String ownerName =
                     resolver.verifiedSelector(anchorAlias).ownerInternalName().replace('/', '.');
             final ClassLoader loader = resolver.hostClassLoader();
-            final Class<?> owner = Class.forName(ownerName, false, loader);
+            final Class<?> owner = HostClassCache.load(loader, ownerName, false);
             if (owner.getClassLoader() != loader) return unverified();
             final var source = owner.getProtectionDomain().getCodeSource();
             if (source == null
