@@ -505,6 +505,7 @@ ASM_API_EXEMPT_CLASSES = frozenset(
         "dev/turboism/adapter/bytecode/AdapterBytecode",
         "dev/turboism/adapter/cubism/optimization/HostClassWriters",
         "dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",
+        "dev/turboism/adapter/cubism/optimization/VerbatimInstructionReplay",
     }
 )
 ASM_API_EXEMPT_PACKAGES = (
