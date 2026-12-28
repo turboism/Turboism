@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 from pathlib import Path
 import re
 import subprocess
@@ -15,6 +14,7 @@ from typing import Any
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_dev.hashing import sha256_file as sha256
 from turboism_dev.json_io import read_json, write_json
 from turboism_dev.paths import repo_root
 
@@ -49,14 +49,6 @@ UNREGISTERED_SCRIPT_CLASSIFICATIONS: dict[str, dict[str, str]] = {
 }
 
 _BASELINE_RE = re.compile(r"^Baseline: `[^`]+`;", re.M)
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def semver(code: str) -> str:

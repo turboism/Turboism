@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import difflib
-import hashlib
 import json
 import os
 import re
@@ -21,6 +20,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+from turboism_dev.hashing import sha256_file as _sha256
 from turboism_dev.versions import cubism_version_key
 
 FORMAT = "turboism.cubism-core.public-api"
@@ -535,16 +535,6 @@ def parse_javap_class(
         "declaration": declaration,
         "members": members,
     }
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while True:
-            chunk = stream.read(1024 * 1024)
-            if not chunk:
-                return digest.hexdigest()
-            digest.update(chunk)
 
 
 def _class_names_from_jar(jar_path: Path) -> list[str]:

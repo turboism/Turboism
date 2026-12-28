@@ -24,8 +24,15 @@ import os
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+import sys
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
 
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
+from turboism_dev.json_io import read_json as _read_json
+from turboism_dev.json_io import write_json as _write_json
 
 RELEASES = Path(SOURCE_RELATIVE)
 
@@ -52,7 +59,7 @@ def unique_object(pairs: list) -> dict:
 
 
 def read_json(path: Path) -> dict:
-    return json.loads(path.read_bytes(), object_pairs_hook=unique_object)
+    return _read_json(path, object_pairs_hook=unique_object)
 
 
 def signature(value) -> str:
@@ -61,8 +68,7 @@ def signature(value) -> str:
 
 
 def write_json(path: Path, value) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _write_json(path, value)
 
 
 def span_bounds(span: str, versions: list[str]) -> tuple[int, int]:

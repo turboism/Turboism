@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 import tempfile
@@ -11,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .contracts import ReleaseError
+from .contracts import ReleaseError, sha256_bytes
 
 
 CATALOG_URL = "https://plugin.turboism.dev/api/v2/catalog.json"
@@ -123,7 +122,7 @@ def verified_catalog(plugin_directory_repo: Path) -> dict[str, Any]:
             raise ReleaseError(
                 f"verified plugin catalog pair is not valid JSON: {failure}"
             ) from failure
-        catalog["catalogSha256"] = hashlib.sha256(catalog_bytes).hexdigest()
+        catalog["catalogSha256"] = sha256_bytes(catalog_bytes)
         catalog["keyId"] = signature.get("keyId")
         return catalog
 

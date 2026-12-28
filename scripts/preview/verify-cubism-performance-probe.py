@@ -23,6 +23,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hvq.common import read_json as _read_json  # noqa: E402
 import reviewed_host_artifacts  # noqa: E402
 
 CUBISM_VERSION = "5.3.02"
@@ -171,8 +172,7 @@ def fail(reason):
 
 def load_json(path, label):
     try:
-        with open(path, encoding="utf-8") as source:
-            return json.load(source)
+        return _read_json(path)
     except (OSError, ValueError) as error:
         fail(f"{label} {path} is not readable JSON: {error}")
 

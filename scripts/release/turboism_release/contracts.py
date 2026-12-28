@@ -2,13 +2,24 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[2])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.hashing import (
+    sha256_bytes as sha256_bytes,
+    sha256_file as sha256_file,
+    sha256_text as sha256_text,
+)
+from turboism_dev.json_io import read_json as read_json  # noqa: F401
 
 
 FORMATS = {
@@ -41,10 +52,6 @@ def canonical_bytes(value: Any) -> bytes:
         separators=(",", ":"),
         sort_keys=True,
     ).encode("utf-8")
-
-
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def plan_id(plan_without_id: dict[str, Any]) -> str:

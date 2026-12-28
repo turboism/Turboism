@@ -4,12 +4,18 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
+import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.hashing import sha256_bytes as sha256
 
 DESCRIPTOR = "META-INF/turboism/plugin.json"
 MANIFEST = "META-INF/turboism/package.json"
@@ -20,10 +26,6 @@ def canonical(value: object) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
         "utf-8"
     )
-
-
-def sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def timestamp() -> str:

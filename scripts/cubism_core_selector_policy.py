@@ -5,17 +5,18 @@ from __future__ import annotations
 
 import argparse
 import copy
-import hashlib
 import json
 import re
 import sys
 from pathlib import Path
 from typing import Any, Sequence
 
+from turboism_dev.hashing import sha256_text
+from turboism_dev.json_io import read_json as _read_json
 from turboism_dev.paths import repo_root
 from turboism_dev.versions import cubism_version_key
 
-from cubism_core_api import InventoryError, decode_json
+from cubism_core_api import DuplicateKeyError, InventoryError, _pairs_without_duplicates
 
 ROOT = repo_root()
 
@@ -44,7 +45,9 @@ def compact_json(document: Any) -> str:
 
 def load_json(path: Path) -> dict[str, Any]:
     try:
-        document = decode_json(path.read_text(encoding="utf-8"), str(path))
+        document = _read_json(path, object_pairs_hook=_pairs_without_duplicates)
+    except (json.JSONDecodeError, DuplicateKeyError) as exc:
+        raise InventoryError(f"{path}: invalid JSON: {exc}") from exc
     except OSError as exc:
         raise InventoryError(f"unable to read {path}: {exc}") from exc
     if not isinstance(document, dict):
@@ -269,25 +272,22 @@ def classify_selector_roster(
 
 
 def roster_sha256(roster: Sequence[dict[str, Any]]) -> str:
-    digest = hashlib.sha256()
-    for selector in roster:
-        digest.update(
-            (
-                "|".join(
-                    [
-                        selector["constant"],
-                        selector["alias"],
-                        selector["role"],
-                        ",".join(selector["profiles"]),
-                        selector["kind"],
-                        selector["runtime"],
-                        selector["descriptor"],
-                    ]
-                )
-                + "\n"
-            ).encode("utf-8")
+    lines = [
+        "|".join(
+            [
+                selector["constant"],
+                selector["alias"],
+                selector["role"],
+                ",".join(selector["profiles"]),
+                selector["kind"],
+                selector["runtime"],
+                selector["descriptor"],
+            ]
         )
-    return digest.hexdigest()
+        + "\n"
+        for selector in roster
+    ]
+    return sha256_text("".join(lines))
 
 
 def expected_summary(

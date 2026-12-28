@@ -78,7 +78,12 @@ class WrapperArgvTest(unittest.TestCase):
         cls.repo = Path(cls.temp.name)
         preview = cls.repo / "scripts/preview"
         preview.mkdir(parents=True)
-        for name in ("host-validation-env.sh", "host-validation-tasks.json"):
+        for name in (
+            "host-validation-env.sh",
+            "host-validation-tasks.json",
+            "run-host-validation-task.sh",
+            "host_validation_dispatch.py",
+        ):
             shutil.copy(PREVIEW / name, preview / name)
         for task in (*CONTRACT, *LEGACY_CONTRACT):
             shutil.copy(PREVIEW / f"run-{task}-host-validation.sh", preview)

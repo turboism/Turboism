@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import urllib.error
@@ -10,7 +9,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .contracts import ReleaseError, plan_id, validate_document
+from .contracts import ReleaseError, plan_id, read_json, sha256_text, validate_document
 from .versions import compare_versions
 
 
@@ -34,16 +33,26 @@ def read_json_source(source: str | None, label: str, *, required: bool) -> dict[
             )
             with urllib.request.urlopen(request, timeout=30) as response:
                 data = response.read(16 * 1024 * 1024 + 1)
+            if len(data) > 16 * 1024 * 1024:
+                raise ReleaseError(f"{label} observation exceeds 16 MiB")
+            try:
+                document = json.loads(data.decode("utf-8", errors="strict"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as failure:
+                raise ReleaseError(
+                    f"cannot parse {label} observation {source}: {failure}"
+                ) from failure
         else:
-            data = Path(source).read_bytes()
+            local_path = Path(source)
+            if local_path.stat().st_size > 16 * 1024 * 1024:
+                raise ReleaseError(f"{label} observation exceeds 16 MiB")
+            try:
+                document = read_json(local_path)
+            except (UnicodeDecodeError, json.JSONDecodeError) as failure:
+                raise ReleaseError(
+                    f"cannot parse {label} observation {source}: {failure}"
+                ) from failure
     except (OSError, urllib.error.URLError) as failure:
         raise ReleaseError(f"cannot read {label} observation {source}: {failure}") from failure
-    if len(data) > 16 * 1024 * 1024:
-        raise ReleaseError(f"{label} observation exceeds 16 MiB")
-    try:
-        document = json.loads(data.decode("utf-8", errors="strict"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as failure:
-        raise ReleaseError(f"cannot parse {label} observation {source}: {failure}") from failure
     if not isinstance(document, dict):
         raise ReleaseError(f"{label} observation must be a JSON object")
     return document
@@ -406,7 +415,7 @@ def _steps(
                 ("release.verify", ["website.verify"]),
             ]
         )
-    seed = hashlib.sha256(f"{version}:{channel}:{intent}".encode("utf-8")).hexdigest()
+    seed = sha256_text(f"{version}:{channel}:{intent}")
     return [
         {
             "id": step_id,

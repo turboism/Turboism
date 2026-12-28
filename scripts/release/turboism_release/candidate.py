@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
 import zipfile
 from pathlib import Path
 from typing import Any
 
-from .contracts import ReleaseError, canonical_bytes
+from .contracts import ReleaseError, canonical_bytes, sha256_bytes
+from .contracts import sha256_file as file_sha256
 from .versions import assert_version_binding, changelog_entry, framework_version, git_source
 
 
@@ -29,14 +29,6 @@ MEDIA_TYPES = {
     ".whl": "application/octet-stream",
     ".sha256": "text/plain",
 }
-
-
-def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def framework_artifacts(
@@ -117,7 +109,7 @@ def bundled_plugins(dist: Path, version: str) -> list[dict[str, str]]:
                     {
                         "id": plugin_id,
                         "version": plugin_version,
-                        "sha256": hashlib.sha256(data).hexdigest(),
+                        "sha256": sha256_bytes(data),
                     }
                 )
     except (OSError, zipfile.BadZipFile, KeyError, ValueError) as failure:
@@ -161,7 +153,7 @@ def plugin_candidates(repo_root: Path, market_dir: Path | None) -> dict[str, Any
             "jarSize": artifact.get("size"),
             "descriptorSha256": artifact.get("descriptorSha256"),
             "policy": artifact.get("policy"),
-            "policySha256": hashlib.sha256(canonical_bytes(artifact.get("policy"))).hexdigest(),
+            "policySha256": sha256_bytes(canonical_bytes(artifact.get("policy"))),
             "built": True,
         }
         if (

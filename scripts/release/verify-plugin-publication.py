@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import subprocess
@@ -22,6 +21,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from turboism_dev.hashing import sha256_bytes
 from turboism_release.contracts import ReleaseError, read_document
 
 CATALOG_URL = "https://plugin.turboism.dev/api/v2/catalog.json"
@@ -94,7 +94,7 @@ def verify_once(
     fingerprint = {
         "catalogVersion": str(catalog.get("catalogVersion")),
         "generation": generation(catalog),
-        "sha256": hashlib.sha256(catalog_bytes).hexdigest(),
+        "sha256": sha256_bytes(catalog_bytes),
         "keyId": signature.get("keyId"),
         "url": catalog_url,
     }
@@ -338,7 +338,7 @@ def verify_expected(catalog: dict[str, Any], expected: list[Any]) -> list[dict[s
                 f"catalog release {plugin_id}@{version} has an untrusted artifact URL"
             )
         data = download_artifact(url, jar_size)
-        if hashlib.sha256(data).hexdigest() != jar_hash:
+        if sha256_bytes(data) != jar_hash:
             raise ReleaseError(
                 f"downloaded catalog release {plugin_id}@{version} has the wrong SHA-256"
             )
@@ -354,7 +354,7 @@ def verify_expected(catalog: dict[str, Any], expected: list[Any]) -> list[dict[s
             raise ReleaseError(
                 f"cannot inspect downloaded plugin {plugin_id}@{version}: {failure}"
             ) from failure
-        if hashlib.sha256(descriptor).hexdigest() != descriptor_hash:
+        if sha256_bytes(descriptor) != descriptor_hash:
             raise ReleaseError(
                 f"downloaded plugin {plugin_id}@{version} has the wrong descriptor SHA-256"
             )

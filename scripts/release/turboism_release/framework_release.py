@@ -32,7 +32,7 @@ from pathlib import Path
 
 from .candidate import _load_script, developer_artifacts, framework_artifacts
 from .channels import require_version
-from .contracts import ReleaseError, canonical_bytes, read_document, write_document
+from .contracts import ReleaseError, canonical_bytes, read_document, sha256_bytes, write_document
 from .framework_client import ENDPOINT, KEYS_RESOURCE, CLIENT_RESOURCE, trusted_keyring
 from .framework_update import (
     MAX_ARCHIVE,
@@ -71,10 +71,6 @@ IDENTITY_FIELDS = ("version", "channel", "buildNumber", "sourceRevision")
 SUPPORTED_CHANNELS = ("stable", "beta", "nightly")
 KEY_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 PLUGIN_JAR = re.compile(r"plugins/[a-z0-9-]+\.jar\Z")
-
-
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def require(condition, message):
@@ -636,14 +632,14 @@ def verify(
             owned[name]["bytes"] == entry["bytes"] and owned[name]["sha256"] == entry["sha256"],
             f"build inventory disagrees with the signed manifest for {name}",
         )
-    payload_digest = hashlib.sha256(
+    payload_digest = sha256_bytes(
         canonical_bytes(
             [
                 {key: entry[key] for key in ("relativePath", "bytes", "sha256")}
                 for entry in sorted(manifest.values(), key=lambda item: item["relativePath"])
             ]
         )
-    ).hexdigest()
+    )
     with zipfile.ZipFile(archive) as archive_file:
         infos = archive_file.infolist()
         names = [info.filename for info in infos]

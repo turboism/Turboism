@@ -10,13 +10,13 @@ both the rules and roster digest are reviewed.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Sequence
 
+from turboism_dev.hashing import sha256_text
 from turboism_dev.json_io import read_json
 from turboism_dev.paths import repo_root
 from turboism_dev.versions import cubism_version_key
@@ -343,27 +343,24 @@ def classify_members(
 
 
 def roster_sha256(classified: Sequence[dict[str, Any]]) -> str:
-    digest = hashlib.sha256()
-    for member in classified:
-        digest.update(
-            (
-                "|".join(
-                    [
-                        member["owner"],
-                        member["kind"],
-                        member["name"],
-                        member["descriptor"],
-                        ",".join(member["versions"]),
-                        member["category"],
-                        member["exposure"],
-                        member["lifecycle"],
-                        member["rule"],
-                    ]
-                )
-                + "\n"
-            ).encode("utf-8")
+    lines = [
+        "|".join(
+            [
+                member["owner"],
+                member["kind"],
+                member["name"],
+                member["descriptor"],
+                ",".join(member["versions"]),
+                member["category"],
+                member["exposure"],
+                member["lifecycle"],
+                member["rule"],
+            ]
         )
-    return digest.hexdigest()
+        + "\n"
+        for member in classified
+    ]
+    return sha256_text("".join(lines))
 
 
 def expected_summary(

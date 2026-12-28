@@ -35,7 +35,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
@@ -59,6 +58,7 @@ from derive_mcp_version_matrix import (
 )
 from materialize_verification_records import materialize_family, read_json
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
+from turboism_dev.hashing import sha256_file_and_size as _sha256_and_size
 from turboism_dev.versions import cubism_version_key
 
 RELEASES_RELATIVE = Path(SOURCE_RELATIVE)
@@ -156,19 +156,6 @@ def resolve_cubism_ref_dir(root: Path, explicit: str | None = None) -> Path | No
     if local.is_dir():
         return local
     return None
-
-
-def _sha256_and_size(path: Path) -> tuple[str, int]:
-    digest = hashlib.sha256()
-    size = 0
-    with path.open("rb") as handle:
-        while True:
-            chunk = handle.read(1024 * 1024)
-            if not chunk:
-                break
-            digest.update(chunk)
-            size += len(chunk)
-    return digest.hexdigest(), size
 
 
 def _load_version_boundaries(root: Path) -> tuple[dict[str, set[str]], list[str]]:
