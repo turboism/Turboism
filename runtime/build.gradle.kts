@@ -587,6 +587,11 @@ val hostTableArtifactTest by
             ) {
                 include("*.json")
             },
+            rootProject.fileTree(
+                "runtime/src/test/resources/dev/turboism/mapping/bytecode-contract-shapes"
+            ) {
+                include("*.json")
+            },
             rootProject.fileTree("runtime/src/main/resources/dev/turboism/mapping/host-bindings") {
                 include("*.json")
             },
@@ -658,6 +663,11 @@ val reviewedCubismArtifactTest by
             },
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts"
+            ) {
+                include("*.json")
+            },
+            rootProject.fileTree(
+                "runtime/src/test/resources/dev/turboism/mapping/bytecode-contract-shapes"
             ) {
                 include("*.json")
             },

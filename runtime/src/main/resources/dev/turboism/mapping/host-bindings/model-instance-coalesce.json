@@ -4,16 +4,16 @@
   "supportedSince": "5.0.00",
   "classes": {
     "source": {
-      "default": "com/live2d/cubism/doc/model/CModelSource"
+      "default": "@cubism.doc.model.CModelSource"
     },
     "document": {
-      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+      "default": "@cubism.doc.modeling.CModelingDocument"
     },
     "editMode": {
-      "default": "com/live2d/cubism/doc/ACEditMode"
+      "default": "@cubism.doc.ACEditMode"
     },
     "undo": {
-      "default": "com/live2d/undo/GroupUndo"
+      "default": "@undo.GroupUndo"
     }
   },
   "bindings": {

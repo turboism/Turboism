@@ -27,6 +27,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
     private static final String PHYSICS_PRESET_RESET = "physics.presets.reset";
     private static final String PHYSICS_PRESET_APPLY = "physics.presets.apply";
     private static final String PHYSICS_SIMULATE = "physics.simulate";
+    private static final String PHYSICS_SIMULATE_TRANSIENT = "physics.simulate.transient";
     private static final String PHYSICS_OUTPUT_SCALE = "physics.output-scale";
     private static final String PHYSICS_JSON_IMPORT = "physics.json.import";
     private static final String PHYSICS_JSON_EXPORT = "physics.json.export";
@@ -436,6 +437,17 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                         PHYSICS_SIMULATE,
                         () -> live.simulate(request),
                         result -> result != null && result.available());
+            }
+
+            @Override
+            public TransientSimulationResult simulateTransient(final TransientSimulationRequest request) {
+                if (request != null && request.applyToLiveOutputs()) {
+                    requirePhysicsWrite(PHYSICS_SIMULATE_TRANSIENT);
+                } else {
+                    facade.requireModelRead(PHYSICS_SIMULATE_TRANSIENT);
+                }
+                if (!facade.source.isHostPresent()) return unavailable.simulateTransient(request);
+                return live.simulateTransient(request);
             }
 
             @Override

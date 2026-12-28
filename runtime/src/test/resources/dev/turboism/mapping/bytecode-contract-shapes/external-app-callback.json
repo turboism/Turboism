@@ -1,0 +1,10 @@
+{
+  "format": "turboism.bytecode.contract.shapes",
+  "schemaVersion": 1,
+  "contractId": "external-app-callback",
+  "methods": {
+    "setCallback": {
+      "expectedShape": [ "access:17", "var:25:0", "var:25:1", "field:181:Y29tL2xpdmUyZC9jdWJpc20vZG9jL3dlYlNvY2tldC9s:Zg==:TGtvdGxpbi9qdm0vZnVuY3Rpb25zL0Z1bmN0aW9uMDs=", "op:177" ]
+    }
+  }
+}

@@ -3531,6 +3531,96 @@
           "id": "cubism.mapping.editor_command_modeling.107"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflection.setting.option-setting",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_Reflection$ReflectionSetting",
+        "memberName": "getOptionSetting",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/util/ModelingUtil_Reflection$ReflectionSetting$OptionSetting;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.108"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflection.option-setting.set-skip-setup-culling",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_Reflection$ReflectionSetting$OptionSetting",
+        "memberName": "setSkipSetupCulling",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.109"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.reflection.option-setting.set-reflect-rot-deformer-position",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_Reflection$ReflectionSetting$OptionSetting",
+        "memberName": "setReflectRotDeformerPosition",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.110"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -3635,7 +3725,9 @@
         113,
         114,
         115,
-        116
+        116,
+        117,
+        118
       ]
     },
     {
@@ -3739,7 +3831,9 @@
         113,
         114,
         115,
-        116
+        116,
+        117,
+        118
       ]
     },
     {
@@ -3851,7 +3945,9 @@
         113,
         114,
         115,
-        116
+        116,
+        117,
+        118
       ]
     },
     {
@@ -3963,7 +4059,10 @@
         113,
         114,
         115,
-        116
+        116,
+        117,
+        118,
+        119
       ]
     }
   ],

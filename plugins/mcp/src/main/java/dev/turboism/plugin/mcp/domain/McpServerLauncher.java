@@ -336,7 +336,8 @@ public final class McpServerLauncher {
                 new McpEffectParameterGroupsDomain(execution, storedAuthoring::context);
         final McpMotionSyncDomain motionSync = new McpMotionSyncDomain(
                 checked.userFiles(), fileGrants, execution, storedAuthoring::context, checked.cubism()::motionSync);
-        final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
+        final McpValidationDomain validation =
+                new McpValidationDomain(checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpGeometryValidationDomain geometryValidation = new McpGeometryValidationDomain(
                 authoringSnapshots, execution, storedAuthoring::context, checked.cubism(), render);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
@@ -401,6 +402,8 @@ public final class McpServerLauncher {
                 checked.cubism(), checked.objectMirror(), checked.artMeshMirror(), execution, storedAuthoring::context);
         final McpKeyformWriteDomain keyforms = new McpKeyformWriteDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, head3d);
+        final McpRotationChainDomain rotationChains = new McpRotationChainDomain(
+                checked.cubism(), checked.hierarchyQuery(), authoringSnapshots, execution, storedAuthoring::context);
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
@@ -472,6 +475,7 @@ public final class McpServerLauncher {
                         deformPaths.tools(),
                         templates.tools(),
                         keyforms.tools(),
+                        rotationChains.tools(),
                         masks.tools(),
                         mirror.tools(),
                         properties.tools(),

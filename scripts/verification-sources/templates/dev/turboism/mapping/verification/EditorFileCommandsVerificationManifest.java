@@ -50,6 +50,7 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.scene.movie-info",
             "cubism.editor-command.file.movie-info.fps",
             "cubism.editor-command.file.movie-info.duration",
+            "cubism.editor-command.file.movie-info.set-bezier-restricted",
             "cubism.editor-command.file.track.live2d-model",
             "cubism.editor-command.file.track.motion-exportable",
             "cubism.editor-command.file.track.reset-model",

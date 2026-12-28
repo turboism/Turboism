@@ -5,12 +5,19 @@ import java.util.Objects;
 
 /**
  * Typed options for {@link EditorFileCommand#IMPORT_MOTION}, selecting the target Live2D model
- * track and configuring keyframe overwrite behavior, legacy {@code .mtn} curve simplification, and
- * version-mismatch handling.
+ * track and configuring keyframe overwrite/overlay behavior, legacy {@code .mtn} curve
+ * simplification, and version-mismatch handling.
+ *
+ * <p>Both overwrite ({@code overwriteExistingKeyframes = true}) and lossless overlay
+ * ({@code overwriteExistingKeyframes = false}) modes execute with full Cubism host Undo recording
+ * and timeline UI refresh, and synchronize the imported motion's {@code AreBeziersRestricted}
+ * metadata onto the active scene's {@code CMvMovieInfo}.</p>
  *
  * @param targetTrack target Live2D model track inside the active animation scene
- * @param overwriteExistingKeyframes whether to reset/overwrite existing track keyframes before
- *     applying imported curves ({@code true}) or overlay without clearing ({@code false})
+ * @param overwriteExistingKeyframes {@code true} to replace existing keyframes on the target track,
+ *     or {@code false} to perform a lossless overlay merge that preserves uninvolved parameter/part
+ *     curves and merges non-overlapping keyframes/segments for shared curves (incoming keyframes
+ *     take precedence on timestamp collisions)
  * @param mtnSimplificationThreshold non-negative value tolerance used to decimate redundant linear
  *     samples when normalizing legacy {@code .mtn} motion files ({@code 0.0} disables decimation)
  * @param versionMismatchPolicy policy applied when a {@code .motion3.json} file declares a

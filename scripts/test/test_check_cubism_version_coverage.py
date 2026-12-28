@@ -977,6 +977,47 @@ class CubismVersionCoverageTests(unittest.TestCase):
             self.assertNotEqual(cli.returncode, 0, f"expected non-zero CLI exit: {cli.stdout}")
             self.assertIn("forbidden kind='prefix'", cli.stdout)
 
+    def test_orphan_host_mapping_resources_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            java_file = root / "runtime/src/main/java/dev/turboism/Sample.java"
+            java_file.parent.mkdir(parents=True, exist_ok=True)
+            java_file.write_text(
+                'class Sample { String a = "referenced-table"; String b = "referenced-binding"; }\n',
+                encoding="utf-8",
+            )
+            tc_dir = root / "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
+            hb_dir = root / "runtime/src/main/resources/dev/turboism/mapping/host-bindings"
+            tc_dir.mkdir(parents=True, exist_ok=True)
+            hb_dir.mkdir(parents=True, exist_ok=True)
+            _write_json(tc_dir / "referenced-table.json", {"default": []})
+            _write_json(tc_dir / "orphan-table.json", {"default": []})
+            _write_json(hb_dir / "referenced-binding.json", {"classes": {}})
+            _write_json(hb_dir / "orphan-binding.json", {"classes": {}})
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any(
+                    "orphan-table.json" in f and "orphaned target-classes table" in f
+                    for f in failures
+                ),
+                f"expected orphan target-classes failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "orphan-binding.json" in f and "orphaned host-bindings table" in f
+                    for f in failures
+                ),
+                f"expected orphan host-bindings failure, got: {failures}",
+            )
+            self.assertFalse(
+                any(
+                    "referenced-table.json" in f or "referenced-binding.json" in f for f in failures
+                ),
+                f"referenced tables should not fail orphan gate: {failures}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

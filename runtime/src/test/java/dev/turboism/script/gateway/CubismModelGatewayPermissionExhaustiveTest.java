@@ -39,6 +39,7 @@ import dev.turboism.sdk.cubism.model.Glue;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -48,6 +49,7 @@ import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartPackageService;
 import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.cubism.model.RotationChainPoseService;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
@@ -169,6 +171,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             ModelObjectService.class.getName() + "#create",
             ModelObjectService.class.getName() + "#rename",
             ModelObjectService.class.getName() + "#reparent",
+            ModelSelectionService.class.getName() + "#selectObject",
+            ModelSelectionService.class.getName() + "#selectParameter",
             ModelTextures.class.getName() + "#addTextureAtlas",
             ModelTextures.class.getName() + "#appendTextureAtlasPages",
             ModelTextures.class.getName() + "#bindModelImage",
@@ -196,6 +200,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             Parts.class.getName() + "#createMany",
             Parts.class.getName() + "#exportPackage",
             Parts.class.getName() + "#importPackage",
+            RotationChainPoseService.class.getName() + "#solveFk",
+            RotationChainPoseService.class.getName() + "#solveIk",
             RotationDeformer.class.getName() + "#addRotationParameter");
 
     private static final Set<Class<?>> CORE_MODEL_INTERFACES = Set.of(
