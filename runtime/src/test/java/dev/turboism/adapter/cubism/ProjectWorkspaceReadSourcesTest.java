@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
+import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceReadSources;
 import dev.turboism.adapter.ui.AdapterHostException;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.hostread.ProjectWorkspaceHostReadResult;

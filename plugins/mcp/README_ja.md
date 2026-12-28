@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.42` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 226 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 227 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -329,8 +329,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.meshes.apply_auto_mesh_preset` | 1 つのネイティブ Undo ステップで名前付きネイティブ `MeshGeneratePreset` を ArtMesh の永続化 `MeshGenerateSetting` へ適用します。 |
 | `turboism.authoring.meshes.algorithms_inspect` | `AutoMeshAlgorithmRegistry` に登録された AutoMesh アルゴリズムと、そのパラメーター、プリセット、アクティブ選択状態を一覧表示します。 |
 | `turboism.authoring.meshes.algorithms_configure` | セッション内で登録済み AutoMesh アルゴリズムやプリセットを選択し、アルゴリズムパラメーター値を更新します。 |
-| `turboism.authoring.meshes.edit_snapshot` | 明示的な `artMeshId` またはアクティブな `MeshEditService` セッションの頂点・辺トポロジーを読み取ります。 |
+| `turboism.authoring.meshes.edit_snapshot` | 明示的な `artMeshId` の頂点・辺トポロジーまたはページ分割された `vertices`/`triangles`/`outline` セクションと楽観的同時実行 `state` トークンを読み取ります（`artMeshId` 省略時はアクティブな `MeshEditService` セッションを読み取ります）。 |
 | `turboism.authoring.meshes.edit_points_edges` | ネイティブ Undo 対応で ArtMesh またはアクティブメッシュ編集セッションに対し `add_points`、`move_points`、`delete_points`、`add_edges`、`delete_edges` を適用します。 |
+| `turboism.authoring.meshes.topology_edit` | 1 つのネイティブ Undo トランザクションで ArtMesh に対しリグ保持ローカルメッシュトポロジー編集（`knife`、`subdivide`、`merge`、`connect`、`delete_with_fill`、`local_retriangulate`）を適用します。楽観的同時実行 `expectedState`、`dryRun` プレビュー、静止/通常/モーフキーフォーム全体の凸性検証、および Glue バインディング移行に対応します。 |
 | `turboism.authoring.skinning.inspect` | スキニングワークフロー向けに ArtMesh ID、親優先の連結回転チェーン候補、および既存 Glue ID を一覧表示します。 |
 | `turboism.authoring.skinning.apply` | ネイティブ Undo 対応で連結 Rotation Deformer チェーンに沿って単一 ArtMesh へネイティブスキニングを適用します。 |
 | `turboism.authoring.skinning.apply_from_deform_path` | ネイティブ Undo 対応で ArtMesh の変形パスから Rotation Deformer チェーンを生成し、ネイティブスキニングを適用します。 |
@@ -451,7 +452,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 226 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 227 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -646,4 +647,4 @@ ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector
 - **クリッピングマスクとソース属性:** `turboism.authoring.masks.read` / `turboism.authoring.masks.write` および `turboism.authoring.properties.read` / `turboism.authoring.properties.write` は、アクティブモデルの ArtMesh・デフォーマ・Cubism 5.3 Part に対する検証済みの読み書きと単一 SDK トランザクションを提供します。
 - **セッションファイル許可とドキュメント操作:** `turboism.files.request_grant`（`READ`/`WRITE`、複数ファイル出力向け `bundleScoped: true`）、`turboism.files.grant_status`、`turboism.files.revoke_grant` により、生のファイルパスを公開せずに 1 回限りのユーザー承認済みハンドルを発行します。`turboism.documents.open`、`turboism.documents.save`、`turboism.documents.save_as`、`turboism.documents.file_result`、および各種インポート/エクスポートツールは、このセッショングラントモデルを使用してネイティブファイル操作を実行します。
 - **テクスチャアトラスと MOC3 エクスポート:** `turboism.atlas.read` / `turboism.atlas.plan` / `turboism.atlas.apply` / `turboism.atlas.result` / `turboism.atlas.cancel` / `turboism.atlas.window` は有界スナップショットとネイティブ Undo 対応の完全アトラス配置（`transactionEligible: true`）を提供し、`turboism.export.moc.plan` / `turboism.export.moc.execute` / `turboism.export.moc.result` / `turboism.export.moc.cancel` は公式 MOC/Core 検証と承認済みアトミック書き込みによるパッケージ出力を提供します。
-- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 226 ツールを取得してください。
+- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 227 ツールを取得してください。

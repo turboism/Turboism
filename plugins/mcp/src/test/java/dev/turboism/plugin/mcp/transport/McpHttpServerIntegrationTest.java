@@ -277,10 +277,11 @@ public final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(226, toolDefinitions.size());
+            assertEquals(227, toolDefinitions.size());
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
+            assertTrue(owToolNames.contains(McpMeshEditDomain.TOPOLOGY_EDIT));
             assertTrue(owToolNames.contains("turboism.validation.interval_scan"));
             assertTrue(owToolNames.contains(McpCaptureCompareDomain.COMPARE));
             assertTrue(owToolNames.contains(McpCaptureCompareDomain.RELEASE_CAPTURE));
@@ -322,7 +323,7 @@ public final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(226, toolDefinitions.size());
+            assertEquals(227, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -344,7 +345,8 @@ public final class McpHttpServerIntegrationTest {
                     McpAutoMeshAlgorithmDomain.ALGORITHMS_INSPECT,
                     McpAutoMeshAlgorithmDomain.ALGORITHMS_CONFIGURE,
                     McpMeshEditDomain.EDIT_SNAPSHOT,
-                    McpMeshEditDomain.EDIT_POINTS_EDGES)));
+                    McpMeshEditDomain.EDIT_POINTS_EDGES,
+                    McpMeshEditDomain.TOPOLOGY_EDIT)));
             assertTrue(toolNames.containsAll(Set.of(
                     McpArtPathDomain.ART_PATHS_READ,
                     McpArtPathDomain.ART_PATHS_WRITE,

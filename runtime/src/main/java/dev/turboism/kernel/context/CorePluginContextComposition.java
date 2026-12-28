@@ -38,7 +38,7 @@ final class CorePluginContextComposition {
                                 : HostSessionSnapshotSource.forSession(
                                         hostAccess.adapters().projectWorkspace(),
                                         hostAccess::currentHostSelection,
-                                        dev.turboism.adapter.cubism.EditorForegroundState::isForeground));
+                                        dev.turboism.adapter.cubism.workspace.EditorForegroundState::isForeground));
         final RuntimeHostAdapters adapters = env.hostAdapters();
         final CubismServicesFactory servicesFactory = env.servicesFactory();
         final BoundaryPolicy.AvailabilityPolicy availabilityPolicy = new BoundaryPolicy.AvailabilityPolicy(

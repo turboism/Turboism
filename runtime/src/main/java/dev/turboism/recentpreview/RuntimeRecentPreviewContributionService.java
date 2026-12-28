@@ -1,6 +1,6 @@
 package dev.turboism.recentpreview;
 
-import dev.turboism.adapter.cubism.RecentPreviewContributionAdapter;
+import dev.turboism.adapter.cubism.workspace.RecentPreviewContributionAdapter;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.recentpreview.RecentPreviewContributionService;

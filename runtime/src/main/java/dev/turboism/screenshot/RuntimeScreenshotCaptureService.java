@@ -1,6 +1,6 @@
 package dev.turboism.screenshot;
 
-import dev.turboism.adapter.cubism.ScreenshotCaptureAdapter;
+import dev.turboism.adapter.cubism.workspace.ScreenshotCaptureAdapter;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
