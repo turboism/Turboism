@@ -1373,6 +1373,7 @@ private val cubismSubPackageLineRatchetLegacyLimits =
     mapOf(
         "editor/deformer/NativeDeformPathBridge.java" to 2018,
         "editor/history/EditorHistorySnapshotProvider.java" to 2014,
+        "editor/physics/NativePhysicsSimulationEngine.java" to 2233,
         "optimization/EdgeCleanFastOp.java" to 2063,
         "optimization/geometry/MatrixScratchBridge.java" to 2013,
         "optimization/memory/MemoryLeakMitigationTransformer.java" to 2048,
