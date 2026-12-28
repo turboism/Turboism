@@ -11,7 +11,7 @@ import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativ
 import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_VIEW_DATA_MODEL;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem;
@@ -487,7 +487,7 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
         try {
             final Class<?> settingsType = layoutMethod.getParameterTypes()[0];
             final Object settings = buildAutoLayoutSettings(settingsType, options);
-            layoutMethod.invoke(view, settings);
+            HostHandleBinder.invokeMethod(layoutMethod, view, settings);
             repaintView(view);
             return true;
         } catch (Exception failure) {
@@ -857,9 +857,9 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
         if (tabComponent == null) return null;
         for (String methodName : List.of(HOST_PAGE_STATE_PRIMARY_ACCESSOR, HOST_PAGE_STATE_SECONDARY_ACCESSOR)) {
             try {
-                final Method method = ReflectAccess.publicMethod(tabComponent.getClass(), methodName);
+                final Method method = HostHandleBinder.publicMethod(tabComponent.getClass(), methodName);
                 if (method.getParameterCount() != 0) continue;
-                final Object candidate = method.invoke(tabComponent);
+                final Object candidate = HostHandleBinder.invokeMethod(method, tabComponent);
                 if (candidate == null) continue;
                 final Object atlas = safeInvoke(resolver, STATISTICS_PAGE_STATE_ATLAS, candidate);
                 if (atlas != null) return candidate;
@@ -906,15 +906,23 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
 
     private static Object buildAutoLayoutSettings(
             final Class<?> settingsType, final TextureAtlasAutoLayoutOptions options) throws Exception {
-        final Object settings = ReflectAccess.publicConstructor(settingsType).newInstance();
-        ReflectAccess.publicMethod(settingsType, HOST_AUTO_LAYOUT_MARGIN_SETTER, int.class)
-                .invoke(settings, options.margin());
-        ReflectAccess.publicMethod(settingsType, HOST_AUTO_LAYOUT_ALLOW_ROTATION_SETTER, boolean.class)
-                .invoke(settings, options.allowRotation());
-        ReflectAccess.publicMethod(settingsType, HOST_AUTO_LAYOUT_BOUNDS_SETTER, boolean.class)
-                .invoke(settings, options.useModelImageBounds());
-        ReflectAccess.publicMethod(settingsType, HOST_AUTO_LAYOUT_SCALE_SETTER, double.class)
-                .invoke(settings, options.scale());
+        final Object settings = HostHandleBinder.newInstance(HostHandleBinder.publicConstructor(settingsType));
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(settingsType, HOST_AUTO_LAYOUT_MARGIN_SETTER, int.class),
+                settings,
+                options.margin());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(settingsType, HOST_AUTO_LAYOUT_ALLOW_ROTATION_SETTER, boolean.class),
+                settings,
+                options.allowRotation());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(settingsType, HOST_AUTO_LAYOUT_BOUNDS_SETTER, boolean.class),
+                settings,
+                options.useModelImageBounds());
+        HostHandleBinder.invokeMethod(
+                HostHandleBinder.publicMethod(settingsType, HOST_AUTO_LAYOUT_SCALE_SETTER, double.class),
+                settings,
+                options.scale());
         return settings;
     }
 
@@ -1042,7 +1050,7 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
 
     private static Object invokeIfPresent(final Object target, final String methodName) {
         try {
-            return ReflectAccess.publicMethod(target.getClass(), methodName).invoke(target);
+            return HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(target.getClass(), methodName), target);
         } catch (Exception ignored) {
             return null;
         }
@@ -1053,7 +1061,7 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             for (Method method : target.getClass().getMethods()) {
                 if (!method.getName().equals(methodName) || method.getParameterCount() != 1) continue;
                 if (method.getParameterTypes()[0].isInstance(arg)) {
-                    method.invoke(target, arg);
+                    HostHandleBinder.invokeMethod(method, target, arg);
                     return;
                 }
             }

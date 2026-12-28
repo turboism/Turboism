@@ -1,6 +1,6 @@
 package dev.turboism.mapping.verification;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -793,7 +793,7 @@ public final class VerifiedMemberResolver {
         final Constructor<?> proxyConstructor = metadata.proxyConstructor();
         if (proxyConstructor != null) {
             try {
-                return proxyConstructor.newInstance(handler);
+                return dev.turboism.core.reflect.HostHandleBinder.newInstance(proxyConstructor, handler);
             } catch (InvocationTargetException failure) {
                 dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure.getCause());
                 throw resolutionFailure(alias, "Verified host callback proxy instantiation failed safely.");
@@ -816,7 +816,7 @@ public final class VerifiedMemberResolver {
             throw resolutionFailure(alias, "Verified host classloader attestation no longer matches.");
         }
         try {
-            if (Class.forName(type.getName(), false, hostClassLoader) != type) {
+            if (HostClassCache.load(hostClassLoader, type.getName(), false) != type) {
                 throw resolutionFailure(alias, "Verified host classloader attestation no longer matches.");
             }
         } catch (ClassNotFoundException failure) {
@@ -874,7 +874,8 @@ public final class VerifiedMemberResolver {
             final Class<?> proxyClass = Proxy.newProxyInstance(
                             hostClassLoader, new Class<?>[] {type}, (proxy, method, arguments) -> null)
                     .getClass();
-            final Constructor<?> constructor = ReflectAccess.publicConstructor(proxyClass, InvocationHandler.class);
+            final Constructor<?> constructor =
+                    dev.turboism.core.reflect.HostHandleBinder.publicConstructor(proxyClass, InvocationHandler.class);
             if (!constructor.canAccess(null) && !constructor.trySetAccessible()) {
                 return null;
             }
@@ -1220,7 +1221,7 @@ public final class VerifiedMemberResolver {
             final Class<?> fieldType =
                     resolveDescriptor("()" + selector.descriptor()).returnType();
             Field field = null;
-            for (final Field candidate : ReflectAccess.declaredFields(owner)) {
+            for (final Field candidate : dev.turboism.core.reflect.HostHandleBinder.declaredFields(owner)) {
                 if (candidate.getName().equals(selector.memberName())) {
                     field = candidate;
                     break;
@@ -1261,7 +1262,8 @@ public final class VerifiedMemberResolver {
             }
             Constructor<?> constructor = null;
             final int expectedCount = type.parameterCount();
-            for (final Constructor<?> candidate : ReflectAccess.declaredConstructors(owner)) {
+            for (final Constructor<?> candidate :
+                    dev.turboism.core.reflect.HostHandleBinder.declaredConstructors(owner)) {
                 if (candidate.getParameterCount() == expectedCount
                         && parametersMatch(candidate.getParameterTypes(), type)) {
                     constructor = candidate;
@@ -1298,7 +1300,7 @@ public final class VerifiedMemberResolver {
             return cached;
         }
         try {
-            final Class<?> owner = Class.forName(ownerBinaryName(selector), false, hostClassLoader);
+            final Class<?> owner = HostClassCache.load(hostClassLoader, ownerBinaryName(selector), false);
             final ClassLoader ownerLoader = owner.getClassLoader();
             if (ownerLoader == hostClassLoader) {
                 ownerClasses.putIfAbsent(ownerInternalName, owner);
@@ -1326,7 +1328,7 @@ public final class VerifiedMemberResolver {
 
     private Class<?> resolveOwnerClassUncached(final StaticSelector selector) {
         try {
-            final Class<?> owner = Class.forName(ownerBinaryName(selector), false, hostClassLoader);
+            final Class<?> owner = HostClassCache.load(hostClassLoader, ownerBinaryName(selector), false);
             if (owner.getClassLoader() != hostClassLoader) {
                 throw resolutionFailure(selector.alias(), "Verified host classloader attestation no longer matches.");
             }

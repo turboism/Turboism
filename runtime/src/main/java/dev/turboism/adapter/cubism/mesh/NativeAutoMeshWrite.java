@@ -7,8 +7,9 @@ import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.inv
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeKind;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
@@ -144,9 +145,10 @@ final class NativeAutoMeshWrite {
         invoke(fresh, "setPositionUpdated");
         invoke(fresh, "setEdgeUpdated");
         final Method action = sourceUpdateAction(source.getClass(), fresh.getClass());
-        final Object owner = ReflectAccess.publicField(action.getParameterTypes()[0], SINGLETON_FIELD)
+        final Object owner = HostHandleBinder.publicField(action.getParameterTypes()[0], SINGLETON_FIELD)
                 .get(null);
-        action.invoke(null, owner, source, fresh, null, null, null, SOURCE_UPDATE_DEFAULTS_MASK, null);
+        HostHandleBinder.invokeMethod(
+                action, null, owner, source, fresh, null, null, null, SOURCE_UPDATE_DEFAULTS_MASK, null);
     }
 
     /**
@@ -162,9 +164,10 @@ final class NativeAutoMeshWrite {
         if (editableMesh == null) throw new NoSuchMethodException("editable mesh");
         invoke(editableMesh, "setEdgeUpdated");
         final Method action = sourceUpdateAction(source.getClass(), editableMesh.getClass());
-        final Object owner = ReflectAccess.publicField(action.getParameterTypes()[0], SINGLETON_FIELD)
+        final Object owner = HostHandleBinder.publicField(action.getParameterTypes()[0], SINGLETON_FIELD)
                 .get(null);
-        action.invoke(null, owner, source, editableMesh, null, null, null, SOURCE_UPDATE_DEFAULTS_MASK, null);
+        HostHandleBinder.invokeMethod(
+                action, null, owner, source, editableMesh, null, null, null, SOURCE_UPDATE_DEFAULTS_MASK, null);
     }
 
     /**
@@ -191,7 +194,7 @@ final class NativeAutoMeshWrite {
         for (final String name : SOURCE_UPDATE_ACTIONS) {
             final Class<?> owner;
             try {
-                owner = Class.forName(name, false, sourceType.getClassLoader());
+                owner = HostClassCache.load(sourceType.getClassLoader(), name, false);
             } catch (ClassNotFoundException absent) {
                 continue;
             }
@@ -206,7 +209,7 @@ final class NativeAutoMeshWrite {
                         && parameters[3] == java.util.Map.class
                         && parameters[6] == int.class
                         && parameters[7] == Object.class) {
-                    ReflectAccess.open(candidate);
+                    HostHandleBinder.open(candidate);
                     return candidate;
                 }
             }
@@ -223,7 +226,7 @@ final class NativeAutoMeshWrite {
      */
     static void verifySource(final Object source, final boolean complete) throws ReflectiveOperationException {
         final ClassLoader loader = source.getClass().getClassLoader();
-        final Class<?> bridge = Class.forName(VERIFY_BRIDGE, false, loader);
+        final Class<?> bridge = HostClassCache.load(loader, VERIFY_BRIDGE, false);
         final Class<?> verifiable = loader.loadClass(VERIFIABLE);
         for (final Method candidate : MethodHandleCache.overloads(bridge, HOST_VERIFY_SOURCE_BRIDGE, 5)) {
             final Class<?>[] parameters = candidate.getParameterTypes();
@@ -235,7 +238,7 @@ final class NativeAutoMeshWrite {
                     || parameters[4] != Object.class) {
                 continue;
             }
-            candidate.invoke(null, source, complete, null, DEFAULT_CONTEXT_MASK, null);
+            HostHandleBinder.invokeMethod(candidate, null, source, complete, null, DEFAULT_CONTEXT_MASK, null);
             return;
         }
         throw new NoSuchMethodException(VERIFY_BRIDGE + "#verify");
@@ -326,20 +329,22 @@ final class NativeAutoMeshWrite {
         if (handler == null) throw new NoSuchMethodException("ArtMesh handler");
         final Method snapshot = declaredMethod(handler.getClass(), HOST_SNAPSHOT_SOURCE_SNAPSHOT, String.class);
         if (snapshot == null) throw new NoSuchMethodException("ArtMesh undo snapshot");
-        final Object undo = snapshot.invoke(handler, label);
+        final Object undo = HostHandleBinder.invokeMethod(snapshot, handler, label);
         final Method attach = declaredMethod(group.getClass(), "plusAssign", undo.getClass());
         if (attach == null) throw new NoSuchMethodException("ArtMesh undo attachment");
-        attach.invoke(group, undo);
+        HostHandleBinder.invokeMethod(attach, group, undo);
     }
 
     /** Builds the fresh mesh with the target's own guid, exactly as the Editor does. */
     private static Object freshMesh(final Object target) throws ReflectiveOperationException {
         final Object guid = call(target, "getMeshGuid", NO_PARAMS);
         final Constructor<?> constructor = guid == null
-                ? ReflectAccess.declaredConstructor(target.getClass())
-                : ReflectAccess.declaredConstructor(target.getClass(), guid.getClass());
-        ReflectAccess.open(constructor);
-        return guid == null ? constructor.newInstance() : constructor.newInstance(guid);
+                ? HostHandleBinder.declaredConstructorMember(target.getClass())
+                : HostHandleBinder.declaredConstructorMember(target.getClass(), guid.getClass());
+        HostHandleBinder.open(constructor);
+        return guid == null
+                ? HostHandleBinder.newInstance(constructor)
+                : HostHandleBinder.newInstance(constructor, guid);
     }
 
     private static void addPoints(final Object mesh, final float[] pointsXY, final String pointType)
@@ -362,7 +367,7 @@ final class NativeAutoMeshWrite {
 
     private static void copyInto(final Object target, final Object fresh) throws ReflectiveOperationException {
         final ClassLoader loader = target.getClass().getClassLoader();
-        final Class<?> bridge = Class.forName(COPY_BRIDGE, false, loader);
+        final Class<?> bridge = HostClassCache.load(loader, COPY_BRIDGE, false);
         final Class<?> copyable = loader.loadClass(COPYABLE);
         for (final Method candidate : MethodHandleCache.overloads(bridge, HOST_VERIFY_SOURCE_BRIDGE, 5)) {
             final Class<?>[] parameters = candidate.getParameterTypes();
@@ -374,7 +379,7 @@ final class NativeAutoMeshWrite {
                     || parameters[4] != Object.class) {
                 continue;
             }
-            candidate.invoke(null, target, fresh, null, DEFAULT_CONTEXT_MASK, null);
+            HostHandleBinder.invokeMethod(candidate, null, target, fresh, null, DEFAULT_CONTEXT_MASK, null);
             return;
         }
         throw new NoSuchMethodException(COPY_BRIDGE + "#copyFrom");
@@ -384,7 +389,7 @@ final class NativeAutoMeshWrite {
         final Object extensions = call(source, "getExtensions", NO_PARAMS);
         if (!(extensions instanceof Iterable<?> values)) return null;
         final ClassLoader loader = source.getClass().getClassLoader();
-        final Class<?> observer = Class.forName(TOPOLOGY_OBSERVER, false, loader);
+        final Class<?> observer = HostClassCache.load(loader, TOPOLOGY_OBSERVER, false);
         for (final Object extension : values) {
             if (extension == null) continue;
             if (observer.isInstance(extension)) return extension;
@@ -404,13 +409,13 @@ final class NativeAutoMeshWrite {
             if (updateManager == null) return;
             final Method direct = declaredMethod(updateManager.getClass(), "repaintCanvas", NO_PARAMS);
             if (direct != null) {
-                direct.invoke(updateManager);
+                HostHandleBinder.invokeMethod(direct, updateManager);
                 return;
             }
             for (final Method candidate :
                     MethodHandleCache.overloads(updateManager.getClass(), "repaintCanvas$default", 3)) {
                 if (Modifier.isStatic(candidate.getModifiers())) {
-                    candidate.invoke(null, updateManager, null, DEFAULT_SURFACE_MASK, null);
+                    HostHandleBinder.invokeMethod(candidate, null, updateManager, null, DEFAULT_SURFACE_MASK, null);
                     return;
                 }
             }

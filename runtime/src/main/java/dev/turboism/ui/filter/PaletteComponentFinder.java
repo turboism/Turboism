@@ -1,6 +1,6 @@
 package dev.turboism.ui.filter;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.ui.host.LogPaletteHostStructure;
 import java.awt.Component;
@@ -303,14 +303,14 @@ final class PaletteComponentFinder {
                 return tree;
             }
         }
-        final List<Class<?>> chain = ReflectAccess.hierarchy(table.getClass());
+        final List<Class<?>> chain = HostHandleBinder.hierarchy(table.getClass());
         for (int depth = 0; depth < Math.min(4, chain.size()); depth++) {
             for (Field field : chain.get(depth).getDeclaredFields()) {
                 if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }
                 try {
-                    ReflectAccess.open(field);
+                    HostHandleBinder.open(field);
                     final Object value = field.get(table);
                     if (value instanceof JTree tree) {
                         return tree;

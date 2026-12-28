@@ -23,7 +23,8 @@ import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -184,14 +185,16 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
             VerifiedHookInstallerSupport.addPrecaptureClass(
                     targets,
                     instrumentation,
-                    ReflectAccess.publicMethod(type, methodName, parameterTypes).getDeclaringClass());
+                    HostHandleBinder.publicMethod(type, methodName, parameterTypes)
+                            .getDeclaringClass());
         } catch (NoSuchMethodException | LinkageError ignored) {
             // Bind handles missing methods fail-closed.
         }
     }
 
     private static Class<?> load(final InstallContext context, final String internalName) throws Exception {
-        return Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
+        return HostClassCache.load(
+                context.hostLoader(), VerifiedHookInstallerSupport.toBinaryName(internalName), false);
     }
 
     private static List<WeaveTarget> targets(
@@ -208,31 +211,31 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
         }
         final WarpPositionProjectionTransformer transformer = new WarpPositionProjectionTransformer(
                 source.loader(), source.artifact(), referenceBytes, composedShape);
-        final Class<?> form = Class.forName(
+        final Class<?> form = HostClassCache.load(
+                source.loader(),
                 VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.FORM_OWNER),
-                false,
-                source.loader());
-        final Class<?> vector = Class.forName(
+                false);
+        final Class<?> vector = HostClassCache.load(
+                source.loader(),
                 VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.VECTOR_OWNER),
-                false,
-                source.loader());
-        final Class<?> refs = Class.forName(
+                false);
+        final Class<?> refs = HostClassCache.load(
+                source.loader(),
                 VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.REFS_OWNER),
-                false,
-                source.loader());
-        final Class<?> helper = Class.forName(
+                false);
+        final Class<?> helper = HostClassCache.load(
+                source.loader(),
                 VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.HELPER_OWNER),
-                false,
-                source.loader());
+                false);
         final Method[] methods = new Method[] {
-            ReflectAccess.publicMethod(form, "getPositions"),
-            ReflectAccess.publicMethod(form, "getSource"),
-            ReflectAccess.publicMethod(form, "get_source$cubism"),
-            ReflectAccess.publicMethod(form, "getAllPointRef"),
-            ReflectAccess.publicMethod(refs, "getPos"),
-            ReflectAccess.publicMethod(vector, "setX", float.class),
-            ReflectAccess.publicMethod(vector, "setY", float.class),
-            ReflectAccess.publicMethod(
+            HostHandleBinder.publicMethod(form, hostSymbol("warpDeformerForm.getPositions")),
+            HostHandleBinder.publicMethod(form, hostSymbol("warpDeformerForm.getSource")),
+            HostHandleBinder.publicMethod(form, hostSymbol("form.getSourceCubism")),
+            HostHandleBinder.publicMethod(form, hostSymbol("warpDeformerForm.getAllPointRef")),
+            HostHandleBinder.publicMethod(refs, hostSymbol("pointRef.getPos")),
+            HostHandleBinder.publicMethod(vector, hostSymbol("gVector2.setX"), float.class),
+            HostHandleBinder.publicMethod(vector, hostSymbol("gVector2.setY"), float.class),
+            HostHandleBinder.publicMethod(
                     helper,
                     HOST_HELPER_OVERLOAD_METHOD,
                     float[].class,
@@ -241,7 +244,8 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
                     vector,
                     int.class,
                     Object.class),
-            ReflectAccess.publicMethod(helper, HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
+            HostHandleBinder.publicMethod(
+                    helper, HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
         };
         final Set<Class<?>> dependencyOwners = new LinkedHashSet<>();
         for (final Method method : methods) {
@@ -277,7 +281,8 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
         }
         verifyMethod(source, vector, "<init>", "(FF)V", observed);
         verifyMethod(source, vector, "<init>", "()V", observed);
-        final Class<?> origin = ReflectAccess.publicMethod(form, "getSource").getReturnType();
+        final Class<?> origin = HostHandleBinder.publicMethod(form, hostSymbol("warpDeformerForm.getSource"))
+                .getReturnType();
         verifyMethod(
                 source,
                 refs,

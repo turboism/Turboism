@@ -132,5 +132,13 @@
       "BOTTOM": "ENUM_YURE_ROOT_DIR_BOTTOM",
       "LEFT": "ENUM_YURE_ROOT_DIR_LEFT"
     }
+  }, {
+    "domain": "PARAMETER_TYPE",
+    "hostClass": "com.live2d.cubism.doc.model.param.CParameterSource$Type",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "NORMAL": "ENUM_PARAM_TYPE_NORMAL",
+      "MORPH_TARGET": "ENUM_PARAM_TYPE_MORPH_TARGET"
+    }
   } ]
 }

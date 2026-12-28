@@ -678,6 +678,21 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.mesh-topology"
   }, {
+    "name": "uvs",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.uvs"
+  }, {
+    "name": "formEditEffect",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.form-edit-effect"
+  }, {
+    "name": "paramType",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.param-type"
+  }, {
     "name": "keyforms",
     "category": "CORE",
     "operations": [ "SET" ],
@@ -3049,6 +3064,18 @@
     "name": "ENUM_YURE_ROOT_DIR_LEFT",
     "arity": 0,
     "i18nKey": "history.value.enum.yure-root-dir.left"
+  }, {
+    "name": "ENUM_PARAM_TYPE_NORMAL",
+    "arity": 0,
+    "i18nKey": "history.value.enum.param-type.normal"
+  }, {
+    "name": "ENUM_PARAM_TYPE_MORPH_TARGET",
+    "arity": 0,
+    "i18nKey": "history.value.enum.param-type.morph-target"
+  }, {
+    "name": "FORM_EDIT_EFFECT_SUMMARY",
+    "arity": 3,
+    "i18nKey": "history.value.form-edit-effect.summary"
   }, {
     "name": "SUMMARY_LIST",
     "arity": -1,

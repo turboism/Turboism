@@ -3,8 +3,9 @@ package dev.turboism.adapter.cubism.editor.physics;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -811,7 +812,7 @@ public final class NativePhysicsBridge {
 
     private static Class<?> loadClass(final ClassLoader loader, final String name) {
         try {
-            return Class.forName(name, false, loader);
+            return HostClassCache.load(loader, name, false);
         } catch (ClassNotFoundException failure) {
             throw new UnsupportedOperationException("Cubism physics class unavailable: " + name, failure);
         }
@@ -819,9 +820,9 @@ public final class NativePhysicsBridge {
 
     private static Object newInstance(final Class<?> type, final Class<?>[] parameterTypes, final Object... arguments) {
         try {
-            final Constructor<?> ctor = ReflectAccess.declaredConstructor(type, parameterTypes);
+            final Constructor<?> ctor = HostHandleBinder.declaredConstructorMember(type, parameterTypes);
             ctor.setAccessible(true);
-            return ctor.newInstance(arguments);
+            return HostHandleBinder.newInstance(ctor, arguments);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Failed to instantiate Cubism physics object: " + type.getName(), failure);
         }
@@ -838,8 +839,8 @@ public final class NativePhysicsBridge {
     private static Object invokeTyped(
             final Object receiver, final String methodName, final Class<?>[] types, final Object... args) {
         try {
-            return MethodHandleCache.method(receiver.getClass(), methodName, types)
-                    .invoke(receiver, args);
+            return HostHandleBinder.invokeMethod(
+                    MethodHandleCache.method(receiver.getClass(), methodName, types), receiver, args);
         } catch (NoSuchMethodException | IllegalAccessException failure) {
             throw new UnsupportedOperationException(
                     "Cubism physics method unavailable: " + receiver.getClass().getSimpleName() + "." + methodName,

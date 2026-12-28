@@ -3,6 +3,7 @@ package dev.turboism.core.event;
 import dev.turboism.core.event.failure.ExceptionAdvice;
 import dev.turboism.core.event.failure.FailureContext;
 import dev.turboism.core.event.failure.HandlesException;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.event.EventBus;
 import java.lang.reflect.InvocationTargetException;
@@ -120,9 +121,9 @@ final class EventFailureInterceptor {
         private void invoke(final Throwable failure, final FailureContext context) throws Throwable {
             try {
                 if (acceptsContext) {
-                    method.invoke(entrypoint, failure, context);
+                    HostHandleBinder.invokeMethod(method, entrypoint, failure, context);
                 } else {
-                    method.invoke(entrypoint, failure);
+                    HostHandleBinder.invokeMethod(method, entrypoint, failure);
                 }
             } catch (InvocationTargetException invocationFailure) {
                 throw invocationFailure.getCause();

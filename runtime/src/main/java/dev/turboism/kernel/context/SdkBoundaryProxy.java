@@ -1,6 +1,7 @@
 package dev.turboism.kernel.context;
 
 import dev.turboism.compatibility.policy.CubismEditorAvailabilityPolicy;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.SdkBoundaryNarrowable;
@@ -618,7 +619,7 @@ public final class SdkBoundaryProxy {
                 return handle.invokeExact(delegate, unwrapped);
             }
             try {
-                return method.invoke(delegate, unwrapped);
+                return HostHandleBinder.invokeMethod(method, delegate, unwrapped);
             } catch (InvocationTargetException failure) {
                 throw failure.getCause();
             }

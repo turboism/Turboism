@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredResult;
@@ -1305,7 +1306,8 @@ final class NativeMirrorOperations {
                     Map.of(mapping.dstParamGuidStr, dstKey),
                     objectsByGuid);
             if (match == null) {
-                final Object created = handles.morphTargetCtor.newInstance(dstForm, mapping.dstParamGuidObj, dstKey);
+                final Object created =
+                        HostHandleBinder.newInstance(handles.morphTargetCtor, dstForm, mapping.dstParamGuidObj, dstKey);
                 handles.morphTargetSetup.invokeExact(created, dstObj);
                 keyforms(dstObj).add(dstForm);
                 handles.morphSetAdd.invokeExact(dstMorphSet, created);
@@ -1569,9 +1571,10 @@ final class NativeMirrorOperations {
             final String newName,
             final Object groupUndo)
             throws Throwable {
-        final Object newParam = handles.paramSourceCtor.newInstance();
-        handles.paramSourceSetId.invokeExact(newParam, handles.paramIdCtor.newInstance(newId));
-        handles.paramSourceSetGuid.invokeExact(newParam, handles.paramGuidCtor.newInstance(UUID.randomUUID()));
+        final Object newParam = HostHandleBinder.newInstance(handles.paramSourceCtor);
+        handles.paramSourceSetId.invokeExact(newParam, HostHandleBinder.newInstance(handles.paramIdCtor, newId));
+        handles.paramSourceSetGuid.invokeExact(
+                newParam, HostHandleBinder.newInstance(handles.paramGuidCtor, UUID.randomUUID()));
         handles.paramSourceSetName.invokeExact(newParam, newName);
         handles.paramSourceSetMin.invokeExact(newParam, (float) handles.paramSourceGetMin.invokeExact(templateParam));
         handles.paramSourceSetMax.invokeExact(newParam, (float) handles.paramSourceGetMax.invokeExact(templateParam));
@@ -1601,9 +1604,9 @@ final class NativeMirrorOperations {
                 MirrorParameterMapper.suggestCounterpart(baseId).orElse(baseId + "_Mirror");
         final String uniqueId = uniqueObjectId(modelSource, suggested);
         if (kind == MirrorObjectKind.ART_MESH) {
-            handles.drawableSetId.invokeExact(copyB, handles.drawableIdCtor.newInstance(uniqueId));
+            handles.drawableSetId.invokeExact(copyB, HostHandleBinder.newInstance(handles.drawableIdCtor, uniqueId));
         } else {
-            handles.deformerSetId.invokeExact(copyB, handles.deformerIdCtor.newInstance(uniqueId));
+            handles.deformerSetId.invokeExact(copyB, HostHandleBinder.newInstance(handles.deformerIdCtor, uniqueId));
         }
         handles.controllableSetLocalName.invokeExact(copyB, mirroredName);
     }

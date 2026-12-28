@@ -1,5 +1,6 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
@@ -300,12 +301,12 @@ final class ViewportPanelInstaller {
     private static boolean hasOpenDocuments(final Object app) {
         try {
             final Object pack =
-                    MethodHandleCache.method(app.getClass(), "getCompletePack").invoke(app);
+                    HostHandleBinder.invokeMethod(MethodHandleCache.method(app.getClass(), "getCompletePack"), app);
             if (pack == null) {
                 throw new IllegalStateException("Cubism complete pack is unavailable");
             }
             final Object documents =
-                    MethodHandleCache.method(pack.getClass(), "getAllDocs").invoke(pack);
+                    HostHandleBinder.invokeMethod(MethodHandleCache.method(pack.getClass(), "getAllDocs"), pack);
             return documents instanceof java.util.List<?> list && !list.isEmpty();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cubism document list is unavailable", failure);
