@@ -467,6 +467,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     }
 
     @Override
+    public dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator deformerTreeCustomObjects() {
+        return coordinators.deformerTreeCustomObjects();
+    }
+
+    @Override
     public dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations() {
         return coordinators.mirrorRelations();
     }
@@ -600,6 +605,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 paletteFilterSink(),
                 paletteAppearanceCoordinator(),
                 partsTreeCustomObjects(),
+                deformerTreeCustomObjects(),
                 mirrorRelations(),
                 workspaceCoordinator(),
                 workspaceLayoutCoordinator(),

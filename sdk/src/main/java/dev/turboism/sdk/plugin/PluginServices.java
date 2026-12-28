@@ -254,6 +254,7 @@ public final class PluginServices {
                     EXPORT_SETTINGS,
                     PROJECT_WORK_TIME,
                     PARTS_TREE_CUSTOM_OBJECTS,
+                    DEFORMER_TREE_CUSTOM_OBJECTS,
                     OBJECT_MIRROR_RELATIONS -> null;
         };
     }

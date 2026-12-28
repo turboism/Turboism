@@ -23,6 +23,7 @@ import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.ui.HostViewPanel;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
@@ -68,7 +69,8 @@ record UiCapabilityBundle(
         RecentPreviewCacheService recentPreviewCacheService,
         ActionCatalogService actionCatalogService,
         PreviewFrameService previewFrameService,
-        PartsTreeCustomObjectRegistry partsTreeCustomObjectRegistry)
+        PartsTreeCustomObjectRegistry partsTreeCustomObjectRegistry,
+        DeformerTreeCustomObjectRegistry deformerTreeCustomObjectRegistry)
         implements PluginCapabilityBundle {
 
     UiCapabilityBundle {
@@ -91,6 +93,7 @@ record UiCapabilityBundle(
         Objects.requireNonNull(actionCatalogService, "actionCatalogService");
         Objects.requireNonNull(previewFrameService, "previewFrameService");
         Objects.requireNonNull(partsTreeCustomObjectRegistry, "partsTreeCustomObjectRegistry");
+        Objects.requireNonNull(deformerTreeCustomObjectRegistry, "deformerTreeCustomObjectRegistry");
     }
 
     static UiCapabilityBundle create(
@@ -272,6 +275,14 @@ record UiCapabilityBundle(
                         hostAccess.partsTreeCustomObjects(),
                         dependencies.disposableScope());
 
+        final DeformerTreeCustomObjectRegistry deformerTreeCustomObjectRegistry = hostAccess == null
+                ? DeformerTreeCustomObjectRegistry.unavailable()
+                : new dev.turboism.ui.deformertree.RuntimeDeformerTreeCustomObjectRegistry(
+                        dependencies.descriptor().id(),
+                        uiPermissionChecker,
+                        hostAccess.deformerTreeCustomObjects(),
+                        dependencies.disposableScope());
+
         return new UiCapabilityBundle(
                 mainToolbar,
                 paletteToolbar,
@@ -291,7 +302,8 @@ record UiCapabilityBundle(
                 recentPreviewCacheService,
                 actionCatalogService,
                 previewFrameServiceView,
-                partsTreeCustomObjectRegistry);
+                partsTreeCustomObjectRegistry,
+                deformerTreeCustomObjectRegistry);
     }
 
     private static void bindContributionLocalization(
@@ -356,5 +368,9 @@ record UiCapabilityBundle(
                 PluginService.PARTS_TREE_CUSTOM_OBJECTS,
                 () -> partsTreeCustomObjectRegistry,
                 PartsTreeCustomObjectRegistry::unavailable);
+        directory.install(
+                PluginService.DEFORMER_TREE_CUSTOM_OBJECTS,
+                () -> deformerTreeCustomObjectRegistry,
+                DeformerTreeCustomObjectRegistry::unavailable);
     }
 }

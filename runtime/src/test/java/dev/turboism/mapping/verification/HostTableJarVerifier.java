@@ -83,7 +83,9 @@ final class HostTableJarVerifier {
             "memory-leak-mitigation.json",
             Set.of("artMeshAlphaCompMethod", "deformerCloseMethod", "deformerInitFlagField", "partsCloseMethod"),
             "parts-tree-custom-object.json",
-            Set.of("attachTableMethod", "buildTreeMethod", "inspectorSetSelectionMethod", "tableValueMethod"));
+            Set.of("attachTableMethod", "buildTreeMethod", "inspectorSetSelectionMethod", "tableValueMethod"),
+            "deformer-tree-custom-object.json",
+            Set.of("attachTableMethod", "buildTreeMethod"));
 
     private static final String SIDECAR_KIND_CLASS = "class";
     private static final String SIDECAR_KIND_CLASS_SUFFIX = "class_suffix";

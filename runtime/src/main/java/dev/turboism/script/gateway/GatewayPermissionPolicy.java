@@ -90,6 +90,7 @@ import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.appearance.PaletteEntry;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
@@ -540,7 +541,8 @@ final class GatewayPermissionPolicy {
             return ExplicitDomain.CONTEXT_MENU;
         }
         if (HostViewPanel.class.isAssignableFrom(concreteClass)
-                || PartsTreeCustomObjectRegistry.class.isAssignableFrom(concreteClass)) {
+                || PartsTreeCustomObjectRegistry.class.isAssignableFrom(concreteClass)
+                || DeformerTreeCustomObjectRegistry.class.isAssignableFrom(concreteClass)) {
             return ExplicitDomain.HOST_VIEW_PANEL_OR_PARTS_TREE;
         }
         if (HostDialogAutomationService.class.isAssignableFrom(concreteClass)) {
@@ -2094,7 +2096,9 @@ final class GatewayPermissionPolicy {
         if (serviceType == ContextMenuRegistry.class) {
             return granted.contains(PermissionIds.TURBOISM_UI_CONTEXT_MENU_CONTRIBUTE);
         }
-        if (serviceType == HostViewPanel.class || serviceType == PartsTreeCustomObjectRegistry.class) {
+        if (serviceType == HostViewPanel.class
+                || serviceType == PartsTreeCustomObjectRegistry.class
+                || serviceType == DeformerTreeCustomObjectRegistry.class) {
             return granted.contains(PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE);
         }
         if (serviceType == HostDialogAutomationService.class) {

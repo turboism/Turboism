@@ -38,6 +38,8 @@ final class VirtualBoneInspectorView {
     static final String ACTION_BAKE = "vbone.inspector.bake";
     static final String ACTION_COMPILE = "vbone.inspector.compile";
     static final String ACTION_RESET = "vbone.inspector.reset";
+    static final String ACTION_DETACH_PARENT = "vbone.inspector.detach-parent";
+    static final String ACTION_CLEAR_NATIVE_CHILDREN = "vbone.inspector.clear-native-children";
 
     private static final String CONTROL_NAME = "vbone.inspector.name";
     private static final String CONTROL_ENABLED = "vbone.inspector.enabled";
@@ -56,6 +58,8 @@ final class VirtualBoneInspectorView {
     private static final String CONTROL_BAKE = "vbone.inspector.bake";
     private static final String CONTROL_COMPILE = "vbone.inspector.compile";
     private static final String CONTROL_RESET = "vbone.inspector.reset";
+    private static final String CONTROL_DETACH_PARENT = "vbone.inspector.detachParent";
+    private static final String CONTROL_CLEAR_NATIVE_CHILDREN = "vbone.inspector.clearNativeChildren";
 
     private VirtualBoneInspectorView() {}
 
@@ -91,6 +95,13 @@ final class VirtualBoneInspectorView {
         final List<PanelView.Option> skinningOptions = List.of(
                 PanelView.option(SkinningMethod.DQS.name(), "DQS (Dual Quaternion)"),
                 PanelView.option(SkinningMethod.LBS.name(), "LBS (Linear Blend)"));
+        final String parentLabel = bone.parentBoneId()
+                .flatMap(rig::findBone)
+                .map(BoneDefinition::name)
+                .or(() -> bone.parentNativeDeformerGuid())
+                .orElse("Root");
+        final String childrenSummary =
+                String.valueOf(bone.childNativeObjectGuids().size());
         return PanelView.collapsibleSection(
                 i18n.text("inspector.section.basic"),
                 true,
@@ -102,7 +113,9 @@ final class VirtualBoneInspectorView {
                         i18n.text("inspector.field.skinning_method"),
                         skinningOptions,
                         currentMethod.name(),
-                        ACTION_SET_SKINNING_METHOD));
+                        ACTION_SET_SKINNING_METHOD),
+                PanelView.text(i18n.text("inspector.field.parent") + ": " + parentLabel, true),
+                PanelView.text(i18n.text("inspector.field.native_children") + ": " + childrenSummary, true));
     }
 
     private static PanelView buildTransformSection(final BoneDefinition bone, final PluginLocalization i18n) {
@@ -201,6 +214,13 @@ final class VirtualBoneInspectorView {
                 PanelView.row(
                         PanelView.button(CONTROL_BAKE, i18n.text("inspector.action.bake"), ACTION_BAKE),
                         PanelView.button(CONTROL_COMPILE, i18n.text("inspector.action.compile"), ACTION_COMPILE)),
+                PanelView.row(
+                        PanelView.button(
+                                CONTROL_DETACH_PARENT, i18n.text("action.detach_parent"), ACTION_DETACH_PARENT),
+                        PanelView.button(
+                                CONTROL_CLEAR_NATIVE_CHILDREN,
+                                i18n.text("action.clear_native_children"),
+                                ACTION_CLEAR_NATIVE_CHILDREN)),
                 PanelView.button(CONTROL_RESET, i18n.text("inspector.action.reset"), ACTION_RESET));
     }
 

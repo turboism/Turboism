@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.bootstrap.contributor.AtlasCacheReuseHookContributor;
 import dev.turboism.bootstrap.contributor.AtlasTileBboxHookContributor;
 import dev.turboism.bootstrap.contributor.DeformerColorHookContributor;
+import dev.turboism.bootstrap.contributor.DeformerTreeCustomObjectHookContributor;
 import dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor;
 import dev.turboism.bootstrap.contributor.MeshEditAccelerationHookContributor;
 import dev.turboism.bootstrap.contributor.MeshTriangulationHashHookContributor;
@@ -152,6 +153,7 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         PartsTreeCustomObjectHookContributor.class,
+                        DeformerTreeCustomObjectHookContributor.class,
                         MirrorSyncHookContributor.class,
                         DeformerColorHookContributor.class,
                         SlidableIntDragHookContributor.class,

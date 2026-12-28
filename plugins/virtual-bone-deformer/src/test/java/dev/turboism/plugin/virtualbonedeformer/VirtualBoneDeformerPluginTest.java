@@ -34,6 +34,10 @@ import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObject;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectType;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeParentTarget;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObject;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectType;
@@ -92,13 +96,15 @@ final class VirtualBoneDeformerPluginTest {
         final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
         plugin.init(harness.context);
 
-        // Before enable(), nothing is loaded into memory or Parts tree.
+        // Before enable(), nothing is loaded into memory or Parts/Deformer trees.
         assertTrue(plugin.rigsForModel(modelGuid).isEmpty());
         assertTrue(harness.upsertedObjects.isEmpty());
+        assertTrue(harness.upsertedDeformerObjects.isEmpty());
 
         plugin.enable();
         assertEquals(1, plugin.rigsForModel(modelGuid).size());
         assertEquals(1, harness.upsertedObjects.size());
+        assertEquals(1, harness.upsertedDeformerObjects.size());
         assertEquals(1, harness.overlays.size());
         assertEquals(
                 VirtualBoneDeformerPlugin.OVERLAY_ID, harness.overlays.get(0).id());
@@ -135,21 +141,177 @@ final class VirtualBoneDeformerPluginTest {
                 .lineLayers()
                 .isEmpty());
 
-        // Document CLOSE unloads in-memory rigs and removes synthetic Parts tree nodes.
+        // Document CLOSE unloads in-memory rigs and removes synthetic Parts & Deformer tree nodes.
         plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
                 ProjectDocumentLifecycleEvent.Operation.CLOSE, true, Optional.of(modelGuid), Optional.empty()));
         assertTrue(plugin.rigsForModel(modelGuid).isEmpty());
         assertTrue(harness.upsertedObjects.isEmpty());
+        assertTrue(harness.upsertedDeformerObjects.isEmpty());
 
         // Document OPEN reloads from external sidecar.
         plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
                 ProjectDocumentLifecycleEvent.Operation.OPEN, true, Optional.of(modelGuid), Optional.empty()));
         assertEquals(1, plugin.rigsForModel(modelGuid).size());
+        assertEquals(2, harness.upsertedDeformerObjects.size());
 
         // Disable unloads everything cleanly.
         plugin.disable();
         assertTrue(plugin.rigsForModel(modelGuid).isEmpty());
         assertTrue(harness.upsertedObjects.isEmpty());
+        assertTrue(harness.upsertedDeformerObjects.isEmpty());
+    }
+
+    @Test
+    void deformerTreeSupportsParentAndChildHierarchyReparentingAndSidecarRoundTrip() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-deformer-tree";
+        final TestHarness harness = new TestHarness(storage, modelGuid);
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final BoneDefinition parentBone = new BoneDefinition(
+                "b_parent",
+                "SpineBone",
+                Optional.empty(),
+                90.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of(),
+                Optional.of("guid-native-body"),
+                List.of("guid-native-torso-mesh"));
+        final BoneDefinition childBone = new BoneDefinition(
+                "b_child",
+                "NeckBone",
+                Optional.of("b_parent"),
+                50.0,
+                new BoneTransform(90.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of(),
+                Optional.empty(),
+                List.of());
+        final VirtualBoneRig rig = new VirtualBoneRig(
+                "rig-dt",
+                modelGuid,
+                "BodyRig",
+                Optional.empty(),
+                List.of(parentBone, childBone),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true);
+        plugin.upsertRig(rig);
+
+        assertNotNull(harness.registeredDeformerType.get());
+        assertEquals(2, harness.upsertedDeformerObjects.size());
+
+        final String parentNodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-dt", "b_parent");
+        final String childNodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-dt", "b_child");
+        final DeformerTreeCustomObject parentNode = harness.upsertedDeformerObjects.get(modelGuid + "|" + parentNodeId);
+        final DeformerTreeCustomObject childNode = harness.upsertedDeformerObjects.get(modelGuid + "|" + childNodeId);
+        assertNotNull(parentNode);
+        assertNotNull(childNode);
+        assertEquals(Optional.of("guid-native-body"), parentNode.parentNativeDeformerGuid());
+        assertEquals(List.of("guid-native-torso-mesh"), parentNode.childNativeObjectGuids());
+        assertEquals(Optional.of(parentNodeId), childNode.parentObjectId());
+
+        // Inspector view renders for Deformer tree node.
+        assertTrue(harness.registeredDeformerType
+                .get()
+                .handler()
+                .buildInspectorView(parentNode)
+                .isPresent());
+
+        // Cycle guard: reparenting parentBone under its own childBone must be rejected.
+        harness.registeredDeformerType
+                .get()
+                .handler()
+                .onReparentRequested(parentNode, new DeformerTreeParentTarget.CustomObject(childNodeId));
+        assertTrue(plugin.rigsForModel(modelGuid)
+                .get(0)
+                .findBone("b_parent")
+                .orElseThrow()
+                .parentBoneId()
+                .isEmpty());
+
+        // Cycle guard: attaching parentBone's own native parent as its child must be rejected.
+        harness.registeredDeformerType.get().handler().onNativeChildAttachRequested(parentNode, "guid-native-body");
+        assertEquals(
+                List.of("guid-native-torso-mesh"),
+                plugin.rigsForModel(modelGuid)
+                        .get(0)
+                        .findBone("b_parent")
+                        .orElseThrow()
+                        .childNativeObjectGuids());
+
+        // Moving a native child from parentBone to childBone transfers ownership cleanly.
+        harness.registeredDeformerType
+                .get()
+                .handler()
+                .onNativeChildAttachRequested(childNode, "guid-native-torso-mesh");
+        assertTrue(plugin.rigsForModel(modelGuid)
+                .get(0)
+                .findBone("b_parent")
+                .orElseThrow()
+                .childNativeObjectGuids()
+                .isEmpty());
+        assertEquals(
+                List.of("guid-native-torso-mesh"),
+                plugin.rigsForModel(modelGuid)
+                        .get(0)
+                        .findBone("b_child")
+                        .orElseThrow()
+                        .childNativeObjectGuids());
+
+        // Reparent childBone under a native deformer clears parentBoneId and sets parentNativeDeformerGuid.
+        harness.registeredDeformerType
+                .get()
+                .handler()
+                .onReparentRequested(childNode, new DeformerTreeParentTarget.NativeObject("guid-native-head"));
+        final BoneDefinition reparentedChild =
+                plugin.rigsForModel(modelGuid).get(0).findBone("b_child").orElseThrow();
+        assertTrue(reparentedChild.parentBoneId().isEmpty());
+        assertEquals(Optional.of("guid-native-head"), reparentedChild.parentNativeDeformerGuid());
+
+        // Verify sidecar JSON round-trip preserves parentNativeDeformerGuid and childNativeObjectGuids.
+        final String persistedJson = storage.readUtf8(VirtualBoneRigStore.storagePathForModel(modelGuid), 1024 * 1024)
+                .toCompletableFuture()
+                .join()
+                .value()
+                .orElseThrow();
+        final List<VirtualBoneRig> parsedRigs = VirtualBoneRigStore.parse(persistedJson);
+        assertEquals(1, parsedRigs.size());
+        final BoneDefinition reloadedChild =
+                parsedRigs.get(0).findBone("b_child").orElseThrow();
+        assertEquals(Optional.of("guid-native-head"), reloadedChild.parentNativeDeformerGuid());
+        assertEquals(List.of("guid-native-torso-mesh"), reloadedChild.childNativeObjectGuids());
+
+        // Context actions: detach parent and clear native children.
+        final DeformerTreeCustomObject updatedChildNode =
+                harness.upsertedDeformerObjects.get(modelGuid + "|" + childNodeId);
+        harness.registeredDeformerType
+                .get()
+                .handler()
+                .onAction(updatedChildNode, VirtualBoneDeformerPlugin.NODE_ACTION_DETACH_PARENT);
+        harness.registeredDeformerType
+                .get()
+                .handler()
+                .onAction(updatedChildNode, VirtualBoneDeformerPlugin.NODE_ACTION_CLEAR_NATIVE_CHILDREN);
+        final BoneDefinition detachedChild =
+                plugin.rigsForModel(modelGuid).get(0).findBone("b_child").orElseThrow();
+        assertTrue(detachedChild.parentBoneId().isEmpty());
+        assertTrue(detachedChild.parentNativeDeformerGuid().isEmpty());
+        assertTrue(detachedChild.childNativeObjectGuids().isEmpty());
+
+        plugin.disable();
     }
 
     @Test
@@ -342,8 +504,10 @@ final class VirtualBoneDeformerPluginTest {
 
     private static final class TestHarness {
         final Map<String, PartsTreeCustomObject> upsertedObjects = new LinkedHashMap<>();
+        final Map<String, DeformerTreeCustomObject> upsertedDeformerObjects = new LinkedHashMap<>();
         final List<OverlayContribution> overlays = new ArrayList<>();
         final AtomicReference<PartsTreeCustomObjectType> registeredType = new AtomicReference<>();
+        final AtomicReference<DeformerTreeCustomObjectType> registeredDeformerType = new AtomicReference<>();
         final PluginContext context;
 
         TestHarness(final PluginStorage storage, final String activeModelGuid) {
@@ -375,6 +539,25 @@ final class VirtualBoneDeformerPluginTest {
                         case "removeObject" -> upsertedObjects.remove(args[0] + "|" + args[1]) != null;
                         default -> null;
                     });
+
+            final DeformerTreeCustomObjectRegistry deformerTree =
+                    (DeformerTreeCustomObjectRegistry) Proxy.newProxyInstance(
+                            DeformerTreeCustomObjectRegistry.class.getClassLoader(),
+                            new Class<?>[] {DeformerTreeCustomObjectRegistry.class},
+                            (proxy, method, args) -> switch (method.getName()) {
+                                case "isAvailable" -> true;
+                                case "registerType" -> {
+                                    registeredDeformerType.set((DeformerTreeCustomObjectType) args[0]);
+                                    yield (Registration) () -> registeredDeformerType.set(null);
+                                }
+                                case "upsertObject" -> {
+                                    final DeformerTreeCustomObject obj = (DeformerTreeCustomObject) args[0];
+                                    upsertedDeformerObjects.put(obj.modelGuid() + "|" + obj.objectId(), obj);
+                                    yield null;
+                                }
+                                case "removeObject" -> upsertedDeformerObjects.remove(args[0] + "|" + args[1]) != null;
+                                default -> null;
+                            });
 
             final UiHostCapabilityService uiHost = (UiHostCapabilityService) Proxy.newProxyInstance(
                     UiHostCapabilityService.class.getClassLoader(),
@@ -415,6 +598,7 @@ final class VirtualBoneDeformerPluginTest {
                         case "services" ->
                             PluginServices.builder()
                                     .install(PartsTreeCustomObjectRegistry.class, partsTree)
+                                    .install(DeformerTreeCustomObjectRegistry.class, deformerTree)
                                     .install(UiHostCapabilityService.class, uiHost)
                                     .install(ContextMenuRegistry.class, contextMenus)
                                     .build();

@@ -8,15 +8,17 @@ import java.util.Optional;
  * Immutable definition of one virtual bone inside a {@link VirtualBoneRig}.
  *
  * @param boneId stable unique identifier within the rig
- * @param name human-readable bone name displayed in the Parts tree and canvas overlay
- * @param parentBoneId optional parent bone identifier; empty for root bones
+ * @param name human-readable bone name displayed in the Parts/Deformer trees and canvas overlay
+ * @param parentBoneId optional parent bone identifier; empty for root bones or bones parented to a native deformer
  * @param length bone visual and IK segment length in canvas units (non-negative)
  * @param restTransform local bind/rest transform relative to parent
  * @param poseTransform additive local pose delta applied on top of {@code restTransform}
  * @param inheritMode Spine 2D transform inheritance mode
- * @param visible whether the bone overlay and Parts tree visibility toggle are shown
+ * @param visible whether the bone overlay and tree visibility toggle are shown
  * @param locked whether interactive manipulation is locked
  * @param linkedTargetGuids native Cubism object GUIDs associated with this bone in the Parts tree
+ * @param parentNativeDeformerGuid optional native Cubism deformer GUID acting as this bone's parent in the Deformer tree
+ * @param childNativeObjectGuids native Cubism deformer/ArtMesh/ArtPath GUIDs nested beneath this bone in the Deformer tree
  */
 public record BoneDefinition(
         String boneId,
@@ -28,21 +30,66 @@ public record BoneDefinition(
         BoneInheritMode inheritMode,
         boolean visible,
         boolean locked,
-        List<String> linkedTargetGuids) {
+        List<String> linkedTargetGuids,
+        Optional<String> parentNativeDeformerGuid,
+        List<String> childNativeObjectGuids) {
+
+    /**
+     * Backward-compatible 10-argument constructor defaulting Deformer tree native parent/child
+     * links to empty.
+     *
+     * @param boneId stable unique identifier within the rig
+     * @param name human-readable bone name displayed in the Parts/Deformer trees and canvas overlay
+     * @param parentBoneId optional parent bone identifier
+     * @param length bone visual and IK segment length in canvas units (non-negative)
+     * @param restTransform local bind/rest transform relative to parent
+     * @param poseTransform additive local pose delta applied on top of {@code restTransform}
+     * @param inheritMode Spine 2D transform inheritance mode
+     * @param visible whether the bone overlay and tree visibility toggle are shown
+     * @param locked whether interactive manipulation is locked
+     * @param linkedTargetGuids native Cubism object GUIDs associated with this bone in the Parts tree
+     */
+    public BoneDefinition(
+            final String boneId,
+            final String name,
+            final Optional<String> parentBoneId,
+            final double length,
+            final BoneTransform restTransform,
+            final BoneTransform poseTransform,
+            final BoneInheritMode inheritMode,
+            final boolean visible,
+            final boolean locked,
+            final List<String> linkedTargetGuids) {
+        this(
+                boneId,
+                name,
+                parentBoneId,
+                length,
+                restTransform,
+                poseTransform,
+                inheritMode,
+                visible,
+                locked,
+                linkedTargetGuids,
+                Optional.empty(),
+                List.of());
+    }
 
     /**
      * Validates bone identifiers, finite non-negative length, and defensive copies.
      *
-     * @param boneId stable bone identifier
-     * @param name bone display name
-     * @param parentBoneId optional parent bone ID
-     * @param length non-negative bone length
-     * @param restTransform local rest transform
-     * @param poseTransform local additive pose delta
-     * @param inheritMode transform inheritance mode
-     * @param visible visibility flag
-     * @param locked lock flag
-     * @param linkedTargetGuids associated native Cubism GUIDs
+     * @param boneId stable unique identifier within the rig
+     * @param name human-readable bone name displayed in the Parts/Deformer trees and canvas overlay
+     * @param parentBoneId optional parent bone identifier
+     * @param length bone visual and IK segment length in canvas units (non-negative)
+     * @param restTransform local bind/rest transform relative to parent
+     * @param poseTransform additive local pose delta applied on top of {@code restTransform}
+     * @param inheritMode Spine 2D transform inheritance mode
+     * @param visible whether the bone overlay and tree visibility toggle are shown
+     * @param locked whether interactive manipulation is locked
+     * @param linkedTargetGuids native Cubism object GUIDs associated with this bone in the Parts tree
+     * @param parentNativeDeformerGuid optional native Cubism deformer GUID acting as parent in the Deformer tree
+     * @param childNativeObjectGuids native Cubism deformer/ArtMesh/ArtPath GUIDs nested beneath this bone
      */
     public BoneDefinition {
         if (boneId == null || boneId.isBlank()) {
@@ -62,12 +109,18 @@ public record BoneDefinition(
         poseTransform = Objects.requireNonNull(poseTransform, "poseTransform");
         inheritMode = Objects.requireNonNull(inheritMode, "inheritMode");
         linkedTargetGuids = List.copyOf(Objects.requireNonNull(linkedTargetGuids, "linkedTargetGuids"));
+        parentNativeDeformerGuid = Objects.requireNonNull(parentNativeDeformerGuid, "parentNativeDeformerGuid");
+        if (parentNativeDeformerGuid.isPresent()
+                && parentNativeDeformerGuid.get().isBlank()) {
+            throw new IllegalArgumentException("parentNativeDeformerGuid must not be blank when present");
+        }
+        childNativeObjectGuids = List.copyOf(Objects.requireNonNull(childNativeObjectGuids, "childNativeObjectGuids"));
     }
 
     /**
      * Returns a copy with an updated pose delta.
      *
-     * @param newPose new additive pose delta
+     * @param newPose replacement pose transform
      * @return updated bone definition
      */
     public BoneDefinition withPoseTransform(final BoneTransform newPose) {
@@ -81,13 +134,15 @@ public record BoneDefinition(
                 inheritMode,
                 visible,
                 locked,
-                linkedTargetGuids);
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids);
     }
 
     /**
      * Returns a copy with updated visibility.
      *
-     * @param newVisible new visibility state
+     * @param newVisible replacement visibility flag
      * @return updated bone definition
      */
     public BoneDefinition withVisible(final boolean newVisible) {
@@ -101,13 +156,15 @@ public record BoneDefinition(
                 inheritMode,
                 newVisible,
                 locked,
-                linkedTargetGuids);
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids);
     }
 
     /**
      * Returns a copy with updated lock state.
      *
-     * @param newLocked new lock state
+     * @param newLocked replacement lock flag
      * @return updated bone definition
      */
     public BoneDefinition withLocked(final boolean newLocked) {
@@ -121,13 +178,15 @@ public record BoneDefinition(
                 inheritMode,
                 visible,
                 newLocked,
-                linkedTargetGuids);
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids);
     }
 
     /**
      * Returns a copy with updated name.
      *
-     * @param newName new bone display name
+     * @param newName replacement bone name
      * @return updated bone definition
      */
     public BoneDefinition withName(final String newName) {
@@ -141,13 +200,37 @@ public record BoneDefinition(
                 inheritMode,
                 visible,
                 locked,
-                linkedTargetGuids);
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids);
+    }
+
+    /**
+     * Returns a copy with updated length.
+     *
+     * @param newLength replacement bone length
+     * @return updated bone definition
+     */
+    public BoneDefinition withLength(final double newLength) {
+        return new BoneDefinition(
+                boneId,
+                name,
+                parentBoneId,
+                newLength,
+                restTransform,
+                poseTransform,
+                inheritMode,
+                visible,
+                locked,
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids);
     }
 
     /**
      * Returns a copy with updated linked native Cubism target GUIDs.
      *
-     * @param newTargets linked target GUID list
+     * @param newTargets replacement linked target GUID list
      * @return updated bone definition
      */
     public BoneDefinition withLinkedTargetGuids(final List<String> newTargets) {
@@ -161,6 +244,74 @@ public record BoneDefinition(
                 inheritMode,
                 visible,
                 locked,
-                newTargets);
+                newTargets,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids);
+    }
+
+    /**
+     * Returns a copy with updated parent bone identifier.
+     *
+     * @param newParentBoneId replacement optional parent bone identifier
+     * @return updated bone definition
+     */
+    public BoneDefinition withParentBoneId(final Optional<String> newParentBoneId) {
+        return new BoneDefinition(
+                boneId,
+                name,
+                newParentBoneId,
+                length,
+                restTransform,
+                poseTransform,
+                inheritMode,
+                visible,
+                locked,
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                childNativeObjectGuids);
+    }
+
+    /**
+     * Returns a copy with updated native deformer parent GUID.
+     *
+     * @param newParentNativeDeformerGuid replacement optional native deformer parent GUID
+     * @return updated bone definition
+     */
+    public BoneDefinition withParentNativeDeformerGuid(final Optional<String> newParentNativeDeformerGuid) {
+        return new BoneDefinition(
+                boneId,
+                name,
+                parentBoneId,
+                length,
+                restTransform,
+                poseTransform,
+                inheritMode,
+                visible,
+                locked,
+                linkedTargetGuids,
+                newParentNativeDeformerGuid,
+                childNativeObjectGuids);
+    }
+
+    /**
+     * Returns a copy with updated nested native child object GUIDs.
+     *
+     * @param newChildNativeObjectGuids replacement list of nested native child object GUIDs
+     * @return updated bone definition
+     */
+    public BoneDefinition withChildNativeObjectGuids(final List<String> newChildNativeObjectGuids) {
+        return new BoneDefinition(
+                boneId,
+                name,
+                parentBoneId,
+                length,
+                restTransform,
+                poseTransform,
+                inheritMode,
+                visible,
+                locked,
+                linkedTargetGuids,
+                parentNativeDeformerGuid,
+                newChildNativeObjectGuids);
     }
 }

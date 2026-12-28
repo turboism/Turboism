@@ -372,6 +372,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
             ),
         "core" to emptySet(),
         "deformer" to setOf("optimization"),
+        "deformertree" to setOf("optimization"),
         "edit" to setOf("editor/history", "editor/transaction"),
         "editor" to
             setOf(

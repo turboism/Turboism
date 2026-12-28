@@ -54,6 +54,7 @@ class TargetClassTableTest {
             "ow-model-settings",
             "ow-preview-diagnostics",
             "model-update-skip",
+            "deformer-tree-custom-object",
             "parts-tree-custom-object",
             "physics-editor",
             "physics-open",

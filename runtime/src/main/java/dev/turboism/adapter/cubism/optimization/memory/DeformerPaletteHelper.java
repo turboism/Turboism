@@ -386,6 +386,7 @@ final class DeformerPaletteHelper {
         for (final HostHandles.HostField f : panelBoolFilterFields) {
             h = TreeTableSupport.mix(h, Boolean.TRUE.equals(f.get(panel)) ? 1L : 0L);
         }
+        h = TreeTableSupport.mix(h, dev.turboism.ui.deformertree.NativeDeformerTreeCustomObjectBridge.revision());
         return h;
     }
 

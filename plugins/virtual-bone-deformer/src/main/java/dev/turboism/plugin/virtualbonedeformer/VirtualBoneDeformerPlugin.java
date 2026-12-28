@@ -47,6 +47,13 @@ import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.ContextMenuContribution;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.ObjectKind;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObject;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectAction;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectHandler;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectStatus;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectType;
+import dev.turboism.sdk.ui.deformertree.DeformerTreeParentTarget;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObject;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectAction;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectHandler;
@@ -107,6 +114,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     static final String NODE_ACTION_COMPILE_NATIVE = "compile-native";
     static final String NODE_ACTION_RESET_POSE = "reset-pose";
     static final String NODE_ACTION_TOGGLE_ENABLED = "toggle-enabled";
+    static final String NODE_ACTION_DETACH_PARENT = "detach-parent";
+    static final String NODE_ACTION_CLEAR_NATIVE_CHILDREN = "clear-native-children";
     static final String NODE_ACTION_DELETE = "delete-bone";
 
     private static final String STATUS_ID = "virtual-bone-deformer.status";
@@ -125,6 +134,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private PluginLogger logger;
     private PluginLocalization i18n;
     private PartsTreeCustomObjectRegistry partsTreeRegistry;
+    private DeformerTreeCustomObjectRegistry deformerTreeRegistry;
     private UiHostCapabilityService uiHost;
     private VirtualBoneExportOrchestrator exportOrchestrator;
 
@@ -152,10 +162,13 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     public void enable() {
         this.partsTreeRegistry =
                 context.services().find(PartsTreeCustomObjectRegistry.class).orElse(null);
+        this.deformerTreeRegistry =
+                context.services().find(DeformerTreeCustomObjectRegistry.class).orElse(null);
         this.uiHost = context.services().find(UiHostCapabilityService.class).orElse(null);
         enabled.set(true);
 
         registerPartsTreeType();
+        registerDeformerTreeType();
         registerCanvasOverlay();
         registerActionsAndContextMenus();
         loadActiveModelRigsIfPresent();
@@ -293,10 +306,16 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         liveParamValuesByModel.remove(modelGuid);
         physicsStateByModel.remove(modelGuid);
         overlaySceneByModel.remove(modelGuid);
-        if (partsTreeRegistry != null && removed != null) {
+        if (removed != null) {
             for (final VirtualBoneRig rig : removed.values()) {
                 for (final BoneDefinition bone : rig.bones()) {
-                    partsTreeRegistry.removeObject(modelGuid, encodeNodeId(rig.rigId(), bone.boneId()));
+                    final String nodeId = encodeNodeId(rig.rigId(), bone.boneId());
+                    if (partsTreeRegistry != null) {
+                        partsTreeRegistry.removeObject(modelGuid, nodeId);
+                    }
+                    if (deformerTreeRegistry != null) {
+                        deformerTreeRegistry.removeObject(modelGuid, nodeId);
+                    }
                 }
             }
         }
@@ -576,6 +595,37 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         registrations.add(partsTreeRegistry.registerType(type));
     }
 
+    private void registerDeformerTreeType() {
+        if (deformerTreeRegistry == null || !deformerTreeRegistry.isAvailable()) {
+            return;
+        }
+        final List<DeformerTreeCustomObjectAction> actions = List.of(
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_CREATE_CHILD, i18n.text("action.create_child_bone")),
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_EDIT, i18n.text("action.edit_bone")),
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_BIND_TARGET, i18n.text("action.bind_target")),
+                DeformerTreeCustomObjectAction.separatedItem(
+                        NODE_ACTION_DETACH_PARENT, i18n.text("action.detach_parent")),
+                DeformerTreeCustomObjectAction.item(
+                        NODE_ACTION_CLEAR_NATIVE_CHILDREN, i18n.text("action.clear_native_children")),
+                DeformerTreeCustomObjectAction.separatedItem(NODE_ACTION_ADD_IK, i18n.text("action.add_ik_constraint")),
+                DeformerTreeCustomObjectAction.item(
+                        NODE_ACTION_ADD_TRANSFORM, i18n.text("action.add_transform_constraint")),
+                DeformerTreeCustomObjectAction.item(
+                        NODE_ACTION_CONFIGURE_PHYSICS, i18n.text("action.configure_physics")),
+                DeformerTreeCustomObjectAction.separatedItem(NODE_ACTION_BAKE_WARP, i18n.text("action.bake_to_warp")),
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_COMPILE_NATIVE, i18n.text("action.compile_native")),
+                DeformerTreeCustomObjectAction.separatedItem(NODE_ACTION_RESET_POSE, i18n.text("action.reset_pose")),
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_TOGGLE_ENABLED, i18n.text("action.toggle_enabled")),
+                DeformerTreeCustomObjectAction.separatedItem(NODE_ACTION_DELETE, i18n.text("action.delete_bone")));
+        final DeformerTreeCustomObjectType type = new DeformerTreeCustomObjectType(
+                CUSTOM_TYPE_ID,
+                i18n.text("type.virtual_bone"),
+                Optional.of(VirtualBoneIcons.forStatus(DeformerTreeCustomObjectStatus.ACTIVE)),
+                actions,
+                new BoneDeformerTreeHandler());
+        registrations.add(deformerTreeRegistry.registerType(type));
+    }
+
     private void registerCanvasOverlay() {
         if (uiHost == null || !uiHost.isAvailable()) {
             return;
@@ -655,8 +705,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     private void syncPartsTreeAndOverlay(final String modelGuid) {
+        final Map<String, VirtualBoneRig> modelRigs = rigsByModel.getOrDefault(modelGuid, Map.of());
         if (partsTreeRegistry != null && partsTreeRegistry.isAvailable()) {
-            final Map<String, VirtualBoneRig> modelRigs = rigsByModel.getOrDefault(modelGuid, Map.of());
             for (final VirtualBoneRig rig : modelRigs.values()) {
                 final List<String> linkedTargets = rig.warpBindings().stream()
                         .map(wb -> wb.warpDeformerGuid().isBlank() ? wb.warpDeformerId() : wb.warpDeformerGuid())
@@ -679,6 +729,38 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                             .linkedTargetGuids(targets)
                             .build();
                     partsTreeRegistry.upsertObject(customObject);
+                }
+            }
+        }
+        if (deformerTreeRegistry != null && deformerTreeRegistry.isAvailable()) {
+            for (final VirtualBoneRig rig : modelRigs.values()) {
+                final List<String> linkedTargets = rig.warpBindings().stream()
+                        .map(wb -> wb.warpDeformerGuid().isBlank() ? wb.warpDeformerId() : wb.warpDeformerGuid())
+                        .toList();
+                final DeformerTreeCustomObjectStatus status =
+                        rig.enabled() ? DeformerTreeCustomObjectStatus.ACTIVE : DeformerTreeCustomObjectStatus.PAUSED;
+                for (final BoneDefinition bone : rig.bones()) {
+                    final String nodeId = encodeNodeId(rig.rigId(), bone.boneId());
+                    final Optional<String> parentObjectId =
+                            bone.parentBoneId().map(parentBoneId -> encodeNodeId(rig.rigId(), parentBoneId));
+                    final Optional<String> parentNativeGuid =
+                            parentObjectId.isPresent() ? Optional.empty() : bone.parentNativeDeformerGuid();
+                    final List<String> targets =
+                            bone.linkedTargetGuids().isEmpty() ? linkedTargets : bone.linkedTargetGuids();
+                    final DeformerTreeCustomObject customObject = DeformerTreeCustomObject.builder(
+                                    modelGuid, nodeId, CUSTOM_TYPE_ID, bone.name())
+                            .parentObjectId(parentObjectId)
+                            .parentNativeDeformerGuid(parentNativeGuid)
+                            .childNativeObjectGuids(bone.childNativeObjectGuids())
+                            .status(status)
+                            .statusBadge(badgeForBone(rig, bone))
+                            .tooltip(rig.displayName() + " / " + bone.name())
+                            .visible(bone.visible())
+                            .locked(bone.locked())
+                            .iconOverride(Optional.of(VirtualBoneIcons.forStatus(status)))
+                            .linkedTargetGuids(targets)
+                            .build();
+                    deformerTreeRegistry.upsertObject(customObject);
                 }
             }
         }
@@ -823,285 +905,491 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
 
         @Override
         public void onVisibilityToggled(final PartsTreeCustomObject object, final boolean visible) {
-            mutateBone(object, bone -> bone.withVisible(visible));
+            mutateBone(object.modelGuid(), object.objectId(), bone -> bone.withVisible(visible));
         }
 
         @Override
         public void onLockToggled(final PartsTreeCustomObject object, final boolean locked) {
-            mutateBone(object, bone -> bone.withLocked(locked));
+            mutateBone(object.modelGuid(), object.objectId(), bone -> bone.withLocked(locked));
         }
 
         @Override
         public void onReparentRequested(final PartsTreeCustomObject object, final Optional<PartId> targetPartId) {
-            lookupRigAndBone(object).ifPresent(pair -> upsertRig(pair.rig.withParentPartId(targetPartId)));
+            lookupRigAndBone(object.modelGuid(), object.objectId())
+                    .ifPresent(pair -> upsertRig(pair.rig.withParentPartId(targetPartId)));
         }
 
         @Override
         public void onDeleteRequested(final PartsTreeCustomObject object) {
-            deleteBoneNode(object);
+            deleteBoneNode(object.modelGuid(), object.objectId());
         }
 
         @Override
         public void onAction(final PartsTreeCustomObject object, final String actionId) {
-            lookupRigAndBone(object).ifPresent(pair -> {
-                switch (actionId) {
-                    case NODE_ACTION_CREATE_CHILD -> addChildBone(pair.rig, pair.bone);
-                    case NODE_ACTION_ADD_IK -> addIkConstraint(pair.rig, pair.bone);
-                    case NODE_ACTION_ADD_TRANSFORM -> addTransformConstraint(pair.rig, pair.bone);
-                    case NODE_ACTION_CONFIGURE_PHYSICS -> enablePhysicsOnBone(pair.rig, pair.bone);
-                    case NODE_ACTION_BAKE_WARP -> bakeRigToWarpDeformers(pair.rig);
-                    case NODE_ACTION_COMPILE_NATIVE -> compileRigToNativeObjects(pair.rig, List.of());
-                    case NODE_ACTION_RESET_POSE -> resetRigPose(pair.rig);
-                    case NODE_ACTION_TOGGLE_ENABLED -> upsertRig(pair.rig.withEnabled(!pair.rig.enabled()));
-                    case NODE_ACTION_DELETE -> deleteBoneNode(object);
-                    default -> {}
-                }
-            });
+            handleBoneAction(object.modelGuid(), object.objectId(), actionId);
         }
 
         @Override
         public Optional<PanelView> buildInspectorView(final PartsTreeCustomObject object) {
-            return lookupRigAndBone(object).map(pair -> VirtualBoneInspectorView.build(pair.rig, pair.bone, i18n));
+            return lookupRigAndBone(object.modelGuid(), object.objectId())
+                    .map(pair -> VirtualBoneInspectorView.build(pair.rig, pair.bone, i18n));
         }
 
         @Override
         public void onInspectorAction(
                 final PartsTreeCustomObject object, final String actionId, final Optional<UiActionEvent> event) {
-            lookupRigAndBone(object).ifPresent(pair -> {
-                switch (actionId) {
-                    case VirtualBoneInspectorView.ACTION_RENAME ->
-                        extractTextValue(event)
-                                .filter(t -> !t.isBlank())
-                                .ifPresent(name -> mutateBone(object, b -> b.withName(name)));
-                    case VirtualBoneInspectorView.ACTION_TOGGLE_ENABLED ->
-                        upsertRig(
-                                pair.rig.withEnabled(extractBooleanValue(event).orElse(!pair.rig.enabled())));
-                    case VirtualBoneInspectorView.ACTION_SET_X ->
-                        parseDouble(event)
-                                .ifPresent(v -> mutateBone(
-                                        object,
-                                        b -> b.withPoseTransform(b.poseTransform()
-                                                .withTranslation(
-                                                        v, b.poseTransform().y()))));
-                    case VirtualBoneInspectorView.ACTION_SET_Y ->
-                        parseDouble(event)
-                                .ifPresent(v -> mutateBone(
-                                        object,
-                                        b -> b.withPoseTransform(b.poseTransform()
-                                                .withTranslation(
-                                                        b.poseTransform().x(), v))));
-                    case VirtualBoneInspectorView.ACTION_SET_ROTATION ->
-                        parseDouble(event)
-                                .ifPresent(v -> mutateBone(
-                                        object,
-                                        b -> b.withPoseTransform(
-                                                b.poseTransform().withRotationDeg(v))));
-                    case VirtualBoneInspectorView.ACTION_SET_SCALE_X ->
-                        parseDouble(event)
-                                .ifPresent(v -> mutateBone(
-                                        object,
-                                        b -> b.withPoseTransform(b.poseTransform()
-                                                .withScale(v, b.poseTransform().scaleY()))));
-                    case VirtualBoneInspectorView.ACTION_SET_SCALE_Y ->
-                        parseDouble(event)
-                                .ifPresent(v -> mutateBone(
-                                        object,
-                                        b -> b.withPoseTransform(b.poseTransform()
-                                                .withScale(b.poseTransform().scaleX(), v))));
-                    case VirtualBoneInspectorView.ACTION_SET_LENGTH ->
-                        parseDouble(event)
-                                .filter(v -> v >= 0.0)
-                                .ifPresent(v -> mutateBone(
-                                        object,
-                                        b -> new BoneDefinition(
-                                                b.boneId(),
-                                                b.name(),
-                                                b.parentBoneId(),
-                                                v,
-                                                b.restTransform(),
-                                                b.poseTransform(),
-                                                b.inheritMode(),
-                                                b.visible(),
-                                                b.locked(),
-                                                b.linkedTargetGuids())));
-                    case VirtualBoneInspectorView.ACTION_SET_SKINNING_METHOD ->
-                        extractTextValue(event).ifPresent(text -> {
-                            final SkinningMethod method = SkinningMethod.valueOf(text);
-                            final List<WarpBindingDefinition> updated = pair.rig.warpBindings().stream()
-                                    .map(wb -> new WarpBindingDefinition(
-                                            wb.warpDeformerId(),
-                                            wb.warpDeformerGuid(),
-                                            method,
-                                            wb.maxRotationStepDeg(),
-                                            wb.controlPointWeights(),
-                                            wb.autoWeightRadius(),
-                                            wb.autoWeightFalloff()))
-                                    .toList();
-                            upsertRig(pair.rig.withWarpBindings(updated));
-                        });
-                    case VirtualBoneInspectorView.ACTION_BAKE -> bakeRigToWarpDeformers(pair.rig);
-                    case VirtualBoneInspectorView.ACTION_COMPILE -> compileRigToNativeObjects(pair.rig, List.of());
-                    case VirtualBoneInspectorView.ACTION_RESET -> resetRigPose(pair.rig);
-                    default -> {}
+            handleBoneInspectorAction(object.modelGuid(), object.objectId(), actionId, event);
+        }
+    }
+
+    private final class BoneDeformerTreeHandler implements DeformerTreeCustomObjectHandler {
+
+        @Override
+        public void onSelected(final DeformerTreeCustomObject object) {
+            selectedBoneNodeId = object.objectId();
+            rebuildOverlayScene(object.modelGuid());
+        }
+
+        @Override
+        public void onVisibilityToggled(final DeformerTreeCustomObject object, final boolean visible) {
+            mutateBone(object.modelGuid(), object.objectId(), bone -> bone.withVisible(visible));
+        }
+
+        @Override
+        public void onLockToggled(final DeformerTreeCustomObject object, final boolean locked) {
+            mutateBone(object.modelGuid(), object.objectId(), bone -> bone.withLocked(locked));
+        }
+
+        @Override
+        public void onReparentRequested(final DeformerTreeCustomObject object, final DeformerTreeParentTarget target) {
+            reparentBoneInDeformerTree(object.modelGuid(), object.objectId(), target);
+        }
+
+        @Override
+        public void onNativeChildAttachRequested(
+                final DeformerTreeCustomObject parentObject, final String nativeObjectGuid) {
+            attachNativeChildToBone(parentObject.modelGuid(), parentObject.objectId(), nativeObjectGuid);
+        }
+
+        @Override
+        public void onDeleteRequested(final DeformerTreeCustomObject object) {
+            deleteBoneNode(object.modelGuid(), object.objectId());
+        }
+
+        @Override
+        public void onAction(final DeformerTreeCustomObject object, final String actionId) {
+            handleBoneAction(object.modelGuid(), object.objectId(), actionId);
+        }
+
+        @Override
+        public Optional<PanelView> buildInspectorView(final DeformerTreeCustomObject object) {
+            return lookupRigAndBone(object.modelGuid(), object.objectId())
+                    .map(pair -> VirtualBoneInspectorView.build(pair.rig, pair.bone, i18n));
+        }
+
+        @Override
+        public void onInspectorAction(
+                final DeformerTreeCustomObject object, final String actionId, final Optional<UiActionEvent> event) {
+            handleBoneInspectorAction(object.modelGuid(), object.objectId(), actionId, event);
+        }
+    }
+
+    private void handleBoneAction(final String modelGuid, final String objectId, final String actionId) {
+        lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
+            switch (actionId) {
+                case NODE_ACTION_CREATE_CHILD -> addChildBone(pair.rig, pair.bone);
+                case NODE_ACTION_ADD_IK -> addIkConstraint(pair.rig, pair.bone);
+                case NODE_ACTION_ADD_TRANSFORM -> addTransformConstraint(pair.rig, pair.bone);
+                case NODE_ACTION_CONFIGURE_PHYSICS -> enablePhysicsOnBone(pair.rig, pair.bone);
+                case NODE_ACTION_BAKE_WARP -> bakeRigToWarpDeformers(pair.rig);
+                case NODE_ACTION_COMPILE_NATIVE -> compileRigToNativeObjects(pair.rig, List.of());
+                case NODE_ACTION_RESET_POSE -> resetRigPose(pair.rig);
+                case NODE_ACTION_TOGGLE_ENABLED -> upsertRig(pair.rig.withEnabled(!pair.rig.enabled()));
+                case NODE_ACTION_DETACH_PARENT ->
+                    reparentBoneInDeformerTree(modelGuid, objectId, DeformerTreeParentTarget.root());
+                case NODE_ACTION_CLEAR_NATIVE_CHILDREN ->
+                    mutateBone(modelGuid, objectId, b -> b.withChildNativeObjectGuids(List.of()));
+                case NODE_ACTION_DELETE -> deleteBoneNode(modelGuid, objectId);
+                default -> {}
+            }
+        });
+    }
+
+    private void handleBoneInspectorAction(
+            final String modelGuid, final String objectId, final String actionId, final Optional<UiActionEvent> event) {
+        lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
+            switch (actionId) {
+                case VirtualBoneInspectorView.ACTION_RENAME ->
+                    extractTextValue(event)
+                            .filter(t -> !t.isBlank())
+                            .ifPresent(name -> mutateBone(modelGuid, objectId, b -> b.withName(name)));
+                case VirtualBoneInspectorView.ACTION_TOGGLE_ENABLED ->
+                    upsertRig(pair.rig.withEnabled(extractBooleanValue(event).orElse(!pair.rig.enabled())));
+                case VirtualBoneInspectorView.ACTION_SET_X ->
+                    parseDouble(event)
+                            .ifPresent(v -> mutateBone(
+                                    modelGuid,
+                                    objectId,
+                                    b -> b.withPoseTransform(b.poseTransform()
+                                            .withTranslation(
+                                                    v, b.poseTransform().y()))));
+                case VirtualBoneInspectorView.ACTION_SET_Y ->
+                    parseDouble(event)
+                            .ifPresent(v -> mutateBone(
+                                    modelGuid,
+                                    objectId,
+                                    b -> b.withPoseTransform(b.poseTransform()
+                                            .withTranslation(b.poseTransform().x(), v))));
+                case VirtualBoneInspectorView.ACTION_SET_ROTATION ->
+                    parseDouble(event)
+                            .ifPresent(v -> mutateBone(
+                                    modelGuid,
+                                    objectId,
+                                    b -> b.withPoseTransform(b.poseTransform().withRotationDeg(v))));
+                case VirtualBoneInspectorView.ACTION_SET_SCALE_X ->
+                    parseDouble(event)
+                            .ifPresent(v -> mutateBone(
+                                    modelGuid,
+                                    objectId,
+                                    b -> b.withPoseTransform(b.poseTransform()
+                                            .withScale(v, b.poseTransform().scaleY()))));
+                case VirtualBoneInspectorView.ACTION_SET_SCALE_Y ->
+                    parseDouble(event)
+                            .ifPresent(v -> mutateBone(
+                                    modelGuid,
+                                    objectId,
+                                    b -> b.withPoseTransform(b.poseTransform()
+                                            .withScale(b.poseTransform().scaleX(), v))));
+                case VirtualBoneInspectorView.ACTION_SET_LENGTH ->
+                    parseDouble(event)
+                            .filter(v -> v >= 0.0)
+                            .ifPresent(v -> mutateBone(modelGuid, objectId, b -> b.withLength(v)));
+                case VirtualBoneInspectorView.ACTION_SET_SKINNING_METHOD ->
+                    extractTextValue(event).ifPresent(text -> {
+                        final SkinningMethod method = SkinningMethod.valueOf(text);
+                        final List<WarpBindingDefinition> updated = pair.rig.warpBindings().stream()
+                                .map(wb -> new WarpBindingDefinition(
+                                        wb.warpDeformerId(),
+                                        wb.warpDeformerGuid(),
+                                        method,
+                                        wb.maxRotationStepDeg(),
+                                        wb.controlPointWeights(),
+                                        wb.autoWeightRadius(),
+                                        wb.autoWeightFalloff()))
+                                .toList();
+                        upsertRig(pair.rig.withWarpBindings(updated));
+                    });
+                case VirtualBoneInspectorView.ACTION_DETACH_PARENT ->
+                    reparentBoneInDeformerTree(modelGuid, objectId, DeformerTreeParentTarget.root());
+                case VirtualBoneInspectorView.ACTION_CLEAR_NATIVE_CHILDREN ->
+                    mutateBone(modelGuid, objectId, b -> b.withChildNativeObjectGuids(List.of()));
+                case VirtualBoneInspectorView.ACTION_BAKE -> bakeRigToWarpDeformers(pair.rig);
+                case VirtualBoneInspectorView.ACTION_COMPILE -> compileRigToNativeObjects(pair.rig, List.of());
+                case VirtualBoneInspectorView.ACTION_RESET -> resetRigPose(pair.rig);
+                default -> {}
+            }
+        });
+    }
+
+    private void reparentBoneInDeformerTree(
+            final String modelGuid, final String objectId, final DeformerTreeParentTarget target) {
+        if (target == null) {
+            return;
+        }
+        lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
+            if (target instanceof DeformerTreeParentTarget.Root) {
+                mutateBone(
+                        modelGuid,
+                        objectId,
+                        b -> b.withParentBoneId(Optional.empty()).withParentNativeDeformerGuid(Optional.empty()));
+            } else if (target instanceof DeformerTreeParentTarget.NativeObject nativeTarget) {
+                final String nativeGuid = nativeTarget.guid();
+                mutateBone(modelGuid, objectId, b -> {
+                    final List<String> filteredChildren = b.childNativeObjectGuids().stream()
+                            .filter(g -> !g.equals(nativeGuid))
+                            .toList();
+                    return b.withParentBoneId(Optional.empty())
+                            .withParentNativeDeformerGuid(Optional.of(nativeGuid))
+                            .withChildNativeObjectGuids(filteredChildren);
+                });
+            } else if (target instanceof DeformerTreeParentTarget.CustomObject customTarget) {
+                final Optional<String> targetRigId = decodeRigId(customTarget.objectId());
+                final Optional<String> targetBoneId = decodeBoneId(customTarget.objectId());
+                if (targetRigId.isEmpty()
+                        || targetBoneId.isEmpty()
+                        || !targetRigId.get().equals(pair.rig.rigId())) {
+                    return;
                 }
-            });
-        }
+                final String newParentBoneId = targetBoneId.get();
+                if (newParentBoneId.equals(pair.bone.boneId())
+                        || isDescendantBone(pair.rig, pair.bone.boneId(), newParentBoneId)) {
+                    return;
+                }
+                mutateBone(
+                        modelGuid,
+                        objectId,
+                        b -> b.withParentBoneId(Optional.of(newParentBoneId))
+                                .withParentNativeDeformerGuid(Optional.empty()));
+            }
+        });
+    }
 
-        private void addChildBone(final VirtualBoneRig rig, final BoneDefinition parent) {
-            final String childId = "bone_" + UUID.randomUUID().toString().substring(0, 6);
-            final BoneDefinition child = new BoneDefinition(
-                    childId,
-                    parent.name() + "_Child",
-                    Optional.of(parent.boneId()),
-                    Math.max(20.0, parent.length() * 0.8),
-                    new BoneTransform(parent.length(), 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
-                    BoneTransform.IDENTITY,
-                    BoneInheritMode.NORMAL,
-                    true,
-                    false,
-                    List.of());
-            final List<BoneDefinition> bones = new ArrayList<>(rig.bones());
-            bones.add(child);
-            upsertRig(rig.withBones(bones));
+    private void attachNativeChildToBone(
+            final String modelGuid, final String parentObjectId, final String nativeObjectGuid) {
+        if (nativeObjectGuid == null || nativeObjectGuid.isBlank()) {
+            return;
         }
-
-        private void addIkConstraint(final VirtualBoneRig rig, final BoneDefinition bone) {
-            final String parentBoneId = bone.parentBoneId().orElse(bone.boneId());
-            final Optional<String> childBoneId =
-                    bone.parentBoneId().isPresent() ? Optional.of(bone.boneId()) : Optional.empty();
-            final IkConstraintDefinition ik = new IkConstraintDefinition(
-                    "ik_" + UUID.randomUUID().toString().substring(0, 6),
-                    bone.name() + " IK",
-                    rig.ikConstraints().size(),
-                    parentBoneId,
-                    childBoneId,
-                    Optional.empty(),
-                    bone.restTransform().x() + bone.length(),
-                    bone.restTransform().y(),
-                    1,
-                    1.0,
-                    0.0,
-                    false,
-                    false,
-                    false,
-                    true);
-            final List<IkConstraintDefinition> list = new ArrayList<>(rig.ikConstraints());
-            list.add(ik);
-            upsertRig(rig.withIkConstraints(list));
-        }
-
-        private void addTransformConstraint(final VirtualBoneRig rig, final BoneDefinition bone) {
-            final String targetBoneId = bone.parentBoneId().orElse(bone.boneId());
-            final TransformConstraintDefinition tc = new TransformConstraintDefinition(
-                    "tc_" + UUID.randomUUID().toString().substring(0, 6),
-                    bone.name() + " Transform",
-                    rig.transformConstraints().size(),
-                    targetBoneId,
-                    List.of(bone.boneId()),
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    1.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    false,
-                    false,
-                    true);
-            final List<TransformConstraintDefinition> list = new ArrayList<>(rig.transformConstraints());
-            list.add(tc);
-            upsertRig(rig.withTransformConstraints(list));
-        }
-
-        private void enablePhysicsOnBone(final VirtualBoneRig rig, final BoneDefinition bone) {
-            final boolean alreadyExists =
-                    rig.physicsConfigs().stream().anyMatch(p -> p.boneId().equals(bone.boneId()));
-            if (alreadyExists) {
+        lookupRigAndBone(modelGuid, parentObjectId).ifPresent(pair -> {
+            // Prevent cycles: a bone cannot adopt its own native parent (or an ancestor bone's native parent) as child.
+            if (hasAncestorNativeParent(pair.rig, pair.bone, nativeObjectGuid)) {
                 return;
             }
-            final List<SkeletalPhysicsConfig> list = new ArrayList<>(rig.physicsConfigs());
-            list.add(SkeletalPhysicsConfig.defaults(
-                    "phys_" + UUID.randomUUID().toString().substring(0, 6), bone.name() + " 4-DOF", bone.boneId()));
-            upsertRig(rig.withPhysicsConfigs(list));
-        }
-
-        private void resetRigPose(final VirtualBoneRig rig) {
-            final List<BoneDefinition> resetBones = rig.bones().stream()
-                    .map(b -> b.withPoseTransform(BoneTransform.IDENTITY))
-                    .toList();
-            physicsStateByModel
-                    .computeIfAbsent(rig.modelGuid(), ignored -> new SkeletalPhysicsState())
-                    .resetAll();
-            upsertRig(rig.withBones(resetBones));
-            notifyStatus("INFO", i18n.text("status.reset"));
-        }
-
-        private void deleteBoneNode(final PartsTreeCustomObject object) {
-            lookupRigAndBone(object).ifPresent(pair -> {
-                final List<BoneDefinition> remaining = pair.rig.bones().stream()
-                        .filter(b -> !b.boneId().equals(pair.bone.boneId()))
-                        .toList();
-                if (partsTreeRegistry != null && partsTreeRegistry.isAvailable()) {
-                    partsTreeRegistry.removeObject(object.modelGuid(), object.objectId());
+            // Detach nativeObjectGuid from any other bone in the model so each native object has at most one bone
+            // parent.
+            final Map<String, VirtualBoneRig> modelRigs = rigsByModel.getOrDefault(modelGuid, Map.of());
+            for (final VirtualBoneRig otherRig : List.copyOf(modelRigs.values())) {
+                if (otherRig.rigId().equals(pair.rig.rigId())) {
+                    continue;
                 }
-                if (remaining.isEmpty()) {
-                    final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(object.modelGuid());
-                    if (modelMap != null) {
-                        modelMap.remove(pair.rig.rigId());
+                boolean changed = false;
+                final List<BoneDefinition> updatedOtherBones =
+                        new ArrayList<>(otherRig.bones().size());
+                for (final BoneDefinition otherBone : otherRig.bones()) {
+                    if (otherBone.childNativeObjectGuids().contains(nativeObjectGuid)) {
+                        changed = true;
+                        updatedOtherBones.add(
+                                otherBone.withChildNativeObjectGuids(otherBone.childNativeObjectGuids().stream()
+                                        .filter(g -> !g.equals(nativeObjectGuid))
+                                        .toList()));
+                    } else {
+                        updatedOtherBones.add(otherBone);
                     }
-                    rebuildOverlayScene(object.modelGuid());
-                    persistModelRigs(object.modelGuid());
+                }
+                if (changed) {
+                    upsertRig(otherRig.withBones(updatedOtherBones));
+                }
+            }
+            final List<BoneDefinition> updatedBones =
+                    new ArrayList<>(pair.rig.bones().size());
+            for (final BoneDefinition b : pair.rig.bones()) {
+                if (b.boneId().equals(pair.bone.boneId())) {
+                    if (b.childNativeObjectGuids().contains(nativeObjectGuid)) {
+                        updatedBones.add(b);
+                    } else {
+                        final List<String> nextChildren = new ArrayList<>(b.childNativeObjectGuids());
+                        nextChildren.add(nativeObjectGuid);
+                        updatedBones.add(b.withChildNativeObjectGuids(nextChildren));
+                    }
+                } else if (b.childNativeObjectGuids().contains(nativeObjectGuid)) {
+                    updatedBones.add(b.withChildNativeObjectGuids(b.childNativeObjectGuids().stream()
+                            .filter(g -> !g.equals(nativeObjectGuid))
+                            .toList()));
                 } else {
-                    upsertRig(pair.rig.withBones(remaining));
+                    updatedBones.add(b);
                 }
-                notifyStatus("INFO", i18n.text("status.deleted"));
-            });
-        }
-
-        private void mutateBone(final PartsTreeCustomObject object, final UnaryOperator<BoneDefinition> mutator) {
-            lookupRigAndBone(object).ifPresent(pair -> {
-                final List<BoneDefinition> updated =
-                        new ArrayList<>(pair.rig.bones().size());
-                for (final BoneDefinition bone : pair.rig.bones()) {
-                    updated.add(bone.boneId().equals(pair.bone.boneId()) ? mutator.apply(bone) : bone);
-                }
-                upsertRig(pair.rig.withBones(updated));
-            });
-        }
-
-        private Optional<RigBonePair> lookupRigAndBone(final PartsTreeCustomObject object) {
-            final Optional<String> rigId = decodeRigId(object.objectId());
-            final Optional<String> boneId = decodeBoneId(object.objectId());
-            if (rigId.isEmpty() || boneId.isEmpty()) {
-                return Optional.empty();
             }
-            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(object.modelGuid());
-            if (modelMap == null) {
-                return Optional.empty();
-            }
-            final VirtualBoneRig rig = modelMap.get(rigId.get());
-            if (rig == null) {
-                return Optional.empty();
-            }
-            return rig.findBone(boneId.get()).map(bone -> new RigBonePair(rig, bone));
-        }
-
-        private Optional<Double> parseDouble(final Optional<UiActionEvent> event) {
-            return extractTextValue(event).flatMap(text -> {
-                try {
-                    final double v = Double.parseDouble(text.trim());
-                    return Double.isFinite(v) ? Optional.of(v) : Optional.empty();
-                } catch (final NumberFormatException ignored) {
-                    return Optional.empty();
-                }
-            });
-        }
-
-        private record RigBonePair(VirtualBoneRig rig, BoneDefinition bone) {}
+            upsertRig(pair.rig.withBones(updatedBones));
+        });
     }
+
+    private static boolean isDescendantBone(
+            final VirtualBoneRig rig, final String ancestorBoneId, final String candidateBoneId) {
+        String cursor = candidateBoneId;
+        for (int depth = 0; depth < rig.bones().size() + 1 && cursor != null; depth++) {
+            final Optional<BoneDefinition> found = rig.findBone(cursor);
+            if (found.isEmpty()) {
+                return false;
+            }
+            final Optional<String> parent = found.get().parentBoneId();
+            if (parent.isEmpty()) {
+                return false;
+            }
+            if (ancestorBoneId.equals(parent.get())) {
+                return true;
+            }
+            cursor = parent.get();
+        }
+        return true;
+    }
+
+    private static boolean hasAncestorNativeParent(
+            final VirtualBoneRig rig, final BoneDefinition startBone, final String nativeGuid) {
+        BoneDefinition cursor = startBone;
+        for (int depth = 0; depth < rig.bones().size() + 1 && cursor != null; depth++) {
+            if (cursor.parentNativeDeformerGuid().filter(nativeGuid::equals).isPresent()) {
+                return true;
+            }
+            final Optional<String> parentBoneId = cursor.parentBoneId();
+            if (parentBoneId.isEmpty()) {
+                return false;
+            }
+            cursor = rig.findBone(parentBoneId.get()).orElse(null);
+        }
+        return false;
+    }
+
+    private void addChildBone(final VirtualBoneRig rig, final BoneDefinition parent) {
+        final String childId = "bone_" + UUID.randomUUID().toString().substring(0, 6);
+        final BoneDefinition child = new BoneDefinition(
+                childId,
+                parent.name() + "_Child",
+                Optional.of(parent.boneId()),
+                Math.max(20.0, parent.length() * 0.8),
+                new BoneTransform(parent.length(), 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        final List<BoneDefinition> bones = new ArrayList<>(rig.bones());
+        bones.add(child);
+        upsertRig(rig.withBones(bones));
+    }
+
+    private void addIkConstraint(final VirtualBoneRig rig, final BoneDefinition bone) {
+        final String parentBoneId = bone.parentBoneId().orElse(bone.boneId());
+        final Optional<String> childBoneId =
+                bone.parentBoneId().isPresent() ? Optional.of(bone.boneId()) : Optional.empty();
+        final IkConstraintDefinition ik = new IkConstraintDefinition(
+                "ik_" + UUID.randomUUID().toString().substring(0, 6),
+                bone.name() + " IK",
+                rig.ikConstraints().size(),
+                parentBoneId,
+                childBoneId,
+                Optional.empty(),
+                bone.restTransform().x() + bone.length(),
+                bone.restTransform().y(),
+                1,
+                1.0,
+                0.0,
+                false,
+                false,
+                false,
+                true);
+        final List<IkConstraintDefinition> list = new ArrayList<>(rig.ikConstraints());
+        list.add(ik);
+        upsertRig(rig.withIkConstraints(list));
+    }
+
+    private void addTransformConstraint(final VirtualBoneRig rig, final BoneDefinition bone) {
+        final String targetBoneId = bone.parentBoneId().orElse(bone.boneId());
+        final TransformConstraintDefinition tc = new TransformConstraintDefinition(
+                "tc_" + UUID.randomUUID().toString().substring(0, 6),
+                bone.name() + " Transform",
+                rig.transformConstraints().size(),
+                targetBoneId,
+                List.of(bone.boneId()),
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                false,
+                false,
+                true);
+        final List<TransformConstraintDefinition> list = new ArrayList<>(rig.transformConstraints());
+        list.add(tc);
+        upsertRig(rig.withTransformConstraints(list));
+    }
+
+    private void enablePhysicsOnBone(final VirtualBoneRig rig, final BoneDefinition bone) {
+        final boolean alreadyExists =
+                rig.physicsConfigs().stream().anyMatch(p -> p.boneId().equals(bone.boneId()));
+        if (alreadyExists) {
+            return;
+        }
+        final List<SkeletalPhysicsConfig> list = new ArrayList<>(rig.physicsConfigs());
+        list.add(SkeletalPhysicsConfig.defaults(
+                "phys_" + UUID.randomUUID().toString().substring(0, 6), bone.name() + " 4-DOF", bone.boneId()));
+        upsertRig(rig.withPhysicsConfigs(list));
+    }
+
+    private void resetRigPose(final VirtualBoneRig rig) {
+        final List<BoneDefinition> resetBones = rig.bones().stream()
+                .map(b -> b.withPoseTransform(BoneTransform.IDENTITY))
+                .toList();
+        physicsStateByModel
+                .computeIfAbsent(rig.modelGuid(), ignored -> new SkeletalPhysicsState())
+                .resetAll();
+        upsertRig(rig.withBones(resetBones));
+        notifyStatus("INFO", i18n.text("status.reset"));
+    }
+
+    private void deleteBoneNode(final String modelGuid, final String objectId) {
+        lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
+            final List<BoneDefinition> remaining = pair.rig.bones().stream()
+                    .filter(b -> !b.boneId().equals(pair.bone.boneId()))
+                    .map(b ->
+                            b.parentBoneId().filter(pair.bone.boneId()::equals).isPresent()
+                                    ? b.withParentBoneId(pair.bone.parentBoneId())
+                                    : b)
+                    .toList();
+            if (partsTreeRegistry != null && partsTreeRegistry.isAvailable()) {
+                partsTreeRegistry.removeObject(modelGuid, objectId);
+            }
+            if (deformerTreeRegistry != null && deformerTreeRegistry.isAvailable()) {
+                deformerTreeRegistry.removeObject(modelGuid, objectId);
+            }
+            if (remaining.isEmpty()) {
+                final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(modelGuid);
+                if (modelMap != null) {
+                    modelMap.remove(pair.rig.rigId());
+                }
+                rebuildOverlayScene(modelGuid);
+                persistModelRigs(modelGuid);
+            } else {
+                upsertRig(pair.rig.withBones(remaining));
+            }
+            notifyStatus("INFO", i18n.text("status.deleted"));
+        });
+    }
+
+    private void mutateBone(
+            final String modelGuid, final String objectId, final UnaryOperator<BoneDefinition> mutator) {
+        lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
+            final List<BoneDefinition> updated =
+                    new ArrayList<>(pair.rig.bones().size());
+            for (final BoneDefinition bone : pair.rig.bones()) {
+                updated.add(bone.boneId().equals(pair.bone.boneId()) ? mutator.apply(bone) : bone);
+            }
+            upsertRig(pair.rig.withBones(updated));
+        });
+    }
+
+    private Optional<RigBonePair> lookupRigAndBone(final String modelGuid, final String objectId) {
+        final Optional<String> rigId = decodeRigId(objectId);
+        final Optional<String> boneId = decodeBoneId(objectId);
+        if (rigId.isEmpty() || boneId.isEmpty()) {
+            return Optional.empty();
+        }
+        final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(modelGuid);
+        if (modelMap == null) {
+            return Optional.empty();
+        }
+        final VirtualBoneRig rig = modelMap.get(rigId.get());
+        if (rig == null) {
+            return Optional.empty();
+        }
+        return rig.findBone(boneId.get()).map(bone -> new RigBonePair(rig, bone));
+    }
+
+    private static Optional<Double> parseDouble(final Optional<UiActionEvent> event) {
+        return extractTextValue(event).flatMap(text -> {
+            try {
+                final double v = Double.parseDouble(text.trim());
+                return Double.isFinite(v) ? Optional.of(v) : Optional.empty();
+            } catch (final NumberFormatException ignored) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    private record RigBonePair(VirtualBoneRig rig, BoneDefinition bone) {}
 }

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.OptimizationTransformers;
+import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectHostProfile;
+import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectTransformer;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoadingTransformer;
 import dev.turboism.adapter.cubism.optimization.meshedit.MeshEditAccelerationTransformer;
@@ -63,6 +65,7 @@ class HookRoutingArchitectureTest {
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/interpolation/VerifiedMeshInterpolationInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/shader/VerifiedShaderUniformInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/startup/StartupSuppressionInstaller.java",
+            "runtime/src/main/java/dev/turboism/adapter/cubism/deformertree/DeformerTreeCustomObjectHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/partstree/PartsTreeCustomObjectHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/VerifiedTextureAtlasAutoLayoutHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/VerifiedTextureAtlasDataModelHookInstaller.java",
@@ -98,10 +101,23 @@ class HookRoutingArchitectureTest {
                 "PartsTreeCustomObjectTransformer must register treeCellRendererClass as an exact target");
         wrapped.addTransformer(partsTransformer, true);
 
+        final DeformerTreeCustomObjectHostProfile deformerProfile =
+                DeformerTreeCustomObjectHostProfile.defaultProfile();
+        final DeformerTreeCustomObjectTransformer deformerTransformer =
+                new DeformerTreeCustomObjectTransformer(getClass().getClassLoader(), deformerProfile);
+        assertTrue(
+                deformerTransformer.targetPackagePrefixes().isEmpty(),
+                "DeformerTreeCustomObjectTransformer must not register a permanent retransform prefix when"
+                        + " treeCellRendererClass is configured");
+        assertTrue(
+                deformerTransformer.targetInternalNames().contains(deformerProfile.treeCellRendererClass()),
+                "DeformerTreeCustomObjectTransformer must register treeCellRendererClass as an exact target");
+        wrapped.addTransformer(deformerTransformer, true);
+
         assertEquals(0, HookInstrumentation.wildcardCount(wrapped, false), "load-time lane must have 0 wildcards");
         assertEquals(0, HookInstrumentation.wildcardCount(wrapped, true), "retransform lane must have 0 wildcards");
         assertEquals(loadTimeTransformers.size(), HookInstrumentation.entryCount(wrapped, false));
-        assertEquals(1, HookInstrumentation.entryCount(wrapped, true));
+        assertEquals(2, HookInstrumentation.entryCount(wrapped, true));
     }
 
     @Test

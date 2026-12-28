@@ -1,5 +1,6 @@
 package dev.turboism.plugin.virtualbonedeformer;
 
+import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectStatus;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectStatus;
 import dev.turboism.sdk.ui.resource.UiRasterImage;
 
@@ -31,6 +32,16 @@ final class VirtualBoneIcons {
 
     /** Returns the status-specific 16x16 Parts tree icon for a virtual bone node. */
     static UiRasterImage forStatus(final PartsTreeCustomObjectStatus status) {
+        return switch (status) {
+            case ACTIVE -> ACTIVE;
+            case PAUSED -> PAUSED;
+            case WARNING -> WARNING;
+            case ERROR -> ERROR;
+        };
+    }
+
+    /** Returns the status-specific 16x16 Deformer tree icon for a virtual bone node. */
+    static UiRasterImage forStatus(final DeformerTreeCustomObjectStatus status) {
         return switch (status) {
             case ACTIVE -> ACTIVE;
             case PAUSED -> PAUSED;

@@ -151,6 +151,8 @@ final class HostSessionCoordinators {
     private final PaletteAppearanceCoordinator paletteAppearanceCoordinator = new PaletteAppearanceCoordinator();
     private final dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator partsTreeCustomObjects =
             new dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator();
+    private final dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator deformerTreeCustomObjects =
+            new dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator();
     private final dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations =
             new dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator();
     private final dev.turboism.ui.palette.PaletteSurfaceCoordinator paletteSurfaceCoordinator =
@@ -219,6 +221,7 @@ final class HostSessionCoordinators {
             nativeEditIngress.attachEventBroker(target);
             paletteAppearanceCoordinator.attachEventBroker(target);
             partsTreeCustomObjects.attachEventBroker(target);
+            deformerTreeCustomObjects.attachEventBroker(target);
             mirrorRelations.attachEventBroker(target);
             physicsEditorCoordinator.attachEventBroker(target);
             temporaryDeformCoordinator.attachEventBroker(target);
@@ -553,6 +556,10 @@ final class HostSessionCoordinators {
         return partsTreeCustomObjects;
     }
 
+    dev.turboism.ui.deformertree.DeformerTreeCustomObjectCoordinator deformerTreeCustomObjects() {
+        return deformerTreeCustomObjects;
+    }
+
     dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinator mirrorRelations() {
         return mirrorRelations;
     }
@@ -669,6 +676,7 @@ final class HostSessionCoordinators {
         outcome = outcome.combine(Outcome.attempt(appearanceCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(paletteAppearanceCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(partsTreeCustomObjects::close));
+        outcome = outcome.combine(Outcome.attempt(deformerTreeCustomObjects::close));
         outcome = outcome.combine(Outcome.attempt(mirrorRelations::close));
         outcome = outcome.combine(Outcome.attempt(paletteSurfaceCoordinator::close));
         // Scene-table teardown runs exactly once, inside release().
