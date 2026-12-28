@@ -17,7 +17,13 @@ from typing import Any
 from sdk_api_compat_java import CompatibilityViolation
 
 BRIDGE_CONTRACT_FORMAT = "turboism.python-bridge-wire-contract"
-BRIDGE_CONTRACT_SCHEMA_VERSION = 1
+BRIDGE_CONTRACT_SCHEMA_VERSION = 2
+SUPPORTED_BRIDGE_CONTRACT_SCHEMA_VERSIONS = frozenset({1, 2})
+
+_HANDSHAKE_FRAME_TYPES = frozenset({"HELLO", "HELLO_ACK", "SYNC_TABLE"})
+_VALID_DIRECTIONS = frozenset({"python_to_host", "host_to_python"})
+_VALID_SIDES = frozenset({"host", "python"})
+_SNAKE_CASE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 PYTHON_BRIDGE_CONTRACT_REL = "sdk/api-contracts/python-bridge-wire-contract.json"
 PYTHON_RUNTIME_REL = "scripts/python_sdk_template/_runtime.py"
@@ -50,6 +56,19 @@ _JAVA_EVENT_BUS_BRANCH_RE = re.compile(
 _JAVA_ARGS_LEN_RE = re.compile(r"\bargs\.length\s*==\s*(\d+)\b")
 _JAVA_HANDLE_OVERLOAD_INTERNAL_RE = re.compile(
     r"\bprivate\s+[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\("
+)
+_JAVA_ENCODE_EXCEPTION_FIELDS_RE = re.compile(
+    r"\bpublic\s+Map<String,\s*Object>\s+encodeExceptionFields\s*\("
+)
+_JAVA_PUT_TYPE_RE = re.compile(r'\b([A-Za-z_]\w*)\.put\(\s*"t"\s*,\s*"([A-Z0-9_]+)"\s*\)')
+_JAVA_MAP_OF_TYPE_RE = re.compile(r'\bMap\.of\(\s*"t"\s*,\s*"([A-Z0-9_]+)"([^)]*)\)', re.DOTALL)
+_JAVA_TYPE_EQUALS_RE = re.compile(r'"([A-Z0-9_]+)"\.equals\(\s*type\s*\)')
+_JAVA_FRAME_GET_RE = re.compile(r'\bframe\.get\(\s*"([^"]+)"\s*\)')
+_JAVA_RESPONSE_GET_RE = re.compile(r'\bresponse\.get\(\s*"([^"]+)"\s*\)')
+_JAVA_ERR_PUT_RE = re.compile(r'\berr\.put\(\s*"([^"]+)"')
+_JAVA_FIELDS_PUT_RE = re.compile(r'\bfields\.put\(\s*"([^"]+)"')
+_JAVA_INSTANCEOF_IF_RE = re.compile(
+    r"\bif\s*\(\s*failure\s+instanceof\s+([A-Za-z_]\w*)\s+[A-Za-z_]\w*\s*\)\s*\{"
 )
 
 
@@ -89,11 +108,17 @@ def parse_bridge_contract(raw: str | dict[str, Any]) -> dict[str, Any]:
             f"Unsupported bridge wire contract format: {data.get('format')!r} "
             f"(expected {BRIDGE_CONTRACT_FORMAT!r})."
         )
-    if data.get("schema_version") != BRIDGE_CONTRACT_SCHEMA_VERSION:
+    raw_schema_version = data.get("schema_version")
+    if (
+        not isinstance(raw_schema_version, int)
+        or isinstance(raw_schema_version, bool)
+        or raw_schema_version not in SUPPORTED_BRIDGE_CONTRACT_SCHEMA_VERSIONS
+    ):
         raise BridgeContractError(
-            f"Unsupported bridge wire contract schema_version: {data.get('schema_version')!r} "
-            f"(expected {BRIDGE_CONTRACT_SCHEMA_VERSION})."
+            f"Unsupported bridge wire contract schema_version: {raw_schema_version!r} "
+            f"(expected one of {sorted(SUPPORTED_BRIDGE_CONTRACT_SCHEMA_VERSIONS)})."
         )
+    schema_version = raw_schema_version
 
     protocol = data.get("protocol")
     if not isinstance(protocol, dict):
@@ -176,9 +201,9 @@ def parse_bridge_contract(raw: str | dict[str, Any]) -> dict[str, Any]:
             parsed_members[member] = entry
         synthetic_overloads[owner] = parsed_members
 
-    return {
+    result: dict[str, Any] = {
         "format": BRIDGE_CONTRACT_FORMAT,
-        "schema_version": BRIDGE_CONTRACT_SCHEMA_VERSION,
+        "schema_version": schema_version,
         "protocol": {
             "legacy_version": protocol["legacy_version"],
             "min_version": protocol["min_version"],
@@ -197,6 +222,132 @@ def parse_bridge_contract(raw: str | dict[str, Any]) -> dict[str, Any]:
         "reserved_wire_tags": reserved_wire_tags,
         "synthetic_overloads": synthetic_overloads,
     }
+
+    # Optional in schema_version 1 (historical baselines), required in schema_version >= 2.
+    raw_runtime_frames = data.get("runtime_frames")
+    if raw_runtime_frames is None:
+        if schema_version >= 2:
+            raise BridgeContractError("Missing 'runtime_frames' object in bridge wire contract.")
+    else:
+        if not isinstance(raw_runtime_frames, dict) or not raw_runtime_frames:
+            raise BridgeContractError(
+                "Expected non-empty 'runtime_frames' object in bridge wire contract."
+            )
+        parsed_frames: dict[str, dict[str, Any]] = {}
+        for frame_name, spec in sorted(raw_runtime_frames.items()):
+            if (
+                not isinstance(frame_name, str)
+                or not frame_name.strip()
+                or not isinstance(spec, dict)
+            ):
+                raise BridgeContractError(f"Invalid runtime_frames entry: {frame_name!r}.")
+            if frame_name in _HANDSHAKE_FRAME_TYPES:
+                raise BridgeContractError(
+                    f"Handshake frame {frame_name!r} must not be declared under 'runtime_frames'."
+                )
+            direction = spec.get("direction")
+            if direction not in _VALID_DIRECTIONS:
+                raise BridgeContractError(
+                    f"Invalid direction for runtime_frames.{frame_name}: {direction!r} "
+                    f"(expected one of {sorted(_VALID_DIRECTIONS)})."
+                )
+            sides = _require_str_list(spec.get("sides"), f"runtime_frames.{frame_name}.sides")
+            if not sides or not set(sides).issubset(_VALID_SIDES):
+                raise BridgeContractError(
+                    f"Invalid sides for runtime_frames.{frame_name}: {sides!r} "
+                    f"(expected non-empty subset of {sorted(_VALID_SIDES)})."
+                )
+            fields_obj = spec.get("fields")
+            if not isinstance(fields_obj, dict):
+                raise BridgeContractError(
+                    f"Missing 'fields' object for runtime_frames.{frame_name}."
+                )
+            req_fields = _require_str_list(
+                fields_obj.get("required"), f"runtime_frames.{frame_name}.fields.required"
+            )
+            opt_fields = _require_str_list(
+                fields_obj.get("optional"), f"runtime_frames.{frame_name}.fields.optional"
+            )
+            if "t" not in req_fields:
+                raise BridgeContractError(
+                    f"runtime_frames.{frame_name}.fields.required must include frame discriminator 't'."
+                )
+            if set(req_fields) & set(opt_fields):
+                raise BridgeContractError(
+                    f"Overlapping required/optional fields for runtime_frames.{frame_name}."
+                )
+            parsed_frames[frame_name] = {
+                "direction": direction,
+                "sides": sides,
+                "fields": {"required": req_fields, "optional": opt_fields},
+            }
+        result["runtime_frames"] = parsed_frames
+
+    raw_envelope_fields = data.get("envelope_fields")
+    if raw_envelope_fields is None:
+        if schema_version >= 2:
+            raise BridgeContractError("Missing 'envelope_fields' object in bridge wire contract.")
+    else:
+        if not isinstance(raw_envelope_fields, dict):
+            raise BridgeContractError("Expected 'envelope_fields' object in bridge wire contract.")
+        py_to_host_env = _require_str_list(
+            raw_envelope_fields.get("python_to_host"), "envelope_fields.python_to_host"
+        )
+        host_to_py_env = _require_str_list(
+            raw_envelope_fields.get("host_to_python"), "envelope_fields.host_to_python"
+        )
+        if not py_to_host_env or not host_to_py_env:
+            raise BridgeContractError(
+                "envelope_fields.python_to_host and host_to_python must be non-empty."
+            )
+        err_payload = raw_envelope_fields.get("err_payload_fields")
+        if not isinstance(err_payload, dict):
+            raise BridgeContractError("Missing 'envelope_fields.err_payload_fields' object.")
+        err_req = _require_str_list(
+            err_payload.get("required"), "envelope_fields.err_payload_fields.required"
+        )
+        err_opt = _require_str_list(
+            err_payload.get("optional"), "envelope_fields.err_payload_fields.optional"
+        )
+        if not err_req:
+            raise BridgeContractError(
+                "envelope_fields.err_payload_fields.required must be non-empty."
+            )
+        if set(err_req) & set(err_opt):
+            raise BridgeContractError(
+                "Overlapping required/optional keys in envelope_fields.err_payload_fields."
+            )
+        result["envelope_fields"] = {
+            "python_to_host": py_to_host_env,
+            "host_to_python": host_to_py_env,
+            "err_payload_fields": {"required": err_req, "optional": err_opt},
+        }
+
+    raw_exception_fields = data.get("exception_fields")
+    if raw_exception_fields is None:
+        if schema_version >= 2:
+            raise BridgeContractError("Missing 'exception_fields' object in bridge wire contract.")
+    else:
+        if not isinstance(raw_exception_fields, dict) or not raw_exception_fields:
+            raise BridgeContractError(
+                "Expected non-empty 'exception_fields' object in bridge wire contract."
+            )
+        parsed_exceptions: dict[str, list[str]] = {}
+        for exc_name, raw_keys in sorted(raw_exception_fields.items()):
+            if not isinstance(exc_name, str) or not exc_name.strip():
+                raise BridgeContractError(f"Invalid exception_fields class name: {exc_name!r}.")
+            keys = _require_str_list(raw_keys, f"exception_fields.{exc_name}")
+            if not keys:
+                raise BridgeContractError(f"exception_fields.{exc_name} must be non-empty.")
+            for key in keys:
+                if not _SNAKE_CASE_RE.match(key):
+                    raise BridgeContractError(
+                        f"exception_fields.{exc_name} contains non-snake_case key: {key!r}."
+                    )
+            parsed_exceptions[exc_name] = keys
+        result["exception_fields"] = parsed_exceptions
+
+    return result
 
 
 def load_bridge_contract(path: Path) -> dict[str, Any]:
@@ -238,6 +389,297 @@ def _resolve_string_expr(node: ast.AST | None, constants: dict[str, str]) -> str
     if isinstance(node, ast.Name) and node.id in constants:
         return constants[node.id]
     return None
+
+
+def _collect_python_dict_reads(node: ast.AST, var_names: set[str]) -> set[str]:
+    """Collect string literal keys read via ``var[key]`` or ``var.get(key, ...)``."""
+    keys: set[str] = set()
+    for inner in ast.walk(node):
+        if (
+            isinstance(inner, ast.Subscript)
+            and isinstance(inner.value, ast.Name)
+            and inner.value.id in var_names
+        ):
+            key = _const_str(inner.slice)
+            if key is not None:
+                keys.add(key)
+        elif (
+            isinstance(inner, ast.Call)
+            and isinstance(inner.func, ast.Attribute)
+            and isinstance(inner.func.value, ast.Name)
+            and inner.func.value.id in var_names
+            and inner.func.attr == "get"
+            and len(inner.args) >= 1
+        ):
+            key = _const_str(inner.args[0])
+            if key is not None:
+                keys.add(key)
+    return keys
+
+
+def _collect_python_dict_writes(node: ast.AST, var_names: set[str]) -> set[str]:
+    """Collect string literal keys written via ``var[key] = ...``."""
+    keys: set[str] = set()
+    for inner in ast.walk(node):
+        if (
+            isinstance(inner, ast.Assign)
+            and len(inner.targets) == 1
+            and isinstance(inner.targets[0], ast.Subscript)
+            and isinstance(inner.targets[0].value, ast.Name)
+            and inner.targets[0].value.id in var_names
+        ):
+            key = _const_str(inner.targets[0].slice)
+            if key is not None:
+                keys.add(key)
+    return keys
+
+
+def _frame_type_from_dict(node: ast.Dict) -> str | None:
+    for k, v in zip(node.keys, node.values):
+        if _const_str(k) == "t":
+            return _const_str(v)
+    return None
+
+
+def _extract_python_runtime_frames(tree: ast.Module) -> dict[str, Any]:
+    """Extract sent and received runtime frames and their field sets from ``_runtime.py``."""
+    sent_sites: dict[str, list[tuple[set[str], set[str]]]] = {}
+
+    def _record_sent(frame_type: str, always_keys: set[str], all_keys: set[str]) -> None:
+        if frame_type in _HANDSHAKE_FRAME_TYPES:
+            return
+        sent_sites.setdefault(frame_type, []).append((set(always_keys), set(all_keys)))
+
+    for node in ast.walk(tree):
+        # 1. self.request("OP", { ... })
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "request"
+            and len(node.args) >= 2
+            and isinstance(node.args[1], ast.Dict)
+        ):
+            op = _const_str(node.args[0])
+            if op is not None:
+                keys = {"t", "id"} | set(_extract_dict_string_keys(node.args[1]))
+                _record_sent(op, keys, keys)
+
+        # 2. <obj>.send_frame({"t": "...", ...})
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "send_frame"
+            and len(node.args) >= 1
+            and isinstance(node.args[0], ast.Dict)
+        ):
+            ftype = _frame_type_from_dict(node.args[0])
+            if ftype is not None:
+                keys = set(_extract_dict_string_keys(node.args[0]))
+                _record_sent(ftype, keys, keys)
+
+        # 3. Local dict variable built with conditional subscript assignments and passed to send_frame(var)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            local_dicts: dict[str, tuple[str, set[str], set[str]]] = {}
+
+            def _scan_stmts(stmts: list[ast.stmt], conditional: bool) -> None:
+                for stmt in stmts:
+                    if (
+                        isinstance(stmt, ast.AnnAssign)
+                        and isinstance(stmt.target, ast.Name)
+                        and isinstance(stmt.value, ast.Dict)
+                    ):
+                        ftype = _frame_type_from_dict(stmt.value)
+                        if ftype is not None:
+                            init_keys = set(_extract_dict_string_keys(stmt.value))
+                            local_dicts[stmt.target.id] = (ftype, set(init_keys), set(init_keys))
+                    elif (
+                        isinstance(stmt, ast.Assign)
+                        and len(stmt.targets) == 1
+                        and isinstance(stmt.targets[0], ast.Name)
+                        and isinstance(stmt.value, ast.Dict)
+                    ):
+                        ftype = _frame_type_from_dict(stmt.value)
+                        if ftype is not None:
+                            init_keys = set(_extract_dict_string_keys(stmt.value))
+                            local_dicts[stmt.targets[0].id] = (
+                                ftype,
+                                set(init_keys),
+                                set(init_keys),
+                            )
+                    elif (
+                        isinstance(stmt, ast.Assign)
+                        and len(stmt.targets) == 1
+                        and isinstance(stmt.targets[0], ast.Subscript)
+                        and isinstance(stmt.targets[0].value, ast.Name)
+                        and stmt.targets[0].value.id in local_dicts
+                    ):
+                        sub_key = _const_str(stmt.targets[0].slice)
+                        if sub_key is not None:
+                            _ftype, always_k, all_k = local_dicts[stmt.targets[0].value.id]
+                            all_k.add(sub_key)
+                            if not conditional:
+                                always_k.add(sub_key)
+
+                    for child in ast.walk(stmt):
+                        if (
+                            isinstance(child, ast.Call)
+                            and isinstance(child.func, ast.Attribute)
+                            and child.func.attr == "send_frame"
+                            and len(child.args) >= 1
+                            and isinstance(child.args[0], ast.Name)
+                            and child.args[0].id in local_dicts
+                        ):
+                            ftype, always_k, all_k = local_dicts[child.args[0].id]
+                            _record_sent(ftype, always_k, all_k)
+
+                    if isinstance(stmt, ast.If):
+                        _scan_stmts(stmt.body, True)
+                        _scan_stmts(stmt.orelse, True)
+                    elif isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
+                        _scan_stmts(stmt.body, True)
+                        _scan_stmts(stmt.orelse, True)
+                    elif isinstance(stmt, ast.Try):
+                        _scan_stmts(stmt.body, conditional)
+                        for handler in stmt.handlers:
+                            _scan_stmts(handler.body, True)
+                        _scan_stmts(stmt.orelse, True)
+                        _scan_stmts(stmt.finalbody, conditional)
+                    elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+                        _scan_stmts(stmt.body, conditional)
+
+            _scan_stmts(node.body, False)
+
+    sent_frames: dict[str, dict[str, list[str]]] = {}
+    for frame_type, sites in sorted(sent_sites.items()):
+        always_union_init = set(sites[0][0])
+        all_union: set[str] = set()
+        for always_k, all_k in sites:
+            always_union_init &= always_k
+            all_union |= all_k
+        sent_frames[frame_type] = {
+            "always": sorted(always_union_init),
+            "all": sorted(all_union),
+        }
+
+    received_reads: dict[str, set[str]] = {}
+
+    def _record_recv(frame_type: str, keys: set[str] | None = None) -> None:
+        if frame_type in _HANDSHAKE_FRAME_TYPES:
+            return
+        bucket = received_reads.setdefault(frame_type, {"t"})
+        if keys:
+            bucket.update(keys)
+
+    def _matched_ftypes_from_test(test: ast.expr) -> list[str]:
+        matched: list[str] = []
+        for sub in ast.walk(test):
+            if (
+                isinstance(sub, ast.Compare)
+                and isinstance(sub.left, ast.Name)
+                and sub.left.id == "ftype"
+                and len(sub.ops) == 1
+                and len(sub.comparators) == 1
+            ):
+                op = sub.ops[0]
+                comp = sub.comparators[0]
+                if isinstance(op, ast.Eq):
+                    lit = _const_str(comp)
+                    if lit is not None:
+                        matched.append(lit)
+                elif isinstance(op, ast.In) and isinstance(comp, (ast.Tuple, ast.List, ast.Set)):
+                    for elt in comp.elts:
+                        lit = _const_str(elt)
+                        if lit is not None:
+                            matched.append(lit)
+        return matched
+
+    func_by_name: dict[str, ast.FunctionDef] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef):
+            func_by_name[node.name] = node
+
+    dispatch_fn = func_by_name.get("dispatch_loop")
+    if dispatch_fn is not None:
+        for inner in ast.walk(dispatch_fn):
+            if isinstance(inner, ast.If):
+                matched = _matched_ftypes_from_test(inner.test)
+                if matched:
+                    branch_keys: set[str] = set()
+                    for stmt in inner.body:
+                        branch_keys |= _collect_python_dict_reads(stmt, {"frame"})
+                    for ftype in matched:
+                        _record_recv(ftype, branch_keys)
+
+    handler_frame_map = {
+        "execute_run": "RUN",
+        "_handle_callback_frame": "CB",
+        "_handle_callback_release_frame": "CB_RELEASE",
+        "_handle_future_done_frame": "FUT_DONE",
+    }
+    for fn_name, ftype in handler_frame_map.items():
+        fn_node = func_by_name.get(fn_name)
+        if fn_node is not None and ftype in received_reads:
+            received_reads[ftype] |= _collect_python_dict_reads(fn_node, {"frame"})
+
+    request_fn = func_by_name.get("request")
+    if request_fn is not None and "RES" in received_reads:
+        received_reads["RES"] |= _collect_python_dict_reads(request_fn, {"resp"})
+
+    pl_fn = func_by_name.get("execute_plugin_lifecycle")
+    if pl_fn is not None:
+        # Collect top-level reads (before the try/if branches) and branch-specific reads.
+        common_pl_keys: set[str] = set()
+        for stmt in pl_fn.body:
+            if isinstance(stmt, ast.Try):
+                continue
+            common_pl_keys |= _collect_python_dict_reads(stmt, {"frame"})
+        for ftype in (
+            "PL_LOAD",
+            "PL_INIT",
+            "PL_RUN_INIT",
+            "PL_ENABLE",
+            "PL_DISABLE",
+            "PL_SHUTDOWN",
+        ):
+            if ftype in received_reads:
+                received_reads[ftype] |= common_pl_keys
+        for inner in ast.walk(pl_fn):
+            if isinstance(inner, ast.If):
+                matched = _matched_ftypes_from_test(inner.test)
+                if matched:
+                    branch_keys = set()
+                    for stmt in inner.body:
+                        branch_keys |= _collect_python_dict_reads(stmt, {"frame"})
+                    for ftype in matched:
+                        if ftype in received_reads:
+                            received_reads[ftype] |= branch_keys
+
+    return {
+        "sent": sent_frames,
+        "received": {k: sorted(v) for k, v in sorted(received_reads.items())},
+    }
+
+
+def _extract_python_envelope_fields(tree: ast.Module) -> dict[str, Any]:
+    """Extract cross-frame envelope keys written/read by ``_runtime.py``."""
+    py_to_host: set[str] = set()
+    host_to_py: set[str] = set()
+    err_keys: set[str] = set()
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "send_frame":
+            py_to_host |= _collect_python_dict_writes(node, {"frame"})
+        elif isinstance(node, ast.FunctionDef) and node.name == "request":
+            py_to_host |= _collect_python_dict_writes(node, {"frame"})
+            resp_reads = _collect_python_dict_reads(node, {"resp"})
+            host_to_py |= resp_reads - {"ok", "v"}
+            err_keys |= _collect_python_dict_reads(node, {"err"})
+
+    return {
+        "python_to_host": sorted(py_to_host),
+        "host_to_python": sorted(host_to_py),
+        "err_payload_fields": sorted(err_keys),
+    }
 
 
 def extract_python_bridge_facts(runtime_source: str) -> dict[str, Any]:
@@ -389,6 +831,9 @@ def extract_python_bridge_facts(runtime_source: str) -> dict[str, Any]:
                     if sub_key is not None and sub_key not in subscribe_descriptor_required:
                         subscribe_descriptor_optional.add(sub_key)
 
+    runtime_frames = _extract_python_runtime_frames(tree)
+    envelope_fields = _extract_python_envelope_fields(tree)
+
     return {
         "protocol": {
             "legacy_version": int_constants.get("PROTOCOL_VERSION"),
@@ -405,6 +850,328 @@ def extract_python_bridge_facts(runtime_source: str) -> dict[str, Any]:
             "checked_capabilities": sorted(subscribe_descriptor_capability_checked),
             "required_fields": sorted(subscribe_descriptor_required),
             "optional_fields": sorted(subscribe_descriptor_optional),
+        },
+        "runtime_frames": runtime_frames,
+        "envelope_fields": envelope_fields,
+    }
+
+
+def _slice_java_brace_block(source: str, brace_start: int) -> tuple[str, int]:
+    """Slice a balanced ``{ ... }`` block starting at ``brace_start``, ignoring strings/comments."""
+    if brace_start < 0 or brace_start >= len(source) or source[brace_start] != "{":
+        return "", brace_start
+    depth = 0
+    in_string = False
+    in_char = False
+    in_line_comment = False
+    in_block_comment = False
+    escape = False
+    pos = brace_start
+    n = len(source)
+    while pos < n:
+        ch = source[pos]
+        nxt = source[pos + 1] if pos + 1 < n else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            pos += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                pos += 2
+                continue
+            pos += 1
+            continue
+        if in_string:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            pos += 1
+            continue
+        if in_char:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == "'":
+                in_char = False
+            pos += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            pos += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            pos += 2
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "'":
+            in_char = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return source[brace_start : pos + 1], pos + 1
+        pos += 1
+    return source[brace_start:], n
+
+
+def _find_enclosing_brace_start(source: str, pos: int) -> int:
+    """Walk backward from ``pos`` to find the opening ``{`` of the enclosing block."""
+    depth = 0
+    in_string = False
+    i = pos
+    while i >= 0:
+        ch = source[i]
+        if ch == '"' and (i == 0 or source[i - 1] != "\\"):
+            in_string = not in_string
+        elif not in_string:
+            if ch == "}":
+                depth += 1
+            elif ch == "{":
+                if depth == 0:
+                    return i
+                depth -= 1
+        i -= 1
+    return -1
+
+
+def _extract_java_puts_with_depth(block: str, var_name: str) -> tuple[set[str], set[str]]:
+    """Return ``(unconditional_keys, all_keys)`` for ``<var_name>.put("key", ...)`` inside ``block``."""
+    pattern = re.compile(rf'\b{re.escape(var_name)}\.put\(\s*"([^"]+)"')
+    always_keys: set[str] = set()
+    all_keys: set[str] = set()
+    # Build depth map at each character position inside the block.
+    depth = 0
+    in_string = False
+    in_char = False
+    in_line_comment = False
+    in_block_comment = False
+    escape = False
+    depths = [0] * len(block)
+    i = 0
+    n = len(block)
+    while i < n:
+        ch = block[i]
+        nxt = block[i + 1] if i + 1 < n else ""
+        depths[i] = depth
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            i += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if in_string:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if in_char:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == "'":
+                in_char = False
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "'":
+            in_char = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        i += 1
+
+    for match in pattern.finditer(block):
+        key = match.group(1)
+        all_keys.add(key)
+        if depths[match.start()] == 1:
+            always_keys.add(key)
+    return always_keys, all_keys
+
+
+def _extract_java_sent_frames(host_manager_source: str) -> dict[str, dict[str, list[str]]]:
+    """Extract Java-sent runtime frames and their keys from ``PythonHostManager.java``."""
+    sent_sites: dict[str, list[tuple[set[str], set[str]]]] = {}
+
+    def _record(frame_type: str, always_keys: set[str], all_keys: set[str]) -> None:
+        if frame_type in _HANDSHAKE_FRAME_TYPES:
+            return
+        sent_sites.setdefault(frame_type, []).append((set(always_keys), set(all_keys)))
+
+    for match in _JAVA_PUT_TYPE_RE.finditer(host_manager_source):
+        var_name = match.group(1)
+        frame_type = match.group(2)
+        if frame_type in _HANDSHAKE_FRAME_TYPES:
+            continue
+        brace_start = _find_enclosing_brace_start(host_manager_source, match.start())
+        if brace_start < 0:
+            continue
+        block, _ = _slice_java_brace_block(host_manager_source, brace_start)
+        always_k, all_k = _extract_java_puts_with_depth(block, var_name)
+        if re.search(rf"\bsendLifecycleCall\([^,]+,\s*{re.escape(var_name)}\s*\)", block):
+            always_k.add("id")
+            all_k.add("id")
+        _record(frame_type, always_k, all_k)
+
+    for match in _JAVA_MAP_OF_TYPE_RE.finditer(host_manager_source):
+        frame_type = match.group(1)
+        rest = match.group(2)
+        keys = {"t"}
+        if rest.strip():
+            parts = [p.strip() for p in rest.split(",") if p.strip()]
+            for idx in range(0, len(parts), 2):
+                lit = _JAVA_STRING_LITERAL_RE.fullmatch(parts[idx])
+                if lit:
+                    keys.add(lit.group(1))
+        _record(frame_type, keys, keys)
+
+    result: dict[str, dict[str, list[str]]] = {}
+    for frame_type, sites in sorted(sent_sites.items()):
+        always_inter = set(sites[0][0])
+        all_union: set[str] = set()
+        for always_k, all_k in sites:
+            always_inter &= always_k
+            all_union |= all_k
+        result[frame_type] = {"always": sorted(always_inter), "all": sorted(all_union)}
+    return result
+
+
+def _extract_java_received_frames(host_manager_source: str) -> dict[str, list[str]]:
+    """Extract Java-received runtime frames and accessed keys from ``PythonHostManager.java``."""
+    received: dict[str, set[str]] = {}
+    incoming_body = _slice_java_method_body(
+        host_manager_source, "private void handleIncomingFrame("
+    )
+    for match in _JAVA_TYPE_EQUALS_RE.finditer(incoming_body):
+        ftype = match.group(1)
+        if ftype not in _HANDSHAKE_FRAME_TYPES:
+            received.setdefault(ftype, {"t"})
+
+    # Extract per-branch reads in handleIncomingFrame for PL_RES, DONE, CBR
+    for ftype in ("PL_RES", "DONE", "CBR"):
+        if ftype not in received:
+            continue
+        branch_match = re.search(rf'if\s*\(\s*"{ftype}"\.equals\(type\)\s*\)\s*\{{', incoming_body)
+        if branch_match:
+            block, _ = _slice_java_brace_block(incoming_body, branch_match.end() - 1)
+            keys = set(_JAVA_FRAME_GET_RE.findall(block))
+            if ftype == "DONE":
+                keys.discard("rel")  # piggybacked envelope key
+            received[ftype] |= keys
+
+    # PL_RES response body is also parsed by parseDeclaredHooks / parseSubscribedEvents / parseEventSubscribers
+    if "PL_RES" in received:
+        for helper_sig in (
+            re.compile(r"\bprivate\s+static\s+Map<String,\s*Integer>\s+parseDeclaredHooks\s*\("),
+            re.compile(r"\bprivate\s+static\s+Set<String>\s+parseSubscribedEvents\s*\("),
+            re.compile(
+                r"\bprivate\s+static\s+List<DiscoveredEventSubscriber>\s+parseEventSubscribers\s*\("
+            ),
+        ):
+            helper_body = _slice_java_method_body(host_manager_source, helper_sig)
+            received["PL_RES"] |= set(_JAVA_RESPONSE_GET_RE.findall(helper_body))
+
+    # CB_DIAG is handled in handleCallbackDiagnosticFrame
+    if "CB_DIAG" in received:
+        diag_body = _slice_java_method_body(
+            host_manager_source, "private void handleCallbackDiagnosticFrame("
+        )
+        received["CB_DIAG"] |= set(_JAVA_FRAME_GET_RE.findall(diag_body))
+        if "resolveGatewaySession(" in diag_body:
+            received["CB_DIAG"] |= {"owner", "ctx"}
+
+    # RPC frames share "id" from handleIncomingFrame and branch in dispatchRpcCall
+    rpc_body = _slice_java_method_body(host_manager_source, "private void dispatchRpcCall(")
+    for ftype in ("INV", "OVL", "FUT_CANCEL", "STREAM_READ", "STREAM_CLOSE"):
+        if ftype not in received:
+            continue
+        received[ftype].add("id")
+        branch_match = re.search(rf'if\s*\(\s*"{ftype}"\.equals\(type\)\s*\)\s*\{{', rpc_body)
+        if branch_match:
+            block, _ = _slice_java_brace_block(rpc_body, branch_match.end() - 1)
+            received[ftype] |= set(_JAVA_FRAME_GET_RE.findall(block))
+
+    if "TXB" in received:
+        received["TXB"].add("id")
+        # TXB is handled in the final else block after STREAM_CLOSE
+        sc_match = re.search(r'if\s*\(\s*"STREAM_CLOSE"\.equals\(type\)\s*\)\s*\{', rpc_body)
+        if sc_match:
+            _, sc_end = _slice_java_brace_block(rpc_body, sc_match.end() - 1)
+            else_match = re.search(r"\belse\s*\{", rpc_body[sc_end:])
+            if else_match:
+                else_block, _ = _slice_java_brace_block(rpc_body, sc_end + else_match.end() - 1)
+                received["TXB"] |= set(_JAVA_FRAME_GET_RE.findall(else_block))
+
+    return {k: sorted(v) for k, v in sorted(received.items())}
+
+
+def _extract_java_envelope_fields(host_manager_source: str) -> dict[str, Any]:
+    """Extract cross-frame envelope keys read/written by ``PythonHostManager.java``."""
+    py_to_host: set[str] = set()
+    resolve_body = _slice_java_method_body(
+        host_manager_source,
+        re.compile(r"\bPythonSdkGatewaySession\s+resolveGatewaySession\s*\("),
+    )
+    py_to_host |= set(_JAVA_FRAME_GET_RE.findall(resolve_body)) - {"t"}
+
+    sync_cb_body = _slice_java_method_body(
+        host_manager_source,
+        re.compile(r"\bprivate\s+boolean\s+tryDispatchToSyncCallbackTurn\s*\("),
+    )
+    py_to_host |= set(_JAVA_FRAME_GET_RE.findall(sync_cb_body)) - {"t"}
+
+    rpc_body = _slice_java_method_body(host_manager_source, "private void dispatchRpcCall(")
+    wire_res_idx = rpc_body.find("final Object wireResult;")
+    rpc_preamble = rpc_body[:wire_res_idx] if wire_res_idx >= 0 else ""
+    py_to_host |= set(_JAVA_FRAME_GET_RE.findall(rpc_preamble)) - {"t"}
+
+    host_to_py: set[str] = set()
+    _, rpc_resp_all = _extract_java_puts_with_depth(rpc_body, "response")
+    host_to_py |= rpc_resp_all - {"t", "id", "ok", "v"}
+
+    err_method_sig = re.compile(
+        r"\bprivate\s+void\s+sendRpcError\s*\([^)]*PythonSdkGatewaySession\s+\w+\s*\)\s*\{"
+    )
+    err_body = _slice_java_method_body(host_manager_source, err_method_sig)
+    _, err_resp_all = _extract_java_puts_with_depth(err_body, "response")
+    host_to_py |= err_resp_all - {"t", "id", "ok"}
+
+    err_always, err_all = _extract_java_puts_with_depth(err_body, "err")
+    return {
+        "python_to_host": sorted(py_to_host),
+        "host_to_python": sorted(host_to_py),
+        "err_payload_fields": {
+            "required": sorted(err_always),
+            "optional": sorted(err_all - err_always),
         },
     }
 
@@ -444,6 +1211,11 @@ def extract_java_host_facts(host_manager_source: str) -> dict[str, Any]:
         },
         "capabilities": sorted(set(host_capabilities)),
         "hello_ack_keys": hello_ack_keys,
+        "runtime_frames": {
+            "sent": _extract_java_sent_frames(host_manager_source),
+            "received": _extract_java_received_frames(host_manager_source),
+        },
+        "envelope_fields": _extract_java_envelope_fields(host_manager_source),
     }
 
 
@@ -482,8 +1254,37 @@ def _slice_java_method_body(source: str, signature: str | re.Pattern[str]) -> st
     return source[brace_start:]
 
 
+def _extract_java_exception_fields(gateway_source: str) -> dict[str, list[str]]:
+    """Extract typed exception ``snake_case`` field mappings from ``encodeExceptionFields``."""
+    method_body = _slice_java_method_body(gateway_source, _JAVA_ENCODE_EXCEPTION_FIELDS_RE)
+    if not method_body:
+        return {}
+
+    extracted: dict[str, list[str]] = {}
+
+    def _walk_instanceof_blocks(scope_text: str, inherited_keys: set[str]) -> None:
+        pos = 0
+        while pos < len(scope_text):
+            match = _JAVA_INSTANCEOF_IF_RE.search(scope_text, pos)
+            if not match:
+                break
+            exc_name = match.group(1)
+            block_start = match.end() - 1
+            block_text, block_end = _slice_java_brace_block(scope_text, block_start)
+            direct_keys, _ = _extract_java_puts_with_depth(block_text, "fields")
+            combined = inherited_keys | direct_keys
+            extracted[exc_name] = sorted(combined)
+            # Recurse into the interior of block_text to pick up nested instanceof subclasses
+            if len(block_text) > 2:
+                _walk_instanceof_blocks(block_text[1:-1], combined)
+            pos = block_end
+
+    _walk_instanceof_blocks(method_body, set())
+    return dict(sorted(extracted.items()))
+
+
 def extract_java_gateway_facts(gateway_source: str) -> dict[str, Any]:
-    """Extract wire tags and synthetic EventBus overloads from ``PythonSdkGatewaySession.java``."""
+    """Extract wire tags, EventBus overloads, and exception fields from ``PythonSdkGatewaySession.java``."""
     reserved_wire_tags: list[str] = []
     tags_match = _JAVA_RESERVED_TAGS_RE.search(gateway_source)
     if tags_match:
@@ -515,6 +1316,7 @@ def extract_java_gateway_facts(gateway_source: str) -> dict[str, Any]:
     return {
         "reserved_wire_tags": reserved_wire_tags,
         "event_bus_overloads": event_bus_overloads,
+        "exception_fields": _extract_java_exception_fields(gateway_source),
     }
 
 
@@ -743,6 +1545,254 @@ def validate_bridge_wire_contract(
                     f"with {PYTHON_BRIDGE_CONTRACT_REL}.",
                 )
 
+    # 6. Runtime frames (bidirectional Java & Python)
+    contract_frames = contract.get("runtime_frames")
+    if contract_frames is None:
+        _fail(
+            "BRIDGE_CONTRACT_SECTION_MISSING",
+            "runtime_frames",
+            "Current bridge wire contract is missing 'runtime_frames'.",
+            f"Upgrade {PYTHON_BRIDGE_CONTRACT_REL} to schema_version {BRIDGE_CONTRACT_SCHEMA_VERSION}.",
+        )
+    else:
+        py_rf = py_facts["runtime_frames"]
+        java_rf = java_host_facts["runtime_frames"]
+
+        expected_py_sent = {
+            f
+            for f, spec in contract_frames.items()
+            if "python" in spec["sides"] and spec["direction"] == "python_to_host"
+        }
+        expected_py_recv = {
+            f
+            for f, spec in contract_frames.items()
+            if "python" in spec["sides"] and spec["direction"] == "host_to_python"
+        }
+        expected_java_sent = {
+            f
+            for f, spec in contract_frames.items()
+            if "host" in spec["sides"] and spec["direction"] == "host_to_python"
+        }
+        expected_java_recv = {
+            f
+            for f, spec in contract_frames.items()
+            if "host" in spec["sides"] and spec["direction"] == "python_to_host"
+        }
+
+        actual_py_sent = set(py_rf["sent"].keys())
+        actual_py_recv = set(py_rf["received"].keys())
+        actual_java_sent = set(java_rf["sent"].keys())
+        actual_java_recv = set(java_rf["received"].keys())
+
+        if actual_py_sent != expected_py_sent:
+            _fail(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                "runtime_frames.python.sent",
+                f"Python sent runtime frames differ from contract "
+                f"(missing={sorted(expected_py_sent - actual_py_sent)}, "
+                f"extra={sorted(actual_py_sent - expected_py_sent)}).",
+                f"Synchronize sent runtime frames in {PYTHON_RUNTIME_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+        if actual_py_recv != expected_py_recv:
+            _fail(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                "runtime_frames.python.received",
+                f"Python received runtime frames differ from contract "
+                f"(missing={sorted(expected_py_recv - actual_py_recv)}, "
+                f"extra={sorted(actual_py_recv - expected_py_recv)}).",
+                f"Synchronize received runtime frames in {PYTHON_RUNTIME_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+        if actual_java_sent != expected_java_sent:
+            _fail(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                "runtime_frames.java.sent",
+                f"Java sent runtime frames differ from contract "
+                f"(missing={sorted(expected_java_sent - actual_java_sent)}, "
+                f"extra={sorted(actual_java_sent - expected_java_sent)}).",
+                f"Synchronize sent runtime frames in {PYTHON_HOST_MANAGER_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+        if actual_java_recv != expected_java_recv:
+            _fail(
+                "BRIDGE_RUNTIME_FRAMES_MISMATCH",
+                "runtime_frames.java.received",
+                f"Java received runtime frames differ from contract "
+                f"(missing={sorted(expected_java_recv - actual_java_recv)}, "
+                f"extra={sorted(actual_java_recv - expected_java_recv)}).",
+                f"Synchronize received runtime frames in {PYTHON_HOST_MANAGER_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+
+        for frame_name, spec in sorted(contract_frames.items()):
+            req_fields = set(spec["fields"]["required"])
+            opt_fields = set(spec["fields"]["optional"])
+            declared_all = req_fields | opt_fields
+            sides = set(spec["sides"])
+            direction = spec["direction"]
+
+            sender_side = "python" if direction == "python_to_host" else "host"
+            receiver_side = "host" if direction == "python_to_host" else "python"
+
+            sender_always: set[str] = set()
+            sender_all: set[str] = set()
+            if sender_side in sides:
+                sender_map = py_rf["sent"] if sender_side == "python" else java_rf["sent"]
+                if frame_name in sender_map:
+                    sender_always = set(sender_map[frame_name]["always"])
+                    sender_all = set(sender_map[frame_name]["all"])
+                    missing_req = sorted(req_fields - sender_always)
+                    extra_sent = sorted(sender_all - declared_all)
+                    if missing_req or extra_sent:
+                        _fail(
+                            "BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH",
+                            f"runtime_frames.{frame_name}.{sender_side}",
+                            f"{sender_side} sender for runtime frame '{frame_name}' differs from contract "
+                            f"(missing_required={missing_req}, undeclared_sent={extra_sent}).",
+                            f"Synchronize '{frame_name}' fields with {PYTHON_BRIDGE_CONTRACT_REL}.",
+                        )
+
+            receiver_reads: set[str] = set()
+            if receiver_side in sides:
+                recv_map = py_rf["received"] if receiver_side == "python" else java_rf["received"]
+                if frame_name in recv_map:
+                    receiver_reads = set(recv_map[frame_name])
+                    extra_read = sorted(receiver_reads - declared_all)
+                    if extra_read:
+                        _fail(
+                            "BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH",
+                            f"runtime_frames.{frame_name}.{receiver_side}",
+                            f"{receiver_side} receiver for runtime frame '{frame_name}' reads undeclared "
+                            f"fields: {extra_read}.",
+                            f"Declare all '{frame_name}' fields in {PYTHON_BRIDGE_CONTRACT_REL}.",
+                        )
+
+            # Ensure every declared field is actually sent or read by at least one active side.
+            if (sender_side in sides and sender_all) or (receiver_side in sides and receiver_reads):
+                observed = sender_all | receiver_reads | {"t"}
+                unused_declared = sorted(declared_all - observed)
+                if unused_declared:
+                    _fail(
+                        "BRIDGE_RUNTIME_FRAME_FIELDS_MISMATCH",
+                        f"runtime_frames.{frame_name}.declared",
+                        f"Runtime frame '{frame_name}' declares fields not observed in live sources: "
+                        f"{unused_declared}.",
+                        f"Synchronize '{frame_name}' fields in {PYTHON_BRIDGE_CONTRACT_REL} with live code.",
+                    )
+
+    # 7. Cross-frame envelope fields (bidirectional Java & Python)
+    contract_env = contract.get("envelope_fields")
+    if contract_env is None:
+        _fail(
+            "BRIDGE_CONTRACT_SECTION_MISSING",
+            "envelope_fields",
+            "Current bridge wire contract is missing 'envelope_fields'.",
+            f"Upgrade {PYTHON_BRIDGE_CONTRACT_REL} to schema_version {BRIDGE_CONTRACT_SCHEMA_VERSION}.",
+        )
+    else:
+        py_env = py_facts["envelope_fields"]
+        java_env = java_host_facts["envelope_fields"]
+
+        exp_py_to_host = set(contract_env["python_to_host"])
+        if set(py_env["python_to_host"]) != exp_py_to_host:
+            _fail(
+                "BRIDGE_ENVELOPE_FIELDS_MISMATCH",
+                "envelope_fields.python_to_host.python",
+                f"Python written envelope keys differ from contract "
+                f"(missing={sorted(exp_py_to_host - set(py_env['python_to_host']))}, "
+                f"extra={sorted(set(py_env['python_to_host']) - exp_py_to_host)}).",
+                f"Synchronize request/send_frame envelope keys in {PYTHON_RUNTIME_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+        if set(java_env["python_to_host"]) != exp_py_to_host:
+            _fail(
+                "BRIDGE_ENVELOPE_FIELDS_MISMATCH",
+                "envelope_fields.python_to_host.java",
+                f"Java read envelope keys differ from contract "
+                f"(missing={sorted(exp_py_to_host - set(java_env['python_to_host']))}, "
+                f"extra={sorted(set(java_env['python_to_host']) - exp_py_to_host)}).",
+                f"Synchronize envelope key reads in {PYTHON_HOST_MANAGER_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+
+        exp_host_to_py = set(contract_env["host_to_python"])
+        if set(java_env["host_to_python"]) != exp_host_to_py:
+            _fail(
+                "BRIDGE_ENVELOPE_FIELDS_MISMATCH",
+                "envelope_fields.host_to_python.java",
+                f"Java written response envelope keys differ from contract "
+                f"(missing={sorted(exp_host_to_py - set(java_env['host_to_python']))}, "
+                f"extra={sorted(set(java_env['host_to_python']) - exp_host_to_py)}).",
+                f"Synchronize response envelope keys in {PYTHON_HOST_MANAGER_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+        if set(py_env["host_to_python"]) != exp_host_to_py:
+            _fail(
+                "BRIDGE_ENVELOPE_FIELDS_MISMATCH",
+                "envelope_fields.host_to_python.python",
+                f"Python read response envelope keys differ from contract "
+                f"(missing={sorted(exp_host_to_py - set(py_env['host_to_python']))}, "
+                f"extra={sorted(set(py_env['host_to_python']) - exp_host_to_py)}).",
+                f"Synchronize response envelope key reads in {PYTHON_RUNTIME_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+
+        exp_err_req = set(contract_env["err_payload_fields"]["required"])
+        exp_err_opt = set(contract_env["err_payload_fields"]["optional"])
+        exp_err_all = exp_err_req | exp_err_opt
+        java_err_req = set(java_env["err_payload_fields"]["required"])
+        java_err_opt = set(java_env["err_payload_fields"]["optional"])
+        if java_err_req != exp_err_req or java_err_opt != exp_err_opt:
+            _fail(
+                "BRIDGE_ENVELOPE_FIELDS_MISMATCH",
+                "envelope_fields.err_payload_fields.java",
+                f"Java sendRpcError err payload keys differ from contract "
+                f"(java required={sorted(java_err_req)}, optional={sorted(java_err_opt)}; "
+                f"contract required={sorted(exp_err_req)}, optional={sorted(exp_err_opt)}).",
+                f"Synchronize err payload keys in {PYTHON_HOST_MANAGER_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+        py_err_keys = set(py_env["err_payload_fields"])
+        if py_err_keys != exp_err_all:
+            _fail(
+                "BRIDGE_ENVELOPE_FIELDS_MISMATCH",
+                "envelope_fields.err_payload_fields.python",
+                f"Python request() err payload key reads differ from contract "
+                f"(missing={sorted(exp_err_all - py_err_keys)}, "
+                f"extra={sorted(py_err_keys - exp_err_all)}).",
+                f"Synchronize err payload key reads in {PYTHON_RUNTIME_REL} with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+
+    # 8. Typed exception fields (Java encodeExceptionFields)
+    contract_exc = contract.get("exception_fields")
+    if contract_exc is None:
+        _fail(
+            "BRIDGE_CONTRACT_SECTION_MISSING",
+            "exception_fields",
+            "Current bridge wire contract is missing 'exception_fields'.",
+            f"Upgrade {PYTHON_BRIDGE_CONTRACT_REL} to schema_version {BRIDGE_CONTRACT_SCHEMA_VERSION}.",
+        )
+    else:
+        java_exc = java_gw_facts["exception_fields"]
+        expected_exc_types = set(contract_exc.keys())
+        actual_exc_types = set(java_exc.keys())
+        if actual_exc_types != expected_exc_types:
+            _fail(
+                "BRIDGE_EXCEPTION_FIELDS_MISMATCH",
+                "exception_fields",
+                f"Java encodeExceptionFields exception classes differ from contract "
+                f"(missing={sorted(expected_exc_types - actual_exc_types)}, "
+                f"extra={sorted(actual_exc_types - expected_exc_types)}).",
+                f"Synchronize encodeExceptionFields in {PYTHON_GATEWAY_SESSION_REL} "
+                f"with {PYTHON_BRIDGE_CONTRACT_REL}.",
+            )
+        for exc_name, expected_keys in sorted(contract_exc.items()):
+            if exc_name not in java_exc:
+                continue
+            actual_keys = java_exc[exc_name]
+            if actual_keys != expected_keys:
+                _fail(
+                    "BRIDGE_EXCEPTION_FIELDS_MISMATCH",
+                    f"exception_fields.{exc_name}",
+                    f"Java encodeExceptionFields keys for {exc_name} differ from contract "
+                    f"(missing={sorted(set(expected_keys) - set(actual_keys))}, "
+                    f"extra={sorted(set(actual_keys) - set(expected_keys))}).",
+                    f"Keep snake_case exception field mappings for {exc_name} in "
+                    f"{PYTHON_GATEWAY_SESSION_REL} synchronized with {PYTHON_BRIDGE_CONTRACT_REL}.",
+                )
+
     return violations
 
 
@@ -925,5 +1975,157 @@ def check_bridge_wire_compatibility(
                     "which breaks older Python wheels that do not send it.",
                     "Add new payload fields as optional with a default on the Java gateway.",
                 )
+
+    # 6. Runtime frames (skipped when comparing against historical schema_version 1 baselines)
+    b_frames = baseline.get("runtime_frames")
+    if b_frames is not None:
+        c_frames = current.get("runtime_frames")
+        if c_frames is None:
+            _fail(
+                "BRIDGE_RUNTIME_FRAME_REMOVED",
+                "runtime_frames",
+                "The 'runtime_frames' contract section was removed.",
+                "Do not downgrade or drop runtime_frames from the bridge wire contract.",
+            )
+        else:
+            for frame_name, b_spec in sorted(b_frames.items()):
+                c_spec = c_frames.get(frame_name)
+                if c_spec is None:
+                    _fail(
+                        "BRIDGE_RUNTIME_FRAME_REMOVED",
+                        f"runtime_frames.{frame_name}",
+                        f"Runtime wire frame '{frame_name}' was removed or renamed.",
+                        "Preserve existing runtime wire frames for cross-version compatibility.",
+                    )
+                    continue
+                if c_spec["direction"] != b_spec["direction"]:
+                    _fail(
+                        "BRIDGE_RUNTIME_FRAME_DIRECTION_CHANGED",
+                        f"runtime_frames.{frame_name}",
+                        f"Direction of runtime frame '{frame_name}' changed from "
+                        f"{b_spec['direction']!r} to {c_spec['direction']!r}.",
+                        "Keep existing runtime frame directions stable.",
+                    )
+                c_sides = set(c_spec["sides"])
+                for side in b_spec["sides"]:
+                    if side not in c_sides:
+                        _fail(
+                            "BRIDGE_RUNTIME_FRAME_SIDE_REMOVED",
+                            f"runtime_frames.{frame_name}.{side}",
+                            f"Support for runtime frame '{frame_name}' on side '{side}' was removed.",
+                            "Keep existing runtime frame handlers active on both sides.",
+                        )
+                b_req = set(b_spec["fields"]["required"])
+                b_opt = set(b_spec["fields"]["optional"])
+                c_req = set(c_spec["fields"]["required"])
+                c_opt = set(c_spec["fields"]["optional"])
+                c_all = c_req | c_opt
+                for field in sorted(b_req):
+                    if field not in c_req:
+                        _fail(
+                            "BRIDGE_RUNTIME_FRAME_FIELD_REMOVED",
+                            f"runtime_frames.{frame_name}.{field}",
+                            f"Required field '{field}' on runtime frame '{frame_name}' was removed or weakened.",
+                            "Keep all required fields present on existing runtime frames.",
+                        )
+                for field in sorted(b_opt):
+                    if field not in c_all:
+                        _fail(
+                            "BRIDGE_RUNTIME_FRAME_FIELD_REMOVED",
+                            f"runtime_frames.{frame_name}.{field}",
+                            f"Optional field '{field}' on runtime frame '{frame_name}' was removed or renamed.",
+                            "Preserve existing optional runtime frame fields.",
+                        )
+                for field in sorted(c_req - b_req):
+                    _fail(
+                        "BRIDGE_RUNTIME_FRAME_REQUIRED_FIELD_ADDED",
+                        f"runtime_frames.{frame_name}.{field}",
+                        f"Field '{field}' was newly marked required on runtime frame '{frame_name}', "
+                        "which breaks older peers that do not send it.",
+                        "Add new runtime frame fields under fields.optional with backward-compatible defaults.",
+                    )
+
+    # 7. Envelope fields (skipped when comparing against historical schema_version 1 baselines)
+    b_env = baseline.get("envelope_fields")
+    if b_env is not None:
+        c_env = current.get("envelope_fields")
+        if c_env is None:
+            _fail(
+                "BRIDGE_ENVELOPE_FIELD_REMOVED",
+                "envelope_fields",
+                "The 'envelope_fields' contract section was removed.",
+                "Do not downgrade or drop envelope_fields from the bridge wire contract.",
+            )
+        else:
+            for dir_key in ("python_to_host", "host_to_python"):
+                c_keys = set(c_env[dir_key])
+                for key in b_env[dir_key]:
+                    if key not in c_keys:
+                        _fail(
+                            "BRIDGE_ENVELOPE_FIELD_REMOVED",
+                            f"envelope_fields.{dir_key}.{key}",
+                            f"Cross-frame envelope key '{key}' was removed from {dir_key}.",
+                            "Keep existing cross-frame envelope keys stable.",
+                        )
+            b_err_req = set(b_env["err_payload_fields"]["required"])
+            b_err_opt = set(b_env["err_payload_fields"]["optional"])
+            c_err_req = set(c_env["err_payload_fields"]["required"])
+            c_err_opt = set(c_env["err_payload_fields"]["optional"])
+            c_err_all = c_err_req | c_err_opt
+            for key in sorted(b_err_req):
+                if key not in c_err_req:
+                    _fail(
+                        "BRIDGE_ENVELOPE_FIELD_REMOVED",
+                        f"envelope_fields.err_payload_fields.{key}",
+                        f"Required error payload field '{key}' was removed or weakened.",
+                        "Keep all required error payload fields present.",
+                    )
+            for key in sorted(b_err_opt):
+                if key not in c_err_all:
+                    _fail(
+                        "BRIDGE_ENVELOPE_FIELD_REMOVED",
+                        f"envelope_fields.err_payload_fields.{key}",
+                        f"Optional error payload field '{key}' was removed or renamed.",
+                        "Preserve existing optional error payload fields.",
+                    )
+            for key in sorted(c_err_req - b_err_req):
+                _fail(
+                    "BRIDGE_ENVELOPE_REQUIRED_FIELD_ADDED",
+                    f"envelope_fields.err_payload_fields.{key}",
+                    f"Error payload field '{key}' was newly marked required.",
+                    "Add new error payload fields under err_payload_fields.optional instead.",
+                )
+
+    # 8. Typed exception fields (skipped when comparing against historical schema_version 1 baselines)
+    b_exc = baseline.get("exception_fields")
+    if b_exc is not None:
+        c_exc = current.get("exception_fields")
+        if c_exc is None:
+            _fail(
+                "BRIDGE_EXCEPTION_TYPE_REMOVED",
+                "exception_fields",
+                "The 'exception_fields' contract section was removed.",
+                "Do not downgrade or drop exception_fields from the bridge wire contract.",
+            )
+        else:
+            for exc_name, b_keys in sorted(b_exc.items()):
+                c_keys = c_exc.get(exc_name)
+                if c_keys is None:
+                    _fail(
+                        "BRIDGE_EXCEPTION_TYPE_REMOVED",
+                        f"exception_fields.{exc_name}",
+                        f"Typed exception '{exc_name}' was removed from exception_fields.",
+                        "Preserve existing typed exception field serializers for Python plugins.",
+                    )
+                    continue
+                c_key_set = set(c_keys)
+                for key in b_keys:
+                    if key not in c_key_set:
+                        _fail(
+                            "BRIDGE_EXCEPTION_FIELD_REMOVED",
+                            f"exception_fields.{exc_name}.{key}",
+                            f"Typed exception field '{key}' was removed or renamed on '{exc_name}'.",
+                            "Keep existing snake_case exception field keys stable; add new keys additively.",
+                        )
 
     return violations

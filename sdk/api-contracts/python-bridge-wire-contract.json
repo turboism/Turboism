@@ -1,5 +1,23 @@
 {
   "capabilities": [ "event_bus.subscribe_descriptor" ],
+  "envelope_fields": {
+    "err_payload_fields": {
+      "optional": [ "fields" ],
+      "required": [ "code", "msg", "type" ]
+    },
+    "host_to_python": [ "err", "relCbs" ],
+    "python_to_host": [ "cbReq", "ctx", "owner", "rel", "shmAck" ]
+  },
+  "exception_fields": {
+    "ConfigRegistrationException": [ "error" ],
+    "ConfigSchemaValidationException": [ "error" ],
+    "CubismEditorApiUnavailableException": [ "active_version", "api_id", "supported_versions" ],
+    "CubismServiceException": [ "code", "message" ],
+    "EditCancelledException": [ "code", "message", "source" ],
+    "ModelObjectOperationException": [ "code", "committed_reference" ],
+    "PluginServiceUnavailableException": [ "service", "service_type" ],
+    "TextureAtlasPackingException": [ "reason", "texture_id" ]
+  },
   "format": "turboism.python-bridge-wire-contract",
   "handshake": {
     "hello_ack_fields": {
@@ -16,7 +34,217 @@
     "min_version": 2
   },
   "reserved_wire_tags": [ "$arr", "$cb", "$cbm", "$cls", "$e", "$err", "$fut", "$h", "$map", "$p", "$r", "$shm", "$stream", "$t", "$tx_ref" ],
-  "schema_version": 1,
+  "runtime_frames": {
+    "BYE": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ ],
+        "required": [ "t" ]
+      },
+      "sides": [ "python" ]
+    },
+    "CANCEL": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ ],
+        "required": [ "execId", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "CB": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ "evt", "id", "m", "routeId", "slowNs" ],
+        "required": [ "a", "async", "cb", "ctx", "owner", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "CBR": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ "msg", "v" ],
+        "required": [ "id", "ok", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "CB_DIAG": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ "ctx", "errType", "m", "msg", "owner", "routeId" ],
+        "required": [ "cb", "elapsedNs", "evt", "status", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "CB_RELEASE": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ "cb", "cbs", "phase" ],
+        "required": [ "owner", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "DONE": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ "code", "msg" ],
+        "required": [ "execId", "ok", "out", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "FUT_CANCEL": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ ],
+        "required": [ "h", "id", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "FUT_DONE": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ "err", "v" ],
+        "required": [ "h", "ok", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "INV": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ ],
+        "required": [ "a", "h", "id", "m", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "OVL": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ ],
+        "required": [ "a", "h", "id", "n", "o", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "PING": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ "id" ],
+        "required": [ "t" ]
+      },
+      "sides": [ "python" ]
+    },
+    "PL_DISABLE": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ ],
+        "required": [ "id", "pluginKey", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "PL_ENABLE": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ ],
+        "required": [ "id", "pluginKey", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "PL_INIT": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ "owner", "symbol", "vendorDir" ],
+        "required": [ "ctx", "id", "path", "pluginKey", "t" ]
+      },
+      "sides": [ "python" ]
+    },
+    "PL_LOAD": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ "vendorDir" ],
+        "required": [ "ctx", "id", "owner", "path", "perms", "pluginKey", "symbol", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "PL_RES": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ "code", "eventSubscribers", "hooks", "msg", "subscribedEvents" ],
+        "required": [ "id", "ok", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "PL_RUN_INIT": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ ],
+        "required": [ "id", "pluginKey", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "PL_SHUTDOWN": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ ],
+        "required": [ "id", "pluginKey", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "PONG": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ ],
+        "required": [ "id", "t" ]
+      },
+      "sides": [ "python" ]
+    },
+    "RES": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ "err", "relCbs", "v" ],
+        "required": [ "id", "ok", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "RUN": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ ],
+        "required": [ "args", "ctx", "execId", "owner", "path", "perms", "scriptId", "src", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "SHUTDOWN": {
+      "direction": "host_to_python",
+      "fields": {
+        "optional": [ ],
+        "required": [ "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "STREAM_CLOSE": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ ],
+        "required": [ "h", "id", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "STREAM_READ": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ ],
+        "required": [ "h", "id", "n", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    },
+    "TXB": {
+      "direction": "python_to_host",
+      "fields": {
+        "optional": [ ],
+        "required": [ "id", "label", "ops", "t" ]
+      },
+      "sides": [ "host", "python" ]
+    }
+  },
+  "schema_version": 2,
   "synthetic_overloads": {
     "dev.turboism.sdk.event.EventBus": {
       "publishCustom": {
