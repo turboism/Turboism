@@ -327,6 +327,8 @@ public enum CubismOperation {
     ACTIVATE_MIRROR_RELATION("cubism.model.mirror-relation.activate"),
     /** Updates configuration of an active mirror relation. */
     UPDATE_MIRROR_RELATION("cubism.model.mirror-relation.update"),
+    /** Changes ArtPath curve subdivision density (divNum). */
+    SET_ART_PATH_DIV_NUM("cubism.model.art-path.set-div-num"),
     /** Opens, closes, saves, imports, creates, updates, deletes, or previews Cubism Viewer (OW) expressions or poses. */
     MANAGE_OW_EXPRESSION_POSE("cubism.ow.expression-pose.manage"),
     /** Creates, renames, deletes, saves, resets, or imports MotionSync presets or OW audio playback state. */

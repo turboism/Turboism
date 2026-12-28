@@ -7842,6 +7842,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Projected by the exact-version Cubism 5.0+ ArtPath read domain."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#divNum()I",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "get",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads Cubism 5.0+ ArtPath divNum through turboism.art_paths.read."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#drawOrder()I",
     "classification": "MCP_READ",
     "endpoint": "turboism.art_paths.read",
@@ -8111,6 +8121,16 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Executed through the exact-version Cubism 5.0+ ArtPath write domain inside the native Editor Undo envelope."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setDivNum(I)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "set_geometry",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Updates Cubism 5.0+ ArtPath divNum inside native Undo through turboism.art_paths.write."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setDrawOrder(I)V",
     "classification": "MCP_WRITE_UNDOABLE",
