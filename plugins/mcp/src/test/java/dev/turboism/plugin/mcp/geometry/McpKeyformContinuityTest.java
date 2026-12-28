@@ -3,7 +3,7 @@ package dev.turboism.plugin.mcp.geometry;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.McpLandmarkThreeAxisPlanTest;
-import dev.turboism.plugin.mcp.domain.McpMeshRigPlanTest;
+import dev.turboism.plugin.mcp.domain.keyform.McpMeshRigPlanTest;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;

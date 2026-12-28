@@ -2,6 +2,11 @@ package dev.turboism.plugin.mcp.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.mesh.McpArtMeshGeometryDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpRenderDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
