@@ -469,6 +469,31 @@ final class SlotBridgeEmitterTest {
         }
     }
 
+    @Test
+    void slotBridgeBytecodeAssertionsRecognizeJava11CondyAndJava8LegacyLookups() {
+        final String key = "test.slot-bridge.assertions.key";
+        final byte[] v17Bytes = emitSlotReader(Opcodes.V17, "fixture/SlotAssertionsV17", key);
+        final byte[] v8Bytes = emitSlotReader(Opcodes.V1_8, "fixture/SlotAssertionsV8", key);
+
+        assertTrue(SlotBridgeBytecodeAssertions.hasSlotLookup(v17Bytes, "read", "()Ljava/lang/Object;", key));
+        assertTrue(SlotBridgeBytecodeAssertions.hasSlotLookup(v8Bytes, "read", "()Ljava/lang/Object;", key));
+        assertFalse(SlotBridgeBytecodeAssertions.hasSlotLookup(v17Bytes, "read", "()Ljava/lang/Object;", "other.key"));
+        assertFalse(SlotBridgeBytecodeAssertions.hasSlotLookup(v8Bytes, "read", "()Ljava/lang/Object;", "other.key"));
+        assertFalse(SlotBridgeBytecodeAssertions.hasSlotLookup(v17Bytes, "otherMethod", null, key));
+
+        final RecordingMethodVisitor recorder = new RecordingMethodVisitor();
+        SlotBridgeEmitter.emitGetSlot(recorder, Opcodes.V17, key);
+        final ConstantDynamic condy = recorder.ldcValues.stream()
+                .filter(ConstantDynamic.class::isInstance)
+                .map(ConstantDynamic.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(SlotBridgeBytecodeAssertions.isSlotCellCondy(condy));
+        assertTrue(SlotBridgeBytecodeAssertions.isSlotCellCondyForKey(condy, key));
+        assertFalse(SlotBridgeBytecodeAssertions.isSlotCellCondyForKey(condy, "other.key"));
+        assertTrue(SlotBridgeBytecodeAssertions.isPropertiesLookupCondy(condy));
+    }
+
     private static final class ByteLoader extends ClassLoader {
         ByteLoader() {
             super(SlotBridgeEmitterTest.class.getClassLoader());

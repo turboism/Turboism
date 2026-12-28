@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import subprocess
@@ -11,6 +10,7 @@ from pathlib import Path
 from .build_identity import identity, verify_receipt
 from .candidate import _load_script
 from .channels import NIGHTLY, channel_for, resolve_version
+from .contracts import sha256_text
 from .promotion import ensure_tag, find_release, release_by_id, tag_binding, upload_assets
 from .versions import framework_version
 
@@ -312,11 +312,9 @@ def publish(github, dist, receipt, manifest, notes):
         and len(manifest["artifacts"]) == len(expected),
         "Prerelease requires a complete verified asset set",
     )
-    binding = hashlib.sha256(
-        json.dumps(
-            {"receipt": receipt, "assets": expected, "notes": notes}, sort_keys=True
-        ).encode()
-    ).hexdigest()
+    binding = sha256_text(
+        json.dumps({"receipt": receipt, "assets": expected, "notes": notes}, sort_keys=True)
+    )
     bound = tag_binding(github, tag, source, binding)
     raw = find_release(github, tag)
     if raw is not None:

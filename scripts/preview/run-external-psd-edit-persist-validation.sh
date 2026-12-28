@@ -300,7 +300,7 @@ cat "$stage_b_log"
 if ! stage_b_binding="$(read_terminal_job "$stage_b_log" stage-B)"; then
   die 'stage B lacks complete final Supervisor evidence'
 fi
-IFS=$'\t' read -r stage_b_job_id stage_b_attempt_id stage_b_run_id stage_b_digest stage_b_task_dir \
+IFS=$'\t' read -r stage_b_job_id _ stage_b_run_id _ stage_b_task_dir \
   stage_b_terminal_sha256 stage_b_terminal_path \
   <<< "$stage_b_binding"
 [ "$stage_b_job_id" != "$stage_a_job_id" ] \
