@@ -946,7 +946,6 @@ val legacyCubismEvidenceTest by
         classpath = sourceSets.test.get().runtimeClasspath
         useJUnitPlatform()
         // Evidence supplied to Gradle must also reach the opt-in evidence JVM.
-        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
         listOf(
                 "turboism.test.cubismEditorJar",
                 "turboism.test.cubismCoreJar",
@@ -958,13 +957,6 @@ val legacyCubismEvidenceTest by
             .forEach { name ->
                 providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
             }
-        systemProperty(
-            "turboism.test.verificationDir",
-            providers
-                .systemProperty("turboism.test.verificationDir")
-                .orElse(rootProject.file("build/generated/verification").absolutePath)
-                .get(),
-        )
         filter {
             legacyEvidenceTests.forEach { includeTestsMatching(it) }
             isFailOnNoMatchingTests = true
@@ -1010,7 +1002,6 @@ tasks.named<Test>("test") {
     // heap.
     maxHeapSize = "2g"
     // Optional real-host evidence paths for gated sample tests; absent means skip.
-    dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
     listOf(
             "turboism.test.cubismEditorJar",
             "turboism.test.cubismCoreJar",
@@ -1022,13 +1013,6 @@ tasks.named<Test>("test") {
         .forEach { name ->
             providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
         }
-    systemProperty(
-        "turboism.test.verificationDir",
-        providers
-            .systemProperty("turboism.test.verificationDir")
-            .orElse(rootProject.file("build/generated/verification").absolutePath)
-            .get(),
-    )
     filter {
         legacyEvidenceTests.forEach { excludeTestsMatching(it) }
         // Need TURBOISM_CUBISM_REF_ROOT; run only in warpAltMirrorArtifactTest /
@@ -1079,7 +1063,6 @@ val admissionUnitTests by
         // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's
         // 512 MiB default heap.
         maxHeapSize = "2g"
-        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
         systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
         listOf(
                 "turboism.test.cubismEditorJar",
@@ -1092,13 +1075,6 @@ val admissionUnitTests by
             .forEach { name ->
                 providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
             }
-        systemProperty(
-            "turboism.test.verificationDir",
-            providers
-                .systemProperty("turboism.test.verificationDir")
-                .orElse(rootProject.file("build/generated/verification").absolutePath)
-                .get(),
-        )
         filter {
             includeTestsMatching("dev.turboism.mapping.*")
             includeTestsMatching("dev.turboism.adapter.*")
@@ -1323,10 +1299,26 @@ listOf("admissionPreflightTest", "corePublicApiProviderTest").forEach { name ->
     }
 }
 
-// Live-tree mapping/profile fixtures require the complete generated DRAFT view.
+// Live-tree mapping/profile fixtures require the complete generated DRAFT view and materialized
+// static verification records.
+val materializedVerificationDir = rootProject.file("build/generated/verification")
+
 tasks.withType<Test>().configureEach {
-    dependsOn(rootProject.tasks.named("materializeDraftContracts"))
-    inputs.files(rootProject.tasks.named("materializeDraftContracts"))
+    dependsOn(
+        rootProject.tasks.named("materializeDraftContracts"),
+        rootProject.tasks.named("materializeVerificationRecords"),
+    )
+    inputs.files(
+        rootProject.tasks.named("materializeDraftContracts"),
+        rootProject.tasks.named("materializeVerificationRecords"),
+    )
+    systemProperty(
+        "turboism.test.verificationDir",
+        providers
+            .systemProperty("turboism.test.verificationDir")
+            .orElse(materializedVerificationDir.absolutePath)
+            .get(),
+    )
 }
 
 val bootstrapReceiptTestClasspathFile =
