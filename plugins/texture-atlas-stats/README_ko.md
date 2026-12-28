@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: analysis
 tags: texture-atlas, metrics, inspection
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -36,7 +36,7 @@ Cubism의 네이티브 텍스처 아틀라스 편집기에 전체 및 현재 텍
 
 ## 요구 사항 및 호환성
 
-- **SDK API 범위:** `[0.70.4,)`.
+- **SDK API 범위:** `[0.70.20,)`.
 - **Cubism:** Cubism이 필요합니다. Turboism은 아래 호환성 블록에 나열된 검토 완료 Editor 버전만 허용하며, 이 플러그인은 선언된 서비스와 기능이 사용 가능할 때만 각 호스트 기능을 노출합니다.
 - **인터페이스 모드:** `swing`.
 - **플러그인 종속성:** 선언된 항목 없음.

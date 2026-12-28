@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.adapter.cubism.permission.PermissionCheckedTestWrappers;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
@@ -39,8 +40,8 @@ final class PermissionCheckedParameterMetadataTest {
         final StubParameter delegate = new StubParameter();
         final List<CubismOperation> observed = new CopyOnWriteArrayList<>();
         try (EditorObjectLifecycleCoordinator lifecycle = recordingLifecycle(observed)) {
-            final PermissionCheckedParameter noPerms =
-                    new PermissionCheckedParameter(newFacade("plugin.none", false, false, lifecycle), delegate);
+            final Parameter noPerms = PermissionCheckedTestWrappers.wrapParameter(
+                    newFacade("plugin.none", false, false, lifecycle), delegate);
             assertThrows(CubismPermissionException.class, noPerms::decimalPlaces);
             assertThrows(CubismPermissionException.class, noPerms::snapEpsilon);
             assertThrows(CubismPermissionException.class, noPerms::interpolationEpsilon);
@@ -54,8 +55,8 @@ final class PermissionCheckedParameterMetadataTest {
                                     new ParameterId("ParamA"), "A", 0f, 0f, 1f, ParameterType.NORMAL, false),
                             ParameterMetadata.of(3, "desc")));
 
-            final PermissionCheckedParameter readOnly =
-                    new PermissionCheckedParameter(newFacade("plugin.read", true, false, lifecycle), delegate);
+            final Parameter readOnly = PermissionCheckedTestWrappers.wrapParameter(
+                    newFacade("plugin.read", true, false, lifecycle), delegate);
             assertEquals(OptionalInt.of(2), readOnly.decimalPlaces());
             assertEquals(Optional.of(0.01f), readOnly.snapEpsilon());
             assertEquals(Optional.of(1.5f * 0.01f), readOnly.interpolationEpsilon());
@@ -63,8 +64,8 @@ final class PermissionCheckedParameterMetadataTest {
             assertThrows(CubismPermissionException.class, () -> readOnly.setDecimalPlaces(3));
             assertThrows(CubismPermissionException.class, () -> readOnly.setDescription("desc"));
 
-            final PermissionCheckedParameter readWrite =
-                    new PermissionCheckedParameter(newFacade("plugin.rw", true, true, lifecycle), delegate);
+            final Parameter readWrite = PermissionCheckedTestWrappers.wrapParameter(
+                    newFacade("plugin.rw", true, true, lifecycle), delegate);
             readWrite.setDecimalPlaces(4);
             assertEquals(OptionalInt.of(4), readWrite.decimalPlaces());
             readWrite.setDescription("updated");
@@ -87,18 +88,18 @@ final class PermissionCheckedParameterMetadataTest {
         final StubParameterGroup delegate = new StubParameterGroup();
         final List<CubismOperation> observed = new CopyOnWriteArrayList<>();
         try (EditorObjectLifecycleCoordinator lifecycle = recordingLifecycle(observed)) {
-            final PermissionCheckedParameterGroup noPerms =
-                    new PermissionCheckedParameterGroup(newFacade("plugin.none", false, false, lifecycle), delegate);
+            final ParameterGroup noPerms = PermissionCheckedTestWrappers.wrapParameterGroup(
+                    newFacade("plugin.none", false, false, lifecycle), delegate);
             assertThrows(CubismPermissionException.class, noPerms::description);
             assertThrows(CubismPermissionException.class, () -> noPerms.setDescription("desc"));
 
-            final PermissionCheckedParameterGroup readOnly =
-                    new PermissionCheckedParameterGroup(newFacade("plugin.read", true, false, lifecycle), delegate);
+            final ParameterGroup readOnly = PermissionCheckedTestWrappers.wrapParameterGroup(
+                    newFacade("plugin.read", true, false, lifecycle), delegate);
             assertEquals(Optional.of("group-init"), readOnly.description());
             assertThrows(CubismPermissionException.class, () -> readOnly.setDescription("desc"));
 
-            final PermissionCheckedParameterGroup readWrite =
-                    new PermissionCheckedParameterGroup(newFacade("plugin.rw", true, true, lifecycle), delegate);
+            final ParameterGroup readWrite = PermissionCheckedTestWrappers.wrapParameterGroup(
+                    newFacade("plugin.rw", true, true, lifecycle), delegate);
             readWrite.setDescription("group-updated");
             assertEquals(Optional.of("group-updated"), readWrite.description());
             lifecycle.semantic().awaitIdle();
@@ -122,7 +123,7 @@ final class PermissionCheckedParameterMetadataTest {
         return lifecycle;
     }
 
-    private static CubismFacadeImpl newFacade(
+    private static dev.turboism.adapter.cubism.permission.PermissionCheckedFacadeSupport newFacade(
             final String pluginId,
             final boolean read,
             final boolean write,
@@ -136,7 +137,8 @@ final class PermissionCheckedParameterMetadataTest {
                                 FIXED_CLOCK))
                 .editorObjectLifecycle(lifecycle)
                 .activeScope(() -> true)
-                .build();
+                .build()
+                .permissionSupport();
     }
 
     private static final class StubParameter implements Parameter {

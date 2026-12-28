@@ -41,7 +41,9 @@ class HostWeaverSlotGuardTest {
             "cubism/optimization/geometry/MatrixScratchBridge.java",
             "cubism/optimization/renderpass/RenderPassTraversalBridge.java",
             "cubism/optimization/scenehandler/SceneHandlerCacheBridge.java",
-            "cubism/optimization/warpdeform/EditSubtreeCompiledAccessors.java");
+            "cubism/optimization/warpdeform/EditSubtreeCompiledAccessors.java",
+            "cubism/optimization/warpdeform/EditSubtreeHostOpsEmitter.java",
+            "cubism/optimization/warpdeform/EditSubtreeOverlayAndKeyformEmitter.java");
 
     /**
      * Shrinking migration allowlist for host-method weavers (burned down to zero).

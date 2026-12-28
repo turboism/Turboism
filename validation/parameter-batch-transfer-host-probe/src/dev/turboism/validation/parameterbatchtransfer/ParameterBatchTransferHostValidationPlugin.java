@@ -76,7 +76,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     private static final String SESSION_DRAWABLE_CLASS =
         "dev.turboism.adapter.host.SessionDrawable";
     private static final String PERMISSION_CHECKED_DRAWABLE_CLASS =
-        "dev.turboism.adapter.cubism.PermissionCheckedDrawable";
+        "dev.turboism.adapter.cubism.permission.PermissionCheckedDrawable";
     private static final String EDITOR_DRAWABLE_CLASS =
         "dev.turboism.adapter.cubism.editor.EditorObjectReadAccess$EditorDrawable";
     private static final String AVAILABILITY_HANDLER_CLASS =
