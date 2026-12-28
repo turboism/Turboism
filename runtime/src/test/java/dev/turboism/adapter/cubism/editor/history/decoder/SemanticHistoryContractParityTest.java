@@ -125,9 +125,9 @@ class SemanticHistoryContractParityTest {
             Pattern.compile("new\\s+(?:[a-zA-Z0-9_.]+\\.)?HistoryTarget\\s*\\(\\s*[^,]+,\\s*"
                     + "(?:Optional\\.of(?:Nullable)?\\s*\\(\\s*\"([^\"]+)\"|[^,;]*\\?\\s*\"([^\"]+)\")");
 
-    private static final Pattern READ_FIELD_TO_OPTIONAL_TEXT_PATTERN =
-            Pattern.compile("readField\\s*\\(\\s*[^,]+,\\s*([A-Z][A-Z0-9_.]*)\\s*,[^)]*\\)\\s*"
-                    + "\\.flatMap\\s*\\(\\s*[a-zA-Z_][a-zA-Z0-9_]*\\s*->\\s*optionalText\\s*\\(");
+    private static final Pattern MEMBER_READ_TO_OPTIONAL_TEXT_PATTERN = Pattern.compile(
+            "\\b(readField|invoke)\\s*\\(\\s*[^,]+,\\s*(?:[a-zA-Z_][a-zA-Z0-9_]*\\.)*([A-Z][A-Z0-9_]*)\\s*,[^)]*\\)\\s*"
+                    + "(?:\\)\\s*)?\\.flatMap\\s*\\(\\s*[a-zA-Z_][a-zA-Z0-9_]*\\s*->\\s*optionalText\\s*\\(");
 
     private static final Set<String> LEGACY_COMPAT_PAINT_TOKENS = Set.of("PAINT_NAMED");
 
@@ -642,35 +642,103 @@ class SemanticHistoryContractParityTest {
             for (final Path file : javaFiles) {
                 final String stripped =
                         stripJavaCommentsPreservingLines(Files.readString(file, StandardCharsets.UTF_8));
-                final Map<String, String> localConstants = extractStringConstants(stripped);
-                final Matcher m = READ_FIELD_TO_OPTIONAL_TEXT_PATTERN.matcher(stripped);
-                while (m.find()) {
-                    final String token = m.group(1);
-                    final String constName = token.contains(".") ? token.substring(token.lastIndexOf('.') + 1) : token;
-                    final String alias = localConstants.getOrDefault(constName, loaderConstants.get(constName));
-                    if (alias == null) {
-                        continue;
-                    }
-                    final String descriptor = aliasDescriptors.get(alias);
-                    if (descriptor != null
-                            && !"Ljava/lang/String;".equals(descriptor)
-                            && !"Ljava/lang/CharSequence;".equals(descriptor)) {
-                        violations.add("Non-text field '"
-                                + alias
-                                + "' ("
-                                + descriptor
-                                + ") passed directly to optionalText at "
-                                + file.normalize()
-                                + ":"
-                                + lineNumber(stripped, m.start()));
-                    }
-                }
+                scanOptionalTextMemberReadViolations(
+                        stripped, file.normalize().toString(), loaderConstants, aliasDescriptors, violations);
             }
         }
         assertTrue(
                 violations.isEmpty(),
-                "Found non-text host fields passed directly to optionalText:\n  - "
+                "Found non-text host fields or method results passed directly to optionalText:\n  - "
                         + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void optionalTextMemberReadGuardFlagsDirectAndNestedInvokeNonTextReturnDescriptors() {
+        final Map<String, String> loaderConstants = Map.of(
+                "SCENE_BLENDING_SOURCE_GUID_ALIAS", "cubism.editor-swing-history.scene-blending.source.guid",
+                "MOVIE_TRACK_ID_ALIAS", "cubism.editor-swing-history.movie-track.track.id",
+                "MOVIE_ATTR_ID_ALIAS", "cubism.editor-swing-history.movie-track.attr.id",
+                "MOVIE_TRACK_NAME_ALIAS", "cubism.editor-swing-history.movie-track.track.name",
+                "SUMMARY_ID_VALUE_ALIAS", "cubism.editor-swing-history.summary.id.value");
+        final Map<String, String> aliasDescriptors = Map.of(
+                "cubism.editor-swing-history.scene-blending.source.guid",
+                "()Lcom/live2d/cubism/doc/model/sceneBlending/CSceneBlendingSettingsGuid;",
+                "cubism.editor-swing-history.movie-track.track.id",
+                "()Ljp/noids/movie/track/TrackID;",
+                "cubism.editor-swing-history.movie-track.attr.id",
+                "()Ljp/noids/movie/effect/AttrID;",
+                "cubism.editor-swing-history.movie-track.track.name",
+                "()Ljava/lang/String;",
+                "cubism.editor-swing-history.summary.id.value",
+                "Ljava/lang/String;");
+        final String syntheticSource = """
+                class SyntheticOptionalTextDecoder {
+                    static Optional<String> badNestedGuid(VerifiedMemberResolver resolver, Optional<Object> obj) {
+                        return obj.flatMap(s -> invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_GUID_ALIAS, s))
+                                .flatMap(v -> optionalText(v, 256));
+                    }
+                    static Optional<String> badDirectAttrId(VerifiedMemberResolver resolver, Object attr) {
+                        return invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS, attr)
+                                .flatMap(v -> optionalText(v, 256));
+                    }
+                    static Optional<String> goodStringMethod(VerifiedMemberResolver resolver, Optional<Object> track) {
+                        return track.flatMap(t -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS, t))
+                                .flatMap(v -> optionalText(v, 256));
+                    }
+                    static Optional<String> goodStringField(VerifiedMemberResolver resolver, Object idObj) {
+                        return readField(resolver, EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS, idObj)
+                                .flatMap(v -> optionalText(v, 256));
+                    }
+                }
+                """;
+        final List<String> violations = new ArrayList<>();
+        scanOptionalTextMemberReadViolations(
+                syntheticSource, "SyntheticOptionalTextDecoder.java", loaderConstants, aliasDescriptors, violations);
+        assertEquals(2, violations.size(), "Expected exactly 2 non-text invoke violations, got: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("scene-blending.source.guid")),
+                "Expected violation for nested invoke of scene-blending.source.guid: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("movie-track.attr.id")),
+                "Expected violation for direct invoke of movie-track.attr.id: " + violations);
+    }
+
+    private static void scanOptionalTextMemberReadViolations(
+            final String stripped,
+            final String displayPath,
+            final Map<String, String> loaderConstants,
+            final Map<String, String> aliasDescriptors,
+            final List<String> violations) {
+        final Map<String, String> localConstants = extractStringConstants(stripped);
+        final Matcher m = MEMBER_READ_TO_OPTIONAL_TEXT_PATTERN.matcher(stripped);
+        while (m.find()) {
+            final String callKind = m.group(1);
+            final String token = m.group(2);
+            final String constName = token.contains(".") ? token.substring(token.lastIndexOf('.') + 1) : token;
+            final String alias = localConstants.getOrDefault(constName, loaderConstants.get(constName));
+            if (alias == null) {
+                continue;
+            }
+            final String descriptor = aliasDescriptors.get(alias);
+            if (descriptor == null) {
+                continue;
+            }
+            final String effectiveDescriptor =
+                    descriptor.contains(")") ? descriptor.substring(descriptor.lastIndexOf(')') + 1) : descriptor;
+            if (!"Ljava/lang/String;".equals(effectiveDescriptor)
+                    && !"Ljava/lang/CharSequence;".equals(effectiveDescriptor)) {
+                violations.add("Non-text "
+                        + ("invoke".equals(callKind) ? "method result" : "field")
+                        + " '"
+                        + alias
+                        + "' ("
+                        + descriptor
+                        + ") passed directly to optionalText at "
+                        + displayPath
+                        + ":"
+                        + lineNumber(stripped, m.start()));
+            }
+        }
     }
 
     @Test
