@@ -338,8 +338,8 @@ final class SwingMovieTrackUndoDecoder {
                 readField(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_AFTER_ALIAS, edit);
         final HistoryTarget target =
                 attrTarget(resolver, targetObj.or(() -> afterObj).or(() -> beforeObj));
-        final Optional<String> before = beforeObj.flatMap(v -> optionalText(v, MAX_VALUE_LENGTH));
-        final Optional<String> after = afterObj.flatMap(v -> optionalText(v, MAX_VALUE_LENGTH));
+        final Optional<String> before = formatAttrValue(resolver, beforeObj);
+        final Optional<String> after = formatAttrValue(resolver, afterObj);
         final boolean full = before.isPresent() && after.isPresent();
         final HistoryChange change = new HistoryChange(
                 HistoryChange.Operation.SET, Optional.of(0), Optional.of("movieAttr"), before, after, OBJECT_CONTEXT);
@@ -380,6 +380,25 @@ final class SwingMovieTrackUndoDecoder {
                         t -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS, t))
                 .flatMap(v -> optionalText(v, MAX_VALUE_LENGTH));
         return new HistoryTarget("MOVIE_TRACK", id, name);
+    }
+
+    private static Optional<String> formatAttrValue(
+            final VerifiedMemberResolver resolver, final Optional<Object> attrObj) {
+        if (attrObj.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object attr = attrObj.orElseThrow();
+        final Optional<String> name = invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_NAME_ALIAS, attr)
+                .flatMap(v -> optionalText(v, MAX_VALUE_LENGTH));
+        if (name.isPresent()) {
+            return name;
+        }
+        final Optional<String> id = invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS, attr)
+                .flatMap(v -> optionalText(v, MAX_VALUE_LENGTH));
+        if (id.isPresent()) {
+            return id;
+        }
+        return SwingUndoDecoderSupport.formatScalar(attr);
     }
 
     private static HistoryTarget attrTarget(final VerifiedMemberResolver resolver, final Optional<Object> attrObj) {

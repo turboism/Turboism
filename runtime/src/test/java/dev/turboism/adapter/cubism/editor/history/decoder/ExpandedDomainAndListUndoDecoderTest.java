@@ -73,14 +73,21 @@ class ExpandedDomainAndListUndoDecoderTest {
                 meshDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(meshDetail, CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
 
+        // 1b. GEditableMesh2 with missing GUID -> Optional.empty() target id, structured summary preserved
+        final EditableMesh meshNoGuid = new EditableMesh(null, 4, List.of(1, 2, 3, 4), List.of(1, 2), false);
+        final HistoryEntryDetail meshNoGuidDetail = decodeOk(
+                registry, resolver, new SimpleEntry("Edit mesh", meshNoGuid, meshNoGuid, meshNoGuid), "Edit mesh");
+        assertEquals("EDITABLE_MESH", meshNoGuidDetail.targets().get(0).type());
+        assertEquals(Optional.empty(), meshNoGuidDetail.targets().get(0).id());
+        assertTrue(meshNoGuidDetail.changes().get(0).after().orElseThrow().contains("MESH_POINT_COUNT"));
+
         // 2. StrokeMeshExecutor$EditMeshMemory (MeshEditorUndoDecoder)
         final StrokeMeshMemory smBefore = new StrokeMeshMemory(List.of("m1"));
         final StrokeMeshMemory smAfter = new StrokeMeshMemory(List.of("m1", "m2"));
         final HistoryEntryDetail smDetail =
                 decodeOk(registry, resolver, new SimpleEntry("Stroke mesh", smAfter, smBefore, smAfter), "Stroke mesh");
         assertEquals("EDITABLE_MESH", smDetail.targets().get(0).type());
-        assertEquals(
-                Optional.of("stroke-mesh-memory"), smDetail.targets().get(0).id());
+        assertEquals(Optional.empty(), smDetail.targets().get(0).id());
         assertEquals("meshGeometry", smDetail.changes().get(0).property().orElseThrow());
         assertEquals(
                 HistoryVocabulary.encodeValueToken(
@@ -98,7 +105,7 @@ class ExpandedDomainAndListUndoDecoderTest {
         final HistoryEntryDetail sdDetail =
                 decodeOk(registry, resolver, new SimpleEntry("Stroke data", sdAfter, sdBefore, sdAfter), "Stroke data");
         assertEquals("EDITABLE_MESH", sdDetail.targets().get(0).type());
-        assertEquals(Optional.of("stroke-data"), sdDetail.targets().get(0).id());
+        assertEquals(Optional.empty(), sdDetail.targets().get(0).id());
         assertEquals(
                 HistoryVocabulary.encodeValueToken(
                         "SUMMARY_LIST",
