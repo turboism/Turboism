@@ -44,6 +44,15 @@ public final class PluginPackageDropSupport {
     private Border defaultDropBorder;
     private boolean dropHighlightActive;
 
+    /**
+     * Creates drag-and-drop support for local plugin package archives.
+     *
+     * @param canAcceptDrop predicate indicating whether drops are currently accepted
+     * @param accentColorProvider supplies the highlight border accent color for the target container
+     * @param onDragHint invoked when a valid package drag enters the drop target
+     * @param onUnsupportedFormat invoked when dropped content is not a supported {@code .jar}/{@code .zip} archive
+     * @param onInstallPaths invoked with validated archive paths on drop
+     */
     public PluginPackageDropSupport(
             final BooleanSupplier canAcceptDrop,
             final Function<JComponent, Color> accentColorProvider,
@@ -57,6 +66,13 @@ public final class PluginPackageDropSupport {
         this.onInstallPaths = Objects.requireNonNull(onInstallPaths, "onInstallPaths");
     }
 
+    /**
+     * Installs transfer handlers and drop-target highlight listeners onto the table and container hierarchy.
+     *
+     * @param table installed-plugins table
+     * @param tableScroll scroll pane wrapping the table
+     * @param emptyState container hosting the table and empty-state view
+     */
     public void install(final JTable table, final JScrollPane tableScroll, final JComponent emptyState) {
         this.targetContainer = emptyState;
         this.defaultDropBorder = emptyState.getBorder();
@@ -97,6 +113,11 @@ public final class PluginPackageDropSupport {
         }
     }
 
+    /**
+     * Toggles the visual drop-target border highlight on the target container.
+     *
+     * @param active {@code true} to show the highlight border, {@code false} to restore the default border
+     */
     public void setDropHighlight(final boolean active) {
         if (targetContainer == null || dropHighlightActive == active) {
             return;
@@ -113,6 +134,11 @@ public final class PluginPackageDropSupport {
         targetContainer.repaint();
     }
 
+    /**
+     * Returns whether the drop-target highlight border is currently active.
+     *
+     * @return {@code true} if the highlight is active
+     */
     public boolean isDropHighlightActive() {
         return dropHighlightActive;
     }

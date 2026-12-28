@@ -29,26 +29,89 @@ public final class PluginDetailsDialogBuilder {
 
     /** Seams into shell-level dialog, form, HTML, and settings helpers. */
     public interface HostOps {
+        /** Ensures Swing UI defaults are initialized before constructing dialog components. */
         void ensureSwingUis();
 
+        /**
+         * Creates a modal details dialog owned by the plugins window.
+         *
+         * @param title localized dialog title
+         * @param width initial dialog width in pixels
+         * @param height initial dialog height in pixels
+         * @return newly created dialog
+         */
         JDialog createDialog(String title, int width, int height);
 
+        /**
+         * Creates a two-column form panel for displaying plugin metadata.
+         *
+         * @return newly created form panel
+         */
         JPanel createFormPanel();
 
+        /**
+         * Adds a label/value row to a form panel.
+         *
+         * @param panel target form panel
+         * @param row zero-based row index
+         * @param label row label component
+         * @param value row value component
+         */
         void addFormRow(JPanel panel, int row, JComponent label, JComponent value);
 
+        /**
+         * Adds a full-width section component to a form panel.
+         *
+         * @param panel target form panel
+         * @param row zero-based row index
+         * @param section section panel to add
+         */
         void addFormSection(JPanel panel, int row, JPanel section);
 
+        /**
+         * Appends trailing glue so form rows remain top-aligned.
+         *
+         * @param panel form panel to finalize
+         */
         void finishForm(JPanel panel);
 
+        /**
+         * Escapes plain text for safe embedding inside Swing HTML labels.
+         *
+         * @param value raw text to escape
+         * @return HTML-escaped string
+         */
         String escapeHtml(String value);
 
+        /**
+         * Renders Markdown README content into an HTML document suitable for {@link JEditorPane}.
+         *
+         * @param markdown Markdown source text
+         * @return rendered HTML document
+         */
         String renderReadme(String markdown);
 
+        /**
+         * Returns whether the specified plugin exposes a settings screen.
+         *
+         * @param pluginId plugin identifier
+         * @return {@code true} if settings are available for the plugin
+         */
         boolean hasPluginSettings(String pluginId);
 
+        /**
+         * Opens the modal settings dialog for a plugin.
+         *
+         * @param owner parent window for the modal dialog
+         * @param pluginId plugin identifier
+         */
         void showPluginSettingsModal(Window owner, String pluginId);
 
+        /**
+         * Opens an external URL in the user's browser.
+         *
+         * @param url target URL
+         */
         void openExternal(String url);
     }
 
@@ -84,11 +147,23 @@ public final class PluginDetailsDialogBuilder {
     private final PluginLocalization i18n;
     private final HostOps host;
 
+    /**
+     * Creates a builder for plugin details dialogs.
+     *
+     * @param i18n localization helper for field labels and values
+     * @param host shell-level UI and navigation helpers
+     */
     public PluginDetailsDialogBuilder(final PluginLocalization i18n, final HostOps host) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.host = Objects.requireNonNull(host, "host");
     }
 
+    /**
+     * Builds the populated plugin details dialog for the given plugin metadata.
+     *
+     * @param details plugin metadata, compatibility, event contract, and README payload
+     * @return constructed dialog ready to be shown
+     */
     public JDialog build(final CorePluginManagement.PluginDetails details) {
         host.ensureSwingUis();
         final CorePluginManagement.PluginInfo plugin = details.plugin();
@@ -262,6 +337,13 @@ public final class PluginDetailsDialogBuilder {
         return dialog;
     }
 
+    /**
+     * Formats declared event imports as newline-separated human-readable entries.
+     *
+     * @param i18n localization helper for required/optional labels
+     * @param imports declared event imports
+     * @return formatted multiline string
+     */
     public static String formatEventImports(
             final PluginLocalization i18n, final List<CorePluginManagement.EventImport> imports) {
         return imports.stream()

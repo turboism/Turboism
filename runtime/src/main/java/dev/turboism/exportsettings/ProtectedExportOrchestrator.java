@@ -2,9 +2,14 @@ package dev.turboism.exportsettings;
 
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.exportsettings.orchestration.OrchestrationDocumentSubscription;
+import dev.turboism.exportsettings.orchestration.OrchestrationEdtDispatcher;
+import dev.turboism.exportsettings.orchestration.OrchestrationPhase;
 import dev.turboism.exportsettings.orchestration.OrchestrationRejection;
+import dev.turboism.exportsettings.orchestration.OrchestrationReport;
 import dev.turboism.exportsettings.orchestration.ProtectedExportBehaviorCoordinator;
 import dev.turboism.exportsettings.orchestration.ProtectedExportDriverCoordinator;
+import dev.turboism.exportsettings.orchestration.ProtectedExportFailureKeys;
 import dev.turboism.exportsettings.orchestration.ProtectedExportFlattenObfuscateCoordinator;
 import dev.turboism.exportsettings.orchestration.ProtectedExportPreflightCoordinator;
 import dev.turboism.exportsettings.orchestration.ProtectedExportRestoreCoordinator;
@@ -64,31 +69,33 @@ import java.util.function.Supplier;
 public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     /** Bounded failure identities reported per run. */
-    public static final String NOT_ADMITTED_KEY = "protected-export.not-admitted";
+    public static final String NOT_ADMITTED_KEY = ProtectedExportFailureKeys.NOT_ADMITTED_KEY;
 
-    public static final String PREFLIGHT_FAILED_KEY = "protected-export.preflight-failed";
-    public static final String BIND_FAILED_KEY = "protected-export.bind-failed";
-    public static final String FLATTEN_FAILED_KEY = "protected-export.flatten-failed";
-    public static final String OBFUSCATE_FAILED_KEY = "protected-export.obfuscation-failed";
-    public static final String BEHAVIOR_CAPTURE_FAILED_KEY = "protected-export.behavior-capture-failed";
-    public static final String BEHAVIOR_MISMATCH_KEY = "protected-export.behavior-mismatch";
-    public static final String EXPORT_CANCELLED_KEY = "protected-export.export-cancelled";
-    public static final String EXPORT_FAILED_KEY = "protected-export.export-failed";
-    public static final String REVOKED_KEY = "protected-export.revoked";
-    public static final String EXPORT_TIMEOUT_KEY = "protected-export.export-timeout";
+    public static final String PREFLIGHT_FAILED_KEY = ProtectedExportFailureKeys.PREFLIGHT_FAILED_KEY;
+    public static final String BIND_FAILED_KEY = ProtectedExportFailureKeys.BIND_FAILED_KEY;
+    public static final String FLATTEN_FAILED_KEY = ProtectedExportFailureKeys.FLATTEN_FAILED_KEY;
+    public static final String OBFUSCATE_FAILED_KEY = ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY;
+    public static final String BEHAVIOR_CAPTURE_FAILED_KEY = ProtectedExportFailureKeys.BEHAVIOR_CAPTURE_FAILED_KEY;
+    public static final String BEHAVIOR_MISMATCH_KEY = ProtectedExportFailureKeys.BEHAVIOR_MISMATCH_KEY;
+    public static final String EXPORT_CANCELLED_KEY = ProtectedExportFailureKeys.EXPORT_CANCELLED_KEY;
+    public static final String EXPORT_FAILED_KEY = ProtectedExportFailureKeys.EXPORT_FAILED_KEY;
+    public static final String REVOKED_KEY = ProtectedExportFailureKeys.REVOKED_KEY;
+    public static final String EXPORT_TIMEOUT_KEY = ProtectedExportFailureKeys.EXPORT_TIMEOUT_KEY;
     /** Post-export artifact hardening or watermarking failed before validation. */
-    public static final String HARDEN_FAILED_KEY = "protected-export.hardening-failed";
+    public static final String HARDEN_FAILED_KEY = ProtectedExportFailureKeys.HARDEN_FAILED_KEY;
 
-    public static final String VALIDATION_FAILED_KEY = "protected-export.validation-failed";
-    public static final String RESTORE_FAILED_KEY = "protected-export.restore-failed";
-    public static final String PUBLISH_FAILED_KEY = "protected-export.publish-failed";
+    public static final String VALIDATION_FAILED_KEY = ProtectedExportFailureKeys.VALIDATION_FAILED_KEY;
+    public static final String RESTORE_FAILED_KEY = ProtectedExportFailureKeys.RESTORE_FAILED_KEY;
+    public static final String PUBLISH_FAILED_KEY = ProtectedExportFailureKeys.PUBLISH_FAILED_KEY;
 
     /** EDT marshalling seam; production wraps SwingUtilities, tests run inline. */
-    public interface EdtDispatcher {
+    public interface EdtDispatcher extends OrchestrationEdtDispatcher {
         /** Runs {@code action} on the EDT and returns its result, blocking the caller. */
+        @Override
         <T> T call(Callable<T> action) throws Exception;
 
         /** Posts {@code task} to the EDT without blocking the caller. */
+        @Override
         void submit(Runnable task);
     }
 
@@ -112,13 +119,14 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * document-bind and copy-close waits without polling.
      */
     @FunctionalInterface
-    public interface DocumentLifecycleSubscription {
+    public interface DocumentLifecycleSubscription extends OrchestrationDocumentSubscription {
         /**
          * Subscribes {@code onLifecycleEvent} until the returned handle is closed.
          *
          * @param onLifecycleEvent callback invoked whenever a document lifecycle event occurs
          * @return handle that unsubscribes when closed
          */
+        @Override
         AutoCloseable subscribe(Runnable onLifecycleEvent);
     }
 
@@ -194,12 +202,17 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     static final int DEFAULT_BEHAVIOR_SAMPLE_CHUNK_SIZE = 8;
 
     private final ProtectedExportSessionGuards guards;
-    private final ProtectedExportBehaviorCoordinator behaviorCoordinator;
+    private final ProtectedExportBehaviorCoordinator<
+                    ProtectedExportStaging.BehaviorSnapshot, ProtectedExportStaging.ParameterExpectation>
+            behaviorCoordinator;
     private final ProtectedExportRestoreCoordinator restoreCoordinator;
     private final ProtectedExportPreflightCoordinator<
                     ProtectedExportModelCensus.ModelCensus,
                     ProtectedExportTexturePage,
-                    ProtectedExportStaging.HardeningValidation>
+                    ProtectedExportStaging.HardeningValidation,
+                    ProtectedExportStaging.BehaviorSnapshot,
+                    ProtectedExportStaging.ParameterExpectation,
+                    ProtectedExportStaging.PhysicsSettingExpectation>
             preflightCoordinator;
     private final ProtectedExportFlattenObfuscateCoordinator flattenObfuscateCoordinator;
     private final ProtectedExportDriverCoordinator<ProtectedExportTexturePage> driverCoordinator;
@@ -209,7 +222,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                     ProtectedExportSession<
                             ProtectedExportModelCensus.ModelCensus,
                             ProtectedExportTexturePage,
-                            ProtectedExportStaging.HardeningValidation>>
+                            ProtectedExportStaging.HardeningValidation,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ProtectedExportStaging.PhysicsSettingExpectation>>
             armed = new AtomicReference<>();
     /** Hot only while our own native re-drive executes on the EDT. */
     private final AtomicBoolean exportWindow = new AtomicBoolean();
@@ -437,14 +453,79 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 Objects.requireNonNull(lifecycleSubscription, "lifecycleSubscription");
         this.guards = new ProtectedExportSessionGuards(
                 this.host, this.edt, this.closed, this.armed::get, this.hostGeneration, this.optionBindingLive);
-        this.behaviorCoordinator = new ProtectedExportBehaviorCoordinator(
-                this.host, this.hostGeneration, behaviorSampleChunkSize, this.guards::onEdt, this.guards);
+        this.behaviorCoordinator = new ProtectedExportBehaviorCoordinator<>(
+                this.host,
+                this.hostGeneration,
+                behaviorSampleChunkSize,
+                this.guards::onEdt,
+                this.guards,
+                new ProtectedExportBehaviorCoordinator.BehaviorStagingBridge<>() {
+                    @Override
+                    public String id(final ProtectedExportStaging.ParameterExpectation expectation) {
+                        return expectation.id();
+                    }
+
+                    @Override
+                    public float minimumValue(final ProtectedExportStaging.ParameterExpectation expectation) {
+                        return expectation.minimumValue();
+                    }
+
+                    @Override
+                    public float maximumValue(final ProtectedExportStaging.ParameterExpectation expectation) {
+                        return expectation.maximumValue();
+                    }
+
+                    @Override
+                    public float defaultValue(final ProtectedExportStaging.ParameterExpectation expectation) {
+                        return expectation.defaultValue();
+                    }
+
+                    @Override
+                    public List<Float> keys(final ProtectedExportStaging.ParameterExpectation expectation) {
+                        return expectation.keys();
+                    }
+
+                    @Override
+                    public ProtectedExportStaging.BehaviorSnapshot createSnapshot(
+                            final List<ProtectedExportBehaviorCoordinator.SamplePoint> samples,
+                            final Map<String, float[]> baseline,
+                            final List<Map<String, float[]>> frames) {
+                        final List<ProtectedExportStaging.BehaviorSample> mapped = new ArrayList<>(samples.size());
+                        for (ProtectedExportBehaviorCoordinator.SamplePoint sample : samples) {
+                            mapped.add(new ProtectedExportStaging.BehaviorSample(sample.parameterId(), sample.value()));
+                        }
+                        return new ProtectedExportStaging.BehaviorSnapshot(mapped, baseline, frames);
+                    }
+
+                    @Override
+                    public String behaviorDrift(
+                            final ProtectedExportStaging.BehaviorSnapshot original,
+                            final ProtectedExportStaging.BehaviorSnapshot mutated,
+                            final Map<String, String> guidToToken) {
+                        return ProtectedExportStaging.behaviorDrift(original, mutated, guidToToken);
+                    }
+                });
         this.restoreCoordinator = new ProtectedExportRestoreCoordinator(
-                this.host, verifiedLifecycleSubscription, bindTimeoutMillis, this.guards::onEdt);
+                this.host,
+                verifiedLifecycleSubscription,
+                bindTimeoutMillis,
+                this.guards::onEdt,
+                new ProtectedExportRestoreCoordinator.PathCleanup() {
+                    @Override
+                    public void deleteIfExists(final Path path) throws IOException {
+                        ProtectedExportStaging.deleteIfExists(path);
+                    }
+
+                    @Override
+                    public void deleteRecursively(final Path root) throws IOException {
+                        ProtectedExportStaging.deleteRecursively(root);
+                    }
+                });
         this.preflightCoordinator = new ProtectedExportPreflightCoordinator<>(
                 this.host,
                 this.stagingRoot,
                 this.hardeningPolicySupplier,
+                ProtectedExportHardeningPolicy.BASELINE,
                 this.guards,
                 this.restoreCoordinator,
                 new ProtectedExportPreflightCoordinator.CensusOps<>() {
@@ -513,8 +594,37 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 this.hostGeneration,
                 this.optionBindingLive,
                 exportCallbackTimeoutMillis,
-                verifiedWatermarkPrompt,
-                verifiedLedgerSink,
+                request -> {
+                    final Optional<ProtectedExportWatermarkPromptDialog.WatermarkInput> input =
+                            verifiedWatermarkPrompt.prompt(new ProtectedExportWatermarkPromptDialog.PromptRequest(
+                                    request.exportedAt(),
+                                    request.seed(),
+                                    request.modelName(),
+                                    request.initialAuthor(),
+                                    request.initialRecipient(),
+                                    request.initialNote(),
+                                    request.initialTemplate(),
+                                    request.watermarkSecret(),
+                                    request.locale(),
+                                    request.watermarkEnabled(),
+                                    request.visibleWatermarkEnabled(),
+                                    request.initialVisibleWatermarkText()));
+                    if (input == null || input.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    final ProtectedExportWatermarkPromptDialog.WatermarkInput value = input.orElseThrow();
+                    return Optional.of(new ProtectedExportDriverCoordinator.WatermarkPromptResult(
+                            value.author(),
+                            value.recipient(),
+                            value.note(),
+                            value.payloadTemplate(),
+                            value.visibleWatermarkText()));
+                },
+                entry -> {
+                    if (entry instanceof ProtectedExportWatermarkLedger.Entry ledgerEntry) {
+                        verifiedLedgerSink.record(ledgerEntry);
+                    }
+                },
                 effectiveLocale,
                 this.guards::requireExportLive,
                 this.guards::requireSessionAdmittedOnEdt,
@@ -531,7 +641,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     /** Package-private test hook: aborts the currently armed session without shutting down the worker. */
     void abortActiveSessionForTest() {
-        final ProtectedExportSession<?, ?, ?> session = armed.get();
+        final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.get();
         if (session != null) {
             session.aborted.set(true);
             session.signalLifecycleWait();
@@ -594,7 +704,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * @return {@code true} when {@code dialogOwner} is an inner re-drive dialog
      */
     public boolean isInnerExportDialog(final Object dialogOwner) {
-        final ProtectedExportSession<?, ?, ?> session = armed.get();
+        final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.get();
         if (session == null || dialogOwner == null) {
             return false;
         }
@@ -698,7 +808,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         final ProtectedExportSession<
                         ProtectedExportModelCensus.ModelCensus,
                         ProtectedExportTexturePage,
-                        ProtectedExportStaging.HardeningValidation>
+                        ProtectedExportStaging.HardeningValidation,
+                        ProtectedExportStaging.BehaviorSnapshot,
+                        ProtectedExportStaging.ParameterExpectation,
+                        ProtectedExportStaging.PhysicsSettingExpectation>
                 session = new ProtectedExportSession<>(
                         sessionIds.incrementAndGet(),
                         dialogOwner,
@@ -709,9 +822,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                         planner,
                         activeInvocation,
                         stagingRoot,
+                        ProtectedExportHardeningPolicy.BASELINE,
                         ProtectedExportStaging.HardeningValidation.NONE,
                         () -> exportLifecycleCoordinator,
-                        reporter);
+                        this::deliverOrchestrationReport);
         if (!armed.compareAndSet(null, session)) {
             return refuse("busy", activeInvocation);
         }
@@ -731,7 +845,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * unchecked run, and an interleaved native export cannot acquire the option.
      */
     public boolean suppressDialogOptions(final Object dialogOwner) {
-        final ProtectedExportSession<?, ?, ?> session = armed.get();
+        final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.get();
         if (session == null || dialogOwner == null) {
             return false;
         }
@@ -743,7 +857,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     /** A dialog cancelled mid-window aborts the session's export phase. */
     public void dialogCancelled(final Object dialogOwner) {
-        final ProtectedExportSession<?, ?, ?> session = armed.get();
+        final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.get();
         if (session == null || dialogOwner == null) {
             return;
         }
@@ -759,7 +873,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * including a concurrent native export — so only our own inner export can stage.
      */
     public Object redirectPickedFile(final Object picked) {
-        final ProtectedExportSession<?, ?, ?> session = armed.get();
+        final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.get();
         if (session == null || !exportWindow.get()) {
             return picked;
         }
@@ -775,11 +889,26 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         return session.stagingPick(realPick);
     }
 
+    private void deliverOrchestrationReport(final OrchestrationReport report) {
+        reporter.accept(new Report(
+                report.sessionId(),
+                Phase.valueOf(report.reached().name()),
+                report.published(),
+                report.failureKey(),
+                report.publishedFiles(),
+                report.failureDetail(),
+                report.originalRestored(),
+                report.cleanupErrors()));
+    }
+
     private void run(
             final ProtectedExportSession<
                             ProtectedExportModelCensus.ModelCensus,
                             ProtectedExportTexturePage,
-                            ProtectedExportStaging.HardeningValidation>
+                            ProtectedExportStaging.HardeningValidation,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ProtectedExportStaging.PhysicsSettingExpectation>
                     session) {
         try {
             preflight(session);
@@ -796,7 +925,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             validate(session);
             restore(session);
             publish(session);
-            session.report(Phase.PUBLISHED, true, null);
+            session.report(OrchestrationPhase.PUBLISHED, true, null);
         } catch (OrchestrationRejection rejection) {
             session.fail(rejection.failureKey(), rejection.detail());
         } catch (Throwable failure) {
@@ -815,7 +944,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 session.cleanupErrors = List.of("teardown-threw: " + SourceFileMetadata.describe(teardown));
                 if (session.pendingReport == null) {
                     session.report(
-                            Phase.FAILED,
+                            OrchestrationPhase.FAILED,
                             false,
                             "protected-export.internal-failure",
                             SourceFileMetadata.describe(teardown));
@@ -834,7 +963,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             final ProtectedExportSession<
                             ProtectedExportModelCensus.ModelCensus,
                             ProtectedExportTexturePage,
-                            ProtectedExportStaging.HardeningValidation>
+                            ProtectedExportStaging.HardeningValidation,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ProtectedExportStaging.PhysicsSettingExpectation>
                     session)
             throws Exception {
         preflightCoordinator.preflight(session);
@@ -844,17 +976,20 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             final ProtectedExportSession<
                             ProtectedExportModelCensus.ModelCensus,
                             ProtectedExportTexturePage,
-                            ProtectedExportStaging.HardeningValidation>
+                            ProtectedExportStaging.HardeningValidation,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ProtectedExportStaging.PhysicsSettingExpectation>
                     session)
             throws Exception {
         preflightCoordinator.bindCopy(session);
     }
 
-    private static ProtectedExportPlan requirePlan(final ProtectedExportSession<?, ?, ?> session) {
+    private static ProtectedExportPlan requirePlan(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) {
         return ProtectedExportPreflightCoordinator.requirePlan(session);
     }
 
-    private void flatten(final ProtectedExportSession<?, ?, ?> session) throws Exception {
+    private void flatten(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) throws Exception {
         flattenObfuscateCoordinator.flatten(session);
     }
 
@@ -869,7 +1004,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             final ProtectedExportSession<
                             ProtectedExportModelCensus.ModelCensus,
                             ProtectedExportTexturePage,
-                            ProtectedExportStaging.HardeningValidation>
+                            ProtectedExportStaging.HardeningValidation,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ProtectedExportStaging.PhysicsSettingExpectation>
                     session)
             throws Exception {
         final ProtectedExportPlan plan = requirePlan(session);
@@ -900,14 +1038,17 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         final Set<String> drawableIds = new LinkedHashSet<>();
         plan.artMeshTargets().values().forEach(target -> drawableIds.add(target.idToken()));
         session.expectedDrawableIds = Set.copyOf(drawableIds);
-        session.phase = Phase.OBFUSCATED;
+        session.phase = OrchestrationPhase.OBFUSCATED;
     }
 
     private void captureOriginalBehavior(
             final ProtectedExportSession<
                             ProtectedExportModelCensus.ModelCensus,
                             ProtectedExportTexturePage,
-                            ProtectedExportStaging.HardeningValidation>
+                            ProtectedExportStaging.HardeningValidation,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ProtectedExportStaging.PhysicsSettingExpectation>
                     session)
             throws Exception {
         final Map<String, String> guidKeys = new LinkedHashMap<>();
@@ -915,10 +1056,19 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             guidKeys.put(guid, guid);
         }
         session.originalBehavior = behaviorCoordinator.captureBehaviorSnapshot(session, guidKeys);
-        session.phase = Phase.SOURCE_BEHAVIOR_CAPTURED;
+        session.phase = OrchestrationPhase.SOURCE_BEHAVIOR_CAPTURED;
     }
 
-    private void captureBehavior(final ProtectedExportSession<?, ?, ?> session) throws Exception {
+    private void captureBehavior(
+            final ProtectedExportSession<
+                            ?,
+                            ?,
+                            ?,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ?>
+                    session)
+            throws Exception {
         final ProtectedExportPlan plan = session.plan;
         if (plan == null) {
             throw new SessionRejection(BEHAVIOR_CAPTURE_FAILED_KEY);
@@ -932,10 +1082,18 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         if (retainLastCapturedBehaviorForTest) {
             lastCapturedBehavior = session.behavior;
         }
-        session.phase = Phase.BEHAVIOR_CAPTURED;
+        session.phase = OrchestrationPhase.BEHAVIOR_CAPTURED;
     }
 
-    private void compareBehavior(final ProtectedExportSession<?, ?, ?> session) {
+    private void compareBehavior(
+            final ProtectedExportSession<
+                            ?,
+                            ?,
+                            ?,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ?>
+                    session) {
         behaviorCoordinator.compareBehavior(session, requirePlan(session));
     }
 
@@ -943,13 +1101,17 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             final ProtectedExportSession<
                             ProtectedExportModelCensus.ModelCensus,
                             ProtectedExportTexturePage,
-                            ProtectedExportStaging.HardeningValidation>
+                            ProtectedExportStaging.HardeningValidation,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ProtectedExportStaging.PhysicsSettingExpectation>
                     session)
             throws Exception {
         guards.requireSessionAdmittedOnEdt(session, true);
         final List<ProtectedExportTexturePage> preloadedTextures = new ArrayList<>(session.stagedTexturePages);
         session.stagedTexturePages = List.of();
-        if (!session.hardeningPolicy.requiresPostExportHardening()) {
+        final ProtectedExportHardeningPolicy hardeningPolicy = (ProtectedExportHardeningPolicy) session.hardeningPolicy;
+        if (!hardeningPolicy.requiresPostExportHardening()) {
             if (!preloadedTextures.isEmpty()) {
                 try {
                     ProtectedExportTextureEncoder.writeAndReleaseDirtyPages(preloadedTextures);
@@ -970,7 +1132,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         final ProtectedExportHardener.HardenedOutcome outcome;
         try {
             outcome = ProtectedExportHardener.harden(
-                    session.hardeningPolicy,
+                    hardeningPolicy,
                     stagedParent,
                     session.stagedPaths,
                     seed,
@@ -1002,14 +1164,17 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 outcome.verifyTextureWatermark(),
                 outcome.expectedWatermarkTagHex(),
                 outcome.expectedWatermarkFlags());
-        session.phase = Phase.HARDENED;
+        session.phase = OrchestrationPhase.HARDENED;
     }
 
     private void validate(
             final ProtectedExportSession<
                             ProtectedExportModelCensus.ModelCensus,
                             ProtectedExportTexturePage,
-                            ProtectedExportStaging.HardeningValidation>
+                            ProtectedExportStaging.HardeningValidation,
+                            ProtectedExportStaging.BehaviorSnapshot,
+                            ProtectedExportStaging.ParameterExpectation,
+                            ProtectedExportStaging.PhysicsSettingExpectation>
                     session)
             throws Exception {
         guards.requireSessionAdmittedOnEdt(session, true);
@@ -1035,10 +1200,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                     VALIDATION_FAILED_KEY + ":" + validation.failureKey(), validation.failureDetail());
         }
         session.stagedFiles = validation.stagedFiles();
-        session.phase = Phase.VALIDATED;
+        session.phase = OrchestrationPhase.VALIDATED;
     }
 
-    private void restore(final ProtectedExportSession<?, ?, ?> session) throws Exception {
+    private void restore(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) throws Exception {
         // Restore the original as the SAME live document and verify every session
         // invariant before any output can be published.
         guards.requireSessionAdmittedOnEdt(session, true);
@@ -1054,10 +1219,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             throw new SessionRejection(RESTORE_FAILED_KEY);
         }
         restoreCoordinator.closeCopy(session, false);
-        session.phase = Phase.RESTORED;
+        session.phase = OrchestrationPhase.RESTORED;
     }
 
-    private void publish(final ProtectedExportSession<?, ?, ?> session) throws Exception {
+    private void publish(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) throws Exception {
         // The last revocation barrier: the destination is touched only while the
         // session is still armed, admitted and bound to the live original
         // document — re-verified on the EDT immediately beforehand.
@@ -1074,7 +1239,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             throw new SessionRejection(PUBLISH_FAILED_KEY, describePublishFailure(failure));
         }
         driverCoordinator.recordWatermarkLedgerSafely(session.pendingWatermarkEntry);
-        session.phase = Phase.PUBLISHED;
+        session.phase = OrchestrationPhase.PUBLISHED;
     }
 
     @Override
@@ -1084,7 +1249,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         }
         lastCapturedBehavior = null;
         worker.shutdownNow();
-        final ProtectedExportSession<?, ?, ?> session = armed.getAndSet(null);
+        final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.getAndSet(null);
         if (session == null) {
             return;
         }

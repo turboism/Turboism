@@ -24,6 +24,16 @@ public final class MarketMetricsState {
     private final Set<String> likedPluginIds = new HashSet<>();
     private final Set<String> togglingLikes = new HashSet<>();
 
+    /**
+     * Creates a metrics state tracker for the Plugin Market window.
+     *
+     * @param marketService market service used to load metrics and toggle likes
+     * @param runOnEdt EDT dispatcher for applying asynchronous updates
+     * @param windowGeneration supplies the current window lifecycle generation
+     * @param refreshGeneration supplies the current catalog refresh generation
+     * @param refreshSelectedDetail callback that re-renders the active detail pane
+     * @param refreshSelectedDetailIfMatches callback that re-renders the detail pane if the given plugin is selected
+     */
     public MarketMetricsState(
             final PluginMarketService marketService,
             final Consumer<Runnable> runOnEdt,
@@ -40,18 +50,41 @@ public final class MarketMetricsState {
                 Objects.requireNonNull(refreshSelectedDetailIfMatches, "refreshSelectedDetailIfMatches");
     }
 
+    /**
+     * Returns whether the given plugin is currently marked as liked by the user.
+     *
+     * @param pluginId plugin identifier
+     * @return {@code true} if liked
+     */
     public boolean isLiked(final String pluginId) {
         return likedPluginIds.contains(pluginId);
     }
 
+    /**
+     * Returns whether a like-toggle request is currently in flight for the plugin.
+     *
+     * @param pluginId plugin identifier
+     * @return {@code true} if a like toggle is in progress
+     */
     public boolean isTogglingLike(final String pluginId) {
         return togglingLikes.contains(pluginId);
     }
 
+    /**
+     * Returns the cached download and like counts for a plugin, or {@link MetricCounts#ZERO} if unknown.
+     *
+     * @param pluginId plugin identifier
+     * @return metric counts for the plugin
+     */
     public MetricCounts metricsFor(final String pluginId) {
         return metricsById.getOrDefault(pluginId, MetricCounts.ZERO);
     }
 
+    /**
+     * Asynchronously refreshes download and like metrics for the given catalog refresh generation.
+     *
+     * @param generation refresh generation guard used to discard stale responses
+     */
     public void refresh(final long generation) {
         final long window = windowGeneration.getAsLong();
         marketService
@@ -71,6 +104,11 @@ public final class MarketMetricsState {
                 }));
     }
 
+    /**
+     * Optimistically toggles the like state for a plugin and reconciles with the remote response.
+     *
+     * @param plugin catalog plugin to like or unlike
+     */
     public void toggleLike(final CatalogPlugin plugin) {
         if (!togglingLikes.add(plugin.id())) return;
         final boolean wasLiked = likedPluginIds.contains(plugin.id());

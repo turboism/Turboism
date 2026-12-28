@@ -78,6 +78,13 @@ public final class PluginManagementToolbarFactory {
 
     private PluginManagementToolbarFactory() {}
 
+    /**
+     * Builds the filter bar and action toolbar controls for the installed-plugins dialog.
+     *
+     * @param i18n localization helper for button labels and tooltips
+     * @param actions callbacks invoked by filter and action controls
+     * @return created controls and composed Swing panels
+     */
     public static Controls create(final PluginLocalization i18n, final Actions actions) {
         Objects.requireNonNull(i18n, "i18n");
         Objects.requireNonNull(actions, "actions");

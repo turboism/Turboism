@@ -19,18 +19,57 @@ public final class PluginLifecycleActionsCoordinator {
 
     /** Callbacks back into the owning plugins window. */
     public interface Host extends PluginFeedbackSink {
+        /**
+         * Handles completion of a standard plugin lifecycle operation.
+         *
+         * @param result operation outcome
+         */
         void operationCompleted(CorePluginManagement.OperationResult result);
 
+        /**
+         * Handles completion of a pending-changes discard operation.
+         *
+         * @param result operation outcome
+         */
         void pendingDiscardCompleted(CorePluginManagement.OperationResult result);
 
+        /**
+         * Handles completion of a restricted-mode toggle operation.
+         *
+         * @param enabled target restricted-mode state that was requested
+         * @param result operation outcome
+         */
         void onRestrictedModeResult(boolean enabled, CorePluginManagement.OperationResult result);
 
+        /**
+         * Prompts the user with a confirmation dialog.
+         *
+         * @param title dialog title
+         * @param message confirmation prompt message
+         * @return {@code true} if the user confirmed
+         */
         boolean confirm(String title, String message);
 
+        /**
+         * Prompts the user to confirm uninstalling multiple selected plugins.
+         *
+         * @param targets plugins scheduled for uninstallation
+         * @return {@code true} if the user confirmed
+         */
         boolean confirmBatchUninstall(List<CorePluginManagement.PluginInfo> targets);
 
+        /**
+         * Returns the plugins currently selected in the table.
+         *
+         * @return selected plugin metadata entries
+         */
         List<CorePluginManagement.PluginInfo> selectedPlugins();
 
+        /**
+         * Returns whether any third-party plugin is currently enabled.
+         *
+         * @return {@code true} if at least one non-core plugin is enabled
+         */
         boolean hasEnabledThirdPartyPlugin();
     }
 
@@ -57,6 +96,14 @@ public final class PluginLifecycleActionsCoordinator {
     private final ExecutorService executor;
     private final Host host;
 
+    /**
+     * Creates a lifecycle-actions coordinator backed by the given worker executor.
+     *
+     * @param i18n localization helper for prompts and busy messages
+     * @param plugins core plugin management service
+     * @param executor serial background executor for lifecycle operations
+     * @param host owning dialog callbacks
+     */
     public PluginLifecycleActionsCoordinator(
             final PluginLocalization i18n,
             final CorePluginManagement plugins,
@@ -68,6 +115,7 @@ public final class PluginLifecycleActionsCoordinator {
         this.host = Objects.requireNonNull(host, "host");
     }
 
+    /** Triggers an asynchronous check for staged or available plugin updates. */
     public void checkPluginUpdatesFromDialog() {
         if (host.isClosed() || host.isBusy()) {
             return;
@@ -110,6 +158,12 @@ public final class PluginLifecycleActionsCoordinator {
         }
     }
 
+    /**
+     * Enables or disables a single non-core plugin on the worker lane.
+     *
+     * @param plugin target plugin metadata
+     * @param enabled {@code true} to enable the plugin, {@code false} to disable it
+     */
     public void togglePluginEnabled(final CorePluginManagement.PluginInfo plugin, final boolean enabled) {
         if (plugin == null || plugin.core() || host.isClosed() || host.isBusy()) {
             return;
@@ -121,6 +175,11 @@ public final class PluginLifecycleActionsCoordinator {
                 host::operationCompleted);
     }
 
+    /**
+     * Enables or disables all currently selected non-core plugins whose desired state differs.
+     *
+     * @param enabled {@code true} to enable selected plugins, {@code false} to disable them
+     */
     public void setSelectedEnabled(final boolean enabled) {
         if (host.isClosed() || host.isBusy()) {
             return;
@@ -145,6 +204,11 @@ public final class PluginLifecycleActionsCoordinator {
                 host::operationCompleted);
     }
 
+    /**
+     * Persists and applies the requested restricted-mode state on the worker lane.
+     *
+     * @param enabled {@code true} to enable restricted mode, {@code false} to exit it
+     */
     public void executeSetRestrictedMode(final boolean enabled) {
         if (host.isClosed() || host.isBusy()) {
             return;
@@ -155,6 +219,7 @@ public final class PluginLifecycleActionsCoordinator {
                 result -> host.onRestrictedModeResult(enabled, result));
     }
 
+    /** Prompts for confirmation and disables all enabled third-party plugins. */
     public void disableAllPlugins() {
         if (host.isClosed() || host.isBusy() || !host.hasEnabledThirdPartyPlugin()) {
             return;
@@ -164,6 +229,7 @@ public final class PluginLifecycleActionsCoordinator {
         }
     }
 
+    /** Disables all third-party plugins on the worker lane without prompting. */
     public void executeDisableAll() {
         if (host.isClosed() || host.isBusy()) {
             return;
@@ -171,6 +237,7 @@ public final class PluginLifecycleActionsCoordinator {
         runOperation(i18n.text(PLUGINS_DISABLE_ALL_KEY) + "...", plugins::disableAll, host::operationCompleted);
     }
 
+    /** Prompts for confirmation and uninstalls all currently selected non-core plugins. */
     public void uninstallSelected() {
         if (host.isClosed() || host.isBusy()) {
             return;
@@ -202,6 +269,11 @@ public final class PluginLifecycleActionsCoordinator {
                 host::operationCompleted);
     }
 
+    /**
+     * Discards staged pending plugin changes matching the observed snapshot.
+     *
+     * @param observed pending-changes snapshot observed by the UI
+     */
     public void discardPendingChanges(final CorePluginManagement.PendingChanges observed) {
         if (host.isClosed() || host.isBusy()) {
             return;

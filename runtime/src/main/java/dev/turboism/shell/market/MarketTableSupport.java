@@ -31,6 +31,7 @@ public final class MarketTableSupport {
 
     private MarketTableSupport() {}
 
+    /** Base table model for the Plugin Market catalog table. */
     public abstract static class MarketTableModelBase extends AbstractTableModel {
         private final PluginLocalization i18n;
         private final Locale currentLocale;
@@ -40,6 +41,14 @@ public final class MarketTableSupport {
         private List<CatalogPlugin> pluginRows = List.of();
         private List<PluginMarketStatus> statusRows = List.of();
 
+        /**
+         * Creates a market table model with localized column headers and cell formatters.
+         *
+         * @param i18n localization helper
+         * @param currentLocale active UI locale
+         * @param localizeCategory maps a category slug to its localized display name
+         * @param formatStatusText formats a plugin market status for the status column
+         */
         protected MarketTableModelBase(
                 final PluginLocalization i18n,
                 final Locale currentLocale,
@@ -60,6 +69,11 @@ public final class MarketTableSupport {
             };
         }
 
+        /**
+         * Replaces table rows from the given market snapshot and notifies table listeners.
+         *
+         * @param value updated market snapshot, or {@code null} to clear rows
+         */
         protected final void updateRows(final MarketSnapshot value) {
             if (value == null) {
                 pluginRows = List.of();
@@ -73,10 +87,22 @@ public final class MarketTableSupport {
             fireTableDataChanged();
         }
 
+        /**
+         * Returns the catalog plugin at the specified model row index.
+         *
+         * @param row zero-based model row index
+         * @return catalog plugin, or {@code null} if {@code row} is out of bounds
+         */
         public final CatalogPlugin getPlugin(final int row) {
             return row >= 0 && row < pluginRows.size() ? pluginRows.get(row) : null;
         }
 
+        /**
+         * Returns the market status at the specified model row index.
+         *
+         * @param row zero-based model row index
+         * @return market status, or {@code null} if {@code row} is out of bounds
+         */
         public final PluginMarketStatus getStatus(final int row) {
             return row >= 0 && row < statusRows.size() ? statusRows.get(row) : null;
         }
@@ -123,10 +149,17 @@ public final class MarketTableSupport {
         }
     }
 
+    /** Table cell renderer that tints the status column according to each plugin's {@link StatusType}. */
     public static final class StatusCellRenderer extends DefaultTableCellRenderer {
         private final IntFunction<PluginMarketStatus> statusLookup;
         private final BiFunction<StatusType, Component, Color> statusForeground;
 
+        /**
+         * Creates a status cell renderer.
+         *
+         * @param statusLookup maps a model row index to its {@link PluginMarketStatus}
+         * @param statusForeground resolves the foreground color for a status type and table component
+         */
         public StatusCellRenderer(
                 final IntFunction<PluginMarketStatus> statusLookup,
                 final BiFunction<StatusType, Component, Color> statusForeground) {
@@ -163,6 +196,12 @@ public final class MarketTableSupport {
         private final int size;
         private final boolean filled;
 
+        /**
+         * Creates a vector heart icon.
+         *
+         * @param size icon width and height in pixels
+         * @param filled {@code true} for a filled heart, {@code false} for an outline
+         */
         public HeartIcon(final int size, final boolean filled) {
             this.size = size;
             this.filled = filled;

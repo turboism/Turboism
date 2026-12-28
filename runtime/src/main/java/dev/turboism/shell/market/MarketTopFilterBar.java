@@ -24,6 +24,21 @@ public final class MarketTopFilterBar {
     private static final int TOP_FILTER_HGAP = 8;
     private static final int TOP_FILTER_VGAP = 6;
 
+    /**
+     * Created filter bar controls wired back into the Plugin Market window.
+     *
+     * @param panel composed top filter bar panel
+     * @param searchField free-text search field
+     * @param statusAllBtn status segment button for all plugins
+     * @param statusInstalledBtn status segment button for installed plugins
+     * @param statusUpdatesBtn status segment button for plugins with available updates
+     * @param statusNotInstalledBtn status segment button for not-installed plugins
+     * @param categoryCombo category filter dropdown
+     * @param tagCombo tag filter dropdown
+     * @param authorCombo author filter dropdown
+     * @param runtimeCombo runtime filter dropdown
+     * @param updateAllBtn bulk update action button
+     */
     public record Controls(
             JPanel panel,
             JTextField searchField,
@@ -39,6 +54,18 @@ public final class MarketTopFilterBar {
 
     private MarketTopFilterBar() {}
 
+    /**
+     * Builds the top filter bar and wires its search, status segment, dropdown, and action callbacks.
+     *
+     * @param i18n localization helper
+     * @param borderColor divider and segment border color
+     * @param activeSegmentColors colors applied to the active status segment button
+     * @param onFiltersChanged callback invoked when search or dropdown filters change
+     * @param onStatusSelected callback invoked when a status segment button is selected
+     * @param onRefresh callback invoked when the refresh button is clicked
+     * @param onUpdateAll callback invoked when the update-all button is clicked
+     * @return created controls and composed panel
+     */
     public static Controls create(
             final PluginLocalization i18n,
             final Color borderColor,
@@ -155,6 +182,12 @@ public final class MarketTopFilterBar {
                 updateAllBtn);
     }
 
+    /**
+     * Updates background and foreground colors on status segment toggle buttons to reflect selection state.
+     *
+     * @param active colors applied to selected buttons
+     * @param buttons status segment toggle buttons to style
+     */
     public static void refreshStatusSegmentStyles(
             final MarketDetailPresenter.BadgeColors active, final JToggleButton... buttons) {
         final Color defaultBg = UIManager.getColor("Button.background");

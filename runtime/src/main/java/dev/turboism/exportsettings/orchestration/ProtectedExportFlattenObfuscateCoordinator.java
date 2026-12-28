@@ -1,8 +1,5 @@
 package dev.turboism.exportsettings.orchestration;
 
-import dev.turboism.exportsettings.ProtectedExportHardeningPolicy;
-import dev.turboism.exportsettings.ProtectedExportHostOperations;
-import dev.turboism.exportsettings.ProtectedExportOrchestrator;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlan;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,7 +14,7 @@ import java.util.Set;
  * disposable copy model.
  */
 public final class ProtectedExportFlattenObfuscateCoordinator {
-    private final ProtectedExportHostOperations host;
+    private final ProtectedExportHostPort host;
     private final int obfuscateChunkSize;
     private final ProtectedExportBehaviorCoordinator.EdtCaller edtCaller;
     private final ProtectedExportBehaviorCoordinator.SessionGuards guards;
@@ -25,13 +22,13 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
     /**
      * Creates a flatten and obfuscation coordinator.
      *
-     * @param host host model operations facade
+     * @param host host model operations port
      * @param obfuscateChunkSize maximum ArtMeshes rewritten per EDT chunk
      * @param edtCaller EDT marshalling callback
      * @param guards session liveness guard callbacks
      */
     public ProtectedExportFlattenObfuscateCoordinator(
-            final ProtectedExportHostOperations host,
+            final ProtectedExportHostPort host,
             final int obfuscateChunkSize,
             final ProtectedExportBehaviorCoordinator.EdtCaller edtCaller,
             final ProtectedExportBehaviorCoordinator.SessionGuards guards) {
@@ -41,10 +38,14 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
         this.guards = Objects.requireNonNull(guards, "guards");
     }
 
-    /** Flattens planned deformers leaf-to-root on the disposable copy model. */
-    public void flatten(final ProtectedExportSession<?, ?, ?> session) throws Exception {
-        final boolean hybridMode =
-                session.hardeningPolicy.deformerMode() == ProtectedExportHardeningPolicy.DeformerMode.HYBRID_OBFUSCATE;
+    /**
+     * Flattens planned deformers leaf-to-root on the disposable copy model.
+     *
+     * @param session active export session
+     * @throws Exception if EDT marshalling fails
+     */
+    public void flatten(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) throws Exception {
+        final boolean hybridMode = session.hardeningPolicy.isHybridObfuscate();
         final List<String> flattened = new ArrayList<>();
         final Set<String> retained = new LinkedHashSet<>();
 
@@ -56,9 +57,9 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
             }
             final Boolean applied = edtCaller.call(() -> {
                 guards.requireGeneration(session, session.hostGeneration);
-                guards.requireLiveCopy(session, ProtectedExportOrchestrator.FLATTEN_FAILED_KEY);
+                guards.requireLiveCopy(session, ProtectedExportFailureKeys.FLATTEN_FAILED_KEY);
                 final Object liveSource =
-                        guards.requireCopyModelSource(session, ProtectedExportOrchestrator.FLATTEN_FAILED_KEY);
+                        guards.requireCopyModelSource(session, ProtectedExportFailureKeys.FLATTEN_FAILED_KEY);
                 final Object source = resolveDeformer(liveSource, guid);
                 if (source == null) {
                     return Boolean.FALSE;
@@ -80,9 +81,9 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
                                 + host.deformerChildren(source).size());
                 host.bakeDeformer(liveSource, session.copyModelInstance, source);
                 guards.requireGeneration(session, session.hostGeneration);
-                guards.requireLiveCopy(session, ProtectedExportOrchestrator.FLATTEN_FAILED_KEY);
+                guards.requireLiveCopy(session, ProtectedExportFailureKeys.FLATTEN_FAILED_KEY);
                 final Object postSource =
-                        guards.requireCopyModelSource(session, ProtectedExportOrchestrator.FLATTEN_FAILED_KEY);
+                        guards.requireCopyModelSource(session, ProtectedExportFailureKeys.FLATTEN_FAILED_KEY);
                 return resolveDeformer(postSource, guid) == null ? Boolean.TRUE : Boolean.FALSE;
             });
             if (applied == null && hybridMode) {
@@ -90,7 +91,7 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
                 continue;
             }
             if (!Boolean.TRUE.equals(applied)) {
-                throw new OrchestrationRejection(ProtectedExportOrchestrator.FLATTEN_FAILED_KEY);
+                throw new OrchestrationRejection(ProtectedExportFailureKeys.FLATTEN_FAILED_KEY);
             }
             flattened.add(guid);
         }
@@ -99,9 +100,9 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
 
         if (!session.allowSurvivingDeformers) {
             final boolean clean = edtCaller.call(() -> {
-                guards.requireLiveCopy(session, ProtectedExportOrchestrator.FLATTEN_FAILED_KEY);
+                guards.requireLiveCopy(session, ProtectedExportFailureKeys.FLATTEN_FAILED_KEY);
                 final Object liveSource =
-                        guards.requireCopyModelSource(session, ProtectedExportOrchestrator.FLATTEN_FAILED_KEY);
+                        guards.requireCopyModelSource(session, ProtectedExportFailureKeys.FLATTEN_FAILED_KEY);
                 for (Object deformer : host.allDeformers(liveSource)) {
                     if (host.isWarpDeformer(deformer) || host.isRotationDeformer(deformer)) {
                         return Boolean.FALSE;
@@ -110,10 +111,10 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
                 return Boolean.TRUE;
             });
             if (!clean) {
-                throw new OrchestrationRejection(ProtectedExportOrchestrator.FLATTEN_FAILED_KEY);
+                throw new OrchestrationRejection(ProtectedExportFailureKeys.FLATTEN_FAILED_KEY);
             }
         }
-        session.phase = ProtectedExportOrchestrator.Phase.FLATTENED;
+        session.phase = OrchestrationPhase.FLATTENED;
     }
 
     /**
@@ -123,13 +124,13 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
      * @param plan admitted export plan
      * @throws Exception if EDT marshalling fails
      */
-    public void applyIdentityRewrites(final ProtectedExportSession<?, ?, ?> session, final ProtectedExportPlan plan)
-            throws Exception {
+    public void applyIdentityRewrites(
+            final ProtectedExportSession<?, ?, ?, ?, ?, ?> session, final ProtectedExportPlan plan) throws Exception {
         final Map<String, Object> meshByGuid = edtCaller.call(() -> {
             guards.requireGeneration(session, session.hostGeneration);
-            guards.requireLiveCopy(session, ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
+            guards.requireLiveCopy(session, ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
             final Object liveSource =
-                    guards.requireCopyModelSource(session, ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
+                    guards.requireCopyModelSource(session, ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
             final Map<String, Object> indexed = new LinkedHashMap<>();
             for (Object mesh : host.allArtMeshes(liveSource)) {
                 final String guid = host.objectGuid(mesh);
@@ -146,7 +147,7 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
             return indexed;
         });
         if (meshByGuid == null) {
-            throw new OrchestrationRejection(ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
+            throw new OrchestrationRejection(ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
         }
         final List<Map.Entry<String, ProtectedExportPlan.Target>> artMeshEntries =
                 new ArrayList<>(plan.artMeshTargets().entrySet());
@@ -156,8 +157,8 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
             guards.requireGeneration(session, session.hostGeneration);
             final boolean applied = edtCaller.call(() -> {
                 guards.requireGeneration(session, session.hostGeneration);
-                guards.requireLiveCopy(session, ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
-                guards.requireCopyModelSource(session, ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
+                guards.requireLiveCopy(session, ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
+                guards.requireCopyModelSource(session, ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
                 for (int i = from; i < to; i++) {
                     final Map.Entry<String, ProtectedExportPlan.Target> entry = artMeshEntries.get(i);
                     final Object mesh = meshByGuid.get(entry.getKey());
@@ -175,16 +176,16 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
                 return Boolean.TRUE;
             });
             if (!Boolean.TRUE.equals(applied)) {
-                throw new OrchestrationRejection(ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
+                throw new OrchestrationRejection(ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
             }
         }
         if (!plan.physicsSettings().isEmpty() || !plan.motionSyncSettings().isEmpty()) {
             guards.requireGeneration(session, session.hostGeneration);
             final boolean settingsApplied = edtCaller.call(() -> {
                 guards.requireGeneration(session, session.hostGeneration);
-                guards.requireLiveCopy(session, ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
+                guards.requireLiveCopy(session, ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
                 final Object liveSource =
-                        guards.requireCopyModelSource(session, ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
+                        guards.requireCopyModelSource(session, ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
                 if (!plan.physicsSettings().isEmpty()
                         && !applySettingsBatch(host.allPhysicsSettings(liveSource), plan.physicsSettings())) {
                     return Boolean.FALSE;
@@ -196,7 +197,7 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
                 return Boolean.TRUE;
             });
             if (!Boolean.TRUE.equals(settingsApplied)) {
-                throw new OrchestrationRejection(ProtectedExportOrchestrator.OBFUSCATE_FAILED_KEY);
+                throw new OrchestrationRejection(ProtectedExportFailureKeys.OBFUSCATE_FAILED_KEY);
             }
         }
     }
@@ -279,7 +280,7 @@ public final class ProtectedExportFlattenObfuscateCoordinator {
         return byParam;
     }
 
-    private static void diag(final ProtectedExportSession<?, ?, ?> session, final String message) {
+    private static void diag(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session, final String message) {
         final StringBuilder buffer = session.flattenDiag;
         if (buffer.length() + message.length() + 1 <= 4096) {
             buffer.append(message).append(';');

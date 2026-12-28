@@ -31,13 +31,28 @@ import javax.swing.table.TableRowSorter;
  */
 public final class PluginTableSupport {
 
+    /** Runtime filter index matching all runtimes. */
     public static final int RUNTIME_FILTER_ALL = 0;
+
+    /** Runtime filter index matching Java plugins only. */
     public static final int RUNTIME_FILTER_JAVA = 1;
+
+    /** Runtime filter index matching Python plugins only. */
     public static final int RUNTIME_FILTER_PYTHON = 2;
+
+    /** Status filter index matching all plugin statuses. */
     public static final int STATUS_FILTER_ALL = 0;
+
+    /** Status filter index matching enabled plugins. */
     public static final int STATUS_FILTER_ENABLED = 1;
+
+    /** Status filter index matching disabled plugins. */
     public static final int STATUS_FILTER_DISABLED = 2;
+
+    /** Status filter index matching plugins in a failed state. */
     public static final int STATUS_FILTER_FAILED = 3;
+
+    /** Status filter index matching plugins with pending operations or state changes. */
     public static final int STATUS_FILTER_PENDING = 4;
 
     private static final String STARTUP_TIME_PLACEHOLDER = "-";
@@ -58,6 +73,11 @@ public final class PluginTableSupport {
 
     private PluginTableSupport() {}
 
+    /**
+     * Configures column widths and cell renderers on the installed-plugins table.
+     *
+     * @param table table to configure
+     */
     public static void configurePluginTableColumns(final JTable table) {
         final TableColumnModel columns = table.getColumnModel();
         if (columns.getColumnCount() != PluginTableModelBase.COLUMN_COUNT) {
@@ -103,6 +123,11 @@ public final class PluginTableSupport {
         };
     }
 
+    /**
+     * Installs numeric startup-time sorting on the given plugin table sorter.
+     *
+     * @param sorter row sorter to configure
+     */
     public static void configurePluginTableSorter(final TableRowSorter<? extends PluginTableModelBase> sorter) {
         sorter.setComparator(PluginTableModelBase.COLUMN_STARTUP_TIME, startupTimeComparator(sorter));
     }
@@ -136,6 +161,12 @@ public final class PluginTableSupport {
         return SortOrder.UNSORTED;
     }
 
+    /**
+     * Parses a formatted startup-time cell value into milliseconds.
+     *
+     * @param value table cell value to parse
+     * @return parsed duration in milliseconds, or empty if absent or unparseable
+     */
     public static OptionalLong parseStartupTimeMillis(final Object value) {
         if (value == null) {
             return OptionalLong.empty();
@@ -158,6 +189,13 @@ public final class PluginTableSupport {
         }
     }
 
+    /**
+     * Formats a plugin load duration in milliseconds for table display.
+     *
+     * @param i18n localization helper
+     * @param loadMillis load duration in milliseconds
+     * @return localized millisecond label
+     */
     public static String formatStartupMillis(final PluginLocalization i18n, final long loadMillis) {
         final long nonNegative = Math.max(0L, loadMillis);
         final String millisText = Long.toString(nonNegative);
@@ -172,6 +210,15 @@ public final class PluginTableSupport {
         columns.getColumn(index).setMinWidth(min);
     }
 
+    /**
+     * Creates a Swing row filter combining free-text search, runtime filter, and status filter.
+     *
+     * @param <M> table model type extending {@link PluginTableModelBase}
+     * @param query optional free-text search query
+     * @param runtimeIdx selected runtime filter index
+     * @param statusIdx selected status filter index
+     * @return configured row filter
+     */
     public static <M extends PluginTableModelBase> RowFilter<M, Integer> createPluginRowFilter(
             final String query, final int runtimeIdx, final int statusIdx) {
         final String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
@@ -213,10 +260,23 @@ public final class PluginTableSupport {
         };
     }
 
+    /**
+     * Returns whether a raw lifecycle state represents a failure state.
+     *
+     * @param state raw lifecycle state identifier
+     * @return {@code true} if the state is a failure state
+     */
     public static boolean isFailedState(final String state) {
         return state != null && FAILED_STATES.contains(state);
     }
 
+    /**
+     * Evaluates whether a plugin matches the selected status filter index.
+     *
+     * @param plugin plugin metadata to test
+     * @param statusIdx selected status filter index
+     * @return {@code true} if the plugin matches the status filter
+     */
     public static boolean matchesStatusFilter(final CorePluginManagement.PluginInfo plugin, final int statusIdx) {
         if (plugin == null) {
             return false;
@@ -240,6 +300,13 @@ public final class PluginTableSupport {
         };
     }
 
+    /**
+     * Localizes a raw plugin lifecycle state identifier.
+     *
+     * @param i18n localization helper
+     * @param rawState raw lifecycle state identifier
+     * @return localized state label, or the raw value if no translation exists
+     */
     public static String localizeState(final PluginLocalization i18n, final String rawState) {
         if (rawState == null || rawState.isBlank()) {
             return "";
@@ -267,6 +334,13 @@ public final class PluginTableSupport {
         return key != null && i18n.contains(key) ? i18n.text(key) : rawState;
     }
 
+    /**
+     * Localizes a raw pending plugin operation string.
+     *
+     * @param i18n localization helper
+     * @param rawPending raw pending operation string
+     * @return localized pending operation label, or the raw value if unrecognized
+     */
     public static String localizePendingOperation(final PluginLocalization i18n, final String rawPending) {
         if (rawPending == null || rawPending.isBlank()) {
             return "";
@@ -288,6 +362,14 @@ public final class PluginTableSupport {
         return rawPending;
     }
 
+    /**
+     * Formats the composite status column string for a plugin, including restricted-mode and pending details.
+     *
+     * @param i18n localization helper
+     * @param plugin plugin metadata
+     * @param restrictedModeActive {@code true} if restricted mode is currently active
+     * @return formatted status label
+     */
     public static String formatStatus(
             final PluginLocalization i18n,
             final CorePluginManagement.PluginInfo plugin,
@@ -339,14 +421,31 @@ public final class PluginTableSupport {
     /** Base table model for the installed-plugins table. */
     public static class PluginTableModelBase extends AbstractTableModel {
 
+        /** Column index for the enabled checkbox. */
         public static final int COLUMN_ENABLED = 0;
+
+        /** Column index for the plugin name. */
         public static final int COLUMN_NAME = 1;
+
+        /** Column index for the installed version. */
         public static final int COLUMN_VERSION = 2;
+
+        /** Column index for the composite status text. */
         public static final int COLUMN_STATUS = 3;
+
+        /** Column index for the plugin category. */
         public static final int COLUMN_CATEGORY = 4;
+
+        /** Column index for the plugin runtime (Java/Python). */
         public static final int COLUMN_RUNTIME = 5;
+
+        /** Column index for the plugin author list. */
         public static final int COLUMN_AUTHOR = 6;
+
+        /** Column index for the plugin startup time. */
         public static final int COLUMN_STARTUP_TIME = 7;
+
+        /** Total number of columns in the installed-plugins table. */
         public static final int COLUMN_COUNT = 8;
 
         private final PluginLocalization i18n;
@@ -356,6 +455,13 @@ public final class PluginTableSupport {
         private boolean restrictedModeActive;
         private final String[] columns;
 
+        /**
+         * Creates a table model for the installed-plugins table.
+         *
+         * @param i18n localization helper for column headers and cell labels
+         * @param busySupplier returns {@code true} while operations are in progress and checkboxes are disabled
+         * @param enabledToggleHandler callback invoked when the user toggles a plugin's enabled checkbox
+         */
         public PluginTableModelBase(
                 final PluginLocalization i18n,
                 final BooleanSupplier busySupplier,
@@ -375,11 +481,21 @@ public final class PluginTableSupport {
             };
         }
 
+        /**
+         * Replaces the table rows with the given plugin snapshot.
+         *
+         * @param values updated plugin list
+         */
         public void setPlugins(final List<CorePluginManagement.PluginInfo> values) {
             rows = List.copyOf(values);
             fireTableDataChanged();
         }
 
+        /**
+         * Updates whether restricted-mode status badges are shown in the status column.
+         *
+         * @param active {@code true} if restricted mode is active
+         */
         public void setRestrictedModeActive(final boolean active) {
             if (this.restrictedModeActive != active) {
                 this.restrictedModeActive = active;
@@ -387,16 +503,32 @@ public final class PluginTableSupport {
             }
         }
 
+        /**
+         * Returns the number of installed non-core plugins.
+         *
+         * @return count of non-core plugins
+         */
         public long installedPluginCount() {
             return rows.stream().filter(plugin -> !plugin.core()).count();
         }
 
+        /**
+         * Returns whether any non-core plugin is currently or desired to be enabled.
+         *
+         * @return {@code true} if at least one third-party plugin is enabled
+         */
         public boolean hasEnabledThirdPartyPlugin() {
             return rows.stream()
                     .anyMatch(plugin -> !plugin.core()
                             && ("ENABLED".equals(plugin.desiredState()) || "ENABLED".equals(plugin.effectiveState())));
         }
 
+        /**
+         * Returns the plugin metadata at the specified model row index.
+         *
+         * @param row zero-based model row index
+         * @return plugin metadata at {@code row}
+         */
         public CorePluginManagement.PluginInfo plugin(final int row) {
             return rows.get(row);
         }

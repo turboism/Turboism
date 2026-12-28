@@ -1,13 +1,10 @@
 package dev.turboism.exportsettings.orchestration;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.exportsettings.ProtectedExportHostOperations;
-import dev.turboism.exportsettings.ProtectedExportOrchestrator;
-import dev.turboism.exportsettings.ProtectedExportOrchestrator.DocumentLifecycleSubscription;
-import dev.turboism.exportsettings.ProtectedExportStaging;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -18,50 +15,84 @@ import java.util.concurrent.TimeUnit;
  * copy retirement, and idempotent session teardown.
  */
 public final class ProtectedExportRestoreCoordinator {
-    private final ProtectedExportHostOperations host;
-    private final DocumentLifecycleSubscription lifecycleSubscription;
+
+    /** File cleanup callbacks delegated to staging utilities in the parent package. */
+    public interface PathCleanup {
+        /**
+         * Deletes a single file if it exists.
+         *
+         * @param path file path to delete
+         * @throws IOException if deletion fails
+         */
+        void deleteIfExists(Path path) throws IOException;
+
+        /**
+         * Recursively deletes a directory tree if it exists.
+         *
+         * @param root directory root to delete
+         * @throws IOException if deletion fails
+         */
+        void deleteRecursively(Path root) throws IOException;
+    }
+
+    private final ProtectedExportHostPort host;
+    private final OrchestrationDocumentSubscription lifecycleSubscription;
     private final long bindTimeoutMillis;
     private final ProtectedExportBehaviorCoordinator.EdtCaller edtCaller;
+    private final PathCleanup pathCleanup;
 
     /**
      * Creates a restore and teardown coordinator.
      *
-     * @param host host document operations facade
+     * @param host host document operations port
      * @param lifecycleSubscription document lifecycle subscription for event-driven waits
      * @param bindTimeoutMillis maximum wait duration for document bind/close transitions
      * @param edtCaller EDT marshalling callback
+     * @param pathCleanup file and directory cleanup callbacks
      */
     public ProtectedExportRestoreCoordinator(
-            final ProtectedExportHostOperations host,
-            final DocumentLifecycleSubscription lifecycleSubscription,
+            final ProtectedExportHostPort host,
+            final OrchestrationDocumentSubscription lifecycleSubscription,
             final long bindTimeoutMillis,
-            final ProtectedExportBehaviorCoordinator.EdtCaller edtCaller) {
+            final ProtectedExportBehaviorCoordinator.EdtCaller edtCaller,
+            final PathCleanup pathCleanup) {
         this.host = Objects.requireNonNull(host, "host");
         this.lifecycleSubscription = Objects.requireNonNull(lifecycleSubscription, "lifecycleSubscription");
         this.bindTimeoutMillis = bindTimeoutMillis;
         this.edtCaller = Objects.requireNonNull(edtCaller, "edtCaller");
+        this.pathCleanup = Objects.requireNonNull(pathCleanup, "pathCleanup");
     }
 
     /**
      * Reactivates the original document through the native open path and verifies the rebound
      * document is the exact same instance.
+     *
+     * @param session active export session
+     * @param cleanupContext {@code true} during teardown where aborts and interrupts are tolerated
+     * @throws Exception if EDT marshalling or document binding fails
      */
-    public void restoreOriginalDocument(final ProtectedExportSession<?, ?, ?> session, final boolean cleanupContext)
-            throws Exception {
+    public void restoreOriginalDocument(
+            final ProtectedExportSession<?, ?, ?, ?, ?, ?> session, final boolean cleanupContext) throws Exception {
         edtCaller.call(() -> {
             host.openFile(session.sourceFile);
             return null;
         });
         if (awaitBound(session, session.sourceFile, cleanupContext) != session.document) {
-            throw new OrchestrationRejection(ProtectedExportOrchestrator.RESTORE_FAILED_KEY);
+            throw new OrchestrationRejection(ProtectedExportFailureKeys.RESTORE_FAILED_KEY);
         }
     }
 
     /**
      * Waits event-driven until the active document is a modeling document backed by {@code file}.
+     *
+     * @param session active export session
+     * @param file expected backing file of the active document
+     * @param cleanupContext {@code true} during teardown where aborts and interrupts are tolerated
+     * @return bound modeling document handle, or {@code null} on timeout or abort
+     * @throws Exception if EDT marshalling or waiting fails
      */
     public Object awaitBound(
-            final ProtectedExportSession<?, ?, ?> session, final File file, final boolean cleanupContext)
+            final ProtectedExportSession<?, ?, ?, ?, ?, ?> session, final File file, final boolean cleanupContext)
             throws Exception {
         final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(bindTimeoutMillis);
         try (AutoCloseable subscription = lifecycleSubscription.subscribe(session::signalLifecycleWait)) {
@@ -97,8 +128,14 @@ public final class ProtectedExportRestoreCoordinator {
         });
     }
 
-    /** Closes the disposable copy document and deletes its backing file. */
-    public void closeCopy(final ProtectedExportSession<?, ?, ?> session, final boolean cleanupContext)
+    /**
+     * Closes the disposable copy document and deletes its backing file.
+     *
+     * @param session active export session
+     * @param cleanupContext {@code true} during teardown where aborts and interrupts are tolerated
+     * @throws Exception if closing the copy or deleting its file fails
+     */
+    public void closeCopy(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session, final boolean cleanupContext)
             throws Exception {
         Object copy = session.copyDocument;
         if (copy == null && session.copyFile != null) {
@@ -147,21 +184,26 @@ public final class ProtectedExportRestoreCoordinator {
             }
         }
         if (edtCaller.call(() -> host.projectContains(target))) {
-            throw new OrchestrationRejection(ProtectedExportOrchestrator.RESTORE_FAILED_KEY);
+            throw new OrchestrationRejection(ProtectedExportFailureKeys.RESTORE_FAILED_KEY);
         }
         if (session.copyFile != null && session.copyFile.isFile() && !host.releaseFileHandleFor(session.copyFile)) {
-            throw new OrchestrationRejection(ProtectedExportOrchestrator.RESTORE_FAILED_KEY);
+            throw new OrchestrationRejection(ProtectedExportFailureKeys.RESTORE_FAILED_KEY);
         }
         if (session.copyFile != null) {
-            ProtectedExportStaging.deleteIfExists(session.copyFile.toPath());
+            pathCleanup.deleteIfExists(session.copyFile.toPath());
             if (session.copyFile.isFile()) {
-                throw new OrchestrationRejection(ProtectedExportOrchestrator.RESTORE_FAILED_KEY);
+                throw new OrchestrationRejection(ProtectedExportFailureKeys.RESTORE_FAILED_KEY);
             }
         }
     }
 
-    /** Runs idempotent terminal teardown while holding the session teardown lock. */
-    public List<String> restoreSession(final ProtectedExportSession<?, ?, ?> session) {
+    /**
+     * Runs idempotent terminal teardown while holding the session teardown lock.
+     *
+     * @param session active export session
+     * @return immutable list of cleanup error descriptions, empty when clean
+     */
+    public List<String> restoreSession(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) {
         session.teardownLock.lock();
         try {
             return restoreSessionLocked(session);
@@ -170,8 +212,15 @@ public final class ProtectedExportRestoreCoordinator {
         }
     }
 
-    /** Bounded teardown fallback for {@code close()} when the worker did not terminate in time. */
-    public List<String> restoreSessionBounded(final ProtectedExportSession<?, ?, ?> session, final long timeoutMillis) {
+    /**
+     * Bounded teardown fallback for {@code close()} when the worker did not terminate in time.
+     *
+     * @param session active export session
+     * @param timeoutMillis maximum milliseconds to wait for the teardown lock
+     * @return immutable list of cleanup error descriptions, empty when clean
+     */
+    public List<String> restoreSessionBounded(
+            final ProtectedExportSession<?, ?, ?, ?, ?, ?> session, final long timeoutMillis) {
         boolean acquired = false;
         try {
             acquired = session.teardownLock.tryLock(timeoutMillis, TimeUnit.MILLISECONDS);
@@ -188,22 +237,23 @@ public final class ProtectedExportRestoreCoordinator {
         }
     }
 
-    /** Executes fallback teardown and delivers the report if the worker never did. */
-    public void runTeardownFallback(final ProtectedExportSession<?, ?, ?> session) {
+    /**
+     * Executes fallback teardown and delivers the report if the worker never did.
+     *
+     * @param session active export session
+     */
+    public void runTeardownFallback(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) {
         if (session.reportDelivered.get()) {
             return;
         }
         if (session.pendingReport == null) {
-            session.report(
-                    ProtectedExportOrchestrator.Phase.CANCELLED,
-                    false,
-                    ProtectedExportOrchestrator.EXPORT_CANCELLED_KEY);
+            session.report(OrchestrationPhase.CANCELLED, false, ProtectedExportFailureKeys.EXPORT_CANCELLED_KEY);
         }
         session.cleanupErrors = restoreSessionBounded(session, 10_000L);
         session.deliverReport();
     }
 
-    private List<String> restoreSessionLocked(final ProtectedExportSession<?, ?, ?> session) {
+    private List<String> restoreSessionLocked(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) {
         final List<String> errors = new ArrayList<>();
         if (session.copyFile != null) {
             try {
@@ -220,7 +270,7 @@ public final class ProtectedExportRestoreCoordinator {
             errors.add("close-copy: " + SourceFileMetadata.describe(failure));
         }
         try {
-            ProtectedExportStaging.deleteRecursively(session.stagingDir);
+            pathCleanup.deleteRecursively(session.stagingDir);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             errors.add("staging: " + SourceFileMetadata.describe(failure));
@@ -235,7 +285,7 @@ public final class ProtectedExportRestoreCoordinator {
         return List.copyOf(errors);
     }
 
-    private boolean verifyRestored(final ProtectedExportSession<?, ?, ?> session, final List<String> errors) {
+    private boolean verifyRestored(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session, final List<String> errors) {
         try {
             return Boolean.TRUE.equals(edtCaller.call(() -> {
                 if (host.currentDocument() != session.document || !host.projectContains(session.document)) {
@@ -257,8 +307,14 @@ public final class ProtectedExportRestoreCoordinator {
         }
     }
 
-    /** Compares snapshotted dirty flag, undo position, selection, and source file metadata on the EDT. */
-    public boolean verifyInvariants(final ProtectedExportSession<?, ?, ?> session) throws IOException {
+    /**
+     * Compares snapshotted dirty flag, undo position, selection, and source file metadata on the EDT.
+     *
+     * @param session active export session
+     * @return {@code true} when all snapshotted invariants still match
+     * @throws IOException if reading source file metadata fails
+     */
+    public boolean verifyInvariants(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) throws IOException {
         final Object content = host.documentFileContent(session.document);
         final boolean modified = content != null && host.fileContentModified(content);
         final Object undo = host.documentUndoManager(session.document);
@@ -272,8 +328,12 @@ public final class ProtectedExportRestoreCoordinator {
         return SourceFileMetadata.read(session.sourceFile.toPath()).equals(session.sourceMetadata);
     }
 
-    /** Captures the authoring document's dirty flag, undo position, and selection signature on the EDT. */
-    public void snapshotInvariants(final ProtectedExportSession<?, ?, ?> session) {
+    /**
+     * Captures the authoring document's dirty flag, undo position, and selection signature on the EDT.
+     *
+     * @param session active export session
+     */
+    public void snapshotInvariants(final ProtectedExportSession<?, ?, ?, ?, ?, ?> session) {
         final Object content = host.documentFileContent(session.document);
         session.originalModified = content != null && host.fileContentModified(content);
         session.originalUndoSignature = undoPositionSignature(host.documentUndoManager(session.document));

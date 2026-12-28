@@ -276,17 +276,29 @@ public final class PluginInstallOrchestrator {
         }
     }
 
-    /** Returns the standard cancelled-install rejection result. */
+    /**
+     * Returns the standard cancelled-install rejection result.
+     *
+     * @return rejected operation result for a cancelled install
+     */
     public static OperationResult cancelledInstall() {
         return OperationResult.rejected("PLUGIN_INSTALL_CANCELLED", "Plugin installation was cancelled.");
     }
 
-    /** Returns the standard failed-install rejection result. */
+    /**
+     * Returns the standard failed-install rejection result.
+     *
+     * @return rejected operation result for a failed install
+     */
     public static OperationResult failedInstall() {
         return OperationResult.rejected("PLUGIN_INSTALL_FAILED", "Plugin package was rejected safely.");
     }
 
-    /** Returns the standard pending-recovery-required rejection result. */
+    /**
+     * Returns the standard pending-recovery-required rejection result.
+     *
+     * @return rejected operation result when pending journal recovery is required
+     */
     public static OperationResult pendingRecoveryRequired() {
         return OperationResult.rejected(
                 "PLUGIN_PENDING_RECOVERY_REQUIRED",

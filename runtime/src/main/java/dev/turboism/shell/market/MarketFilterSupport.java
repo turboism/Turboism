@@ -26,14 +26,31 @@ public final class MarketFilterSupport {
 
     private MarketFilterSupport() {}
 
+    /** Status filter segment options in the Plugin Market toolbar. */
     public enum StatusMode {
+        /** Show all catalog plugins regardless of installation state. */
         ALL,
+        /** Show only installed plugins. */
         INSTALLED,
+        /** Show only installed plugins with an available update. */
         UPDATE_AVAILABLE,
+        /** Show only plugins that are not currently installed. */
         NOT_INSTALLED
     }
 
+    /**
+     * Category dropdown option pairing a raw slug with its localized label.
+     *
+     * @param slug category slug, or {@code null} for the "All" option
+     * @param label localized display label
+     */
     public record CategoryOption(String slug, String label) {
+        /**
+         * Creates the sentinel option matching all categories.
+         *
+         * @param allLabel localized "All" label
+         * @return category option matching all categories
+         */
         public static CategoryOption all(final String allLabel) {
             return new CategoryOption(null, allLabel);
         }
@@ -44,6 +61,17 @@ public final class MarketFilterSupport {
         }
     }
 
+    /**
+     * Snapshot of active filter controls applied to the Plugin Market table.
+     *
+     * @param statusMode selected status segment mode
+     * @param searchLower lowercased search query
+     * @param selectedCategory selected category option
+     * @param selectedTag selected tag label
+     * @param selectedAuthor selected author label
+     * @param runtimeIndex selected runtime combo index ({@code 0} all, {@code 1} Java, {@code 2} Python)
+     * @param allText localized "All" sentinel label
+     */
     public record FilterCriteria(
             StatusMode statusMode,
             String searchLower,
@@ -53,6 +81,13 @@ public final class MarketFilterSupport {
             int runtimeIndex,
             String allText) {}
 
+    /**
+     * Localizes a plugin category slug using the {@code plugin.category.*} resource keys.
+     *
+     * @param i18n localization helper
+     * @param slug raw category slug
+     * @return localized category label, {@code "-"} if blank, or {@code slug} if untranslated
+     */
     public static String localizeCategory(final PluginLocalization i18n, final String slug) {
         if (slug == null || slug.isBlank()) {
             return "-";
@@ -67,6 +102,15 @@ public final class MarketFilterSupport {
         return slug;
     }
 
+    /**
+     * Populates category, tag, and author filter dropdowns from the loaded catalog while preserving selections.
+     *
+     * @param i18n localization helper
+     * @param catalog loaded plugin catalog
+     * @param categoryCombo category dropdown to populate
+     * @param tagCombo tag dropdown to populate
+     * @param authorCombo author dropdown to populate
+     */
     public static void populateFilterDropdowns(
             final PluginLocalization i18n,
             final PluginCatalog catalog,
@@ -129,6 +173,16 @@ public final class MarketFilterSupport {
         }
     }
 
+    /**
+     * Creates a Swing row filter matching catalog plugins against the given criteria.
+     *
+     * @param <M> table model type
+     * @param pluginLookup maps a model row index to its {@link CatalogPlugin}
+     * @param statusLookup maps a model row index to its {@link PluginMarketStatus}
+     * @param currentLocale active UI locale used for localized text matching
+     * @param criteria active filter criteria
+     * @return configured row filter
+     */
     public static <M> RowFilter<M, Integer> createRowFilter(
             final IntFunction<CatalogPlugin> pluginLookup,
             final IntFunction<PluginMarketStatus> statusLookup,

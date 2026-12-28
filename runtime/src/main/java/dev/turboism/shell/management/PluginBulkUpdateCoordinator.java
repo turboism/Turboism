@@ -30,8 +30,20 @@ public final class PluginBulkUpdateCoordinator {
 
     /** Callbacks back into the owning plugins window. */
     public interface Host extends PluginFeedbackSink {
+        /**
+         * Shows the bulk-update preview dialog and returns the user-selected candidates.
+         *
+         * @param candidates discovered update candidates
+         * @return selected candidates to apply, or empty if cancelled
+         */
         Optional<List<UpdateCandidate>> confirmPreview(List<UpdateCandidate> candidates);
 
+        /**
+         * Prompts the user to confirm custom permissions for non-official update candidates.
+         *
+         * @param selectedWithPermissions selected non-official candidates declaring permissions
+         * @return {@code true} if the user approved the permissions
+         */
         boolean confirmPermissionsIfCustom(List<UpdateCandidate> selectedWithPermissions);
     }
 
@@ -53,6 +65,14 @@ public final class PluginBulkUpdateCoordinator {
     private volatile boolean bulkCancelRequested;
     private volatile DownloadControl activeBulkDownloadControl;
 
+    /**
+     * Creates a bulk-update coordinator for the installed-plugins dialog.
+     *
+     * @param i18n localization helper for status and progress messages
+     * @param marketService optional market service used to query snapshots and download updates
+     * @param pluginMarketPageUrl base URL for plugin marketplace pages
+     * @param host dialog callbacks for prompts and progress feedback
+     */
     public PluginBulkUpdateCoordinator(
             final PluginLocalization i18n,
             final PluginMarketService marketService,
@@ -64,6 +84,7 @@ public final class PluginBulkUpdateCoordinator {
         this.host = Objects.requireNonNull(host, "host");
     }
 
+    /** Loads the market snapshot, prompts for confirmation, and applies all selected plugin updates sequentially. */
     public void updateAllPluginsFromDialog() {
         if (host.isClosed() || host.isBusy()) {
             return;
@@ -149,6 +170,7 @@ public final class PluginBulkUpdateCoordinator {
         }
     }
 
+    /** Requests cancellation of the active download and remaining queued bulk updates. */
     public void cancelBulkUpdates() {
         bulkCancelRequested = true;
         final DownloadControl control = activeBulkDownloadControl;

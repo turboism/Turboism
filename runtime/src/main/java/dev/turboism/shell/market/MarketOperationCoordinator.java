@@ -35,82 +35,277 @@ public final class MarketOperationCoordinator {
 
     private static final int MAX_OPERATION_QUEUE_SIZE = 64;
 
+    /** Per-plugin operation lifecycle phase tracked by the coordinator. */
     public enum OperationPhase {
+        /** No operation is active or queued for the plugin. */
         IDLE,
+        /** Checking dependent plugins before confirming a rollback. */
         ROLLBACK_PREFLIGHT,
+        /** Operation is queued waiting for earlier operations to finish. */
         QUEUED,
+        /** Operation is actively executing. */
         RUNNING
     }
 
+    /**
+     * Candidate plugin update presented in the bulk-update preview.
+     *
+     * @param plugin catalog plugin metadata
+     * @param localized localized plugin name and summary
+     * @param installedVersion currently installed version string
+     * @param release target release to install
+     */
     public record UpdateCandidate(
             CatalogPlugin plugin, CatalogPluginLocalized localized, String installedVersion, CatalogRelease release) {}
 
+    /** Host callbacks back into the owning Plugin Market window. */
     public interface Host {
+        /**
+         * Schedules a UI task on the Swing Event Dispatch Thread.
+         *
+         * @param task action to execute on the EDT
+         */
         void runOnEdt(Runnable task);
 
+        /**
+         * Returns the current window lifecycle generation used to ignore stale callbacks after close.
+         *
+         * @return current window generation
+         */
         long currentWindowGeneration();
 
+        /**
+         * Increments and returns the next catalog refresh generation identifier.
+         *
+         * @return newly allocated refresh generation
+         */
         long nextRefreshGeneration();
 
+        /**
+         * Returns the active catalog refresh generation identifier.
+         *
+         * @return current refresh generation
+         */
         long currentRefreshGeneration();
 
+        /**
+         * Returns the most recently loaded market snapshot, or {@code null} if none is loaded.
+         *
+         * @return current market snapshot, or {@code null}
+         */
         MarketSnapshot currentSnapshot();
 
+        /**
+         * Returns the identifier of the currently selected plugin, or {@code null} if none.
+         *
+         * @return selected plugin identifier, or {@code null}
+         */
         String selectedPluginId();
 
+        /**
+         * Returns whether the detail container is initialized and ready for refresh.
+         *
+         * @return {@code true} if the detail container exists
+         */
         boolean hasDetailContainer();
 
+        /** Re-renders the currently selected plugin detail pane. */
         void refreshSelectedDetail();
 
+        /** Updates the enabled state and badge text of the "Update All" button. */
         void updateUpdateAllButton();
 
+        /**
+         * Returns whether the feedback banner is mounted and available.
+         *
+         * @return {@code true} if feedback UI is available
+         */
         boolean hasFeedback();
 
+        /**
+         * Returns the current text displayed in the feedback status banner.
+         *
+         * @return current feedback status text
+         */
         String feedbackStatusText();
 
+        /**
+         * Displays an indeterminate busy indicator with an optional cancel callback.
+         *
+         * @param message localized status message
+         * @param onCancel optional cancel callback
+         */
         void showBusy(String message, Runnable onCancel);
 
+        /**
+         * Displays a determinate progress indicator with an optional cancel callback.
+         *
+         * @param message localized status message
+         * @param percent completion percentage from 0 to 100
+         * @param onCancel optional cancel callback
+         */
         void showProgress(String message, int percent, Runnable onCancel);
 
+        /**
+         * Displays a neutral idle status message.
+         *
+         * @param message localized status message
+         */
         void showIdle(String message);
 
+        /**
+         * Displays a success status message.
+         *
+         * @param message localized success message
+         */
         void showSuccess(String message);
 
+        /**
+         * Displays an error message with an optional retry callback.
+         *
+         * @param message localized error message
+         * @param onRetry optional retry callback
+         */
         void showError(String message, Runnable onRetry);
 
+        /**
+         * Displays an error message with a custom action button.
+         *
+         * @param message localized error message
+         * @param actionLabel localized button label
+         * @param action callback invoked when the action button is clicked
+         */
         void showErrorWithAction(String message, String actionLabel, Runnable action);
 
+        /**
+         * Displays a failure message derived from a thrown exception with a localized fallback key.
+         *
+         * @param key localization key for the fallback message
+         * @param failure underlying failure
+         * @param onRetry optional retry callback
+         */
         void showFailure(String key, Throwable failure, Runnable onRetry);
 
+        /**
+         * Enables or disables the active operation cancel button.
+         *
+         * @param enabled {@code true} to enable cancellation
+         */
         void setCancelEnabled(boolean enabled);
 
+        /**
+         * Returns whether a failure indicates pending review or recovery is required.
+         *
+         * @param failure thrown failure
+         * @return {@code true} if pending review or recovery blocks the operation
+         */
         boolean isPendingReviewOrRecovery(Throwable failure);
 
+        /**
+         * Returns whether a rejection code/message indicates pending review or recovery is required.
+         *
+         * @param code rejection code
+         * @param message rejection message
+         * @return {@code true} if pending review or recovery blocks the operation
+         */
         boolean isPendingReviewOrRecovery(String code, String message);
 
+        /**
+         * Returns whether an operation result represents user cancellation.
+         *
+         * @param result operation outcome
+         * @return {@code true} if cancelled
+         */
         boolean isCancellation(OperationResult result);
 
+        /**
+         * Formats a failure into a user-facing reason string.
+         *
+         * @param failure thrown failure
+         * @return formatted error message
+         */
         String formatFailure(Throwable failure);
 
+        /**
+         * Formats a release compatibility detail into a user-facing explanation.
+         *
+         * @param detail compatibility rejection detail
+         * @return formatted compatibility explanation
+         */
         String formatCompatibilityDetail(PluginReleaseCompatibility.CompatibilityDetail detail);
 
+        /**
+         * Returns whether a callback to open the installed-plugins management dialog is available.
+         *
+         * @return {@code true} if plugin management can be opened
+         */
         boolean hasOpenPluginManagement();
 
+        /** Opens the installed-plugins management dialog. */
         void openPluginManagement();
 
+        /**
+         * Handles the outcome of a single plugin operation and updates the feedback banner.
+         *
+         * @param result operation outcome
+         * @param onRetry optional retry callback
+         */
         void handleOperationResult(OperationResult result, Runnable onRetry);
 
+        /**
+         * Refreshes the market snapshot after one or more operations complete.
+         *
+         * @param generation refresh generation guard
+         * @param feedback summary feedback text to preserve
+         * @param successTone {@code true} to display the feedback with success styling
+         */
         void refreshSnapshotAfterOperations(long generation, String feedback, boolean successTone);
 
+        /**
+         * Prompts the user to confirm rolling back a plugin.
+         *
+         * @param pluginName localized plugin name
+         * @param currentVersion currently installed version
+         * @param targetVersion target rollback version
+         * @param brokenDependents dependent plugins that may break
+         * @return {@code true} if confirmed
+         */
         boolean confirmRollback(
                 String pluginName, String currentVersion, String targetVersion, List<String> brokenDependents);
 
+        /**
+         * Prompts the user to confirm declared permissions for a non-official plugin release.
+         *
+         * @param plugin catalog plugin metadata
+         * @param release target release
+         * @return {@code true} if confirmed
+         */
         boolean confirmPermissions(CatalogPlugin plugin, CatalogRelease release);
 
+        /**
+         * Prompts the user to confirm installing a plugin together with its required dependencies.
+         *
+         * @param plugin target catalog plugin
+         * @param plan resolved dependency install plan
+         * @return {@code true} if confirmed
+         */
         boolean confirmDependencyInstall(CatalogPlugin plugin, InstallPlan plan);
 
+        /**
+         * Asynchronously checks which installed plugins depend on the plugin being rolled back.
+         *
+         * @param pluginId target plugin identifier
+         * @param targetVersion target rollback version
+         * @return completion stage yielding names of dependent plugins that would break
+         */
         CompletionStage<List<String>> checkRollbackDependents(String pluginId, String targetVersion);
 
+        /**
+         * Shows the bulk-update preview dialog and returns the user-selected plugin IDs.
+         *
+         * @param candidates available update candidates
+         * @return selected plugin IDs, or empty if cancelled
+         */
         Optional<List<String>> selectBulkUpdatePluginIds(List<UpdateCandidate> candidates);
     }
 
@@ -124,6 +319,14 @@ public final class MarketOperationCoordinator {
     private BulkBatchState activeBulkBatch;
     private DownloadControl currentDownload;
 
+    /**
+     * Creates a Plugin Market operation coordinator.
+     *
+     * @param i18n localization helper for progress and summary messages
+     * @param marketService market service executing install, update, and dependency resolution
+     * @param currentLocale active UI locale
+     * @param host owning window callbacks
+     */
     public MarketOperationCoordinator(
             final PluginLocalization i18n,
             final PluginMarketService marketService,
@@ -135,26 +338,54 @@ public final class MarketOperationCoordinator {
         this.host = Objects.requireNonNull(host, "host");
     }
 
+    /**
+     * Returns the current operation phase for the specified plugin.
+     *
+     * @param pluginId plugin identifier
+     * @return current operation phase, defaulting to {@link OperationPhase#IDLE}
+     */
     public OperationPhase phase(final String pluginId) {
         return operationPhases.getOrDefault(pluginId, OperationPhase.IDLE);
     }
 
+    /**
+     * Returns whether the specified plugin has an active or queued operation.
+     *
+     * @param pluginId plugin identifier
+     * @return {@code true} if the plugin is not idle
+     */
     public boolean isBusy(final String pluginId) {
         return phase(pluginId) != OperationPhase.IDLE;
     }
 
+    /** Clears all tracked per-plugin operation phases. */
     public void clearPhases() {
         operationPhases.clear();
     }
 
+    /**
+     * Returns whether a bulk-update batch is currently in progress.
+     *
+     * @return {@code true} if a bulk batch is active
+     */
     public boolean hasActiveBulkBatch() {
         return activeBulkBatch != null;
     }
 
+    /**
+     * Returns whether an operation is currently running.
+     *
+     * @return {@code true} if an active operation is in flight
+     */
     public boolean hasCurrentOperation() {
         return currentOperation != null;
     }
 
+    /**
+     * Returns the number of operations waiting in the queue.
+     *
+     * @return queued operation count
+     */
     public int queuedOperationCount() {
         return operationQueue.size();
     }
@@ -167,6 +398,13 @@ public final class MarketOperationCoordinator {
         }
     }
 
+    /**
+     * Enqueues a single asynchronous plugin operation (such as enable, disable, or uninstall).
+     *
+     * @param plugin target catalog plugin
+     * @param action supplier producing the asynchronous operation stage
+     * @param onRetry optional retry callback if the operation fails
+     */
     public void runOperation(
             final CatalogPlugin plugin,
             final Supplier<CompletionStage<OperationResult>> action,
@@ -358,6 +596,7 @@ public final class MarketOperationCoordinator {
         }
     }
 
+    /** Cancels all queued operations and requests cancellation of the active download, updating UI feedback. */
     public void cancelActiveAndPendingOperations() {
         final int pendingCancelled = cancelPendingOperationsOnly();
         if (activeBulkBatch != null && pendingCancelled > 0) {
@@ -374,6 +613,7 @@ public final class MarketOperationCoordinator {
         host.updateUpdateAllButton();
     }
 
+    /** Silently cancels all queued and active operations and clears bulk-batch state on window close. */
     public void cancelAllQueuedOperations() {
         cancelPendingOperationsOnly();
         if (currentDownload != null) {
@@ -444,6 +684,12 @@ public final class MarketOperationCoordinator {
                 "market.bulk.summary.with-issues", batch.succeeded, batch.total, batch.failed, batch.cancelled);
     }
 
+    /**
+     * Counts how many plugins in the snapshot have a compatible update available.
+     *
+     * @param snapshot market snapshot, or {@code null}
+     * @return number of plugins with an available update
+     */
     public static int countAvailableUpdates(final MarketSnapshot snapshot) {
         if (snapshot == null) {
             return 0;
@@ -460,6 +706,7 @@ public final class MarketOperationCoordinator {
         return count;
     }
 
+    /** Prompts for bulk-update selection and enqueues all confirmed plugin updates. */
     public void startUpdateAll() {
         final MarketSnapshot snapshot = host.currentSnapshot();
         if (snapshot == null || activeBulkBatch != null) {
@@ -513,6 +760,14 @@ public final class MarketOperationCoordinator {
         }
     }
 
+    /**
+     * Starts the rollback preflight check and confirmation flow for a plugin.
+     *
+     * @param plugin catalog plugin metadata
+     * @param loc localized plugin metadata
+     * @param installedVersion currently installed version
+     * @param targetRel target release to roll back to
+     */
     public void startRollback(
             final CatalogPlugin plugin,
             final CatalogPluginLocalized loc,
@@ -584,6 +839,13 @@ public final class MarketOperationCoordinator {
         enqueueInstallOrUpdate(plugin, loc, targetRel, true, false, null, installedVersion);
     }
 
+    /**
+     * Starts an install or update flow, resolving required dependency plans when declared.
+     *
+     * @param plugin catalog plugin metadata
+     * @param loc localized plugin metadata
+     * @param targetRel target release to install or update to
+     */
     public void startInstallOrUpdate(
             final CatalogPlugin plugin, final CatalogPluginLocalized loc, final CatalogRelease targetRel) {
         if (isBusy(plugin.id())) return;

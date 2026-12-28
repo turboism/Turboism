@@ -40,6 +40,18 @@ public final class PluginRefreshCoordinator {
 
     private long refreshRequest;
 
+    /**
+     * Creates a refresh coordinator for the installed-plugins dialog.
+     *
+     * @param i18n localization helper for status and summary strings
+     * @param plugins core plugin management service
+     * @param executor serial background executor
+     * @param feedback dialog feedback sink
+     * @param sessionSafeMode whether the current session started in safe mode
+     * @param sessionSafeModeReleased supplier indicating whether session safe mode has been released
+     * @param pendingUnavailableCode fallback status code when pending-change retrieval fails
+     * @param displayNameCacher callback that caches plugin display names off the EDT
+     */
     public PluginRefreshCoordinator(
             final PluginLocalization i18n,
             final CorePluginManagement plugins,
@@ -59,10 +71,22 @@ public final class PluginRefreshCoordinator {
         this.displayNameCacher = Objects.requireNonNull(displayNameCacher, "displayNameCacher");
     }
 
+    /**
+     * Returns the monotonically increasing identifier of the most recent refresh request.
+     *
+     * @return latest refresh request identifier
+     */
     public long currentRequestId() {
         return refreshRequest;
     }
 
+    /**
+     * Loads plugin, pending-change, restricted-mode, and startup-summary snapshots off the EDT.
+     *
+     * @param preserveFeedback {@code true} to keep any existing feedback banner message while refreshing
+     * @param onLoaded EDT callback invoked with the loaded snapshot
+     * @param onFailed EDT callback invoked with the request identifier and failure when loading fails
+     */
     public void refresh(
             final boolean preserveFeedback,
             final Consumer<RefreshSnapshot> onLoaded,
@@ -102,6 +126,11 @@ public final class PluginRefreshCoordinator {
         }
     }
 
+    /**
+     * Returns the initial restricted-mode status before the first background refresh completes.
+     *
+     * @return initial restricted-mode status reflecting session safe mode if active
+     */
     public CorePluginManagement.RestrictedModeStatus initialRestrictedModeStatus() {
         if (sessionSafeMode && !sessionSafeModeReleased.getAsBoolean()) {
             return new CorePluginManagement.RestrictedModeStatus(false, true, true, 0, 0);
@@ -109,6 +138,11 @@ public final class PluginRefreshCoordinator {
         return CorePluginManagement.RestrictedModeStatus.inactive();
     }
 
+    /**
+     * Queries the current restricted-mode status, falling back safely if the service throws.
+     *
+     * @return observed restricted-mode status, never {@code null}
+     */
     public CorePluginManagement.RestrictedModeStatus safeRestrictedModeStatus() {
         CorePluginManagement.RestrictedModeStatus observed;
         try {
@@ -130,6 +164,11 @@ public final class PluginRefreshCoordinator {
         return observed;
     }
 
+    /**
+     * Queries the plugin startup timing summary, returning empty if unavailable or on failure.
+     *
+     * @return optional startup timing summary
+     */
     public Optional<CorePluginManagement.StartupSummary> safeStartupSummary() {
         try {
             final Optional<CorePluginManagement.StartupSummary> summary = plugins.startupSummary();
@@ -139,6 +178,12 @@ public final class PluginRefreshCoordinator {
         }
     }
 
+    /**
+     * Formats a plugin startup timing summary for display in the dialog header.
+     *
+     * @param summary startup timing summary
+     * @return localized startup summary string
+     */
     public String formatStartupSummary(final CorePluginManagement.StartupSummary summary) {
         final String windowText = Long.toString(summary.loadWindowMillis());
         if (summary.edtWaitMillis() > 0L) {

@@ -13,10 +13,27 @@ public final class MarketConfirmationDialogs {
 
     private MarketConfirmationDialogs() {}
 
+    /**
+     * Returns the localized confirmation dialog button labels for permission and dependency prompts.
+     *
+     * @param i18n localization helper
+     * @return two-element array containing the continue and cancel button labels
+     */
     public static Object[] permissionConfirmOptions(final PluginLocalization i18n) {
         return new Object[] {i18n.text("market.permission.confirm.continue"), i18n.text("common.cancel")};
     }
 
+    /**
+     * Prompts the user to confirm rolling back an installed plugin to an earlier release.
+     *
+     * @param parent parent component for modal dialog placement
+     * @param i18n localization helper
+     * @param pluginName localized plugin display name
+     * @param currentVersion currently installed plugin version
+     * @param targetVersion target rollback version
+     * @param brokenDependents dependent plugins that may break under the target version, or empty/null
+     * @return {@code true} if the user confirmed the rollback
+     */
     public static boolean confirmRollback(
             final Component parent,
             final PluginLocalization i18n,
@@ -43,6 +60,17 @@ public final class MarketConfirmationDialogs {
         return choice == JOptionPane.OK_OPTION;
     }
 
+    /**
+     * Displays a scrollable HTML confirmation dialog and returns whether the user chose to continue.
+     *
+     * @param parent parent component for modal dialog placement
+     * @param i18n localization helper
+     * @param contentPane pre-populated HTML editor pane
+     * @param titleKey localization key for the dialog title
+     * @param height preferred scroll pane height in pixels
+     * @param warningTone {@code true} to show a warning icon instead of a question icon
+     * @return {@code true} if the user selected the continue option
+     */
     public static boolean confirmHtmlScrollDialog(
             final Component parent,
             final PluginLocalization i18n,

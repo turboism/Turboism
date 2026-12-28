@@ -28,12 +28,20 @@ public class OrchestrationRejection extends RuntimeException {
         this.detail = detail;
     }
 
-    /** Returns the stable {@code protected-export.*} failure key. */
+    /**
+     * Returns the stable {@code protected-export.*} failure key.
+     *
+     * @return stable failure key
+     */
     public String failureKey() {
         return failureKey;
     }
 
-    /** Returns the optional bounded diagnostic detail, or {@code null}. */
+    /**
+     * Returns the optional bounded diagnostic detail, or {@code null}.
+     *
+     * @return optional bounded diagnostic detail
+     */
     public String detail() {
         return detail;
     }

@@ -65,8 +65,34 @@ public final class MarketDetailPresenter {
     private static final int LIKE_ICON_SIZE = 12;
     private static final int MAX_README_CACHE_SIZE = 32;
 
+    /**
+     * Color triad used to render pill badges in the detail pane.
+     *
+     * @param background badge fill color
+     * @param foreground badge text color
+     * @param border badge outline color
+     */
     public record BadgeColors(Color background, Color foreground, Color border) {}
 
+    /**
+     * Theme color palette supplied by the owning Plugin Market window.
+     *
+     * @param cardBackground primary card surface color
+     * @param cardSubtleBackground secondary card surface color
+     * @param borderColor divider and card border color
+     * @param mutedForeground muted secondary text color
+     * @param errorForeground error text color
+     * @param warningForeground warning text color
+     * @param linkForeground hyperlink text color
+     * @param primaryActionBackground primary CTA button background color
+     * @param primaryActionForeground primary CTA button text color
+     * @param likeActiveForeground active heart icon foreground color
+     * @param officialBadge badge colors for official plugins
+     * @param thirdPartyBadge badge colors for third-party plugins
+     * @param neutralBadge badge colors for neutral metadata pills
+     * @param hotReloadSupportedBadge badge colors when hot-reload is supported
+     * @param hotReloadRestartBadge badge colors when a restart is required
+     */
     public record ThemePalette(
             Color cardBackground,
             Color cardSubtleBackground,
@@ -84,57 +110,186 @@ public final class MarketDetailPresenter {
             BadgeColors hotReloadSupportedBadge,
             BadgeColors hotReloadRestartBadge) {}
 
+    /** Placeholder state shown in the detail pane when no plugin is selected. */
     public enum EmptyState {
+        /** Catalog snapshot is still loading. */
         LOADING,
+        /** Catalog snapshot failed to load. */
         LOAD_FAILED,
+        /** Catalog loaded but no plugin row is selected. */
         NO_SELECTION,
+        /** Active filters matched zero plugins. */
         FILTER_EMPTY
     }
 
+    /** Host callbacks into the owning Plugin Market window. */
     public interface Host {
+        /**
+         * Schedules a UI task on the Swing Event Dispatch Thread.
+         *
+         * @param task action to execute on the EDT
+         */
         void runOnEdt(Runnable task);
 
+        /**
+         * Returns the active theme color palette for detail pane rendering.
+         *
+         * @return current theme palette
+         */
         ThemePalette themePalette();
 
+        /**
+         * Returns the foreground color associated with a market status type.
+         *
+         * @param type plugin market status type
+         * @return foreground color for the status label
+         */
         Color statusForeground(StatusType type);
 
+        /**
+         * Escapes plain text for safe embedding inside Swing HTML labels.
+         *
+         * @param text raw text to escape
+         * @return HTML-escaped string
+         */
         String escapeHtml(String text);
 
+        /**
+         * Renders Markdown into an HTML document styled for the given editor pane.
+         *
+         * @param pane target editor pane
+         * @param markdown Markdown source text
+         * @return rendered HTML document
+         */
         String renderMarkdownHtml(JEditorPane pane, String markdown);
 
+        /**
+         * Localizes a plugin category slug.
+         *
+         * @param slug category slug
+         * @return localized category display name
+         */
         String localizeCategory(String slug);
 
+        /**
+         * Formats the human-readable status label for a plugin market status.
+         *
+         * @param status plugin market status
+         * @return localized status string
+         */
         String formatStatusText(PluginMarketStatus status);
 
+        /**
+         * Formats Python compatibility guidance details for an incompatible release.
+         *
+         * @param detail compatibility rejection detail
+         * @return localized guidance string
+         */
         String formatPythonGuidanceDetail(PluginReleaseCompatibility.CompatibilityDetail detail);
 
+        /**
+         * Classifies a permission identifier into a numeric risk tier for sorting and styling.
+         *
+         * @param permissionId declared permission identifier
+         * @return risk tier integer
+         */
         int classifyPermissionRisk(String permissionId);
 
+        /**
+         * Creates an HTML editor pane summarizing declared permissions for a release.
+         *
+         * @param release target plugin release
+         * @param marketUrl web marketplace URL for full permission details
+         * @param background pane background color
+         * @return configured permissions editor pane
+         */
         JEditorPane createDetailPermissionsPane(CatalogRelease release, String marketUrl, Color background);
 
+        /**
+         * Creates an HTML notice indicating that permission reasons were truncated.
+         *
+         * @param marketUrl web marketplace URL for full details
+         * @return configured truncation notice pane
+         */
         JEditorPane createTruncationNotice(String marketUrl);
 
+        /**
+         * Returns whether an install, update, or rollback operation is active for the plugin.
+         *
+         * @param pluginId plugin identifier
+         * @return {@code true} if the plugin is busy
+         */
         boolean isPluginBusy(String pluginId);
 
+        /**
+         * Returns whether the installed plugin exposes a settings dialog.
+         *
+         * @param pluginId plugin identifier
+         * @return {@code true} if plugin settings are available
+         */
         boolean hasPluginSettings(String pluginId);
 
+        /**
+         * Opens the settings dialog for the specified plugin.
+         *
+         * @param pluginId plugin identifier
+         */
         void openPluginSettings(String pluginId);
 
+        /**
+         * Opens an external URL in the user's browser.
+         *
+         * @param url target URL
+         */
         void openUrl(String url);
 
+        /** Triggers a catalog refresh from the market window. */
         void refreshCatalog();
 
+        /** Triggers a re-check of the Python runtime environment. */
         void recheckPythonEnvironment();
 
+        /**
+         * Starts a rollback flow for the given plugin and target release.
+         *
+         * @param plugin catalog plugin metadata
+         * @param loc localized plugin metadata
+         * @param installedVersion currently installed version
+         * @param targetRel target release to roll back to
+         */
         void startRollback(
                 CatalogPlugin plugin, CatalogPluginLocalized loc, String installedVersion, CatalogRelease targetRel);
 
+        /**
+         * Starts an install or update flow for the given plugin and target release.
+         *
+         * @param plugin catalog plugin metadata
+         * @param loc localized plugin metadata
+         * @param targetRel target release to install or update to
+         */
         void startInstallOrUpdate(CatalogPlugin plugin, CatalogPluginLocalized loc, CatalogRelease targetRel);
 
+        /**
+         * Prompts for confirmation and uninstalls the given plugin.
+         *
+         * @param plugin catalog plugin metadata
+         * @param loc localized plugin metadata
+         */
         void confirmAndUninstall(CatalogPlugin plugin, CatalogPluginLocalized loc);
 
+        /**
+         * Enables or disables an installed plugin.
+         *
+         * @param plugin catalog plugin metadata
+         * @param nextEnabled {@code true} to enable, {@code false} to disable
+         */
         void toggleEnabled(CatalogPlugin plugin, boolean nextEnabled);
 
+        /**
+         * Re-renders the detail pane if the specified plugin is still selected.
+         *
+         * @param pluginId plugin identifier
+         */
         void refreshSelectedDetailIfMatches(String pluginId);
     }
 
@@ -167,6 +322,15 @@ public final class MarketDetailPresenter {
     private ReadmeCacheKey displayedReadmeKey;
     private ReadmeCacheKey displayedChangelogKey;
 
+    /**
+     * Creates a detail pane presenter for the Plugin Market window.
+     *
+     * @param i18n localization helper
+     * @param marketService market service used to fetch README and changelog documents
+     * @param currentLocale active UI locale
+     * @param metricsState shared download and like metrics state
+     * @param host owning window callbacks
+     */
     public MarketDetailPresenter(
             final PluginLocalization i18n,
             final PluginMarketService marketService,
@@ -180,6 +344,7 @@ public final class MarketDetailPresenter {
         this.host = Objects.requireNonNull(host, "host");
     }
 
+    /** Cancels pending README/changelog fetches and clears caches when the market window closes. */
     public void resetOnClose() {
         detailGeneration++;
         changelogGeneration++;
@@ -191,6 +356,19 @@ public final class MarketDetailPresenter {
         if (pendingChangelog != null) pendingChangelog.cancel(false);
     }
 
+    /**
+     * Rebuilds the detail pane for the selected plugin or renders the appropriate empty state.
+     *
+     * @param detailContainer container panel receiving the detail layout
+     * @param readmePane shared editor pane for README rendering
+     * @param changelogPane shared editor pane for changelog rendering
+     * @param snapshot current market snapshot
+     * @param plugin selected plugin, or {@code null} to display {@code emptyState}
+     * @param resetTabIndex {@code true} to reset the active tab back to README
+     * @param emptyState placeholder state to display when {@code plugin} is {@code null}
+     * @param catalogLoadErrorDetail optional error message shown when {@code emptyState} is {@link EmptyState#LOAD_FAILED}
+     * @return created detail tabbed pane, or {@code null} when an empty state was rendered
+     */
     public JTabbedPane populateDetailPane(
             final JPanel detailContainer,
             final JEditorPane readmePane,

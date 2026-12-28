@@ -526,7 +526,7 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 2671,
     "ui": 450,
     "core": 279,
-    "exportsettings": 471,
+    "exportsettings": 462,
     "pluginmanagement": 228,
     "update": 182,
     "config": 95,
