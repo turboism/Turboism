@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
@@ -65,6 +66,8 @@ public final class McpEventBusBridge implements AutoCloseable {
 
     private static final Set<String> PLUGIN_CATALOG_RESOURCES = Set.of(McpPluginDevDomain.CATALOG_RESOURCE);
 
+    private static final Set<String> OW_VIEWER_RESOURCES = Set.of(McpProductionDomainCatalog.ACTIVE_DOCUMENT);
+
     private final List<Registration> registrations;
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -121,6 +124,11 @@ public final class McpEventBusBridge implements AutoCloseable {
                 broker.publishResourceUpdated(PLUGIN_CATALOG_RESOURCES);
             }
         });
+        final Registration owViewerLifecycleReg = eventBus.subscribe(OwViewerLifecycleEvent.After.class, event -> {
+            if (event.succeeded()) {
+                broker.publishResourceUpdated(OW_VIEWER_RESOURCES);
+            }
+        });
         return new McpEventBusBridge(List.of(
                 documentReg,
                 historyReg,
@@ -129,7 +137,8 @@ public final class McpEventBusBridge implements AutoCloseable {
                 atlasReg,
                 externalAppReg,
                 externalAppLifecycleReg,
-                pluginLifecycleReg));
+                pluginLifecycleReg,
+                owViewerLifecycleReg));
     }
 
     @Override

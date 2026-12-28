@@ -871,6 +871,53 @@ final class CubismFacadeAdapters {
         return subjectId == null || subjectId.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(subjectId);
     }
 
+    static <T> T runOwWrite(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation owOperation,
+            final dev.turboism.sdk.cubism.event.CubismOperation semanticOperation,
+            final String subjectId,
+            final String label,
+            final Supplier<T> invocation) {
+        final Optional<String> subject = optionalSubjectId(subjectId);
+        final dev.turboism.adapter.cubism.lifecycle.OwViewerLifecycleEvents events =
+                facade.editorObjectLifecycle.owViewerEvents();
+        final Optional<String> vetoReason = events.veto(owOperation, subject);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
+        events.before(owOperation, subject);
+        boolean succeeded = false;
+        try {
+            final T result = runSemanticWithOutcome(facade, semanticOperation, subjectId, invocation, r -> true);
+            events.on(owOperation, subject);
+            succeeded = true;
+            return result;
+        } finally {
+            events.after(owOperation, succeeded, subject);
+        }
+    }
+
+    static void runOwWriteVoid(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation owOperation,
+            final dev.turboism.sdk.cubism.event.CubismOperation semanticOperation,
+            final String subjectId,
+            final String label,
+            final Runnable invocation) {
+        runOwWrite(facade, owOperation, semanticOperation, subjectId, label, () -> {
+            invocation.run();
+            return null;
+        });
+    }
+
+    static String pathFileName(final java.nio.file.Path path) {
+        if (path == null) {
+            return null;
+        }
+        final java.nio.file.Path fileName = path.getFileName();
+        return fileName == null ? null : fileName.toString();
+    }
+
     static java.nio.file.Path resolveOwReadSource(
             final String pluginId, final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
         final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
