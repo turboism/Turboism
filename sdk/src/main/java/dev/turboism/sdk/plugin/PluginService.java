@@ -195,6 +195,9 @@ public enum PluginService {
     /** {@link dev.turboism.sdk.runtime.PluginDevReloadService} */
     PLUGIN_DEV_RELOAD(dev.turboism.sdk.runtime.PluginDevReloadService.class),
 
+    /** Directory-only model selection and viewport focus service; no {@link PluginContext} accessor. */
+    MODEL_SELECTION(dev.turboism.sdk.cubism.model.ModelSelectionService.class),
+
     /** {@link dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService} */
     DOCUMENT_ARCHIVE_EXTENSIONS(dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService.class);
 

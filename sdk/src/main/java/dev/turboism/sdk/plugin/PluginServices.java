@@ -211,7 +211,8 @@ public final class PluginServices {
             case CONFIG -> available(context.config(), dev.turboism.sdk.config.PluginConfigRegistry.unavailable());
             // Directory-only registrations: the plugin resolves these through
             // PluginServiceDirectory, never through a PluginContext accessor.
-            case CUBISM_CLIP_MASKS,
+            case MODEL_SELECTION,
+                    CUBISM_CLIP_MASKS,
                     RECENT_FILES,
                     SCREENSHOTS,
                     RECENT_PREVIEWS,

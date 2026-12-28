@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.10` |
+| バージョン | `0.68.11` |
 | プラグイン ID | `dev.turboism.plugin.command-palette` |
 | カテゴリ | `workflow` |
 | タグ | launcher, commands, shortcut |
@@ -76,8 +76,9 @@ Turboism 公式リリースパッケージに同梱されています。イン�
 | `turboism.action.register` | `application` | コマンドパレットを開くアクションと既定の Ctrl+K ショートカットを登録します。 |
 | `turboism.action.invoke` | `application` | 他プラグインの登録アクションをパレット候補として列挙・実行します。 |
 | `turboism.ui.menu.contribute` | `application` | Turboism トップメニューにコマンドパレット項目を追加します。 |
-| `turboism.cubism.model.read` | `application` | パレットで選択された読み取り系 Editor コマンドを実行します。 |
-| `turboism.cubism.model.write` | `application` | パレットで選択された書き込み系 Editor コマンドを実行します。 |
+| `turboism.cubism.model.read` | `application` | パレットで選択された読み取り系 Editor コマンドを実行し、現在のモデルのオブジェクトとパラメータを索引付けします。 |
+| `turboism.cubism.model.write` | `application` | パレットで選択された書き込み系 Editor コマンドを実行し、選択したモデルオブジェクトやパラメータを選択状態にします。 |
+| `turboism.cubism.mesh.read` | `application` | コマンドパレットにアートメッシュ（ArtMesh）を索引付けし、選択されたアートメッシュを選択状態にします。 |
 | `turboism.cubism.recent-file.read` | `application` | 最近開いた Cubism プロジェクトをコマンドパレットに一覧表示し、選択したプロジェクトを開きます。 |
 | `turboism.file.write` | `application` | SAVE などのファイル保存系 Editor コマンドをパレットから実行できるようにします。 |
 | `turboism.network.fetch` | `application` | Live2D ウェブページを開く Editor コマンドをパレットから起動できるようにします。 |
@@ -116,6 +117,10 @@ Turboism 公式リリースパッケージに同梱されています。イン�
 | Enter を押しても実行されない | ホストログを確認してください。拒否または失敗時には結果ステータスが記録されます。 |
 
 ## 変更履歴
+
+### 0.68.11
+
+- イベント駆動のモデルエンティティ索引（`ArtMesh`、`WarpDeformer`、`RotationDeformer`、`Part`、`Parameter`）と `@`、`@mesh`、`@def`、`@part`、`@param` プレフィックス絞り込み、および `ModelSelectionService` による選択・フォーカス機能を追加しました。
 
 ### 0.68.10
 

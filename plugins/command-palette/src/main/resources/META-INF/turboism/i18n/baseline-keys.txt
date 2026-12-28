@@ -204,6 +204,11 @@ menu.command-palette
 palette.action.clear
 palette.action.clear-input.tooltip
 palette.action.dismiss.tooltip
+palette.badge.art-mesh
+palette.badge.parameter
+palette.badge.part
+palette.badge.rotation-deformer
+palette.badge.warp-deformer
 palette.empty.hint
 palette.empty.title
 palette.error.action-failed
@@ -216,8 +221,12 @@ palette.error.command-rejected
 palette.error.command-service-unavailable
 palette.error.command-unavailable
 palette.error.command-unsupported-version
+palette.error.entity-not-found
+palette.error.entity-permission-denied
+palette.error.entity-unavailable
 palette.error.project-open-failed
 palette.error.project-service-unavailable
+palette.error.selection-service-unavailable
 palette.footer.hints
 palette.hint
 palette.section.all
@@ -225,6 +234,11 @@ palette.section.pinned
 palette.section.recent
 palette.source.action
 palette.source.command
+palette.source.entity.art-mesh
+palette.source.entity.parameter
+palette.source.entity.part
+palette.source.entity.rotation-deformer
+palette.source.entity.warp-deformer
 palette.source.project.animation
 palette.source.project.model
 palette.source.shell

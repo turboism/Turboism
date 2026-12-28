@@ -1,0 +1,59 @@
+package dev.turboism.plugin.commandpalette;
+
+import dev.turboism.sdk.plugin.PluginContext;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Event-driven, lazy cache of active model entities for the Command Palette.
+ *
+ * <p>Stores only immutable {@link CommandMatcher.Entry} value records — never host model, document,
+ * or Swing references. Refreshes on demand only when marked dirty by lifecycle events or when the
+ * palette opens after invalidation, with zero timers or background polling threads.
+ */
+final class ModelEntityIndex {
+
+    private final Object lock = new Object();
+    private volatile boolean dirty = true;
+    private volatile List<CommandMatcher.Entry> cached = List.of();
+
+    /** Marks the cached index dirty so the next read refreshes from the active document. */
+    void invalidate() {
+        dirty = true;
+    }
+
+    /** Clears all cached entries and marks the index dirty (called on document close or teardown). */
+    void clear() {
+        synchronized (lock) {
+            cached = List.of();
+            dirty = true;
+        }
+    }
+
+    /** Reports whether the index will rebuild on the next {@link #entries(PluginContext)} call. */
+    boolean isDirty() {
+        return dirty;
+    }
+
+    /**
+     * Returns the current model entity entries, rebuilding from {@code context} only when dirty.
+     *
+     * @param context plugin context used to query model objects and parameters
+     * @return immutable list of model entity palette entries
+     */
+    List<CommandMatcher.Entry> entries(final PluginContext context) {
+        Objects.requireNonNull(context, "context");
+        if (!dirty) {
+            return cached;
+        }
+        synchronized (lock) {
+            if (!dirty) {
+                return cached;
+            }
+            final List<CommandMatcher.Entry> rebuilt = CommandCatalog.modelEntities(context);
+            cached = rebuilt;
+            dirty = false;
+            return rebuilt;
+        }
+    }
+}

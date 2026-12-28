@@ -4590,6 +4590,18 @@
     "method": "pixelsPerUnit",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "selectObject",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "selectParameter",
+    "readOnly": false
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "addTextureAtlas",
     "readOnly": false

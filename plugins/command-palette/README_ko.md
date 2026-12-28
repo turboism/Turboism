@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.10` |
+| 버전 | `0.68.11` |
 | 플러그인 ID | `dev.turboism.plugin.command-palette` |
 | 카테고리 | `workflow` |
 | 태그 | launcher, commands, shortcut |
@@ -77,8 +77,9 @@ Turboism 공식 배포판에 기본 포함되어 있습니다. 설치 관리자�
 | `turboism.action.register` | `application` | 명령 팔레트 열기 액션과 기본 `Ctrl+K` 단축키를 등록합니다. |
 | `turboism.action.invoke` | `application` | 다른 플러그인의 등록 액션을 나열하고 선택한 액션을 호출합니다. |
 | `turboism.ui.menu.contribute` | `application` | Turboism 최상위 메뉴에 명령 팔레트 항목을 추가합니다. |
-| `turboism.cubism.model.read` | `application` | 팔레트에서 선택한 읽기 등급 Editor 명령을 실행합니다. |
-| `turboism.cubism.model.write` | `application` | 팔레트에서 선택한 쓰기 등급 Editor 명령을 실행합니다. |
+| `turboism.cubism.model.read` | `application` | 팔레트에서 선택한 읽기 등급 Editor 명령을 실행하고 활성 모델 오브젝트와 파라미터를 색인합니다. |
+| `turboism.cubism.model.write` | `application` | 팔레트에서 선택한 쓰기 등급 Editor 명령을 실행하고 선택한 모델 오브젝트 및 파라미터를 선택합니다. |
+| `turboism.cubism.mesh.read` | `application` | 명령 팔레트에서 아트메시(ArtMesh)를 색인하고 사용자가 선택한 아트메시를 선택합니다. |
 | `turboism.cubism.recent-file.read` | `application` | 최근 연 Cubism 프로젝트를 색인하고 선택한 프로젝트를 엽니다. |
 | `turboism.file.read` | `application` | 플러그인 저장소에서 최근 실행 명령 목록을 불러옵니다. |
 | `turboism.file.write` | `application` | `SAVE` Editor 명령을 허용하고 최근 실행 명령을 저장합니다. |
@@ -116,6 +117,10 @@ Turboism 공식 배포판에 기본 포함되어 있습니다. 설치 관리자�
 | `Enter`를 눌러도 실행되지 않음 | 호스트 로그에서 거부 또는 실패 상태와 감사 로그를 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.11
+
+- 이벤트 기반 모델 엔티티 색인(`ArtMesh`, `WarpDeformer`, `RotationDeformer`, `Part`, `Parameter`)과 `@`, `@mesh`, `@def`, `@part`, `@param` 접두사 필터 및 `ModelSelectionService`를 통한 선택/뷰포트 포커스 기능을 추가했습니다.
 
 ### 0.68.10
 

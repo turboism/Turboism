@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
@@ -20,6 +21,7 @@ record CubismContextServices(
         ModelHierarchyQueryService modelHierarchyQueryService,
         CubismReadCapabilityService cubismReadCapabilityService,
         ModelObjectService modelObjectService,
+        ModelSelectionService modelSelectionService,
         @SuppressWarnings("deprecation") // Retains deprecated PhysicsEditorService slot for plugin compatibility
         PhysicsEditorService physicsEditorService,
         HostTableSurfaceService hostTableSurfaceService,
@@ -35,6 +37,7 @@ record CubismContextServices(
         cubismReadCapabilityService =
                 Objects.requireNonNull(cubismReadCapabilityService, "cubismReadCapabilityService");
         modelObjectService = Objects.requireNonNull(modelObjectService, "modelObjectService");
+        modelSelectionService = Objects.requireNonNull(modelSelectionService, "modelSelectionService");
         physicsEditorService = Objects.requireNonNull(physicsEditorService, "physicsEditorService");
         hostTableSurfaceService = Objects.requireNonNull(hostTableSurfaceService, "hostTableSurfaceService");
         hostPanelSurfaceService = Objects.requireNonNull(hostPanelSurfaceService, "hostPanelSurfaceService");
@@ -50,6 +53,8 @@ record CubismContextServices(
         directory.installWhenPresent(PluginService.MODEL_HIERARCHY_QUERY, this::modelHierarchyQueryService);
         directory.installWhenPresent(PluginService.CUBISM_READ, this::cubismReadCapabilityService);
         directory.install(PluginService.MODEL_OBJECTS, this::modelObjectService, ModelObjectService::unavailable);
+        directory.install(
+                PluginService.MODEL_SELECTION, this::modelSelectionService, ModelSelectionService::unavailable);
         directory.installWhenPresent(PluginService.CUBISM_CLIP_MASKS, this::cubismClipMaskService);
         directory.install(PluginService.PHYSICS_EDITOR, this::physicsEditorService, PhysicsEditorService::unavailable);
         directory.install(
