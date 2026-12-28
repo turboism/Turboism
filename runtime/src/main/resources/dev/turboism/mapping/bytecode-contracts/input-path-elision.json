@@ -13,7 +13,7 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:1", "var:25:0", "call:182:Y29tL2xpdmUyZC91aS9DV2lkZ2V0:Z2V0SkNvbXBvbmVudA==:KClMamF2YXgvc3dpbmcvSkNvbXBvbmVudDs=:false", "call:182:amF2YXgvc3dpbmcvSkNvbXBvbmVudA==:cmVxdWVzdEZvY3Vz:KClW:false", "op:177" ]
+      "expectedShapeSha256": "0eb20c5986918de4c7ba8648b081cd74573a4a0098ca46ca9c00ee5d7134131e"
     },
     "setCursor": {
       "owner": "com/live2d/ui/CWidget",
@@ -23,7 +23,7 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:17", "var:25:0", "call:182:Y29tL2xpdmUyZC91aS9DV2lkZ2V0:Z2V0SkNvbXBvbmVudA==:KClMamF2YXgvc3dpbmcvSkNvbXBvbmVudDs=:false", "var:25:1", "op:89", "jump:198:7", "call:182:Y29tL2xpdmUyZC90eXBlL0NDdXJzb3I=:Z2V0SkN1cnNvcg==:KClMamF2YS9hd3QvQ3Vyc29yOw==:false", "jump:167:9", "op:87", "op:1", "call:182:amF2YXgvc3dpbmcvSkNvbXBvbmVudA==:c2V0Q3Vyc29y:KExqYXZhL2F3dC9DdXJzb3I7KVY=:false", "op:177" ]
+      "expectedShapeSha256": "53db9e9632c178aa21fc819aa3cdcc6001d63ff2f29e4727d412628551b4fd37"
     }
   },
   "metadata": {

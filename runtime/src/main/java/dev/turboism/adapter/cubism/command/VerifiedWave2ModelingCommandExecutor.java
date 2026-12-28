@@ -15,12 +15,20 @@ import dev.turboism.sdk.cubism.model.AutoYure;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
 import dev.turboism.sdk.cubism.model.YureRootDirection;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.Transferable;
+import java.awt.datatransfer.UnsupportedFlavorException;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
@@ -40,19 +48,43 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             EditorParameterizedCommand.CREATE_YURE,
             EditorParameterizedCommand.TEXTURE_ATLAS);
 
-    private static final Set<String> BLEND_SHAPE_ALIASES = Set.of(
-            Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
-            Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
-            Aliases.EXTENDED_CONTROLLABLE_GET_GUID,
-            Aliases.EXTENDED_MODEL_GET_OBJECT,
-            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM,
-            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM,
-            Aliases.EXTENDED_FORM_GET_ALL_POINT_REF,
-            Aliases.EXTENDED_POINT_REF_GET_POS,
-            Aliases.EXTENDED_VECTOR2_GET_X,
-            Aliases.EXTENDED_VECTOR2_GET_Y,
-            Aliases.EXTENDED_FORM_INTERPOLATE,
-            Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES);
+    private static final Set<String> BLEND_SHAPE_BASE_ALIASES = union(
+            Set.of(
+                    Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
+                    Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
+                    Aliases.EXTENDED_CONTROLLABLE_GET_GUID,
+                    Aliases.EXTENDED_MODEL_GET_OBJECT,
+                    Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM,
+                    Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM,
+                    Aliases.EXTENDED_FORM_INTERPOLATE,
+                    Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES),
+            FormPropertySnapshot.SNAPSHOT_ALIASES);
+    private static final Set<String> BLEND_SHAPE_FILTER_ALIASES =
+            union(BLEND_SHAPE_BASE_ALIASES, FormPropertySnapshot.RESTORE_ALIASES);
+    private static final Set<String> BLEND_SHAPE_CLIPBOARD_COMMON_ALIASES = union(
+            BLEND_SHAPE_BASE_ALIASES,
+            Set.of(
+                    Aliases.EXTENDED_COMPLETE_PACK_GET_CLIPBOARD,
+                    Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_CLASS,
+                    Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_GET_FLAVOR,
+                    Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_GET_DATA,
+                    Aliases.EXTENDED_CLIPBOARD_BLEND_SHAPE_CLASS,
+                    Aliases.EXTENDED_CLIPBOARD_BLEND_SHAPE_GET_COPY_DATA_LIST,
+                    Aliases.EXTENDED_SHAPE_COPY_DATA_CLASS,
+                    Aliases.EXTENDED_SHAPE_COPY_DATA_GET_GUID,
+                    Aliases.EXTENDED_SHAPE_COPY_DATA_IS_COMPATIBLE,
+                    Aliases.EXTENDED_COPY_PASTE_UTIL_INSTANCE,
+                    Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_INTERPOLATED_FORM,
+                    Aliases.EXTENDED_COPYABLE_COPY_DEFAULT));
+    private static final Set<String> BLEND_SHAPE_CLIPBOARD_V50_ALIASES = Set.of(
+            Aliases.EXTENDED_COPY_PASTE_V50_BLEND_SHAPE_ENTRY,
+            Aliases.EXTENDED_COPY_PASTE_V50_BLEND_PASTE,
+            Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_CACHE,
+            Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_BACKUP);
+    private static final Set<String> BLEND_SHAPE_CLIPBOARD_V52_ALIASES = Set.of(
+            Aliases.EXTENDED_COPY_PASTE_V52_BLEND_SHAPE_ENTRY,
+            Aliases.EXTENDED_COPY_PASTE_V52_APPLY_MAP,
+            Aliases.EXTENDED_COPY_PASTE_V52_CACHE_ENTRY_CTOR);
     private static final Set<String> CREATE_YURE_ALIASES = Set.of(
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
             Aliases.EXTENDED_PARAMETER_GET_ID,
@@ -119,17 +151,50 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (!request.command().supports(extended.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
-        if (modelingCommandResolver == null
-                || !extended.authorizesFeature(
-                        EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
-                        EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                        BLEND_SHAPE_ALIASES)) {
+        final boolean hasPropertyFilter = !request.properties().isEmpty();
+        final boolean clipboardMode = request.sourceMode() == EditorBlendShapeRequest.SourceMode.CLIPBOARD;
+        if (modelingCommandResolver == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
+        final Set<String> requiredAliases;
+        final boolean v52ClipboardBranch;
+        if (clipboardMode) {
+            final boolean v52Authorized = extended.authorizesFeature(
+                    EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                    EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
+                    BLEND_SHAPE_CLIPBOARD_V52_ALIASES);
+            final boolean v50Authorized = !v52Authorized
+                    && extended.authorizesFeature(
+                            EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                            EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
+                            BLEND_SHAPE_CLIPBOARD_V50_ALIASES);
+            if (!v52Authorized && !v50Authorized) {
+                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+            }
+            v52ClipboardBranch = v52Authorized;
+            final Set<String> branchAliases =
+                    v52ClipboardBranch ? BLEND_SHAPE_CLIPBOARD_V52_ALIASES : BLEND_SHAPE_CLIPBOARD_V50_ALIASES;
+            final Set<String> clipboardAliases = union(BLEND_SHAPE_CLIPBOARD_COMMON_ALIASES, branchAliases);
+            requiredAliases = hasPropertyFilter
+                    ? union(clipboardAliases, FormPropertySnapshot.RESTORE_ALIASES)
+                    : clipboardAliases;
+        } else {
+            v52ClipboardBranch = false;
+            requiredAliases = hasPropertyFilter ? BLEND_SHAPE_FILTER_ALIASES : BLEND_SHAPE_BASE_ALIASES;
+        }
+        if (!extended.authorizesFeature(
+                EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
+                requiredAliases)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
         support.requireSimpleUndoSelectors();
-        VerifiedCommandSupport.requireResolvable(extended, BLEND_SHAPE_ALIASES.toArray(String[]::new));
+        if (clipboardMode) {
+            support.requireResolvable(Aliases.CANVAS_COMPLETE_PACK);
+        }
+        VerifiedCommandSupport.requireResolvable(extended, requiredAliases.toArray(String[]::new));
         VerifiedCommandSupport.requireResolvable(
                 modelingCommandResolver,
                 Aliases.MODELING_SELECTOR,
@@ -153,6 +218,17 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (selected.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
+        if (clipboardMode) {
+            return blendShapeFromClipboard(extended, app, context, selected, request, v52ClipboardBranch);
+        }
+        return blendShapeFromCalculatedForm(extended, context, selected, request);
+    }
+
+    private EditorCommandResult blendShapeFromCalculatedForm(
+            final VerifiedMemberResolver extended,
+            final VerifiedCommandSupport.ModelingContext context,
+            final List<?> selected,
+            final EditorBlendShapeRequest request) {
         final List<BlendTarget> targets = new ArrayList<>();
         final Set<Object> seenKeyforms = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Object obj : selected) {
@@ -172,16 +248,19 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             final Object calculatedForm =
                     extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM, instance);
             if (currentKeyform != null && calculatedForm != null && seenKeyforms.add(currentKeyform)) {
-                final List<FormPoint> beforePoints = readFormPoints(extended, currentKeyform);
-                final List<FormPoint> calculatedPoints = readFormPoints(extended, calculatedForm);
-                targets.add(new BlendTarget(currentKeyform, calculatedForm, beforePoints, calculatedPoints));
+                final FormPropertySnapshot beforeSnapshot = FormPropertySnapshot.capture(extended, currentKeyform);
+                final FormPropertySnapshot calculatedSnapshot = FormPropertySnapshot.capture(extended, calculatedForm);
+                targets.add(new BlendTarget(currentKeyform, calculatedForm, beforeSnapshot, calculatedSnapshot));
             }
         }
         if (targets.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final List<BlendTarget> changedTargets =
-                targets.stream().filter(target -> !target.isNoOp()).toList();
+        final float weight = request.blendWeight();
+        final Set<EditorBlendShapeRequest.Property> properties = request.properties();
+        final List<BlendTarget> changedTargets = targets.stream()
+                .filter(target -> !target.isNoOp(weight, properties))
+                .toList();
         if (changedTargets.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         }
@@ -198,17 +277,22 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                                 Aliases.EXTENDED_FORM_INTERPOLATE,
                                 target.currentKeyform(),
                                 target.calculatedForm(),
-                                1.0f);
+                                weight);
+                        if (!properties.isEmpty()) {
+                            target.beforeSnapshot()
+                                    .restoreExcludedProperties(extended, target.currentKeyform(), properties);
+                        }
                     }
                     extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
                 },
                 () -> {
                     extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
                     for (BlendTarget target : changedTargets) {
-                        final List<FormPoint> afterPoints = readFormPoints(extended, target.currentKeyform());
-                        if (!target.beforePoints().equals(afterPoints)) {
+                        final FormPropertySnapshot afterSnapshot =
+                                FormPropertySnapshot.capture(extended, target.currentKeyform());
+                        if (!target.beforeSnapshot().equals(afterSnapshot)) {
                             throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
-                                    "blendShape rollback unverified: keyform values did not restore", null);
+                                    "blendShape rollback unverified: keyform properties did not restore", null);
                         }
                     }
                 });
@@ -218,39 +302,256 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         return result;
     }
 
-    private static List<FormPoint> readFormPoints(final VerifiedMemberResolver extended, final Object form) {
-        final Object rawPoints = extended.invoke(Aliases.EXTENDED_FORM_GET_ALL_POINT_REF, form);
-        if (!(rawPoints instanceof List<?> points) || points.isEmpty()) {
-            return List.of();
+    private EditorCommandResult blendShapeFromClipboard(
+            final VerifiedMemberResolver extended,
+            final Object app,
+            final VerifiedCommandSupport.ModelingContext context,
+            final List<?> selected,
+            final EditorBlendShapeRequest request,
+            final boolean v52ClipboardBranch) {
+        final List<Object> copyDataEntries = readClipboardBlendShapeEntries(extended, app);
+        if (copyDataEntries.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final List<FormPoint> snapshot = new ArrayList<>(points.size());
-        for (Object pointRef : points) {
-            if (pointRef == null) {
+        final List<ClipboardBlendTarget> targets = new ArrayList<>();
+        final Set<Object> seenKeyforms = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Object obj : selected) {
+            if (obj == null || !extended.isInstance(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS, obj)) {
                 continue;
             }
-            final Object pos = extended.invoke(Aliases.EXTENDED_POINT_REF_GET_POS, pointRef);
-            if (pos == null) {
+            final Object guid = extended.invoke(Aliases.EXTENDED_CONTROLLABLE_GET_GUID, obj);
+            if (guid == null) {
                 continue;
             }
-            final float x = (Float) extended.invoke(Aliases.EXTENDED_VECTOR2_GET_X, pos);
-            final float y = (Float) extended.invoke(Aliases.EXTENDED_VECTOR2_GET_Y, pos);
-            snapshot.add(new FormPoint(Float.floatToIntBits(x), Float.floatToIntBits(y)));
+            final Object instance = extended.invoke(Aliases.EXTENDED_MODEL_GET_OBJECT, context.model(), guid);
+            if (instance == null) {
+                continue;
+            }
+            final Object currentKeyform =
+                    extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM, instance);
+            if (currentKeyform == null || !seenKeyforms.add(currentKeyform)) {
+                continue;
+            }
+            final Object matchedCopyData = matchClipboardCopyData(extended, copyDataEntries, guid, instance);
+            if (matchedCopyData == null) {
+                continue;
+            }
+            final FormPropertySnapshot beforeSnapshot = FormPropertySnapshot.capture(extended, currentKeyform);
+            targets.add(new ClipboardBlendTarget(guid, instance, currentKeyform, matchedCopyData, beforeSnapshot));
         }
-        return List.copyOf(snapshot);
+        if (targets.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final float weight = request.blendWeight();
+        if (weight == 0.0f) {
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        }
+        final Set<EditorBlendShapeRequest.Property> properties = request.properties();
+        final EditorCommandResult result = support.executeCanvasSimpleUndoEdit(
+                context,
+                request.commandId(),
+                "Blend Shape",
+                undoRegistrar -> {
+                    for (ClipboardBlendTarget target : targets) {
+                        undoRegistrar.admit(target.currentKeyform());
+                    }
+                    final Object util = extended.readStaticField(Aliases.EXTENDED_COPY_PASTE_UTIL_INSTANCE);
+                    if (util == null) {
+                        throw new IllegalStateException("ModelingUtil_CopyAndPaste singleton is null");
+                    }
+                    if (v52ClipboardBranch) {
+                        final Map<Object, Object> blendMap = new LinkedHashMap<>(targets.size());
+                        final List<Object> cacheEntries = new ArrayList<>(targets.size());
+                        for (ClipboardBlendTarget target : targets) {
+                            blendMap.put(target.instance(), target.copyData());
+                            final Object currentClone = cloneHostForm(extended, target.currentKeyform());
+                            final Object interpolatedClone = cloneInterpolatedHostForm(extended, target.instance());
+                            cacheEntries.add(extended.construct(
+                                    Aliases.EXTENDED_COPY_PASTE_V52_CACHE_ENTRY_CTOR,
+                                    target.guid(),
+                                    target.currentKeyform(),
+                                    currentClone,
+                                    interpolatedClone));
+                        }
+                        extended.invoke(
+                                Aliases.EXTENDED_COPY_PASTE_V52_APPLY_MAP, util, blendMap, weight, cacheEntries, false);
+                    } else {
+                        final List<Object> copyDataList = new ArrayList<>(targets.size());
+                        final List<Object> targetInstances = new ArrayList<>(targets.size());
+                        final List<Object> baseForms = new ArrayList<>(targets.size());
+                        try {
+                            for (ClipboardBlendTarget target : targets) {
+                                final Object currentClone = cloneHostForm(extended, target.currentKeyform());
+                                extended.invoke(
+                                        Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_CACHE,
+                                        target.copyData(),
+                                        target.currentKeyform());
+                                extended.invoke(
+                                        Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_BACKUP,
+                                        target.copyData(),
+                                        currentClone);
+                                copyDataList.add(target.copyData());
+                                targetInstances.add(target.instance());
+                                baseForms.add(cloneInterpolatedHostForm(extended, target.instance()));
+                            }
+                            extended.invoke(
+                                    Aliases.EXTENDED_COPY_PASTE_V50_BLEND_PASTE,
+                                    util,
+                                    copyDataList,
+                                    weight,
+                                    targetInstances,
+                                    baseForms);
+                        } finally {
+                            for (ClipboardBlendTarget target : targets) {
+                                extended.invoke(
+                                        Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_CACHE, target.copyData(), (Object)
+                                                null);
+                                extended.invoke(
+                                        Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_BACKUP, target.copyData(), (Object)
+                                                null);
+                            }
+                        }
+                    }
+                    if (!properties.isEmpty()) {
+                        for (ClipboardBlendTarget target : targets) {
+                            target.beforeSnapshot()
+                                    .restoreExcludedProperties(extended, target.currentKeyform(), properties);
+                        }
+                    }
+                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                },
+                () -> {
+                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    for (ClipboardBlendTarget target : targets) {
+                        final FormPropertySnapshot afterSnapshot =
+                                FormPropertySnapshot.capture(extended, target.currentKeyform());
+                        if (!target.beforeSnapshot().equals(afterSnapshot)) {
+                            throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                                    "blendShape clipboard rollback unverified: keyform properties did not restore",
+                                    null);
+                        }
+                    }
+                });
+        if (result.status() == EditorCommandResult.Status.EXECUTED) {
+            support.refreshModelingInspector(modelingCommandResolver);
+        }
+        return result;
     }
 
-    private record FormPoint(int xBits, int yBits) {}
+    private List<Object> readClipboardBlendShapeEntries(final VerifiedMemberResolver extended, final Object app) {
+        final Object completePack = support.resolver().invoke(Aliases.CANVAS_COMPLETE_PACK, app);
+        if (completePack == null) {
+            return List.of();
+        }
+        final Object rawClipboard = extended.invoke(Aliases.EXTENDED_COMPLETE_PACK_GET_CLIPBOARD, completePack);
+        if (!(rawClipboard instanceof Clipboard clipboard)) {
+            return List.of();
+        }
+        final Transferable contents = clipboard.getContents(null);
+        if (contents == null) {
+            return List.of();
+        }
+        final Object rawFlavor = extended.invokeStatic(Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_GET_FLAVOR);
+        if (!(rawFlavor instanceof DataFlavor flavor) || !contents.isDataFlavorSupported(flavor)) {
+            return List.of();
+        }
+        final Object transferData;
+        try {
+            transferData = contents.getTransferData(flavor);
+        } catch (UnsupportedFlavorException | IOException unavailable) {
+            return List.of();
+        }
+        if (transferData == null || !extended.isInstance(Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_CLASS, transferData)) {
+            return List.of();
+        }
+        final Object clipboardData = extended.invoke(Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_GET_DATA, transferData);
+        if (clipboardData == null
+                || !extended.isInstance(Aliases.EXTENDED_CLIPBOARD_BLEND_SHAPE_CLASS, clipboardData)) {
+            return List.of();
+        }
+        final Object rawList =
+                extended.invoke(Aliases.EXTENDED_CLIPBOARD_BLEND_SHAPE_GET_COPY_DATA_LIST, clipboardData);
+        if (!(rawList instanceof List<?> list) || list.isEmpty()) {
+            return List.of();
+        }
+        final List<Object> entries = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (item != null && extended.isInstance(Aliases.EXTENDED_SHAPE_COPY_DATA_CLASS, item)) {
+                entries.add(item);
+            }
+        }
+        return List.copyOf(entries);
+    }
+
+    private static Object matchClipboardCopyData(
+            final VerifiedMemberResolver extended,
+            final List<Object> copyDataEntries,
+            final Object targetGuid,
+            final Object targetInstance) {
+        for (Object entry : copyDataEntries) {
+            final Object entryGuid = extended.invoke(Aliases.EXTENDED_SHAPE_COPY_DATA_GET_GUID, entry);
+            if (Objects.equals(targetGuid, entryGuid)
+                    && Boolean.TRUE.equals(
+                            extended.invoke(Aliases.EXTENDED_SHAPE_COPY_DATA_IS_COMPATIBLE, entry, targetInstance))) {
+                return entry;
+            }
+        }
+        if (copyDataEntries.size() == 1) {
+            final Object single = copyDataEntries.get(0);
+            if (Boolean.TRUE.equals(
+                    extended.invoke(Aliases.EXTENDED_SHAPE_COPY_DATA_IS_COMPATIBLE, single, targetInstance))) {
+                return single;
+            }
+        }
+        return null;
+    }
+
+    private static Object cloneHostForm(final VerifiedMemberResolver extended, final Object form) {
+        final Object cloned = extended.invokeStatic(Aliases.EXTENDED_COPYABLE_COPY_DEFAULT, form, null, 1, null);
+        if (cloned == null) {
+            throw new IllegalStateException("Host form clone returned null");
+        }
+        return cloned;
+    }
+
+    private static Object cloneInterpolatedHostForm(final VerifiedMemberResolver extended, final Object instance) {
+        final Object interpolated =
+                extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_INTERPOLATED_FORM, instance);
+        if (interpolated == null) {
+            throw new IllegalStateException("Host returned null interpolated form");
+        }
+        return cloneHostForm(extended, interpolated);
+    }
+
+    private static Set<String> union(final Set<String> first, final Set<String> second) {
+        final Set<String> merged = new LinkedHashSet<>(first.size() + second.size());
+        merged.addAll(first);
+        merged.addAll(second);
+        return Set.copyOf(merged);
+    }
 
     private record BlendTarget(
             Object currentKeyform,
             Object calculatedForm,
-            List<FormPoint> beforePoints,
-            List<FormPoint> calculatedPoints) {
-        boolean isNoOp() {
-            return currentKeyform == calculatedForm
-                    || (!beforePoints.isEmpty() && beforePoints.equals(calculatedPoints));
+            FormPropertySnapshot beforeSnapshot,
+            FormPropertySnapshot calculatedSnapshot) {
+        boolean isNoOp(final float weight, final Set<EditorBlendShapeRequest.Property> properties) {
+            if (weight == 0.0f || currentKeyform == calculatedForm) {
+                return true;
+            }
+            if (!beforeSnapshot.hasAnyCapturedState() && !calculatedSnapshot.hasAnyCapturedState()) {
+                return false;
+            }
+            return beforeSnapshot.matchesForProperties(calculatedSnapshot, properties);
         }
     }
+
+    private record ClipboardBlendTarget(
+            Object guid,
+            Object instance,
+            Object currentKeyform,
+            Object copyData,
+            FormPropertySnapshot beforeSnapshot) {}
 
     private EditorCommandResult createYure(final EditorCreateYureRequest request) {
         final VerifiedMemberResolver extended = extendedCommandResolver;
