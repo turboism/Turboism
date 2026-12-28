@@ -639,6 +639,128 @@ class RuntimePluginManagementServiceTest {
         assertTrue(restored.message().contains("2"), restored.message());
     }
 
+    @Test
+    void setEnabledBatchContainsHotReloadExceptionAndContinuesBatch() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+        final java.util.Set<String> loaded = new java.util.HashSet<>(List.of("example.alpha", "example.beta"));
+        final List<String> unloaded = new java.util.ArrayList<>();
+        final List<Path> hotLoaded = new java.util.ArrayList<>();
+        service.bindHotReloadCoordinator(new dev.turboism.core.plugin.PluginHotReloadPort() {
+            @Override
+            public void clearCrashFault(final String pluginId) {}
+
+            @Override
+            public boolean isHotReloadSafe(final Path artifactPath) {
+                return true;
+            }
+
+            @Override
+            public boolean isLoaded(final String pluginId) {
+                return loaded.contains(pluginId);
+            }
+
+            @Override
+            public HotReloadResult hotLoad(final Path artifactPath) {
+                if (artifactPath.getFileName().toString().contains("alpha")) {
+                    throw new IllegalStateException("simulated hot-load crash");
+                }
+                hotLoaded.add(artifactPath);
+                loaded.add("example.beta");
+                return HotReloadResult.success();
+            }
+
+            @Override
+            public HotReloadResult hotUnload(final String pluginId) {
+                if ("example.alpha".equals(pluginId)) {
+                    throw new IllegalStateException("simulated hot-unload crash");
+                }
+                unloaded.add(pluginId);
+                loaded.remove(pluginId);
+                return HotReloadResult.success();
+            }
+
+            @Override
+            public HotReloadResult hotReplace(
+                    final String pluginId, final Path stagedArtifact, final Path installedTarget) {
+                return HotReloadResult.rejected("UNSUPPORTED", "not used");
+            }
+        });
+
+        final var disableResult = service.setEnabledBatch(List.of("example.alpha", "example.beta"), false);
+        assertTrue(disableResult.accepted(), disableResult.message());
+        assertEquals("PLUGIN_BATCH_DISABLE_PENDING", disableResult.code());
+        assertEquals(List.of("example.beta"), unloaded);
+        assertTrue(new dev.turboism.config.RuntimeConfigRepository(home, ignored -> {})
+                .disabledPlugins()
+                .containsAll(List.of("example.alpha", "example.beta")));
+
+        loaded.remove("example.alpha");
+        final var enableResult = service.setEnabledBatch(List.of("example.alpha", "example.beta"), true);
+        assertTrue(enableResult.accepted(), enableResult.message());
+        assertEquals("PLUGIN_BATCH_ENABLE_PENDING", enableResult.code());
+        assertEquals(1, hotLoaded.size());
+        assertTrue(hotLoaded.get(0).getFileName().toString().contains("beta"));
+        assertTrue(new dev.turboism.config.RuntimeConfigRepository(home, ignored -> {})
+                .disabledPlugins()
+                .isEmpty());
+    }
+
+    @Test
+    void uninstallBatchContainsHotUnloadAndClearCrashFaultExceptions() throws Exception {
+        installNow("example.alpha", "1.0.0");
+        installNow("example.beta", "1.0.0");
+        final RuntimePluginManagementService service = service(Optional::empty);
+        final java.util.Set<String> loaded = new java.util.HashSet<>(List.of("example.alpha", "example.beta"));
+        service.bindHotReloadCoordinator(new dev.turboism.core.plugin.PluginHotReloadPort() {
+            @Override
+            public void clearCrashFault(final String pluginId) {
+                throw new IllegalStateException("simulated crash fault clear failure");
+            }
+
+            @Override
+            public boolean isHotReloadSafe(final Path artifactPath) {
+                return true;
+            }
+
+            @Override
+            public boolean isLoaded(final String pluginId) {
+                return loaded.contains(pluginId);
+            }
+
+            @Override
+            public HotReloadResult hotLoad(final Path artifactPath) {
+                return HotReloadResult.rejected("UNSUPPORTED", "not used");
+            }
+
+            @Override
+            public HotReloadResult hotUnload(final String pluginId) {
+                if ("example.alpha".equals(pluginId)) {
+                    throw new IllegalStateException("simulated hot-unload crash");
+                }
+                loaded.remove(pluginId);
+                return HotReloadResult.success();
+            }
+
+            @Override
+            public HotReloadResult hotReplace(
+                    final String pluginId, final Path stagedArtifact, final Path installedTarget) {
+                return HotReloadResult.rejected("UNSUPPORTED", "not used");
+            }
+        });
+
+        final var result = service.uninstallBatch(List.of("example.alpha", "example.beta"));
+        assertTrue(result.accepted(), result.message());
+        assertEquals("PLUGIN_BATCH_UNINSTALL_PENDING", result.code());
+        assertTrue(result.message().contains("1 applied immediately"), result.message());
+        assertTrue(result.message().contains("1 pending restart"), result.message());
+        assertFalse(Files.exists(home.resolve("plugins/example.beta.jar")));
+        assertTrue(Files.exists(home.resolve("plugins/example.alpha.jar")));
+        assertTrue(service.pendingOperations().operations().stream()
+                .anyMatch(op -> "example.alpha".equals(op.pluginId()) && "UNINSTALL".equals(op.type())));
+    }
+
     private void installNow(final String id, final String version) throws Exception {
         final Path source = home.resolve(id + ".jar");
         Files.write(source, PluginManagementPackageFixture.pluginJarBytes(id, version));

@@ -1218,6 +1218,101 @@ class PluginManagementWindowsUxTest {
         }
     }
 
+    @Test
+    void enabledCheckboxRendererReflectsBusyTransitions() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a graphical display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        final List<CorePluginManagement.PluginInfo> catalog = List.of(SAMPLE_PLUGINS.get(0), SAMPLE_PLUGINS.get(1));
+        final CountDownLatch toggleEntered = new CountDownLatch(1);
+        final CountDownLatch releaseToggle = new CountDownLatch(1);
+        final CorePluginManagement management = new CorePluginManagement() {
+            @Override
+            public List<PluginInfo> plugins() {
+                return catalog;
+            }
+
+            @Override
+            public OperationResult install() {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult uninstall(final String id) {
+                return OperationResult.rejected("unavailable");
+            }
+
+            @Override
+            public OperationResult setEnabled(final String id, final boolean enabled) {
+                toggleEntered.countDown();
+                try {
+                    assertTrue(releaseToggle.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return OperationResult.accepted("PLUGIN_HOT_APPLIED", "Applied");
+            }
+        };
+
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    final JDialog dialog = windows.createPluginsDialog();
+                    dialogRef[0] = dialog;
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final PluginManagementWindows.PluginTableModel model =
+                            (PluginManagementWindows.PluginTableModel) get(windows, "pluginTableModel");
+                    model.setPlugins(catalog);
+
+                    final Component idleCoreCell = table.prepareRenderer(
+                            table.getCellRenderer(0, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED),
+                            0,
+                            PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                    assertFalse(idleCoreCell.isEnabled(), "core plugin checkbox must always render disabled");
+                    final Component idlePluginCell = table.prepareRenderer(
+                            table.getCellRenderer(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED),
+                            1,
+                            PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                    assertTrue(idlePluginCell.isEnabled(), "non-core plugin checkbox must render enabled when idle");
+
+                    // Trigger an inline toggle so the dialog enters busy state.
+                    model.setValueAt(Boolean.FALSE, 1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                });
+
+                assertTrue(toggleEntered.await(5, TimeUnit.SECONDS), "setEnabled must start on worker");
+                SwingUtilities.invokeAndWait(() -> {
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final Component busyPluginCell = table.prepareRenderer(
+                            table.getCellRenderer(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED),
+                            1,
+                            PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                    assertFalse(busyPluginCell.isEnabled(), "checkbox must render disabled while busy");
+                });
+
+                releaseToggle.countDown();
+                waitForEdt(() -> ((JButton) get(windows, "refreshButton")).isEnabled());
+
+                SwingUtilities.invokeAndWait(() -> {
+                    final JTable table = (JTable) get(windows, "pluginTable");
+                    final Component restoredPluginCell = table.prepareRenderer(
+                            table.getCellRenderer(1, PluginManagementWindows.PluginTableModel.COLUMN_ENABLED),
+                            1,
+                            PluginManagementWindows.PluginTableModel.COLUMN_ENABLED);
+                    assertTrue(restoredPluginCell.isEnabled(), "checkbox must render enabled after busy clears");
+                });
+            } finally {
+                releaseToggle.countDown();
+                SwingUtilities.invokeAndWait(() -> {
+                    if (dialogRef[0] != null) {
+                        dialogRef[0].dispose();
+                    }
+                });
+            }
+        }
+    }
+
     private static String collectAllText(final Container root) {
         final StringBuilder out = new StringBuilder();
         collectTextInto(root, out);

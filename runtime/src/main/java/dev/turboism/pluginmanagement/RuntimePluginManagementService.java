@@ -1039,27 +1039,34 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
         }
         final boolean hotEligible = archives.size() == 1 && !hasPendingOperation(pluginId);
-        if (hotEligible && hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
-            final var hotResult = hotReloadCoordinator.hotUnload(pluginId);
-            if (hotResult.succeeded()) {
+        if (hotEligible && hotReloadCoordinator != null) {
+            boolean hotUnloaded = false;
+            try {
+                if (hotReloadCoordinator.isLoaded(pluginId)) {
+                    hotUnloaded = hotReloadCoordinator.hotUnload(pluginId).succeeded();
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to staging uninstall for restart.
+            }
+            if (hotUnloaded) {
                 final Path installedPath = archives.get(0);
                 try {
                     if (PythonPluginZipInstaller.isPythonPluginDirectory(installedPath)) {
                         if (PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId)
                                 && !Files.exists(installedPath, LinkOption.NOFOLLOW_LINKS)) {
-                            hotReloadCoordinator.clearCrashFault(pluginId);
+                            clearCrashFaultQuietly(pluginId);
                             installedSummaryCache.clear();
                             return OperationResult.accepted(
                                     "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
                         }
                     } else {
                         Files.deleteIfExists(installedPath);
-                        hotReloadCoordinator.clearCrashFault(pluginId);
+                        clearCrashFaultQuietly(pluginId);
                         installedSummaryCache.remove(installedPath);
                         return OperationResult.accepted(
                                 "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
                     }
-                } catch (IOException locked) {
+                } catch (IOException | RuntimeException locked) {
                     // File or directory locked; fall back to staging
                 }
             }
@@ -1199,22 +1206,27 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 final String pluginId = entry.getKey();
                 final Path archive = entry.getValue();
                 if (hotReloadCoordinator != null) {
-                    if (!enabled) {
-                        if (!hotReloadCoordinator.isLoaded(pluginId)) {
-                            appliedCount++;
-                        } else if (hotReloadCoordinator.hotUnload(pluginId).succeeded()) {
-                            appliedCount++;
+                    try {
+                        if (!enabled) {
+                            if (!hotReloadCoordinator.isLoaded(pluginId)) {
+                                appliedCount++;
+                            } else if (hotReloadCoordinator.hotUnload(pluginId).succeeded()) {
+                                appliedCount++;
+                            } else {
+                                pendingCount++;
+                            }
                         } else {
-                            pendingCount++;
+                            if (hotReloadCoordinator.isLoaded(pluginId)) {
+                                appliedCount++;
+                            } else if (hotReloadCoordinator.hotLoad(archive).succeeded()) {
+                                appliedCount++;
+                            } else {
+                                pendingCount++;
+                            }
                         }
-                    } else {
-                        if (hotReloadCoordinator.isLoaded(pluginId)) {
-                            appliedCount++;
-                        } else if (hotReloadCoordinator.hotLoad(archive).succeeded()) {
-                            appliedCount++;
-                        } else {
-                            pendingCount++;
-                        }
+                    } catch (RuntimeException ignored) {
+                        // Config change already succeeded; fall back to pending restart for this plugin.
+                        pendingCount++;
                     }
                 } else {
                     pendingCount++;
@@ -1269,6 +1281,18 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             parts.add(failedCount + " failed");
         }
         return verb + " batch completed: " + String.join(", ", parts) + ".";
+    }
+
+    private void clearCrashFaultQuietly(final String pluginId) {
+        final dev.turboism.core.plugin.PluginHotReloadPort coordinator = hotReloadCoordinator;
+        if (coordinator == null) {
+            return;
+        }
+        try {
+            coordinator.clearCrashFault(pluginId);
+        } catch (RuntimeException ignored) {
+            // Best-effort cleanup after plugin archive removal.
+        }
     }
 
     /**

@@ -1726,6 +1726,7 @@ final class PluginManagementWindows {
         if (windowHost.isClosed()) {
             return;
         }
+        final boolean wasBusy = busyOperationCount > 0;
         if (busy) {
             busyOperationCount++;
         } else if (busyOperationCount > 0) {
@@ -1740,6 +1741,9 @@ final class PluginManagementWindows {
             }
         }
         updateActionButtons();
+        if (wasBusy != stillBusy && pluginTable != null) {
+            pluginTable.repaint();
+        }
     }
 
     private void updateActionButtons() {
