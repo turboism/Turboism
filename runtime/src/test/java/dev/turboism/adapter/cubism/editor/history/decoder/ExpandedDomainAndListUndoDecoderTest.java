@@ -718,6 +718,156 @@ class ExpandedDomainAndListUndoDecoderTest {
                 resolver, "cubism.editor-model.param-ctrl-marker.class", true, null));
     }
 
+    @Test
+    void warpBezierExtensionAndMeshGenerateSettingDecodeLiveFallbackDegradeAndFailClosed() {
+        final VerifiedMemberResolver fullResolver = buildResolver(true);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        // 1. CWarpDeformerBezierExtension normal SimpleUndo decode
+        final ControllableOwner warpOwner = new ControllableOwner(new IdValue("D_WARP_HEAD"), "HeadWarp");
+        final WarpBezierExtension bezierBefore = new WarpBezierExtension(warpOwner, 1, 2, 2);
+        final WarpBezierExtension bezierAfter = new WarpBezierExtension(warpOwner, 3, 4, 5);
+        final HistoryEntryDetail bezierDetail = decodeOk(
+                registry,
+                fullResolver,
+                new SimpleEntry("CUB3-0679", bezierAfter, bezierBefore, bezierAfter),
+                "CUB3-0679");
+        assertEquals("WARP_BEZIER_EXTENSION", bezierDetail.targets().get(0).type());
+        assertEquals(Optional.of("D_WARP_HEAD"), bezierDetail.targets().get(0).id());
+        assertEquals(Optional.of("HeadWarp"), bezierDetail.targets().get(0).displayName());
+        assertEquals("bezierDivision", bezierDetail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_EDIT_LEVEL", "1"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_BEZIER_COL", "2"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_BEZIER_ROW", "2"))),
+                bezierDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_EDIT_LEVEL", "3"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_BEZIER_COL", "4"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_BEZIER_ROW", "5"))),
+                bezierDetail.changes().get(0).after().orElseThrow());
+        assertTypedOp(bezierDetail, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+
+        // Live-target fallback (redo == null, mayReadLiveTarget == true)
+        final HistoryEntryDetail bezierLive = registry.decode(
+                        fullResolver, new SimpleEntry("CUB3-0679", bezierAfter, bezierBefore, null), "CUB3-0679", true)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, bezierLive.detailLevel());
+        assertTrue(bezierLive.degradationCode().isEmpty());
+        assertEquals(
+                bezierDetail.changes().get(0).after(),
+                bezierLive.changes().get(0).after());
+
+        // Post-state unavailable degradation (redo == null, mayReadLiveTarget == false)
+        final HistoryEntryDetail bezierDegraded = registry.decode(
+                        fullResolver, new SimpleEntry("CUB3-0679", bezierAfter, bezierBefore, null), "CUB3-0679", false)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, bezierDegraded.detailLevel());
+        assertEquals(Optional.of("history.detail.post-state-unavailable"), bezierDegraded.degradationCode());
+        assertEquals("WARP_BEZIER_EXTENSION", bezierDegraded.targets().get(0).type());
+        assertEquals(Optional.of("D_WARP_HEAD"), bezierDegraded.targets().get(0).id());
+        assertTrue(bezierDegraded.changes().isEmpty());
+
+        // 2. MeshGenerateSetting normal SimpleUndo decode + 256-char priority budget
+        final MeshGenerateSetting settingBefore = new MeshGenerateSetting(100, 100, 10, 5, 2, 1.0F, 3, 10);
+        final MeshGenerateSetting settingAfter = new MeshGenerateSetting(200, 150, 12, 6, 3, 1.5F, 4, 20);
+        final HistoryEntryDetail settingDetail = decodeOk(
+                registry,
+                fullResolver,
+                new SimpleEntry("Auto mesh generate", settingAfter, settingBefore, settingAfter),
+                "Auto mesh generate");
+        assertEquals("MESH_GENERATE_SETTING", settingDetail.targets().get(0).type());
+        assertEquals(
+                Optional.of("mesh-generate-setting"),
+                settingDetail.targets().get(0).id());
+        assertEquals(
+                "meshGenerateSetting", settingDetail.changes().get(0).property().orElseThrow());
+        final String beforeSummary = settingDetail.changes().get(0).before().orElseThrow();
+        final String afterSummary = settingDetail.changes().get(0).after().orElseThrow();
+        assertTrue(beforeSummary.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH);
+        assertTrue(afterSummary.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH);
+        assertTrue(beforeSummary.contains("DOMAIN_OUTER_DENSITY"));
+        assertTrue(beforeSummary.contains("DOMAIN_INNER_DENSITY"));
+        assertTrue(beforeSummary.contains("DOMAIN_MARGIN"));
+        assertTrue(beforeSummary.contains("DOMAIN_THRESHOLD_ALPHA"));
+        assertTrue(afterSummary.contains("DOMAIN_OUTER_DENSITY"));
+        assertTrue(afterSummary.contains("DOMAIN_INNER_DENSITY"));
+        assertTrue(afterSummary.contains("DOMAIN_MARGIN"));
+        assertTrue(afterSummary.contains("DOMAIN_THRESHOLD_ALPHA"));
+        assertNotEquals(beforeSummary, afterSummary);
+        assertTypedOp(settingDetail, CubismOperation.AUTO_GENERATE_DRAWABLE_MESH);
+
+        // Live-target fallback (redo == null, mayReadLiveTarget == true)
+        final HistoryEntryDetail settingLive = registry.decode(
+                        fullResolver,
+                        new SimpleEntry("Auto mesh generate", settingAfter, settingBefore, null),
+                        "Auto mesh generate",
+                        true)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, settingLive.detailLevel());
+        assertTrue(settingLive.degradationCode().isEmpty());
+        assertEquals(Optional.of(afterSummary), settingLive.changes().get(0).after());
+
+        // Post-state unavailable degradation (redo == null, mayReadLiveTarget == false)
+        final HistoryEntryDetail settingDegraded = registry.decode(
+                        fullResolver,
+                        new SimpleEntry("Auto mesh generate", settingAfter, settingBefore, null),
+                        "Auto mesh generate",
+                        false)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, settingDegraded.detailLevel());
+        assertEquals(Optional.of("history.detail.post-state-unavailable"), settingDegraded.degradationCode());
+        assertEquals("MESH_GENERATE_SETTING", settingDegraded.targets().get(0).type());
+        assertTrue(settingDegraded.changes().isEmpty());
+
+        // 3. Unauthorized feature groups fail closed (missing required aliases)
+        final VerifiedMemberResolver unauthorizedResolver = TestVerifiedResolvers.create(
+                "5.0.00",
+                "adapter.editor-model.readwrite",
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                List.of(
+                        cls("cubism.editor-history.semantic.simple.class", SimpleEntry.class),
+                        method(
+                                "cubism.editor-history.semantic.simple.target",
+                                SimpleEntry.class,
+                                "target",
+                                desc(Object.class)),
+                        method(
+                                "cubism.editor-history.semantic.simple.undo",
+                                SimpleEntry.class,
+                                "undo",
+                                desc(Object.class)),
+                        method(
+                                "cubism.editor-history.semantic.simple.redo",
+                                SimpleEntry.class,
+                                "redo",
+                                desc(Object.class)),
+                        cls("cubism.editor-model.warp-bezier-extension.class", WarpBezierExtension.class),
+                        cls("cubism.editor-model.mesh-generate-setting.class", MeshGenerateSetting.class)),
+                ExpandedDomainAndListUndoDecoderTest.class.getClassLoader());
+        final NativeHistoryDecodeResult unauthorizedBezier = registry.decode(
+                unauthorizedResolver,
+                new SimpleEntry("CUB3-0679", bezierAfter, bezierBefore, bezierAfter),
+                "CUB3-0679");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, unauthorizedBezier.outcome());
+        final NativeHistoryDecodeResult unauthorizedSetting = registry.decode(
+                unauthorizedResolver,
+                new SimpleEntry("Auto mesh generate", settingAfter, settingBefore, settingAfter),
+                "Auto mesh generate");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, unauthorizedSetting.outcome());
+        // Both test doubles extend NoToStringBase, proving Object.toString() is never invoked.
+    }
+
     private static HistoryEntryDetail decodeOk(
             final NativeHistoryDecoderRegistry registry,
             final VerifiedMemberResolver resolver,
@@ -958,7 +1108,60 @@ class ExpandedDomainAndListUndoDecoderTest {
                         "cubism.editor-model.motion-sync-track-ids.sound-track-id",
                         TrackIdsBox.class,
                         "soundTrackId",
-                        desc(String.class))));
+                        desc(String.class)),
+                cls("cubism.editor-model.warp-bezier-extension.class", WarpBezierExtension.class),
+                method(
+                        "cubism.editor-model.warp-bezier-extension.edit-level",
+                        WarpBezierExtension.class,
+                        "editLevel",
+                        "()I"),
+                method(
+                        "cubism.editor-model.warp-bezier-extension.bezier-col",
+                        WarpBezierExtension.class,
+                        "bezierCol",
+                        "()I"),
+                method(
+                        "cubism.editor-model.warp-bezier-extension.bezier-row",
+                        WarpBezierExtension.class,
+                        "bezierRow",
+                        "()I"),
+                cls("cubism.editor-model.mesh-generate-setting.class", MeshGenerateSetting.class),
+                method(
+                        "cubism.editor-model.mesh-generate-setting.outer-density",
+                        MeshGenerateSetting.class,
+                        "outerDensity",
+                        "()I"),
+                method(
+                        "cubism.editor-model.mesh-generate-setting.inner-density",
+                        MeshGenerateSetting.class,
+                        "innerDensity",
+                        "()I"),
+                method("cubism.editor-model.mesh-generate-setting.margin", MeshGenerateSetting.class, "margin", "()I"),
+                method(
+                        "cubism.editor-model.mesh-generate-setting.inner-margin",
+                        MeshGenerateSetting.class,
+                        "innerMargin",
+                        "()I"),
+                method(
+                        "cubism.editor-model.mesh-generate-setting.min-margin",
+                        MeshGenerateSetting.class,
+                        "minMargin",
+                        "()I"),
+                method(
+                        "cubism.editor-model.mesh-generate-setting.density-scale",
+                        MeshGenerateSetting.class,
+                        "densityScale",
+                        "()F"),
+                method(
+                        "cubism.editor-model.mesh-generate-setting.min-bounds-pt",
+                        MeshGenerateSetting.class,
+                        "minBoundsPt",
+                        "()I"),
+                method(
+                        "cubism.editor-model.mesh-generate-setting.threshold-alpha",
+                        MeshGenerateSetting.class,
+                        "thresholdAlpha",
+                        "()I")));
 
         if (includeParamController) {
             selectors.addAll(List.of(
@@ -1635,6 +1838,94 @@ class ExpandedDomainAndListUndoDecoderTest {
 
         public String soundTrackId() {
             return soundTrackId;
+        }
+    }
+
+    public static final class WarpBezierExtension extends OwnedExtensionBase {
+        private final int editLevel;
+        private final int bezierCol;
+        private final int bezierRow;
+
+        public WarpBezierExtension(
+                final ControllableOwner owner, final int editLevel, final int bezierCol, final int bezierRow) {
+            super(owner);
+            this.editLevel = editLevel;
+            this.bezierCol = bezierCol;
+            this.bezierRow = bezierRow;
+        }
+
+        public int editLevel() {
+            return editLevel;
+        }
+
+        public int bezierCol() {
+            return bezierCol;
+        }
+
+        public int bezierRow() {
+            return bezierRow;
+        }
+    }
+
+    public static final class MeshGenerateSetting extends NoToStringBase {
+        private final int outerDensity;
+        private final int innerDensity;
+        private final int margin;
+        private final int innerMargin;
+        private final int minMargin;
+        private final float densityScale;
+        private final int minBoundsPt;
+        private final int thresholdAlpha;
+
+        public MeshGenerateSetting(
+                final int outerDensity,
+                final int innerDensity,
+                final int margin,
+                final int innerMargin,
+                final int minMargin,
+                final float densityScale,
+                final int minBoundsPt,
+                final int thresholdAlpha) {
+            this.outerDensity = outerDensity;
+            this.innerDensity = innerDensity;
+            this.margin = margin;
+            this.innerMargin = innerMargin;
+            this.minMargin = minMargin;
+            this.densityScale = densityScale;
+            this.minBoundsPt = minBoundsPt;
+            this.thresholdAlpha = thresholdAlpha;
+        }
+
+        public int outerDensity() {
+            return outerDensity;
+        }
+
+        public int innerDensity() {
+            return innerDensity;
+        }
+
+        public int margin() {
+            return margin;
+        }
+
+        public int innerMargin() {
+            return innerMargin;
+        }
+
+        public int minMargin() {
+            return minMargin;
+        }
+
+        public float densityScale() {
+            return densityScale;
+        }
+
+        public int minBoundsPt() {
+            return minBoundsPt;
+        }
+
+        public int thresholdAlpha() {
+            return thresholdAlpha;
         }
     }
 }
