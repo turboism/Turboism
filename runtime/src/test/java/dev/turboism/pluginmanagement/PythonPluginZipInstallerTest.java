@@ -645,7 +645,7 @@ final class PythonPluginZipInstallerTest {
         final byte[] repeating = new byte[120 * 1024];
         java.util.Arrays.fill(repeating, (byte) 'A');
         final java.util.Random rng = new java.util.Random(12345L);
-        for (int i = 0; i < 650; i++) {
+        for (int i = 0; i < 950; i++) {
             repeating[i] = (byte) ('a' + rng.nextInt(26));
         }
         try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(bombZip), StandardCharsets.UTF_8)) {
