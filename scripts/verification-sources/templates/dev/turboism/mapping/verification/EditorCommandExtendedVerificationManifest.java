@@ -346,7 +346,60 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.form.get-all-point-ref",
             "cubism.editor-command.extended.point-ref.get-pos",
             "cubism.editor-command.extended.vector2.get-x",
-            "cubism.editor-command.extended.vector2.get-y");
+            "cubism.editor-command.extended.vector2.get-y",
+            "cubism.editor-command.extended.rotation-deformer-form.class",
+            "cubism.editor-command.extended.rotation-deformer-form.get-origin-x",
+            "cubism.editor-command.extended.rotation-deformer-form.set-origin-x",
+            "cubism.editor-command.extended.rotation-deformer-form.get-origin-y",
+            "cubism.editor-command.extended.rotation-deformer-form.set-origin-y",
+            "cubism.editor-command.extended.rotation-deformer-form.get-angle",
+            "cubism.editor-command.extended.rotation-deformer-form.set-angle",
+            "cubism.editor-command.extended.rotation-deformer-form.get-scale",
+            "cubism.editor-command.extended.rotation-deformer-form.set-scale",
+            "cubism.editor-command.extended.rotation-deformer-form.is-reflect-x",
+            "cubism.editor-command.extended.rotation-deformer-form.set-reflect-x",
+            "cubism.editor-command.extended.rotation-deformer-form.is-reflect-y",
+            "cubism.editor-command.extended.rotation-deformer-form.set-reflect-y",
+            "cubism.editor-command.extended.drawable-form.class",
+            "cubism.editor-command.extended.drawable-form.get-draw-order",
+            "cubism.editor-command.extended.drawable-form.set-draw-order",
+            "cubism.editor-command.extended.drawable-form.get-opacity",
+            "cubism.editor-command.extended.drawable-form.set-opacity",
+            "cubism.editor-command.extended.drawable-form.get-multiply-color",
+            "cubism.editor-command.extended.drawable-form.set-multiply-color",
+            "cubism.editor-command.extended.drawable-form.get-screen-color",
+            "cubism.editor-command.extended.drawable-form.set-screen-color",
+            "cubism.editor-command.extended.deformer-form.class",
+            "cubism.editor-command.extended.deformer-form.get-opacity",
+            "cubism.editor-command.extended.deformer-form.set-opacity",
+            "cubism.editor-command.extended.deformer-form.get-multiply-color",
+            "cubism.editor-command.extended.deformer-form.set-multiply-color",
+            "cubism.editor-command.extended.deformer-form.get-screen-color",
+            "cubism.editor-command.extended.deformer-form.set-screen-color",
+            "cubism.editor-command.extended.glue-form.class",
+            "cubism.editor-command.extended.glue-form.get-intensity",
+            "cubism.editor-command.extended.glue-form.set-intensity",
+            "cubism.editor-command.extended.float-color.get-r",
+            "cubism.editor-command.extended.float-color.get-g",
+            "cubism.editor-command.extended.float-color.get-b",
+            "cubism.editor-command.extended.float-color.get-a",
+            "cubism.editor-command.extended.float-color.set-rgba",
+            "cubism.editor-command.extended.point-ref.move-to-on-local",
+            "cubism.editor-command.extended.vector2.ctor",
+            "cubism.editor-command.extended.complete-pack.get-clipboard",
+            "cubism.editor-command.extended.clipboard-transferable.class",
+            "cubism.editor-command.extended.clipboard-transferable.get-flavor",
+            "cubism.editor-command.extended.clipboard-transferable.get-data",
+            "cubism.editor-command.extended.clipboard-blend-shape.class",
+            "cubism.editor-command.extended.clipboard-blend-shape.get-copy-data-list",
+            "cubism.editor-command.extended.shape-copy-data.class",
+            "cubism.editor-command.extended.shape-copy-data.get-guid",
+            "cubism.editor-command.extended.shape-copy-data.is-compatible",
+            "cubism.editor-command.extended.copy-paste.util-instance",
+            "cubism.editor-command.extended.controllable-instance.get-interpolated-form",
+            "cubism.editor-command.extended.copyable.copy-default",
+            "cubism.editor-command.extended.form.property-enum",
+            "cubism.editor-command.extended.form.apply-blending");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of(
             "cubism.editor-command.extended.auto-yure-config",
@@ -390,6 +443,17 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.paste-blend.v52.state-set-weight",
             "cubism.editor-command.extended.paste-blend.v52.state-get-flag",
             "cubism.editor-command.extended.paste-blend.v52.state-set-flag");
+    /** Version-gated selector aliases for native clipboard blend-shape (Cubism 5.0.00–5.1.03). */
+    public static final Set<String> BLEND_SHAPE_V50_ALIASES = Set.of(
+            "cubism.editor-command.extended.copy-paste.v50.blend-shape-entry",
+            "cubism.editor-command.extended.copy-paste.v50.blend-paste",
+            "cubism.editor-command.extended.shape-copy-data.v50.set-dst-cache",
+            "cubism.editor-command.extended.shape-copy-data.v50.set-dst-backup");
+    /** Version-gated selector aliases for native clipboard blend-shape (Cubism 5.2.00–5.3.05). */
+    public static final Set<String> BLEND_SHAPE_V52_ALIASES = Set.of(
+            "cubism.editor-command.extended.copy-paste.v52.blend-shape-entry",
+            "cubism.editor-command.extended.copy-paste.v52.apply-map",
+            "cubism.editor-command.extended.copy-paste.v52.cache-entry-ctor");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
@@ -401,8 +465,10 @@ public final class EditorCommandExtendedVerificationManifest {
         if (record.cubismVersion().compareTo("5.2.00") >= 0) {
             aliases.addAll(MULTI_PASTE_SHAPE_ALIASES);
             aliases.addAll(PASTE_BLEND_V52_ALIASES);
+            aliases.addAll(BLEND_SHAPE_V52_ALIASES);
         } else {
             aliases.addAll(PASTE_BLEND_V50_ALIASES);
+            aliases.addAll(BLEND_SHAPE_V50_ALIASES);
         }
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }

@@ -350,18 +350,6 @@
     "method": "command",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "equals",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "hashCode",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorBlendShapeRequest",
-    "method": "toString",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
     "method": "available",
     "readOnly": true
@@ -1279,6 +1267,54 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/MeshEditLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent",
+    "method": "modelGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent",
+    "method": "relationId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "modelGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto",
+    "method": "relationId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/MirrorRelationLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -2747,7 +2783,27 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "assessLoopSeamContinuity",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closePointLoop",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closeScalarLoop",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "closeScalarValue",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
     "method": "evaluateScalarSegment",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "evaluateScalarTrack",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
@@ -3288,6 +3344,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ArtPath",
     "method": "curveType",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ArtPath",
+    "method": "divNum",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ArtPath",

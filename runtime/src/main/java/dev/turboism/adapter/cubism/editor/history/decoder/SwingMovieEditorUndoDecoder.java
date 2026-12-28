@@ -193,9 +193,7 @@ final class SwingMovieEditorUndoDecoder {
         if (!authorized(resolver, SCENE_ALIASES)) {
             return Optional.empty();
         }
-        final Optional<Object> scene = readField(resolver, SCENE_TARGET, edit);
-        final HistoryTarget target =
-                new HistoryTarget("MOVIE_SCENE", scene.flatMap(s -> optionalText(s, MAX_ID_LENGTH)), Optional.empty());
+        final HistoryTarget target = new HistoryTarget("MOVIE_SCENE", Optional.empty(), Optional.empty());
         final Optional<Object> b1 = readField(resolver, SCENE_BEFORE_1, edit);
         final Optional<Object> b2 = readField(resolver, SCENE_BEFORE_2, edit);
         final Optional<Object> b3 = readField(resolver, SCENE_BEFORE_3, edit);

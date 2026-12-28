@@ -13,7 +13,6 @@ from typing import Any
 
 from .contracts import ReleaseError
 
-
 CATALOG_URL = "https://plugin.turboism.dev/api/v2/catalog.json"
 SIGNATURE_URL = "https://plugin.turboism.dev/api/v2/catalog.json.sig"
 UPDATES_RELEASE_BASE = "https://updates.turboism.dev/turboism/releases"

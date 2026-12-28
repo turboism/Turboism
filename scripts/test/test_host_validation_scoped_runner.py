@@ -8,7 +8,6 @@ runtime log and a recording client, through the same scope and finalizer. No cas
 is host acceptance.
 """
 
-from pathlib import Path
 import json
 import os
 import pwd
@@ -19,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "preview"))
@@ -26,7 +26,6 @@ import host_validation_queue as queue
 import hvq.common
 import hvq.display
 import reviewed_host_artifacts as reviewed_artifacts
-
 
 FAKE_XVFB_CODE = (
     "import ctypes,sys,time;"

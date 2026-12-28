@@ -134,11 +134,9 @@ final class MeshEditorUndoDecoder {
                     id = "";
                 }
                 yield new HistoryTarget(
-                        TARGET_TYPE, Optional.of(id.isEmpty() ? "editable-mesh" : id), Optional.empty());
+                        TARGET_TYPE, id.isEmpty() ? Optional.empty() : Optional.of(id), Optional.empty());
             }
-            case STROKE_MESH_MEMORY ->
-                new HistoryTarget(TARGET_TYPE, Optional.of("stroke-mesh-memory"), Optional.empty());
-            case STROKE_DATA -> new HistoryTarget(TARGET_TYPE, Optional.of("stroke-data"), Optional.empty());
+            case STROKE_MESH_MEMORY, STROKE_DATA -> new HistoryTarget(TARGET_TYPE, Optional.empty(), Optional.empty());
         };
     }
 

@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from .build_identity import decode_file
-from .versions import STRICT_VERSION, SOURCE_SHA
+from .versions import SOURCE_SHA, STRICT_VERSION
 
 WORKFLOW = ".github/workflows/release.yml"
 NIGHTLY = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-0\.nightly\.([1-9]\d*)$")

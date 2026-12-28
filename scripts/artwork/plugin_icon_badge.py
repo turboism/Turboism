@@ -9,7 +9,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-
 # Normalized geometry shared by the raster and vector exports.
 LAYERS = (
     ((0, 0, 1, 1), "keyline"),

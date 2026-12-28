@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import copy
-import sys
-import subprocess
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,8 +14,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import materialize_verification_records as gen
 from preview.reviewed_host_artifacts import load_releases
-from scripts.test.reviewed_releases_fixture import table
 
+from scripts.test.reviewed_releases_fixture import table
 
 VERSIONS = ["5.0.00", "5.0.01", "5.0.02"]
 RELEASES = {

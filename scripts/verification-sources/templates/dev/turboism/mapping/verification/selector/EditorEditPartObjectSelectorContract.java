@@ -234,6 +234,7 @@ public final class EditorEditPartObjectSelectorContract {
             Set.of(
                     "cubism.editor-model.art-path-source.class",
                     "cubism.editor-model.art-path-source.brush-guid",
+                    "cubism.editor-model.art-path-source.div-num",
                     "cubism.editor-model.art-path-source.line-algorithm",
                     "cubism.editor-model.art-path-source.default-key-form",
                     "cubism.editor-model.art-path-source.color-composition",

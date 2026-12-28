@@ -4,16 +4,16 @@ processes; nothing here launches Cubism or touches the production state root."""
 
 from __future__ import annotations
 
+import json
 import multiprocessing
 import os
-from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 import tempfile
-import unittest
-import json
 import time
+import unittest
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "preview"))
@@ -21,7 +21,6 @@ import host_validation_queue as queue
 import hvq.common
 import hvq.display
 import hvq.snapshot
-
 
 FAKE_XVFB_CODE = (
     "import ctypes,sys,time;"

@@ -10,8 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/release"))
-from turboism_release import nightly as n
 from turboism_release import build_identity as bi
+from turboism_release import nightly as n
+
 from scripts.release.test_build_identity import FakeGitHub as LedgerGitHub
 from scripts.test.test_release_tooling import release
 
@@ -210,9 +211,11 @@ class NightlyPolicyTest(unittest.TestCase):
             with self.subTest(relation=relation):
 
                 class RelatedGitHub(ReadOnlyGitHub):
+                    _relation = relation
+
                     def api(self, path, **kwargs):
                         if path.startswith("compare/"):
-                            return {"status": relation}
+                            return {"status": self._relation}
                         return super().api(path, **kwargs)
 
                 p = n.plan(RelatedGitHub([raw]), SHA, "1.2.3")
@@ -417,8 +420,9 @@ class NightlyPayloadTest(unittest.TestCase):
 
 class NightlyPublisherTest(unittest.TestCase):
     def test_upload_failure_leaves_draft_and_retry_does_not_replace_files(self):
-        from scripts.test.test_release_promotion import FakeGitHub as BaseRemote
         from turboism_release.promotion import ReleaseError
+
+        from scripts.test.test_release_promotion import FakeGitHub as BaseRemote
 
         raw, receipt = published()
         notes = raw["body"]
