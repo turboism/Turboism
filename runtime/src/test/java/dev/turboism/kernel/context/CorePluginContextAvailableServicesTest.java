@@ -115,6 +115,7 @@ class CorePluginContextAvailableServicesTest {
                 PluginService.MODEL_HIERARCHY_QUERY,
                 PluginService.CUBISM_READ,
                 PluginService.MODEL_OBJECTS,
+                PluginService.MODEL_SELECTION,
                 PluginService.CUBISM_CLIP_MASKS,
                 PluginService.MESH_EDIT,
                 PluginService.MESH_MIRROR_CONTROL,

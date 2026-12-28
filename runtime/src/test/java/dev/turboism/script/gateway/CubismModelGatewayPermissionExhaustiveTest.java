@@ -39,6 +39,7 @@ import dev.turboism.sdk.cubism.model.Glue;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -170,6 +171,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             ModelObjectService.class.getName() + "#create",
             ModelObjectService.class.getName() + "#rename",
             ModelObjectService.class.getName() + "#reparent",
+            ModelSelectionService.class.getName() + "#selectObject",
+            ModelSelectionService.class.getName() + "#selectParameter",
             ModelTextures.class.getName() + "#addTextureAtlas",
             ModelTextures.class.getName() + "#appendTextureAtlasPages",
             ModelTextures.class.getName() + "#bindModelImage",

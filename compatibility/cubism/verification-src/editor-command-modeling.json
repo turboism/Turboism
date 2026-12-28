@@ -3681,6 +3681,336 @@
           "id": "cubism.mapping.editor_command_modeling.112"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.auto-blend.target-type.all-object",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$TargetType",
+        "memberName": "ALL_OBJECT",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$TargetType;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.113"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.auto-blend.base-type.use-default-value",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$BaseType",
+        "memberName": "USE_DEFAULT_VALUE_OF_PARAM",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$BaseType;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.114"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.auto-blend.base-type.use-center",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$BaseType",
+        "memberName": "USE_CENTER_OF_PARAM",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$BaseType;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.115"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.auto-blend.setting.base-group",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$AutoBlend_4CornerSetting",
+        "memberName": "getBaseGroup",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$AutoBlend_4CornerSetting$BaseGroup;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.116"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.auto-blend.base-group.set-base-selection",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$AutoBlend_4CornerSetting$BaseGroup",
+        "memberName": "setBaseSelection",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$BaseType;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.117"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-locked",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$AutoBlend_4CornerSetting$OptionGroup",
+        "memberName": "setIgnoreLocked",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.118"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-invisible",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$AutoBlend_4CornerSetting$OptionGroup",
+        "memberName": "setIgnoreInvisible",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.119"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.auto-blend.edit-data.target-objects",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_AutoShapeBlend$AutoBlendEditData",
+        "memberName": "getTargetObjects",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.120"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.controllable.get-handler",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getHandler",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.121"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler",
+        "memberName": "createUndo_forKeyformEdit",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.122"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.deformer-source.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.123"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -3789,7 +4119,18 @@
         115,
         116,
         117,
-        118
+        118,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132
       ]
     },
     {
@@ -3897,7 +4238,18 @@
         115,
         116,
         117,
-        118
+        118,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132
       ]
     },
     {
@@ -4013,7 +4365,18 @@
         115,
         116,
         117,
-        118
+        118,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132
       ]
     },
     {
@@ -4130,7 +4493,18 @@
         116,
         117,
         118,
-        119
+        119,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132
       ]
     }
   ],

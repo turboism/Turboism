@@ -2,17 +2,27 @@ package dev.turboism.plugin.commandpalette;
 
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionDescriptor;
+import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.ModelObjectDescriptor;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
+import dev.turboism.sdk.cubism.service.query.HierarchyNode;
+import dev.turboism.sdk.cubism.service.query.ModelHierarchy;
+import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -60,6 +70,94 @@ final class CommandCatalog {
         entries.addAll(projects(context));
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(entries);
+    }
+
+    /**
+     * Returns all palette entries — host commands, plugin actions, recent projects, and cached
+     * model entities from {@code entityIndex} — ordered by display name.
+     */
+    static List<CommandMatcher.Entry> entries(final PluginContext context, final ModelEntityIndex entityIndex) {
+        Objects.requireNonNull(entityIndex, "entityIndex");
+        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context));
+        entries.addAll(actions(context));
+        entries.addAll(projects(context));
+        entries.addAll(entityIndex.entries(context));
+        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+        return List.copyOf(entries);
+    }
+
+    /**
+     * Returns searchable entities from the active modeling document (ArtMesh, WarpDeformer,
+     * RotationDeformer, Part, and Parameter). Fails closed: absent services, denied permissions,
+     * or no active modeling document yield an empty list without affecting other entries.
+     */
+    static List<CommandMatcher.Entry> modelEntities(final PluginContext context) {
+        Objects.requireNonNull(context, "context");
+        final PluginLocalization localization = context.localization();
+        final List<CommandMatcher.Entry> entries = new ArrayList<>();
+        final Set<String> seenIds = new HashSet<>();
+
+        final ModelObjectService objectService = modelObjectService(context);
+        if (objectService != null) {
+            try {
+                final List<ModelObjectDescriptor> descriptors = objectService.list();
+                if (descriptors != null) {
+                    for (final ModelObjectDescriptor descriptor : descriptors) {
+                        if (descriptor == null) {
+                            continue;
+                        }
+                        final ModelObjectKind kind = descriptor.reference().kind();
+                        if (CommandMatcher.EntityKind.fromModelObjectKind(kind) == null) {
+                            continue;
+                        }
+                        final CommandMatcher.Entry entry = CommandMatcher.Entry.modelObject(
+                                descriptor.reference(), descriptor.name(), entityBadge(kind, localization));
+                        if (seenIds.add(entry.id())) {
+                            entries.add(entry);
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Fail closed when no document is open or permissions/host routes are unavailable.
+            }
+        }
+
+        final ModelHierarchyQueryService hierarchyService = modelHierarchyService(context);
+        if (hierarchyService != null) {
+            try {
+                final Optional<ModelHierarchy> hierarchy = hierarchyService.currentHierarchy();
+                if (hierarchy != null && hierarchy.isPresent()) {
+                    final String paramBadge = localization.text("palette.badge.parameter", "Param");
+                    for (final HierarchyNode node : hierarchy.get().nodes()) {
+                        if (node == null || node.kind() != HierarchyNode.Kind.PARAMETER) {
+                            continue;
+                        }
+                        final String rawId = node.id().value();
+                        final String displayName = node.name().isBlank() ? rawId : node.name();
+                        final CommandMatcher.Entry entry =
+                                CommandMatcher.Entry.parameter(new ParameterId(rawId), displayName, paramBadge);
+                        if (seenIds.add(entry.id())) {
+                            entries.add(entry);
+                        }
+                    }
+                }
+            } catch (CubismServiceException | RuntimeException ignored) {
+                // Fail closed when hierarchy query is unavailable.
+            }
+        }
+
+        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+        return List.copyOf(entries);
+    }
+
+    private static String entityBadge(final ModelObjectKind kind, final PluginLocalization localization) {
+        return switch (kind) {
+            case ART_MESH -> localization.text("palette.badge.art-mesh", "ArtMesh");
+            case WARP_DEFORMER -> localization.text("palette.badge.warp-deformer", "Warp");
+            case ROTATION_DEFORMER -> localization.text("palette.badge.rotation-deformer", "Rotation");
+            case PART -> localization.text("palette.badge.part", "Part");
+            case GLUE, ART_PATH, ALIAS -> "";
+        };
     }
 
     /**
@@ -243,6 +341,20 @@ final class CommandCatalog {
         return context.services()
                 .find(RecentFileService.class)
                 .filter(RecentFileService::isAvailable)
+                .orElse(null);
+    }
+
+    private static ModelObjectService modelObjectService(final PluginContext context) {
+        return context.services()
+                .find(ModelObjectService.class)
+                .filter(ModelObjectService::isAvailable)
+                .orElse(null);
+    }
+
+    private static ModelHierarchyQueryService modelHierarchyService(final PluginContext context) {
+        return context.services()
+                .find(ModelHierarchyQueryService.class)
+                .filter(ModelHierarchyQueryService::isAvailable)
                 .orElse(null);
     }
 }

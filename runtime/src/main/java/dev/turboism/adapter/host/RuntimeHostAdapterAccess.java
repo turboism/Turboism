@@ -292,6 +292,14 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> boundingBoxOverlayResolver();
 
     /**
+     * @return the verified member resolver backing editor-model operations, or empty when no
+     *     connection is active
+     */
+    default java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> editorModelResolverOptional() {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * @return the appearance (theme/LaF) coordinator; never null
      */
     AppearanceCoordinator appearanceCoordinator();
@@ -384,6 +392,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance;
     private final java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>
             boundingBoxOverlayResolver;
+    private final java.util.function.Supplier<
+                    java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+            editorModelResolver;
     private final AppearanceCoordinator appearanceCoordinator;
     private final dev.turboism.sdk.ui.table.SceneTableService sceneTable;
     private final dev.turboism.sdk.runtime.CubismLogService cubismLog;
@@ -444,6 +455,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
             final java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>
                     boundingBoxOverlayResolver,
+            final java.util.function.Supplier<
+                            java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                    editorModelResolver,
             final AppearanceCoordinator appearanceCoordinator,
             final dev.turboism.sdk.ui.table.SceneTableService sceneTable,
             final dev.turboism.sdk.runtime.CubismLogService cubismLog,
@@ -509,6 +523,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
         this.dockMaintenance = java.util.Objects.requireNonNull(dockMaintenance, "dockMaintenance");
         this.boundingBoxOverlayResolver =
                 java.util.Objects.requireNonNull(boundingBoxOverlayResolver, "boundingBoxOverlayResolver");
+        this.editorModelResolver = java.util.Objects.requireNonNull(editorModelResolver, "editorModelResolver");
         this.appearanceCoordinator = java.util.Objects.requireNonNull(appearanceCoordinator, "appearanceCoordinator");
         this.sceneTable = java.util.Objects.requireNonNull(sceneTable, "sceneTable");
         this.cubismLog = java.util.Objects.requireNonNull(cubismLog, "cubismLog");
@@ -724,6 +739,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> boundingBoxOverlayResolver() {
         return boundingBoxOverlayResolver;
+    }
+
+    @Override
+    public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> editorModelResolverOptional() {
+        return editorModelResolver.get();
     }
 
     @Override
