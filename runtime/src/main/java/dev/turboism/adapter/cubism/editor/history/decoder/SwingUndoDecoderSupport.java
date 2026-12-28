@@ -4,7 +4,12 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.awt.Color;
 import java.awt.GradientPaint;
@@ -112,6 +117,39 @@ final class SwingUndoDecoderSupport {
     static String summary(final String label) {
         final String sanitized = sanitize(label, MAX_SUMMARY_LENGTH);
         return sanitized.isEmpty() ? "History entry" : sanitized;
+    }
+
+    static HistoryEntryDetail fullDetail(
+            final String label, final HistoryTarget target, final List<HistoryChange> changes) {
+        return new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                changes,
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    static HistoryEntryDetail partialDetail(
+            final String label,
+            final HistoryTarget target,
+            final String placeholderProperty,
+            final String degradationCode) {
+        return new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of(placeholderProperty),
+                        Optional.empty(),
+                        Optional.empty(),
+                        OBJECT_CONTEXT)),
+                Optional.empty(),
+                Optional.of(degradationCode));
     }
 
     static Optional<String> optionalText(final Object value, final int maxLength) {

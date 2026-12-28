@@ -1,20 +1,17 @@
 package dev.turboism.ui.appearance.control;
 
-import dev.turboism.sdk.plugin.Registration;
 import java.awt.Component;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Applies and restores bounded palette entries on native Part-tree labels. */
 public final class PartTreeControlAppearanceProvider implements AutoCloseable {
-    private final PaletteAppearanceCoordinator coordinator;
-    private final NativeStyleTracker styles = new NativeStyleTracker();
-    private final Registration changeSubscription;
-    private final AtomicBoolean restorePending = new AtomicBoolean();
+    private final NativeRendererAppearanceSupport support;
 
     public PartTreeControlAppearanceProvider(final PaletteAppearanceCoordinator coordinator) {
-        this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
-        this.changeSubscription = coordinator.onChange(this::restore);
+        this.support = new NativeRendererAppearanceSupport(
+                coordinator,
+                PaletteAppearanceCoordinator.Palette.PART,
+                PaletteAppearanceCoordinator.Palette.DEFORMER_PART);
     }
 
     /**
@@ -42,17 +39,15 @@ public final class PartTreeControlAppearanceProvider implements AutoCloseable {
             final Component component) {
         Objects.requireNonNull(partId, "partId");
         final Component target = Objects.requireNonNull(component, "component");
-        if (!javax.swing.SwingUtilities.isEventDispatchThread()) return target;
         final PaletteAppearanceCoordinator.Palette palette =
                 kind == NativePartTreeAppearanceBridge.Selectors.SourceKind.PART
                         ? PaletteAppearanceCoordinator.Palette.PART
                         : PaletteAppearanceCoordinator.Palette.DEFORMER_PART;
-        styles.apply(target, coordinator.resolveCurrent(hostGeneration, palette, partId));
-        return target;
+        return support.apply(hostGeneration, palette, partId, target);
     }
 
     void restoreRenderer(final Component component) {
-        styles.restoreRenderer(component);
+        support.restoreRenderer(component);
     }
 
     /**
@@ -68,33 +63,15 @@ public final class PartTreeControlAppearanceProvider implements AutoCloseable {
      * @return {@code true} when styling may apply or a restore is still outstanding
      */
     boolean hasWork(final long hostGeneration) {
-        return styles.hasTrackedStyles()
-                || coordinator.hasActiveOverrides(hostGeneration, PaletteAppearanceCoordinator.Palette.PART)
-                || coordinator.hasActiveOverrides(hostGeneration, PaletteAppearanceCoordinator.Palette.DEFORMER_PART);
+        return support.hasWork(hostGeneration);
     }
 
     void restore() {
-        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
-            restorePending.set(false);
-            runRestore();
-            return;
-        }
-        if (!restorePending.compareAndSet(false, true)) return;
-        javax.swing.SwingUtilities.invokeLater(() -> {
-            if (restorePending.compareAndSet(true, false)) {
-                runRestore();
-            }
-        });
-    }
-
-    private void runRestore() {
-        styles.restoreAll();
-        PaletteTableRepaint.request();
+        support.restore();
     }
 
     @Override
     public void close() {
-        changeSubscription.close();
-        restore();
+        support.close();
     }
 }

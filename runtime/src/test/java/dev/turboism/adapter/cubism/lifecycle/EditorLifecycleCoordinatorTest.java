@@ -11,6 +11,8 @@ import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.hook.EditorLifecycleHooks;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -19,9 +21,13 @@ import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 class EditorLifecycleCoordinatorTest {
@@ -304,6 +310,74 @@ class EditorLifecycleCoordinatorTest {
                         broker.hasExactObserversFor(EditorStartupEvent.Before.class),
                         "re-entrant removal during synchronous replay must close and not leak the broker binding");
             }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void beginExitOnEdtCooperativelyDrainsUiAndAsyncDeliveriesBeforeBeforeVetoWithoutFreeze() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner uiOwner = broker.admit("dev.example.exit.ui");
+            final RuntimeEventBroker.Owner asyncOwner = broker.admit("dev.example.exit.async");
+            final List<String> sequence = new CopyOnWriteArrayList<>();
+            final AtomicInteger uiStartupCount = new AtomicInteger();
+            final AtomicBoolean uiStartupOnEdt = new AtomicBoolean();
+
+            broker.subscribe(
+                    uiOwner.key(),
+                    EditorStartupEvent.After.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.UI,
+                    event -> {
+                        uiStartupOnEdt.set(SwingUtilities.isEventDispatchThread());
+                        uiStartupCount.incrementAndGet();
+                        sequence.add("startup-after-ui");
+                    });
+            broker.subscribe(
+                    asyncOwner.key(),
+                    EditorStartupEvent.After.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.ASYNC,
+                    event -> sequence.add("startup-after-async"));
+            broker.subscribe(
+                    uiOwner.key(), EditorExitEvent.BeforeVeto.class, event -> sequence.add("exit-before-veto"));
+            broker.subscribe(uiOwner.key(), EditorExitEvent.Before.class, event -> sequence.add("exit-before"));
+            uiOwner.activate();
+            asyncOwner.activate();
+
+            final AtomicLong elapsedMillis = new AtomicLong();
+            try (EditorLifecycleCoordinator coordinator = new EditorLifecycleCoordinator()) {
+                coordinator.attachEventBroker(broker);
+                SwingUtilities.invokeAndWait(() -> {
+                    coordinator.publishStartup("5.3.05");
+                    final long startedNanos = System.nanoTime();
+                    final EditorLifecycleCoordinator.ExitInvocation exit = coordinator.beginExit("5.3.05");
+                    elapsedMillis.set(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
+                    assertFalse(exit.isCancelled());
+                });
+            }
+
+            // Flush Swing EventQueue to verify the original invokeLater runnable is now an idempotent no-op.
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertTrue(uiStartupOnEdt.get(), "UI startup callback must execute on Swing EDT");
+            assertEquals(1, uiStartupCount.get(), "UI startup callback must execute exactly once");
+            assertTrue(
+                    elapsedMillis.get() < 500L,
+                    () -> "beginExit on EDT must not suffer 1s self-deadlock, took " + elapsedMillis.get() + "ms");
+
+            final int uiIndex = sequence.indexOf("startup-after-ui");
+            final int asyncIndex = sequence.indexOf("startup-after-async");
+            final int beforeVetoIndex = sequence.indexOf("exit-before-veto");
+            final int beforeIndex = sequence.indexOf("exit-before");
+            assertTrue(uiIndex >= 0 && asyncIndex >= 0, "both UI and ASYNC startup callbacks must run: " + sequence);
+            assertTrue(
+                    uiIndex < beforeVetoIndex && asyncIndex < beforeVetoIndex,
+                    "queued UI and ASYNC callbacks must finish before EditorExitEvent.BeforeVeto: " + sequence);
+            assertTrue(beforeVetoIndex < beforeIndex, "BeforeVeto must precede Before: " + sequence);
         } finally {
             scheduler.shutdown();
         }

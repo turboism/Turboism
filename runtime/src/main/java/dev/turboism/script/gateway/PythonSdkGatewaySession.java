@@ -5,6 +5,7 @@ import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeEventContractCatalog;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.SdkBoundaryProxyHandle;
@@ -17,13 +18,16 @@ import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.core.OwnedModel;
 import dev.turboism.sdk.cubism.edit.EditCancelledException;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.cubism.mesh.MeshBrush;
 import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
 import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.modeling.ModelingBrush;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.owproject.OwProjectService;
@@ -38,7 +42,9 @@ import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
+import dev.turboism.sdk.hostread.AsyncHostReadHandle;
 import dev.turboism.sdk.io.BoundedInput;
+import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -47,7 +53,11 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginServiceUnavailableException;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.script.ScriptRunHandle;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
@@ -56,19 +66,25 @@ import dev.turboism.ui.host.EdtDispatchException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
 import java.io.Reader;
 import java.io.StringReader;
 import java.lang.ref.Cleaner;
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
@@ -157,9 +173,13 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     public static final int MAX_ISSUED_PATH_TOKENS = 4_096;
 
     private static final int PATH_TOKEN_BYTES = 24;
+    private static final int OUTPUT_STREAM_BUFFER_BYTES = 8 * 1024;
+    private static final int SIGNED_LONG_BIT_LENGTH = 63;
+    private static final long MAX_LONG_DECIMAL_DIGITS = 19L;
     private static final SecureRandom PATH_TOKEN_RANDOM = new SecureRandom();
     private static final String CLOSE_MEMBER_NAME = "close";
     private static final String UNREGISTER_MEMBER_NAME = "unregister";
+    private static final String DISMISS_MEMBER_NAME = "dismiss";
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
@@ -177,13 +197,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             BoundedInput.class.getName(),
             Set.of("readNBytes"),
             ConstrainedDelaunay.class.getName(),
-            Set.of("triangulate"));
+            Set.of("triangulate"),
+            CubismExportTexture.class.getName(),
+            Set.of("writePng"),
+            CubismExportTexture.PngEncoder.class.getName(),
+            Set.of("encodeArgbToStream"));
     private static final Object[] EMPTY_ARGS = new Object[0];
     private static final ObjectHandleRegistry.ResolvedHandle NULL_RECEIVER =
             new ObjectHandleRegistry.ResolvedHandle(null, null);
     private static final Set<String> RESERVED_WIRE_TAGS = Set.of(
             "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream",
             "$p");
+    private static final ReflectCaches.PerClassCache<Boolean> ENUM_SERIALIZE_AS_HANDLE =
+            ReflectCaches.perClass(PythonSdkGatewaySession::computeSerializeEnumAsHandle);
 
     private final String ownerId;
     private final PluginContext effectiveContext;
@@ -752,37 +778,59 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     }
 
+    static boolean isExplicitlyExcludedCloseableType(final Class<?> type) {
+        if (type == null || !AutoCloseable.class.isAssignableFrom(type)) {
+            return false;
+        }
+        // Explicitly exclude shared host/plugin containers, registries, and runtime-owned tool
+        // activation brushes so plugin disable or session teardown can never close shared or
+        // runtime-owned infrastructure.
+        return DisposableScope.class.isAssignableFrom(type)
+                || MeshToolRegistry.class.isAssignableFrom(type)
+                || ModelingToolRegistry.class.isAssignableFrom(type)
+                || AutoMeshAlgorithmRegistry.class.isAssignableFrom(type)
+                || TemporaryDeformToolRegistry.class.isAssignableFrom(type)
+                || MeshBrush.class.isAssignableFrom(type)
+                || ModelingBrush.class.isAssignableFrom(type);
+    }
+
+    static boolean isSessionOwnedCloseableType(final Class<?> type) {
+        if (type == null || !AutoCloseable.class.isAssignableFrom(type)) {
+            return false;
+        }
+        if (isExplicitlyExcludedCloseableType(type)) {
+            return false;
+        }
+        return Registration.class.isAssignableFrom(type)
+                || OwPreviewService.CameraScaleSubscription.class.isAssignableFrom(type)
+                || FileChooserHistoryService.Registration.class.isAssignableFrom(type)
+                || OwnedModel.class.isAssignableFrom(type)
+                || OwnedMoc.class.isAssignableFrom(type)
+                || PreviewFrameSource.class.isAssignableFrom(type)
+                || MeshCanvasSession.class.isAssignableFrom(type)
+                || HostViewPanelHandle.class.isAssignableFrom(type)
+                || CubismModel.ReadScope.class.isAssignableFrom(type)
+                || UserFileHandle.class.isAssignableFrom(type)
+                || TurboismProgressDialog.class.isAssignableFrom(type)
+                || TaskHandle.class.isAssignableFrom(type)
+                || AsyncHostReadHandle.class.isAssignableFrom(type)
+                || ScriptRunHandle.class.isAssignableFrom(type)
+                || BoundedLineReader.class.isAssignableFrom(type);
+    }
+
     private static boolean isSessionOwnedCloseable(final Object value) {
-        if (!(value instanceof AutoCloseable)) {
-            return false;
-        }
-        // Explicitly exclude shared host/plugin containers and registries so plugin disable or
-        // session teardown can never close shared infrastructure.
-        if (value instanceof DisposableScope
-                || value instanceof MeshToolRegistry
-                || value instanceof ModelingToolRegistry
-                || value instanceof AutoMeshAlgorithmRegistry
-                || value instanceof TemporaryDeformToolRegistry) {
-            return false;
-        }
-        return value instanceof Registration
-                || value instanceof OwPreviewService.CameraScaleSubscription
-                || value instanceof FileChooserHistoryService.Registration
-                || value instanceof OwnedModel
-                || value instanceof OwnedMoc
-                || value instanceof PreviewFrameSource
-                || value instanceof MeshCanvasSession
-                || value instanceof HostViewPanelHandle
-                || value instanceof CubismModel.ReadScope
-                || value instanceof UserFileHandle
-                || value instanceof TurboismProgressDialog;
+        return value instanceof AutoCloseable && isSessionOwnedCloseableType(value.getClass());
     }
 
     private static boolean isExplicitCloseMember(final Object receiver, final String member) {
         if (CLOSE_MEMBER_NAME.equals(member)) {
             return true;
         }
-        return UNREGISTER_MEMBER_NAME.equals(member) && receiver instanceof FileChooserHistoryService.Registration;
+        if (UNREGISTER_MEMBER_NAME.equals(member)) {
+            return receiver instanceof FileChooserHistoryService.Registration;
+        }
+        return DISMISS_MEMBER_NAME.equals(member)
+                && (receiver instanceof ProgressDialogHandle || receiver instanceof CanvasHintHandle);
     }
 
     private void untrackIfExplicitClose(final Object receiver, final String member) {
@@ -903,6 +951,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         private final boolean callScopedOneShot;
         private List<ArmedCleanable> pendingCleanables;
         private List<DeferredProxyRegistration> deferredProxies;
+        private List<PythonCallbackOutputStream> outputStreams;
         private boolean trackedByRegistration;
 
         private CallCallbackContext(final LazyCallbackIds lazyCallbackIds, final boolean callScopedOneShot) {
@@ -912,6 +961,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
         private List<Integer> resolveCallbackIds() {
             return lazyCallbackIds != null ? lazyCallbackIds.resolve() : List.of();
+        }
+
+        private void registerOutputStream(final PythonCallbackOutputStream stream) {
+            if (outputStreams == null) {
+                outputStreams = new ArrayList<>(1);
+            }
+            outputStreams.add(stream);
+        }
+
+        private void flushOutputStreams() throws IOException {
+            if (outputStreams == null || outputStreams.isEmpty()) {
+                return;
+            }
+            for (PythonCallbackOutputStream stream : outputStreams) {
+                stream.flushBufferedOnly();
+            }
+            outputStreams.clear();
         }
 
         private void registerCleanable(final ArmedCleanable cleanable) {
@@ -1370,6 +1436,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     private InvokeResponse finalizeInvokeResponse(final Object raw, final CallCallbackContext callbackContext)
             throws Exception {
+        if (callbackContext != null) {
+            callbackContext.flushOutputStreams();
+        }
         final Object wireValue = toWire(raw);
         final List<Integer> releasedCallbacks;
         if (callbackContext != null && callbackContext.callScopedOneShot && !callbackContext.trackedByRegistration) {
@@ -1873,6 +1942,28 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             untrackAndReleaseCallbacks(registration);
             return new InvokeResponse(result, List.of());
         }
+        if (DISMISS_MEMBER_NAME.equals(memberName)
+                && args.length == 0
+                && (receiver instanceof ProgressDialogHandle || receiver instanceof CanvasHintHandle)) {
+            final AutoCloseable dismissable = (AutoCloseable) receiver;
+            final Callable<Object> dismissCall = () -> {
+                if (receiver instanceof ProgressDialogHandle progressDialog) {
+                    progressDialog.dismiss();
+                } else {
+                    ((CanvasHintHandle) receiver).dismiss();
+                }
+                return null;
+            };
+            final Object result;
+            if (requiresUiThreadForClose(receiver) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+                rejectIfEdtCallbackActive(memberName);
+                result = runOnUiThread(receiver, dismissCall);
+            } else {
+                result = dismissCall.call();
+            }
+            untrackAndReleaseCallbacks(dismissable);
+            return new InvokeResponse(result, List.of());
+        }
         throw new IllegalArgumentException(
                 "No matching SDK overload for " + ownerBinaryName + "#" + memberName + "/" + args.length);
     }
@@ -1888,13 +1979,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 || receiver instanceof CubismModel.ReadScope
                 || receiver instanceof PreviewFrameSource
                 || receiver instanceof FileChooserHistoryService.Registration
-                || receiver instanceof UserFileHandle) {
+                || receiver instanceof UserFileHandle
+                || receiver instanceof TaskHandle
+                || receiver instanceof AsyncHostReadHandle
+                || receiver instanceof ScriptRunHandle
+                || receiver instanceof BoundedLineReader) {
             return false;
         }
         if (receiver instanceof HostViewPanelHandle
                 || receiver instanceof MeshCanvasSession
                 || receiver instanceof OwPreviewService.CameraScaleSubscription
                 || receiver instanceof TurboismProgressDialog
+                || receiver instanceof ProgressDialogHandle
+                || receiver instanceof CanvasHintHandle
                 || receiver instanceof dev.turboism.sdk.cubism.CubismFacade
                 || receiver instanceof dev.turboism.sdk.menu.MenuRegistry) {
             return true;
@@ -2013,6 +2110,22 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                             return null;
                         }));
                         untrackAndReleaseCallbacks(registration);
+                        resultScopes.add(callScope);
+                        continue;
+                    }
+                    if (DISMISS_MEMBER_NAME.equals(member)
+                            && arr.length == 0
+                            && (receiver instanceof ProgressDialogHandle || receiver instanceof CanvasHintHandle)) {
+                        final AutoCloseable dismissable = (AutoCloseable) receiver;
+                        results.add(withCapabilityScope(callScope, () -> {
+                            if (receiver instanceof ProgressDialogHandle progressDialog) {
+                                progressDialog.dismiss();
+                            } else {
+                                ((CanvasHintHandle) receiver).dismiss();
+                            }
+                            return null;
+                        }));
+                        untrackAndReleaseCallbacks(dismissable);
                         resultScopes.add(callScope);
                         continue;
                     }
@@ -2939,6 +3052,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return targetType.cast(handles.resolve(ownerId, hid.longValue()));
             }
         }
+        if (targetType == OutputStream.class) {
+            if (wireValue instanceof OutputStream existing) {
+                return (T) existing;
+            }
+            if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$h") instanceof Number hid) {
+                    return targetType.cast(handles.resolve(ownerId, hid.longValue()));
+                }
+                if (m.get("$cbm") instanceof Map<?, ?> rawMethodMap) {
+                    return (T) createCallbackOutputStream(parseCallbackMethodMap(rawMethodMap));
+                }
+            }
+        }
         if (targetType.isArray()) {
             return (T) decodeArray(wireValue, targetType);
         }
@@ -3142,6 +3268,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 || javaValue instanceof String) {
             return javaValue;
         }
+        if (javaValue instanceof BigInteger bigInt) {
+            return encodeBigInteger(bigInt);
+        }
+        if (javaValue instanceof BigDecimal bigDec) {
+            return encodeBigDecimal(bigDec);
+        }
         if (javaValue instanceof Character ch) {
             return ch.toString();
         }
@@ -3172,7 +3304,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (javaValue instanceof Class<?> cls) {
             return Map.of("$cls", cls.getName());
         }
-        if (javaValue instanceof Enum<?> e && !isUnavailableSentinel(javaValue)) {
+        if (javaValue instanceof Enum<?> e && !shouldSerializeEnumAsHandle(e)) {
             return Map.of("$e", e.getDeclaringClass().getName(), "v", e.name());
         }
         if (javaValue instanceof byte[] bytes) {
@@ -3577,6 +3709,27 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return 7;
             }
         }
+        if (OutputStream.class.isAssignableFrom(targetType)) {
+            if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$h") instanceof Number hid) {
+                    try {
+                        final Object obj = handles.resolve(ownerId, hid.longValue());
+                        return targetType.isInstance(obj) ? 10 : -1;
+                    } catch (RuntimeException invalid) {
+                        return -1;
+                    }
+                }
+                if (targetType == OutputStream.class
+                        && m.get("$cbm") instanceof Map<?, ?> rawMethodMap
+                        && rawMethodMap.get("write") instanceof Number) {
+                    return 8;
+                }
+            }
+            if (targetType.isInstance(wireValue)) {
+                return 10;
+            }
+            return -1;
+        }
         if (Throwable.class.isAssignableFrom(targetType)) {
             if (targetType.isInstance(wireValue)) {
                 return 10;
@@ -3875,6 +4028,197 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
         registerProxyCleanerIfNeeded(proxy, List.copyOf(distinctIds));
         return proxy;
+    }
+
+    private static Number encodeBigInteger(final BigInteger value) {
+        if (value.bitLength() <= SIGNED_LONG_BIT_LENGTH) {
+            return value.longValueExact();
+        }
+        final double asDouble = value.doubleValue();
+        if (!Double.isFinite(asDouble)) {
+            throw new IllegalArgumentException(
+                    "BigInteger value exceeds finite IEEE-754 double range and cannot be encoded on the wire");
+        }
+        return asDouble;
+    }
+
+    private static Number encodeBigDecimal(final BigDecimal value) {
+        if (value.signum() == 0) {
+            if (value.scale() <= 0) {
+                return 0L;
+            }
+            return 0.0d;
+        }
+        if (value.scale() <= 0 && (long) value.precision() - (long) value.scale() <= MAX_LONG_DECIMAL_DIGITS) {
+            final BigInteger exactInt = value.toBigIntegerExact();
+            if (exactInt.bitLength() <= SIGNED_LONG_BIT_LENGTH) {
+                return exactInt.longValueExact();
+            }
+        }
+        final double asDouble = value.doubleValue();
+        if (!Double.isFinite(asDouble)) {
+            throw new IllegalArgumentException(
+                    "BigDecimal value exceeds finite IEEE-754 double range and cannot be encoded on the wire");
+        }
+        return asDouble;
+    }
+
+    private OutputStream createCallbackOutputStream(final Map<String, Integer> methodMap) {
+        final Integer writeCallbackId = methodMap.get("write");
+        if (writeCallbackId == null) {
+            throw new IllegalArgumentException("Python OutputStream callback object must implement write(bytes)");
+        }
+        final Integer flushCallbackId = methodMap.get("flush");
+        final Integer closeCallbackId = methodMap.get(CLOSE_MEMBER_NAME);
+        final PythonCallbackOutputStream stream =
+                new PythonCallbackOutputStream(writeCallbackId, flushCallbackId, closeCallbackId);
+        final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
+        registerProxyCleanerIfNeeded(stream, List.copyOf(distinctIds));
+        final CallCallbackContext activeContext = activeCallCallbackContext.get();
+        if (activeContext != null) {
+            activeContext.registerOutputStream(stream);
+        }
+        return stream;
+    }
+
+    private final class PythonCallbackOutputStream extends OutputStream {
+        private final int writeCallbackId;
+        private final Integer flushCallbackId;
+        private final Integer closeCallbackId;
+        private final byte[] buffer = new byte[OUTPUT_STREAM_BUFFER_BYTES];
+        private final Object lock = new Object();
+        private int buffered;
+        private boolean closed;
+
+        private PythonCallbackOutputStream(
+                final int writeCallbackId, final Integer flushCallbackId, final Integer closeCallbackId) {
+            this.writeCallbackId = writeCallbackId;
+            this.flushCallbackId = flushCallbackId;
+            this.closeCallbackId = closeCallbackId;
+        }
+
+        @Override
+        public void write(final int b) throws IOException {
+            synchronized (lock) {
+                ensureOpen();
+                buffer[buffered++] = (byte) b;
+                if (buffered == buffer.length) {
+                    flushBufferLocked();
+                }
+            }
+        }
+
+        @Override
+        public void write(final byte[] b, final int off, final int len) throws IOException {
+            Objects.requireNonNull(b, "b");
+            Objects.checkFromIndexSize(off, len, b.length);
+            if (len == 0) {
+                return;
+            }
+            synchronized (lock) {
+                ensureOpen();
+                if (len <= buffer.length - buffered) {
+                    System.arraycopy(b, off, buffer, buffered, len);
+                    buffered += len;
+                    if (buffered == buffer.length) {
+                        flushBufferLocked();
+                    }
+                    return;
+                }
+                flushBufferLocked();
+                if (len < buffer.length) {
+                    System.arraycopy(b, off, buffer, 0, len);
+                    buffered = len;
+                    return;
+                }
+                int cursor = off;
+                int remaining = len;
+                while (remaining > 0) {
+                    final int chunkLen = Math.min(remaining, DEFAULT_STREAM_CHUNK_BYTES);
+                    final byte[] chunk = Arrays.copyOfRange(b, cursor, cursor + chunkLen);
+                    writeChunkLocked(chunk);
+                    cursor += chunkLen;
+                    remaining -= chunkLen;
+                }
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            synchronized (lock) {
+                ensureOpen();
+                flushBufferLocked();
+                if (flushCallbackId != null) {
+                    invokeStreamCallback(flushCallbackId, "flush", List.of());
+                }
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            synchronized (lock) {
+                if (closed) {
+                    return;
+                }
+                try {
+                    flushBufferLocked();
+                    if (closeCallbackId != null) {
+                        invokeStreamCallback(closeCallbackId, CLOSE_MEMBER_NAME, List.of());
+                    }
+                } finally {
+                    closed = true;
+                }
+            }
+        }
+
+        private void flushBufferedOnly() throws IOException {
+            synchronized (lock) {
+                if (!closed) {
+                    flushBufferLocked();
+                }
+            }
+        }
+
+        private void ensureOpen() throws IOException {
+            if (closed) {
+                throw new IOException("Python OutputStream proxy is closed");
+            }
+        }
+
+        private void flushBufferLocked() throws IOException {
+            if (buffered == 0) {
+                return;
+            }
+            final byte[] chunk = Arrays.copyOf(buffer, buffered);
+            buffered = 0;
+            writeChunkLocked(chunk);
+        }
+
+        private void writeChunkLocked(final byte[] chunk) throws IOException {
+            invokeStreamCallback(writeCallbackId, "write", List.of(chunk));
+        }
+
+        private void invokeStreamCallback(final int callbackId, final String methodName, final List<Object> encodedArgs)
+                throws IOException {
+            try {
+                dispatchSyncCallback("OutputStream#" + methodName, callbackId, methodName, EMPTY_ARGS, encodedArgs);
+            } catch (RuntimeException failure) {
+                if (failure.getCause() instanceof InterruptedException
+                        || Thread.currentThread().isInterrupted()) {
+                    final InterruptedIOException interrupted = new InterruptedIOException(
+                            "Python OutputStream." + methodName + "() interrupted: " + failure.getMessage());
+                    interrupted.initCause(failure);
+                    throw interrupted;
+                }
+                final String detail = failure.getMessage();
+                throw new IOException(
+                        "Python OutputStream."
+                                + methodName
+                                + "() failed"
+                                + (detail != null && !detail.isBlank() ? ": " + detail : ""),
+                        failure);
+            }
+        }
     }
 
     private void registerProxyCleanerIfNeeded(final Object proxy, final List<Integer> callbackIds) {
@@ -4398,9 +4742,33 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return GatewayPermissionPolicy.primarySdkTypeName(concreteClass);
     }
 
-    private static boolean isUnavailableSentinel(final Object service) {
-        return service instanceof Enum<?> e
-                && "Unavailable".equals(e.getDeclaringClass().getSimpleName());
+    static boolean isUnavailableSentinel(final Object service) {
+        if (!(service instanceof Enum<?> e)) {
+            return false;
+        }
+        final Class<?> declaringClass = e.getDeclaringClass();
+        final String simpleName = declaringClass.getSimpleName();
+        if ("Unavailable".equals(simpleName)) {
+            return true;
+        }
+        return simpleName.startsWith("Unavailable")
+                && !collectPublicSdkTypes(declaringClass).isEmpty();
+    }
+
+    static boolean shouldSerializeEnumAsHandle(final Enum<?> e) {
+        if (e == null) {
+            return false;
+        }
+        return isUnavailableSentinel(e) || ENUM_SERIALIZE_AS_HANDLE.get(e.getDeclaringClass());
+    }
+
+    private static boolean computeSerializeEnumAsHandle(final Class<?> declaringClass) {
+        final List<Class<?>> publicSdkTypes = collectPublicSdkTypes(declaringClass);
+        if (publicSdkTypes.isEmpty()) {
+            return false;
+        }
+        return !Modifier.isPublic(declaringClass.getModifiers())
+                || !declaringClass.getName().startsWith("dev.turboism.sdk.");
     }
 
     private Map<String, Object> issueHostPathEnvelope(final Path path) {

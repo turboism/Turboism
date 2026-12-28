@@ -378,7 +378,6 @@ public final class AcpChatWindow implements AcpChatController.View {
     private Runnable onNewSession = () -> {};
     private Consumer<String> onSelectSession = ignored -> {};
     private Consumer<String> onDeleteSession = ignored -> {};
-    private Runnable onRefreshSessions = () -> {};
     private Runnable onDetectAgents = () -> {};
     private Consumer<String> onAuthenticate = ignored -> {};
     private Runnable onAgentLogin = () -> {};
@@ -553,7 +552,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         onConfig = Objects.requireNonNull(configAction, "configAction");
         onNewSession = Objects.requireNonNull(newSessionAction, "newSessionAction");
         onSelectSession = Objects.requireNonNull(selectSessionAction, "selectSessionAction");
-        onRefreshSessions = Objects.requireNonNull(refreshSessionsAction, "refreshSessionsAction");
+        Objects.requireNonNull(refreshSessionsAction, "refreshSessionsAction");
         onDetectAgents = Objects.requireNonNull(detectAgentsAction, "detectAgentsAction");
         onAuthenticate = Objects.requireNonNull(authenticateAction, "authenticateAction");
         onAgentLogin = Objects.requireNonNull(agentLoginAction, "agentLoginAction");

@@ -288,14 +288,96 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", ci_gate)
 
         self.assertRegex(reusable_text, r"(?m)^  workflow_call:\s*$")
+        self.assertRegex(reusable_text, r"(?m)^  workflow_dispatch:\s*$")
+        self.assertNotRegex(reusable_text, r"(?m)^  schedule:\s*$")
+        self.assertRegex(reusable_text, r"(?m)^permissions:\n  contents: read$")
         self.assertIn("github.repository == 'turboism/Turboism'", reusable_text)
         self.assertIn("inputs.source_sha == github.sha", reusable_text)
+        self.assertIn("github.event_name == 'workflow_dispatch'", reusable_text)
+        self.assertIn("github.ref == 'refs/heads/main'", reusable_text)
         self.assertIn("default: true", reusable_text)
         self.assertIn("REQUIRE_TOKEN", reusable_text)
+        self.assertIn("GITHUB_STEP_SUMMARY", reusable_text)
+        self.assertIn("turboism/cubism-host-artifacts", reusable_text)
+        self.assertIn("contents: read", reusable_text)
+        self.assertIn(
+            "gh workflow run host-table-jar-verification.yml --repo turboism/Turboism --ref main",
+            reusable_text,
+        )
         self.assertIn("exit 1", reusable_text)
         self.assertIn("verifyReviewedCubismArtifacts", reusable_text)
         self.assertIn("checkCubismVersionCoverage", reusable_text)
         self.assertIn("-PturboismRequireCubismJars=true", reusable_text)
+
+        releasing_doc = (ROOT / "docs/RELEASING.md").read_text(encoding="utf-8")
+        self.assertIn("CUBISM_HOST_ARTIFACTS_TOKEN", releasing_doc)
+        self.assertIn("turboism/cubism-host-artifacts", releasing_doc)
+        self.assertIn("contents: read", releasing_doc)
+        self.assertIn(
+            "gh workflow run host-table-jar-verification.yml --repo turboism/Turboism --ref main",
+            releasing_doc,
+        )
+
+        # Execute the token-availability shell block directly to verify fail-closed exit,
+        # error annotation, and structured $GITHUB_STEP_SUMMARY output.
+        token_step_match = re.search(
+            r"(?ms)- name: Check host artifact token availability\n.*?        run: \|\n(.*?)(?=\n      - name: )",
+            reusable_text,
+        )
+        self.assertIsNotNone(token_step_match, "missing token availability run block")
+        script_body = (
+            "\n".join(
+                line[10:] if line.startswith(" " * 10) else line
+                for line in token_step_match.group(1).splitlines()
+            )
+            + "\n"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            output_file = tmp_path / "github_output.txt"
+            summary_file = tmp_path / "step_summary.md"
+            output_file.write_text("", encoding="utf-8")
+            summary_file.write_text("", encoding="utf-8")
+
+            base_env = {
+                "PATH": os.environ.get("PATH", ""),
+                "GITHUB_OUTPUT": str(output_file),
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+                "CUBISM_HOST_ARTIFACTS_TOKEN": "",
+                "REQUIRE_TOKEN": "true",
+            }
+            fail_closed = subprocess.run(
+                ["bash", "-c", script_body],
+                env=base_env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(fail_closed.returncode, 1)
+            self.assertIn(
+                "::error::CUBISM_HOST_ARTIFACTS_TOKEN is required for 21-JAR host table verification.",
+                fail_closed.stdout,
+            )
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertIn("CUBISM_HOST_ARTIFACTS_TOKEN", summary_text)
+            self.assertIn("turboism/cubism-host-artifacts", summary_text)
+            self.assertIn("contents: read", summary_text)
+            self.assertIn(
+                "gh workflow run host-table-jar-verification.yml --repo turboism/Turboism --ref main",
+                summary_text,
+            )
+
+            summary_file.write_text("", encoding="utf-8")
+            optional_skip = subprocess.run(
+                ["bash", "-c", script_body],
+                env={**base_env, "REQUIRE_TOKEN": "false"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(optional_skip.returncode, 0)
+            self.assertIn("available=false", output_file.read_text(encoding="utf-8"))
+            self.assertIn("skipping 21-JAR host table verification", optional_skip.stdout)
+            self.assertEqual(summary_file.read_text(encoding="utf-8"), "")
 
     def test_protected_publisher_correlates_and_verifies_provider(self):
         publisher = (ROOT / ".github/workflows/release-github-only.yml").read_text(encoding="utf-8")

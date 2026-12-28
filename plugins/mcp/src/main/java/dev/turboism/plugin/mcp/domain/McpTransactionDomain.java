@@ -653,8 +653,8 @@ public final class McpTransactionDomain {
                 entry("additionalProperties", false));
     }
 
-    private static Map<String, Object> transactionOutputSchema() {
-        final Map<String, Object> history = immutableMap(
+    static Map<String, Object> historySnapshotOutputSchema() {
+        return immutableMap(
                 entry("type", "object"),
                 entry(
                         "properties",
@@ -667,7 +667,11 @@ public final class McpTransactionDomain {
                                 entry("canRedo", immutableMap(entry("type", "boolean"))))),
                 entry("required", List.of("availability", "generation", "revision", "position", "canUndo", "canRedo")),
                 entry("additionalProperties", false));
-        final Map<String, Object> receipt = immutableMap(
+    }
+
+    static Map<String, Object> receiptOutputSchema() {
+        final Map<String, Object> history = historySnapshotOutputSchema();
+        return immutableMap(
                 entry("type", "object"),
                 entry(
                         "properties",
@@ -679,7 +683,10 @@ public final class McpTransactionDomain {
                                 entry("historyEntryId", immutableMap(entry("type", "string"))))),
                 entry("required", List.of("transactionId", "label", "historyBefore", "historyAfter")),
                 entry("additionalProperties", false));
-        final Map<String, Object> step = immutableMap(
+    }
+
+    static Map<String, Object> executedStepOutputSchema() {
+        return immutableMap(
                 entry("type", "object"),
                 entry(
                         "properties",
@@ -690,6 +697,9 @@ public final class McpTransactionDomain {
                                 entry("diagnosticId", immutableMap(entry("type", "string"))))),
                 entry("required", List.of("id", "tool", "output")),
                 entry("additionalProperties", false));
+    }
+
+    private static Map<String, Object> transactionOutputSchema() {
         return immutableMap(
                 entry("type", "object"),
                 entry(
@@ -711,8 +721,11 @@ public final class McpTransactionDomain {
                                                                 "UNAVAILABLE",
                                                                 "RECOVERY_FAILED",
                                                                 "REJECTED_REQUEST")))),
-                                entry("steps", immutableMap(entry("type", "array"), entry("items", step))),
-                                entry("receipt", receipt),
+                                entry(
+                                        "steps",
+                                        immutableMap(
+                                                entry("type", "array"), entry("items", executedStepOutputSchema()))),
+                                entry("receipt", receiptOutputSchema()),
                                 entry("diagnosticId", immutableMap(entry("type", "string"))))),
                 entry("required", List.of("ok", "outcome", "steps")),
                 entry("additionalProperties", false));
