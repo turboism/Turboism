@@ -225,6 +225,53 @@ class SemanticHistoryContractParityTest {
                     "Add/Remove decoder target missing from HistoryVocabulary: " + targetType);
         }
 
+        final String extensionOwnerAlias = "cubism.editor-model.editable-mesh-extension.owner";
+        final Set<String> extensionDomainTargets = new LinkedHashSet<>();
+        for (final NativeHistoryDomainCatalog.TargetRule rule :
+                NativeHistoryDomainCatalog.instance().targets()) {
+            if (rule.ownerAlias().filter(extensionOwnerAlias::equals).isPresent()) {
+                extensionDomainTargets.add(rule.targetType());
+            }
+        }
+        assertFalse(
+                extensionDomainTargets.isEmpty(),
+                "Expected ACExtension domain targets in NativeHistoryDomainCatalog with ownerAlias "
+                        + extensionOwnerAlias);
+        final Set<String> brushAndExtensionTargets = BrushAndExtensionUndoDecoder.declaredTargetTypes();
+        final NativeHistoryOperationCatalog operationCatalog = NativeHistoryOperationCatalog.instance();
+        for (final String targetType : extensionDomainTargets) {
+            assertTrue(
+                    brushAndExtensionTargets.contains(targetType),
+                    "ACExtension domain target missing from BrushAndExtensionUndoDecoder.declaredTargetTypes(): "
+                            + targetType);
+            final Optional<HistoryVocabulary.TargetEntry> vocabEntry = vocabulary.target(targetType);
+            assertTrue(
+                    vocabEntry.isPresent(), "ACExtension domain target missing from HistoryVocabulary: " + targetType);
+            final Set<HistoryChange.Operation> vocabOps =
+                    vocabEntry.orElseThrow().operations();
+            for (final HistoryChange.Operation changeOp :
+                    List.of(HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE)) {
+                final Optional<CubismOperation> mappedOp = operationCatalog.operationForTarget(targetType, changeOp);
+                assertTrue(
+                        mappedOp.isPresent(),
+                        "ACExtension domain target missing "
+                                + changeOp
+                                + " mapping in editor-history-operations.json: "
+                                + targetType);
+                assertNotEquals(
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        mappedOp.orElseThrow(),
+                        "ACExtension domain target "
+                                + targetType
+                                + " "
+                                + changeOp
+                                + " must not map to EXECUTE_EDITOR_COMMAND");
+                assertTrue(
+                        vocabOps.contains(changeOp),
+                        "HistoryVocabulary target " + targetType + " missing operation " + changeOp);
+            }
+        }
+
         final Set<String> diagnosticCodes = new LinkedHashSet<>();
         diagnosticCodes.addAll(AddOrRemoveDecoder.declaredDiagnosticCodes());
         diagnosticCodes.addAll(BrushAndExtensionUndoDecoder.declaredDiagnosticCodes());
