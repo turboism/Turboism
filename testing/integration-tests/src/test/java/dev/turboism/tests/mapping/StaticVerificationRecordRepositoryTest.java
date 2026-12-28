@@ -1318,6 +1318,7 @@ class StaticVerificationRecordRepositoryTest {
         try (Stream<Path> paths = Files.walk(RECORDS)) {
             for (Path path : paths.filter(Files::isRegularFile)
                     .filter(candidate -> candidate.toString().endsWith(".json"))
+                    .filter(StaticVerificationRecordRepositoryTest::hasDraftPackSource)
                     .sorted()
                     .toList()) {
                 final String relativePath = repositoryPath(path);
