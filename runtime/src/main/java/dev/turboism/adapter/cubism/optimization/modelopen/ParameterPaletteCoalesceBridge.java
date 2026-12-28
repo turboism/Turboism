@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
@@ -230,23 +232,24 @@ public final class ParameterPaletteCoalesceBridge {
             }
             try {
                 if (pending.kind == TargetKind.UPDATE_MANAGER) {
-                    final var method = ReflectAccess.publicMethod(target.getClass(), "updateParameter", boolean.class);
+                    final var method = HostHandleBinder.publicMethod(
+                            target.getClass(), hostSymbol("updateManager.updateParameter"), boolean.class);
                     invokeDirectWithFlags(
                             () -> {
                                 try {
-                                    method.invoke(target, force);
+                                    HostHandleBinder.invokeMethod(method, target, force);
                                 } catch (final IllegalAccessException | InvocationTargetException failure) {
                                     throw new IllegalStateException(failure);
                                 }
                             },
                             force);
                 } else {
-                    final var method = ReflectAccess.publicMethod(
+                    final var method = HostHandleBinder.publicMethod(
                             target.getClass(), OptimizationModelHostNames.TARGET_METHOD_A, boolean.class);
                     invokeDirectWithFlags(
                             () -> {
                                 try {
-                                    method.invoke(target, force);
+                                    HostHandleBinder.invokeMethod(method, target, force);
                                 } catch (final IllegalAccessException | InvocationTargetException failure) {
                                     throw new IllegalStateException(failure);
                                 }

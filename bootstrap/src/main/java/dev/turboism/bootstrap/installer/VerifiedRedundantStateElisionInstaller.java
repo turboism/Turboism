@@ -16,6 +16,7 @@ import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Files;
@@ -88,8 +89,8 @@ public final class VerifiedRedundantStateElisionInstaller implements AutoCloseab
     }
 
     private static List<WeaveTarget> targets(final Path jogl, final WeaveSource source) throws Exception {
-        final Class<?> entry = Class.forName(
-                VerifiedHookInstallerSupport.toBinaryName(RedundantStateElisionTarget.OWNER), false, source.loader());
+        final Class<?> entry = HostClassCache.load(
+                source.loader(), VerifiedHookInstallerSupport.toBinaryName(RedundantStateElisionTarget.OWNER), false);
         VerifiedHookInstallerSupport.attestClassSource(
                 entry, entry.getClassLoader(), jogl, "state elision loader/source mismatch: " + entry.getName());
         final byte[] reference;

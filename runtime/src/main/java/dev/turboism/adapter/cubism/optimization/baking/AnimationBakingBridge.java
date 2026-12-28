@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -866,7 +866,7 @@ public final class AnimationBakingBridge {
 
     private static Object resolveRepaintMethod(final Class<?> cls) {
         try {
-            return ReflectAccess.publicMethod(cls, "repaint");
+            return HostHandleBinder.publicMethod(cls, "repaint");
         } catch (final NoSuchMethodException ignored) {
             return MISSING_REPAINT_METHOD;
         }
@@ -882,7 +882,7 @@ public final class AnimationBakingBridge {
                 BRIDGE_FAILURES.increment();
                 return false;
             }
-            repaint.invoke(component);
+            HostHandleBinder.invokeMethod(repaint, component);
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

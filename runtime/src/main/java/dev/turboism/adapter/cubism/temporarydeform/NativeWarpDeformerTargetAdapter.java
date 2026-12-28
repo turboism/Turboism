@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -250,7 +250,7 @@ final class NativeWarpDeformerTargetAdapter
                     }
                 } else {
                     if (fallbackMove == null) {
-                        fallbackMove = ReflectAccess.publicMethod(
+                        fallbackMove = HostHandleBinder.publicMethod(
                                 ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                     }
                     TemporaryDeformHostBindings.invokeMethod(fallbackMove, ref, targetVec, FULL_WEIGHT);
@@ -346,7 +346,7 @@ final class NativeWarpDeformerTargetAdapter
                         }
                     } else {
                         if (fallbackMove == null) {
-                            fallbackMove = ReflectAccess.publicMethod(
+                            fallbackMove = HostHandleBinder.publicMethod(
                                     ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                         }
                         TemporaryDeformHostBindings.invokeMethod(fallbackMove, ref, canvasVec, FULL_WEIGHT);
@@ -394,7 +394,7 @@ final class NativeWarpDeformerTargetAdapter
                 vec = TemporaryDeformHostBindings.invokeHandle(boundPos, ref);
             } else {
                 if (fallbackPos == null) {
-                    fallbackPos = ReflectAccess.publicMethod(ref.getClass(), HOST_CANVAS_POS_METHOD);
+                    fallbackPos = HostHandleBinder.publicMethod(ref.getClass(), HOST_CANVAS_POS_METHOD);
                 }
                 vec = TemporaryDeformHostBindings.invokeMethod(fallbackPos, ref);
             }
@@ -476,8 +476,8 @@ final class NativeWarpDeformerTargetAdapter
                 throw TemporaryDeformHostBindings.wrapThrowable(failure);
             }
         } else {
-            final Method fallbackGetter =
-                    ReflectAccess.optionalPublicMethod(deformer.getClass(), "getBezierControllerCache", int.class);
+            final Method fallbackGetter = HostHandleBinder.optionalPublicMethod(
+                    deformer.getClass(), hostSymbol("warpDeformer.getBezierControllerCache"), int.class);
             if (fallbackGetter != null) {
                 final Object indexed = TemporaryDeformHostBindings.invokeMethod(fallbackGetter, deformer, editLevel);
                 if (indexed != null) {
@@ -548,8 +548,11 @@ final class NativeWarpDeformerTargetAdapter
                 throw TemporaryDeformHostBindings.wrapThrowable(failure);
             }
         }
-        final Method cacheSetter = ReflectAccess.optionalPublicMethod(
-                deformer.getClass(), "setBezierControllerCache", int.class, created.getClass());
+        final Method cacheSetter = HostHandleBinder.optionalPublicMethod(
+                deformer.getClass(),
+                hostSymbol("cWarpDeformer.setBezierControllerCache"),
+                int.class,
+                created.getClass());
         if (cacheSetter != null) {
             TemporaryDeformHostBindings.invokeMethod(cacheSetter, deformer, editLevel, created);
         }
@@ -614,7 +617,8 @@ final class NativeWarpDeformerTargetAdapter
                     }
                     continue;
                 }
-                final Method getEditLevel = ReflectAccess.optionalPublicMethod(ext.getClass(), "getEditLevel");
+                final Method getEditLevel =
+                        HostHandleBinder.optionalPublicMethod(ext.getClass(), hostSymbol("cEAppCtrl.getEditLevel"));
                 if (getEditLevel == null) {
                     return ext;
                 }
@@ -649,7 +653,8 @@ final class NativeWarpDeformerTargetAdapter
         if (mh != null) {
             return TemporaryDeformHostBindings.invokeHandle(mh, source);
         }
-        final Method getGuid = ReflectAccess.optionalPublicMethod(source.getClass(), "getGuid");
+        final Method getGuid =
+                HostHandleBinder.optionalPublicMethod(source.getClass(), hostSymbol("controllableSource.getGuid"));
         return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
     }
 
@@ -671,7 +676,7 @@ final class NativeWarpDeformerTargetAdapter
         if (guidClass.isEmpty()) {
             return null;
         }
-        final Method editableFormMethod = ReflectAccess.optionalPublicMethod(
+        final Method editableFormMethod = HostHandleBinder.optionalPublicMethod(
                 actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
         return editableFormMethod != null
                 ? TemporaryDeformHostBindings.invokeMethod(editableFormMethod, actionContext, guid, false)
@@ -687,15 +692,16 @@ final class NativeWarpDeformerTargetAdapter
         if (mh != null) {
             return (List<?>) TemporaryDeformHostBindings.invokeHandle(mh, editableForm, model);
         }
-        final Method allPointRefEx =
-                ReflectAccess.optionalPublicMethod(editableForm.getClass(), "getAllPointRefEx", model.getClass());
+        final Method allPointRefEx = HostHandleBinder.optionalPublicMethod(
+                editableForm.getClass(), hostSymbol("artMeshForm.getAllPointRefEx"), model.getClass());
         return allPointRefEx != null
                 ? (List<?>) TemporaryDeformHostBindings.invokeMethod(allPointRefEx, editableForm, model)
                 : null;
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {
-        final Method update = ReflectAccess.optionalPublicMethod(model.getClass(), "update");
+        final Method update =
+                HostHandleBinder.optionalPublicMethod(model.getClass(), hostSymbol("cImageResource.update"));
         if (update != null) {
             TemporaryDeformHostBindings.invokeMethod(update, model);
         }

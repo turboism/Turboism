@@ -7,7 +7,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess.CreatedSource;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess.RenameTarget;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.selector.EditorObjectHierarchyEditSelectorContract;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
@@ -865,8 +865,11 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
                 if (updateManager == null) {
                     return;
                 }
-                ReflectAccess.publicMethod(updateManager.getClass(), EXPAND_PARTS_PALETTE_METHOD, List.class)
-                        .invoke(updateManager, guids);
+                HostHandleBinder.invokeMethod(
+                        HostHandleBinder.publicMethod(
+                                updateManager.getClass(), EXPAND_PARTS_PALETTE_METHOD, List.class),
+                        updateManager,
+                        guids);
             } catch (final ReflectiveOperationException | RuntimeException ignored) {
                 // Best-effort UI expansion; never fail a completed hierarchy mutation.
             }
