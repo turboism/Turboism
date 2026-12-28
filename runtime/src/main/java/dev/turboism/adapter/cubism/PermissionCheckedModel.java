@@ -5,6 +5,7 @@ import dev.turboism.psd.PsdReplaceHost;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
@@ -91,7 +92,14 @@ final class PermissionCheckedModel implements CubismModel {
     public dev.turboism.sdk.cubism.model.CubismMocExport exportMoc(
             final dev.turboism.sdk.cubism.model.CubismMocExportSettings settings) {
         facade.requireModelRead("model.exportMoc");
-        return delegate.exportMoc(settings);
+        final dev.turboism.sdk.cubism.id.ModelId id = delegate.id();
+        return facade.runProgrammaticExport(
+                ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                id == null ? null : id.value(),
+                Optional.empty(),
+                "model.exportMoc",
+                () -> delegate.exportMoc(settings),
+                Objects::nonNull);
     }
 
     @Override

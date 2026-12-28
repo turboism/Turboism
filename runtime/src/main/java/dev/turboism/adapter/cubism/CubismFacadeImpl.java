@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession;
@@ -23,6 +24,7 @@ import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
@@ -422,7 +424,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
                 requireModelRead(PHYSICS_JSON_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportPhysicsJson(includeFps);
-                return live.exportPhysicsJson(includeFps);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.PHYSICS_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        PHYSICS_JSON_EXPORT,
+                        () -> live.exportPhysicsJson(includeFps),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -710,7 +718,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                     final String expressionName, final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
                 if (!source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
-                return live.saveExpressionTo(expressionName, targetFile);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_SAVE,
+                        () -> live.saveExpressionTo(expressionName, targetFile),
+                        Objects::nonNull);
             }
 
             @Override
@@ -725,7 +739,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.saveExpressionTo(expressionName, resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_SAVE,
+                        () -> live.saveExpressionTo(expressionName, resolvedTarget),
+                        Objects::nonNull);
             }
 
             @Override
@@ -753,7 +773,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public PoseSnapshot savePoseTo(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
                 if (!source.isHostPresent()) return unavailable.savePoseTo(targetFile);
-                return live.savePoseTo(targetFile);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.POSE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_POSE_SAVE,
+                        () -> live.savePoseTo(targetFile),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -763,7 +789,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.savePoseTo(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return live.savePoseTo(resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.POSE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_POSE_SAVE,
+                        () -> live.savePoseTo(resolvedTarget),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -892,14 +924,26 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public MotionSyncJsonExportResult exportMotionSyncJson() {
                 requireModelRead(MOTION_SYNC_IO_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportMotionSyncJson();
-                return live.exportMotionSyncJson();
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        Optional.empty(),
+                        MOTION_SYNC_IO_EXPORT,
+                        live::exportMotionSyncJson,
+                        result -> result != null && result.available());
             }
 
             @Override
             public MotionSyncJsonExportResult exportMotionSyncJson(final java.nio.file.Path outputPath) {
                 requireModelRead(MOTION_SYNC_IO_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportMotionSyncJson(outputPath);
-                return live.exportMotionSyncJson(outputPath);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(outputPath),
+                        MOTION_SYNC_IO_EXPORT,
+                        () -> live.exportMotionSyncJson(outputPath),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -910,7 +954,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(outputFile, "outputFile");
                 if (!source.isHostPresent()) return unavailable.exportMotionSyncJson(outputFile);
                 final java.nio.file.Path resolvedTarget = resolveMotionSyncWriteTarget(outputFile);
-                return live.exportMotionSyncJson(resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.MOTION_SYNC_SETTINGS,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        MOTION_SYNC_IO_EXPORT,
+                        () -> live.exportMotionSyncJson(resolvedTarget),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -1659,7 +1709,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
             public ProjectStateSnapshot saveProjectAs(final java.nio.file.Path targetFile) {
                 requireOwWrite(OW_PROJECT_WRITE);
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return live.saveProjectAs(targetFile);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        "owProject.saveProjectAs",
+                        () -> live.saveProjectAs(targetFile),
+                        result -> result != null && result.projectLoaded());
             }
 
             @Override
@@ -1669,7 +1725,13 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveOwWriteTarget(targetFile);
-                return live.saveProjectAs(resolvedTarget);
+                return runProgrammaticExport(
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        "owProject.saveProjectAs",
+                        () -> live.saveProjectAs(resolvedTarget),
+                        result -> result != null && result.projectLoaded());
             }
 
             @Override
@@ -2856,6 +2918,81 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                         optionalSubjectId(subjectId),
                         invocation,
                         result -> true);
+    }
+
+    <T> T runProgrammaticExport(
+            final ExportLifecycleEvent.Kind kind,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId,
+            final Supplier<T> action,
+            final Predicate<T> successPredicate) {
+        final ExportLifecycleCoordinator exportLifecycle =
+                editorObjectLifecycle == null ? null : editorObjectLifecycle.exportLifecycle();
+        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final ExportLifecycleEvent.Descriptor descriptor =
+                buildProgrammaticExportDescriptor(kind, explicitModelId, targetName, commandId);
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
+        if (invocation.isCancelled()) {
+            final String reason = invocation.cancellationReason().orElse("cancelled");
+            throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
+        }
+        final T result;
+        try {
+            result = exportLifecycle.runWithinActiveScope(action);
+        } catch (RuntimeException | Error failure) {
+            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
+            throw failure;
+        }
+        final boolean succeeded = successPredicate.test(result);
+        exportLifecycle.complete(invocation, succeeded, succeeded ? Optional.empty() : Optional.of("UNAVAILABLE"));
+        return result;
+    }
+
+    private ExportLifecycleEvent.Descriptor buildProgrammaticExportDescriptor(
+            final ExportLifecycleEvent.Kind kind,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId) {
+        Optional<String> documentId = Optional.empty();
+        Optional<String> modelId = ExportLifecycleCoordinator.optionalText(explicitModelId);
+        if (source != null && source.isHostPresent()) {
+            try {
+                final Optional<HostSnapshotSource.HostDocument> activeDoc = source.activeDocument();
+                if (activeDoc.isPresent()) {
+                    documentId = ExportLifecycleCoordinator.optionalText(
+                            activeDoc.get().documentId());
+                    if (modelId.isEmpty() && activeDoc.get().model().isPresent()) {
+                        modelId = ExportLifecycleCoordinator.optionalText(
+                                activeDoc.get().model().get().modelId());
+                    }
+                }
+                if (modelId.isEmpty()) {
+                    modelId = source.activeModel()
+                            .map(HostSnapshotSource.HostModel::modelId)
+                            .flatMap(ExportLifecycleCoordinator::optionalText);
+                }
+            } catch (RuntimeException ignored) {
+                // Best-effort identity enrichment; never abort export when snapshot read fails.
+            }
+        }
+        final Optional<String> sanitizedTarget = targetName == null
+                ? Optional.empty()
+                : targetName.flatMap(ExportLifecycleCoordinator::sanitizeTargetName);
+        return new ExportLifecycleEvent.Descriptor(
+                kind,
+                ExportLifecycleEvent.Origin.SDK_PROGRAMMATIC_EXPORT,
+                documentId,
+                modelId,
+                sanitizedTarget,
+                ExportLifecycleCoordinator.optionalText(commandId));
+    }
+
+    private static String exportFailureSummary(final Throwable failure) {
+        final String simpleName = failure == null ? "" : failure.getClass().getSimpleName();
+        return simpleName.isBlank() ? "FAILED" : simpleName;
     }
 
     private static Optional<String> optionalSubjectId(final String subjectId) {
