@@ -265,8 +265,8 @@ final class NativeRotationDeformerTargetAdapter
             return new Point2(x, y);
         }
         final Class<?> formClass = form.getClass();
-        final Method getOriginX = ReflectAccess.optionalPublicMethod(formClass, "getOriginX");
-        final Method getOriginY = ReflectAccess.optionalPublicMethod(formClass, "getOriginY");
+        final Method getOriginX = ReflectAccess.optionalPublicMethod(formClass, hostSymbol("rotationDeformerForm.getOriginX"));
+        final Method getOriginY = ReflectAccess.optionalPublicMethod(formClass, hostSymbol("rotationDeformerForm.getOriginY"));
         if (getOriginX != null && getOriginY != null) {
             final float x = ((Number) TemporaryDeformHostBindings.invokeMethod(getOriginX, form)).floatValue();
             final float y = ((Number) TemporaryDeformHostBindings.invokeMethod(getOriginY, form)).floatValue();
@@ -283,8 +283,8 @@ final class NativeRotationDeformerTargetAdapter
             return;
         }
         final Class<?> formClass = form.getClass();
-        final Method setOriginX = ReflectAccess.optionalPublicMethod(formClass, "setOriginX", float.class);
-        final Method setOriginY = ReflectAccess.optionalPublicMethod(formClass, "setOriginY", float.class);
+        final Method setOriginX = ReflectAccess.optionalPublicMethod(formClass, hostSymbol("rotationDeformerForm.setOriginX"), float.class);
+        final Method setOriginY = ReflectAccess.optionalPublicMethod(formClass, hostSymbol("rotationDeformerForm.setOriginY"), float.class);
         if (setOriginX != null && setOriginY != null) {
             TemporaryDeformHostBindings.invokeMethod(setOriginX, form, x);
             TemporaryDeformHostBindings.invokeMethod(setOriginY, form, y);

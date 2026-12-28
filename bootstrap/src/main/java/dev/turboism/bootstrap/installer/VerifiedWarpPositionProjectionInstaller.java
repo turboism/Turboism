@@ -214,13 +214,13 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
         final Class<?> refs = HostClassCache.load(source.loader(), VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.REFS_OWNER), false);
         final Class<?> helper = HostClassCache.load(source.loader(), VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.HELPER_OWNER), false);
         final Method[] methods = new Method[] {
-            ReflectAccess.publicMethod(form, "getPositions"),
-            ReflectAccess.publicMethod(form, "getSource"),
-            ReflectAccess.publicMethod(form, "get_source$cubism"),
-            ReflectAccess.publicMethod(form, "getAllPointRef"),
-            ReflectAccess.publicMethod(refs, "getPos"),
-            ReflectAccess.publicMethod(vector, "setX", float.class),
-            ReflectAccess.publicMethod(vector, "setY", float.class),
+            ReflectAccess.publicMethod(form, hostSymbol("warpDeformerForm.getPositions")),
+            ReflectAccess.publicMethod(form, hostSymbol("warpDeformerForm.getSource")),
+            ReflectAccess.publicMethod(form, hostSymbol("form.getSourceCubism")),
+            ReflectAccess.publicMethod(form, hostSymbol("warpDeformerForm.getAllPointRef")),
+            ReflectAccess.publicMethod(refs, hostSymbol("pointRef.getPos")),
+            ReflectAccess.publicMethod(vector, hostSymbol("gVector2.setX"), float.class),
+            ReflectAccess.publicMethod(vector, hostSymbol("gVector2.setY"), float.class),
             ReflectAccess.publicMethod(
                     helper,
                     HOST_HELPER_OVERLOAD_METHOD,
@@ -266,7 +266,7 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
         }
         verifyMethod(source, vector, "<init>", "(FF)V", observed);
         verifyMethod(source, vector, "<init>", "()V", observed);
-        final Class<?> origin = ReflectAccess.publicMethod(form, "getSource").getReturnType();
+        final Class<?> origin = ReflectAccess.publicMethod(form, hostSymbol("warpDeformerForm.getSource")).getReturnType();
         verifyMethod(
                 source,
                 refs,

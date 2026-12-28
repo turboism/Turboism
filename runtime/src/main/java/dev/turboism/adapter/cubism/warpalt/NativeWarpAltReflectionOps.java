@@ -591,8 +591,8 @@ final class NativeWarpAltReflectionOps {
             final Method deltaGetter = ReflectAccess.publicMethod(eventType, methodName);
             final Class<?> deltaType = deltaGetter.getReturnType();
             if (deltaType.isPrimitive()
-                    || ReflectAccess.publicMethod(deltaType, "getX").getReturnType() != float.class
-                    || ReflectAccess.publicMethod(deltaType, "getY").getReturnType() != float.class) {
+                    || ReflectAccess.publicMethod(deltaType, hostSymbol("gVector2.getX")).getReturnType() != float.class
+                    || ReflectAccess.publicMethod(deltaType, hostSymbol("gVector2.getY")).getReturnType() != float.class) {
                 return GreenDeltaOps.INVALID_TYPE;
             }
             ReflectAccess.open(deltaGetter);

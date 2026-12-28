@@ -538,7 +538,7 @@ final class NativeTemporaryDeformHandlerAdapter {
         final Method fallbackCreateUndo = boundCreateUndo == null
                 ? ReflectAccess.publicMethod(
                         paramHandlerClass,
-                        "createUndo_forKeyformEdit$default",
+                        hostSymbol("paramControllableHandler.createUndoForKeyformEditDefault"),
                         paramHandlerClass,
                         String.class,
                         int.class,
@@ -711,7 +711,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             final Method fallbackAdd = boundAdd == null
                     ? ReflectAccess.publicMethod(
                             entitiesClass,
-                            "add$default",
+                            hostSymbol("entities.addDefault"),
                             entitiesClass,
                             entityClass,
                             int.class,
@@ -946,7 +946,7 @@ final class NativeTemporaryDeformHandlerAdapter {
         } else {
             final Method premultiply = ReflectAccess.publicMethod(
                     colorClass,
-                    "toPremultiplied$default",
+                    hostSymbol("color.toPremultipliedDefault"),
                     colorClass,
                     float.class,
                     float.class,
@@ -1032,7 +1032,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             }
         }
         final Method threeArg =
-                ReflectAccess.optionalPublicMethod(materialClass, "setColor", String.class, colorClass, Integer.class);
+                ReflectAccess.optionalPublicMethod(materialClass, hostSymbol("gMaterial.setColor"), String.class, colorClass, Integer.class);
         if (threeArg != null) {
             TemporaryDeformHostBindings.invokeMethod(threeArg, material, uniformName, color, null);
             return;
@@ -1066,7 +1066,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             }
         }
         final Method threeArg =
-                ReflectAccess.optionalPublicMethod(materialClass, "setVector4", String.class, vec4Class, Integer.class);
+                ReflectAccess.optionalPublicMethod(materialClass, hostSymbol("gMaterial.setVector4"), String.class, vec4Class, Integer.class);
         if (threeArg != null) {
             TemporaryDeformHostBindings.invokeMethod(threeArg, material, uniformName, vector4, null);
             return;

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.performance;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostSlotRegistry;
@@ -97,8 +99,8 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
         clippingType = HostClassCache.load(loader, ClipMaskProbeTargets.MASK_SET_OWNER.replace('/', '.'), false);
         clippingMasks = ReflectAccess.publicMethod(clippingType, "getClippingMasks");
         final Class<?> texture = HostClassCache.load(loader, ClipMaskProbeTargets.BIND_OWNER.replace('/', '.'), false);
-        textureWidth = ReflectAccess.publicMethod(texture, "getWidth");
-        textureHeight = ReflectAccess.publicMethod(texture, "getHeight");
+        textureWidth = ReflectAccess.publicMethod(texture, hostSymbol("gTexture.getWidth"));
+        textureHeight = ReflectAccess.publicMethod(texture, hostSymbol("gTexture.getHeight"));
     }
 
     /**

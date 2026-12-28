@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -231,19 +233,19 @@ final class NativeWarpPointGesture {
             pointCtor = lookup.unreflectConstructor(cPointCtor)
                     .asType(MethodType.methodType(Object.class, int.class, int.class));
 
-            Method camMethod = ReflectAccess.publicMethod(viewType, "getCameraManager");
+            Method camMethod = ReflectAccess.publicMethod(viewType, hostSymbol("viewContext.getCameraManager"));
             ReflectAccess.open(camMethod);
             Class<?> cameraType = camMethod.getReturnType();
             getCameraManager = lookup.unreflect(camMethod).asType(MethodType.methodType(Object.class, Object.class));
 
-            Method toDocMethod = ReflectAccess.publicMethod(cameraType, "componentToDocument", componentPoint);
+            Method toDocMethod = ReflectAccess.publicMethod(cameraType, hostSymbol("cameraManager.componentToDocument"), componentPoint);
             ReflectAccess.open(toDocMethod);
             Class<?> vecType = toDocMethod.getReturnType();
             componentToDocument = lookup.unreflect(toDocMethod)
                     .asType(MethodType.methodType(Object.class, Object.class, Object.class));
 
-            Method xMethod = ReflectAccess.publicMethod(vecType, "getX");
-            Method yMethod = ReflectAccess.publicMethod(vecType, "getY");
+            Method xMethod = ReflectAccess.publicMethod(vecType, hostSymbol("gVector2.getX"));
+            Method yMethod = ReflectAccess.publicMethod(vecType, hostSymbol("gVector2.getY"));
             ReflectAccess.open(xMethod);
             ReflectAccess.open(yMethod);
             vecX = lookup.unreflect(xMethod).asType(MethodType.methodType(float.class, Object.class));

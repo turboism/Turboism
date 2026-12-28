@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
@@ -988,7 +990,7 @@ public final class FastPngExporter {
                     ReflectAccess.publicMethod(this.getSetting.getReturnType(), EXTEND_EDGE_METHOD);
 
             final Class<?> resClass = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
-            this.resGetImage = ReflectAccess.publicMethod(resClass, "getImage");
+            this.resGetImage = ReflectAccess.publicMethod(resClass, hostSymbol("imageResource.getImage"));
             final Class<?> wiClass = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
             this.wiGetBufferedImage = ReflectAccess.publicMethod(wiClass, PAGE_IMAGE_METHOD);
         }

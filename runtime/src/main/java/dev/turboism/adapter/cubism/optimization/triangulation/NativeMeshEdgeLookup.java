@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -26,14 +28,14 @@ public final class NativeMeshEdgeLookup {
             Class<?> list = HostClassCache.load(loader, LIST, false), edge = HostClassCache.load(loader, EDGE, false);
             if (!MESH.equals(type.getName()) || list.getClassLoader() != loader || edge.getClassLoader() != loader)
                 throw new IllegalArgumentException("native loader identity");
-            Field edges = ReflectAccess.declaredField(type, "_edges"),
-                    indices = ReflectAccess.declaredField(type, "cached_indices");
+            Field edges = ReflectAccess.declaredField(type, hostSymbol("editableMesh.edgesField")),
+                    indices = ReflectAccess.declaredField(type, hostSymbol("editableMesh.cachedIndicesField"));
             if (edges.getType() != list || indices.getType() != int[].class)
                 throw new IllegalArgumentException("native field identity");
             ReflectAccess.open(edges);
             ReflectAccess.open(indices);
-            Method first = ReflectAccess.declaredMethod(edge, "getIndex1"),
-                    second = ReflectAccess.declaredMethod(edge, "getIndex2");
+            Method first = ReflectAccess.declaredMethod(edge, hostSymbol("meshEdge.getIndex1")),
+                    second = ReflectAccess.declaredMethod(edge, hostSymbol("meshEdge.getIndex2"));
             if (first.getReturnType() != int.class || second.getReturnType() != int.class)
                 throw new IllegalArgumentException("native endpoint identity");
             return new Access(list, edge, edges, indices, first, second);

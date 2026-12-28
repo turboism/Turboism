@@ -148,9 +148,9 @@ public final class MirrorAxisImage {
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class));
             reinitTexture = unreflect(lookup, textureClass, "reinitTexture").asType(VOID_OBJECT_TYPE);
             minFilterLinear =
-                    ReflectAccess.publicField(minFilterClass, "LINEAR").get(null);
+                    ReflectAccess.publicField(minFilterClass, hostSymbol("minFilter.linear")).get(null);
             magFilterLinear =
-                    ReflectAccess.publicField(magFilterClass, "LINEAR").get(null);
+                    ReflectAccess.publicField(magFilterClass, hostSymbol("magFilter.linear")).get(null);
 
             Class<?> rectClass = HostClassCache.load(loader, "com.live2d.graphics3d.type.GRectF", false);
             Constructor<?> rectC =

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.partstree;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -156,7 +158,7 @@ final class PartsTreeCustomObjectAdapter {
         this.treeNodeBaseClass = binder.loadClass("treeNodeBase");
         final Class<?> textFieldClass = binder.loadClass("textField");
 
-        appCtrlInstance = HostHandles.unreflect(ReflectAccess.publicMethod(appCtrlClass, "access$get_instance$cp"))
+        appCtrlInstance = HostHandles.unreflect(ReflectAccess.publicMethod(appCtrlClass, hostSymbol("appCtrl.accessGetInstanceCp")))
                 .asType(MethodType.methodType(Object.class));
         appCtrlGetCompletePack =
                 binder.virtual("appCtrlGetCompletePack", MethodType.methodType(Object.class, Object.class));
@@ -166,14 +168,14 @@ final class PartsTreeCustomObjectAdapter {
         panelGetTreeTable = unreflectByReturn(panelClass, treeTableClass);
         panelGetSearchField = unreflectOptionalByReturn(panelClass, textFieldClass);
         searchFieldGetText = binder.virtual("searchFieldGetText", MethodType.methodType(String.class, Object.class));
-        modelSourceGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, "getGuid"))
+        modelSourceGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, hostSymbol("modelSource.getGuid")))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        modelSourceGetRootPart = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, "getRootPart"))
+        modelSourceGetRootPart = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, hostSymbol("modelSource.getRootPart")))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        controllableGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(controllableSourceClass, "getGuid"))
+        controllableGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(controllableSourceClass, hostSymbol("controllableSource.getGuid")))
                 .asType(MethodType.methodType(Object.class, Object.class));
         guidGetUuidString = binder.virtual("guidGetUuidString", MethodType.methodType(String.class, Object.class));
-        partGetId = HostHandles.unreflect(ReflectAccess.publicMethod(partSourceClass, "getId"))
+        partGetId = HostHandles.unreflect(ReflectAccess.publicMethod(partSourceClass, hostSymbol("controllableSource.getId")))
                 .asType(MethodType.methodType(Object.class, Object.class));
         partIdGetString = binder.virtual("partIdGetString", MethodType.methodType(String.class, Object.class));
         packUpdatePartPalette =

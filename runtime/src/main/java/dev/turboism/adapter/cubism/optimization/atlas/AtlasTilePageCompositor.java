@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -955,24 +957,24 @@ public final class AtlasTilePageCompositor {
                 final Constructor<?> wiCtor =
                         ReflectAccess.publicConstructor(writableClass, int.class, int.class, colorTypeClass);
 
-                final Method getModelImagesM = ReflectAccess.publicMethod(atlasClass, "getModelImages");
-                final Method getModelSourceM = ReflectAccess.publicMethod(atlasClass, "getModelSource");
+                final Method getModelImagesM = ReflectAccess.publicMethod(atlasClass, hostSymbol("textureAtlas.getModelImages"));
+                final Method getModelSourceM = ReflectAccess.publicMethod(atlasClass, hostSymbol("textureAtlas.getModelSource"));
                 final Class<?> modelSourceClass = getModelSourceM.getReturnType();
-                final Method getTexMgrM = ReflectAccess.publicMethod(modelSourceClass, "getTextureManager");
+                final Method getTexMgrM = ReflectAccess.publicMethod(modelSourceClass, hostSymbol("modelSource.getTextureManager"));
                 final Class<?> texMgrClass = getTexMgrM.getReturnType();
 
                 final Class<?> entryClass = HostClassCache.load(loader, atlasClass.getName() + "$ModelImageEntry", false);
-                final Method getEntryGuidM = ReflectAccess.publicMethod(entryClass, "getModelImageGuid");
+                final Method getEntryGuidM = ReflectAccess.publicMethod(entryClass, hostSymbol("modelImageEntry.getModelImageGuid"));
                 final Method calcTransformM =
-                        ReflectAccess.publicMethod(entryClass, "calcModelImageLocalToAtlasTransform");
+                        ReflectAccess.publicMethod(entryClass, hostSymbol("modelImageEntry.calcModelImageLocalToAtlasTransform"));
                 final Method getModelImageM =
-                        ReflectAccess.publicMethod(texMgrClass, "getModelImage", getEntryGuidM.getReturnType());
+                        ReflectAccess.publicMethod(texMgrClass, hostSymbol("textureManager.getModelImage"), getEntryGuidM.getReturnType());
                 final Class<?> modelImageClass = getModelImageM.getReturnType();
-                final Method getFilteredM = ReflectAccess.publicMethod(modelImageClass, "getFilteredImage");
+                final Method getFilteredM = ReflectAccess.publicMethod(modelImageClass, hostSymbol("modelImage.getFilteredImage"));
                 final Class<?> imgResClass = getFilteredM.getReturnType();
-                final Method getResImgM = ReflectAccess.publicMethod(imgResClass, "getImage");
-                final Method getJBufM = ReflectAccess.publicMethod(writableClass, "getJBufferedImage");
-                final Method getGraphicsM = ReflectAccess.publicMethod(writableClass, "getGraphics");
+                final Method getResImgM = ReflectAccess.publicMethod(imgResClass, hostSymbol("imageResource.getImage"));
+                final Method getJBufM = ReflectAccess.publicMethod(writableClass, hostSymbol("writableImage.getJBufferedImage"));
+                final Method getGraphicsM = ReflectAccess.publicMethod(writableClass, hostSymbol("writableImage.getGraphics"));
                 final Class<?> uiGClass = getGraphicsM.getReturnType();
                 final Class<?> cImageClass = writableClass.getSuperclass();
 
@@ -1072,12 +1074,12 @@ public final class AtlasTilePageCompositor {
                 final MethodType objIntToVoid = MethodType.methodType(void.class, Object.class, int.class);
 
                 return new AtlasHostHandles(
-                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, "getWidth"))
+                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, hostSymbol("textureAtlas.getWidth")))
                                 .asType(objToInt),
-                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, "getHeight"))
+                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, hostSymbol("textureAtlas.getHeight")))
                                 .asType(objToInt),
                         lookup.unreflect(getModelImagesM).asType(objToObj),
-                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, "getName"))
+                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, hostSymbol("textureAtlas.getName")))
                                 .asType(objToStr),
                         lookup.unreflect(getModelSourceM).asType(objToObj),
                         lookup.unreflect(getTexMgrM).asType(objToObj),
@@ -1085,14 +1087,14 @@ public final class AtlasTilePageCompositor {
                         lookup.unreflect(getEntryGuidM).asType(objToObj),
                         lookup.unreflect(calcTransformM).asType(objToObj),
                         lookup.unreflect(getFilteredM).asType(objToObj),
-                        lookup.unreflect(ReflectAccess.publicMethod(modelImageClass, "getName"))
+                        lookup.unreflect(ReflectAccess.publicMethod(modelImageClass, hostSymbol("modelImage.getName")))
                                 .asType(objToStr),
                         lookup.unreflect(getResImgM).asType(objToObj),
                         lookup.unreflect(getJBufM).asType(MethodType.methodType(BufferedImage.class, Object.class)),
                         lookup.unreflectConstructor(wiCtor)
                                 .asType(MethodType.methodType(Object.class, int.class, int.class, Object.class)),
                         argbType,
-                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, "fill", int.class))
+                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, hostSymbol("writableImage.fill"), int.class))
                                 .asType(objIntToVoid),
                         lookup.unreflect(getGraphicsM).asType(objToObj),
                         lookup.unreflect(ReflectAccess.publicMethod(uiGClass, OptimizationAtlasHostNames.UI_G_METHOD_A))
@@ -1114,7 +1116,7 @@ public final class AtlasTilePageCompositor {
                                         void.class, Object.class, Object.class, int.class, int.class)),
                         lookup.unreflect(ReflectAccess.publicMethod(uiGClass, OptimizationAtlasHostNames.UI_G_METHOD_D))
                                 .asType(objToVoid),
-                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, "flush"))
+                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, hostSymbol("writableImage.flush")))
                                 .asType(objToVoid),
                         lookup.unreflect(unwrapM).bindTo(progressCompanion).asType(objToObj),
                         lookup.unreflect(ReflectAccess.publicMethod(

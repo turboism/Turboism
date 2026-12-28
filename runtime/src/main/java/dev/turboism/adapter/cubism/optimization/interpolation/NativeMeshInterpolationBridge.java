@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -408,12 +410,12 @@ public final class NativeMeshInterpolationBridge {
                     blendable);
             MethodHandle morphSources = MethodHandles.publicLookup()
                     .unreflect(ReflectAccess.publicMethod(
-                            ReflectAccess.publicMethod(meshForm.type, "getSource")
+                            ReflectAccess.publicMethod(meshForm.type, hostSymbol("warpDeformerForm.getSource"))
                                     .getReturnType(),
                             "getKeyformMorphTargets"))
                     .asType(MethodType.methodType(List.class, Object.class));
             MethodHandle morphExtended = MethodHandles.publicLookup()
-                    .unreflect(ReflectAccess.publicMethod(extension, "getMorphTargetExtendedKeyforms"))
+                    .unreflect(ReflectAccess.publicMethod(extension, hostSymbol("extendedInterpolation.getMorphTargetExtendedKeyforms")))
                     .asType(MethodType.methodType(List.class, Object.class));
             keyClass = host(EXTENSION + OptimizationDeformHostNames.KEY_CLASS, loader, artifact);
             Class<?> typeClass = host(
@@ -425,8 +427,8 @@ public final class NativeMeshInterpolationBridge {
             Class<?> constants = host(OptimizationDeformHostNames.CONSTANTS, loader, artifact);
             MethodHandle radians = MethodHandles.publicLookup()
                     .findStaticGetter(constants, OptimizationDeformHostNames.RADIANS, double.class);
-            ellipse = ReflectAccess.publicField(typeClass, "ELLIPSE").get(null);
-            sns = ReflectAccess.publicField(typeClass, "SNS_CURVE").get(null);
+            ellipse = ReflectAccess.publicField(typeClass, hostSymbol("extendedInterpolationType.ellipse")).get(null);
+            sns = ReflectAccess.publicField(typeClass, hostSymbol("extendedInterpolationType.snsCurve")).get(null);
             MethodHandle inserted = method(
                     keyClass, OptimizationDeformHostNames.INSERTED, boolean.class, new Class<?>[0], Object.class);
             MethodHandle value = method(
@@ -564,7 +566,7 @@ public final class NativeMeshInterpolationBridge {
             try {
                 // The lambda retains the exact official per-point setter; only dispatch changes.
                 var lookup = MethodHandles.lookup();
-                var implementation = lookup.unreflect(ReflectAccess.publicMethod(form, "setUpdated"));
+                var implementation = lookup.unreflect(ReflectAccess.publicMethod(form, hostSymbol("form.setUpdated")));
                 var site = LambdaMetafactory.metafactory(
                         lookup,
                         "accept",
@@ -588,7 +590,7 @@ public final class NativeMeshInterpolationBridge {
             try {
                 var lookup = MethodHandles.lookup();
                 var implementation =
-                        lookup.unreflect(ReflectAccess.publicMethod(vectorClass, "set", float.class, float.class));
+                        lookup.unreflect(ReflectAccess.publicMethod(vectorClass, hostSymbol("gVector2.set"), float.class, float.class));
                 var site = LambdaMetafactory.metafactory(
                         lookup,
                         "set",

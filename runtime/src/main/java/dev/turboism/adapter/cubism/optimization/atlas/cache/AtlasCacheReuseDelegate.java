@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
@@ -1212,9 +1214,9 @@ public final class AtlasCacheReuseDelegate {
                             .asType(MethodType.methodType(int.class, Object.class)),
                     lookup.unreflectGetter(field(atlas, "modelImages"))
                             .asType(MethodType.methodType(Object.class, Object.class)),
-                    lookup.unreflect(ReflectAccess.publicMethod(atlas, "setCachedAtlasImage", side.resourceClass))
+                    lookup.unreflect(ReflectAccess.publicMethod(atlas, hostSymbol("textureAtlas.setCachedAtlasImage"), side.resourceClass))
                             .asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                    lookup.unreflect(ReflectAccess.publicMethod(atlas, "setDirty_cachedAtlasImage", boolean.class))
+                    lookup.unreflect(ReflectAccess.publicMethod(atlas, hostSymbol("textureAtlas.setDirtyCachedAtlasImage"), boolean.class))
                             .asType(MethodType.methodType(void.class, Object.class, boolean.class)),
                     side);
         } catch (ReflectiveOperationException missing) {
@@ -1239,7 +1241,7 @@ public final class AtlasCacheReuseDelegate {
             final Class<?> resource = HostClassCache.load(loader, "com.live2d.graphics.CImageResource", false);
             final Class<?> writable = HostClassCache.load(loader, "com.live2d.graphics.CWritableImage", false);
             final Class<?> colorType = HostClassCache.load(loader, OptimizationAtlasHostNames.COLOR_TYPE, false);
-            final Field defaultColorTypeField = ReflectAccess.declaredField(resource, "DEFAULT_COLOR_TYPE");
+            final Field defaultColorTypeField = ReflectAccess.declaredField(resource, hostSymbol("imageResource.defaultColorType"));
             ReflectAccess.open(defaultColorTypeField);
             final MethodHandle defaultColorTypeGetter =
                     lookup.unreflectGetter(defaultColorTypeField).asType(MethodType.methodType(Object.class));
@@ -1251,25 +1253,25 @@ public final class AtlasCacheReuseDelegate {
                 throw new IllegalStateException("atlas cache-reuse default color type unreadable", failure);
             }
             return new SideHandles(
-                    lookup.unreflect(ReflectAccess.publicMethod(entry, "getModelImageGuid"))
+                    lookup.unreflect(ReflectAccess.publicMethod(entry, hostSymbol("modelImageEntry.getModelImageGuid")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(guid, "getUuidString"))
+                    lookup.unreflect(ReflectAccess.publicMethod(guid, hostSymbol("guid.getUuidString")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(entry, "calcModelImageLocalToAtlasTransform"))
+                    lookup.unreflect(ReflectAccess.publicMethod(entry, hostSymbol("modelImageEntry.calcModelImageLocalToAtlasTransform")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(affine, "getMatrix"))
+                    lookup.unreflect(ReflectAccess.publicMethod(affine, hostSymbol("affine.getMatrix")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(entry, "getModelImage"))
+                    lookup.unreflect(ReflectAccess.publicMethod(entry, hostSymbol("modelImageEntry.getModelImage")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(modelImage, "getModelImageVersion"))
+                    lookup.unreflect(ReflectAccess.publicMethod(modelImage, hostSymbol("modelImage.getModelImageVersion")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(modelImage, "getFilteredImage"))
+                    lookup.unreflect(ReflectAccess.publicMethod(modelImage, hostSymbol("modelImage.getFilteredImage")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(resource, "getImage"))
+                    lookup.unreflect(ReflectAccess.publicMethod(resource, hostSymbol("imageResource.getImage")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(writable, "getJBufferedImage"))
+                    lookup.unreflect(ReflectAccess.publicMethod(writable, hostSymbol("writableImage.getJBufferedImage")))
                             .asType(unaryObject),
-                    lookup.unreflect(ReflectAccess.publicMethod(writable, "copyAs", colorType, boolean.class))
+                    lookup.unreflect(ReflectAccess.publicMethod(writable, hostSymbol("writableImage.copyAs"), colorType, boolean.class))
                             .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
                     lookup.unreflectConstructor(
                                     ReflectAccess.publicConstructor(resource, writable, colorType, boolean.class))

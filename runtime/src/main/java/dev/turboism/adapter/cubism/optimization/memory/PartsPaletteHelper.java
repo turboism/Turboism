@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
@@ -334,7 +336,7 @@ final class PartsPaletteHelper {
         modelGetDrawable = boundGetDrawable != null
                 ? boundGetDrawable
                 : HostHandles.virtual(
-                        ReflectAccess.publicMethod(cModelClass, "getDrawable", artGuidMethod.getReturnType()),
+                        ReflectAccess.publicMethod(cModelClass, hostSymbol("cModel.getDrawable"), artGuidMethod.getReturnType()),
                         MethodType.methodType(Object.class, Object.class, Object.class));
         drawableIsClipper = binder.virtual("drawableIsClipper", MethodType.methodType(boolean.class, Object.class));
         final Method drawableDrawOrderMethod =

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
@@ -1619,57 +1621,57 @@ public final class StreamingXmlDeserializeBridge {
 
                 final MethodHandle parsePi = unreflectMethod(
                         ReflectAccess.publicMethod(
-                                xmlReaderClass, "parse_ProcessingInstruction", jdomPiClass, cArrayListClass),
+                                xmlReaderClass, hostSymbol("xmlReader.parseProcessingInstruction"), jdomPiClass, cArrayListClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
                 final MethodHandle parseImport = unreflectMethod(
                         ReflectAccess.publicMethod(
-                                xmlReaderClass, "parseImport", String.class, String.class, cArrayListClass),
+                                xmlReaderClass, hostSymbol("xmlReader.parseImport"), String.class, String.class, cArrayListClass),
                         MethodType.methodType(void.class, Object.class, String.class, String.class, Object.class));
                 final MethodHandle findSerializer = unreflectMethod(
-                        ReflectAccess.publicMethod(xmlReaderClass, "findSerializer$core", String.class),
+                        ReflectAccess.publicMethod(xmlReaderClass, hostSymbol("xmlReader.findSerializerCore"), String.class),
                         MethodType.methodType(Object.class, Object.class, String.class));
                 final MethodHandle getClassByTagName = unreflectMethod(
-                        ReflectAccess.publicMethod(xmlReaderClass, "getClassByTagName", String.class),
+                        ReflectAccess.publicMethod(xmlReaderClass, hostSymbol("xmlReader.getClassByTagName"), String.class),
                         MethodType.methodType(Class.class, Object.class, String.class));
 
                 final Field refsField =
-                        ReflectAccess.open(ReflectAccess.declaredField(xmlReaderClass, "readObjectRefs"));
+                        ReflectAccess.open(ReflectAccess.declaredField(xmlReaderClass, hostSymbol("xmlReader.readObjectRefs")));
                 final MethodHandle getReadObjectRefs =
                         lookup.unreflectGetter(refsField).asType(MethodType.methodType(Map.class, Object.class));
 
                 final Field postTasksField =
-                        ReflectAccess.open(ReflectAccess.declaredField(xmlReaderClass, "postProcessTasks"));
+                        ReflectAccess.open(ReflectAccess.declaredField(xmlReaderClass, hostSymbol("xmlReader.postProcessTasks")));
                 final MethodHandle getPostProcessTasks =
                         lookup.unreflectGetter(postTasksField).asType(MethodType.methodType(List.class, Object.class));
 
-                final Object serializeManagerInstance = ReflectAccess.publicField(serializeManagerClass, "INSTANCE")
+                final Object serializeManagerInstance = ReflectAccess.publicField(serializeManagerClass, hostSymbol("serializeManager.instance"))
                         .get(null);
                 final MethodHandle findOrBuildObjSerializer = unreflectMethod(
                         ReflectAccess.publicMethod(
-                                serializeManagerClass, "findOrBuildObjectSerializer", Class.class, xmlParamClass),
+                                serializeManagerClass, hostSymbol("serializeManager.findOrBuildObjectSerializer"), Class.class, xmlParamClass),
                         MethodType.methodType(Object.class, Object.class, Class.class, Object.class));
 
                 final MethodHandle getPropertyMap = unreflectMethod(
-                        ReflectAccess.publicMethod(classSerializerClass, "getNameInParentToPropertySetMap"),
+                        ReflectAccess.publicMethod(classSerializerClass, hostSymbol("classSerializer.getNameInParentToPropertySetMap")),
                         MethodType.methodType(Map.class, Object.class));
                 final MethodHandle getProperty = unreflectMethod(
-                        ReflectAccess.publicMethod(propertySetClass, "getProperty"),
+                        ReflectAccess.publicMethod(propertySetClass, hostSymbol("propertySet.getProperty")),
                         MethodType.methodType(Object.class, Object.class));
                 final MethodHandle getBackingField = unreflectMethod(
-                        ReflectAccess.publicMethod(propertySetClass, "getBackingField"),
+                        ReflectAccess.publicMethod(propertySetClass, hostSymbol("propertySet.getBackingFieldMethod")),
                         MethodType.methodType(Field.class, Object.class));
 
                 final MethodHandle serCreate = unreflectMethod(
                         ReflectAccess.publicMethod(
-                                simpleSerializerClass, "createInstance", jdomElementClass, xmlReaderClass),
+                                simpleSerializerClass, hostSymbol("classSerializer.createInstance"), jdomElementClass, xmlReaderClass),
                         MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
                 final MethodHandle serSetup = unreflectMethod(
                         ReflectAccess.publicMethod(
-                                simpleSerializerClass, "setupInstance", jdomElementClass, Object.class, xmlReaderClass),
+                                simpleSerializerClass, hostSymbol("classSerializer.setupInstance"), jdomElementClass, Object.class, xmlReaderClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class, Object.class));
                 final MethodHandle onDeserialized = unreflectMethod(
                         ReflectAccess.publicMethod(
-                                postProcessClass, "onDeserialized", jdomElementClass, xmlReaderClass),
+                                postProcessClass, hostSymbol("xmlPostProcess.onDeserialized"), jdomElementClass, xmlReaderClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
 
                 final MethodHandle newEmptyCArrayList = lookup.unreflectConstructor(

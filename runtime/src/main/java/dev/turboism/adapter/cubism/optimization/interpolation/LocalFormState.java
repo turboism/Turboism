@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -105,7 +107,7 @@ final class LocalFormState {
         }
         multiply = objectGetter(form, "getMultiplyColor");
         screen = objectGetter(form, "getScreenColor");
-        Class<?> color = ReflectAccess.publicMethod(form, "getMultiplyColor").getReturnType();
+        Class<?> color = ReflectAccess.publicMethod(form, hostSymbol("drawableForm.getMultiplyColor")).getReturnType();
         channels = new MethodHandle[4];
         int i = 0;
         for (String name : List.of("getA", "getR", "getG", "getB"))

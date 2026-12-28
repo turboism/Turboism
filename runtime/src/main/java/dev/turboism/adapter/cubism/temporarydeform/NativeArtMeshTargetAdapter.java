@@ -272,12 +272,12 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
         final Optional<Class<?>> transformInterface = classes.optionalLoad(TRANSFORM_INTERFACE);
         if (transformInterface.isPresent()) {
             final Method byInterface =
-                    ReflectAccess.optionalPublicMethod(formClass, "getAllPointRefEx", transformInterface.get());
+                    ReflectAccess.optionalPublicMethod(formClass, hostSymbol("artMeshForm.getAllPointRefEx"), transformInterface.get());
             if (byInterface != null) {
                 return byInterface;
             }
         }
-        return ReflectAccess.optionalPublicMethod(formClass, "getAllPointRefEx", model.getClass());
+        return ReflectAccess.optionalPublicMethod(formClass, hostSymbol("artMeshForm.getAllPointRefEx"), model.getClass());
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {

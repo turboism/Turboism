@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -97,9 +99,9 @@ public final class NativeXmlStreamingBridge {
                                     .toURI())
                             .toRealPath()
                             .equals(artifact)) throw new IllegalArgumentException("archive identity");
-            fileWriter = ReflectAccess.publicMethod(writer, "getFileWriter");
+            fileWriter = ReflectAccess.publicMethod(writer, hostSymbol("xmlWriter.getFileWriter"));
             addEntry = ReflectAccess.publicMethod(
-                    archive, "addFileEntry", String.class, String.class, compressionType, function);
+                    archive, hostSymbol("archiveWriter.addFileEntry"), String.class, String.class, compressionType, function);
             Class<?> format = HostClassCache.load(loader, "org.jdom.output.Format", false);
             Class<?> xml = HostClassCache.load(loader, "org.jdom.output.XMLOutputter", false);
             outputter = ReflectAccess.publicConstructor(xml);
@@ -108,8 +110,8 @@ public final class NativeXmlStreamingBridge {
             setFormat = ReflectAccess.publicMethod(xml, "setFormat", format);
             output = ReflectAccess.publicMethod(xml, "output", documentType, OutputStream.class);
             Class<?> archiveFormat = HostClassCache.load(loader, "com.live2d.serialize.archiver.ArchiveFormat", false);
-            mainTag = (String) ReflectAccess.publicMethod(archiveFormat, "getTAG_MAIN_XML")
-                    .invoke(ReflectAccess.publicField(archiveFormat, "INSTANCE").get(null));
+            mainTag = (String) ReflectAccess.publicMethod(archiveFormat, hostSymbol("archiveFormat.getTagMainXml"))
+                    .invoke(ReflectAccess.publicField(archiveFormat, hostSymbol("archiveFormat.instance")).get(null));
             unit = ReflectAccess.publicField(HostClassCache.load(loader, "kotlin.Unit", false), "INSTANCE")
                     .get(null);
         }

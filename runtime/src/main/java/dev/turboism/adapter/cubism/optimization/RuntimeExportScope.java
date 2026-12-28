@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -939,7 +941,7 @@ public final class RuntimeExportScope {
         WritableHandles(final Class<?> owner)
                 throws NoSuchMethodException, NoSuchFieldException, ClassNotFoundException {
             this.owner = owner;
-            this.getJBufferedImage = ReflectAccess.publicMethod(owner, "getJBufferedImage");
+            this.getJBufferedImage = ReflectAccess.publicMethod(owner, hostSymbol("writableImage.getJBufferedImage"));
             final Class<?> baseClass = HostClassCache.load(owner.getClassLoader(), CIMAGE_CLASS, false);
             this.jImageField = findJImageField(baseClass);
             this.preloadedBytes = openField(owner, "preloadedBytes");
@@ -997,7 +999,7 @@ public final class RuntimeExportScope {
             this.isDirty = openField(owner, "isDirty_cachedAtlasImage");
             this.guid = openField(owner, "guid");
             final Class<?> guidClass = HostClassCache.load(owner.getClassLoader(), "com.live2d.type.Guid", false);
-            this.getUuidString = ReflectAccess.publicMethod(guidClass, "getUuidString");
+            this.getUuidString = ReflectAccess.publicMethod(guidClass, hostSymbol("guid.getUuidString"));
         }
     }
 
@@ -1010,12 +1012,12 @@ public final class RuntimeExportScope {
 
         ModelSourceHandles(final Class<?> owner) throws NoSuchMethodException, ClassNotFoundException {
             this.owner = owner;
-            this.getTextureManager = ReflectAccess.publicMethod(owner, "getTextureManager");
+            this.getTextureManager = ReflectAccess.publicMethod(owner, hostSymbol("modelSource.getTextureManager"));
             this.getTextureAtlases =
                     ReflectAccess.publicMethod(this.getTextureManager.getReturnType(), "getTextureAtlases");
-            this.getAllObjects = ReflectAccess.publicMethod(owner, "getAllObjects");
+            this.getAllObjects = ReflectAccess.publicMethod(owner, hostSymbol("modelSource.getAllObjects"));
             final Class<?> controllableClass = HostClassCache.load(owner.getClassLoader(), "com.live2d.cubism.doc.model.ACParameterControllableSource", false);
-            this.getExtensions = ReflectAccess.publicMethod(controllableClass, "getExtensions");
+            this.getExtensions = ReflectAccess.publicMethod(controllableClass, hostSymbol("controllableSource.getExtensions"));
         }
     }
 
@@ -1026,7 +1028,7 @@ public final class RuntimeExportScope {
 
         ArchiveWriterHandles(final Class<?> xmlWriterClass) throws NoSuchMethodException, NoSuchFieldException {
             this.owner = xmlWriterClass;
-            this.getFileWriter = ReflectAccess.publicMethod(xmlWriterClass, "getFileWriter");
+            this.getFileWriter = ReflectAccess.publicMethod(xmlWriterClass, hostSymbol("xmlWriter.getFileWriter"));
             this.fileNameSet = openField(this.getFileWriter.getReturnType(), "fileNameSet");
         }
     }

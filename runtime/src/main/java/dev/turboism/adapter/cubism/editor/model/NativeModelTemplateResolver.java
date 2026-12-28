@@ -866,7 +866,7 @@ public final class NativeModelTemplateResolver {
             final Constructor<?> labelColorFromCColorCtor =
                     ReflectAccess.publicConstructor(labelColorType, cColorClass);
             final Constructor<?> labelColorDefaultCtor = ReflectAccess.publicConstructor(labelColorType);
-            final Field labelTypeField = ReflectAccess.declaredField(labelColorType, "labelType");
+            final Field labelTypeField = ReflectAccess.declaredField(labelColorType, hostSymbol("labelColor.labelType"));
             if (labelTypeField.getType() != labelColorEnum) {
                 throw new UnsupportedOperationException("Unexpected CLabelColor.labelType field type: "
                         + labelTypeField.getType().getName());

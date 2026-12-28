@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -76,10 +78,10 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         png = field(resourceClass, "imageFileBuf");
         resourceType = field(resourceClass, "type");
         defaultType = field(resourceClass, "DEFAULT_COLOR_TYPE");
-        pixels = ReflectAccess.publicMethod(imageClass, "getIntBuffer");
-        width = ReflectAccess.publicMethod(imageClass, "getWidth");
-        height = ReflectAccess.publicMethod(imageClass, "getHeight");
-        imageType = ReflectAccess.publicMethod(imageClass, "getType");
+        pixels = ReflectAccess.publicMethod(imageClass, hostSymbol("writableImage.getIntBuffer"));
+        width = ReflectAccess.publicMethod(imageClass, hostSymbol("cImage.getWidth"));
+        height = ReflectAccess.publicMethod(imageClass, hostSymbol("cImage.getHeight"));
+        imageType = ReflectAccess.publicMethod(imageClass, hostSymbol("writableImage.getType"));
     }
 
     /** Installs this callback once, rejecting any occupied slot rather than replacing it. */
