@@ -31,6 +31,8 @@ import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.runtime.PluginCatalogService;
+import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
@@ -130,6 +132,13 @@ public final class McpServerLauncher {
             final UserFileAccessService userFiles = context.userFiles();
             stage.enter("context.eventBus()");
             final EventBus eventBus = optionalEventBus(context);
+            stage.enter("context.services().find(PluginCatalogService.class)");
+            final PluginCatalogService pluginCatalog =
+                    context.services().find(PluginCatalogService.class).orElseGet(PluginCatalogService::unavailable);
+            stage.enter("context.services().find(PluginDevReloadService.class)");
+            final PluginDevReloadService pluginDevReload = context.services()
+                    .find(PluginDevReloadService.class)
+                    .orElseGet(PluginDevReloadService::unavailable);
             stage.enter("context.paths().stateDir()");
             final Path stateDir = context.paths().stateDir();
             stage.enter("port property");
@@ -183,7 +192,9 @@ public final class McpServerLauncher {
                             artMeshMirror,
                             autoMeshAlgorithms,
                             meshEdit,
-                            eventBus),
+                            eventBus,
+                            pluginCatalog,
+                            pluginDevReload),
                     stage);
         } catch (McpHttpServer.McpStartupFailure failure) {
             throw failure;
@@ -351,6 +362,8 @@ public final class McpServerLauncher {
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
+        final McpPluginDevDomain pluginDev = new McpPluginDevDomain(
+                checked.pluginCatalog(), checked.pluginDevReload(), fileGrants, execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
         final McpDiagnosticsDomain diagnostics = new McpDiagnosticsDomain(
                 checked.cubism(),
@@ -429,7 +442,8 @@ public final class McpServerLauncher {
                         fileGrants.tools(),
                         head3d.tools(),
                         documentFiles.tools(),
-                        references.tools()),
+                        references.tools(),
+                        pluginDev.tools()),
                 authoringTransactions,
                 execution,
                 catalog -> runtimeDiagnostics.observe(references.protect(McpToolCatalog.combine(
@@ -443,6 +457,7 @@ public final class McpServerLauncher {
                 parameterResources,
                 historyCommands.resources(),
                 externalAppLink.resources(),
+                pluginDev.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();
         final McpRequestRegistry requests = new McpRequestRegistry();
@@ -576,7 +591,91 @@ public final class McpServerLauncher {
             ArtMeshMirrorService artMeshMirror,
             AutoMeshAlgorithmRegistry autoMeshAlgorithms,
             MeshEditService meshEdit,
-            EventBus eventBus) {
+            EventBus eventBus,
+            PluginCatalogService pluginCatalog,
+            PluginDevReloadService pluginDevReload) {
+
+        /**
+         * Creates a {@code Dependencies} instance without plugin dev services.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         * @param userFiles user file access service
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         * @param objectMirror object mirror relation service
+         * @param artMeshMirror ArtMesh mirror service
+         * @param autoMeshAlgorithms auto-mesh algorithm registry
+         * @param meshEdit mesh edit service
+         * @param eventBus host event bus
+         */
+        public Dependencies(
+                final PluginLogger logger,
+                final ModelObjectService modelObjects,
+                final ModelHierarchyQueryService hierarchyQuery,
+                final SelectionQueryService selectionQuery,
+                final CubismReadCapabilityService read,
+                final CubismClipMaskService clipMasks,
+                final CubismFacade cubism,
+                final CubismHistory history,
+                final WorkspaceService workspace,
+                final WorkspaceLayoutService workspaceLayout,
+                final DiagnosticReport diagnostics,
+                final EditorCommandService editorCommands,
+                final UiScheduler uiScheduler,
+                final Path stateDir,
+                final int port,
+                final int requestsPerMinute,
+                final boolean requireAuthForRead,
+                final UserFileAccessService userFiles,
+                final int sessionIdleTimeoutMinutes,
+                final ObjectMirrorRelationService objectMirror,
+                final ArtMeshMirrorService artMeshMirror,
+                final AutoMeshAlgorithmRegistry autoMeshAlgorithms,
+                final MeshEditService meshEdit,
+                final EventBus eventBus) {
+            this(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    autoMeshAlgorithms,
+                    meshEdit,
+                    eventBus,
+                    PluginCatalogService.unavailable(),
+                    PluginDevReloadService.unavailable());
+        }
 
         /**
          * Creates a {@code Dependencies} instance with a no-op event bus.
@@ -687,7 +786,47 @@ public final class McpServerLauncher {
                     artMeshMirror,
                     autoMeshAlgorithms,
                     meshEdit,
-                    bus);
+                    bus,
+                    pluginCatalog,
+                    pluginDevReload);
+        }
+
+        /**
+         * Returns a copy of these dependencies with the given plugin catalog and dev reload services.
+         *
+         * @param catalog plugin catalog service
+         * @param devReload plugin dev reload service
+         * @return updated dependencies
+         */
+        public Dependencies withPluginDevServices(
+                final PluginCatalogService catalog, final PluginDevReloadService devReload) {
+            return new Dependencies(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    autoMeshAlgorithms,
+                    meshEdit,
+                    eventBus,
+                    catalog,
+                    devReload);
         }
 
         /**
@@ -1118,6 +1257,8 @@ public final class McpServerLauncher {
             autoMeshAlgorithms = Objects.requireNonNull(autoMeshAlgorithms, "autoMeshAlgorithms");
             meshEdit = Objects.requireNonNull(meshEdit, "meshEdit");
             eventBus = Objects.requireNonNull(eventBus, "eventBus");
+            pluginCatalog = Objects.requireNonNull(pluginCatalog, "pluginCatalog");
+            pluginDevReload = Objects.requireNonNull(pluginDevReload, "pluginDevReload");
             uiScheduler = Objects.requireNonNull(uiScheduler, "uiScheduler");
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
                     .toAbsolutePath()

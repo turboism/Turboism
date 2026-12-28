@@ -154,6 +154,12 @@ public enum PluginService {
     /** {@link dev.turboism.sdk.runtime.RuntimeSettingsService} */
     RUNTIME_SETTINGS(dev.turboism.sdk.runtime.RuntimeSettingsService.class),
 
+    /** {@link dev.turboism.sdk.runtime.PluginCatalogService} */
+    PLUGIN_CATALOG(dev.turboism.sdk.runtime.PluginCatalogService.class),
+
+    /** {@link dev.turboism.sdk.runtime.PluginDevReloadService} */
+    PLUGIN_DEV_RELOAD(dev.turboism.sdk.runtime.PluginDevReloadService.class),
+
     /** {@link dev.turboism.sdk.mcp.McpConnectionService} */
     MCP_CONNECTIONS(dev.turboism.sdk.mcp.McpConnectionService.class),
 

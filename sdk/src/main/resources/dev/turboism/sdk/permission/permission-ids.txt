@@ -62,6 +62,9 @@ turboism.performance.sample.observe
 turboism.action.invocation.observe
 turboism.action.invocation.intercept
 turboism.plugin.lifecycle.observe
+turboism.plugin.catalog.read
+turboism.plugin.package.inspect
+turboism.plugin.dev.reload
 turboism.cubism.recent-file.read
 turboism.ui.recent-preview.contribute
 turboism.ui.recent-preview.manage

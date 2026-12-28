@@ -102,6 +102,22 @@
     "id": "turboism.process.run",
     "scope": "application",
     "reason": "Allows the typed external-application settings command requested through MCP."
+  }, {
+    "id": "turboism.plugin.lifecycle.observe",
+    "scope": "application",
+    "reason": "Observes plugin load and unload lifecycle verdicts to push MCP resource update notifications for turboism://plugins/catalog over SSE without polling."
+  }, {
+    "id": "turboism.plugin.catalog.read",
+    "scope": "application",
+    "reason": "Exposes path-free plugin catalog summaries, descriptor details, and the machine-readable host plugin development contract through read-only MCP tools and resources."
+  }, {
+    "id": "turboism.plugin.package.inspect",
+    "scope": "application",
+    "reason": "Performs zero-execution, in-memory offline preflight inspection of user-authorized local plugin packages (.jar or .zip) via session-scoped READ file grants."
+  }, {
+    "id": "turboism.plugin.dev.reload",
+    "scope": "application",
+    "reason": "Allows authenticated, non-read-only MCP clients to hot-reload user-authorized development plugin packages (.jar or .zip) and toggle enablement of non-core, non-self plugins with automatic rollback."
   } ],
   "capabilities": [ "mcp.streamable-http", "mcp.tools", "mcp.resources", "mcp.prompts", "cubism.model.objects.read", "cubism.workspace.read", "cubism.model.objects.write", "cubism.parameter.read", "cubism.parameter.write", "cubism.parameter-bindings.read", "cubism.parameter-bindings.write", "cubism.editor-history.read", "cubism.editor-history.move", "cubism.editor-commands.execute", "cubism.mesh.automesh-algorithms", "ui.appearance.modify" ],
   "environment": {
