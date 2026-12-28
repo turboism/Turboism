@@ -32,7 +32,8 @@ class BoundaryConfigLoaderTest {
                         && Integer.valueOf(2000).equals(r.maxFileLines())
                         && !r.legacyFileLimits().isEmpty()));
         assertTrue(ratchets.directoryRatchets().stream()
-                .anyMatch(r -> "cubismHighDensityMesh".equals(r.id()) && Integer.valueOf(59).equals(r.maxFiles())));
+                .anyMatch(r -> "cubismHighDensityMesh".equals(r.id())
+                        && Integer.valueOf(59).equals(r.maxFiles())));
 
         BoundaryConfigLoader.RuntimeRulesConfig runtimeRules =
                 BoundaryConfigLoader.loadRuntimeRules(boundariesDir.resolve("runtime-rules.json"), Set.of());

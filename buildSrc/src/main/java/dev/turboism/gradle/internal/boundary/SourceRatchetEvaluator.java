@@ -319,7 +319,20 @@ public final class SourceRatchetEvaluator {
             String lineCountGuidance,
             Map<String, Integer> legacyFileLimits) {
 
-        /** Compact constructor normalizing {@code legacyFileLimits} to an unmodifiable map. */
+        /**
+         * Compact constructor normalizing {@code legacyFileLimits} to an unmodifiable map.
+         *
+         * @param id unique identifier for the ratchet entry
+         * @param label human-readable prefix used in violation messages
+         * @param directory repository-relative directory path
+         * @param scope which {@code .java} files under {@code directory} are evaluated
+         * @param maxFiles optional maximum direct file count (null when not enforced)
+         * @param maxFileLines optional maximum line count per file (null when not enforced)
+         * @param fileCountGuidance remediation guidance appended to file-count violations
+         * @param lineCountGuidance remediation guidance appended to line-count violations
+         * @param legacyFileLimits strictly non-increasing transitional line-count allowlist keyed by
+         *     directory-relative Unix path
+         */
         public DirectoryRatchet {
             legacyFileLimits = legacyFileLimits == null ? Map.of() : Map.copyOf(legacyFileLimits);
         }
