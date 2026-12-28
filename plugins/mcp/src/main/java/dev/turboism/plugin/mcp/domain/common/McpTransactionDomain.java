@@ -351,6 +351,7 @@ public final class McpTransactionDomain {
      * @param plans plans
      * @param executed executed
      * @return result of run steps
+     * @throws Exception if a transaction step fails
      */
     public static List<Map<String, Object>> runSteps(
             final ToolSource tools, final List<StepPlan> plans, final List<Map<String, Object>> executed)
@@ -372,6 +373,7 @@ public final class McpTransactionDomain {
      * @param executed executed
      * @param imageContents image contents
      * @return result of run dry run steps
+     * @throws Exception if a dry-run step fails
      */
     public static List<Map<String, Object>> runDryRunSteps(
             final ToolSource tools,

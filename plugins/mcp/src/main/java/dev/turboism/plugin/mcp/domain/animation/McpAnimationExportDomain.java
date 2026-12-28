@@ -74,7 +74,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Authorized runtime animation asset export pipeline modeled on {@link McpMocExportDomain}:
+ * Authorized runtime animation asset export pipeline modeled on
+ * {@link dev.turboism.plugin.mcp.domain.session.McpMocExportDomain}:
  * plans, validates, packages, and atomically writes {@code .motion3.json}, {@code .exp3.json},
  * {@code .pose3.json}, {@code .fade.json}, and {@code .userdata3.json} outputs into a bounded
  * deterministic ZIP archive using a same-session WRITE file grant.

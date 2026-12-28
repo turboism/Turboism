@@ -79,8 +79,9 @@ import java.util.Set;
  *
  * <p>External motion file I/O (exporting {@code .motion3.json} and importing {@code .motion3.json}
  * or legacy {@code .mtn} motion files onto a Live2D model track) is exposed in
- * {@link McpDocumentFileDomain} via {@value McpDocumentFileDomain#EXPORT_MOTION} and
- * {@value McpDocumentFileDomain#IMPORT_MOTION}.</p>
+ * {@link dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain} via
+ * {@value dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain#EXPORT_MOTION} and
+ * {@value dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain#IMPORT_MOTION}.</p>
  */
 public final class McpAnimationDomain {
 

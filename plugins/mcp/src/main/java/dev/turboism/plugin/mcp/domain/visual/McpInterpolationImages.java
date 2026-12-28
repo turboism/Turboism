@@ -85,6 +85,7 @@ public final class McpInterpolationImages {
      * @param labels labels
      * @param out out
      * @return result of build
+     * @throws IOException if image encoding fails
      */
     public static List<Map<String, Object>> build(
             McpInterpolation scan, List<BufferedImage> images, List<String> labels, Map<String, Object> out)

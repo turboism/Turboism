@@ -1537,6 +1537,7 @@ public final class McpMeshRasterizer {
      * @param image image
      * @param maxBytes max bytes
      * @return result of encode png
+     * @throws IOException if PNG encoding fails
      */
     public static byte[] encodePng(final BufferedImage image, final int maxBytes) throws IOException {
         return McpMeshRasterizerViewport.encodePng(image, maxBytes);
