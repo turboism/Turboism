@@ -112,6 +112,7 @@ final class McpVisualInspectSchemas {
                         entry("includeChildParts", booleanSchema()),
                         entry("overlays", overlaysInputSchema()),
                         entry("pixelDiagnostics", pixelDiagnosticsInputSchema()),
+                        entry("retainCapture", booleanSchema()),
                         entry("expectedState", McpRenderDomain.bindingSchema())),
                 List.of());
         return definition(
@@ -123,8 +124,9 @@ final class McpVisualInspectSchemas {
                         + "(including visibleRoi), supports toggleable wireframe, deformation strain heatmap, "
                         + "skinning/Glue weight heatmap and per-vertex weight pie charts, "
                         + "chain-colored deformer hierarchy, bounding boxes, and target isolation/dimming overlays, "
-                        + "and optional same-frame pixelDiagnostics for rectangular-region source_over layer "
-                        + "attribution and single-mesh exclusion ablation (withoutArtMeshId) computed prior to overlays. "
+                        + "optional same-frame pixelDiagnostics for rectangular-region source_over layer "
+                        + "attribution and single-mesh exclusion ablation (withoutArtMeshId) computed prior to overlays, "
+                        + "and optional retainCapture to store the clean pre-overlay raster for turboism.render.compare. "
                         + "Read-only; never modifies visibility, parameters, selection, or Undo history.",
                 input,
                 inspectOutput());
@@ -148,7 +150,7 @@ final class McpVisualInspectSchemas {
                 McpVisualInspectDomain.PICK,
                 "Pick ArtMeshes and deformer chains from pixel or model coordinates",
                 "Resolves one or more pixel-space points (using modelToPixelTransform from turboism.render.inspect, "
-                        + "deformer, or art_mesh) or model-space points against evaluated ArtMesh triangles on the CPU. "
+                        + "pose_grid, deformer, or art_mesh) or model-space points against evaluated ArtMesh triangles on the CPU. "
                         + "Returns intersecting ArtMeshes in top-to-bottom draw order with triangle index, barycentric "
                         + "coordinates, sampled texture alpha, effective alpha, and parent Deformer and Part chains. "
                         + "Read-only; never modifies model state or Undo history.",
@@ -193,7 +195,7 @@ final class McpVisualInspectSchemas {
         return object(properties(entry("x", numberSchema()), entry("y", numberSchema())), List.of("x", "y"));
     }
 
-    private static Map<String, Object> modelRoiSchema() {
+    static Map<String, Object> modelRoiSchema() {
         return object(
                 properties(
                         entry("minX", numberSchema()),
@@ -203,7 +205,7 @@ final class McpVisualInspectSchemas {
                 List.of("minX", "minY", "maxX", "maxY"));
     }
 
-    private static Map<String, Object> overlaysInputSchema() {
+    static Map<String, Object> overlaysInputSchema() {
         return object(
                 properties(
                         entry("wireframe", booleanSchema()),
@@ -396,7 +398,7 @@ final class McpVisualInspectSchemas {
                         "invertedTriangleCount"));
     }
 
-    private static Map<String, Object> inspectModelToPixelTransformSchema() {
+    static Map<String, Object> inspectModelToPixelTransformSchema() {
         return object(
                 properties(
                         entry("scale", numberSchema()),
@@ -643,6 +645,7 @@ final class McpVisualInspectSchemas {
         props.put("pixelCoordinates", stringSchema());
         props.put("modelToPixelTransform", inspectModelToPixelTransformSchema());
         props.put("pixelDiagnostics", nullable(pixelDiagnosticsOutputSchema()));
+        props.put("captureRetained", booleanSchema());
         return oneOf(
                 object(
                         Map.copyOf(props),

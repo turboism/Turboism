@@ -105,6 +105,7 @@ public final class McpVisualInspectDomain {
 
     private final McpExecutionBridge execution;
     private final McpRenderDomain render;
+    private final McpCaptureStore captureStore;
 
     /**
      * Creates a new {@code McpVisualInspectDomain} instance.
@@ -115,8 +116,25 @@ public final class McpVisualInspectDomain {
      */
     public McpVisualInspectDomain(
             final CubismFacade ignoredCubism, final McpExecutionBridge execution, final McpRenderDomain render) {
+        this(ignoredCubism, execution, render, new McpCaptureStore());
+    }
+
+    /**
+     * Creates a new {@code McpVisualInspectDomain} instance with a shared capture store.
+     *
+     * @param ignoredCubism the ignored cubism
+     * @param execution the execution
+     * @param render the render
+     * @param captureStore the session-scoped capture store
+     */
+    public McpVisualInspectDomain(
+            final CubismFacade ignoredCubism,
+            final McpExecutionBridge execution,
+            final McpRenderDomain render,
+            final McpCaptureStore captureStore) {
         this.execution = Objects.requireNonNull(execution, "execution");
         this.render = Objects.requireNonNull(render, "render");
+        this.captureStore = Objects.requireNonNull(captureStore, "captureStore");
     }
 
     /**
@@ -744,12 +762,13 @@ public final class McpVisualInspectDomain {
                     "includeChildParts",
                     "overlays",
                     "pixelDiagnostics",
+                    "retainCapture",
                     "expectedState");
             if (!allowed.containsAll(arguments.keySet())) {
                 throw new IllegalArgumentException(
                         "inspect accepts optional roi, paddingModel, maxDimension, width, height, padding, "
                                 + "artMeshIds, deformerIds, partIds, includeHidden, includeChildDeformers, "
-                                + "includeChildParts, overlays, pixelDiagnostics, expectedState");
+                                + "includeChildParts, overlays, pixelDiagnostics, retainCapture, expectedState");
             }
             final McpMeshRasterizer.ModelRoi roi = arguments.containsKey("roi") && arguments.get("roi") != null
                     ? parseRoi(arguments.get("roi"))
@@ -786,6 +805,8 @@ public final class McpVisualInspectDomain {
             final McpMeshRasterizer.InspectOverlays overlays = parseOverlays(arguments.get("overlays"));
             final McpPixelDiagnostics.Request pixelDiagnostics =
                     parsePixelDiagnostics(arguments.get("pixelDiagnostics"));
+            final boolean retainCapture = McpToolArgParsers.optionalBoolean(arguments, "retainCapture", false);
+            final String sessionId = McpRequestRegistry.currentSessionId();
             final Object expectedState = arguments.get("expectedState");
             return new McpRegisteredTool.PrepareResult.Ready<>(new InspectRequest(
                     roi,
@@ -802,6 +823,8 @@ public final class McpVisualInspectDomain {
                     includeChildParts,
                     overlays,
                     pixelDiagnostics,
+                    retainCapture,
+                    sessionId,
                     expectedState));
         } catch (RuntimeException failure) {
             return new McpRegisteredTool.PrepareResult.Complete<>(failure(failure));
@@ -1124,10 +1147,39 @@ public final class McpVisualInspectDomain {
             final int outHeight = image.getHeight();
             final byte[] png = McpMeshRasterizer.encodePng(image, McpMeshRasterizer.MAX_PNG_BYTES);
 
+            final String captureId = UUID.randomUUID().toString();
+            final String capturedAt = Instant.now().toString();
+            boolean captureRetained = false;
+            if (request.retainCapture()) {
+                final McpMeshRasterizer.InspectOverlays ov = request.overlays();
+                final boolean hasVisualOverlays = ov.wireframe()
+                        || ov.strain()
+                        || ov.deformers()
+                        || ov.bounds()
+                        || ov.isolate()
+                        || ov.dimBackground()
+                        || ov.targetOnly()
+                        || ov.hasWeightOverlays();
+                captureRetained = captureStore.put(
+                        request.sessionId(),
+                        McpCaptureStore.ofCleanArgb(
+                                captureId,
+                                capturedAt,
+                                INSPECT,
+                                snapshot.state(),
+                                outWidth,
+                                outHeight,
+                                PIXEL_COORDINATES,
+                                McpCaptureStore.ALPHA_MODE_STRAIGHT_ARGB,
+                                result.transform(),
+                                hasVisualOverlays,
+                                result.cleanPixels()));
+            }
+
             final Map<String, Object> output = new LinkedHashMap<>();
             output.put("ok", true);
-            output.put("captureId", UUID.randomUUID().toString());
-            output.put("capturedAt", Instant.now().toString());
+            output.put("captureId", captureId);
+            output.put("capturedAt", capturedAt);
             output.put("state", snapshot.state());
             output.put("parameters", snapshot.parameters());
             output.put("framingMode", snapshot.framingMode());
@@ -1167,6 +1219,7 @@ public final class McpVisualInspectDomain {
             if (result.pixelDiagnostics() != null) {
                 output.put("pixelDiagnostics", result.pixelDiagnostics().toMap());
             }
+            output.put("captureRetained", captureRetained);
             return envelope(output, Base64.getEncoder().encodeToString(png));
         } catch (IOException failure) {
             return error("ENCODING_FAILED", "Full-model inspect composite could not be encoded as PNG");
@@ -1602,7 +1655,7 @@ public final class McpVisualInspectDomain {
         return out;
     }
 
-    private static McpMeshRasterizer.ModelRoi parseRoi(final Object raw) {
+    static McpMeshRasterizer.ModelRoi parseRoi(final Object raw) {
         final Map<String, Object> map =
                 McpDomainSupport.requireObject(raw, "roi", Set.of("minX", "minY", "maxX", "maxY"));
         if (!map.keySet().equals(Set.of("minX", "minY", "maxX", "maxY"))) {
@@ -1618,7 +1671,7 @@ public final class McpVisualInspectDomain {
         return new McpMeshRasterizer.ModelRoi(minX, minY, maxX, maxY);
     }
 
-    private static McpMeshRasterizer.InspectOverlays parseOverlays(final Object raw) {
+    static McpMeshRasterizer.InspectOverlays parseOverlays(final Object raw) {
         if (raw == null) {
             return new McpMeshRasterizer.InspectOverlays(
                     false, false, false, false, false, false, DEFAULT_BACKGROUND_DIM_OPACITY, false);
@@ -1879,8 +1932,7 @@ public final class McpVisualInspectDomain {
         return new McpPixelDiagnostics.Request(left, top, right, bottom, threshold, withoutArtMeshId);
     }
 
-    private static List<String> optionalIdList(
-            final Map<String, Object> arguments, final String key, final int maxItems) {
+    static List<String> optionalIdList(final Map<String, Object> arguments, final String key, final int maxItems) {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
             return List.of();
         }
@@ -2256,6 +2308,8 @@ public final class McpVisualInspectDomain {
             boolean includeChildParts,
             McpMeshRasterizer.InspectOverlays overlays,
             McpPixelDiagnostics.Request pixelDiagnostics,
+            boolean retainCapture,
+            String sessionId,
             Object expectedState) {
         InspectRequest withPixelDiagnostics(final McpPixelDiagnostics.Request updated) {
             return new InspectRequest(
@@ -2273,6 +2327,8 @@ public final class McpVisualInspectDomain {
                     includeChildParts,
                     overlays,
                     updated,
+                    retainCapture,
+                    sessionId,
                     expectedState);
         }
 
@@ -2292,6 +2348,8 @@ public final class McpVisualInspectDomain {
                     includeChildParts,
                     updated,
                     pixelDiagnostics,
+                    retainCapture,
+                    sessionId,
                     expectedState);
         }
     }
