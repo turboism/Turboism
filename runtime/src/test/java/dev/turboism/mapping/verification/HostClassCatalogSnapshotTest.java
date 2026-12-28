@@ -52,9 +52,7 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                76,
-                tableNames.size(),
-                "Expected 76 target-classes tables (75 on main + deformer-tree-custom-object)");
+                76, tableNames.size(), "Expected 76 target-classes tables (75 on main + deformer-tree-custom-object)");
         assertTrue(tableNames.contains("deformer-tree-custom-object"), "Expected deformer-tree-custom-object table");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");

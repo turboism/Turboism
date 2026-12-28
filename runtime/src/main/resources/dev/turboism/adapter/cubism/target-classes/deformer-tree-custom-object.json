@@ -1,24 +1,17 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@cubism.view.palette.deformer.t" ],
-  "overrides": {
-    "5.0.00..5.0.02": [ "@cubism.view.palette.deformer.j" ],
-    "5.0.03..5.0.04": [ "@cubism.view.palette.deformer.k" ],
-    "5.0.05..5.0.06": [ "@cubism.view.palette.deformer.o" ],
-    "5.1.00..5.2.03": [ "@cubism.view.palette.deformer.p" ],
-    "5.3.00..5.3.02": [ "@cubism.view.palette.deformer.s" ]
-  },
+  "default": [ "@cubism.view.palette.deformer.deformerHandler" ],
   "values": {
     "default": {
-      "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/t",
+      "deformerPanelOwner": "@cubism.view.palette.deformer.deformerHandler",
       "deformerTreeTablePrefix": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/",
       "buildTreeMethod": "y",
-      "buildTreeDesc": "()Lcom/live2d/cubism/view/palette/deformer/CDeformerTreeTable/a;",
+      "buildTreeDesc": "()L@{cubism.view.palette.deformer.CDeformerTreeTable.a};",
       "attachTableMethod": "c",
       "attachTableDesc": "(Z)V",
-      "treeCellRendererClass": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/b",
-      "treeNodeBaseClass": "com/live2d/ui/treeTable/c",
+      "treeCellRendererClass": "@cubism.view.palette.deformer.CDeformerTreeTable.b",
+      "treeNodeBaseClass": "@ui.treeTable.c",
       "nodeGetUserObjectMethod": "i",
       "nodeSetUserObjectMethod": "a",
       "nodeSetGuidMethod": "b",
@@ -30,28 +23,7 @@
       "nodeSetIdMethod": "c"
     },
     "overrides": {
-      "5.0.00..5.0.02": {
-        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/j",
-        "buildTreeMethod": "w",
-        "attachTableMethod": "d",
-        "nodeGetUserObjectMethod": "h",
-        "nodeSetUserObjectMethod": "b",
-        "nodeSetGuidMethod": "c",
-        "nodeGetChildrenMethod": "k",
-        "nodeSetIdMethod": "d"
-      },
-      "5.0.03..5.0.04": {
-        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/k",
-        "buildTreeMethod": "w",
-        "attachTableMethod": "d",
-        "nodeGetUserObjectMethod": "h",
-        "nodeSetUserObjectMethod": "b",
-        "nodeSetGuidMethod": "c",
-        "nodeGetChildrenMethod": "k",
-        "nodeSetIdMethod": "d"
-      },
-      "5.0.05..5.0.06": {
-        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/o",
+      "5.0.00..5.0.06": {
         "buildTreeMethod": "w",
         "attachTableMethod": "d",
         "nodeGetUserObjectMethod": "h",
@@ -61,7 +33,6 @@
         "nodeSetIdMethod": "d"
       },
       "5.1.00..5.1.01": {
-        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/p",
         "buildTreeMethod": "w",
         "attachTableMethod": "d",
         "nodeSetUserObjectMethod": "b",
@@ -69,7 +40,6 @@
         "nodeSetIdMethod": "d"
       },
       "5.1.02..5.1.03": {
-        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/p",
         "buildTreeMethod": "w",
         "attachTableMethod": "d",
         "nodeGetUserObjectMethod": "j",
@@ -79,7 +49,6 @@
         "nodeSetIdMethod": "d"
       },
       "5.2.00..5.2.02": {
-        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/p",
         "buildTreeMethod": "w",
         "nodeGetUserObjectMethod": "h",
         "nodeSetUserObjectMethod": "b",
@@ -88,16 +57,12 @@
         "nodeSetIdMethod": "d"
       },
       "5.2.03": {
-        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/p",
         "buildTreeMethod": "x",
         "nodeGetUserObjectMethod": "h",
         "nodeSetUserObjectMethod": "b",
         "nodeSetGuidMethod": "c",
         "nodeGetChildrenMethod": "k",
         "nodeSetIdMethod": "d"
-      },
-      "5.3.00..5.3.02": {
-        "deformerPanelOwner": "com/live2d/cubism/view/palette/deformer/s"
       },
       "5.3.03": {
         "buildTreeMethod": "x"
