@@ -239,22 +239,30 @@ final class HostConnectionBinding {
             editorAccess.bindPhysicsCommitPublisher((subjectId, label) -> {
                 final Optional<String> subject = Optional.ofNullable(subjectId);
                 final Optional<String> presentation = Optional.ofNullable(label);
-                coordinators
-                        .editorObjectLifecycle()
-                        .semantic()
-                        .publishObserved(
-                                dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS,
-                                dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                                subject,
-                                presentation);
-                coordinators
-                        .editorObjectLifecycle()
-                        .semantic()
-                        .publishObserved(
-                                dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL,
-                                dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                                subject,
-                                presentation);
+                final var semantic = coordinators.editorObjectLifecycle().semantic();
+                if (!dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS)
+                        && !dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS)
+                        && !dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                .isActiveOnCurrentThread(
+                                        dev.turboism.sdk.cubism.event.CubismOperation.RESET_PARAMETER_TO_DEFAULT)) {
+                    semantic.publishObserved(
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            subject,
+                            presentation);
+                }
+                if (!dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                        .isActiveOnCurrentThread(dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL)) {
+                    semantic.publishObserved(
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            subject,
+                            presentation);
+                }
                 coordinators.physicsEditorCoordinator().notifyPhysicsStateChanged();
             });
             editorAccess.bindEditSessionCommitPublisher((operation, subjectId, label) -> coordinators
@@ -282,9 +290,12 @@ final class HostConnectionBinding {
                     resolver != null ? resolver.admittedCubismVersion() : null);
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectLifecycleEvents(
+                    coordinators.physicsSettingsLifecycleEvents(), editorAccess::currentModelIdentity);
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
         } else {
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectLifecycleEvents();
             coordinators.mirrorRelations().disconnectAuthoringWriter();
         }
     }

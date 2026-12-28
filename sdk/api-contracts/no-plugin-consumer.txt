@@ -110,7 +110,6 @@ dev.turboism.sdk.cubism.mesh.MirrorAxisState
 dev.turboism.sdk.cubism.mesh.VertexSelection
 dev.turboism.sdk.cubism.model.AliasKeyform
 dev.turboism.sdk.cubism.model.Aliases
-dev.turboism.sdk.cubism.model.AnimationAttributeKind
 dev.turboism.sdk.cubism.model.AnimationFrameIndexType
 dev.turboism.sdk.cubism.model.AnimationTargetVersion
 dev.turboism.sdk.cubism.model.ArtMeshKeyform

@@ -3,7 +3,10 @@ package dev.turboism.plugin.mcp.domain;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
+import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
@@ -984,6 +987,298 @@ final class McpVisualInspectDomainTest {
         }
     }
 
+    @Test
+    void inspectWeightHeatmapSingleGradientReportsMetricsAndRendersBarycentricRamp() throws Exception {
+        final Fixture fixture = new Fixture();
+        fixture.glueProviderVersion = Optional.of("5.3.05");
+        fixture.glues.add(fixture.glue(
+                "glue_elbow",
+                "Elbow Seam",
+                1.0F,
+                "mesh_upper",
+                "mesh_hand",
+                List.of(
+                        new GlueVertexBinding(0, 0, 0.15F, 0.85F),
+                        new GlueVertexBinding(1, 1, 0.15F, 0.85F),
+                        new GlueVertexBinding(2, 2, 0.95F, 0.05F),
+                        new GlueVertexBinding(3, 3, 0.95F, 0.05F))));
+
+        final Map<String, Object> res = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "roi",
+                        Map.of("minX", -1.1, "minY", -1.1, "maxX", 1.1, "maxY", 1.1),
+                        "width",
+                        160,
+                        "height",
+                        160,
+                        "overlays",
+                        Map.of(
+                                "wireframe",
+                                true,
+                                "dimBackground",
+                                true,
+                                "weightHeatmap",
+                                true,
+                                "weights",
+                                Map.of("mode", "single_gradient", "glueIds", List.of("glue_elbow")))));
+        assertEquals(false, res.get("isError"), res.toString());
+        final Map<?, ?> payload = (Map<?, ?>) res.get("structuredContent");
+        assertEquals(true, payload.get("ok"));
+        final Map<?, ?> overlays = (Map<?, ?>) payload.get("overlays");
+        assertEquals(true, overlays.get("weightHeatmap"));
+        assertEquals(false, overlays.get("weightPies"));
+        assertNotNull(overlays.get("weights"));
+
+        final Map<?, ?> summary = (Map<?, ?>) payload.get("weightSummary");
+        assertNotNull(summary);
+        assertEquals("single_gradient", summary.get("mode"));
+        assertEquals(8, summary.get("positiveVertexCount"));
+        assertEquals(0.05, ((Number) summary.get("minWeight")).doubleValue(), 1e-5);
+        assertEquals(0.95, ((Number) summary.get("maxWeight")).doubleValue(), 1e-5);
+        assertEquals(List.of("glue_elbow"), summary.get("matchedGlueIds"));
+        assertEquals(4, summary.get("seamBindingCount"));
+        assertEquals("5.3.05", summary.get("providerVersion"));
+        final List<?> palette = (List<?>) summary.get("palette");
+        assertEquals(1, palette.size());
+        assertEquals("glue_elbow", ((Map<?, ?>) palette.get(0)).get("sourceId"));
+        assertEquals("glue", ((Map<?, ?>) palette.get(0)).get("kind"));
+
+        final BufferedImage img = decodePng(res);
+        assertEquals(160, img.getWidth());
+        assertEquals(160, img.getHeight());
+    }
+
+    @Test
+    void inspectWeightHeatmapMultiPaletteAndVertexPiesAlignWithPaletteAndCombineWithOtherOverlays() throws Exception {
+        final Fixture fixture = new Fixture();
+        fixture.glueProviderVersion = Optional.of("5.3.05");
+        fixture.deformers.put(
+                "upper_rot",
+                fixture.deformer("upper_rot", "Upper Rot", "arm_root", "part_body", RotationDeformer.class));
+        fixture.drawables.put(
+                "mesh_upper",
+                fixture.drawable(
+                        "mesh_upper",
+                        "Upper Arm",
+                        "upper_rot",
+                        "part_body",
+                        100,
+                        1.0F,
+                        true,
+                        new float[] {-1.0F, -0.5F, 0.0F, -0.5F, 0.0F, 0.5F, -1.0F, 0.5F},
+                        new float[] {0.0F, 0.0F, 0.45F, 0.0F, 0.45F, 1.0F, 0.0F, 1.0F},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+        fixture.drawables.put(
+                "mesh_hand",
+                fixture.drawable(
+                        "mesh_hand",
+                        "Hand",
+                        "hand_rot",
+                        "part_arm",
+                        200,
+                        1.0F,
+                        true,
+                        new float[] {0.0F, -0.5F, 1.0F, -0.5F, 1.0F, 0.5F, 0.0F, 0.5F},
+                        new float[] {0.55F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.55F, 1.0F},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+        fixture.glues.add(fixture.glue(
+                "glue_arm_chain",
+                "Arm Chain Glue",
+                1.0F,
+                "mesh_upper",
+                "mesh_hand",
+                List.of(new GlueVertexBinding(1, 0, 0.5F, 0.5F), new GlueVertexBinding(2, 3, 0.3F, 0.7F))));
+
+        final Map<String, Object> res = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "roi",
+                        Map.of("minX", -1.2, "minY", -0.8, "maxX", 1.2, "maxY", 0.8),
+                        "width",
+                        240,
+                        "height",
+                        160,
+                        "artMeshIds",
+                        List.of("mesh_upper", "mesh_hand"),
+                        "overlays",
+                        Map.of(
+                                "wireframe",
+                                true,
+                                "deformers",
+                                true,
+                                "dimBackground",
+                                true,
+                                "weightHeatmap",
+                                true,
+                                "weightPies",
+                                true,
+                                "weights",
+                                Map.of(
+                                        "mode",
+                                        "multi_palette",
+                                        "pieRadiusPx",
+                                        8.0,
+                                        "pieStride",
+                                        1,
+                                        "minWeight",
+                                        0.01))));
+        assertEquals(false, res.get("isError"), res.toString());
+        final Map<?, ?> payload = (Map<?, ?>) res.get("structuredContent");
+        final Map<?, ?> summary = (Map<?, ?>) payload.get("weightSummary");
+        assertNotNull(summary);
+        assertEquals("multi_palette", summary.get("mode"));
+        assertEquals(4, summary.get("positiveVertexCount"));
+        assertEquals(4, summary.get("multiSourceVertexCount"));
+        assertEquals(4, summary.get("renderedPieCount"));
+        assertEquals(List.of("glue_arm_chain"), summary.get("matchedGlueIds"));
+
+        final List<?> palette = (List<?>) summary.get("palette");
+        assertEquals(2, palette.size());
+        final Map<?, ?> p0 = (Map<?, ?>) palette.get(0);
+        final Map<?, ?> p1 = (Map<?, ?>) palette.get(1);
+        assertEquals("upper_rot", p0.get("sourceId"));
+        assertEquals("rotation_deformer", p0.get("kind"));
+        assertEquals("hand_rot", p1.get("sourceId"));
+        assertEquals("rotation_deformer", p1.get("kind"));
+
+        // Verify pie sector colors at vertex (0.0, -0.5) match palette RGB values exactly.
+        final BufferedImage img = decodePng(res);
+        final Map<?, ?> transform = (Map<?, ?>) payload.get("modelToPixelTransform");
+        final double scale = ((Number) transform.get("scale")).doubleValue();
+        final double offsetX = ((Number) transform.get("offsetX")).doubleValue();
+        final double offsetY = ((Number) transform.get("offsetY")).doubleValue();
+        final double minModelX = ((Number) transform.get("minModelX")).doubleValue();
+        final double minModelY = ((Number) transform.get("minModelY")).doubleValue();
+        final double vx = offsetX + (0.0 - minModelX) * scale;
+        final double vy = offsetY + (-0.5 - minModelY) * scale;
+        final List<?> rgb0 = (List<?>) p0.get("rgb");
+        final List<?> rgb1 = (List<?>) p1.get("rgb");
+        final int rightPx = img.getRGB((int) Math.round(vx + 3.0), (int) Math.round(vy));
+        final int leftPx = img.getRGB((int) Math.round(vx - 3.0), (int) Math.round(vy));
+        assertTrue(Math.abs(((rightPx >>> 16) & 0xFF) - ((Number) rgb0.get(0)).intValue()) <= 35);
+        assertTrue(Math.abs(((leftPx >>> 16) & 0xFF) - ((Number) rgb1.get(0)).intValue()) <= 35);
+    }
+
+    @Test
+    void inspectWeightOverlayHandlesEmptyGluesGracefullyAndRejectsUnavailableProvider() throws Exception {
+        // 1. Valid provider version with zero Glues -> normal base render + zero-coverage weightSummary.
+        final Fixture emptyFixture = new Fixture();
+        emptyFixture.glueProviderVersion = Optional.of("5.3.05");
+        final Map<String, Object> emptyRes = emptyFixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of("width", 96, "height", 96, "overlays", Map.of("weightHeatmap", true, "weightPies", true)));
+        assertEquals(false, emptyRes.get("isError"), emptyRes.toString());
+        final Map<?, ?> emptyPayload = (Map<?, ?>) emptyRes.get("structuredContent");
+        final Map<?, ?> emptySummary = (Map<?, ?>) emptyPayload.get("weightSummary");
+        assertNotNull(emptySummary);
+        assertEquals(0, emptySummary.get("positiveVertexCount"));
+        assertEquals(0, emptySummary.get("renderedPieCount"));
+        assertEquals(List.of(), emptySummary.get("matchedGlueIds"));
+        assertEquals(List.of(), emptySummary.get("palette"));
+        assertNotNull(decodePng(emptyRes));
+
+        // 2. Unversioned/unavailable Glue provider -> UNAVAILABLE when weight overlays enabled,
+        //    but normal inspect without weight overlays still succeeds with weightSummary == null.
+        final Fixture unavailFixture = new Fixture();
+        unavailFixture.glueProviderVersion = Optional.empty();
+        final Map<String, Object> failRes = unavailFixture.tools.call(
+                McpVisualInspectDomain.INSPECT, Map.of("overlays", Map.of("weightHeatmap", true)));
+        assertEquals(true, failRes.get("isError"));
+        assertEquals(
+                "UNAVAILABLE", ((Map<?, ?>) ((Map<?, ?>) failRes.get("structuredContent")).get("error")).get("code"));
+
+        final Map<String, Object> baselineRes = unavailFixture.tools.call(McpVisualInspectDomain.INSPECT, Map.of());
+        assertEquals(false, baselineRes.get("isError"), baselineRes.toString());
+        assertNull(((Map<?, ?>) baselineRes.get("structuredContent")).get("weightSummary"));
+
+        // 3. Non-reviewed provider version -> UNAVAILABLE.
+        final Fixture unreviewedFixture = new Fixture();
+        unreviewedFixture.glueProviderVersion = Optional.of("5.9.99");
+        final Map<String, Object> unreviewedRes = unreviewedFixture.tools.call(
+                McpVisualInspectDomain.INSPECT, Map.of("overlays", Map.of("weightHeatmap", true)));
+        assertEquals(true, unreviewedRes.get("isError"));
+        assertEquals(
+                "UNAVAILABLE",
+                ((Map<?, ?>) ((Map<?, ?>) unreviewedRes.get("structuredContent")).get("error")).get("code"));
+
+        // 4. UnsupportedOperationException thrown by glues.providerVersion() -> UNAVAILABLE (not RENDER_FAILED).
+        final Fixture throwingVersionFixture = new Fixture();
+        throwingVersionFixture.glueProviderVersion = Optional.of("5.3.05");
+        throwingVersionFixture.throwUnsupportedOnProviderVersion = true;
+        final Map<String, Object> throwingRes = throwingVersionFixture.tools.call(
+                McpVisualInspectDomain.INSPECT, Map.of("overlays", Map.of("weightHeatmap", true)));
+        assertEquals(true, throwingRes.get("isError"));
+        assertEquals(
+                "UNAVAILABLE",
+                ((Map<?, ?>) ((Map<?, ?>) throwingRes.get("structuredContent")).get("error")).get("code"));
+
+        // 5. Cancellation during inspect compute propagates CancellationException (not RENDER_FAILED).
+        final Fixture cancelFixture = new Fixture();
+        cancelFixture.glueProviderVersion = Optional.of("5.3.05");
+        final McpRequestRegistry registry = new McpRequestRegistry();
+        try (McpRequestRegistry.Scope ignored = registry.enter("session-inspect-cancel", "req-cancel")) {
+            registry.cancel("session-inspect-cancel", "req-cancel");
+            assertThrows(
+                    java.util.concurrent.CancellationException.class,
+                    () -> cancelFixture.tools.call(
+                            McpVisualInspectDomain.INSPECT,
+                            Map.of("width", 64, "height", 64, "overlays", Map.of("weightHeatmap", true))));
+        }
+    }
+
+    @Test
+    void inspectWeightOverlayRejectsInvalidArguments() {
+        final Fixture fixture = new Fixture();
+        final List<Map<String, Object>> badOverlays = List.of(
+                Map.of("weightHeatmap", true, "weights", Map.of("mode", "bogus")),
+                Map.of("weightHeatmap", true, "weights", Map.of("opacity", 1.5)),
+                Map.of("weightPies", true, "weights", Map.of("pieRadiusPx", 1.0)),
+                Map.of("weightPies", true, "weights", Map.of("pieStride", 0)),
+                Map.of("weightPies", true, "weights", Map.of("maxPieVertices", 9999)),
+                Map.of("weightHeatmap", true, "weights", Map.of("unknownKey", true)));
+        for (Map<String, Object> ov : badOverlays) {
+            assertThrows(
+                    McpToolCatalog.SchemaMismatch.class,
+                    () -> fixture.tools.call(McpVisualInspectDomain.INSPECT, Map.of("overlays", ov)),
+                    "Expected SchemaMismatch for overlays=" + ov);
+        }
+        // Handler-level validation for missing deformer ID in weights.deformerIds
+        fixture.glueProviderVersion = Optional.of("5.3.05");
+        final Map<String, Object> missingDef = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "overlays",
+                        Map.of("weightHeatmap", true, "weights", Map.of("deformerIds", List.of("no_such_deformer")))));
+        assertEquals(true, missingDef.get("isError"));
+    }
+
+    @Test
+    void inspectWeightOverlayCoversAll21ReviewedCubismVersions() {
+        final Set<String> expected21 = ReviewedVersions.since("5.0.00");
+        assertEquals(21, expected21.size(), "Expected 21 reviewed Cubism Editor versions (5.0.00..5.3.05)");
+        assertEquals(expected21, McpVisualInspectDomain.GLUE_WEIGHT_SUPPORTED_VERSIONS);
+        assertEquals(
+                expected21,
+                Set.copyOf(McpVersionMatrix.capability("cubism.editor-model.glue-weights.write")),
+                "mcp-version-matrix.json glue-weights.write must cover all 21 reviewed versions");
+        assertEquals(
+                expected21,
+                Set.copyOf(McpVersionMatrix.capability("cubism.editor-model.objects.read")),
+                "mcp-version-matrix.json objects.read must cover all 21 reviewed versions");
+
+        for (String version : expected21) {
+            final Fixture fixture = new Fixture();
+            fixture.glueProviderVersion = Optional.of(version);
+            final Map<String, Object> res = fixture.tools.call(
+                    McpVisualInspectDomain.INSPECT,
+                    Map.of("width", 32, "height", 32, "overlays", Map.of("weightHeatmap", true)));
+            assertEquals(false, res.get("isError"), "Version " + version + " should be accepted: " + res);
+            final Map<?, ?> summary = (Map<?, ?>) ((Map<?, ?>) res.get("structuredContent")).get("weightSummary");
+            assertEquals(version, summary.get("providerVersion"));
+        }
+    }
+
     private static final class Fixture {
         final TexturePixels atlasRaster;
         final Map<String, Drawable> drawables = new LinkedHashMap<>();
@@ -992,6 +1287,9 @@ final class McpVisualInspectDomainTest {
         final Map<String, AtomicInteger> textureReadCounts = new LinkedHashMap<>();
         final Map<String, String> atlasByMesh = new LinkedHashMap<>();
         final Map<String, TexturePixels> rasterByMesh = new LinkedHashMap<>();
+        final List<Glue> glues = new ArrayList<>();
+        Optional<String> glueProviderVersion = null;
+        boolean throwUnsupportedOnProviderVersion = false;
         boolean enableTextureInput = true;
         List<AtlasTexture> atlases;
         final McpToolCatalog tools;
@@ -1126,6 +1424,21 @@ final class McpVisualInspectDomainTest {
                     });
                 case "aliases" -> proxy(dev.turboism.sdk.cubism.model.Aliases.class, (am, aa) -> List.of());
                 case "artPaths" -> proxy(dev.turboism.sdk.cubism.model.ArtPaths.class, (am, aa) -> List.of());
+                case "glues" -> {
+                    if (glueProviderVersion == null) {
+                        throw new AssertionError("Unexpected CubismModel.glues() call when weight overlays disabled");
+                    }
+                    yield proxy(Glues.class, (gm, ga) -> switch (gm) {
+                        case "providerVersion" -> {
+                            if (throwUnsupportedOnProviderVersion) {
+                                throw new UnsupportedOperationException("providerVersion unsupported");
+                            }
+                            yield glueProviderVersion;
+                        }
+                        case "all" -> List.copyOf(glues);
+                        default -> throw new AssertionError("Unexpected Glues call: " + gm);
+                    });
+                }
                 default -> throw new AssertionError("Unexpected CubismModel call: " + m);
             });
 
@@ -1148,6 +1461,24 @@ final class McpVisualInspectDomainTest {
                     new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
             final McpRenderDomain renderDomain = new McpRenderDomain(cubism, execution);
             this.tools = new McpVisualInspectDomain(cubism, execution, renderDomain).tools();
+        }
+
+        Glue glue(
+                final String id,
+                final String name,
+                final float intensity,
+                final String drawableAId,
+                final String drawableBId,
+                final List<GlueVertexBinding> bindings) {
+            return proxy(Glue.class, (m, a) -> switch (m) {
+                case "id" -> new GlueId(id);
+                case "name" -> name;
+                case "intensity" -> intensity;
+                case "drawableAId" -> new ArtMeshId(drawableAId);
+                case "drawableBId" -> new ArtMeshId(drawableBId);
+                case "vertexBindings" -> List.copyOf(bindings);
+                default -> throw new AssertionError("Unexpected Glue call: " + m);
+            });
         }
 
         private Part part(final String id, final String name, final String parentId) {

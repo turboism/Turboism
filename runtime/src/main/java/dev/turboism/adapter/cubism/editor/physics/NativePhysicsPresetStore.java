@@ -2,21 +2,55 @@ package dev.turboism.adapter.cubism.editor.physics;
 
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.ADD_SOURCE;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.APPEND_SOURCE_INDEX;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_ACCELERATION;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_DELAY;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_MOBILITY;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_NORMALIZATION_DEFAULT;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_NORMALIZATION_MAX;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_NORMALIZATION_MIN;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_RADIUS;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_SCALE;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.DEFAULT_WEIGHT;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_ACCELERATION;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_ANGLE_SCALE;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_DELAY;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_INPUTS;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_MOBILITY;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_POSITION;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_RADIUS;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_SOURCE;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_SOURCES;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.SETUP;
-import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.UPDATE_MODEL_INSTANCES;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_TRANSLATION_SCALE;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_TYPE;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_WEIGHT;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_X;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.GET_Y;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.IS_REVERSE;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.NORMALIZATION_ANGLE_DEFAULT;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.NORMALIZATION_ANGLE_MAX;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.NORMALIZATION_ANGLE_MIN;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.NORMALIZATION_POSITION_DEFAULT;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.NORMALIZATION_POSITION_MAX;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.NORMALIZATION_POSITION_MIN;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.asList;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.getField;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.groupIdOf;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.guidValue;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.invoke;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.invokeFloat;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.newInstance;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.readBoolean;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.readFloat;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.readInt;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.readVectorComponent;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.type;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.typeNameOf;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.io.File;
@@ -25,11 +59,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -92,8 +128,23 @@ final class NativePhysicsPresetStore {
     private static final String SET_VERTEX_SETTING_FROM_PRESET = "setVertexSettingFromPreset";
     private static final String UPDATE_PHYSICS_SETTINGS = "updatePhysicsSettings";
     private static final String GET_VERTICES = "getVertices";
+    private static final String SET_INPUTS = "setInputs";
+    private static final String SET_VERTICES = "setVertices";
+    private static final String SET_NORMALIZATION_POSITION_MIN = "setNormalizedPositionValueMin";
+    private static final String SET_NORMALIZATION_POSITION_DEFAULT = "setNormalizedPositionDefaultValue";
+    private static final String SET_NORMALIZATION_POSITION_MAX = "setNormalizedPositionValueMax";
+    private static final String SET_NORMALIZATION_ANGLE_MIN = "setNormalizedAngleValueMin";
+    private static final String SET_NORMALIZATION_ANGLE_DEFAULT = "setNormalizedAngleDefaultValue";
+    private static final String SET_NORMALIZATION_ANGLE_MAX = "setNormalizedAngleValueMax";
     private static final String SET_ENABLE = "setEnable";
     private static final String SET_NAME_GROUP = "setName";
+    private static final String ARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
+    private static final String PHYSICS_INPUT_CLASS = "com.live2d.cubism.doc.gameData.physics.CPhysicsInput";
+    private static final String PHYSICS_VERTEX_CLASS = "com.live2d.cubism.doc.gameData.physics.CPhysicsVertex";
+    private static final String VECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
+    private static final float FLOAT_TOLERANCE = 1.0E-5F;
+    private static final String OP_APPLY_PRESET = "physics.applyPreset";
+    private static final String LABEL_APPLY_PRESET = "Apply Physics Preset";
 
     private static final String MESSAGE_BUNDLE_CLASS = hostSymbol("messageBundleClass");
     private static final String MESSAGE_BUNDLE_INSTANCE_FIELD = hostSymbol("messageBundleInstanceField");
@@ -266,29 +317,96 @@ final class NativePhysicsPresetStore {
         return listPresets();
     }
 
-    /** Applies named presets to a physics group and refreshes the live model instances. */
+    /** Applies named presets to a physics group inside an authoring transaction and refreshes the live model. */
     static PhysicsSettings applyPreset(final PhysicsSimulatorService.ApplyPresetRequest request) {
         Objects.requireNonNull(request, "request");
-        return EditorHostThread.dispatch(OPERATION_APPLY_PRESET, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            final Catalog catalog = Catalog.open(context.loader());
-            final Object settingsSet = context.settingsSet();
-            if (settingsSet == null) {
-                throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
-            }
-            Object nativeGroup = findGroup(settingsSet, request.groupId());
-            if (nativeGroup == null) {
-                if (!request.createIfMissing()) {
-                    throw new IllegalArgumentException(ERR_GROUP_MISSING);
-                }
-                nativeGroup = createGroup(context, request);
-            }
-            applyInputPreset(context, catalog, nativeGroup, request.inputPresetName());
-            applyPendulumPreset(context, catalog, nativeGroup, request.pendulumPresetName());
-            invoke(settingsSet, SETUP, context.source());
-            invoke(context.source(), UPDATE_MODEL_INSTANCES);
-            return NativePhysicsSimulatorBridge.projectPhysicsSettings(context);
-        });
+        final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
+        final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
+                EditorHostThread.dispatch(OPERATION_APPLY_PRESET, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    final Object settingsSet = context.settingsSet();
+                    if (settingsSet == null) {
+                        throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+                    }
+                    final String modelIdentity = NativePhysicsSimulatorBridge.resolveModelIdentity();
+                    authoring.requireCurrentModel(modelIdentity, context.model());
+                    final List<?> sources = asList(invoke(settingsSet, GET_SOURCES));
+                    final boolean missingGroup = findGroup(settingsSet, request.groupId()) == null;
+                    final int targetGroupCount =
+                            missingGroup && request.createIfMissing() ? sources.size() + 1 : sources.size();
+                    final int targetFps = NativePhysicsSimulationEngine.effectiveFps(settingsSet, 0);
+                    return new PhysicsSettingsWriteCoordinator.TargetSnapshot(
+                            modelIdentity, context.model(), settingsSet, targetGroupCount, targetFps);
+                });
+        return PhysicsSettingsWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.lifecycleEvents(),
+                PhysicsSettingsLifecycleEvent.Operation.APPLY_PRESET,
+                snapshot.modelIdentity(),
+                snapshot.groupCount(),
+                snapshot.settingFps(),
+                () -> EditorHostThread.dispatch(OPERATION_APPLY_PRESET, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    PhysicsSettingsWriteCoordinator.revalidateTargetModel(authoring, snapshot, context);
+                    final Catalog catalog = Catalog.open(context.loader());
+                    final Object settingsSet = context.settingsSet();
+                    if (settingsSet == null) {
+                        throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+                    }
+                    final Object existingGroup = findGroup(settingsSet, request.groupId());
+                    if (existingGroup == null && !request.createIfMissing()) {
+                        throw new IllegalArgumentException(ERR_GROUP_MISSING);
+                    }
+                    final PresetView inputPreset =
+                            resolvePreset(catalog, PhysicsSimulatorService.PresetKind.INPUT, request.inputPresetName());
+                    final PresetView pendulumPreset = resolvePreset(
+                            catalog, PhysicsSimulatorService.PresetKind.PHYSICS_MODEL, request.pendulumPresetName());
+                    final PhysicsSettingsWriteCoordinator.SettingsBackup settingsBackup =
+                            PhysicsSettingsWriteCoordinator.captureSettingsBackup(settingsSet);
+                    final GroupBackup groupBackup = existingGroup != null ? captureGroupBackup(existingGroup) : null;
+                    final String subjectId = "physics:preset:" + request.groupId();
+                    authoring
+                            .authoringWriter()
+                            .apply(EditorAuthoringWrite.of(OP_APPLY_PRESET, LABEL_APPLY_PRESET)
+                                    .subject(subjectId)
+                                    .refusalLabel("PhysicsSimulator.applyPreset")
+                                    .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
+                                            edit,
+                                            transactionLabel,
+                                            settingsSet,
+                                            () -> PhysicsSettingsWriteCoordinator.refreshPhysics(context)))
+                                    .mutate(() -> {
+                                        final Object nativeGroup =
+                                                existingGroup != null ? existingGroup : createGroup(context, request);
+                                        if (inputPreset != null) {
+                                            applyInputPresetView(context, nativeGroup, inputPreset);
+                                        }
+                                        if (pendulumPreset != null) {
+                                            applyPendulumPresetView(context, nativeGroup, pendulumPreset);
+                                        }
+                                        PhysicsSettingsWriteCoordinator.refreshPhysics(context);
+                                    })
+                                    .verifyApplied(() -> verifyPresetApplied(
+                                            context, settingsSet, request.groupId(), inputPreset, pendulumPreset))
+                                    .compensate(() -> {
+                                        if (existingGroup == null) {
+                                            PhysicsSettingsWriteCoordinator.restoreSettingsBackup(
+                                                    context, settingsBackup);
+                                        } else {
+                                            restoreGroupBackup(context, existingGroup, groupBackup);
+                                            PhysicsSettingsWriteCoordinator.refreshPhysics(context);
+                                        }
+                                    })
+                                    .restored(() -> existingGroup == null
+                                            ? PhysicsSettingsWriteCoordinator.verifySettingsBackup(
+                                                    settingsSet, settingsBackup)
+                                            : verifyGroupBackup(existingGroup, groupBackup))
+                                    .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                    .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_APPLY_PRESET))
+                                    .build());
+                    authoring.requireCurrentModel(snapshot.modelIdentity(), context.model());
+                    return NativePhysicsSimulatorBridge.projectPhysicsSettings(context);
+                }),
+                Objects::nonNull);
     }
 
     private static Object createGroup(
@@ -313,18 +431,20 @@ final class NativePhysicsPresetStore {
         return null;
     }
 
-    private static void applyInputPreset(
-            final NativePhysicsSimulatorBridge.HostContext context,
-            final Catalog catalog,
-            final Object nativeGroup,
-            final String presetName) {
+    private static PresetView resolvePreset(
+            final Catalog catalog, final PhysicsSimulatorService.PresetKind kind, final String presetName) {
         if (presetName == null || presetName.isBlank()) {
-            return;
+            return null;
         }
-        final PresetView view = catalog.find(PhysicsSimulatorService.PresetKind.INPUT, presetName);
+        final PresetView view = catalog.find(kind, presetName);
         if (view == null) {
             throw new IllegalArgumentException(ERR_PRESET_MISSING);
         }
+        return view;
+    }
+
+    private static void applyInputPresetView(
+            final NativePhysicsSimulatorBridge.HostContext context, final Object nativeGroup, final PresetView view) {
         final Class<?> applierClass = type(context.loader(), PRESET_INPUT_APPLIER_CLASS);
         final Object applier = newInstance(
                 applierClass,
@@ -339,18 +459,8 @@ final class NativePhysicsPresetStore {
         invoke(nativeGroup, SET_INPUT_SETTING_FROM_PRESET, applier);
     }
 
-    private static void applyPendulumPreset(
-            final NativePhysicsSimulatorBridge.HostContext context,
-            final Catalog catalog,
-            final Object nativeGroup,
-            final String presetName) {
-        if (presetName == null || presetName.isBlank()) {
-            return;
-        }
-        final PresetView view = catalog.find(PhysicsSimulatorService.PresetKind.PHYSICS_MODEL, presetName);
-        if (view == null) {
-            throw new IllegalArgumentException(ERR_PRESET_MISSING);
-        }
+    private static void applyPendulumPresetView(
+            final NativePhysicsSimulatorBridge.HostContext context, final Object nativeGroup, final PresetView view) {
         final Object vertices = invoke(nativeGroup, GET_VERTICES);
         final Class<?> applierClass = type(context.loader(), PRESET_PENDULUM_APPLIER_CLASS);
         final Object applier = newInstance(
@@ -362,6 +472,326 @@ final class NativePhysicsPresetStore {
         invoke(nativeGroup, SET_VERTEX_SETTING_FROM_PRESET, applier);
         invoke(nativeGroup, UPDATE_PHYSICS_SETTINGS);
     }
+
+    static GroupBackup captureGroupBackup(final Object nativeGroup) {
+        final Object rawInputsObj = invoke(nativeGroup, GET_INPUTS);
+        final Object rawVerticesObj = invoke(nativeGroup, GET_VERTICES);
+        final Class<?> inputsListClass = rawInputsObj != null ? rawInputsObj.getClass() : null;
+        final Class<?> verticesListClass = rawVerticesObj != null ? rawVerticesObj.getClass() : null;
+        final List<InputSnapshot> inputs = new ArrayList<>();
+        for (final Object rawInput : asList(rawInputsObj)) {
+            if (rawInput == null) {
+                continue;
+            }
+            final Object sourceGuid = invoke(rawInput, GET_SOURCE);
+            final Object translation = invoke(rawInput, GET_TRANSLATION_SCALE);
+            inputs.add(new InputSnapshot(
+                    rawInput.getClass(),
+                    translation != null ? translation.getClass() : null,
+                    sourceGuid,
+                    guidValue(sourceGuid),
+                    invoke(rawInput, GET_TYPE),
+                    readFloat(invoke(rawInput, GET_WEIGHT), DEFAULT_WEIGHT),
+                    readBoolean(invoke(rawInput, IS_REVERSE), false),
+                    readFloat(invoke(rawInput, GET_ANGLE_SCALE), DEFAULT_SCALE),
+                    readVectorComponent(translation, GET_X),
+                    readVectorComponent(translation, GET_Y)));
+        }
+        final List<VertexSnapshot> vertices = new ArrayList<>();
+        for (final Object rawVertex : asList(rawVerticesObj)) {
+            if (rawVertex == null) {
+                continue;
+            }
+            final Object position = invoke(rawVertex, GET_POSITION);
+            vertices.add(new VertexSnapshot(
+                    rawVertex.getClass(),
+                    position != null ? position.getClass() : null,
+                    readVectorComponent(position, GET_X),
+                    readVectorComponent(position, GET_Y),
+                    readFloat(invoke(rawVertex, GET_MOBILITY), DEFAULT_MOBILITY),
+                    readFloat(invoke(rawVertex, GET_DELAY), DEFAULT_DELAY),
+                    readFloat(invoke(rawVertex, GET_ACCELERATION), DEFAULT_ACCELERATION),
+                    readFloat(invoke(rawVertex, GET_RADIUS), DEFAULT_RADIUS)));
+        }
+        return new GroupBackup(
+                inputsListClass,
+                verticesListClass,
+                List.copyOf(inputs),
+                List.copyOf(vertices),
+                readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_MIN), DEFAULT_NORMALIZATION_MIN),
+                readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_DEFAULT), DEFAULT_NORMALIZATION_DEFAULT),
+                readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_MAX), DEFAULT_NORMALIZATION_MAX),
+                readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_MIN), DEFAULT_NORMALIZATION_MIN),
+                readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_DEFAULT), DEFAULT_NORMALIZATION_DEFAULT),
+                readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_MAX), DEFAULT_NORMALIZATION_MAX));
+    }
+
+    static void restoreGroupBackup(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final Object nativeGroup,
+            final GroupBackup backup) {
+        final ClassLoader loader = context.loader();
+        final List<Object> restoredInputs = new ArrayList<>(backup.inputs().size());
+        for (final InputSnapshot snap : backup.inputs()) {
+            final Class<?> inputClass = snap.hostClass() != null ? snap.hostClass() : type(loader, PHYSICS_INPUT_CLASS);
+            final Class<?> vectorClass = snap.vectorClass() != null ? snap.vectorClass() : type(loader, VECTOR2_CLASS);
+            final Object item = newInstance(inputClass, new Class<?>[0]);
+            invoke(item, "setSource", snap.sourceGuid());
+            invoke(item, "setType", snap.typeEnum());
+            invokeFloat(item, "setWeight", snap.weight());
+            invoke(item, "setReverse", Boolean.valueOf(snap.reverse()));
+            invokeFloat(item, "setAngleScale", snap.angleScale());
+            final Object translation = newInstance(
+                    vectorClass,
+                    new Class<?>[] {float.class, float.class},
+                    Float.valueOf(snap.translationScaleX()),
+                    Float.valueOf(snap.translationScaleY()));
+            invoke(item, "setTranslationScale", translation);
+            restoredInputs.add(item);
+        }
+        final List<Object> restoredVertices = new ArrayList<>(backup.vertices().size());
+        for (final VertexSnapshot snap : backup.vertices()) {
+            final Class<?> vertexClass =
+                    snap.hostClass() != null ? snap.hostClass() : type(loader, PHYSICS_VERTEX_CLASS);
+            final Class<?> vectorClass = snap.vectorClass() != null ? snap.vectorClass() : type(loader, VECTOR2_CLASS);
+            final Object item = newInstance(vertexClass, new Class<?>[0]);
+            final Object position = newInstance(
+                    vectorClass,
+                    new Class<?>[] {float.class, float.class},
+                    Float.valueOf(snap.positionX()),
+                    Float.valueOf(snap.positionY()));
+            invoke(item, "setPosition", position);
+            invokeFloat(item, "setMobility", snap.mobility());
+            invokeFloat(item, "setDelay", snap.delay());
+            invokeFloat(item, "setAcceleration", snap.acceleration());
+            invokeFloat(item, "setRadius", snap.radius());
+            restoredVertices.add(item);
+        }
+        invoke(nativeGroup, SET_INPUTS, newNativeList(loader, backup.inputsListClass(), restoredInputs));
+        invoke(nativeGroup, SET_VERTICES, newNativeList(loader, backup.verticesListClass(), restoredVertices));
+        invokeFloat(nativeGroup, SET_NORMALIZATION_POSITION_MIN, backup.positionMin());
+        invokeFloat(nativeGroup, SET_NORMALIZATION_POSITION_DEFAULT, backup.positionDefault());
+        invokeFloat(nativeGroup, SET_NORMALIZATION_POSITION_MAX, backup.positionMax());
+        invokeFloat(nativeGroup, SET_NORMALIZATION_ANGLE_MIN, backup.angleMin());
+        invokeFloat(nativeGroup, SET_NORMALIZATION_ANGLE_DEFAULT, backup.angleDefault());
+        invokeFloat(nativeGroup, SET_NORMALIZATION_ANGLE_MAX, backup.angleMax());
+        invoke(nativeGroup, UPDATE_PHYSICS_SETTINGS);
+    }
+
+    static boolean verifyGroupBackup(final Object nativeGroup, final GroupBackup backup) {
+        if (!sameFloat(readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_MIN), Float.NaN), backup.positionMin())
+                || !sameFloat(
+                        readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_DEFAULT), Float.NaN),
+                        backup.positionDefault())
+                || !sameFloat(
+                        readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_MAX), Float.NaN), backup.positionMax())
+                || !sameFloat(readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_MIN), Float.NaN), backup.angleMin())
+                || !sameFloat(
+                        readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_DEFAULT), Float.NaN), backup.angleDefault())
+                || !sameFloat(readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_MAX), Float.NaN), backup.angleMax())) {
+            return false;
+        }
+        final List<?> currentInputs = asList(invoke(nativeGroup, GET_INPUTS));
+        if (currentInputs.size() != backup.inputs().size()) {
+            return false;
+        }
+        for (int index = 0; index < currentInputs.size(); index++) {
+            final Object rawInput = currentInputs.get(index);
+            final InputSnapshot expected = backup.inputs().get(index);
+            if (rawInput == null) {
+                return false;
+            }
+            final Object translation = invoke(rawInput, GET_TRANSLATION_SCALE);
+            if (!Objects.equals(guidValue(invoke(rawInput, GET_SOURCE)), expected.sourceGuidValue())
+                    || !Objects.equals(invoke(rawInput, GET_TYPE), expected.typeEnum())
+                    || !sameFloat(readFloat(invoke(rawInput, GET_WEIGHT), Float.NaN), expected.weight())
+                    || readBoolean(invoke(rawInput, IS_REVERSE), !expected.reverse()) != expected.reverse()
+                    || !sameFloat(readFloat(invoke(rawInput, GET_ANGLE_SCALE), Float.NaN), expected.angleScale())
+                    || !sameFloat(readVectorComponent(translation, GET_X), expected.translationScaleX())
+                    || !sameFloat(readVectorComponent(translation, GET_Y), expected.translationScaleY())) {
+                return false;
+            }
+        }
+        final List<?> currentVertices = asList(invoke(nativeGroup, GET_VERTICES));
+        if (currentVertices.size() != backup.vertices().size()) {
+            return false;
+        }
+        for (int index = 0; index < currentVertices.size(); index++) {
+            final Object rawVertex = currentVertices.get(index);
+            final VertexSnapshot expected = backup.vertices().get(index);
+            if (rawVertex == null) {
+                return false;
+            }
+            final Object position = invoke(rawVertex, GET_POSITION);
+            if (!sameFloat(readVectorComponent(position, GET_X), expected.positionX())
+                    || !sameFloat(readVectorComponent(position, GET_Y), expected.positionY())
+                    || !sameFloat(readFloat(invoke(rawVertex, GET_MOBILITY), Float.NaN), expected.mobility())
+                    || !sameFloat(readFloat(invoke(rawVertex, GET_DELAY), Float.NaN), expected.delay())
+                    || !sameFloat(readFloat(invoke(rawVertex, GET_ACCELERATION), Float.NaN), expected.acceleration())
+                    || !sameFloat(readFloat(invoke(rawVertex, GET_RADIUS), Float.NaN), expected.radius())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean verifyPresetApplied(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final Object settingsSet,
+            final String groupId,
+            final PresetView inputPreset,
+            final PresetView pendulumPreset) {
+        return verifyPresetEntriesApplied(
+                context,
+                settingsSet,
+                groupId,
+                inputPreset != null ? inputPreset.entry() : null,
+                pendulumPreset != null ? pendulumPreset.entry() : null);
+    }
+
+    static boolean verifyPresetEntriesApplied(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final Object settingsSet,
+            final String groupId,
+            final PhysicsSimulatorService.PresetEntry inputEntry,
+            final PhysicsSimulatorService.PresetEntry pendulumEntry) {
+        final Object nativeGroup = findGroup(settingsSet, groupId);
+        if (nativeGroup == null) {
+            return false;
+        }
+        if (inputEntry != null && !verifyInputPresetEntryApplied(context, nativeGroup, inputEntry)) {
+            return false;
+        }
+        if (pendulumEntry != null && !verifyPendulumPresetEntryApplied(nativeGroup, pendulumEntry)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean verifyInputPresetEntryApplied(
+            final NativePhysicsSimulatorBridge.HostContext context,
+            final Object nativeGroup,
+            final PhysicsSimulatorService.PresetEntry entry) {
+        final PhysicsSimulatorService.NormalizationRange posNorm = entry.positionNormalization();
+        if (posNorm != null
+                && (!sameFloat(readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_MIN), Float.NaN), posNorm.min())
+                        || !sameFloat(
+                                readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_DEFAULT), Float.NaN),
+                                posNorm.defaultValue())
+                        || !sameFloat(
+                                readFloat(invoke(nativeGroup, NORMALIZATION_POSITION_MAX), Float.NaN),
+                                posNorm.max()))) {
+            return false;
+        }
+        final PhysicsSimulatorService.NormalizationRange angNorm = entry.angleNormalization();
+        if (angNorm != null
+                && (!sameFloat(readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_MIN), Float.NaN), angNorm.min())
+                        || !sameFloat(
+                                readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_DEFAULT), Float.NaN),
+                                angNorm.defaultValue())
+                        || !sameFloat(
+                                readFloat(invoke(nativeGroup, NORMALIZATION_ANGLE_MAX), Float.NaN), angNorm.max()))) {
+            return false;
+        }
+        final Map<String, ParameterId> parametersByGuid = NativePhysicsSimulatorBridge.parametersByGuid(context);
+        final Set<String> knownParamIds = new HashSet<>();
+        for (final ParameterId id : parametersByGuid.values()) {
+            knownParamIds.add(id.value());
+        }
+        final List<PhysicsSimulatorService.InputPresetEntry> expectedInputs = entry.inputs().stream()
+                .filter(item -> knownParamIds.contains(item.parameterId()))
+                .toList();
+        final List<?> actualInputs = asList(invoke(nativeGroup, GET_INPUTS));
+        if (actualInputs.size() != expectedInputs.size()) {
+            return false;
+        }
+        for (int index = 0; index < actualInputs.size(); index++) {
+            final Object rawInput = actualInputs.get(index);
+            final PhysicsSimulatorService.InputPresetEntry expected = expectedInputs.get(index);
+            if (rawInput == null) {
+                return false;
+            }
+            final ParameterId actualParam = parametersByGuid.get(guidValue(invoke(rawInput, GET_SOURCE)));
+            if (actualParam == null
+                    || !expected.parameterId().equals(actualParam.value())
+                    || !expected.type().equalsIgnoreCase(typeNameOf(invoke(rawInput, GET_TYPE)))
+                    || !sameFloat(readFloat(invoke(rawInput, GET_WEIGHT), Float.NaN), expected.weight())
+                    || readBoolean(invoke(rawInput, IS_REVERSE), !expected.reverse()) != expected.reverse()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean verifyPendulumPresetEntryApplied(
+            final Object nativeGroup, final PhysicsSimulatorService.PresetEntry entry) {
+        final List<PhysicsSimulatorService.PendulumPresetVertex> expectedVertices = entry.vertices();
+        final List<?> actualVertices = asList(invoke(nativeGroup, GET_VERTICES));
+        if (actualVertices.size() != expectedVertices.size()) {
+            return false;
+        }
+        for (int index = 0; index < actualVertices.size(); index++) {
+            final Object rawVertex = actualVertices.get(index);
+            final PhysicsSimulatorService.PendulumPresetVertex expected = expectedVertices.get(index);
+            if (rawVertex == null) {
+                return false;
+            }
+            if (!sameFloat(readFloat(invoke(rawVertex, GET_MOBILITY), Float.NaN), expected.mobility())
+                    || !sameFloat(readFloat(invoke(rawVertex, GET_DELAY), Float.NaN), expected.delay())
+                    || !sameFloat(readFloat(invoke(rawVertex, GET_ACCELERATION), Float.NaN), expected.acceleration())
+                    || !sameFloat(readFloat(invoke(rawVertex, GET_RADIUS), Float.NaN), expected.length())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameFloat(final float left, final float right) {
+        return Float.isFinite(left) && Float.isFinite(right) && Math.abs(left - right) <= FLOAT_TOLERANCE;
+    }
+
+    private static Object newNativeList(final ClassLoader loader, final Class<?> listClass, final List<Object> values) {
+        final Class<?> resolvedClass = listClass != null ? listClass : type(loader, ARRAY_LIST_CLASS);
+        final Object list = newInstance(resolvedClass, new Class<?>[0]);
+        for (final Object value : values) {
+            invoke(list, "add", value);
+        }
+        return list;
+    }
+
+    record InputSnapshot(
+            Class<?> hostClass,
+            Class<?> vectorClass,
+            Object sourceGuid,
+            String sourceGuidValue,
+            Object typeEnum,
+            float weight,
+            boolean reverse,
+            float angleScale,
+            float translationScaleX,
+            float translationScaleY) {}
+
+    record VertexSnapshot(
+            Class<?> hostClass,
+            Class<?> vectorClass,
+            float positionX,
+            float positionY,
+            float mobility,
+            float delay,
+            float acceleration,
+            float radius) {}
+
+    record GroupBackup(
+            Class<?> inputsListClass,
+            Class<?> verticesListClass,
+            List<InputSnapshot> inputs,
+            List<VertexSnapshot> vertices,
+            float positionMin,
+            float positionDefault,
+            float positionMax,
+            float angleMin,
+            float angleDefault,
+            float angleMax) {}
 
     private static void deleteQuietly(final Path tempFile) {
         if (tempFile == null) {
