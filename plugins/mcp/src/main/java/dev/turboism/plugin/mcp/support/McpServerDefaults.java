@@ -33,5 +33,17 @@ public final class McpServerDefaults {
     /** Whether read-only MCP requests require bearer authentication by default. */
     public static final boolean DEFAULT_REQUIRE_AUTH_FOR_READ = false;
 
+    /** Whether loopback port binding falls back across consecutive ports when occupied. */
+    public static final boolean DEFAULT_AUTO_PORT_FALLBACK = true;
+
+    /** Default maximum number of consecutive fallback ports probed after the preferred port. */
+    public static final int DEFAULT_MAX_PORT_PROBE_COUNT = 64;
+
+    /** Minimum allowed number of consecutive fallback ports to probe. */
+    public static final int MIN_MAX_PORT_PROBE_COUNT = 0;
+
+    /** Maximum allowed number of consecutive fallback ports to probe. */
+    public static final int MAX_MAX_PORT_PROBE_COUNT = 1024;
+
     private McpServerDefaults() {}
 }

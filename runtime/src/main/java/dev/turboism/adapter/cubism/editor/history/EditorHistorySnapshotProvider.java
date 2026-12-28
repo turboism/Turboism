@@ -16,14 +16,9 @@ import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.ui.host.EdtDispatch;
-import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -33,7 +28,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import javax.swing.undo.UndoManager;
-import javax.swing.undo.UndoableEdit;
 
 /** Read-only Main-mode projection of the active document's verified native Undo manager. */
 public final class EditorHistorySnapshotProvider implements CubismHistory {
@@ -52,9 +46,9 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private final BindingIdentityTracker standaloneNativeManagerIdentities =
             new BindingIdentityTracker("native-sub-history-manager-");
     private final SwingUndoDecoderRegistry swingDecoders;
-    private final SwingManagerTracker swingManagers = new SwingManagerTracker();
-    private final SwingManagerTracker standaloneNativeManagers = new SwingManagerTracker();
-    private final DecodedDetailMemo decodedDetails = new DecodedDetailMemo();
+    private final HistorySwingManagerTracker swingManagers = new HistorySwingManagerTracker();
+    private final HistorySwingManagerTracker standaloneNativeManagers = new HistorySwingManagerTracker();
+    private final HistoryDecodedDetailMemo decodedDetails = new HistoryDecodedDetailMemo();
     private final HistoryLifecycleEvents lifecycleEvents = new HistoryLifecycleEvents();
     private final AtomicLong swingDecodeCount = new AtomicLong();
     private final AtomicLong swingObservationCount = new AtomicLong();
@@ -340,7 +334,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 canUndo = eventState != null ? eventState.canUndo() : standardManager.canUndo();
                 canRedo = eventState != null ? eventState.canRedo() : standardManager.canRedo();
                 final int limit = eventState != null ? eventState.limit() : standardManager.getLimit();
-                final ShadowSummary shadow =
+                final HistorySwingManagerTracker.ShadowSummary shadow =
                         swingManagers.shadowSummary(standardManager, canUndo, canRedo, limit, pruneDead);
                 entryCount = shadow.entryCount();
                 position = shadow.position();
@@ -548,7 +542,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return cached;
         }
         standaloneNativeProjectCount.incrementAndGet();
-        final DecodedDetailMemo managerMemo = standaloneNativeManagers.decodedDetailMemo(manager);
+        final HistoryDecodedDetailMemo managerMemo = standaloneNativeManagers.decodedDetailMemo(manager);
         final ArrayList<HistoryEntry> entries = new ArrayList<>(values.size());
         synchronized (managerMemo) {
             managerMemo.enterHistory(currentGeneration, modelResolver, manager, manager);
@@ -809,7 +803,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             canRedo = standardManager.canRedo();
             final int limit = standardManager.getLimit();
             groupActive = false;
-            final ShadowSummary summary = swingManagers.shadowSummary(standardManager, canUndo, canRedo, limit, true);
+            final HistorySwingManagerTracker.ShadowSummary summary =
+                    swingManagers.shadowSummary(standardManager, canUndo, canRedo, limit, true);
             final HistorySnapshot cached = swingManagers.cleanSnapshotIfUnchanged(
                     swingUndoManager,
                     currentGeneration,
@@ -822,7 +817,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             if (cached != null) {
                 return cached;
             }
-            final ShadowSnapshot shadow = swingManagers.shadowSnapshot(standardManager, canUndo, canRedo, limit, true);
+            final HistorySwingManagerTracker.ShadowSnapshot shadow =
+                    swingManagers.shadowSnapshot(standardManager, canUndo, canRedo, limit, true);
             values = shadow.edits();
             resolvedPosition = shadow.position();
             tip = resolvedPosition > 0 && resolvedPosition <= values.size() ? values.get(resolvedPosition - 1) : null;
@@ -1753,7 +1749,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
      * a transient native failure still changes the next projection.</p>
      *
      * @param settled whether the cursor already passed this entry, which is the only case a decode
-     *     is reused for; see {@link DecodedDetailMemo}
+     *     is reused for; see {@link HistoryDecodedDetailMemo}
      */
     private HistoryEntryDetail entryDetail(
             final VerifiedMemberResolver resolver,
@@ -1762,7 +1758,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final boolean significant,
             final EditorHistoryMetadataRegistry.EntryMetadata metadata,
             final boolean settled,
-            final DecodedDetailMemo memo) {
+            final HistoryDecodedDetailMemo memo) {
         if (metadata.detail().isPresent()) return metadata.detail().orElseThrow();
         if (metadata.action().isPresent()) {
             return HistoryEntryDetail.fromAction(
@@ -1775,7 +1771,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return metadata.observedDetail().orElseThrow();
         }
         if (settled) {
-            final MemoizedDetail memoized = memo.detailFor(entry, label, significant, metadata);
+            final HistoryDecodedDetailMemo.MemoizedDetail memoized =
+                    memo.detailFor(entry, label, significant, metadata);
             if (memoized != null
                     && observedUsable(
                             resolver,
@@ -1877,67 +1874,10 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     long nativeProjectCount() {
         return nativeProjectCount.get();
     }
-
-    /**
-     * Assigns opaque IDs by reference identity without retaining native objects after the host
-     * releases them. A {@link java.util.WeakHashMap} is deliberately not used: host objects may
-     * override {@code equals}/{@code hashCode}, while a binding must identify the exact instance.
-     */
-    static final class BindingIdentityTracker {
-        private final Object lock = new Object();
-        private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
-        private final List<BindingIdentity> identities = new ArrayList<>();
-        private final String prefix;
-        private long nextIdentity;
-
+    /** Package-private alias preserved for existing history unit tests. */
+    static final class BindingIdentityTracker extends HistoryBindingIdentityTracker {
         BindingIdentityTracker(final String prefix) {
-            this.prefix = Objects.requireNonNull(prefix, "prefix");
-        }
-
-        String idFor(final Object object) {
-            Objects.requireNonNull(object, "object");
-            synchronized (lock) {
-                removeCollectedIdentities();
-                for (BindingIdentity identity : identities) {
-                    if (identity.get() == object) return identity.id();
-                }
-                final String id = prefix + Long.toUnsignedString(++nextIdentity, 36);
-                identities.add(new BindingIdentity(object, collected, id));
-                return id;
-            }
-        }
-
-        int size() {
-            synchronized (lock) {
-                removeCollectedIdentities();
-                return identities.size();
-            }
-        }
-
-        /** Test-only deterministic stand-in for the reference collector enqueueing a dead key. */
-        void clearAndEnqueueForTesting(final Object object) {
-            Objects.requireNonNull(object, "object");
-            synchronized (lock) {
-                for (BindingIdentity identity : identities) {
-                    if (identity.get() == object) {
-                        identity.clear();
-                        identity.enqueue();
-                        return;
-                    }
-                }
-                throw new IllegalArgumentException("binding identity is not tracked");
-            }
-        }
-
-        private void removeCollectedIdentities() {
-            BindingIdentity collectedIdentity;
-            while ((collectedIdentity = (BindingIdentity) collected.poll()) != null) {
-                identities.remove(collectedIdentity);
-            }
-            final Iterator<BindingIdentity> iterator = identities.iterator();
-            while (iterator.hasNext()) {
-                if (iterator.next().get() == null) iterator.remove();
-            }
+            super(prefix);
         }
     }
 
@@ -2043,627 +1983,10 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         return true;
     }
 
-    /**
-     * Memoizes the recursive native decode for settled entries whose projected inputs did not
-     * change.
-     *
-     * <p>The host can rename an entry in place, so every projection still re-reads each entry's
-     * label and significance flag; only the decode is reused. A memo is therefore keyed by the
-     * exact native entry plus the three inputs that can change its projection: the host label, the
-     * significance flag and the entry's immutable metadata values, which a registration in
-     * {@link EditorHistoryMetadataRegistry} replaces.</p>
-     *
-     * <p>A decode reads the entry's own recorded undo/redo data and the ids and display names of
-     * the targets it names, never the model state at the cursor, so appending an entry or moving the
-     * cursor cannot change an entry the cursor already passed. Those settled entries keep their
-     * memo; the undo tip and the redo tail do not, because the host coalesces the tip in place (a
-     * {@code ListUndo} or group keeps growing while the edit is open, which the group-count recheck
-     * below cannot see) and rewrites the tail on the next edit. Excluding the tail also covers the
-     * host filling in a {@code SimpleUndo}'s post state when that entry is undone. A settled row may
-     * still name a target by the display name the host had when it was projected, which is the same
-     * freeze a commit-time observed detail already has.</p>
-     *
-     * <p>Every memo is dropped when the generation, resolver, document or manager changes, and a
-     * memo the current projection did not read is pruned, so an entry the host dropped (a truncated
-     * redo tail) does not linger. The caller still re-checks group growth through
-     * {@code observedUsable}.</p>
-     *
-     * <p>Only decoded details are retained; they hold bounded scalars, never native objects. The
-     * native keys are weakly held so an entry the host released is never kept alive here. The memo
-     * is read and written only by one projection, which the provider always runs on the editor
-     * dispatch thread, so it needs no lock of its own.</p>
-     */
-    static final class DecodedDetailMemo {
-        private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
-        private final Map<EntryKey, MemoizedDetail> details = new HashMap<>();
-        private WeakReference<Object> document = new WeakReference<>(null);
-        private WeakReference<Object> manager = new WeakReference<>(null);
-        private VerifiedMemberResolver resolver;
-        private long generation = Long.MIN_VALUE;
-        private long projection;
-
-        void enterHistory(
-                final long generation,
-                final VerifiedMemberResolver resolver,
-                final Object document,
-                final Object manager) {
-            projection++;
-            if (this.generation == generation
-                    && this.resolver == resolver
-                    && this.document.get() == document
-                    && this.manager.get() == manager) {
-                return;
-            }
-            details.clear();
-            this.generation = generation;
-            this.resolver = resolver;
-            this.document = new WeakReference<>(document);
-            this.manager = new WeakReference<>(manager);
-        }
-
-        /** Returns the memoized detail, or {@code null} when this entry has to be decoded again. */
-        MemoizedDetail detailFor(
-                final Object entry,
-                final String label,
-                final boolean significant,
-                final EditorHistoryMetadataRegistry.EntryMetadata metadata) {
-            removeCollected();
-            final EntryKey key = new EntryKey(entry, collected);
-            final MemoizedDetail memo = details.get(key);
-            if (memo == null) return null;
-            if (!memo.label().equals(label)
-                    || memo.significant() != significant
-                    || !memo.metadata().equals(metadata)) {
-                details.remove(key);
-                return null;
-            }
-            memo.seen = projection;
-            return memo;
-        }
-
-        void remember(
-                final Object entry,
-                final String label,
-                final boolean significant,
-                final EditorHistoryMetadataRegistry.EntryMetadata metadata,
-                final HistoryEntryDetail detail,
-                final OptionalInt observedNativeGroupCount) {
-            removeCollected();
-            details.put(
-                    new EntryKey(entry, collected),
-                    new MemoizedDetail(label, significant, metadata, detail, observedNativeGroupCount, projection));
-        }
-
-        void touch(final Object entry) {
-            final MemoizedDetail memo = details.get(new EntryKey(entry, null));
-            if (memo != null) {
-                memo.seen = projection;
-            }
-        }
-
-        /** Drops every memo this projection did not read, including a truncated redo tail. */
-        void finishProjection() {
-            removeCollected();
-            final Iterator<MemoizedDetail> memos = details.values().iterator();
-            while (memos.hasNext()) {
-                if (memos.next().seen != projection) memos.remove();
-            }
-        }
-
-        int size() {
-            removeCollected();
-            return details.size();
-        }
-
-        private void removeCollected() {
-            for (Object expired; (expired = collected.poll()) != null; ) {
-                details.remove(expired);
-            }
-        }
-    }
-
-    /**
-     * Identifies one native entry by reference identity. A {@link java.util.WeakHashMap} is
-     * deliberately not used: host objects may override {@code equals}/{@code hashCode}, while a
-     * memo must belong to the exact instance.
-     */
-    private static final class EntryKey extends WeakReference<Object> {
-        private final int identityHash;
-
-        private EntryKey(final Object entry, final ReferenceQueue<Object> queue) {
-            super(entry, queue);
-            identityHash = System.identityHashCode(entry);
-        }
-
-        @Override
-        public int hashCode() {
-            return identityHash;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            if (this == other) return true;
-            final Object entry = get();
-            return entry != null && other instanceof EntryKey key && entry == key.get();
-        }
-    }
-
-    /** One memoized decode, stamped with the projection that last read it. */
-    private static final class MemoizedDetail {
-        private final String label;
-        private final boolean significant;
-        private final EditorHistoryMetadataRegistry.EntryMetadata metadata;
-        private final HistoryEntryDetail detail;
-        private final OptionalInt observedNativeGroupCount;
-        private long seen;
-
-        private MemoizedDetail(
-                final String label,
-                final boolean significant,
-                final EditorHistoryMetadataRegistry.EntryMetadata metadata,
-                final HistoryEntryDetail detail,
-                final OptionalInt observedNativeGroupCount,
-                final long seen) {
-            this.label = Objects.requireNonNull(label, "label");
-            this.significant = significant;
-            this.metadata = Objects.requireNonNull(metadata, "metadata");
-            this.detail = Objects.requireNonNull(detail, "detail");
-            this.observedNativeGroupCount =
-                    Objects.requireNonNull(observedNativeGroupCount, "observedNativeGroupCount");
-            this.seen = seen;
-        }
-
-        private String label() {
-            return label;
-        }
-
-        private boolean significant() {
-            return significant;
-        }
-
-        private EditorHistoryMetadataRegistry.EntryMetadata metadata() {
-            return metadata;
-        }
-
-        private HistoryEntryDetail detail() {
-            return detail;
-        }
-
-        private OptionalInt observedNativeGroupCount() {
-            return observedNativeGroupCount;
-        }
-    }
-
     private record Binding(Object document, Object manager) {
         Binding {
             Objects.requireNonNull(document, "document");
             Objects.requireNonNull(manager, "manager");
-        }
-    }
-
-    private static final class SwingManagerTracker {
-        private final Object lock = new Object();
-        private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
-        private final Map<SwingUndoShadowStack.IdentityWeakKey, TrackedSwingManager> managers = new LinkedHashMap<>();
-
-        void track(final Object manager) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                findOrAddLocked(manager);
-            }
-        }
-
-        void markDirty(final Object manager) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                findOrAddLocked(manager).dirty = true;
-            }
-        }
-
-        List<Object> liveManagers() {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final List<Object> live = new ArrayList<>(managers.size());
-                final Iterator<SwingUndoShadowStack.IdentityWeakKey> iterator =
-                        managers.keySet().iterator();
-                while (iterator.hasNext()) {
-                    final Object manager = iterator.next().get();
-                    if (manager == null) {
-                        iterator.remove();
-                    } else {
-                        live.add(manager);
-                    }
-                }
-                return live;
-            }
-        }
-
-        HistorySnapshot cleanSnapshotIfUnchanged(
-                final Object manager,
-                final long currentGeneration,
-                final VerifiedMemberResolver currentResolver,
-                final int entryCount,
-                final int position,
-                final boolean canUndo,
-                final boolean canRedo,
-                final Object tip) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findLocked(manager);
-                if (tracked == null || tracked.dirty) {
-                    return null;
-                }
-                final HistorySnapshot previous = tracked.lastSnapshot;
-                if (previous == null
-                        || tracked.revisionGeneration != currentGeneration
-                        || tracked.lastResolver.get() != currentResolver
-                        || previous.entries().size() != entryCount
-                        || previous.position() != position
-                        || previous.canUndo() != canUndo
-                        || previous.canRedo() != canRedo
-                        || tracked.lastTip.get() != tip) {
-                    return null;
-                }
-                return previous;
-            }
-        }
-
-        DecodedDetailMemo decodedDetailMemo(final Object manager) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                return findOrAddLocked(manager).decodedDetails();
-            }
-        }
-
-        HistorySnapshot snapshotFor(
-                final Object manager,
-                final long currentGeneration,
-                final VerifiedMemberResolver currentResolver,
-                final Object tip,
-                final int position,
-                final List<HistoryEntry> entries,
-                final boolean canUndo,
-                final boolean canRedo,
-                final String scopeId,
-                final String managerId) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findOrAddLocked(manager);
-                if (tracked.revisionGeneration != currentGeneration) {
-                    tracked.revisionGeneration = currentGeneration;
-                    tracked.revision = 0;
-                    tracked.lastSnapshot = null;
-                }
-                final HistorySnapshot previous = tracked.lastSnapshot;
-                if (previous != null
-                        && previous.position() == position
-                        && previous.canUndo() == canUndo
-                        && previous.canRedo() == canRedo
-                        && previous.documentBindingId().equals(scopeId)
-                        && previous.managerBindingId().equals(managerId)
-                        && previous.entries().equals(entries)) {
-                    tracked.dirty = false;
-                    tracked.lastResolver = new WeakReference<>(currentResolver);
-                    tracked.lastTip = new WeakReference<>(tip);
-                    return previous;
-                }
-                tracked.lastSnapshot = new HistorySnapshot(
-                        HistorySnapshot.Availability.AVAILABLE,
-                        currentGeneration,
-                        ++tracked.revision,
-                        position,
-                        entries,
-                        canUndo,
-                        canRedo,
-                        scopeId,
-                        managerId);
-                tracked.dirty = false;
-                tracked.lastResolver = new WeakReference<>(currentResolver);
-                tracked.lastTip = new WeakReference<>(tip);
-                return tracked.lastSnapshot;
-            }
-        }
-
-        void shadowAddEdit(
-                final Object manager, final Object edit, final int limit, final SwingUndoBridge.EventState eventState) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findOrAddLocked(manager);
-                tracked.dirty = true;
-                tracked.shadowStack().onAddEdit(edit, limit, eventState);
-            }
-        }
-
-        void shadowUndo(final Object manager, final int limit, final boolean pruneDead) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findOrAddLocked(manager);
-                tracked.dirty = true;
-                tracked.shadowStack().onUndo(limit, pruneDead);
-            }
-        }
-
-        void shadowRedo(final Object manager, final int limit, final boolean pruneDead) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findOrAddLocked(manager);
-                tracked.dirty = true;
-                tracked.shadowStack().onRedo(limit, pruneDead);
-            }
-        }
-
-        int shadowUndoOrRedo(
-                final UndoManager manager, final SwingUndoBridge.EventState eventState, final boolean pruneDead) {
-            final int limit = eventState != null ? eventState.limit() : manager.getLimit();
-            final boolean canUndo = eventState != null ? eventState.canUndo() : manager.canUndo();
-            final boolean canRedo = eventState != null ? eventState.canRedo() : manager.canRedo();
-            final String undoPresentationName = eventState != null
-                    ? eventState.undoPresentationName()
-                    : (canUndo ? SwingUndoShadowStack.safeUndoPresentationName(manager) : null);
-            final String redoPresentationName = eventState != null
-                    ? eventState.redoPresentationName()
-                    : (canRedo ? SwingUndoShadowStack.safeRedoPresentationName(manager) : null);
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findOrAddLocked(manager);
-                tracked.dirty = true;
-                return tracked.shadowStack()
-                        .onUndoOrRedo(limit, canUndo, canRedo, undoPresentationName, redoPresentationName, pruneDead);
-            }
-        }
-
-        void shadowDiscardAll(final Object manager) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findOrAddLocked(manager);
-                tracked.dirty = true;
-                tracked.shadowStack().onDiscardAll();
-            }
-        }
-
-        void clearShadow(final Object manager) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findLocked(manager);
-                if (tracked != null) {
-                    tracked.dirty = true;
-                    tracked.lastSnapshot = null;
-                    if (tracked.shadowStack != null) {
-                        tracked.shadowStack.onDiscardAll();
-                    }
-                }
-            }
-        }
-
-        ShadowSummary shadowSummary(
-                final Object manager,
-                final boolean canUndo,
-                final boolean canRedo,
-                final int limit,
-                final boolean pruneDead) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findLocked(manager);
-                if (tracked == null || tracked.shadowStack == null) {
-                    return new ShadowSummary(0, 0, null);
-                }
-                return tracked.shadowStack.summary(canUndo, canRedo, limit, pruneDead);
-            }
-        }
-
-        ShadowSnapshot shadowSnapshot(
-                final Object manager,
-                final boolean canUndo,
-                final boolean canRedo,
-                final int limit,
-                final boolean pruneDead) {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                final TrackedSwingManager tracked = findLocked(manager);
-                if (tracked == null || tracked.shadowStack == null) {
-                    return new ShadowSnapshot(List.of(), 0);
-                }
-                return tracked.shadowStack.snapshot(canUndo, canRedo, limit, pruneDead);
-            }
-        }
-
-        private TrackedSwingManager findLocked(final Object manager) {
-            return managers.get(new SwingUndoShadowStack.IdentityWeakKey(manager));
-        }
-
-        private TrackedSwingManager findOrAddLocked(final Object manager) {
-            final TrackedSwingManager existing = managers.get(new SwingUndoShadowStack.IdentityWeakKey(manager));
-            if (existing != null) {
-                return existing;
-            }
-            final TrackedSwingManager tracked = new TrackedSwingManager();
-            managers.put(new SwingUndoShadowStack.IdentityWeakKey(manager, collected), tracked);
-            return tracked;
-        }
-
-        int size() {
-            synchronized (lock) {
-                pruneCollectedLocked();
-                managers.keySet().removeIf(key -> key.get() == null);
-                return managers.size();
-            }
-        }
-
-        private void pruneCollectedLocked() {
-            for (Object expired; (expired = collected.poll()) != null; ) {
-                managers.remove(expired);
-            }
-        }
-    }
-
-    private record ShadowSummary(int entryCount, int position, Object tip) {}
-
-    private record ShadowSnapshot(List<Object> edits, int position) {}
-
-    /**
-     * Event-driven weak-reference shadow edit stack for standard {@link javax.swing.undo.UndoManager}
-     * instances so snapshot projection requires zero reflection on JDK {@code CompoundEdit.edits}.
-     */
-    private static final class ShadowUndoStack {
-        private final SwingUndoShadowStack stack = new SwingUndoShadowStack(true);
-
-        void onAddEdit(final Object edit, final int limit, final SwingUndoBridge.EventState eventState) {
-            stack.pruneExpiredIfNeeded();
-            if (limit == 0) {
-                onDiscardAll();
-                return;
-            }
-            // Evaluate external liveness before mutating the redo tail or cursor so hostile edits
-            // cannot leave the shadow stack in a partially mutated state.
-            final Object tail = stack.peekTail();
-            final Boolean incomingAlive = resolveIncomingAlive(edit, eventState);
-            final Boolean tailAlive =
-                    (edit instanceof UndoableEdit && tail instanceof UndoableEdit last && last != edit)
-                            ? resolveTailAlive(last, eventState)
-                            : null;
-            stack.applyAddEdit(edit, tail, incomingAlive, tailAlive, limit);
-        }
-
-        void onUndo(final int limit, final boolean pruneDead) {
-            stack.onUndo(limit, pruneDead);
-        }
-
-        void onRedo(final int limit, final boolean pruneDead) {
-            stack.onRedo(limit, pruneDead);
-        }
-
-        int onUndoOrRedo(
-                final int limit,
-                final boolean canUndo,
-                final boolean canRedo,
-                final String undoPresentationName,
-                final String redoPresentationName,
-                final boolean pruneDead) {
-            return stack.onUndoOrRedo(limit, canUndo, canRedo, undoPresentationName, redoPresentationName, pruneDead);
-        }
-
-        void onDiscardAll() {
-            stack.clear();
-        }
-
-        ShadowSummary summary(final boolean canUndo, final boolean canRedo, final int limit, final boolean pruneDead) {
-            stack.pruneExpiredIfNeeded();
-            if (pruneDead) {
-                stack.pruneDeadPreviouslyAliveEntries();
-            }
-            stack.trimForLimit(limit);
-            final int size = stack.size();
-            final int pos = stack.reconcileCursor(canUndo, canRedo);
-            final Object tip = pos > 0 && pos <= size ? stack.editAt(pos - 1) : null;
-            return new ShadowSummary(size, pos, tip);
-        }
-
-        ShadowSnapshot snapshot(
-                final boolean canUndo, final boolean canRedo, final int limit, final boolean pruneDead) {
-            stack.drainQueueAndPruneExpired();
-            if (pruneDead) {
-                stack.pruneDeadPreviouslyAliveEntries();
-            }
-            stack.trimForLimit(limit);
-            final List<Object> live = stack.liveEdits();
-            final int pos = reconcileLivePosition(live, stack.cursor(), canUndo, canRedo);
-            stack.setCursor(pos);
-            return new ShadowSnapshot(List.copyOf(live), pos);
-        }
-
-        private static int reconcileLivePosition(
-                final List<Object> live, final int currentCursor, final boolean canUndo, final boolean canRedo) {
-            final int size = live.size();
-            if (size == 0) {
-                return 0;
-            }
-            final int pos = Math.max(0, Math.min(currentCursor, size));
-            if (!canUndo) {
-                return findLiveSignificantIndexBefore(live, pos) < 0 ? pos : 0;
-            }
-            if (!canRedo) {
-                return findLiveSignificantIndexAtOrAfter(live, pos) < 0 ? pos : size;
-            }
-            if (findLiveSignificantIndexBefore(live, pos) < 0) {
-                final int firstSignificant = findLiveSignificantIndexAtOrAfter(live, 0);
-                return firstSignificant >= 0 ? firstSignificant + 1 : pos;
-            }
-            if (findLiveSignificantIndexAtOrAfter(live, pos) < 0) {
-                final int lastSignificant = findLiveSignificantIndexBefore(live, size);
-                return lastSignificant >= 0 ? lastSignificant : pos;
-            }
-            return pos;
-        }
-
-        private static int findLiveSignificantIndexBefore(final List<Object> live, final int position) {
-            for (int i = Math.min(position, live.size()) - 1; i >= 0; i--) {
-                if (SwingUndoShadowStack.isSignificantEdit(live.get(i))) {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        private static int findLiveSignificantIndexAtOrAfter(final List<Object> live, final int position) {
-            final int size = live.size();
-            for (int i = Math.max(0, position); i < size; i++) {
-                if (SwingUndoShadowStack.isSignificantEdit(live.get(i))) {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        private static Boolean resolveIncomingAlive(final Object edit, final SwingUndoBridge.EventState eventState) {
-            if (eventState != null) {
-                return eventState.editAlive();
-            }
-            return edit instanceof UndoableEdit incoming ? SwingUndoShadowStack.safeIsAlive(incoming) : null;
-        }
-
-        private static Boolean resolveTailAlive(final UndoableEdit tail, final SwingUndoBridge.EventState eventState) {
-            if (eventState != null && eventState.peer() == tail) {
-                return eventState.peerAlive();
-            }
-            return SwingUndoShadowStack.safeIsAlive(tail);
-        }
-    }
-
-    private static final class TrackedSwingManager {
-        private long revisionGeneration = -1;
-        private long revision;
-        private HistorySnapshot lastSnapshot;
-        private boolean dirty = true;
-        private WeakReference<VerifiedMemberResolver> lastResolver = new WeakReference<>(null);
-        private WeakReference<Object> lastTip = new WeakReference<>(null);
-        private ShadowUndoStack shadowStack;
-        private DecodedDetailMemo decodedDetails;
-
-        private ShadowUndoStack shadowStack() {
-            if (shadowStack == null) {
-                shadowStack = new ShadowUndoStack();
-            }
-            return shadowStack;
-        }
-
-        private DecodedDetailMemo decodedDetails() {
-            if (decodedDetails == null) {
-                decodedDetails = new DecodedDetailMemo();
-            }
-            return decodedDetails;
-        }
-    }
-
-    private static final class BindingIdentity extends WeakReference<Object> {
-        private final String id;
-
-        private BindingIdentity(final Object referent, final ReferenceQueue<Object> queue, final String id) {
-            super(referent, queue);
-            this.id = id;
-        }
-
-        private String id() {
-            return id;
         }
     }
 

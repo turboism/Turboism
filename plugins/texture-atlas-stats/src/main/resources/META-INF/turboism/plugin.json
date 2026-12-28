@@ -4,9 +4,9 @@
   "id": "dev.turboism.plugin.texture-atlas-stats",
   "name": "Texture Atlas Statistics",
   "version": "0.68.9",
-  "description": "Shows the total and current-texture model-image counts in the native texture-atlas editor window.",
+  "description": "Shows model-image counts, page occupancy, and per-ArtMesh texel density diagnostics in the native texture-atlas editor window.",
   "entrypoints": [ "dev.turboism.plugin.textureatlasstats.TextureAtlasStatisticsPlugin" ],
-  "turboismApi": "[0.70.4,)",
+  "turboismApi": "[0.70.20,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

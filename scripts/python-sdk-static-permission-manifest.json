@@ -145,6 +145,31 @@
     "requiredAllPermissions": [ "turboism.ui.viewport.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "forFacade",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferService",
+    "method": "forModel",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "analyze",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "analyzeWithScaleMap",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
+    "method": "measureMesh",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/plugin/PluginServices",
     "method": "of",
     "denyInNarrowed": true,
