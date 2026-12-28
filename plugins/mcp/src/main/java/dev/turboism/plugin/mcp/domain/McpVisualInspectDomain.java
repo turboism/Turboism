@@ -99,7 +99,6 @@ public final class McpVisualInspectDomain {
     private static final String RENDERER_SOFTWARE = "software.mesh_rasterizer";
     private static final String PIXEL_SOURCE_DRAWABLE_CACHE = "drawable.texturePixels";
     private static final String PIXEL_SOURCE_ATLAS_CACHE = "textureAtlas.cachedImage";
-    private static final String PIXEL_SOURCE_MOC_EXPORT = "model.exportMoc";
     static final Set<String> GLUE_WEIGHT_SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
 
     private final McpExecutionBridge execution;

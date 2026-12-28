@@ -8,7 +8,6 @@ import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
-import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
@@ -97,10 +96,9 @@ public final class McpStoredAuthoringDomain {
                         case "part", "alias" -> versions53;
                         default -> versions50;
                     };
-            registrations.add(McpRegisteredTool.typed(
+            registrations.add(McpRegisteredTool.typedUiSnapshot(
                     definition(name, kind),
                     McpOperationEffect.READ,
-                    McpExecutionAffinity.UI_THREAD,
                     true,
                     McpVersionSupport.exact(
                             "cubism.editor-model.objects.read",
@@ -114,12 +112,14 @@ public final class McpStoredAuthoringDomain {
                                             versions,
                                             "SDK stored authoring snapshot and per-form ordinary writer grid eligibility. Read admission is observed; host write admission is UNPROVEN. Runtime checks exact selector authorization. No evaluated/source substitution."))),
                     execution,
-                    args -> read(kind, args)));
+                    args -> prepareRead(kind, args),
+                    this::snapshotRead,
+                    this::computeRead));
         }
         return McpToolCatalog.of(registrations);
     }
 
-    private Map<String, Object> read(String kind, Map<String, Object> args) {
+    private McpRegisteredTool.PrepareResult<PreparedRead> prepareRead(String kind, Map<String, Object> args) {
         try {
             if (!Set.of("documentId", "modelId", "objectId", "snapshotId", "offset", "limit")
                     .containsAll(args.keySet())) throw new IllegalArgumentException("Unknown field");
@@ -128,21 +128,193 @@ public final class McpStoredAuthoringDomain {
                     objectId = text(args, "objectId");
             int offset = index(args, "offset", 0, Integer.MAX_VALUE), limit = index(args, "limit", 128, MAX_PAGE_ROWS);
             if (limit == 0) throw new IllegalArgumentException("Limit must be positive");
-            var current = context();
-            if (!documentId.equals(current.binding().get("documentId"))
-                    || !modelId.equals(current.binding().get("modelId")))
-                throw new McpDomainSupport.Stale("Requested document/model is not active");
-            final McpAuthoringSnapshotStore.Entry snapshot;
+            String sessionId = McpRequestRegistry.currentSessionId();
+            McpAuthoringSnapshotStore.Entry cached = null;
             if (args.containsKey("snapshotId")) {
-                snapshot = snapshots.get(text(args, "snapshotId"), McpRequestRegistry.currentSessionId());
-                if (!snapshot.kind().equals(kind)
-                        || !snapshot.objectId().equals(objectId)
-                        || !snapshot.binding().equals(current.binding()))
+                cached = snapshots.get(text(args, "snapshotId"), sessionId);
+                if (!cached.kind().equals(kind) || !cached.objectId().equals(objectId))
                     throw new McpDomainSupport.Stale("Snapshot target or history changed");
-            } else {
-                if (offset != 0) throw new IllegalArgumentException("First page must start at zero");
-                snapshot = capture(kind, objectId, current);
+            } else if (offset != 0) {
+                throw new IllegalArgumentException("First page must start at zero");
             }
+            return new McpRegisteredTool.PrepareResult.Ready<>(
+                    new PreparedRead(kind, documentId, modelId, objectId, sessionId, offset, limit, cached));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(failureResponse(failure));
+        }
+    }
+
+    private SnapshotRead snapshotRead(PreparedRead request) {
+        try {
+            var current = context();
+            if (!request.documentId().equals(current.binding().get("documentId"))
+                    || !request.modelId().equals(current.binding().get("modelId")))
+                throw new McpDomainSupport.Stale("Requested document/model is not active");
+            if (request.cached() != null) {
+                if (!request.cached().binding().equals(current.binding()))
+                    throw new McpDomainSupport.Stale("Snapshot target or history changed");
+                return SnapshotRead.cached(request, request.cached());
+            }
+            return captureOnEdt(request, current);
+        } catch (RuntimeException failure) {
+            return SnapshotRead.failed(request, failure);
+        }
+    }
+
+    private SnapshotRead captureOnEdt(PreparedRead request, Context context) {
+        String kind = request.kind();
+        String id = request.objectId();
+        Object nativeSnapshot;
+        OrdinaryKeyformWriteSupport writeSupport;
+        String sourceGuid;
+        var header = new LinkedHashMap<String, Object>();
+        header.put("kind", "parent_space");
+        if (kind.equals("art_mesh")) {
+            Drawable drawable = context.model().drawables().find(new ArtMeshId(id));
+            var snapshot = drawable.authoringSnapshot();
+            writeSupport = readWriteSupport(drawable::ordinaryKeyformWriteSupport);
+            if (!snapshot.artMeshId().value().equals(id)) throw new McpDomainSupport.Stale("ArtMesh identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            final var parentDeformerId = drawable.parentDeformerId();
+            header.put(
+                    "parentPartId",
+                    drawable.parentPartId().map(value -> value.value()).orElse(null));
+            header.put(
+                    "parentDeformerId",
+                    parentDeformerId.map(value -> value.value()).orElse(null));
+            putParentCoordinateSpace(header, context.model(), parentDeformerId);
+        } else if (kind.equals("art_path")) {
+            ArtPath artPath = context.model().artPaths().find(new ArtPathId(id));
+            var snapshot = artPath.authoringSnapshot();
+            writeSupport = readWriteSupport(artPath::ordinaryKeyformWriteSupport);
+            if (!snapshot.artPathId().value().equals(id)) throw new McpDomainSupport.Stale("ArtPath identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            final var parentDeformerId = artPath.parentDeformerId();
+            header.put(
+                    "parentPartId",
+                    artPath.parentPartId().map(value -> value.value()).orElse(null));
+            header.put(
+                    "parentDeformerId",
+                    parentDeformerId.map(value -> value.value()).orElse(null));
+            putParentCoordinateSpace(header, context.model(), parentDeformerId);
+        } else if (kind.equals("glue")) {
+            Glue glue = context.model().glues().find(new GlueId(id));
+            var snapshot = glue.authoringSnapshot();
+            writeSupport = readWriteSupport(glue::ordinaryKeyformWriteSupport);
+            if (!snapshot.glueId().value().equals(id)) throw new McpDomainSupport.Stale("Glue identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            header.put("parentPartId", null);
+            header.put("parentDeformerId", null);
+            putParentCoordinateSpace(header, context.model(), Optional.empty());
+        } else if (kind.equals("part")) {
+            Part part = context.model().parts().find(new PartId(id));
+            var snapshot = part.authoringSnapshot();
+            writeSupport = readWriteSupport(part::ordinaryKeyformWriteSupport);
+            if (!snapshot.partId().value().equals(id)) throw new McpDomainSupport.Stale("Part identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            header.put(
+                    "parentPartId", part.parentId().map(value -> value.value()).orElse(null));
+            header.put("parentDeformerId", null);
+            putParentCoordinateSpace(header, context.model(), Optional.empty());
+        } else if (kind.equals("alias")) {
+            Alias alias = context.model().aliases().find(new AliasId(id));
+            var snapshot = alias.authoringSnapshot();
+            writeSupport = readWriteSupport(alias::ordinaryKeyformWriteSupport);
+            if (!snapshot.aliasId().value().equals(id)) throw new McpDomainSupport.Stale("Alias identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            header.put(
+                    "parentPartId",
+                    alias.parentPartId().map(value -> value.value()).orElse(null));
+            header.put("parentDeformerId", null);
+            putParentCoordinateSpace(header, context.model(), Optional.empty());
+        } else {
+            Deformer deformer = context.model().deformers().find(new DeformerId(id));
+            writeSupport = readWriteSupport(deformer::ordinaryKeyformWriteSupport);
+            if (kind.equals("warp_deformer") && deformer instanceof WarpDeformer warp) {
+                var snapshot = warp.authoringSnapshot();
+                if (!snapshot.deformerId().value().equals(id))
+                    throw new McpDomainSupport.Stale("Warp identity changed");
+                nativeSnapshot = snapshot;
+                sourceGuid = snapshot.sourceGuid();
+            } else if (kind.equals("rotation_deformer") && deformer instanceof RotationDeformer rotation) {
+                var snapshot = rotation.authoringSnapshot();
+                if (!snapshot.deformerId().value().equals(id))
+                    throw new McpDomainSupport.Stale("Rotation identity changed");
+                nativeSnapshot = snapshot;
+                sourceGuid = snapshot.sourceGuid();
+            } else throw new IllegalArgumentException("Object type mismatch");
+            final var parentDeformerId = deformer.parentDeformerId();
+            header.put(
+                    "parentPartId",
+                    deformer.parentPartId().map(value -> value.value()).orElse(null));
+            header.put(
+                    "parentDeformerId",
+                    parentDeformerId.map(value -> value.value()).orElse(null));
+            putParentCoordinateSpace(header, context.model(), parentDeformerId);
+        }
+        if (!context.binding().equals(context().binding()))
+            throw new McpDomainSupport.Stale("Document changed during snapshot");
+        return SnapshotRead.captured(
+                request,
+                context.binding(),
+                sourceGuid,
+                nativeSnapshot,
+                writeSupport,
+                Collections.unmodifiableMap(header));
+    }
+
+    private Map<String, Object> computeRead(SnapshotRead captured) {
+        if (captured.failure() != null) return failureResponse(captured.failure());
+        try {
+            var request = captured.request();
+            final McpAuthoringSnapshotStore.Entry snapshot;
+            if (captured.cached() != null) {
+                snapshot = captured.cached();
+            } else {
+                List<Map<String, Object>> rows = projectRows(request.kind(), captured.nativeSnapshot());
+                if (rows.size() > MAX_ROWS - 2)
+                    throw new McpDomainSupport.Budget("Snapshot row budget exceeded including parent metadata");
+                var completeRows = new ArrayList<Map<String, Object>>(rows.size() + 2);
+                completeRows.add(captured.header());
+                var writeSupport = captured.writeSupport();
+                completeRows.add(Map.of(
+                        "kind",
+                        "ordinary_write_support",
+                        "hostVersion",
+                        writeSupport.hostVersion(),
+                        "reviewedHost",
+                        writeSupport.reviewedHost().name(),
+                        "writerSelectors",
+                        writeSupport.writerSelectors().name(),
+                        "historySelectors",
+                        writeSupport.historySelectors().name(),
+                        "transactionCoordinator",
+                        writeSupport.transactionCoordinator().name(),
+                        "writePermission",
+                        writeSupport.writePermission().name(),
+                        "operationSelectors",
+                        operationSelectors(writeSupport)));
+                completeRows.addAll(rows);
+                int bytes = Json.stringify(completeRows).getBytes(StandardCharsets.UTF_8).length;
+                if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES)
+                    throw new McpDomainSupport.Budget("Snapshot byte budget exceeded");
+                snapshot = snapshots.put(
+                        request.sessionId(),
+                        captured.binding(),
+                        request.kind(),
+                        request.objectId(),
+                        captured.sourceGuid(),
+                        captured.nativeSnapshot(),
+                        completeRows,
+                        bytes);
+            }
+            int offset = request.offset();
+            int limit = request.limit();
             if (offset > snapshot.rows().size())
                 throw new IllegalArgumentException("Offset exceeds snapshot row count");
             int end = Math.min(
@@ -152,8 +324,8 @@ public final class McpStoredAuthoringDomain {
             while (true) {
                 var result = new LinkedHashMap<String, Object>();
                 result.put("ok", true);
-                result.put("kind", kind);
-                result.put("objectId", objectId);
+                result.put("kind", request.kind());
+                result.put("objectId", request.objectId());
                 result.put("sourceGuid", snapshot.sourceGuid());
                 result.put("snapshotId", snapshot.snapshotId());
                 result.put("state", snapshot.binding());
@@ -170,162 +342,77 @@ public final class McpStoredAuthoringDomain {
             }
             return envelope(output);
         } catch (RuntimeException failure) {
-            String code = failure instanceof McpAuthoringProjection.BudgetExceeded
-                    ? "BUDGET_EXCEEDED"
-                    : McpDomainSupport.errorCode(failure, "READ_FAILED");
-            return error(
-                    code,
-                    switch (code) {
-                        case "STALE_STATE" -> "Document/model/history or snapshot target changed; rediscover";
-                        case "NO_ACTIVE_MODEL" -> "No active model document";
-                        case "NOT_FOUND" -> "Object or session snapshot is absent, expired or evicted";
-                        case "BUDGET_EXCEEDED" -> "Authoring data exceeds the configured snapshot/page budget";
-                        case "PERMISSION_DENIED" -> "Model read permission is required";
-                        case "UNAVAILABLE" -> "Stored authoring read is not admitted for this object or exact host";
-                        case "INVALID_ARGUMENT" -> "Invalid authoring read request or unsupported snapshot size";
-                        default -> "Stored authoring snapshot could not be read; no substituted geometry returned";
-                    });
+            return failureResponse(failure);
         }
     }
 
-    private McpAuthoringSnapshotStore.Entry capture(String kind, String id, Context context) {
-        Object nativeSnapshot;
-        OrdinaryKeyformWriteSupport writeSupport;
-        String sourceGuid;
-        List<Map<String, Object>> rows;
-        var header = new LinkedHashMap<String, Object>();
-        header.put("kind", "parent_space");
-        if (kind.equals("art_mesh")) {
-            Drawable drawable = context.model().drawables().find(new ArtMeshId(id));
-            var snapshot = drawable.authoringSnapshot();
-            writeSupport = readWriteSupport(drawable::ordinaryKeyformWriteSupport);
-            if (!snapshot.artMeshId().value().equals(id)) throw new McpDomainSupport.Stale("ArtMesh identity changed");
-            nativeSnapshot = snapshot;
-            sourceGuid = snapshot.sourceGuid();
-            rows = mesh(snapshot);
-            final var parentDeformerId = drawable.parentDeformerId();
-            header.put(
-                    "parentPartId",
-                    drawable.parentPartId().map(value -> value.value()).orElse(null));
-            header.put(
-                    "parentDeformerId",
-                    parentDeformerId.map(value -> value.value()).orElse(null));
-            putParentCoordinateSpace(header, context.model(), parentDeformerId);
-        } else if (kind.equals("art_path")) {
-            ArtPath artPath = context.model().artPaths().find(new ArtPathId(id));
-            var snapshot = artPath.authoringSnapshot();
-            writeSupport = readWriteSupport(artPath::ordinaryKeyformWriteSupport);
-            if (!snapshot.artPathId().value().equals(id)) throw new McpDomainSupport.Stale("ArtPath identity changed");
-            nativeSnapshot = snapshot;
-            sourceGuid = snapshot.sourceGuid();
-            rows = artPath(snapshot);
-            final var parentDeformerId = artPath.parentDeformerId();
-            header.put(
-                    "parentPartId",
-                    artPath.parentPartId().map(value -> value.value()).orElse(null));
-            header.put(
-                    "parentDeformerId",
-                    parentDeformerId.map(value -> value.value()).orElse(null));
-            putParentCoordinateSpace(header, context.model(), parentDeformerId);
-        } else if (kind.equals("glue")) {
-            Glue glue = context.model().glues().find(new GlueId(id));
-            var snapshot = glue.authoringSnapshot();
-            writeSupport = readWriteSupport(glue::ordinaryKeyformWriteSupport);
-            if (!snapshot.glueId().value().equals(id)) throw new McpDomainSupport.Stale("Glue identity changed");
-            nativeSnapshot = snapshot;
-            sourceGuid = snapshot.sourceGuid();
-            rows = glue(snapshot);
-            header.put("parentPartId", null);
-            header.put("parentDeformerId", null);
-            putParentCoordinateSpace(header, context.model(), Optional.empty());
-        } else if (kind.equals("part")) {
-            Part part = context.model().parts().find(new PartId(id));
-            var snapshot = part.authoringSnapshot();
-            writeSupport = readWriteSupport(part::ordinaryKeyformWriteSupport);
-            if (!snapshot.partId().value().equals(id)) throw new McpDomainSupport.Stale("Part identity changed");
-            nativeSnapshot = snapshot;
-            sourceGuid = snapshot.sourceGuid();
-            rows = part(snapshot);
-            header.put(
-                    "parentPartId", part.parentId().map(value -> value.value()).orElse(null));
-            header.put("parentDeformerId", null);
-            putParentCoordinateSpace(header, context.model(), Optional.empty());
-        } else if (kind.equals("alias")) {
-            Alias alias = context.model().aliases().find(new AliasId(id));
-            var snapshot = alias.authoringSnapshot();
-            writeSupport = readWriteSupport(alias::ordinaryKeyformWriteSupport);
-            if (!snapshot.aliasId().value().equals(id)) throw new McpDomainSupport.Stale("Alias identity changed");
-            nativeSnapshot = snapshot;
-            sourceGuid = snapshot.sourceGuid();
-            rows = alias(snapshot);
-            header.put(
-                    "parentPartId",
-                    alias.parentPartId().map(value -> value.value()).orElse(null));
-            header.put("parentDeformerId", null);
-            putParentCoordinateSpace(header, context.model(), Optional.empty());
-        } else {
-            Deformer deformer = context.model().deformers().find(new DeformerId(id));
-            writeSupport = readWriteSupport(deformer::ordinaryKeyformWriteSupport);
-            if (kind.equals("warp_deformer") && deformer instanceof WarpDeformer warp) {
-                var snapshot = warp.authoringSnapshot();
-                if (!snapshot.deformerId().value().equals(id))
-                    throw new McpDomainSupport.Stale("Warp identity changed");
-                nativeSnapshot = snapshot;
-                sourceGuid = snapshot.sourceGuid();
-                rows = warp(snapshot);
-            } else if (kind.equals("rotation_deformer") && deformer instanceof RotationDeformer rotation) {
-                var snapshot = rotation.authoringSnapshot();
-                if (!snapshot.deformerId().value().equals(id))
-                    throw new McpDomainSupport.Stale("Rotation identity changed");
-                nativeSnapshot = snapshot;
-                sourceGuid = snapshot.sourceGuid();
-                rows = rotation(snapshot);
-            } else throw new IllegalArgumentException("Object type mismatch");
-            final var parentDeformerId = deformer.parentDeformerId();
-            header.put(
-                    "parentPartId",
-                    deformer.parentPartId().map(value -> value.value()).orElse(null));
-            header.put(
-                    "parentDeformerId",
-                    parentDeformerId.map(value -> value.value()).orElse(null));
-            putParentCoordinateSpace(header, context.model(), parentDeformerId);
+    private static List<Map<String, Object>> projectRows(String kind, Object nativeSnapshot) {
+        return switch (kind) {
+            case "art_mesh" -> mesh((ArtMeshAuthoringSnapshot) nativeSnapshot);
+            case "art_path" -> artPath((ArtPathAuthoringSnapshot) nativeSnapshot);
+            case "glue" -> glue((GlueAuthoringSnapshot) nativeSnapshot);
+            case "part" -> part((PartAuthoringSnapshot) nativeSnapshot);
+            case "alias" -> alias((AliasAuthoringSnapshot) nativeSnapshot);
+            case "warp_deformer" -> warp((WarpAuthoringSnapshot) nativeSnapshot);
+            case "rotation_deformer" -> rotation((RotationAuthoringSnapshot) nativeSnapshot);
+            default -> throw new IllegalArgumentException("Object type mismatch");
+        };
+    }
+
+    private static Map<String, Object> failureResponse(RuntimeException failure) {
+        String code = failure instanceof McpAuthoringProjection.BudgetExceeded
+                ? "BUDGET_EXCEEDED"
+                : McpDomainSupport.errorCode(failure, "READ_FAILED");
+        return error(
+                code,
+                switch (code) {
+                    case "STALE_STATE" -> "Document/model/history or snapshot target changed; rediscover";
+                    case "NO_ACTIVE_MODEL" -> "No active model document";
+                    case "NOT_FOUND" -> "Object or session snapshot is absent, expired or evicted";
+                    case "BUDGET_EXCEEDED" -> "Authoring data exceeds the configured snapshot/page budget";
+                    case "PERMISSION_DENIED" -> "Model read permission is required";
+                    case "UNAVAILABLE" -> "Stored authoring read is not admitted for this object or exact host";
+                    case "INVALID_ARGUMENT" -> "Invalid authoring read request or unsupported snapshot size";
+                    default -> "Stored authoring snapshot could not be read; no substituted geometry returned";
+                });
+    }
+
+    private record PreparedRead(
+            String kind,
+            String documentId,
+            String modelId,
+            String objectId,
+            String sessionId,
+            int offset,
+            int limit,
+            McpAuthoringSnapshotStore.Entry cached) {}
+
+    private record SnapshotRead(
+            PreparedRead request,
+            McpAuthoringSnapshotStore.Entry cached,
+            Map<String, Object> binding,
+            String sourceGuid,
+            Object nativeSnapshot,
+            OrdinaryKeyformWriteSupport writeSupport,
+            Map<String, Object> header,
+            RuntimeException failure) {
+        static SnapshotRead cached(PreparedRead request, McpAuthoringSnapshotStore.Entry cached) {
+            return new SnapshotRead(request, cached, null, null, null, null, null, null);
         }
-        if (rows.size() > MAX_ROWS - 2)
-            throw new McpDomainSupport.Budget("Snapshot row budget exceeded including parent metadata");
-        var completeRows = new ArrayList<Map<String, Object>>(rows.size() + 2);
-        completeRows.add(Collections.unmodifiableMap(header));
-        completeRows.add(Map.of(
-                "kind",
-                "ordinary_write_support",
-                "hostVersion",
-                writeSupport.hostVersion(),
-                "reviewedHost",
-                writeSupport.reviewedHost().name(),
-                "writerSelectors",
-                writeSupport.writerSelectors().name(),
-                "historySelectors",
-                writeSupport.historySelectors().name(),
-                "transactionCoordinator",
-                writeSupport.transactionCoordinator().name(),
-                "writePermission",
-                writeSupport.writePermission().name(),
-                "operationSelectors",
-                operationSelectors(writeSupport)));
-        completeRows.addAll(rows);
-        int bytes = Json.stringify(completeRows).getBytes(StandardCharsets.UTF_8).length;
-        if (bytes > McpAuthoringSnapshotStore.MAX_ENTRY_BYTES)
-            throw new McpDomainSupport.Budget("Snapshot byte budget exceeded");
-        if (!context.binding().equals(context().binding()))
-            throw new McpDomainSupport.Stale("Document changed during snapshot");
-        return snapshots.put(
-                McpRequestRegistry.currentSessionId(),
-                context.binding(),
-                kind,
-                id,
-                sourceGuid,
-                nativeSnapshot,
-                completeRows,
-                bytes);
+
+        static SnapshotRead captured(
+                PreparedRead request,
+                Map<String, Object> binding,
+                String sourceGuid,
+                Object nativeSnapshot,
+                OrdinaryKeyformWriteSupport writeSupport,
+                Map<String, Object> header) {
+            return new SnapshotRead(request, null, binding, sourceGuid, nativeSnapshot, writeSupport, header, null);
+        }
+
+        static SnapshotRead failed(PreparedRead request, RuntimeException failure) {
+            return new SnapshotRead(request, null, null, null, null, null, null, failure);
+        }
     }
 
     private static Map<String, Object> operationSelectors(OrdinaryKeyformWriteSupport support) {
