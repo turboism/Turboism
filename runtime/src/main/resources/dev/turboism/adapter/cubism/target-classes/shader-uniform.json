@@ -1,5 +1,5 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/graphics3d/shader/GShader" ]
+  "default": [ "@graphics3d.shader.GShader" ]
 }

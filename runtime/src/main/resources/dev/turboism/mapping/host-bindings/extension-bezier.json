@@ -3,12 +3,12 @@
   "schemaVersion": 1,
   "supportedSince": "5.3.00",
   "classes": {
-    "extC": "com/live2d/cubism/doc/model/extension/a/c",
-    "extD": "com/live2d/cubism/doc/model/extension/a/d",
-    "extI": "com/live2d/cubism/doc/model/extension/a/i",
-    "extJ": "com/live2d/cubism/doc/model/extension/a/j",
-    "extK": "com/live2d/cubism/doc/model/extension/a/k",
-    "vec2": "com/live2d/graphics3d/type/GVector2"
+    "extC": "@cubism.doc.model.extension.a.c",
+    "extD": "@cubism.doc.model.extension.warpHelperD",
+    "extI": "@cubism.doc.model.extension.a.i",
+    "extJ": "@cubism.doc.model.extension.a.j",
+    "extK": "@cubism.doc.model.extension.a.k",
+    "vec2": "@graphics3d.type.GVector2"
   },
   "bindings": {
     "vec2CtorFloats": {

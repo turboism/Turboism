@@ -4,10 +4,10 @@
   "default": [ "@cubism.view.palette.scene.b", "@cubism.view.palette.scene.m", "@ui.swingImpl.E", "@util.a.a" ],
   "values": {
     "default": {
-      "controllerOwner": "com/live2d/cubism/view/palette/scene/b",
-      "listenerOwner": "com/live2d/cubism/view/palette/scene/m",
-      "swingTableOwner": "com/live2d/ui/swingImpl/E",
-      "switchContextOwner": "com/live2d/util/a/a",
+      "controllerOwner": "@cubism.view.palette.scene.b",
+      "listenerOwner": "@cubism.view.palette.scene.m",
+      "swingTableOwner": "@ui.swingImpl.E",
+      "switchContextOwner": "@util.a.a",
       "controllerTableDataField": "h",
       "controllerCompletePackMethod": "a",
       "controllerSelectRowFallbackMethod": "a",

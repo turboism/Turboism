@@ -3,9 +3,9 @@
   "schemaVersion": 1,
   "supportedSince": "5.0.00",
   "classes": {
-    "layeredImage": "com/live2d/cubism/doc/resources/CLayeredImage",
-    "layerGroup": "com/live2d/cubism/doc/resources/CLayerGroup",
-    "layerEntry": "com/live2d/cubism/doc/resources/ACLayerEntry"
+    "layeredImage": "@cubism.doc.resources.CLayeredImage",
+    "layerGroup": "@cubism.doc.resources.CLayerGroup",
+    "layerEntry": "@cubism.doc.resources.ACLayerEntry"
   },
   "bindings": {
     "getRootLayer": {
