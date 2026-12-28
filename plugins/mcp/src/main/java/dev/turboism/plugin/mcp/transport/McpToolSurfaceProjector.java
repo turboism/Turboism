@@ -688,8 +688,23 @@ final class McpToolSurfaceProjector {
         return fullName;
     }
 
+    private static final int MAX_PORTABLE_NAME_LENGTH = 51;
+
     private static String toPortable(final String canonicalName) {
-        return canonicalName.replace(NAMESPACE_SEPARATOR, PORTABLE_SEPARATOR);
+        String portable = canonicalName.replace(NAMESPACE_SEPARATOR, PORTABLE_SEPARATOR);
+        if (portable.length() <= MAX_PORTABLE_NAME_LENGTH) {
+            return portable;
+        }
+        if (portable.contains("_authoring_")) {
+            portable = portable.replace("_authoring_", "_auth_");
+        }
+        if (portable.length() <= MAX_PORTABLE_NAME_LENGTH) {
+            return portable;
+        }
+        if (portable.startsWith("turboism_")) {
+            portable = portable.substring("turboism_".length());
+        }
+        return portable;
     }
 
     private static Map<String, Object> portableDefinition(final Map<String, Object> definition) {

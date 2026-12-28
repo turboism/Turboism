@@ -20,6 +20,16 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the cross-ArtMesh spatial Glue weight transfer, read-only preview, and cleanup service.
+     *
+     * @return the skinning weight transfer service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService skinningWeightTransfer() {
+        return dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.forFacade(this);
+    }
+
+    /**
      * Returns the optional native Deform Path service.
      *
      * @return the deform paths

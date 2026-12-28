@@ -328,7 +328,10 @@ tool-name.turboism.authoring.rotations.read
 tool-name.turboism.authoring.skinning.apply
 tool-name.turboism.authoring.skinning.apply_from_deform_path
 tool-name.turboism.authoring.skinning.apply_multi
+tool-name.turboism.authoring.skinning.cleanup_weights
 tool-name.turboism.authoring.skinning.inspect
+tool-name.turboism.authoring.skinning.transfer_weights.apply
+tool-name.turboism.authoring.skinning.transfer_weights.preview
 tool-name.turboism.authoring.spatial_summary.read
 tool-name.turboism.authoring.warps.read
 tool-name.turboism.auto_face.apply
