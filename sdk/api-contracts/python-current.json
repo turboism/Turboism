@@ -12247,6 +12247,15 @@
                 "dev.turboism.sdk.cubism.command.EditorEditExtensionInterpolationRequest$InterpolationType",
                 "LINEAR"
               ]
+            },
+            "SNS_CURVE": {
+              "annotation": "EditorEditExtensionInterpolationRequest.InterpolationType",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditExtensionInterpolationRequest$InterpolationType",
+                "SNS_CURVE"
+              ]
             }
           },
           "is_dataclass": false,
