@@ -59,7 +59,12 @@ public class McpOptionalTransactionTest {
     }
 
     public static CubismFacade facade(RuntimeException failure) {
-        return facadeThrowing("authoringTransactions", failure);
+        return (CubismFacade) Proxy.newProxyInstance(
+                CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
+                    if ("authoringTransactions".equals(method.getName())) throw failure;
+                    if ("activeDocument".equals(method.getName())) return Optional.empty();
+                    throw new AssertionError("unexpected facade call " + method);
+                });
     }
 
     static CubismFacade facadeThrowing(final String gatedMethod, final RuntimeException failure) {
