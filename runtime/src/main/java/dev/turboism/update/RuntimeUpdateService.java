@@ -981,6 +981,7 @@ public final class RuntimeUpdateService implements CoreUpdateService {
         if (closed || !started || !preferences.automaticChecksEnabled() || safeModeLocked()) return;
         final RuntimeTimerSubmission submission;
         try {
+            // ast-grep-ignore: no-self-rescheduling-timer (periodic background framework update check schedule)
             submission = scheduler.schedule(delay, () -> request(false));
         } catch (RuntimeException rejected) {
             report("UPDATE_TIMER_REJECTED");

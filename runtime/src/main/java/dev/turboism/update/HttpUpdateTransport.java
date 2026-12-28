@@ -135,6 +135,7 @@ public final class HttpUpdateTransport implements UpdateTransport {
 
         private CompletionStage<Response> start() {
             try {
+                // ast-grep-ignore: no-self-rescheduling-timer (single-shot HTTP request deadline timer for update transport)
                 registerDeadline(SHARED_DEADLINE_TIMER.schedule(this::timeout, remainingNanos(), TimeUnit.NANOSECONDS));
                 registerTask(SHARED_IO_EXECUTOR.submit(this::run));
             } catch (RejectedExecutionException failure) {
