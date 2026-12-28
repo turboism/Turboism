@@ -23236,14 +23236,6 @@
         "memberKind": "method",
         "descriptor": "@value:parameterSourceIdDescriptor"
       },
-      "primaryUndoRecordingField": {
-        "owner": "@noids.ui.l.n",
-        "memberKind": "field",
-        "descriptor": "@value:primaryUndoRecordingFieldDescriptor"
-      },
-      "primaryUndoRecordingFieldDescriptor": {
-        "kind": "non_host_descriptor"
-      },
       "slidableListenerFieldName": {
         "owner": "@ui.control.a.a.mouseMotionListener",
         "memberKind": "field",
