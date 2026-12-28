@@ -33,6 +33,8 @@ final class TimelineTrackCurveCallSites {
     final VerifiedMethodCallSite mutableSequencePoint;
     final VerifiedMethodCallSite bezierPointPrev;
     final VerifiedMethodCallSite bezierPointNext;
+    final VerifiedMethodCallSite bezierPointForceFixSmoothHandle;
+    final VerifiedMethodCallSite bezierPointSetForceFixSmoothHandle;
     final VerifiedMethodCallSite trackTextTextLayer;
     final VerifiedMethodCallSite trackSourceSetDirty;
     final VerifiedClassCheck trackModelClass;
@@ -52,6 +54,8 @@ final class TimelineTrackCurveCallSites {
     final VerifiedMethodCallSite trackSourceMute;
     final VerifiedMethodCallSite trackSourceSetRepeat;
     final VerifiedMethodCallSite trackSourceRepeat;
+    final VerifiedMethodCallSite trackSourceGuide;
+    final VerifiedMethodCallSite trackSourceSetGuide;
     final VerifiedMethodCallSite trackSourceSoloSwitch;
     final VerifiedMethodCallSite trackSourceSetSoloSwitch;
     final VerifiedMethodCallSite trackSourceSoloOrVisible;
@@ -245,6 +249,10 @@ final class TimelineTrackCurveCallSites {
         this.mutableSequencePoint = bundle.bindOptional("cubism.editor-model.mutable-sequence.point");
         this.bezierPointPrev = bundle.bindOptional("cubism.editor-model.bezier-point.prev");
         this.bezierPointNext = bundle.bindOptional("cubism.editor-model.bezier-point.next");
+        this.bezierPointForceFixSmoothHandle =
+                bundle.bindOptional("cubism.editor-model.bezier-point.force-fix-smooth-handle");
+        this.bezierPointSetForceFixSmoothHandle =
+                bundle.bindOptional("cubism.editor-model.bezier-point.set-force-fix-smooth-handle");
         this.trackTextTextLayer = bundle.bindOptional("cubism.editor-model.track-text.text-layer");
         this.trackSourceSetDirty = bundle.bindOptional("cubism.editor-model.track-source.set-dirty");
         this.trackModelClass = bundle.bindClassOptional("cubism.editor-model.track-model.class");
@@ -264,6 +272,8 @@ final class TimelineTrackCurveCallSites {
         this.trackSourceMute = bundle.bindOptional("cubism.editor-model.track-source.mute");
         this.trackSourceSetRepeat = bundle.bindOptional("cubism.editor-model.track-source.set-repeat");
         this.trackSourceRepeat = bundle.bindOptional("cubism.editor-model.track-source.repeat");
+        this.trackSourceGuide = bundle.bindOptional("cubism.editor-model.track-source.guide");
+        this.trackSourceSetGuide = bundle.bindOptional("cubism.editor-model.track-source.set-guide");
         this.trackSourceSoloSwitch = bundle.bindOptional("cubism.editor-model.track-source.solo-switch");
         this.trackSourceSetSoloSwitch = bundle.bindOptional("cubism.editor-model.track-source.set-solo-switch");
         this.trackSourceSoloOrVisible = bundle.bindOptional("cubism.editor-model.track-source.solo-or-visible");
@@ -554,6 +564,16 @@ final class TimelineTrackCurveCallSites {
         return EditorTimelineCallSites.require(bezierPointNext, "cubism.editor-model.bezier-point.next");
     }
 
+    VerifiedMethodCallSite bezierPointForceFixSmoothHandle() {
+        return EditorTimelineCallSites.require(
+                bezierPointForceFixSmoothHandle, "cubism.editor-model.bezier-point.force-fix-smooth-handle");
+    }
+
+    VerifiedMethodCallSite bezierPointSetForceFixSmoothHandle() {
+        return EditorTimelineCallSites.require(
+                bezierPointSetForceFixSmoothHandle, "cubism.editor-model.bezier-point.set-force-fix-smooth-handle");
+    }
+
     VerifiedMethodCallSite trackTextTextLayer() {
         return EditorTimelineCallSites.require(trackTextTextLayer, "cubism.editor-model.track-text.text-layer");
     }
@@ -630,6 +650,14 @@ final class TimelineTrackCurveCallSites {
 
     VerifiedMethodCallSite trackSourceRepeat() {
         return EditorTimelineCallSites.require(trackSourceRepeat, "cubism.editor-model.track-source.repeat");
+    }
+
+    VerifiedMethodCallSite trackSourceGuide() {
+        return EditorTimelineCallSites.require(trackSourceGuide, "cubism.editor-model.track-source.guide");
+    }
+
+    VerifiedMethodCallSite trackSourceSetGuide() {
+        return EditorTimelineCallSites.require(trackSourceSetGuide, "cubism.editor-model.track-source.set-guide");
     }
 
     VerifiedMethodCallSite trackSourceSoloSwitch() {

@@ -1581,6 +1581,10 @@ final class EditorSceneTrackParameterControllerProjectionTest {
             return false;
         }
 
+        public boolean isGuide() {
+            return false;
+        }
+
         public int[] getKeyFrames() {
             return new int[0];
         }
@@ -2238,6 +2242,8 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                     "cubism.editor-model.track-source.mute", FakeTrack.class, "isMuted", "()Z"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.track-source.repeat", FakeTrack.class, "isRepeat", "()Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.track-source.guide", FakeTrack.class, "isGuide", "()Z"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.track-source.key-frames", FakeTrack.class, "getKeyFrames", "()[I"));
             selectors.add(EditorTestFixtures.method(

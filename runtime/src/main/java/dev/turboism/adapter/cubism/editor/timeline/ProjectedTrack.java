@@ -51,6 +51,7 @@ final class ProjectedTrack implements AnimationTrack {
     private final boolean editable;
     private final boolean muted;
     private final boolean repeat;
+    private final boolean guide;
     private final List<AnimationTrack> children;
     private final List<AnimationAttribute> attributes;
     private final Optional<String> linkedModelGuid;
@@ -74,6 +75,7 @@ final class ProjectedTrack implements AnimationTrack {
             final boolean editable,
             final boolean muted,
             final boolean repeat,
+            final boolean guide,
             final List<AnimationTrack> children,
             final List<AnimationAttribute> attributes,
             final Optional<String> linkedModelGuid,
@@ -95,6 +97,7 @@ final class ProjectedTrack implements AnimationTrack {
         this.editable = editable;
         this.muted = muted;
         this.repeat = repeat;
+        this.guide = guide;
         this.children = children;
         this.attributes = attributes;
         this.linkedModelGuid = linkedModelGuid;
@@ -151,6 +154,11 @@ final class ProjectedTrack implements AnimationTrack {
     @Override
     public boolean repeat() {
         return repeat;
+    }
+
+    @Override
+    public boolean guide() {
+        return guide;
     }
 
     @Override
@@ -356,6 +364,17 @@ final class ProjectedTrack implements AnimationTrack {
                                 core.handles().trackCurve().trackSourceRepeat().invoke(trackSource),
                                 "Editor animation track repeat")
                         == newRepeat);
+    }
+
+    @Override
+    public void setGuide(final boolean newGuide) {
+        editTrack(
+                "Turboism: Set Track Guide",
+                () -> core.handles().trackCurve().trackSourceSetGuide().invoke(trackSource, newGuide),
+                () -> core.flag(
+                                core.handles().trackCurve().trackSourceGuide().invoke(trackSource),
+                                "Editor animation track guide")
+                        == newGuide);
     }
 
     @Override
