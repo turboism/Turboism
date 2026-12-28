@@ -823,6 +823,20 @@
       "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;",
       "kind": "virtual"
     },
+    "modelingViewGetTemporaryHandlerManager": {
+      "owner": "@class:modelingViewContext",
+      "member": "getTemporaryHandlerManager",
+      "descriptor": "()Lcom/live2d/cubism/view/context/temporaryHandler/f;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "()Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager;"
+        },
+        "5.3.00..5.3.01": {
+          "descriptor": "()Lcom/live2d/cubism/view/context/temporaryHandler/g;"
+        }
+      },
+      "kind": "virtual"
+    },
     "completePackUpdateParameter": {
       "owner": "@class:completePack",
       "member": "updateParameter",

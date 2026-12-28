@@ -194,16 +194,21 @@ final class NativeRotationDeformerTargetAdapter
                 }
             }
         }
-        if (bindings.isHostInstance("rotationDeformer", deformer)) {
+        if (TemporaryDeformHostBindings.isCubismHostClass(deformer.getClass())
+                || bindings.isHostInstance("rotationDeformer", deformer)) {
             for (final String bindingId :
                     new String[] {"rotationDeformerGetCurrentKeyform", "rotationDeformerGetInterpolatedForm"}) {
-                final MethodHandle mh = bindings.optionalVirtual(bindingId, TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
+                final MethodHandle mh = bindings.resolveVirtualFor(
+                        deformer, "rotationDeformer", bindingId, TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
                 if (mh != null) {
                     final Object form = TemporaryDeformHostBindings.invokeHandle(mh, deformer);
                     if (form != null) {
                         return form;
                     }
                 }
+            }
+            if (TemporaryDeformHostBindings.isCubismHostClass(deformer.getClass())) {
+                throw new IllegalStateException("RotationDeformer editable keyform is unavailable");
             }
         }
         for (final String methodName : new String[] {"getCurrentKeyform", "getInterpolatedForm"}) {
@@ -219,28 +224,27 @@ final class NativeRotationDeformerTargetAdapter
     }
 
     private Object readSourceGuid() throws ReflectiveOperationException {
-        if (bindings.isHostInstance("controllableSource", source)) {
-            final MethodHandle mh =
-                    bindings.optionalVirtual("controllableSourceGetGuid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
-            if (mh != null) {
-                return TemporaryDeformHostBindings.invokeHandle(mh, source);
-            }
+        final MethodHandle mh = bindings.resolveVirtualFor(
+                source, "controllableSource", "controllableSourceGetGuid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
+        if (mh != null) {
+            return TemporaryDeformHostBindings.invokeHandle(mh, source);
         }
         final Method getGuid = ReflectAccess.optionalPublicMethod(source.getClass(), "getGuid");
         return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
     }
 
     private Object resolveEditableFormByGuid(final Object guid) throws ReflectiveOperationException {
-        if (bindings.isHostInstance("actionManagerBase", actionContext)) {
-            final MethodHandle mh = bindings.optionalVirtual(
-                    "actionManagerBaseResolveForm", TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_OBJ);
-            if (mh != null) {
-                try {
-                    return mh.invokeExact(actionContext, guid, false);
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    throw TemporaryDeformHostBindings.wrapThrowable(failure);
-                }
+        final MethodHandle mh = bindings.resolveVirtualFor(
+                actionContext,
+                "actionManagerBase",
+                "actionManagerBaseResolveForm",
+                TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_OBJ);
+        if (mh != null) {
+            try {
+                return mh.invokeExact(actionContext, guid, false);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw TemporaryDeformHostBindings.wrapThrowable(failure);
             }
         }
         final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS);

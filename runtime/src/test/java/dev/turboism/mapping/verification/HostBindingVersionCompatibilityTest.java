@@ -81,4 +81,97 @@ final class HostBindingVersionCompatibilityTest {
         assertTrue(table.optionalBinding("5.3.03", "actionPackGetDeformers").isEmpty());
         assertTrue(table.optionalBinding("5.3.04", "actionPackGetDeformers").isPresent());
     }
+
+    @Test
+    void temporaryDeformVersionGatedAndObfuscatedBindingsMatchReviewedReleases() {
+        final HostBindingTable.Table table = HostBindingTable.load("temporary-deform");
+
+        // GMaterial.setColor / setVector4 changed from 2-arg to 3-arg in 5.3.00
+        assertTrue(table.optionalBinding("5.2.03", "materialSetColor2").isPresent());
+        assertTrue(table.optionalBinding("5.2.03", "materialSetColor3").isEmpty());
+        assertTrue(table.optionalBinding("5.2.03", "materialSetVector4_2").isPresent());
+        assertTrue(table.optionalBinding("5.2.03", "materialSetVector4_3").isEmpty());
+
+        assertTrue(table.optionalBinding("5.3.00", "materialSetColor2").isEmpty());
+        assertTrue(table.optionalBinding("5.3.00", "materialSetColor3").isPresent());
+        assertTrue(table.optionalBinding("5.3.00", "materialSetVector4_2").isEmpty());
+        assertTrue(table.optionalBinding("5.3.00", "materialSetVector4_3").isPresent());
+
+        // Bezier controller cache class & method names across 5.0.00..5.1.01, 5.1.02..5.2.03, 5.3.00..5.3.05
+        assertEquals(
+                "com/live2d/cubism/doc/model/extension/warpBezier/d",
+                table.requireClass("5.0.00", "bezierCache").internalName());
+        assertEquals(
+                "com/live2d/cubism/doc/model/extension/warpBezier/d",
+                table.requireClass("5.1.01", "bezierCache").internalName());
+        assertEquals(
+                "com/live2d/cubism/doc/model/extension/warpBezier/f",
+                table.requireClass("5.1.02", "bezierCache").internalName());
+        assertEquals(
+                "com/live2d/cubism/doc/model/extension/warpBezier/f",
+                table.requireClass("5.2.03", "bezierCache").internalName());
+        assertEquals(
+                "com/live2d/cubism/doc/model/extension/warpBezier/g",
+                table.requireClass("5.3.00", "bezierCache").internalName());
+        assertEquals(
+                "com/live2d/cubism/doc/model/extension/warpBezier/g",
+                table.requireClass("5.3.05", "bezierCache").internalName());
+        assertEquals("a", table.requireBinding("5.2.03", "bezierCacheGetGrid").member());
+        assertEquals("b", table.requireBinding("5.3.00", "bezierCacheGetGrid").member());
+
+        // Mouse/hit-radius methods shifted in 5.3.04
+        assertEquals("aB", table.requireBinding("5.3.03", "shiftMethodName").member());
+        assertEquals("az", table.requireBinding("5.3.03", "ctrlMethodName").member());
+        assertEquals("aM", table.requireBinding("5.3.03", "hitRadiusMethodName").member());
+        assertEquals("aE", table.requireBinding("5.3.04", "shiftMethodName").member());
+        assertEquals("aC", table.requireBinding("5.3.04", "ctrlMethodName").member());
+        assertEquals("aP", table.requireBinding("5.3.04", "hitRadiusMethodName").member());
+
+        // TemporaryHandlerManager obfuscated in 5.3.00 and shifted again in 5.3.02
+        assertEquals(
+                "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+                table.requireClass("5.2.03", "handlerManager").internalName());
+        assertEquals(
+                "com/live2d/cubism/view/context/temporaryHandler/g",
+                table.requireClass("5.3.00", "handlerManager").internalName());
+        assertEquals(
+                "com/live2d/cubism/view/context/temporaryHandler/g",
+                table.requireClass("5.3.01", "handlerManager").internalName());
+        assertEquals(
+                "com/live2d/cubism/view/context/temporaryHandler/f",
+                table.requireClass("5.3.02", "handlerManager").internalName());
+        assertEquals(
+                "com/live2d/cubism/view/context/temporaryHandler/f",
+                table.requireClass("5.3.05", "handlerManager").internalName());
+        assertEquals(
+                "()Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager;",
+                table.requireBinding("5.2.03", "modelingViewGetTemporaryHandlerManager")
+                        .descriptor());
+        assertEquals(
+                "()Lcom/live2d/cubism/view/context/temporaryHandler/g;",
+                table.requireBinding("5.3.00", "modelingViewGetTemporaryHandlerManager")
+                        .descriptor());
+        assertEquals(
+                "()Lcom/live2d/cubism/view/context/temporaryHandler/g;",
+                table.requireBinding("5.3.01", "modelingViewGetTemporaryHandlerManager")
+                        .descriptor());
+        assertEquals(
+                "()Lcom/live2d/cubism/view/context/temporaryHandler/f;",
+                table.requireBinding("5.3.02", "modelingViewGetTemporaryHandlerManager")
+                        .descriptor());
+        assertEquals(
+                "()Lcom/live2d/cubism/view/context/temporaryHandler/f;",
+                table.requireBinding("5.3.05", "modelingViewGetTemporaryHandlerManager")
+                        .descriptor());
+
+        // Lock/unlock and point shader methods shifted in 5.3.00
+        assertEquals("c", table.requireBinding("5.2.03", "lockMethodName").member());
+        assertEquals("d", table.requireBinding("5.2.03", "unlockMethodName").member());
+        assertEquals("d", table.requireBinding("5.3.00", "lockMethodName").member());
+        assertEquals("e", table.requireBinding("5.3.00", "unlockMethodName").member());
+        assertEquals(
+                "j", table.requireBinding("5.2.03", "pointShaderMethodName").member());
+        assertEquals(
+                "p", table.requireBinding("5.3.00", "pointShaderMethodName").member());
+    }
 }

@@ -10,6 +10,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.security.ProtectionDomain;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,10 +19,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Declarative host-binding facade for the {@code temporarydeform} adapter package.
  *
- * <p>Resolves real Cubism Editor classes, methods, constructors, and fields through
+ * <p>Resolves real Cubism Editor classes, methods, constructors, and fields strictly through
  * {@link HostHandleBinder} backed by {@code host-bindings/temporary-deform.json} (statically
- * verified across all reviewed Cubism Editor JARs). When operating against synthetic test stubs
- * that do not load the real Cubism classes, falls back cleanly to {@link ReflectAccess}.</p>
+ * verified across all reviewed Cubism Editor JARs). On real Cubism host classes
+ * ({@link #isCubismHostClass(Class)}), binding failures fail closed by propagating
+ * {@link HostHandles.HostMemberRefused} rather than falling back to {@link ReflectAccess}.
+ * Non-Cubism synthetic test stubs used by offline unit tests may fall back cleanly to
+ * {@link ReflectAccess}.</p>
  */
 final class TemporaryDeformHostBindings {
 
@@ -100,6 +104,155 @@ final class TemporaryDeformHostBindings {
         return type != null && type.isInstance(target);
     }
 
+    static boolean isCubismHostClass(final Class<?> type) {
+        if (type == null) {
+            return false;
+        }
+        final ProtectionDomain domain = type.getProtectionDomain();
+        if (domain == null
+                || domain.getCodeSource() == null
+                || domain.getCodeSource().getLocation() == null) {
+            return false;
+        }
+        final String name = type.getName();
+        return name.startsWith("com.live2d.")
+                || name.startsWith("jp.live2d.")
+                || name.startsWith("jp.noids.")
+                || name.startsWith("kotlin.")
+                || name.indexOf('.') < 0;
+    }
+
+    MethodHandle requireVirtual(final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
+        final String cacheKey = "v:" + bindingId + ":" + shape;
+        final Optional<MethodHandle> cached = handleCache.get(cacheKey);
+        if (cached != null && cached.isPresent()) {
+            return cached.get();
+        }
+        final MethodHandle resolved = binder.virtual(bindingId, shape);
+        handleCache.put(cacheKey, Optional.of(resolved));
+        return resolved;
+    }
+
+    MethodHandle requireVirtual(final Class<?> owner, final String bindingId, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        final String cacheKey = "v:" + owner.getName() + ":" + bindingId + ":" + shape;
+        final Optional<MethodHandle> cached = handleCache.get(cacheKey);
+        if (cached != null && cached.isPresent()) {
+            return cached.get();
+        }
+        final MethodHandle resolved = binder.virtual(owner, bindingId, shape);
+        handleCache.put(cacheKey, Optional.of(resolved));
+        return resolved;
+    }
+
+    MethodHandle requireStaticCall(final String bindingId, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        final String cacheKey = "s:" + bindingId + ":" + shape;
+        final Optional<MethodHandle> cached = handleCache.get(cacheKey);
+        if (cached != null && cached.isPresent()) {
+            return cached.get();
+        }
+        final MethodHandle resolved = binder.staticCall(bindingId, shape);
+        handleCache.put(cacheKey, Optional.of(resolved));
+        return resolved;
+    }
+
+    MethodHandle requireStaticCall(final Class<?> owner, final String bindingId, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        final String cacheKey = "s:" + owner.getName() + ":" + bindingId + ":" + shape;
+        final Optional<MethodHandle> cached = handleCache.get(cacheKey);
+        if (cached != null && cached.isPresent()) {
+            return cached.get();
+        }
+        final MethodHandle resolved = binder.staticCall(owner, bindingId, shape);
+        handleCache.put(cacheKey, Optional.of(resolved));
+        return resolved;
+    }
+
+    MethodHandle requireConstruct(final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
+        final String cacheKey = "c:" + bindingId + ":" + shape;
+        final Optional<MethodHandle> cached = handleCache.get(cacheKey);
+        if (cached != null && cached.isPresent()) {
+            return cached.get();
+        }
+        final MethodHandle resolved = binder.construct(bindingId, shape);
+        handleCache.put(cacheKey, Optional.of(resolved));
+        return resolved;
+    }
+
+    HostHandles.HostField requireField(final String bindingId) throws HostHandles.HostMemberRefused {
+        final Optional<HostHandles.HostField> cached = fieldCache.get(bindingId);
+        if (cached != null && cached.isPresent()) {
+            return cached.get();
+        }
+        final HostHandles.HostField resolved = binder.field(bindingId);
+        fieldCache.put(bindingId, Optional.of(resolved));
+        return resolved;
+    }
+
+    HostHandles.HostField requireField(final Class<?> owner, final String bindingId)
+            throws HostHandles.HostMemberRefused {
+        final String cacheKey = owner.getName() + ":" + bindingId;
+        final Optional<HostHandles.HostField> cached = fieldCache.get(cacheKey);
+        if (cached != null && cached.isPresent()) {
+            return cached.get();
+        }
+        final HostHandles.HostField resolved = binder.field(owner, bindingId);
+        fieldCache.put(cacheKey, Optional.of(resolved));
+        return resolved;
+    }
+
+    MethodHandle resolveVirtualFor(
+            final Object target, final String ownerAlias, final String bindingId, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        if (target != null && isCubismHostClass(target.getClass())) {
+            return isHostInstance(ownerAlias, target)
+                    ? requireVirtual(bindingId, shape)
+                    : requireVirtual(target.getClass(), bindingId, shape);
+        }
+        if (isHostInstance(ownerAlias, target)) {
+            return optionalVirtual(bindingId, shape);
+        }
+        return null;
+    }
+
+    MethodHandle resolveStaticCallFor(final Class<?> targetType, final String bindingId, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        if (isCubismHostClass(targetType)) {
+            return requireStaticCall(bindingId, shape);
+        }
+        return optionalStaticCall(bindingId, shape);
+    }
+
+    MethodHandle resolveConstructFor(final Class<?> targetType, final String bindingId, final MethodType shape)
+            throws HostHandles.HostMemberRefused {
+        if (isCubismHostClass(targetType)) {
+            return requireConstruct(bindingId, shape);
+        }
+        return optionalConstruct(bindingId, shape);
+    }
+
+    HostHandles.HostField resolveFieldFor(final Object target, final String ownerAlias, final String bindingId)
+            throws HostHandles.HostMemberRefused {
+        if (target != null && isCubismHostClass(target.getClass())) {
+            return isHostInstance(ownerAlias, target)
+                    ? requireField(bindingId)
+                    : requireField(target.getClass(), bindingId);
+        }
+        if (isHostInstance(ownerAlias, target)) {
+            return optionalField(bindingId);
+        }
+        return null;
+    }
+
+    HostHandles.HostField resolveStaticFieldFor(final Class<?> targetType, final String bindingId)
+            throws HostHandles.HostMemberRefused {
+        if (isCubismHostClass(targetType)) {
+            return requireField(bindingId);
+        }
+        return optionalField(bindingId);
+    }
+
     MethodHandle optionalVirtual(final String bindingId, final MethodType shape) {
         return handleCache
                 .computeIfAbsent("v:" + bindingId + ":" + shape, ignored -> {
@@ -148,42 +301,37 @@ final class TemporaryDeformHostBindings {
                 .orElse(null);
     }
 
-    // ---- Bound-first invocation helpers (real Cubism -> HostHandleBinder; test stubs -> ReflectAccess) ----
+    // ---- Bound-first invocation helpers (real Cubism -> fail-closed HostHandleBinder; test stubs -> ReflectAccess)
+    // ----
 
     Object invoke0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_OBJ);
-            if (mh != null) {
-                return invokeHandle(mh, target);
-            }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_TO_OBJ);
+        if (mh != null) {
+            return invokeHandle(mh, target);
         }
         return invokePublic(target, fallbackMethod, NO_PARAMS);
     }
 
     void invokeVoid0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_VOID);
-            if (mh != null) {
-                invokeHandle(mh, target);
-                return;
-            }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_TO_VOID);
+        if (mh != null) {
+            invokeHandle(mh, target);
+            return;
         }
         invokePublic(target, fallbackMethod, NO_PARAMS);
     }
 
     int invokeInt0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_INT);
-            if (mh != null) {
-                try {
-                    return (int) mh.invokeExact(target);
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    throw wrapThrowable(failure);
-                }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_TO_INT);
+        if (mh != null) {
+            try {
+                return (int) mh.invokeExact(target);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapThrowable(failure);
             }
         }
         return ((Number) invokePublic(target, fallbackMethod, NO_PARAMS)).intValue();
@@ -192,15 +340,13 @@ final class TemporaryDeformHostBindings {
     float invokeFloat0(
             final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_FLOAT);
-            if (mh != null) {
-                try {
-                    return (float) mh.invokeExact(target);
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    throw wrapThrowable(failure);
-                }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_TO_FLOAT);
+        if (mh != null) {
+            try {
+                return (float) mh.invokeExact(target);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapThrowable(failure);
             }
         }
         return ((Number) invokePublic(target, fallbackMethod, NO_PARAMS)).floatValue();
@@ -209,15 +355,13 @@ final class TemporaryDeformHostBindings {
     boolean invokeBool0(
             final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_TO_BOOL);
-            if (mh != null) {
-                try {
-                    return (boolean) mh.invokeExact(target);
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    throw wrapThrowable(failure);
-                }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_TO_BOOL);
+        if (mh != null) {
+            try {
+                return (boolean) mh.invokeExact(target);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapThrowable(failure);
             }
         }
         return Boolean.TRUE.equals(invokePublic(target, fallbackMethod, NO_PARAMS));
@@ -230,16 +374,14 @@ final class TemporaryDeformHostBindings {
             final String fallbackMethod,
             final float value)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_FLOAT_TO_VOID);
-            if (mh != null) {
-                try {
-                    mh.invokeExact(target, value);
-                    return;
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    throw wrapThrowable(failure);
-                }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_FLOAT_TO_VOID);
+        if (mh != null) {
+            try {
+                mh.invokeExact(target, value);
+                return;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapThrowable(failure);
             }
         }
         invokePublic(target, fallbackMethod, new Class<?>[] {float.class}, value);
@@ -252,16 +394,14 @@ final class TemporaryDeformHostBindings {
             final String fallbackMethod,
             final int value)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_INT_TO_VOID);
-            if (mh != null) {
-                try {
-                    mh.invokeExact(target, value);
-                    return;
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    throw wrapThrowable(failure);
-                }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_INT_TO_VOID);
+        if (mh != null) {
+            try {
+                mh.invokeExact(target, value);
+                return;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapThrowable(failure);
             }
         }
         invokePublic(target, fallbackMethod, new Class<?>[] {int.class}, value);
@@ -274,16 +414,14 @@ final class TemporaryDeformHostBindings {
             final String fallbackMethod,
             final boolean value)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_BOOL_TO_VOID);
-            if (mh != null) {
-                try {
-                    mh.invokeExact(target, value);
-                    return;
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    throw wrapThrowable(failure);
-                }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_BOOL_TO_VOID);
+        if (mh != null) {
+            try {
+                mh.invokeExact(target, value);
+                return;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapThrowable(failure);
             }
         }
         invokePublic(target, fallbackMethod, new Class<?>[] {boolean.class}, value);
@@ -297,23 +435,21 @@ final class TemporaryDeformHostBindings {
             final Class<?> fallbackParamType,
             final Object arg)
             throws ReflectiveOperationException {
-        if (isHostInstance(ownerAlias, target)) {
-            final MethodHandle mh = optionalVirtual(bindingId, MT_OBJ_OBJ_TO_VOID);
-            if (mh != null) {
-                try {
-                    mh.invokeExact(target, arg);
-                    return;
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    throw wrapThrowable(failure);
-                }
+        final MethodHandle mh = resolveVirtualFor(target, ownerAlias, bindingId, MT_OBJ_OBJ_TO_VOID);
+        if (mh != null) {
+            try {
+                mh.invokeExact(target, arg);
+                return;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapThrowable(failure);
             }
         }
         invokePublic(target, fallbackMethod, new Class<?>[] {fallbackParamType}, arg);
     }
 
     Object newVec2(final Class<?> fallbackVecClass, final float x, final float y) throws ReflectiveOperationException {
-        final MethodHandle ctor = optionalConstruct("vec2Ctor", MT_CTOR_2_FLOAT);
+        final MethodHandle ctor = resolveConstructFor(fallbackVecClass, "vec2Ctor", MT_CTOR_2_FLOAT);
         if (ctor != null) {
             try {
                 return ctor.invokeExact(x, y);
@@ -335,7 +471,7 @@ final class TemporaryDeformHostBindings {
 
     Object readHostStaticField(final String bindingId, final Class<?> fallbackType, final String fallbackField)
             throws ReflectiveOperationException {
-        final HostHandles.HostField field = optionalField(bindingId);
+        final HostHandles.HostField field = resolveStaticFieldFor(fallbackType, bindingId);
         if (field != null) {
             try {
                 return field.get(null);

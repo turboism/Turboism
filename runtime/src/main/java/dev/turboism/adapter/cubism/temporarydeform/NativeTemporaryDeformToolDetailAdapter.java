@@ -314,8 +314,9 @@ final class NativeTemporaryDeformToolDetailAdapter {
 
     private Object readComboOnSelected(final TemporaryDeformHostBindings bindings, final Object comboBox)
             throws ReflectiveOperationException {
-        if (bindings != null && bindings.isHostInstance("comboBox", comboBox)) {
-            final HostHandles.HostField field = bindings.optionalField("comboBoxOnSelectedField");
+        if (bindings != null) {
+            final HostHandles.HostField field =
+                    bindings.resolveFieldFor(comboBox, "comboBox", "comboBoxOnSelectedField");
             if (field != null) {
                 try {
                     return field.get(comboBox);
@@ -334,9 +335,9 @@ final class NativeTemporaryDeformToolDetailAdapter {
             final Class<?> fn1Class,
             final Object callback)
             throws ReflectiveOperationException {
-        if (bindings != null && bindings.isHostInstance("comboBox", comboBox)) {
-            final MethodHandle mh =
-                    bindings.optionalVirtual("comboBoxSetOnSelected", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
+        if (bindings != null) {
+            final MethodHandle mh = bindings.resolveVirtualFor(
+                    comboBox, "comboBox", "comboBoxSetOnSelected", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
             if (mh != null) {
                 try {
                     mh.invokeExact(comboBox, callback);
@@ -362,14 +363,17 @@ final class NativeTemporaryDeformToolDetailAdapter {
         final TemporaryDeformHostBindings bindings = state.bindings;
         final boolean prevReconciling = state.reconciling;
         state.reconciling = true;
-        final HostHandles.HostField boundSuppress = bindings != null && bindings.isHostInstance("comboBox", comboBox)
-                ? bindings.optionalField("comboBoxSuppressEventField")
-                : null;
-        final Field fallbackSuppress =
-                boundSuppress == null ? ReflectAccess.findField(comboBox.getClass(), SUPPRESS_SELECTION_FIELD) : null;
+        HostHandles.HostField boundSuppress = null;
+        Field fallbackSuppress = null;
         boolean prevSuppress = false;
         boolean suppressApplied = false;
         try {
+            boundSuppress = bindings != null
+                    ? bindings.resolveFieldFor(comboBox, "comboBox", "comboBoxSuppressEventField")
+                    : null;
+            fallbackSuppress = boundSuppress == null
+                    ? ReflectAccess.findField(comboBox.getClass(), SUPPRESS_SELECTION_FIELD)
+                    : null;
             // Mute CComboBox2 action firing while model elements are updated or removed.
             if (boundSuppress != null) {
                 prevSuppress = Boolean.TRUE.equals(boundSuppress.get(comboBox));
@@ -441,9 +445,12 @@ final class NativeTemporaryDeformToolDetailAdapter {
     private static void setComboSelectedItem(
             final TemporaryDeformHostBindings bindings, final Object comboBox, final Object item)
             throws ReflectiveOperationException {
-        if (bindings != null && bindings.isHostInstance("comboBox", comboBox)) {
-            final MethodHandle mh = bindings.optionalVirtual(
-                    "comboBoxSetSelectedItem", TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_VOID);
+        if (bindings != null) {
+            final MethodHandle mh = bindings.resolveVirtualFor(
+                    comboBox,
+                    "comboBox",
+                    "comboBoxSetSelectedItem",
+                    TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_VOID);
             if (mh != null) {
                 try {
                     mh.invokeExact(comboBox, item, false);
@@ -727,8 +734,9 @@ final class NativeTemporaryDeformToolDetailAdapter {
 
     private static Object readEnumComboBox(final TemporaryDeformHostBindings bindings, final Object candidate)
             throws ReflectiveOperationException {
-        if (bindings != null && bindings.isHostInstance("inspectorEnum", candidate)) {
-            final HostHandles.HostField field = bindings.optionalField("inspectorEnumComboBoxField");
+        if (bindings != null) {
+            final HostHandles.HostField field =
+                    bindings.resolveFieldFor(candidate, "inspectorEnum", "inspectorEnumComboBoxField");
             if (field != null) {
                 try {
                     return field.get(candidate);
@@ -748,8 +756,8 @@ final class NativeTemporaryDeformToolDetailAdapter {
             final String bindingId,
             final String fallbackFieldName)
             throws ReflectiveOperationException {
-        if (bindings != null && bindings.isHostInstance("toolDetailRoot", panel)) {
-            final HostHandles.HostField field = bindings.optionalField(bindingId);
+        if (bindings != null) {
+            final HostHandles.HostField field = bindings.resolveFieldFor(panel, "toolDetailRoot", bindingId);
             if (field != null) {
                 try {
                     return field.get(panel);

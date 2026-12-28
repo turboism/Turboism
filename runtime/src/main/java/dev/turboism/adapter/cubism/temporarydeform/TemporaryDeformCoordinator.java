@@ -502,9 +502,12 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     private boolean invokeManagerEnterSnapshot(
             final Object manager, final Object actionContext, final Class<?> actionCtxClass)
             throws ReflectiveOperationException {
-        if (hostBindings != null && hostBindings.isHostInstance("handlerManager", manager)) {
-            final MethodHandle mh = hostBindings.optionalVirtual(
-                    "handlerManagerIsActive", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_BOOL);
+        if (hostBindings != null) {
+            final MethodHandle mh = hostBindings.resolveVirtualFor(
+                    manager,
+                    "handlerManager",
+                    "handlerManagerIsActive",
+                    TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_BOOL);
             if (mh != null) {
                 try {
                     return (boolean) mh.invokeExact(manager, actionContext);
@@ -520,8 +523,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
 
     private void setManagerHandler(final Object manager, final Object handlerProxy)
             throws ReflectiveOperationException {
-        if (hostBindings != null && hostBindings.isHostInstance("handlerManager", manager)) {
-            final HostHandles.HostField field = hostBindings.optionalField("handlerManagerFieldHandler");
+        if (hostBindings != null) {
+            final HostHandles.HostField field =
+                    hostBindings.resolveFieldFor(manager, "handlerManager", "handlerManagerFieldHandler");
             if (field != null) {
                 try {
                     field.set(manager, handlerProxy);
@@ -538,9 +542,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     private void invokeManagerEnterFinish(
             final Object manager, final Object actionContext, final Class<?> actionCtxClass)
             throws ReflectiveOperationException {
-        if (hostBindings != null && hostBindings.isHostInstance("handlerManager", manager)) {
-            final MethodHandle mh = hostBindings.optionalVirtual(
-                    "handlerManagerRefresh", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
+        if (hostBindings != null) {
+            final MethodHandle mh = hostBindings.resolveVirtualFor(
+                    manager, "handlerManager", "handlerManagerRefresh", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
             if (mh != null) {
                 try {
                     mh.invokeExact(manager, actionContext);
@@ -556,9 +560,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     }
 
     private void invokeManagerLockPalettes(final Object manager) throws ReflectiveOperationException {
-        if (hostBindings != null && hostBindings.isHostInstance("handlerManager", manager)) {
-            final MethodHandle mh =
-                    hostBindings.optionalVirtual("lockMethodName", TemporaryDeformHostBindings.MT_OBJ_TO_VOID);
+        if (hostBindings != null) {
+            final MethodHandle mh = hostBindings.resolveVirtualFor(
+                    manager, "handlerManager", "lockMethodName", TemporaryDeformHostBindings.MT_OBJ_TO_VOID);
             if (mh != null) {
                 try {
                     mh.invokeExact(manager);
@@ -620,9 +624,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     }
 
     private void invokeManagerUnbind(final Object manager, final Object actionCtx) throws ReflectiveOperationException {
-        if (hostBindings != null && hostBindings.isHostInstance("handlerManager", manager)) {
-            final MethodHandle mh =
-                    hostBindings.optionalVirtual("handlerManagerClear", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
+        if (hostBindings != null) {
+            final MethodHandle mh = hostBindings.resolveVirtualFor(
+                    manager, "handlerManager", "handlerManagerClear", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
             if (mh != null) {
                 try {
                     mh.invokeExact(manager, actionCtx);
@@ -644,6 +648,17 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         return TemporaryDeformHostBindings.invokePublic(modelingView, "getCompletePack", new Class<?>[0]);
     }
 
+    private Object getTemporaryHandlerManager(final Object modelingView) throws ReflectiveOperationException {
+        if (hostBindings != null) {
+            return hostBindings.invoke0(
+                    "modelingViewContext",
+                    "modelingViewGetTemporaryHandlerManager",
+                    modelingView,
+                    "getTemporaryHandlerManager");
+        }
+        return TemporaryDeformHostBindings.invokePublic(modelingView, "getTemporaryHandlerManager", new Class<?>[0]);
+    }
+
     private HostModelingTarget resolveCurrentModelingTarget() throws ReflectiveOperationException {
         final Object app = resolver.invokeStatic(APP);
         final Object currentView = resolver.invoke(CURRENT_VIEW, app);
@@ -651,8 +666,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
             return null;
         }
         final Object pack = resolver.invoke(PACK, currentView);
-        final Object manager =
-                TemporaryDeformHostBindings.invokePublic(currentView, "getTemporaryHandlerManager", new Class<?>[0]);
+        final Object manager = getTemporaryHandlerManager(currentView);
         if (manager == null || pack == null) {
             return null;
         }
@@ -668,9 +682,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         if (manager == null || completePack == null || hostClasses == null) {
             return null;
         }
-        if (hostBindings != null && hostBindings.isHostInstance("handlerManager", manager)) {
-            final MethodHandle mh = hostBindings.optionalStaticCall(
-                    "handlerManagerGetActionManager", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
+        if (hostBindings != null) {
+            final MethodHandle mh = hostBindings.resolveStaticCallFor(
+                    manager.getClass(), "handlerManagerGetActionManager", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
             if (mh != null) {
                 return TemporaryDeformHostBindings.invokeHandle(mh, completePack);
             }
@@ -684,31 +698,36 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         if (hostClasses != null && actionContext != null) {
             final Optional<Class<?>> baseClass = hostClasses.optionalLoad(ACTION_BASE_CLASS);
             if (baseClass.isPresent()) {
-                if (hostBindings != null && hostBindings.isHostInstance("actionManagerN", actionContext)) {
-                    final MethodHandle bound =
-                            hostBindings.optionalStaticCall("actionManagerNRepaintDefault", MT_REPAINT_DEFAULT);
-                    if (bound != null) {
-                        try {
+                if (hostBindings != null) {
+                    try {
+                        final MethodHandle bound = hostBindings.resolveStaticCallFor(
+                                baseClass.get(), "actionManagerNRepaintDefault", MT_REPAINT_DEFAULT);
+                        if (bound != null) {
                             bound.invokeExact(actionContext, false, 1, (Object) null);
+                            return;
+                        }
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        if (TemporaryDeformHostBindings.isCubismHostClass(baseClass.get())) {
+                            return;
+                        }
+                    }
+                }
+                if (!TemporaryDeformHostBindings.isCubismHostClass(baseClass.get())) {
+                    final Method repaint = ReflectAccess.optionalPublicMethod(
+                            baseClass.get(),
+                            HOST_REPAINT_CANVAS_REPAINT,
+                            baseClass.get(),
+                            boolean.class,
+                            int.class,
+                            Object.class);
+                    if (repaint != null) {
+                        try {
+                            TemporaryDeformHostBindings.invokeMethod(repaint, null, actionContext, false, 1, null);
                             return;
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
                         }
-                    }
-                }
-                final Method repaint = ReflectAccess.optionalPublicMethod(
-                        baseClass.get(),
-                        HOST_REPAINT_CANVAS_REPAINT,
-                        baseClass.get(),
-                        boolean.class,
-                        int.class,
-                        Object.class);
-                if (repaint != null) {
-                    try {
-                        TemporaryDeformHostBindings.invokeMethod(repaint, null, actionContext, false, 1, null);
-                        return;
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
                     }
                 }
             }
@@ -716,14 +735,10 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         if (modelingView == null) {
             return;
         }
-        final Method getPack = ReflectAccess.optionalPublicMethod(modelingView.getClass(), "getCompletePack");
-        if (getPack == null) {
-            return;
-        }
         try {
-            final Object pack = TemporaryDeformHostBindings.invokeMethod(getPack, modelingView);
+            final Object pack = getCompletePack(modelingView);
             if (pack != null) {
-                if (hostBindings != null && hostBindings.isHostInstance("completePack", pack)) {
+                if (hostBindings != null) {
                     hostBindings.invokeVoid0("completePack", "completePackUpdateProject", pack, "updateProject");
                     return;
                 }
