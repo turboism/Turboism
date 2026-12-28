@@ -1,0 +1,69 @@
+{
+  "format": "turboism.python.ast-rules",
+  "schemaVersion": 1,
+  "quotas": {
+    "maxPythonFileBytes": 2097152,
+    "maxTotalPythonBytes": 16777216,
+    "maxPythonFiles": 512,
+    "maxVendoredPythonFiles": 1024,
+    "maxTotalVendoredPythonBytes": 33554432,
+    "maxAstDepth": 128,
+    "defaultVendorDir": "vendor",
+    "pythonSourceExtensions": [ ".py", ".pyw" ]
+  },
+  "capabilities": {
+    "categories": {
+      "processExecution": "process_execution",
+      "networkIo": "network_io",
+      "filesystemIo": "filesystem_io",
+      "nativeOrUnsafe": "native_or_unsafe",
+      "dynamicLoadingOrReflection": "dynamic_loading_or_reflection"
+    },
+    "riskLevels": {
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    },
+    "highRiskCategories": [ "process_execution", "native_or_unsafe" ],
+    "undeclaredHighRiskCategories": [ "dynamic_loading_or_reflection" ],
+    "undeclaredHighRiskCountThreshold": 2,
+    "permissions": {
+      "processRun": "turboism.process.run",
+      "networkFetch": "turboism.network.fetch",
+      "fileRead": "turboism.file.read",
+      "fileWrite": "turboism.file.write",
+      "hostUnsafe": "turboism.host.unsafe"
+    },
+    "recommendedPermissionsByCategory": {
+      "process_execution": [ "turboism.process.run" ],
+      "network_io": [ "turboism.network.fetch" ],
+      "filesystem_io": [ "turboism.file.read", "turboism.file.write" ],
+      "native_or_unsafe": [ "turboism.host.unsafe" ],
+      "dynamic_loading_or_reflection": [ "turboism.host.unsafe" ]
+    }
+  },
+  "rules": {
+    "processModules": [ "subprocess", "pty", "_posixsubprocess", "asyncio.subprocess", "asyncio.create_subprocess_shell", "asyncio.create_subprocess_exec" ],
+    "osLikeModules": [ "os", "posix", "nt" ],
+    "ioLikeModules": [ "io", "_io" ],
+    "ioOpenAttrs": [ "open", "FileIO", "open_code" ],
+    "asyncioProcessAttrs": [ "create_subprocess_shell", "create_subprocess_exec" ],
+    "tempfileWriteAttrs": [ "TemporaryFile", "NamedTemporaryFile", "SpooledTemporaryFile", "TemporaryDirectory", "mkstemp", "mkdtemp" ],
+    "osProcessAttrs": [ "system", "popen", "fork", "forkpty", "spawnl", "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe", "posix_spawn", "posix_spawnp", "execl", "execle", "execlp", "execlpe", "execv", "execve", "execvp", "execvpe" ],
+    "networkModules": [ "socket", "ssl", "http", "http.client", "http.server", "urllib.request", "urllib3", "requests", "httpx", "aiohttp", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib", "xmlrpc", "xmlrpc.client", "xmlrpc.server", "websockets", "webbrowser" ],
+    "nativeUnsafeModules": [ "ctypes", "_ctypes", "cffi", "mmap", "fcntl", "winreg", "msvcrt" ],
+    "dynamicModules": [ "importlib", "importlib.util", "runpy", "pickle", "marshal", "builtins", "operator.attrgetter", "sys.modules" ],
+    "dynamicBuiltins": [ "eval", "exec", "compile", "__import__" ],
+    "reflectionBuiltins": [ "getattr", "setattr", "delattr" ],
+    "sensitiveDunderAttrs": [ "__class__", "__mro__", "__base__", "__bases__", "__subclasses__", "__globals__", "__builtins__", "__import__", "__loader__", "__spec__", "__code__", "__closure__", "__getattribute__" ],
+    "extraSensitiveBuiltins": [ "open", "__builtins__", "globals", "locals", "vars", "dir", "type", "object" ],
+    "osWriteAttrs": [ "remove", "unlink", "rmdir", "removedirs", "mkdir", "makedirs", "rename", "renames", "replace", "chmod", "chown", "symlink", "link", "truncate", "open" ],
+    "osReadAttrs": [ "listdir", "scandir", "walk" ],
+    "shutilWriteAttrs": [ "rmtree", "copy", "copy2", "copyfile", "copytree", "move", "make_archive", "unpack_archive", "chown" ],
+    "pathlibWriteMethods": [ "write_text", "write_bytes", "unlink", "rmdir", "mkdir", "rename", "replace", "touch", "chmod", "symlink_to", "hardlink_to" ],
+    "pathlibReadMethods": [ "read_text", "read_bytes", "open", "iterdir", "glob", "rglob" ],
+    "sensitiveWildcardExtraModules": [ "shutil", "tempfile", "asyncio", "sys", "operator" ],
+    "maxAliasPasses": 8,
+    "maxAliasHops": 16
+  }
+}

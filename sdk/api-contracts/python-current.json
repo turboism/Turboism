@@ -100468,6 +100468,12 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "write_sha256"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "strict_preflight"
               }
             ],
             "return_annotation": "tuple[Path, str]"
@@ -100516,6 +100522,12 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "allow_excluded_package_files"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "strict_preflight"
               }
             ],
             "return_annotation": "list[ValidationIssue]"
@@ -100546,6 +100558,12 @@
                 "has_default": false,
                 "kind": "pos_or_kw",
                 "name": "target"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "strict_preflight"
               }
             ],
             "return_annotation": "list[ValidationIssue]"
@@ -100567,6 +100585,12 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "require_turboism_api"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "strict_preflight"
               }
             ],
             "return_annotation": "list[ValidationIssue]"

@@ -17,12 +17,16 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import io
 import json
+import keyword
 import re
 import shutil
 import stat
 import subprocess
 import sys
+import tokenize
+import unicodedata
 import urllib.parse
 import zipfile
 from dataclasses import dataclass
@@ -88,6 +92,51 @@ _REQUIRED_PYTHON_CONTRACT_KEYS = (
     "maxEntries",
     "admittedSchemaVersions",
     "allowedLanguages",
+)
+_AST_RULES_FORMAT = "turboism.python.ast-rules"
+_AST_RULES_SCHEMA_VERSION = 1
+_REQUIRED_AST_QUOTA_KEYS = (
+    "maxPythonFileBytes",
+    "maxTotalPythonBytes",
+    "maxPythonFiles",
+    "maxVendoredPythonFiles",
+    "maxTotalVendoredPythonBytes",
+    "maxAstDepth",
+    "defaultVendorDir",
+    "pythonSourceExtensions",
+)
+_REQUIRED_AST_CAPABILITY_KEYS = (
+    "categories",
+    "riskLevels",
+    "highRiskCategories",
+    "undeclaredHighRiskCategories",
+    "undeclaredHighRiskCountThreshold",
+    "permissions",
+    "recommendedPermissionsByCategory",
+)
+_REQUIRED_AST_RULE_KEYS = (
+    "processModules",
+    "osLikeModules",
+    "ioLikeModules",
+    "ioOpenAttrs",
+    "asyncioProcessAttrs",
+    "tempfileWriteAttrs",
+    "osProcessAttrs",
+    "networkModules",
+    "nativeUnsafeModules",
+    "dynamicModules",
+    "dynamicBuiltins",
+    "reflectionBuiltins",
+    "sensitiveDunderAttrs",
+    "extraSensitiveBuiltins",
+    "osWriteAttrs",
+    "osReadAttrs",
+    "shutilWriteAttrs",
+    "pathlibWriteMethods",
+    "pathlibReadMethods",
+    "sensitiveWildcardExtraModules",
+    "maxAliasPasses",
+    "maxAliasHops",
 )
 
 PYTHON_BASE_FIELDS = frozenset(
@@ -274,6 +323,62 @@ def _load_python_publish_contract(contract_path: Path | None = None) -> dict[str
     return python_contract
 
 
+def _load_python_ast_rules(rules_path: Path | None = None) -> dict[str, Any]:
+    candidate = (
+        rules_path
+        if rules_path is not None
+        else Path(__file__).resolve().parent / "python-ast-rules.json"
+    )
+    if not candidate.is_file():
+        raise FileNotFoundError(f"Missing shared Python AST rules: {candidate}")
+    data = json.loads(candidate.read_text(encoding="utf-8"))
+    return _validate_python_ast_rules_doc(data, str(candidate))
+
+
+def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, Any]:
+    if not isinstance(data, dict):
+        raise ValueError(f"Malformed Python AST rules ({source_label}): root must be an object")
+    if data.get("format") != _AST_RULES_FORMAT:
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): expected format {_AST_RULES_FORMAT!r}"
+        )
+    if data.get("schemaVersion") != _AST_RULES_SCHEMA_VERSION:
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): "
+            f"expected schemaVersion {_AST_RULES_SCHEMA_VERSION}"
+        )
+    quotas = data.get("quotas")
+    capabilities = data.get("capabilities")
+    rules = data.get("rules")
+    if not isinstance(quotas, dict):
+        raise ValueError(f"Malformed Python AST rules ({source_label}): missing quotas object")
+    if not isinstance(capabilities, dict):
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): missing capabilities object"
+        )
+    if not isinstance(rules, dict):
+        raise ValueError(f"Malformed Python AST rules ({source_label}): missing rules object")
+    missing_quotas = [k for k in _REQUIRED_AST_QUOTA_KEYS if k not in quotas]
+    if missing_quotas:
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): "
+            f"missing quotas keys {', '.join(missing_quotas)}"
+        )
+    missing_caps = [k for k in _REQUIRED_AST_CAPABILITY_KEYS if k not in capabilities]
+    if missing_caps:
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): "
+            f"missing capabilities keys {', '.join(missing_caps)}"
+        )
+    missing_rules = [k for k in _REQUIRED_AST_RULE_KEYS if k not in rules]
+    if missing_rules:
+        raise ValueError(
+            f"Malformed Python AST rules ({source_label}): "
+            f"missing rules keys {', '.join(missing_rules)}"
+        )
+    return data
+
+
 def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
     parents = Path(__file__).resolve().parents
     if len(parents) > 2:
@@ -328,8 +433,15 @@ try:
             _cli_data, "NATIVE_EXTENSION_SUFFIXES", DEFAULT_NATIVE_EXTENSION_SUFFIXES
         )
     )
+    _RAW_AST_RULES = getattr(_cli_data, "PYTHON_AST_RULES", None)
+    _PYTHON_AST_RULES: dict[str, Any] = (
+        _validate_python_ast_rules_doc(_RAW_AST_RULES, "_plugin_cli_data.PYTHON_AST_RULES")
+        if _RAW_AST_RULES is not None
+        else _load_python_ast_rules()
+    )
 except ImportError:
     _contract = _load_python_publish_contract()
+    _PYTHON_AST_RULES = _load_python_ast_rules()
     DEFAULT_SDK_VERSION = "0.70.17"
     KNOWN_PERMISSION_IDS = _load_fallback_permission_ids()
     REVIEWED_CUBISM_VERSIONS = _load_fallback_reviewed_cubism_versions()
@@ -356,6 +468,74 @@ except ImportError:
         str(ext).lower()
         for ext in _contract.get("nativeExtensionSuffixes", DEFAULT_NATIVE_EXTENSION_SUFFIXES)
     )
+
+_AST_QUOTAS = _PYTHON_AST_RULES["quotas"]
+_AST_CAPABILITIES = _PYTHON_AST_RULES["capabilities"]
+_AST_RULE_SETS = _PYTHON_AST_RULES["rules"]
+
+_MAX_PYTHON_FILE_BYTES: int = int(_AST_QUOTAS["maxPythonFileBytes"])
+_MAX_TOTAL_PYTHON_BYTES: int = int(_AST_QUOTAS["maxTotalPythonBytes"])
+_MAX_PYTHON_FILES: int = int(_AST_QUOTAS["maxPythonFiles"])
+_MAX_VENDORED_PYTHON_FILES: int = int(_AST_QUOTAS["maxVendoredPythonFiles"])
+_MAX_TOTAL_VENDORED_PYTHON_BYTES: int = int(_AST_QUOTAS["maxTotalVendoredPythonBytes"])
+_MAX_AST_DEPTH: int = int(_AST_QUOTAS["maxAstDepth"])
+_DEFAULT_VENDOR_DIR: str = str(_AST_QUOTAS["defaultVendorDir"])
+_PYTHON_SOURCE_EXTENSIONS: tuple[str, ...] = tuple(
+    str(ext).lower() for ext in _AST_QUOTAS["pythonSourceExtensions"]
+)
+
+_CAT_PROCESS_EXECUTION: str = str(_AST_CAPABILITIES["categories"]["processExecution"])
+_CAT_NETWORK_IO: str = str(_AST_CAPABILITIES["categories"]["networkIo"])
+_CAT_FILESYSTEM_IO: str = str(_AST_CAPABILITIES["categories"]["filesystemIo"])
+_CAT_NATIVE_OR_UNSAFE: str = str(_AST_CAPABILITIES["categories"]["nativeOrUnsafe"])
+_CAT_DYNAMIC_REFLECTION: str = str(_AST_CAPABILITIES["categories"]["dynamicLoadingOrReflection"])
+
+_RISK_LOW: str = str(_AST_CAPABILITIES["riskLevels"]["low"])
+_RISK_MEDIUM: str = str(_AST_CAPABILITIES["riskLevels"]["medium"])
+_RISK_HIGH: str = str(_AST_CAPABILITIES["riskLevels"]["high"])
+_HIGH_RISK_CATEGORIES: frozenset[str] = frozenset(
+    str(cat) for cat in _AST_CAPABILITIES["highRiskCategories"]
+)
+_UNDECLARED_HIGH_RISK_CATEGORIES: frozenset[str] = frozenset(
+    str(cat) for cat in _AST_CAPABILITIES["undeclaredHighRiskCategories"]
+)
+_UNDECLARED_HIGH_RISK_THRESHOLD: int = int(_AST_CAPABILITIES["undeclaredHighRiskCountThreshold"])
+
+_PERM_PROCESS_RUN: str = str(_AST_CAPABILITIES["permissions"]["processRun"])
+_PERM_NETWORK_FETCH: str = str(_AST_CAPABILITIES["permissions"]["networkFetch"])
+_PERM_FILE_READ: str = str(_AST_CAPABILITIES["permissions"]["fileRead"])
+_PERM_FILE_WRITE: str = str(_AST_CAPABILITIES["permissions"]["fileWrite"])
+_PERM_HOST_UNSAFE: str = str(_AST_CAPABILITIES["permissions"]["hostUnsafe"])
+_RECOMMENDED_PERMS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
+    str(cat): tuple(str(p) for p in perms)
+    for cat, perms in _AST_CAPABILITIES["recommendedPermissionsByCategory"].items()
+}
+
+_PROCESS_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["processModules"])
+_OS_LIKE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["osLikeModules"])
+_IO_LIKE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["ioLikeModules"])
+_IO_OPEN_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["ioOpenAttrs"])
+_ASYNCIO_PROCESS_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["asyncioProcessAttrs"])
+_TEMPFILE_WRITE_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["tempfileWriteAttrs"])
+_OS_PROCESS_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["osProcessAttrs"])
+_NETWORK_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["networkModules"])
+_NATIVE_UNSAFE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["nativeUnsafeModules"])
+_DYNAMIC_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["dynamicModules"])
+_DYNAMIC_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["dynamicBuiltins"])
+_REFLECTION_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["reflectionBuiltins"])
+_SENSITIVE_DUNDER_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["sensitiveDunderAttrs"])
+_EXTRA_SENSITIVE_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["extraSensitiveBuiltins"])
+_OS_WRITE_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["osWriteAttrs"])
+_OS_READ_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["osReadAttrs"])
+_SHUTIL_WRITE_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["shutilWriteAttrs"])
+_PATHLIB_WRITE_METHODS: frozenset[str] = frozenset(_AST_RULE_SETS["pathlibWriteMethods"])
+_PATHLIB_READ_METHODS: frozenset[str] = frozenset(_AST_RULE_SETS["pathlibReadMethods"])
+_SENSITIVE_WILDCARD_EXTRA_MODULES: frozenset[str] = frozenset(
+    _AST_RULE_SETS["sensitiveWildcardExtraModules"]
+)
+_MAX_ALIAS_PASSES: int = int(_AST_RULE_SETS["maxAliasPasses"])
+_MAX_ALIAS_HOPS: int = int(_AST_RULE_SETS["maxAliasHops"])
+_PYTHON_KEYWORDS: frozenset[str] = frozenset(keyword.kwlist) | frozenset({"match", "case"})
 
 EXCLUDED_FILE_SUFFIXES = DISALLOWED_ARCHIVE_EXTENSIONS
 
@@ -1862,25 +2042,913 @@ def _validate_optional_cubism_sidecar(
     return validate_cubism_sidecar_bytes(sidecar_bytes, expected_plugin_id)
 
 
-def validate_directory(
+_RE_OPEN_WRITE_MODE = re.compile(r"[wax+]")
+_RE_SYS_MODULES_SUBSCRIPT = re.compile(r'^sys\.modules\["([^"]+)"\](?:\.(.+))?$')
+
+
+def _normalize_declared_permissions(declared_permissions: Any) -> frozenset[str]:
+    result: set[str] = set()
+    if not isinstance(declared_permissions, list):
+        return frozenset()
+    for item in declared_permissions:
+        if isinstance(item, str):
+            trimmed = item.strip()
+            if trimmed:
+                result.add(trimmed)
+        elif isinstance(item, dict) and isinstance(item.get("id"), str):
+            trimmed = item["id"].strip()
+            if trimmed:
+                result.add(trimmed)
+    return frozenset(result)
+
+
+def _normalize_vendor_dir_for_audit(manifest: Any) -> str:
+    raw_vendor: Any = None
+    if isinstance(manifest, dict):
+        python_cfg = manifest.get("python")
+        if isinstance(python_cfg, dict) and isinstance(python_cfg.get("vendorDir"), str):
+            raw_vendor = python_cfg["vendorDir"]
+    if not isinstance(raw_vendor, str):
+        return _DEFAULT_VENDOR_DIR
+    norm = _normalize_relative_path(raw_vendor.strip())
+    return norm if norm is not None else _DEFAULT_VENDOR_DIR
+
+
+def _is_python_source_path(rel_path: str) -> bool:
+    lower = rel_path.lower()
+    return any(lower.endswith(ext) for ext in _PYTHON_SOURCE_EXTENSIONS)
+
+
+def _classify_module_name(module_name: str) -> tuple[str, tuple[str, ...]] | None:
+    if not module_name:
+        return None
+    clean_name = re.split(r"[([]", module_name, maxsplit=1)[0]
+    if not clean_name:
+        return None
+    parts = clean_name.split(".")
+    for length in range(len(parts), 0, -1):
+        prefix = ".".join(parts[:length])
+        if prefix in _PROCESS_MODULES:
+            return _CAT_PROCESS_EXECUTION, (_PERM_PROCESS_RUN,)
+        if prefix in _NATIVE_UNSAFE_MODULES:
+            return _CAT_NATIVE_OR_UNSAFE, (_PERM_HOST_UNSAFE,)
+        if prefix in _DYNAMIC_MODULES:
+            return _CAT_DYNAMIC_REFLECTION, (_PERM_HOST_UNSAFE,)
+        if prefix in _NETWORK_MODULES:
+            return _CAT_NETWORK_IO, (_PERM_NETWORK_FETCH,)
+    return None
+
+
+def _is_sensitive_wildcard_module(mod: str) -> bool:
+    if not mod:
+        return False
+    if _classify_module_name(mod) is not None:
+        return True
+    return (
+        mod in _OS_LIKE_MODULES
+        or mod in _IO_LIKE_MODULES
+        or mod in _SENSITIVE_WILDCARD_EXTRA_MODULES
+    )
+
+
+def _is_sensitive_normalized_identifier(name: str) -> bool:
+    if not name:
+        return False
+    if name in _PYTHON_KEYWORDS:
+        return True
+    if (
+        name in _DYNAMIC_BUILTINS
+        or name in _REFLECTION_BUILTINS
+        or name in _EXTRA_SENSITIVE_BUILTINS
+    ):
+        return True
+    if (
+        _classify_module_name(name) is not None
+        or name in _OS_LIKE_MODULES
+        or name in _IO_LIKE_MODULES
+        or name in _SENSITIVE_WILDCARD_EXTRA_MODULES
+        or name in ("pathlib", "urllib")
+    ):
+        return True
+    return name.startswith("__") and name.endswith("__") and len(name) > 4
+
+
+def _is_sensitive_alias_source(canonical: str) -> bool:
+    if not canonical:
+        return False
+    clean_root = re.split(r"[.([]", canonical, maxsplit=1)[0]
+    if not clean_root:
+        return False
+    if _classify_module_name(canonical) is not None:
+        return True
+    return (
+        clean_root in _OS_LIKE_MODULES
+        or clean_root in _IO_LIKE_MODULES
+        or clean_root in _DYNAMIC_BUILTINS
+        or clean_root in _REFLECTION_BUILTINS
+        or clean_root in _SENSITIVE_WILDCARD_EXTRA_MODULES
+        or clean_root in ("open", "builtins", "__builtins__", "pathlib", "urllib")
+    )
+
+
+def _extract_sensitive_dunder_attr(canonical: str) -> str | None:
+    if not canonical or "__" not in canonical:
+        return None
+    segments = canonical.split(".")
+    for seg in segments[1:]:
+        clean = re.split(r"[([]", seg, maxsplit=1)[0]
+        if clean in _SENSITIVE_DUNDER_ATTRS:
+            return clean
+    return None
+
+
+def _resolve_canonical_target(
+    target: str,
+    alias_map: dict[str, str],
+    visited: frozenset[str] = frozenset(),
+    hops: int = 0,
+) -> str:
+    if hops >= _MAX_ALIAS_HOPS:
+        return target
+    chain_idx = target.find("().")
+    if chain_idx != -1:
+        head = target[:chain_idx]
+        tail = target[chain_idx:]
+        return f"{_resolve_canonical_target(head, alias_map, visited, hops + 1)}{tail}"
+    bracket_idx = target.find("[")
+    if bracket_idx != -1:
+        head = target[:bracket_idx]
+        tail = target[bracket_idx:]
+        return f"{_resolve_canonical_target(head, alias_map, visited, hops + 1)}{tail}"
+    parts = target.split(".")
+    if parts[0] in alias_map and parts[0] not in visited:
+        next_visited = visited | {parts[0]}
+        mapped = alias_map[parts[0]]
+        expanded = mapped if len(parts) == 1 else f"{mapped}.{'.'.join(parts[1:])}"
+        if expanded != target:
+            return _resolve_canonical_target(expanded, alias_map, next_visited, hops + 1)
+        return expanded
+    return target
+
+
+def _ast_expr_to_target(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        base = _ast_expr_to_target(node.value)
+        return f"{base}.{node.attr}" if base else f"<expr>.{node.attr}"
+    if isinstance(node, ast.Subscript):
+        base = _ast_expr_to_target(node.value) or "<expr>"
+        slc = node.slice
+        if isinstance(slc, ast.Constant) and isinstance(slc.value, str):
+            return f'{base}["{slc.value}"]'
+        return f"{base}[...]"
+    if isinstance(node, ast.Call):
+        func_target = _ast_expr_to_target(node.func) or "<expr>"
+        return f"{func_target}()"
+    return "<expr>"
+
+
+def _extract_dotted_ident(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        base = _extract_dotted_ident(node.value)
+        if base is not None:
+            return f"{base}.{node.attr}"
+    return None
+
+
+def _expr_has_call_or_subscript(node: ast.AST) -> bool:
+    stack: list[ast.AST] = [node]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, (ast.Call, ast.Subscript)):
+            return True
+        stack.extend(ast.iter_child_nodes(current))
+    return False
+
+
+def _extract_call_arg_info(call: ast.Call) -> list[dict[str, Any]]:
+    arg_infos: list[dict[str, Any]] = []
+    for arg in call.args:
+        arg_infos.append(
+            {
+                "keyword": None,
+                "stringValue": arg.value
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                else None,
+                "identValue": _extract_dotted_ident(arg),
+                "hasCallOrSubscript": _expr_has_call_or_subscript(arg),
+            }
+        )
+    for kw in call.keywords:
+        val = kw.value
+        arg_infos.append(
+            {
+                "keyword": kw.arg,
+                "stringValue": val.value
+                if isinstance(val, ast.Constant) and isinstance(val.value, str)
+                else None,
+                "identValue": _extract_dotted_ident(val),
+                "hasCallOrSubscript": _expr_has_call_or_subscript(val),
+            }
+        )
+    return arg_infos
+
+
+def _resolve_open_permissions(args: list[dict[str, Any]]) -> tuple[str, ...]:
+    mode: str | None = None
+    for arg in args:
+        if arg.get("keyword") == "mode" and isinstance(arg.get("stringValue"), str):
+            mode = arg["stringValue"]
+            break
+    if (
+        mode is None
+        and len(args) >= 2
+        and args[1].get("keyword") is None
+        and isinstance(args[1].get("stringValue"), str)
+    ):
+        mode = args[1]["stringValue"]
+    if mode is None:
+        if len(args) >= 2:
+            return (_PERM_FILE_READ, _PERM_FILE_WRITE)
+        return (_PERM_FILE_READ,)
+    if _RE_OPEN_WRITE_MODE.search(mode):
+        return (_PERM_FILE_WRITE,)
+    return (_PERM_FILE_READ,)
+
+
+def _max_ast_tree_depth(tree: ast.AST) -> int:
+    max_depth = 0
+    stack: list[tuple[ast.AST, int]] = [(tree, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > max_depth:
+            max_depth = depth
+        if max_depth > _MAX_AST_DEPTH:
+            return max_depth
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.Load, ast.Store, ast.Del)):
+                continue
+            stack.append((child, depth + 1))
+    return max_depth
+
+
+def _scan_tokens_for_depth_and_unicode(source_text: str) -> tuple[int, list[str]]:
+    max_delim_depth = 0
+    delim_depth = 0
+    unicode_sensitive: list[str] = []
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source_text).readline):
+            if tok.type == tokenize.OP:
+                if tok.string in ("(", "[", "{"):
+                    delim_depth += 1
+                    if delim_depth > max_delim_depth:
+                        max_delim_depth = delim_depth
+                elif tok.string in (")", "]", "}"):
+                    delim_depth = max(0, delim_depth - 1)
+            elif tok.type == tokenize.NAME and not tok.string.isascii():
+                normalized = unicodedata.normalize("NFKC", tok.string)
+                if _is_sensitive_normalized_identifier(normalized):
+                    unicode_sensitive.append(normalized)
+    except (tokenize.TokenError, IndentationError):
+        pass
+    return max_delim_depth, unicode_sensitive
+
+
+class _PythonAstCapabilityVisitor(ast.NodeVisitor):
+    """Read-only static AST visitor collecting imports, aliases, calls, and attributes."""
+
+    def __init__(self) -> None:
+        self.imports: list[ast.Import | ast.ImportFrom] = []
+        self.assignments: list[tuple[str, str]] = []
+        self.calls: list[tuple[str, list[dict[str, Any]]]] = []
+        self.attributes: list[str] = []
+        self.bare_dynamic_names: list[str] = []
+
+    def visit_Import(self, node: ast.Import) -> None:
+        self.imports.append(node)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        self.imports.append(node)
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        source_target = _ast_expr_to_target(node.value)
+        if source_target != "<expr>":
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    self.assignments.append((target.id, source_target))
+        self.generic_visit(node)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        if isinstance(node.target, ast.Name) and node.value is not None:
+            source_target = _ast_expr_to_target(node.value)
+            if source_target != "<expr>":
+                self.assignments.append((node.target.id, source_target))
+        self.generic_visit(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        target = _ast_expr_to_target(node.func)
+        if target != "<expr>":
+            self.calls.append((target, _extract_call_arg_info(node)))
+        self.generic_visit(node)
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        target = _ast_expr_to_target(node)
+        if target != "<expr>":
+            self.attributes.append(target)
+        self.generic_visit(node)
+
+    def visit_Subscript(self, node: ast.Subscript) -> None:
+        target = _ast_expr_to_target(node)
+        if target != "<expr>":
+            self.attributes.append(target)
+        self.generic_visit(node)
+
+    def visit_Name(self, node: ast.Name) -> None:
+        if node.id in _DYNAMIC_BUILTINS or node.id == "__builtins__":
+            self.bare_dynamic_names.append(node.id)
+        self.generic_visit(node)
+
+
+def _scan_python_source_ast(
+    source_text: str,
+    entry_name: str,
+    declared_permissions: frozenset[str],
+) -> tuple[list[dict[str, Any]], str | None, str | None]:
+    findings: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+
+    def add_finding(category: str, symbol: str, required_permissions: tuple[str, ...]) -> None:
+        key = (category, entry_name, symbol)
+        if key in seen:
+            return
+        seen.add(key)
+        declared_matched = bool(required_permissions) and all(
+            perm in declared_permissions for perm in required_permissions
+        )
+        findings.append(
+            {
+                "category": category,
+                "className": entry_name,
+                "symbol": symbol,
+                "declaredPermissionMatched": declared_matched,
+                "requiredPermissions": list(required_permissions),
+            }
+        )
+
+    delim_depth, unicode_sensitive = _scan_tokens_for_depth_and_unicode(source_text)
+    for ident in unicode_sensitive:
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"unicode {ident}", (_PERM_HOST_UNSAFE,))
+
+    if delim_depth > _MAX_AST_DEPTH:
+        reason = f"Python AST exceeds maximum nesting depth of {_MAX_AST_DEPTH}"
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
+        return findings, reason, None
+
+    try:
+        tree = ast.parse(source_text, filename=entry_name)
+    except RecursionError:
+        reason = f"Python AST exceeds maximum nesting depth of {_MAX_AST_DEPTH}"
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
+        return findings, reason, None
+    except SyntaxError as exc:
+        reason = f"SyntaxError in {entry_name} (line {exc.lineno}): {exc.msg}"
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
+        return findings, None, reason
+
+    if _max_ast_tree_depth(tree) > _MAX_AST_DEPTH:
+        reason = f"Python AST exceeds maximum nesting depth of {_MAX_AST_DEPTH}"
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
+        return findings, reason, None
+
+    visitor = _PythonAstCapabilityVisitor()
+    visitor.visit(tree)
+
+    alias_map: dict[str, str] = {}
+    wildcard_imports: set[str] = set()
+    imported_os_like_modules: set[str] = set()
+
+    for imp in visitor.imports:
+        if isinstance(imp, ast.Import):
+            for alias in imp.names:
+                root_mod = alias.name.split(".", 1)[0]
+                if root_mod in _OS_LIKE_MODULES:
+                    imported_os_like_modules.add(root_mod)
+                local_name = alias.asname or root_mod
+                alias_map[local_name] = alias.name if alias.asname else root_mod
+                match = _classify_module_name(alias.name)
+                if match is not None:
+                    add_finding(match[0], f"import {alias.name}", match[1])
+        elif isinstance(imp, ast.ImportFrom):
+            if imp.level > 0:
+                continue
+            mod = imp.module or ""
+            if mod in _OS_LIKE_MODULES:
+                imported_os_like_modules.add(mod)
+            mod_match = _classify_module_name(mod)
+            for alias in imp.names:
+                full_name = f"{mod}.{alias.name}" if mod else alias.name
+                if alias.name == "*":
+                    if mod:
+                        wildcard_imports.add(mod)
+                        if _is_sensitive_wildcard_module(mod):
+                            add_finding(
+                                _CAT_DYNAMIC_REFLECTION,
+                                f"from {mod} import *",
+                                (_PERM_HOST_UNSAFE,),
+                            )
+                    if mod_match is not None:
+                        add_finding(mod_match[0], full_name, mod_match[1])
+                    continue
+                local_name = alias.asname or alias.name
+                alias_map[local_name] = full_name
+                full_match = _classify_module_name(full_name)
+                if full_match is not None:
+                    add_finding(full_match[0], full_name, full_match[1])
+                elif mod_match is not None:
+                    add_finding(mod_match[0], full_name, mod_match[1])
+                elif mod in _OS_LIKE_MODULES:
+                    if alias.name in _OS_PROCESS_ATTRS:
+                        add_finding(_CAT_PROCESS_EXECUTION, full_name, (_PERM_PROCESS_RUN,))
+                    elif alias.name in _OS_WRITE_ATTRS:
+                        add_finding(_CAT_FILESYSTEM_IO, full_name, (_PERM_FILE_WRITE,))
+                    elif alias.name in _OS_READ_ATTRS:
+                        add_finding(_CAT_FILESYSTEM_IO, full_name, (_PERM_FILE_READ,))
+                elif mod == "shutil" and alias.name in _SHUTIL_WRITE_ATTRS:
+                    add_finding(_CAT_FILESYSTEM_IO, full_name, (_PERM_FILE_WRITE,))
+                elif mod in _IO_LIKE_MODULES and alias.name in _IO_OPEN_ATTRS:
+                    add_finding(_CAT_FILESYSTEM_IO, full_name, (_PERM_FILE_READ, _PERM_FILE_WRITE))
+
+    if visitor.assignments:
+        for _ in range(_MAX_ALIAS_PASSES):
+            changed = False
+            for target_name, source_expr in visitor.assignments:
+                if target_name in alias_map:
+                    continue
+                resolved = _resolve_canonical_target(source_expr, alias_map)
+                if resolved == target_name:
+                    continue
+                if _is_sensitive_alias_source(resolved):
+                    alias_map[target_name] = resolved
+                    changed = True
+            if not changed:
+                break
+
+    def is_suspicious_reflection_call(args: list[dict[str, Any]] | None) -> bool:
+        if not isinstance(args, list) or len(args) < 2:
+            return True
+        target_arg = args[0]
+        attr_arg = args[1]
+        if target_arg.get("hasCallOrSubscript"):
+            return True
+        ident_value = target_arg.get("identValue")
+        if isinstance(ident_value, str):
+            target_root = ident_value.split(".", 1)[0]
+            if (
+                target_root in ("__builtins__", "builtins")
+                or target_root in alias_map
+                or target_root in _OS_LIKE_MODULES
+                or target_root in _IO_LIKE_MODULES
+                or _classify_module_name(ident_value) is not None
+            ):
+                return True
+        attr_str = attr_arg.get("stringValue")
+        if not isinstance(attr_str, str):
+            return True
+        return (
+            attr_str.startswith("__")
+            or attr_str in _DYNAMIC_BUILTINS
+            or attr_str in _OS_PROCESS_ATTRS
+        )
+
+    def inspect_symbol(canonical: str, args: list[dict[str, Any]] | None) -> None:
+        sensitive_dunder = _extract_sensitive_dunder_attr(canonical)
+        if sensitive_dunder is not None:
+            add_finding(_CAT_DYNAMIC_REFLECTION, f".{sensitive_dunder}", (_PERM_HOST_UNSAFE,))
+
+        if canonical.startswith("sys.modules["):
+            add_finding(_CAT_DYNAMIC_REFLECTION, "sys.modules", (_PERM_HOST_UNSAFE,))
+            mod_match_re = _RE_SYS_MODULES_SUBSCRIPT.match(canonical)
+            if mod_match_re:
+                mod_name = mod_match_re.group(1)
+                attr_tail = mod_match_re.group(2)
+                if attr_tail:
+                    inspect_symbol(f"{mod_name}.{attr_tail}", args)
+                else:
+                    mod_cls = _classify_module_name(mod_name)
+                    if mod_cls is not None:
+                        add_finding(mod_cls[0], f'sys.modules["{mod_name}"]', mod_cls[1])
+            return
+
+        if canonical in _DYNAMIC_BUILTINS:
+            add_finding(_CAT_DYNAMIC_REFLECTION, canonical, (_PERM_HOST_UNSAFE,))
+            return
+
+        if canonical in _REFLECTION_BUILTINS or (
+            canonical.startswith("builtins.") and canonical[9:] in _REFLECTION_BUILTINS
+        ):
+            if is_suspicious_reflection_call(args):
+                add_finding(_CAT_DYNAMIC_REFLECTION, canonical, (_PERM_HOST_UNSAFE,))
+                if (
+                    isinstance(args, list)
+                    and len(args) >= 2
+                    and isinstance(args[0].get("identValue"), str)
+                    and isinstance(args[1].get("stringValue"), str)
+                ):
+                    resolved_target = _resolve_canonical_target(args[0]["identValue"], alias_map)
+                    inspect_symbol(f"{resolved_target}.{args[1]['stringValue']}", None)
+            return
+
+        if canonical in ("open", "io.open", "_io.open", "builtins.open"):
+            perms = (
+                _resolve_open_permissions(args)
+                if args is not None
+                else (_PERM_FILE_READ, _PERM_FILE_WRITE)
+            )
+            add_finding(_CAT_FILESYSTEM_IO, canonical, perms)
+            return
+
+        chain_idx = canonical.find("().")
+        if chain_idx != -1:
+            receiver = canonical[:chain_idx]
+            method = canonical[chain_idx + 3 :].split(".", 1)[0]
+            if receiver in ("pathlib.Path", "Path"):
+                if method in _PATHLIB_WRITE_METHODS:
+                    add_finding(_CAT_FILESYSTEM_IO, f"pathlib.Path.{method}", (_PERM_FILE_WRITE,))
+                    return
+                if method in _PATHLIB_READ_METHODS:
+                    add_finding(_CAT_FILESYSTEM_IO, f"pathlib.Path.{method}", (_PERM_FILE_READ,))
+                    return
+
+        dot_idx = canonical.find(".")
+        if dot_idx == -1 and wildcard_imports:
+            for wildcard_mod in sorted(wildcard_imports):
+                if wildcard_mod in _OS_LIKE_MODULES:
+                    if canonical in _OS_PROCESS_ATTRS:
+                        add_finding(
+                            _CAT_PROCESS_EXECUTION,
+                            f"{wildcard_mod}.{canonical}",
+                            (_PERM_PROCESS_RUN,),
+                        )
+                        return
+                    if canonical in _OS_WRITE_ATTRS:
+                        add_finding(
+                            _CAT_FILESYSTEM_IO,
+                            f"{wildcard_mod}.{canonical}",
+                            (_PERM_FILE_WRITE,),
+                        )
+                        return
+                    if canonical in _OS_READ_ATTRS:
+                        add_finding(
+                            _CAT_FILESYSTEM_IO,
+                            f"{wildcard_mod}.{canonical}",
+                            (_PERM_FILE_READ,),
+                        )
+                        return
+                if wildcard_mod == "shutil" and canonical in _SHUTIL_WRITE_ATTRS:
+                    add_finding(_CAT_FILESYSTEM_IO, f"shutil.{canonical}", (_PERM_FILE_WRITE,))
+                    return
+                if wildcard_mod in _IO_LIKE_MODULES and canonical in _IO_OPEN_ATTRS:
+                    perms = (
+                        _resolve_open_permissions(args)
+                        if args is not None
+                        else (_PERM_FILE_READ, _PERM_FILE_WRITE)
+                    )
+                    add_finding(_CAT_FILESYSTEM_IO, f"{wildcard_mod}.{canonical}", perms)
+                    return
+                if wildcard_mod == "tempfile" and canonical in _TEMPFILE_WRITE_ATTRS:
+                    add_finding(_CAT_FILESYSTEM_IO, f"tempfile.{canonical}", (_PERM_FILE_WRITE,))
+                    return
+                if wildcard_mod == "asyncio" and canonical in _ASYNCIO_PROCESS_ATTRS:
+                    add_finding(
+                        _CAT_PROCESS_EXECUTION, f"asyncio.{canonical}", (_PERM_PROCESS_RUN,)
+                    )
+                    return
+                if wildcard_mod == "operator" and canonical == "attrgetter":
+                    add_finding(
+                        _CAT_DYNAMIC_REFLECTION, "operator.attrgetter", (_PERM_HOST_UNSAFE,)
+                    )
+                    return
+                if wildcard_mod == "sys" and canonical == "modules":
+                    add_finding(_CAT_DYNAMIC_REFLECTION, "sys.modules", (_PERM_HOST_UNSAFE,))
+                    return
+
+        if dot_idx != -1:
+            mod = canonical[:dot_idx]
+            attr = re.split(r"[.([]", canonical[dot_idx + 1 :], maxsplit=1)[0]
+            if mod in _OS_LIKE_MODULES:
+                if attr in _OS_PROCESS_ATTRS:
+                    add_finding(_CAT_PROCESS_EXECUTION, f"{mod}.{attr}", (_PERM_PROCESS_RUN,))
+                    return
+                if attr in _OS_WRITE_ATTRS:
+                    add_finding(_CAT_FILESYSTEM_IO, f"{mod}.{attr}", (_PERM_FILE_WRITE,))
+                    return
+                if attr in _OS_READ_ATTRS:
+                    add_finding(_CAT_FILESYSTEM_IO, f"{mod}.{attr}", (_PERM_FILE_READ,))
+                    return
+            if mod in _IO_LIKE_MODULES and attr in _IO_OPEN_ATTRS:
+                perms = (
+                    _resolve_open_permissions(args)
+                    if args is not None
+                    else (_PERM_FILE_READ, _PERM_FILE_WRITE)
+                )
+                add_finding(_CAT_FILESYSTEM_IO, f"{mod}.{attr}", perms)
+                return
+            if mod == "shutil" and attr in _SHUTIL_WRITE_ATTRS:
+                add_finding(_CAT_FILESYSTEM_IO, f"shutil.{attr}", (_PERM_FILE_WRITE,))
+                return
+            if mod == "tempfile":
+                add_finding(_CAT_FILESYSTEM_IO, f"tempfile.{attr}", (_PERM_FILE_WRITE,))
+                return
+            if mod == "builtins" and attr in _DYNAMIC_BUILTINS:
+                add_finding(_CAT_DYNAMIC_REFLECTION, f"builtins.{attr}", (_PERM_HOST_UNSAFE,))
+                return
+            mod_cls = _classify_module_name(canonical)
+            if mod_cls is not None:
+                add_finding(mod_cls[0], canonical, mod_cls[1])
+                return
+
+        if dot_idx != -1 and args is not None:
+            method_name = canonical.rsplit(".", 1)[1]
+            if imported_os_like_modules and method_name in _OS_PROCESS_ATTRS:
+                add_finding(_CAT_PROCESS_EXECUTION, f"*.{method_name}", (_PERM_PROCESS_RUN,))
+            elif method_name in _PATHLIB_WRITE_METHODS:
+                add_finding(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
+            elif method_name in ("read_text", "read_bytes"):
+                add_finding(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_READ,))
+
+    for bare_name in visitor.bare_dynamic_names:
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"token {bare_name}", (_PERM_HOST_UNSAFE,))
+
+    for call_target, call_args in visitor.calls:
+        canonical = _resolve_canonical_target(call_target, alias_map)
+        inspect_symbol(canonical, call_args)
+
+    for attr_target in visitor.attributes:
+        canonical = _resolve_canonical_target(attr_target, alias_map)
+        inspect_symbol(canonical, None)
+
+    return findings, None, None
+
+
+def _compute_risk_level(findings: list[dict[str, Any]], undeclared_capabilities: list[str]) -> str:
+    if not findings:
+        return _RISK_LOW
+    if any(f["category"] in _HIGH_RISK_CATEGORIES for f in findings):
+        return _RISK_HIGH
+    if (
+        any(cat in _UNDECLARED_HIGH_RISK_CATEGORIES for cat in undeclared_capabilities)
+        or len(undeclared_capabilities) >= _UNDECLARED_HIGH_RISK_THRESHOLD
+    ):
+        return _RISK_HIGH
+    return _RISK_MEDIUM
+
+
+def _finalize_capability_findings(findings: list[dict[str, Any]]) -> dict[str, Any]:
+    sorted_findings = sorted(
+        findings,
+        key=lambda f: (str(f["category"]), str(f["className"]), str(f["symbol"])),
+    )
+    undeclared_capabilities = sorted(
+        {str(f["category"]) for f in sorted_findings if not f.get("declaredPermissionMatched")}
+    )
+    risk_level = _compute_risk_level(sorted_findings, undeclared_capabilities)
+    return {
+        "findings": sorted_findings,
+        "undeclaredCapabilities": undeclared_capabilities,
+        "riskLevel": risk_level,
+    }
+
+
+def _format_undeclared_capability_message(finding: dict[str, Any], risk_level: str) -> str:
+    category = str(finding["category"])
+    symbol = str(finding["symbol"])
+    required = finding.get("requiredPermissions")
+    if isinstance(required, list) and required:
+        recommended = [str(p) for p in required]
+    else:
+        recommended = list(_RECOMMENDED_PERMS_BY_CATEGORY.get(category, ()))
+    if recommended:
+        perm_hint = f"Declare {', '.join(repr(p) for p in recommended)} in plugin.json permissions"
+    else:
+        perm_hint = "Resolve the static analysis error before submitting"
+    review_note = (
+        f"; '{category}' also triggers manual maintainer security review in turboism-plugin-directory"
+        if category in _HIGH_RISK_CATEGORIES
+        else ""
+    )
+    return (
+        f"Undeclared capability '{category}' via '{symbol}' (risk={risk_level}). "
+        f"{perm_hint}{review_note}."
+    )
+
+
+def _audit_python_sources(
+    manifest: Any,
+    relative_files: dict[str, bytes],
+    *,
+    strict_preflight: bool = False,
+    skip_entry_paths: set[str] | None = None,
+) -> tuple[list[ValidationIssue], dict[str, Any]]:
+    issues: list[ValidationIssue] = []
+    declared_permissions = _normalize_declared_permissions(
+        manifest.get("permissions") if isinstance(manifest, dict) else None
+    )
+    vendor_dir = _normalize_vendor_dir_for_audit(manifest)
+    vendor_prefix = f"{vendor_dir}/"
+
+    first_party_files = 0
+    first_party_bytes = 0
+    vendored_files = 0
+    vendored_bytes = 0
+    reported_first_party_count = False
+    reported_first_party_bytes = False
+    reported_vendored_count = False
+    reported_vendored_bytes = False
+
+    native_extension_files: list[str] = []
+    all_findings: list[dict[str, Any]] = []
+    skip_entry_paths = skip_entry_paths or set()
+
+    for rel_path in sorted(relative_files):
+        raw_bytes = relative_files[rel_path]
+        native_suffix = _match_native_extension_suffix(rel_path)
+        if native_suffix is not None:
+            native_extension_files.append(rel_path)
+            all_findings.append(
+                {
+                    "category": _CAT_NATIVE_OR_UNSAFE,
+                    "className": rel_path,
+                    "symbol": f"native extension ({native_suffix})",
+                    "declaredPermissionMatched": _PERM_HOST_UNSAFE in declared_permissions,
+                    "requiredPermissions": [_PERM_HOST_UNSAFE],
+                }
+            )
+            continue
+
+        if not _is_python_source_path(rel_path):
+            continue
+
+        file_size = len(raw_bytes)
+        is_vendored = rel_path.startswith(vendor_prefix)
+        if file_size > _MAX_PYTHON_FILE_BYTES:
+            issues.append(
+                ValidationIssue(
+                    "PYTHON_SOURCE_FILE_TOO_LARGE",
+                    rel_path,
+                    f'Python source entry "{rel_path}" ({file_size} bytes) exceeds {_MAX_PYTHON_FILE_BYTES} bytes.',
+                )
+            )
+            continue
+
+        if is_vendored:
+            vendored_files += 1
+            vendored_bytes += file_size
+            if vendored_files > _MAX_VENDORED_PYTHON_FILES and not reported_vendored_count:
+                reported_vendored_count = True
+                issues.append(
+                    ValidationIssue(
+                        "PYTHON_VENDORED_TOO_MANY_FILES",
+                        vendor_dir,
+                        f"Vendored Python directory '{vendor_dir}' contains more than {_MAX_VENDORED_PYTHON_FILES} Python source files.",
+                    )
+                )
+            if vendored_bytes > _MAX_TOTAL_VENDORED_PYTHON_BYTES and not reported_vendored_bytes:
+                reported_vendored_bytes = True
+                issues.append(
+                    ValidationIssue(
+                        "PYTHON_VENDORED_TOO_LARGE",
+                        vendor_dir,
+                        f"Total vendored Python source bytes ({vendored_bytes} bytes) exceed {_MAX_TOTAL_VENDORED_PYTHON_BYTES} bytes.",
+                    )
+                )
+        else:
+            first_party_files += 1
+            first_party_bytes += file_size
+            if first_party_files > _MAX_PYTHON_FILES and not reported_first_party_count:
+                reported_first_party_count = True
+                issues.append(
+                    ValidationIssue(
+                        "PYTHON_SOURCE_TOO_MANY_FILES",
+                        ".",
+                        f"Plugin contains more than {_MAX_PYTHON_FILES} first-party Python source files.",
+                    )
+                )
+            if first_party_bytes > _MAX_TOTAL_PYTHON_BYTES and not reported_first_party_bytes:
+                reported_first_party_bytes = True
+                issues.append(
+                    ValidationIssue(
+                        "PYTHON_SOURCE_TOO_LARGE",
+                        ".",
+                        f"Total first-party Python source bytes ({first_party_bytes} bytes) exceed {_MAX_TOTAL_PYTHON_BYTES} bytes.",
+                    )
+                )
+
+        try:
+            source_text = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            if rel_path not in skip_entry_paths:
+                issues.append(
+                    ValidationIssue(
+                        "PYTHON_SOURCE_INVALID_UTF8",
+                        rel_path,
+                        f'Python source entry "{rel_path}" is not valid UTF-8.',
+                    )
+                )
+            continue
+
+        file_findings, depth_error, syntax_error = _scan_python_source_ast(
+            source_text, rel_path, declared_permissions
+        )
+        all_findings.extend(file_findings)
+        if depth_error is not None:
+            issues.append(
+                ValidationIssue(
+                    "PYTHON_AST_DEPTH_EXCEEDED",
+                    rel_path,
+                    f'Python source entry "{rel_path}": {depth_error}.',
+                )
+            )
+        elif syntax_error is not None and rel_path not in skip_entry_paths:
+            issues.append(
+                ValidationIssue(
+                    "PYTHON_SOURCE_SYNTAX_ERROR",
+                    rel_path,
+                    syntax_error,
+                )
+            )
+
+    finalized = _finalize_capability_findings(all_findings)
+    risk_level = finalized["riskLevel"]
+    undeclared_severity = "error" if strict_preflight else "warning"
+    for finding in finalized["findings"]:
+        if not finding["declaredPermissionMatched"]:
+            if not strict_preflight and str(finding["symbol"]).startswith("native extension ("):
+                continue
+            issues.append(
+                ValidationIssue(
+                    "PYTHON_AST_UNDECLARED_CAPABILITY",
+                    str(finding["className"]),
+                    _format_undeclared_capability_message(finding, risk_level),
+                    severity=undeclared_severity,
+                )
+            )
+
+    report: dict[str, Any] = {
+        "status": "python-ast",
+        "scannedFileCount": first_party_files + vendored_files,
+        "firstPartyFileCount": first_party_files,
+        "vendoredFileCount": vendored_files,
+        "firstPartyBytes": first_party_bytes,
+        "vendoredBytes": vendored_bytes,
+        "nativeExtensionFiles": sorted(native_extension_files),
+        "riskLevel": risk_level,
+        "undeclaredCapabilities": finalized["undeclaredCapabilities"],
+        "findings": [
+            {
+                "category": f["category"],
+                "className": f["className"],
+                "symbol": f["symbol"],
+                "declaredPermissionMatched": f["declaredPermissionMatched"],
+            }
+            for f in finalized["findings"]
+        ],
+    }
+    return issues, report
+
+
+def _entry_relative_path(manifest: Any) -> set[str]:
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("entry"), str):
+        return set()
+    split = _split_entry(manifest["entry"].strip())
+    if split is None:
+        return set()
+    rel = _normalize_relative_path(split[0])
+    return {rel} if rel is not None else set()
+
+
+def _validate_directory_with_audit(
     plugin_dir: Path,
     *,
     require_turboism_api: bool = False,
     allow_excluded_package_files: bool = False,
-) -> list[ValidationIssue]:
-    """Validate an unpacked Python plugin source directory."""
+    strict_preflight: bool = False,
+) -> tuple[list[ValidationIssue], dict[str, Any] | None]:
+    """Validate an unpacked Python plugin source directory and return issues plus AST audit report."""
     if not plugin_dir.exists() or not plugin_dir.is_dir():
         return [
             ValidationIssue(
                 "PLUGIN_DIR_MISSING", str(plugin_dir), f"Plugin directory not found: {plugin_dir}"
             )
-        ]
+        ], None
     if plugin_dir.is_symlink():
         return [
             ValidationIssue(
                 "PLUGIN_DIR_SYMLINK", str(plugin_dir), "Plugin directory must not be a symlink"
             )
-        ]
+        ], None
 
     manifest_path = plugin_dir / MANIFEST_FILE
     if not manifest_path.exists() or not manifest_path.is_file() or manifest_path.is_symlink():
@@ -1888,7 +2956,7 @@ def validate_directory(
             ValidationIssue(
                 "PLUGIN_META_MISSING", MANIFEST_FILE, f"Missing regular {MANIFEST_FILE}"
             )
-        ]
+        ], None
 
     manifest_bytes = manifest_path.read_bytes()
     if len(manifest_bytes) > MAX_MANIFEST_BYTES:
@@ -1898,14 +2966,14 @@ def validate_directory(
                 MANIFEST_FILE,
                 f"plugin.json exceeds {MAX_MANIFEST_BYTES} bytes",
             )
-        ]
+        ], None
 
     try:
         manifest = json.loads(manifest_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         return [
             ValidationIssue("PLUGIN_META_INVALID_JSON", MANIFEST_FILE, f"Invalid UTF-8 JSON: {exc}")
-        ]
+        ], None
 
     issues: list[ValidationIssue] = []
     relative_files: dict[str, bytes] = {}
@@ -2017,15 +3085,40 @@ def validate_directory(
         )
     )
     issues.extend(_validate_optional_cubism_sidecar(manifest, relative_files, relative_dirs))
+    ast_issues, ast_report = _audit_python_sources(
+        manifest,
+        relative_files,
+        strict_preflight=strict_preflight,
+        skip_entry_paths=_entry_relative_path(manifest),
+    )
+    issues.extend(ast_issues)
+    return issues, ast_report
+
+
+def validate_directory(
+    plugin_dir: Path,
+    *,
+    require_turboism_api: bool = False,
+    allow_excluded_package_files: bool = False,
+    strict_preflight: bool = False,
+) -> list[ValidationIssue]:
+    """Validate an unpacked Python plugin source directory."""
+    issues, _ = _validate_directory_with_audit(
+        plugin_dir,
+        require_turboism_api=require_turboism_api,
+        allow_excluded_package_files=allow_excluded_package_files,
+        strict_preflight=strict_preflight,
+    )
     return issues
 
 
-def validate_zip(
+def _validate_zip_with_audit(
     zip_path: Path,
     *,
     require_turboism_api: bool = False,
-) -> list[ValidationIssue]:
-    """Validate a packaged Python plugin ``.zip`` archive."""
+    strict_preflight: bool = False,
+) -> tuple[list[ValidationIssue], dict[str, Any] | None]:
+    """Validate a packaged Python plugin ``.zip`` archive and return issues plus AST audit report."""
     if not zip_path.exists() or not zip_path.is_file() or zip_path.is_symlink():
         return [
             ValidationIssue(
@@ -2033,7 +3126,7 @@ def validate_zip(
                 str(zip_path),
                 f"ZIP file is missing or unreadable: {zip_path}",
             )
-        ]
+        ], None
 
     zip_size = zip_path.stat().st_size
     if zip_size <= 0 or zip_size > MAX_ZIP_BYTES:
@@ -2043,7 +3136,7 @@ def validate_zip(
                 str(zip_path),
                 f"Python plugin ZIP must be between 1 byte and {MAX_ZIP_BYTES} bytes",
             )
-        ]
+        ], None
 
     issues: list[ValidationIssue] = []
     try:
@@ -2053,7 +3146,7 @@ def validate_zip(
             ValidationIssue(
                 "PYTHON_PLUGIN_ZIP_INVALID", str(zip_path), f"Invalid ZIP archive: {exc}"
             )
-        ]
+        ], None
 
     with zf_ctx as zf:
         infos = zf.infolist()
@@ -2137,7 +3230,7 @@ def validate_zip(
                         f"Uncompressed ZIP size exceeds {MAX_UNCOMPRESSED_BYTES} bytes",
                     )
                 )
-                return issues
+                return issues, None
 
             if (
                 info.compress_size > 0
@@ -2168,7 +3261,7 @@ def validate_zip(
                         "ARCHIVE_TOO_LARGE", name, f"Entry {name} exceeds uncompressed size cap"
                     )
                 )
-                return issues
+                return issues, None
             file_bytes_raw[normalized] = payload
             parent = normalized.rsplit("/", 1)[0] if "/" in normalized else ""
             while parent:
@@ -2176,7 +3269,7 @@ def validate_zip(
                 parent = parent.rsplit("/", 1)[0] if "/" in parent else ""
 
     if any(is_blocking_issue(i) for i in issues):
-        return issues
+        return issues, None
 
     root_prefix = ""
     if MANIFEST_FILE not in file_bytes_raw:
@@ -2196,7 +3289,7 @@ def validate_zip(
                         MANIFEST_FILE,
                         "ZIP archive must contain plugin.json at root or inside a single folder",
                     )
-                ]
+                ], None
         else:
             return [
                 ValidationIssue(
@@ -2204,7 +3297,7 @@ def validate_zip(
                     MANIFEST_FILE,
                     "ZIP archive must contain plugin.json at root or inside a single folder",
                 )
-            ]
+            ], None
 
     relative_files: dict[str, bytes] = {}
     for path, payload in file_bytes_raw.items():
@@ -2228,7 +3321,7 @@ def validate_zip(
     if manifest_bytes is None:
         return [
             ValidationIssue("PLUGIN_META_MISSING", MANIFEST_FILE, "Missing plugin.json in archive")
-        ]
+        ], None
     if len(manifest_bytes) > MAX_MANIFEST_BYTES:
         return [
             ValidationIssue(
@@ -2236,14 +3329,14 @@ def validate_zip(
                 MANIFEST_FILE,
                 f"plugin.json exceeds {MAX_MANIFEST_BYTES} bytes",
             )
-        ]
+        ], None
 
     try:
         manifest = json.loads(manifest_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         return [
             ValidationIssue("PLUGIN_META_INVALID_JSON", MANIFEST_FILE, f"Invalid UTF-8 JSON: {exc}")
-        ]
+        ], None
 
     issues.extend(
         _validate_manifest_dict(
@@ -2254,14 +3347,45 @@ def validate_zip(
         )
     )
     issues.extend(_validate_optional_cubism_sidecar(manifest, relative_files, relative_dirs))
+    ast_issues, ast_report = _audit_python_sources(
+        manifest,
+        relative_files,
+        strict_preflight=strict_preflight,
+        skip_entry_paths=_entry_relative_path(manifest),
+    )
+    issues.extend(ast_issues)
+    return issues, ast_report
+
+
+def validate_zip(
+    zip_path: Path,
+    *,
+    require_turboism_api: bool = False,
+    strict_preflight: bool = False,
+) -> list[ValidationIssue]:
+    """Validate a packaged Python plugin ``.zip`` archive."""
+    issues, _ = _validate_zip_with_audit(
+        zip_path,
+        require_turboism_api=require_turboism_api,
+        strict_preflight=strict_preflight,
+    )
     return issues
 
 
-def validate_target(target: Path) -> list[ValidationIssue]:
-    """Validate either a plugin source directory or a ``.zip`` archive."""
+def _validate_target_with_audit(
+    target: Path,
+    *,
+    strict_preflight: bool = False,
+) -> tuple[list[ValidationIssue], dict[str, Any] | None]:
     if target.is_file() and target.suffix.lower() == ".zip":
-        return validate_zip(target)
-    return validate_directory(target)
+        return _validate_zip_with_audit(target, strict_preflight=strict_preflight)
+    return _validate_directory_with_audit(target, strict_preflight=strict_preflight)
+
+
+def validate_target(target: Path, *, strict_preflight: bool = False) -> list[ValidationIssue]:
+    """Validate either a plugin source directory or a ``.zip`` archive."""
+    issues, _ = _validate_target_with_audit(target, strict_preflight=strict_preflight)
+    return issues
 
 
 def _sanitize_filename(value: str) -> str:
@@ -2357,6 +3481,7 @@ def package_plugin(
     output: Path | None = None,
     skip_vendor: bool = False,
     write_sha256: bool = True,
+    strict_preflight: bool = False,
 ) -> tuple[Path, str]:
     """Validate and package a Python plugin directory into a deterministic ``.zip`` and ``.sha256``."""
     project_root = project_root.resolve()
@@ -2382,7 +3507,10 @@ def package_plugin(
             vendor_dir.mkdir(parents=True, exist_ok=True)
 
     issues = validate_directory(
-        project_root, require_turboism_api=True, allow_excluded_package_files=True
+        project_root,
+        require_turboism_api=True,
+        allow_excluded_package_files=True,
+        strict_preflight=strict_preflight,
     )
     blocking_issues = [i for i in issues if is_blocking_issue(i)]
     if blocking_issues:
@@ -2420,7 +3548,9 @@ def package_plugin(
                 info.external_attr = POSIX_FILE_MODE
                 zf.writestr(info, payload)
 
-    zip_issues = validate_zip(tmp_path, require_turboism_api=True)
+    zip_issues = validate_zip(
+        tmp_path, require_turboism_api=True, strict_preflight=strict_preflight
+    )
     blocking_zip_issues = [i for i in zip_issues if is_blocking_issue(i)]
     if blocking_zip_issues:
         tmp_path.unlink(missing_ok=True)
@@ -2928,11 +4058,12 @@ def _cmd_init(args: argparse.Namespace) -> int:
 
 def _cmd_validate(args: argparse.Namespace) -> int:
     target = Path(args.target).resolve()
-    findings = validate_target(target)
+    strict_preflight = bool(getattr(args, "strict_preflight", False))
+    findings, ast_audit = _validate_target_with_audit(target, strict_preflight=strict_preflight)
     errors = [i for i in findings if is_blocking_issue(i)]
     warnings = [i for i in findings if not is_blocking_issue(i)]
     if args.json:
-        payload = {
+        payload: dict[str, Any] = {
             "valid": len(errors) == 0,
             "target": str(target),
             "issues": [
@@ -2944,6 +4075,8 @@ def _cmd_validate(args: argparse.Namespace) -> int:
                 for w in warnings
             ],
         }
+        if ast_audit is not None:
+            payload["astAudit"] = ast_audit
         print(json.dumps(payload, indent=2))
     else:
         for warning in warnings:
@@ -2966,6 +4099,7 @@ def _cmd_package(args: argparse.Namespace) -> int:
             output=Path(args.output) if args.output else None,
             skip_vendor=bool(args.skip_vendor),
             write_sha256=not bool(args.no_sha256),
+            strict_preflight=bool(getattr(args, "strict_preflight", False)),
         )
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -3042,6 +4176,11 @@ def build_parser() -> argparse.ArgumentParser:
         "target", nargs="?", default=".", help="Plugin directory or .zip file (default: .)"
     )
     p_val.add_argument("--json", action="store_true", help="Emit validation results as JSON")
+    p_val.add_argument(
+        "--strict-preflight",
+        action="store_true",
+        help="Treat undeclared AST capability findings as blocking errors (exit non-zero)",
+    )
     p_val.set_defaults(func=_cmd_validate)
 
     p_pkg = sub.add_parser(
@@ -3056,6 +4195,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_pkg.add_argument(
         "--no-sha256", action="store_true", help="Do not write a .sha256 sidecar file"
+    )
+    p_pkg.add_argument(
+        "--strict-preflight",
+        action="store_true",
+        help="Block packaging when undeclared AST capability findings are detected",
     )
     p_pkg.set_defaults(func=_cmd_package)
 
